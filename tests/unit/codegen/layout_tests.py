@@ -324,29 +324,38 @@ class TestsFlextInfraCodegenLayout:
         tmp_path: Path,
     ) -> None:
         """A root the template catalog projects is canonical for its profile only."""
-        roots: dict[c.Infra.MakeProfile, set[str]] = {
+        destinations = {
             profile: {
-                Path(entry.destination).parts[0]
+                Path(entry.destination)
                 for entry in config.Infra.codegen.templates.entries
                 if profile in entry.profiles and not entry.destination.startswith(".")
             }
             for profile in c.Infra.MakeProfile
         }
+        roots = {
+            profile: {destination.parts[0] for destination in paths}
+            for profile, paths in destinations.items()
+        }
         project = TestsFlextInfraCodegenLayoutSupport.build_loose_project(tmp_path)
-        for root, names in (
-            (project, roots[c.Infra.MakeProfile.STANDALONE]),
-            (tmp_path, roots[c.Infra.MakeProfile.WORKSPACE]),
+        workspace_root = tmp_path / "workspace"
+        TestsFlextInfraCodegenLayoutSupport.build_loose_project(workspace_root)
+        engine = TestsFlextInfraCodegenLayoutSupport.layout_engine(workspace_root)
+        for root, paths in (
+            (project, destinations[c.Infra.MakeProfile.STANDALONE]),
+            (workspace_root, destinations[c.Infra.MakeProfile.WORKSPACE]),
         ):
-            for name in names:
-                if not (root / name).exists():
-                    (root / name).write_text("generated\n", encoding="utf-8")
-        engine = TestsFlextInfraCodegenLayoutSupport.layout_engine(tmp_path)
+            for destination in paths:
+                artifact = root / destination
+                artifact.parent.mkdir(parents=True, exist_ok=True)
+                if not artifact.exists():
+                    artifact.write_text("generated\n", encoding="utf-8")
+            tm.ok(u.Tests.git_run(root, "add", "--", *sorted(map(str, paths))))
 
         standalone = {
             finding.path for finding in engine.check_project(project).findings
         }
         workspace = {
-            finding.path for finding in engine.check_project(tmp_path).findings
+            finding.path for finding in engine.check_project(workspace_root).findings
         }
 
         tm.that(standalone & roots[c.Infra.MakeProfile.STANDALONE], eq=set())
@@ -356,6 +365,7 @@ class TestsFlextInfraCodegenLayout:
         )
         for name in workspace_only:
             (project / name).write_text("generated\n", encoding="utf-8")
+            tm.ok(u.Tests.git_run(project, "add", "--", name))
         reviewed = {finding.path for finding in engine.check_project(project).findings}
         tm.that(workspace_only - reviewed, eq=set())
 
