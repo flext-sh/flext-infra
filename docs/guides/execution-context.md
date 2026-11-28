@@ -3039,6 +3039,10 @@ the recursive Make lifecycle. The `_setup_lifecycle`, `_setup_activated` and
 recipe prefix so the native jobserver descriptors reach child Make processes.
 Preserve those descriptors and `MAKEFLAGS` through native Mise execution, without
 another wrapper or clearing the inherited jobserver contract.
+The generated Makefile verifies the physical GNU Make executable before using
+it for recursion. A bare invocation name selects the first physical GNU Make
+on the caller's `PATH`. An explicit invocation path identifies the candidate
+directly.
 A complete self-pin does not require a host Mise.
 Without that pin, setup stops before provisioning; `make upg` can establish it
 using an available native Mise. Setup qualifies the final self-pin before
