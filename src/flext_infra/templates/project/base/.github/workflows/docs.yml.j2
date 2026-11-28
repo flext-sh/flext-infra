@@ -33,7 +33,7 @@ jobs:
       group: {% raw %}${{ github.workflow }}-${{ github.ref }}{% endraw %}
       cancel-in-progress: true
     # packages: read only for distributions declared in codegen
-    # ci_package_registry_read: make gen/check resolve their GitHub Packages.
+    # ci_package_registry_read: make check/check resolve their GitHub Packages.
     permissions:
       contents: read
 {%- if packages_read %}
@@ -62,7 +62,7 @@ jobs:
 {%- include "_fragments/custom_steps.j2" %}
 
       - name: Generate documentation
-        run: make gen
+        run: make check
 
       - name: Build site
         run: make build

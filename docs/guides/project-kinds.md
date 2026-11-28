@@ -86,7 +86,7 @@ package, module, data or console script. Every other kind declares its `package_
 
 ### What is generated
 
-`make gen` projects the same governed surface as for any project, without the package
+`make check` projects the same governed surface as for any project, without the package
 parts:
 
 - `pyproject.toml` is an unpackaged uv project: no `[build-system]`, no Hatch targets,
@@ -121,10 +121,9 @@ flext-infra codegen init --repository-root .   # generate the project surface
 make upg                                       # first lock and toolchain
 make setup                                     # install the locked environment
 flext-infra codegen scaffold --repository-root .   # seed the test facades
-make gen
+make check
 make mod
-make fix
-make fmt
+make check
 make check
 ```
 
