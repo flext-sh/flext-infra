@@ -6,13 +6,70 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from importlib import import_module
 from pathlib import Path
 
-from tests import c, config, tm, u
+from tests import c, config, t, tm, u
 
 
 class TestsFlextInfraPytestConfigReceipts:
     """A FLEXT checkout's config root always yields its leaf receipts."""
+
+    @staticmethod
+    @c.Tests.MARK.parametrize(
+        "publish_class", [False, True], ids=["instance", "class"]
+    )
+    def test_class_and_instance_exports_bind_leaf_receipts(
+        pytester: t.Tests.Pytester,
+        *,
+        publish_class: bool,
+    ) -> None:
+        """Bind real package config exports without launching another interpreter."""
+        package_name = "receipt_sample"
+        source = pytester.path / c.Infra.DEFAULT_SRC_DIR
+        package = source / package_name
+        packaged_config = package / c.CONFIG_DIR_NAME
+        packaged_config.mkdir(parents=True)
+        pytester.makepyprojecttoml(
+            '[project]\nname = "receipt-sample"\nversion = "0.1.0"\n'
+            f'dependencies = ["{c.Infra.PKG_CORE}"]\n'
+        )
+        (packaged_config / "sample.yaml").write_text(
+            "alpha: 7\nbeta: 11\n", encoding=c.DEFAULT_ENCODING
+        )
+        (package / c.Infra.INIT_PY).write_text(
+            "from flext_core import FlextConfig\n\n"
+            "class Root(FlextConfig):\n    alpha: int\n    beta: int\n\n"
+            f"config = {'Root' if publish_class else 'Root.fetch_global()'}\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        pytester.syspathinsert(source)
+        cache = config.Infra.codegen.make.testmon_cache
+        receipts = pytester.path / cache.config_receipts_directory
+        recorder = u.Infra.ConfigDependencyRecorder(
+            rootdir=pytester.path,
+            receipts=receipts,
+            insensitive=frozenset(cache.config_insensitive_executables),
+            controller=True,
+            executes=True,
+        )
+        try:
+            recorder.bind()
+            suffix = c.Infra.PYTEST_CONFIG_RECEIPT_SUFFIX
+            tm.that(
+                {path.name for path in receipts.glob(f"*{suffix}")},
+                eq={f"alpha{suffix}", f"beta{suffix}"},
+            )
+            tm.that(
+                (receipts / f"alpha{suffix}").read_text(encoding=c.DEFAULT_ENCODING),
+                ne=(receipts / f"beta{suffix}").read_text(encoding=c.DEFAULT_ENCODING),
+            )
+            tm.that(
+                isinstance(import_module(package_name).config, type),
+                eq=publish_class,
+            )
+        finally:
+            recorder.unbind()
 
     @staticmethod
     @c.Tests.MARK.slow
