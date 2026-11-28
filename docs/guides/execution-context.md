@@ -4086,7 +4086,9 @@ Typing-alias relocation plans the declaration, destination and consumer changes
 before one protected publication. Explicit imports retain their lexical scopes
 and local bindings. Unsupported references, ambiguous bindings and uncertain
 star exports reject the entire move before publication, including creation of a
-previously absent destination. Quoted type expressions participate in semantic
+previously absent destination. Wildcard imports from an enclosing package use
+the declaration in its package initializer and compare public export identities
+with the selected aliases. Quoted type expressions participate in semantic
 identity checks; ordinary strings, `Literal` values and `Annotated` metadata do not.
 
 Parent lookups share one canonical owner: the family-leaf `rope_ast`
