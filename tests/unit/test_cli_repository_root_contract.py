@@ -28,7 +28,7 @@ class TestsFlextInfraCliRepositoryRootContract:
             The resulting ``str``.
 
         """
-        repository = u.Tests.repository_ref("scope-contract-fixture")
+        workspace = u.Tests.standalone_workspace(tmp_path, "scope-contract-fixture")
         request = u.Tests.conform_request(
             tmp_path,
             what=c.Infra.CodegenConformSurface.MAKEFILE,
@@ -39,10 +39,7 @@ class TestsFlextInfraCliRepositoryRootContract:
                 state=m.Infra.CodegenConformState(
                     repository_root=tmp_path,
                     request=request,
-                    initial_workspace=u.Tests.workspace_spec(
-                        repository,
-                        project=u.Tests.project_spec(repository.name),
-                    ),
+                    initial_workspace=workspace,
                 ),
             ).plan(request),
         )
