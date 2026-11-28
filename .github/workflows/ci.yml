@@ -156,15 +156,15 @@ jobs:
       # CI approval, one visible step per ci workflow row (setup -> check -> tests).
       - name: make setup (blocking)
         id: approval-setup
-        run: make setup
+        run: CI=Y make setup
       # CI approval, one visible step per ci workflow row (setup -> check -> tests).
-      - name: make check (blocking)
+      - name: make check CHECK_PHASE=primary (blocking)
         id: approval-check-primary
         # Every approval verb reports once setup provisioned the environment,
         # so one red verdict never hides the others; a declared requirement
         # (workflow requires) admits the step only after that verb is green.
         if: ${{ !cancelled() && steps.approval-setup.outcome == 'success' }}
-        run: make check
+        run: CI=Y make check CHECK_PHASE=primary
       # CI approval, one visible step per ci workflow row (setup -> check -> tests).
       - name: make tests (blocking)
         id: approval-tests-primary
@@ -172,7 +172,11 @@ jobs:
         # so one red verdict never hides the others; a declared requirement
         # (workflow requires) admits the step only after that verb is green.
         if: ${{ !cancelled() && steps.approval-setup.outcome == 'success' && steps.approval-check-primary.outcome == 'success' }}
-        run: make tests
+        run: CI=Y make tests
+      - name: Complete check qualification
+        id: qualification-check
+        if: ${{ !cancelled() && inputs.full_check == true && steps.approval-setup.outcome == 'success' }}
+        run: CI=N make check
       # Reports exist once any approval row after setup executed, whichever
       # row failed first (a failed tests row skips every later check row);
       # uploading after a setup failure would only add a second, misleading error.
@@ -184,19 +188,19 @@ jobs:
           # Structured reports only — omit raw pytest/tool logs that may carry
           # connection strings or env-derived secrets from integration fixtures.
           path: |
-            .reports/**/audit-summary.json
-            .reports/**/audit-report.md
-            .reports/**/validate-summary.json
-            .reports/**/validate-report.md
-            .reports/check/**/*.sarif
-            .reports/check/**/*.md
-            .reports/gates/**/original-receipt.json
-            .reports/gates/**/check/**/*.sarif
-            .reports/gates/**/check/**/*.md
-            .reports/codegen-plan.json
-            .reports/codegen-publication.json
-            .reports/codegen-publication/**/*.json
-            .reports/setup-operations/*.json
+            flext-infra/.reports/**/audit-summary.json
+            flext-infra/.reports/**/audit-report.md
+            flext-infra/.reports/**/validate-summary.json
+            flext-infra/.reports/**/validate-report.md
+            flext-infra/.reports/check/**/*.sarif
+            flext-infra/.reports/check/**/*.md
+            flext-infra/.reports/gates/**/original-receipt.json
+            flext-infra/.reports/gates/**/check/**/*.sarif
+            flext-infra/.reports/gates/**/check/**/*.md
+            flext-infra/.reports/codegen-plan.json
+            flext-infra/.reports/codegen-publication.json
+            flext-infra/.reports/codegen-publication/**/*.json
+            flext-infra/.reports/setup-operations/*.json
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 7
@@ -209,7 +213,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: flext-gate-receipts-${{ github.job }}-${{ github.run_id }}
-          path: .reports/gates/**
+          path: flext-infra/.reports/gates/**
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 7

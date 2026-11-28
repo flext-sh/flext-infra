@@ -5,6 +5,8 @@
 
 > Project profile: `flext-infra`
 
+<!-- Revision 2026-11-28.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+
 <!-- TOC START -->
 
 - [Establish the command surface](#establish-the-command-surface)
@@ -26,7 +28,7 @@ make help
 ```
 
 Use the exact declared root verb. Do not invoke an underlying linter, type checker, test
-runner, generator, or ad-hoc script, and do not attach project, file, pattern,
+runner, generator, or ad-hoc script, and do not attach undeclared project, file, pattern,
 changed-only, fix, or phase selectors.
 
 ## Repair at the owner
@@ -40,13 +42,10 @@ changed-only, fix, or phase selectors.
 - Warnings, skipped checks, empty output, and missing tools remain failures until their
   owner is corrected.
 
-After correcting the source, use only the applicable canonical verbs:
-
-```bash
-make mod
-make check
-make tests
-```
+After correcting the source, resume the
+[workspace validation cycle](https://github.com/flext-sh/flext/blob/0.12.0-dev/AGENTS.md#build--test)
+at setup. It owns convergence, public runtime, tests and renewed integration
+evidence; semantic refactoring runs only when the admitted repair requires it.
 
 Test diagnosis still runs through `make tests`, with the retained Testmon cache. Direct
 or cache-clearing test runs do not count as evidence.
@@ -54,9 +53,8 @@ or cache-clearing test runs do not count as evidence.
 ## Documentation failures
 
 For stale member guides, change the matching root file under `docs/guides/` and run
-`make check`. Generated member guides carry their source and exact regeneration command
-in
-the header; never patch those projections.
+`make check`. Generated member guides carry their source and exact regeneration
+command in the header; never patch those projections.
 
 For a docs audit failure, remove the invalid command or test-double example at the
 canonical root source. Do not add an allowlist or weaken the audit.
