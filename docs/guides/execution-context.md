@@ -4207,8 +4207,8 @@ attributes with actual defaults or factories retain those declarations.
 
 Local runs, CI, and hooks derive their gates from the same active set and from
 each gate's declared stage (`c.Infra.GateStage` in the registry row, or `stage` on a
-`make.project_check_gates` entry); no hand-kept gate list exists. `CI=N make check`
-and `make check` without `CI` run the complete active set. `CI=Y make check` runs
+`make.project_check_gates` entry); no hand-kept gate list exists. `make check`
+and `make check` without `CI` run the complete active set. `make check` runs
 the commit and CI stages (`make.check_gates_ci`, Pyrefly included). Ruff and
 Pyrefly are the only Python analyzers: Ruff owns formatting and lint, Pyrefly
 owns whole-program type analysis, and no second type checker runs beside them
@@ -5677,7 +5677,7 @@ not establish that every write fails. The loaded Rope distribution reports versi
 `1.15.0+dc.10` and VCS revision `d56a179adcb2a8d932d96e742cdc42abebaf3885`; its loaded
 file is in the workspace virtual environment.
 
-After the carrier-analysis correction, `make check CHECK_PHASE=primary` reached all 32
+After the carrier-analysis correction, `make check` reached all 32
 projects and exited 2 with 7,986 findings. The complete native report is
 `.reports/gates/20261102T082916.268560Z-1692474/check/310876b0-67cb-4d33-ba82-9a2f461d9ee5/check-report.md`
 relative to the FLEXT root. This run occurred while shared source was changing and is

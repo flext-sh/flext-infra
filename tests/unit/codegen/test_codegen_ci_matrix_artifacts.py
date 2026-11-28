@@ -413,8 +413,8 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
         )[0]
         windows = content.split("\n  windows:", maxsplit=1)[1]
         for host in (macos, windows):
-            tm.that(host, has="run: CI=Y make setup")
-        verbs = [re.findall(r"CI=Y make (\S+)", host) for host in (macos, windows)]
+            tm.that(host, has="run: make setup")
+        verbs = [re.findall(r"make (\S+)", host) for host in (macos, windows)]
         tm.that(verbs[0], eq=verbs[1])
         tm.that(windows.count("shell: bash"), eq=windows.count("run:"))
 

@@ -80,7 +80,7 @@ Infra:
     repeat:
       check:
         window_seconds: 1800
-        lighter: CHECK_PHASE=primary make check
+        lighter: make check
       tests_full:
         window_seconds: 3600
         lighter: make tests (incremental Testmon selection)

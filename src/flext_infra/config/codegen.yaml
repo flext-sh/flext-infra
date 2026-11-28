@@ -721,7 +721,7 @@ Infra:
         refusal_guidance:
         - Do not wait for the load to drop; run the lighter form now, it runs at idle priority.
         - Prefer make tests (incremental Testmon) over make tests-full; run tests-full only occasionally.
-        - Prefer a narrow make mod RULES=<rule ids> over a full make mod, and make check CHECK_PHASE=primary over the full check.
+        - Prefer a narrow make mod RULES=<rule ids> over a full make mod, and make checkover the full check.
         - Use at most 2 workers and never run heavy verbs in parallel across lanes.
         - A verb exception is a declared make.admission.overrides entry in the config SSOT, never a local edit or an environment bypass.
       common_arguments: [ HELP, OPTIONS ]

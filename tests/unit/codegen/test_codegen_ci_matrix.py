@@ -195,7 +195,7 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
         tm.that(workflow, lacks="GH_TOKEN: ${{ github.token }}")
         tm.that(workflow, lacks="run: gh auth setup-git")
         steps_index = workflow.index("    steps:")
-        setup_index = workflow.index("run: CI=Y make setup")
+        setup_index = workflow.index("run: make setup")
         tm.ok(steps_index < setup_index)
 
     @staticmethod
