@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-11-29.15; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-11-29.16; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -962,10 +962,13 @@ planning provider composition and its canonical ownership header. It recognizes
 no alternate bootstrap marker and never relaxes generation's authored guard.
 `require-facade-mro-completeness` is a phase law, not an independently declared
 public selector. The current `config/infra.yaml` declares `semantic:cutover` and
-the distinct `callback:facade-components` domain/nesting/consumer planner. Public
-selection follows that typed catalog. Preview and staged runtime admission must
-precede publication through the native publisher. A scoped recovery is not
-complete fleet validation.
+the distinct `callback:facade-components` domain/nesting/consumer planner.
+`make mod RULES=callback:facade-components` selects that concrete owner. A single
+`RULES` ID uses owner selection, multiple IDs select the rule catalog, and
+`LAWS` selects an enforcement theme. The preflight rejects unknown or ambiguous
+authored owners before queueing; generated IDs resolve in the native plan.
+Preview and staged runtime admission must precede publication through the native
+publisher. A scoped recovery is not complete fleet validation.
 
 Selected syntax rules normalize imports in the files their authenticated candidate
 changes, with the complete captured workspace available for resolving providers.

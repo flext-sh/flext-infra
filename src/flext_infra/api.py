@@ -6,7 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from functools import partial
 from pathlib import Path
 from time import monotonic
@@ -437,31 +437,78 @@ class FlextInfra(
             check/dry-run, or acceptance of every selected run.
 
         """
+        prepared = self.prepare_mod(request, progress)
+        if prepared.failure:
+            return r[t.Cli.ResultValue].from_failure(prepared)
+        return prepared.value()
+
+    def prepare_mod(
+        self,
+        request: p.Infra.ModCommand,
+        progress: p.Infra.ModProgress,
+    ) -> p.Result[Callable[[], p.Result[t.Cli.ResultValue]]]:
+        """Elect the repositories and prepare a singular selection before admission.
+
+        Returns:
+            The operation bound to the elected scope or its preflight failure.
+
+        """
+        outcome = r[Callable[[], p.Result[t.Cli.ResultValue]]]
         root = u.Infra.resolve_repository_root_or_cwd(request.repository_root)
         governed = frozenset(u.Infra.governed_project_roots(root))
         selected = self._mod_selected_roots(root, request, governed)
         if selected.failure:
-            return r[t.Cli.ResultValue].from_failure(selected)
-        selected_roots = selected.value
+            return outcome.from_failure(selected)
         if governed == frozenset({root}):
-            return super().mod(request, progress)
+            if request.rule_id is not None:
+                return self.prepare_mod_rule(request, progress)
+            return outcome.ok(partial(super().mod, request, progress))
         order = self._mod_repository_order(root, governed)
         if order.failure:
-            return r[t.Cli.ResultValue].from_failure(order)
+            return outcome.from_failure(order)
         ordered, by_distribution = order.value
-        failures: list[tuple[str, str]] = []
+        operations: list[
+            tuple[str, Path, Callable[[], p.Result[t.Cli.ResultValue]]]
+        ] = []
         for distribution in ordered:
             repository_root = by_distribution[distribution]
-            if repository_root not in selected_roots:
+            if repository_root not in selected.value:
                 continue
-            progress.emit(f"mod: repository {distribution} root={repository_root}")
-            completed = super().mod(
-                self._mod_child_request(request, repository_root, root=root),
-                progress,
+            child = self._mod_child_request(request, repository_root, root=root)
+            operation = (
+                self.prepare_mod_rule(child, progress)
+                if child.rule_id is not None
+                else outcome.ok(partial(super().mod, child, progress))
             )
+            if operation.failure:
+                return outcome.from_failure(operation)
+            operations.append((distribution, repository_root, operation.value))
+        return outcome.ok(
+            partial(self._run_mod, tuple(operations), progress, apply=request.apply)
+        )
+
+    @staticmethod
+    def _run_mod(
+        operations: Sequence[
+            tuple[str, Path, Callable[[], p.Result[t.Cli.ResultValue]]]
+        ],
+        progress: p.Infra.ModProgress,
+        *,
+        apply: bool,
+    ) -> p.Result[t.Cli.ResultValue]:
+        """Run the prepared repository commands in their original dependency order.
+
+        Returns:
+            The first apply failure or the combined inspection verdict.
+
+        """
+        failures: list[tuple[str, str]] = []
+        for distribution, repository_root, operation in operations:
+            progress.emit(f"mod: repository {distribution} root={repository_root}")
+            completed = operation()
             if completed.success:
                 continue
-            if request.apply:
+            if apply:
                 return completed
             failures.append((distribution, completed.error or "mod failed"))
         if failures:

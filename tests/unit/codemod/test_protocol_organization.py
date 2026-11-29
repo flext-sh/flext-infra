@@ -18,6 +18,72 @@ class TestsFlextInfraProtocolOrganization:
     """Exercise classification, movement and a fresh real consumer together."""
 
     @staticmethod
+    def test_public_make_selects_facade_components(
+        tmp_path: Path,
+        native_consumer: p.Tests.NativeConsumer,
+        session_runtime: p.Tests.SessionRuntime,
+    ) -> None:
+        """A single Make selector reaches the declared owner and moves its port."""
+        root, _ = u.Tests.render_make_environment(
+            tmp_path, c.Infra.MakeProfile.STANDALONE
+        )
+        layout = tm.not_none(u.Infra.layout(root))
+        package, module = layout.package_dir, layout.package_name
+        holder = package / "_protocols" / "combined.py"
+        sources = {
+            holder.parent / c.Infra.INIT_PY: '"""Protocol family."""\n',
+            holder: (
+                "from typing import Protocol, runtime_checkable\n"
+                "class ProtocolsCombined:\n"
+                "    @runtime_checkable\n"
+                "    class ExternalPath(Protocol):\n"
+                "        def exists(self) -> bool: ...\n"
+                "__all__ = ['ProtocolsCombined']\n"
+            ),
+            package / "protocols.py": (
+                f"from {module}._protocols.combined import ProtocolsCombined\n"
+                "class Protocols(ProtocolsCombined): pass\np = Protocols\n"
+                "__all__ = ['Protocols', 'p']\n"
+            ),
+            package / "consumer.py": (
+                "from pathlib import Path\nfrom typing import TypeGuard\n"
+                f"from {module}.protocols import p\n"
+                "def external(value: object) -> TypeGuard[p.ExternalPath]:\n"
+                "    return isinstance(value, Path)\n"
+            ),
+            root / "config" / c.Infra.INFRA_CONFIG_FILENAME: (
+                "Infra:\n  refactor_csv_campaigns:\n    owners:\n"
+                "      - id: callback:facade-components\n"
+                "        kind: callback\n        callback: facade-components\n"
+            ),
+        }
+        for path, source in sources.items():
+            tm.ok(u.Cli.ensure_dir(path.parent))
+            tm.ok(u.Cli.atomic_write_text_file(path, source))
+        tm.ok(u.Tests.provision_scan_workspace(root, session_runtime=session_runtime))
+        process = tm.ok(
+            u.Tests.run_isolated_make(
+                ["mod", "RULES=callback:facade-components"], cwd=root
+            )
+        )
+        tm.that(
+            u.Cli.process_succeeded(process.outcome),
+            eq=True,
+            msg=process.stdout + process.stderr,
+        )
+        destination = holder.parent / "_external" / holder.name
+        tm.that(destination.read_text(), has="class ExternalPath")
+        tm.that(holder.read_text(), lacks="class ExternalPath")
+        native_consumer(
+            f"sys.path.insert(0, {str(package.parent)!r})\n"
+            f"from {module}.protocols import p\n"
+            f"from {module}.consumer import external\n"
+            "assert external(Path('.'))\n"
+            "assert isinstance(Path('.'), p.ExternalPath)\n",
+            cwd=root,
+        )
+
+    @staticmethod
     @c.Tests.MARK.parametrize("published", [False, True])
     def test_model_inventory_resolves_existing_or_planned_protocol_owner(
         tmp_path: Path,
