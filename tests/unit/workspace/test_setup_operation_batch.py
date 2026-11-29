@@ -6,9 +6,9 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
 
-from flext_infra import FlextInfraCli
 from tests import c, m, p, tm, u
 
 
@@ -51,22 +51,26 @@ class TestsFlextInfraSetupOperationBatch:
         )
 
     @staticmethod
-    def _validate(root: Path, scope: c.Infra.CodegenConformScope) -> int:
-        """Invoke the public offline validation route.
+    def _validate(
+        root: Path,
+        scope: c.Infra.CodegenConformScope,
+    ) -> p.Result[Sequence[Path]]:
+        """Invoke the public batch owner with the native TOML reader and parser.
 
         Returns:
-            The public validation route's exit status.
+            The original batch result after publishing its typed receipts.
 
         """
-        return FlextInfraCli.infra_main([
-            c.Infra.CLI_GROUP_CODEGEN,
-            "mise-artifacts",
-            "--repository-root",
-            str(root),
-            "--config-only",
-            "--scope",
-            scope.value,
-        ])
+        return u.Infra.repository_operation_batch(
+            root,
+            scope,
+            "toml-validation",
+            lambda repository: (
+                u.Cli.files_read_text(repository / c.Infra.CONFIG_SPEC[0])
+                .flat_map(u.Cli.toml_mapping_from_text_result)
+                .map(lambda _payload: (repository / c.Infra.CONFIG_SPEC[0],))
+            ),
+        )
 
     def test_all_validation_reaches_both_members_after_a_native_middle_failure(
         self,
@@ -77,9 +81,9 @@ class TestsFlextInfraSetupOperationBatch:
         invalid = first / c.Infra.CONFIG_SPEC[0]
         invalid.write_text("[tools\n", encoding=c.DEFAULT_ENCODING)
 
-        tm.ok(self._validate(root, c.Infra.CodegenConformScope.ALL) != 0)
+        tm.fail(self._validate(root, c.Infra.CodegenConformScope.ALL))
 
-        report = self._report(root, "mise-artifacts")
+        report = self._report(root, "toml-validation")
         tm.that(report.scope, eq=(root, first, second))
         tm.that(tuple(row.root for row in report.receipts), eq=report.scope)
         tm.ok(all(row.executed for row in report.receipts))
@@ -109,9 +113,9 @@ class TestsFlextInfraSetupOperationBatch:
             encoding=c.DEFAULT_ENCODING,
         )
 
-        tm.that(self._validate(root, c.Infra.CodegenConformScope.SELF), eq=0)
+        tm.ok(self._validate(root, c.Infra.CodegenConformScope.SELF))
 
-        report = self._report(root, "mise-artifacts")
+        report = self._report(root, "toml-validation")
         tm.that(report.scope, eq=(root,))
         tm.that(report.receipts[0].outcome, eq=c.Infra.ToolOutcome.CLEAN)
 
@@ -122,11 +126,13 @@ class TestsFlextInfraSetupOperationBatch:
         """A new declaration can be validated before scaffold Git initialization."""
         root = tmp_path / "scaffold"
         root.mkdir()
+        _ = u.Tests.WorktreeFixture.write_python_project(root, root.name)
         u.Tests.copy_tracked_mise_seeds(root)
+        tm.fail((root / c.GIT_DIR_NAME).exists())
 
-        tm.that(self._validate(root, c.Infra.CodegenConformScope.SELF), eq=0)
+        tm.ok(self._validate(root, c.Infra.CodegenConformScope.SELF))
 
-        report = self._report(root, "mise-artifacts")
+        report = self._report(root, "toml-validation")
         tm.that(report.scope, eq=(root,))
         tm.that(
             report.receipts[0].files,
@@ -152,9 +158,9 @@ class TestsFlextInfraSetupOperationBatch:
             encoding=c.DEFAULT_ENCODING,
         )
 
-        tm.that(self._validate(root, c.Infra.CodegenConformScope.ALL), eq=0)
+        tm.ok(self._validate(root, c.Infra.CodegenConformScope.ALL))
 
-        report = self._report(root, "mise-artifacts")
+        report = self._report(root, "toml-validation")
         tm.that(report.scope, eq=(root, first, second))
         inactive = report.receipts[1]
         tm.fail(inactive.executed)
@@ -173,9 +179,9 @@ class TestsFlextInfraSetupOperationBatch:
             (first.name, second.name, missing.name),
         )
 
-        tm.ok(self._validate(root, c.Infra.CodegenConformScope.ALL) != 0)
+        tm.fail(self._validate(root, c.Infra.CodegenConformScope.ALL))
 
-        report = self._report(root, "mise-artifacts")
+        report = self._report(root, "toml-validation")
         tm.that(report.scope, eq=(root, first, second, missing))
         unavailable = report.receipts[-1]
         tm.that(unavailable.root, eq=missing)
