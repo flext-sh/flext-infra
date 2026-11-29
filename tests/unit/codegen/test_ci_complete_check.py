@@ -9,7 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from flext_infra import config
-from tests import c, tm, u
+from tests import c, p, t, tm, u
 
 
 class TestsFlextInfraCiCompleteCheck:
@@ -85,6 +85,18 @@ class TestsFlextInfraCiCompleteCheck:
         )
         tm.that(complete.make_command, eq=f"make {c.Infra.VERB_CHECK_FULL}")
         tm.that(optional["if"], has="inputs.full_check == true")
+        TestsFlextInfraCiCompleteCheck._assert_full_failure_receipts(
+            spec, steps, approvals, optional
+        )
+
+    @staticmethod
+    def _assert_full_failure_receipts(
+        spec: p.Infra.GithubWorkflowRenderSpec,
+        steps: tuple[t.JsonMapping, ...],
+        approvals: tuple[p.Infra.MakeWorkflowStepSpec, ...],
+        optional: t.JsonMapping,
+    ) -> None:
+        """FULL failures retain declared receipts after the optional qualification."""
         full = next(
             step
             for step in steps
