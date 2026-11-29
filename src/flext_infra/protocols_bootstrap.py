@@ -1367,7 +1367,7 @@ def _declares_mirrored_model_entity(
 
 
 def is_source_bootstrap_owned(
-    protocol_path: Path,
+    source: str,
     contract: ast.ClassDef | None = None,
     *,
     contract_docstrings: Sequence[str] = (_SOURCE_BOOTSTRAP_CONTRACT_DOCSTRING,),
@@ -1382,9 +1382,9 @@ def is_source_bootstrap_owned(
         The resulting ``bool``.
 
     """
-    return protocol_path.read_text(encoding="utf-8").startswith(
-        _SOURCE_BOOTSTRAP_MARKER
-    ) or (contract is not None and ast.get_docstring(contract) in contract_docstrings)
+    return source.startswith(_SOURCE_BOOTSTRAP_MARKER) or (
+        contract is not None and ast.get_docstring(contract) in contract_docstrings
+    )
 
 
 def _canonical_protocol_contracts(
@@ -1432,6 +1432,7 @@ def _retired_member_patches(
     holder: ast.ClassDef,
     canonical: Mapping[str, tuple[Path, str]],
     offsets: Sequence[int],
+    source: str,
 ) -> list[_Patch]:
     """Plan removal of legacy holder members displaced by canonical owners.
 
@@ -1449,7 +1450,7 @@ def _retired_member_patches(
             continue
         canonical_path, signature = elected
         actual = _protocol_contract_signature(member)
-        if actual != signature and not is_source_bootstrap_owned(path, member):
+        if actual != signature and not is_source_bootstrap_owned(source, member):
             msg = (
                 "incompatible legacy protocol contract "
                 f"{holder.name}.{member.name}: {path}; canonical owner "
@@ -1520,7 +1521,9 @@ def consolidate_protocol_owners(
             patch
             for holder in tree.body
             if isinstance(holder, ast.ClassDef)
-            for patch in _retired_member_patches(path, holder, canonical, offsets)
+            for patch in _retired_member_patches(
+                path, holder, canonical, offsets, source
+            )
         ]
         if patches:
             updated = _apply_patches(source, patches)

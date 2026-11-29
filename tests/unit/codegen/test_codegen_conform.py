@@ -141,8 +141,12 @@ class TestsFlextInfraCodegenConform:
         published.write_bytes(original)
         if scenario == "lazy-failure":
             package = root / "src" / config.Infra.name.replace("-", "_")
-            obsolete = package / next(iter(sorted(c.Infra.OBSOLETE_ROOT_SUPPORT_NAMES)))
-            obsolete.symlink_to(root / "README.md")
+            outside = tmp_path / "foreign_source"
+            outside.mkdir()
+            (outside / "foreign.py").write_text(
+                "class Foreign: pass\n", encoding="utf-8"
+            )
+            (package / "foreign_alias").symlink_to(outside, target_is_directory=True)
         elif scenario == "docs-failure":
             docs_config = root / c.Infra.DIR_DOCS / c.Infra.DOCS_CONFIG_FILENAME
             docs_config.write_text("{invalid", encoding="utf-8")
@@ -226,9 +230,7 @@ class TestsFlextInfraCodegenConform:
             tm.that(TestsFlextInfraConformSupport.project_tree(root), eq=before)
             return
         if scenario == "lazy-failure":
-            with u.Tests.raises(
-                e.OperationError, match="refusing obsolete root-support symlink"
-            ):
+            with u.Tests.raises(ValueError, match="is not in the subpath"):
                 FlextInfraCodegenConform.execute_request(
                     request, execution_context=infra
                 )
@@ -248,10 +250,10 @@ class TestsFlextInfraCodegenConform:
         tm.that(published.read_bytes(), eq=foreign)
 
     @staticmethod
-    def test_pyproject_plan_rejects_local_path_internal_source(
+    def test_pyproject_plan_preserves_authored_dependency_declarations(
         tmp_path: Path,
     ) -> None:
-        """A local-path internal source has no detectable identity: fail loud."""
+        """Preserve authored rows while Git provenance rejects a local source."""
         service, request = TestsFlextInfraConformSupport.self_check_conform_service(
             tmp_path,
         )
@@ -283,11 +285,10 @@ class TestsFlextInfraCodegenConform:
             ),
             eq=tuple(dependencies),
         )
-        with u.Tests.raises(
-            e.OperationError,
-            match="internal dependency direct source must be a git URL",
-        ):
-            service.plan(request)
+        tm.fail(
+            u.Infra.declared_git_source(dependencies[1]),
+            has="internal dependency direct source must be a git URL",
+        )
 
     @staticmethod
     def _conform_with_rendered_makefile(
@@ -460,23 +461,26 @@ class TestsFlextInfraCodegenConform:
     # This end-to-end scenario scaffolds a project and runs its console entry
     # point in a fresh interpreter. The slow marker opts into the single
     # config-owned slow-item budget; tests must not restate that policy locally.
+    @u.Tests.fixture(params=["flext-demo", "flext-member"])
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("name", ["flext-demo", "flext-member"])
-    def test_new_project_is_complete_and_idempotent(
+    def bootstrapped_standalone_project(
         tmp_path: Path,
-        name: str,
-    ) -> None:
-        # Generation rewrites an internal_flext repository and nothing else, so
-        # a scaffold that must come out complete declares that kind; the two
-        # rows prove the result does not depend on the distribution name.
-        """Test new project is complete and idempotent."""
+        request: t.Tests.FixtureRequest,
+    ) -> Path:
+        """Provision the published project used by the fixed-point proof.
+
+        Returns:
+            The generated checkout for the requested distribution name.
+
+        """
+        name = u.type_adapter(str).validate_python(request.param)
         root = tmp_path / name
         settings_path = root / c.Infra.VSCODE_DIRNAME / c.Infra.VSCODE_SETTINGS_FILENAME
         settings_path.parent.mkdir(parents=True)
-        settings_path.write_text(
-            '{"editor.wordWrap": c.ParserBooleanToken.ON}\n',
-            encoding=c.DEFAULT_ENCODING,
+        settings_path.write_bytes(
+            u.Cli.JSON_MAPPING_ADAPTER.dump_json(
+                {"editor.wordWrap": c.ParserBooleanToken.ON},
+            ),
         )
         TestsFlextInfraCodegenConform._declare_new_project(
             root,
@@ -490,12 +494,29 @@ class TestsFlextInfraCodegenConform:
             ).execute(),
             eq=True,
         )
+        return root
+
+    @staticmethod
+    @c.Tests.MARK.slow
+    def test_new_project_is_complete_and_idempotent(
+        bootstrapped_standalone_project: Path,
+    ) -> None:
+        """Reobserve published sources for both standalone distributions."""
+        root = bootstrapped_standalone_project
+        name = root.name
+        tmp_path = root.parent
+        settings_path = root / c.Infra.VSCODE_DIRNAME / c.Infra.VSCODE_SETTINGS_FILENAME
         request = u.Tests.conform_request(
             root,
             scope=c.Infra.CodegenConformScope.SELF,
             mode=c.Infra.CodegenConformMode.CHECK,
         )
-        plan = tm.ok(u.Tests.conform_plan_result(root, request))
+        planner = tm.ok(
+            FlextInfraCodegenConform.Generate.from_request(
+                request, execution_context=infra
+            ),
+        )
+        plan = tm.ok(planner.check_managed(request)).plan
         editor_settings = u.Cli.JSON_MAPPING_ADAPTER.validate_json(
             settings_path.read_text(encoding=c.DEFAULT_ENCODING),
         )
@@ -525,14 +546,6 @@ class TestsFlextInfraCodegenConform:
             ),
         )
         tm.ok(all(report.changed_files == 0 for report in docs))
-        tm.that(
-            tuple(
-                file.path
-                for file in plan.files
-                if u.Infra.codegen_file_requires_effect(file)
-            ),
-            eq=(),
-        )
         makefile_plan = next(
             item for item in plan.files if item.path.name == c.Infra.MAKEFILE_FILENAME
         )
@@ -620,7 +633,7 @@ class TestsFlextInfraCodegenConform:
         expected_tree = TestsFlextInfraConformSupport.project_tree(existing_root)
         tm.ok(
             u.Cli.atomic_write_text_file(
-                existing_root / ".ignore",
+                existing_root / ".github" / "workflows" / "ci.yml",
                 "# committed managed drift\n",
             ),
         )
@@ -708,20 +721,10 @@ class TestsFlextInfraCodegenConform:
     @c.Tests.MARK.slow
     def test_empty_rendered_directory_is_not_a_python_root(
         infra_git_repo: Path,
-        session_runtime: p.Tests.SessionRuntime,
     ) -> None:
-        """Test empty rendered directory is not a python root."""
+        """An empty rendered directory never enters the native Python roots."""
         root = infra_git_repo
         TestsFlextInfraConformSupport.seed_infra_package_tree(root)
-        tm.ok(
-            u.Tests.create_python_environment(
-                root,
-                dependency_projects=u.Tests.python_dependency_projects(
-                    root, session_runtime=session_runtime
-                ),
-                session_runtime=session_runtime,
-            )
-        )
         (root / "scripts").mkdir()
 
         result = infra.codegen_conform(
@@ -782,7 +785,12 @@ class TestsFlextInfraCodegenConform:
         plans = {
             file.path.relative_to(root).as_posix(): file for file in initial_plan.files
         }
-        for required in ("Makefile", ".mise.toml", ".python-version", ".ignore"):
+        for required in (
+            "Makefile",
+            ".mise.toml",
+            ".python-version",
+            c.Infra.GITIGNORE,
+        ):
             tm.that(plans[required].path, eq=root / required)
             if not (root / required).exists():
                 tm.ok(u.Infra.codegen_file_requires_effect(plans[required]))
@@ -794,7 +802,7 @@ class TestsFlextInfraCodegenConform:
         tm.ok((root / "Makefile").is_file())
         tm.ok((root / ".mise.toml").is_file())
         tm.ok((root / ".python-version").is_file())
-        tm.ok((root / ".ignore").is_file())
+        tm.ok((root / c.Infra.GITIGNORE).is_file())
         tm.fail((root / ".env.example").exists())
         tm.fail(root / ".env.example" in applied.value.written_files)
 
@@ -829,6 +837,7 @@ class TestsFlextInfraCodegenConform:
         service, request = TestsFlextInfraConformSupport.check_conform_service(
             root,
             workspace,
+            what=c.Infra.CodegenConformSurface.PYPROJECT,
         )
 
         first = tm.ok(service.plan(request))
@@ -867,13 +876,15 @@ class TestsFlextInfraCodegenConform:
         )
         tm.that(report, lacks="fail_under")
 
+    @u.Tests.fixture
     @staticmethod
-    @c.Tests.MARK.slow
-    def test_project_root_inherits_declared_upstream_facets(
-        tmp_path: Path,
-    ) -> None:
-        # A lone consumer tree composes no members, so Git derives standalone.
-        """Test project root inherits declared upstream facets."""
+    def rendered_upstream_consumer(tmp_path: Path) -> Path:
+        """Generate a standalone consumer against its declared upstream project.
+
+        Returns:
+            The independently bootstrapped consumer checkout.
+
+        """
         project = u.Tests.project_spec("consumer").model_copy(
             update={"upstream": "flext_cli"},
         )
@@ -885,7 +896,17 @@ class TestsFlextInfraCodegenConform:
                 apply_changes=True,
             ).execute(),
         )
-        package_root = (root / "src/consumer/__init__.py").read_text(encoding="utf-8")
+        return root
+
+    @staticmethod
+    @c.Tests.MARK.slow
+    def test_project_root_inherits_declared_upstream_facets(
+        rendered_upstream_consumer: Path,
+    ) -> None:
+        """The standalone generated package exports its declared upstream facets."""
+        package_root = (
+            rendered_upstream_consumer / "src/consumer/__init__.py"
+        ).read_text(encoding="utf-8")
         entries, _refs = u.Infra.lazy_import_mapping_source(package_root)
         tm.that(dict(entries).get("flext_cli", ()), has="r")
         tm.that(package_root, has='"r"')

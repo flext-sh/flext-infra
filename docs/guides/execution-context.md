@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-11-29.24; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-11-29.26; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -141,19 +141,19 @@ Provider classification composes native types in every family and structural
 protocols only in the protocol family. A module-level family class (a model
 declared beside its part class) fails generation with the part class it must
 move into: facades publish classes through MRO composition. A PEP 695 generic
-member class a namespace inherits from its family part is also published as
-`Name = Part.Name` under `if TYPE_CHECKING:`. This direct class alias preserves
-the own-name publication introduced for python/mypy#22457 and the original
-class's parameters, bounds, defaults, variance and constructor. An explicit
-`Name: TypeAlias = Part.Name` instead specializes the bare class without its
-parameters; a PEP 695 `type` declaration creates a non-callable `TypeAliasType`.
-The runtime still reaches the class through MRO and importing the facade loads
-no part (ADR-018, every facade part is deferred). Each render replaces only a
-generated guard made entirely of exact inherited member aliases, recognizing
-both the former annotated form and the direct form. Each binding must repeat
-the effective native C3 member identity. Authored specializations
-and unrelated guarded declarations remain intact. This retires the publication
-and any now-unused typing imports when the member stops being generic or moves.
+member class remains inherited from its family part, with its original identity,
+parameters, bounds, defaults, variance and constructor. Automatic facade rendering
+adds no type-only shadow. An explicit `Name: TypeAlias = Part.Name` specializes
+the bare class without its parameters; a PEP 695 `type` declaration creates a
+non-callable `TypeAliasType`. Importing the facade loads no part (ADR-018, every
+facade part is deferred). Each render retires only a generated guard made entirely
+of exact inherited member aliases, recognizing both the former annotated form and
+the direct form. Each binding must repeat the effective native C3 member identity.
+Authored specializations and unrelated guarded declarations remain intact. Any
+now-unused typing imports retire with their redundant bindings. The public module
+skeleton context retains its explicit `publications` input and template behavior;
+the facade producer leaves that input empty. This does not change the native
+namespace, provider, collision or Protocol-marker admission contracts.
 A stale
 generated `Name = Name` publication retires with its import once the name is
 reached through a retained base or no longer binds a class.
@@ -863,6 +863,12 @@ Facade export readers receive the elected native source module. Unpublished
 rendered source enters the same invocation project's candidate binding before
 module lookup and export reading; that binding restores its entry candidate on
 exit. A detached string module or a second project cannot supply this identity.
+The conform planner consumes the bound native project directly. It skips
+materializing a second workspace-wide source map for consumers that query the
+project, while the shared binding still authenticates every candidate.
+Base ordering and member lookup reuse one resolver per capture. Provider names
+stay in that resolver. The native model contract is reused only within the
+elected project's module-cache epoch.
 
 Semantic rules use the existing native contract catalog and its typed models,
 protocols and constants vocabulary. The unconnected second Rope DSL interpreter,
@@ -1408,8 +1414,12 @@ their original cause at the existing operation boundary; they never become a
 silently omitted model or an empty successful inventory.
 
 Facade projection composes constants, utilities and models from the exports and
-base order declared in their configured private family. Authored dependency ports
-retain their consumer-owned capability contracts and normal `p` facade composition.
+base order declared in their configured private family. It exposes generic
+classes through their native inheritance. Its managed-class replay removes
+obsolete type-only aliases of those inherited classes so static consumers
+specialize the same class that runtime consumers receive (ADR-031). Authored
+dependency ports retain their consumer-owned capability contracts and normal
+`p` facade composition.
 Protocol placement follows ADR-018: model mirrors correspond to `_models/`,
 internal service contracts and DI ports use `_protocols/_services/`, and external
 integration capabilities use `_protocols/_external/`. The public `p` identities
@@ -1976,9 +1986,14 @@ kind is then detected natively from that dependency; configuration never
 declares it.
 
 The generated project owns its declaration, Makefile, CI workflows, package,
-examples, and tests. Provision and validate it through its own `make setup`,
-`make check`, `make tests`, and `make build`. Its physical environment
-belongs to the generated repository.
+examples, and tests. New family stems carry the copyright and license from the
+same project declaration as the package templates. Generation derives the first
+pyproject's package import scope from the authored seed files in the same
+candidate. Package seeds declared by the catalog, including the environment
+example, are created with the package and retain their authored ownership.
+Provision and validate the checkout through its own `make setup`, `make check`,
+`make tests`, and `make build`. Its physical environment belongs to the generated
+repository.
 
 First generation authenticates the staged scaffold through the explicitly declared
 executor repository's provisioned physical runtime. The executor owns generation
@@ -2933,6 +2948,13 @@ executor methods do not establish that behavioral contract; the original public
 generation command validates admission integration.
 Reusable real-file cohort construction belongs to the existing pytest fixture
 owner; the public-behavior tests receive those validated declarations directly.
+Candidate bootstrap tests provision the source and target repositories in fixture
+setup. Their timed calls exercise recovery, publication, and replay on those repos.
+Each target and each post-publication proof receives a fresh conform planner
+for its elected checkout. The campaign combines their plans before publication;
+prior target identities and pre-publication witnesses stay in their own plan.
+The verification pass compares the same normalized Python bytes the publisher
+would write, preserving the plan's destination and tracking witnesses.
 Repository-wide and initializer generation retain those same passive read states
 and import edges in their invocation state before closing each native snapshot.
 Candidate staging consumes the original objects after closure; it does not keep
@@ -3237,7 +3259,10 @@ binding. Neither step may write locks or qualify the dirty SDK. The native
 requirements artifact is declared once in the template catalog, where
 `bootstrap_distribution` identifies its executor and the destination key owns
 its path. Only a workspace that explicitly provides that distribution projects
-the artifact. The existing dependency owner derives its minimal local closure
+the artifact. A consumer fixture provisioned from a standalone Infra checkout uses
+its frozen installation. It passes an editable supplier only when Infra has a
+real FLEXT superproject with that workspace contract.
+The existing dependency owner derives its minimal local closure
 from `WorkspaceSpec` and PEP 621 declarations; the native DAG owner closes and
 orders it. Native pip reads the relative editable requirements with the supplier
 as its working directory and `--no-deps`, targeting the consumer's physical
@@ -4568,6 +4593,10 @@ No empty marker phase is invoked or converted to success. Zero execution is acce
 only as an integrity-checked cache hit with complete inventory/deselection accounting.
 The SQLite owner checkpoints and checks the integrity of that database before
 and after the run.
+When the runner records a suite interruption, a node may report setup and its
+call before teardown is interrupted. Keep those phases in the receipt. JUnit
+continues to count completed cases, and the incomplete run retains its native
+nonzero outcome.
 
 A caller supplying a qualified fixture to `workspace_tests` elects a single
 source project and a disjoint private working checkout. Testmon uses its

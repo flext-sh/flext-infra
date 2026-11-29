@@ -15,7 +15,7 @@ pytestmark = c.Tests.MARK.slow
 
 
 class TestsFacadeGenericPublication:
-    """A generic member class keeps its identity and gains one publication."""
+    """A generic member class preserves its identity through native inheritance."""
 
     @staticmethod
     def _part(*, generic: bool, additional_generics: bool = True) -> str:
@@ -170,6 +170,22 @@ class TestsFacadeGenericPublication:
         return rendered
 
     @staticmethod
+    def _with_type_only_guard(source: str, guard: str) -> str:
+        """Insert an explicit guarded fixture into its declared namespace.
+
+        Returns:
+            The source containing the supplied guard and its typing imports.
+
+        """
+        future = "from __future__ import annotations\n"
+        namespace = '        """Ledger namespace."""\n'
+        tm.that(source.count(future), eq=1)
+        tm.that(source.count(namespace), eq=1)
+        return source.replace(
+            future, future + "\nfrom typing import TYPE_CHECKING, TypeAlias\n"
+        ).replace(namespace, namespace + "\n" + guard)
+
+    @staticmethod
     def _check_consumer(
         root: Path, consumer: Path, report: Path
     ) -> p.Infra.GateExecution:
@@ -218,11 +234,11 @@ class TestsFacadeGenericPublication:
     def test_generic_member_is_published_and_keeps_its_identity(
         cls, tmp_path: Path, native_consumer: p.Tests.NativeConsumer
     ) -> None:
-        """Only generic members gain a type-only binding to the original class."""
+        """Generic members retain their original class without type-only shadows."""
         root, package, facade = cls._workspace(tmp_path)
         rendered = cls._rendered(package, facade)
-        tm.that(rendered, has="        Summary = ModelsLedger.Summary\n")
-        tm.that(rendered, has="from typing import TYPE_CHECKING\n")
+        tm.that(rendered, lacks="Summary = ModelsLedger.Summary\n")
+        tm.that(rendered, lacks="TYPE_CHECKING")
         tm.that(rendered, lacks="TypeAlias")
         tm.that(rendered, lacks="Entry = ModelsLedger.Entry")
         native_consumer(
@@ -244,24 +260,22 @@ class TestsFacadeGenericPublication:
     def test_generated_legacy_guard_retires_in_one_publication(
         cls, tmp_path: Path
     ) -> None:
-        """Replace the old generated alias without retaining duplicate bindings."""
+        """Retire an explicit legacy alias while preserving the native class."""
         _root, package, facade = cls._workspace(tmp_path)
         rendered = cls._rendered(package, facade)
         tm.ok(
             u.Cli.atomic_write_text_file(
                 facade,
-                rendered.replace(
-                    "from typing import TYPE_CHECKING\n",
-                    "from typing import TYPE_CHECKING, TypeAlias\n",
-                ).replace(
-                    "Summary = ModelsLedger.Summary",
-                    "Summary: TypeAlias = ModelsLedger.Summary",
+                cls._with_type_only_guard(
+                    rendered,
+                    "        if TYPE_CHECKING:\n"
+                    "            Summary: TypeAlias = ModelsLedger.Summary\n",
                 ),
             )
         )
         migrated = cls._rendered(package, facade)
         tm.that(migrated, eq=rendered)
-        tm.that(migrated.count("Summary = ModelsLedger.Summary"), eq=1)
+        tm.that(migrated, lacks="Summary = ModelsLedger.Summary")
         tm.that(migrated, lacks="TypeAlias")
 
     @classmethod
@@ -276,35 +290,33 @@ class TestsFacadeGenericPublication:
         tm.ok(
             u.Cli.atomic_write_text_file(
                 facade,
-                rendered.replace(
-                    "from typing import TYPE_CHECKING\n",
-                    "from typing import TYPE_CHECKING, TypeAlias\n",
-                ).replace(
-                    "        if TYPE_CHECKING:\n",
-                    authored + "\n        if TYPE_CHECKING:\n",
-                    1,
-                ),
+                cls._with_type_only_guard(rendered, authored),
             )
         )
         preserved = cls._rendered(package, facade)
         tm.that(preserved, has=authored)
-        tm.that(preserved.count("Summary = ModelsLedger.Summary"), eq=1)
+        tm.that(preserved, lacks="Summary = ModelsLedger.Summary")
 
     @classmethod
+    @c.Tests.MARK.parametrize("annotated", [False, True])
     @c.Tests.MARK.parametrize("shadow", [False, True])
     def test_type_only_binding_preserves_a_nonredundant_shadow(
         cls,
         tmp_path: Path,
         native_consumer: p.Tests.NativeConsumer,
         *,
+        annotated: bool,
         shadow: bool,
     ) -> None:
         """Only a binding to the effective C3 member may lose its type-only guard."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         directory = u.Infra.facade_family_declared_by(c.Infra.MODELS_PY).directory
         facade = package / c.Infra.MODELS_PY
-        owner = "LeftPart" if shadow else "RightPart"
-        guard = f"    if TYPE_CHECKING:\n        Entry = {owner}.Entry\n"
+        guard = (
+            "    if TYPE_CHECKING:\n"
+            f"        Entry{': TypeAlias' if annotated else ''} = "
+            f"{'LeftPart' if shadow else 'RightPart'}.Entry\n"
+        )
         sources = {
             package / c.Infra.INIT_PY: "",
             package / directory / "owners.py": (
@@ -315,7 +327,7 @@ class TestsFacadeGenericPublication:
             ),
             facade: (
                 f"{c.Infra.AUTOGEN_HEADER}\n"
-                "from typing import TYPE_CHECKING\n"
+                "from typing import TYPE_CHECKING, TypeAlias\n"
                 f"from {package.name}.{directory}.owners import LeftPart, RightPart\n"
                 "class Facade(LeftPart, RightPart):\n"
                 f"{guard}\n"
@@ -458,11 +470,21 @@ class TestsFacadeGenericPublication:
     def test_publication_retires_when_the_member_stops_being_generic(
         cls, tmp_path: Path, *, additional_generics: bool
     ) -> None:
-        """A member that is no longer generic returns to pure MRO composition."""
+        """A member that is no longer generic retires its former guarded alias."""
         _root, package, facade = cls._workspace(
             tmp_path, additional_generics=additional_generics
         )
-        cls._rendered(package, facade)
+        rendered = cls._rendered(package, facade)
+        tm.ok(
+            u.Cli.atomic_write_text_file(
+                facade,
+                cls._with_type_only_guard(
+                    rendered,
+                    "        if TYPE_CHECKING:\n"
+                    "            Summary = ModelsLedger.Summary\n",
+                ),
+            )
+        )
         tm.ok(
             u.Cli.atomic_write_text_file(
                 package / "_models/ledger.py",
@@ -477,15 +499,13 @@ class TestsFacadeGenericPublication:
 
     @classmethod
     def test_previous_explicit_publication_migrates_once(cls, tmp_path: Path) -> None:
-        """Regeneration replaces the old guard and removes its unused import."""
+        """Regeneration removes the old guard and its unused typing import."""
         _root, package, facade = cls._workspace(tmp_path, additional_generics=False)
         rendered = cls._rendered(package, facade)
-        previous = rendered.replace(
-            "from typing import TYPE_CHECKING\n",
-            "from typing import TYPE_CHECKING, TypeAlias\n",
-        ).replace(
-            "Summary = ModelsLedger.Summary\n",
-            "Summary: TypeAlias = ModelsLedger.Summary\n",
+        previous = cls._with_type_only_guard(
+            rendered,
+            "        if TYPE_CHECKING:\n"
+            "            Summary: TypeAlias = ModelsLedger.Summary\n",
         )
         tm.ok(u.Cli.atomic_write_text_file(facade, previous))
         tm.that(cls._rendered(package, facade), eq=rendered)
@@ -500,12 +520,9 @@ class TestsFacadeGenericPublication:
         rendered = cls._rendered(package, facade)
         annotation = ": TypeAlias" if annotated else ""
         specialized = f"Summary{annotation} = ModelsLedger.Summary[int]\n"
-        authored = rendered.replace("Summary = ModelsLedger.Summary\n", specialized)
-        if annotated:
-            authored = authored.replace(
-                "from typing import TYPE_CHECKING\n",
-                "from typing import TYPE_CHECKING, TypeAlias\n",
-            )
+        authored = cls._with_type_only_guard(
+            rendered, "        if TYPE_CHECKING:\n" + "            " + specialized
+        )
         tm.ok(u.Cli.atomic_write_text_file(facade, authored))
         regenerated = cls._rendered(package, facade)
         tm.that(regenerated, has=specialized)

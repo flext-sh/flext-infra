@@ -4,7 +4,10 @@
 {%- if managed_header is not none %}{{ managed_header }}
 {% endif -%}
 {%- if module_prefix is none -%}
-"""{{ documentation }}"""
+"""{{ documentation }}{% if copyright_notice is not none %}
+
+{{ copyright_notice }}
+{% endif %}"""
 
 from __future__ import annotations
 {% if base_class is not none %}

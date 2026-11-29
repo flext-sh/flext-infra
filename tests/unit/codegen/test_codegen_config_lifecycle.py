@@ -20,16 +20,34 @@ pytestmark = c.Tests.MARK.slow
 class TestsFlextInfraCodegenConfigLifecycle:
     """Exercise the generated public config rather than inspect source spelling."""
 
+    @u.Tests.fixture
     @staticmethod
-    def test_generated_config_keeps_settings_independent(
-        installed_artifact_consumer: Path,
-    ) -> None:
-        """The real generated package loads typed YAML and freezes only config."""
+    def installed_generated_config(tmp_path: Path) -> Path:
+        """Generate and install the real consumer before exercising its settings.
+
+        Returns:
+            The installed checkout after its authored test survives the gates.
+
+        """
         root = test_codegen_ci_matrix.TestsFlextInfraCodegenCiMatrix.render_project(
-            installed_artifact_consumer.with_name("generated-contract"),
+            tmp_path / "generated-contract",
         )
-        test_paths = tuple(
-            sorted({
+        manifest = root / c.PYPROJECT_FILENAME
+        payload = u.Tests.toml_payload(manifest.read_text(encoding="utf-8"))
+        project = dict(u.Tests.toml_mapping(payload["project"]))
+        upstream_source = u.Tests.flext_source("flext-cli")
+        upstream = tm.not_none(u.Infra.dep_name(upstream_source))
+        dependencies = u.Tests.toml_strings(project["dependencies"])
+        project["dependencies"] = [
+            upstream_source
+            if u.Infra.dep_name(requirement) == upstream
+            else requirement
+            for requirement in dependencies
+        ]
+        tm.ok(u.Cli.toml_write_mapping(manifest, {**payload, "project": project}))
+        retained_tests = tuple(
+            tm.ok(u.Cli.atomic_read_binary_file_state(path, required=True))
+            for path in sorted({
                 path
                 for directory in u.Infra.native_tool_setting(
                     config.Infra.tooling,
@@ -45,15 +63,14 @@ class TestsFlextInfraCodegenConfigLifecycle:
                 )
                 for path in (root / directory).rglob(pattern)
                 if path.is_file()
-            }),
+            })
         )
         tm.that(
-            bool(test_paths),
-            eq=True,
+            retained_tests,
+            empty=False,
             msg="The generated project must own executable Python tests",
         )
-        for path in test_paths:
-            state = tm.ok(u.Cli.atomic_read_binary_file_state(path, required=True))
+        for state in retained_tests:
             tm.ok(
                 u.Cli.atomic_write_binary_file_guarded(
                     state,
@@ -62,9 +79,33 @@ class TestsFlextInfraCodegenConfigLifecycle:
                     permission_mode=tm.not_none(state.mode),
                 ),
             )
-        retained_tests = tuple(
-            tm.ok(u.Cli.atomic_read_binary_file_state(path, required=True))
-            for path in test_paths
+        test_directory, *_ = u.Infra.native_tool_setting(
+            config.Infra.tooling, "pytest.ini_options", "testpaths", Sequence[str]
+        )
+        test_pattern, *_ = u.Infra.native_tool_setting(
+            config.Infra.tooling, "pytest.ini_options", "python_files", Sequence[str]
+        )
+        authored = root / test_directory / test_pattern.replace("*", "consumer_config")
+        authored.parent.mkdir(parents=True, exist_ok=True)
+        tm.ok(
+            u.Cli.atomic_write_text_file(
+                authored,
+                (
+                    '"""Consumer-owned config contract.\n\n'
+                    f'{u.Infra.copyright_notice(root, module=authored)}\n"""\n\n'
+                    "from flext_demo import FlextDemoConfig, config\n\n\n"
+                    "def test_config_is_the_consumer_singleton() -> None:\n"
+                    '    """Resolve the installed consumer-owned config."""\n'
+                    "    assert FlextDemoConfig.fetch_global() is config\n"
+                ),
+            ),
+        )
+        retained_tests = (
+            *(
+                tm.ok(u.Cli.atomic_read_binary_file_state(state.path, required=True))
+                for state in retained_tests
+            ),
+            tm.ok(u.Cli.atomic_read_binary_file_state(authored, required=True)),
         )
         for verb in ("upg", "setup", "build"):
             output = tm.ok(
@@ -92,6 +133,36 @@ class TestsFlextInfraCodegenConfigLifecycle:
                     root,
                     "resolve the generated consumer declarations and locks",
                 )
+        for verb in ("check", "tests-full"):
+            output = tm.ok(
+                u.Tests.run_isolated_make(
+                    [verb],
+                    cwd=root,
+                    env={
+                        "GITHUB_TOKEN": settings.env_required("GITHUB_TOKEN"),
+                        config.Infra.codegen.make.ci.variable: (""),
+                        c.Infra.ENV_VAR_GITHUB_ACTIONS: (
+                            c.ParserBooleanToken.TRUE.value
+                        ),
+                    },
+                ),
+            )
+            if not u.Cli.process_succeeded(output.outcome):
+                reports = "\n".join(
+                    report.read_text(encoding="utf-8")
+                    for name in ("lint.raw.log", "pyrefly.raw.log")
+                    for report in sorted((root / ".reports").rglob(name))
+                )
+                tm.reject(output.stdout + output.stderr + reports)
+            tm.ok(u.Cli.atomic_verify_binary_file_states(retained_tests))
+        return root
+
+    @staticmethod
+    def test_generated_config_keeps_settings_independent(
+        installed_generated_config: Path,
+    ) -> None:
+        """The real generated package loads typed YAML and freezes only config."""
+        root = installed_generated_config
         script = """
 import os
 import sys
@@ -112,9 +183,12 @@ for port, namespace, singleton in (
     (p.Demo.Config, p.Demo.ConfigNamespace, config),
     (p.Demo.Settings, p.Demo.SettingsNamespace, settings),
 ):
-    assert get_type_hints(port, localns={"p": p})["Demo"] is namespace
+    assert get_type_hints(port.Demo.fget, localns={"p": p})["return"] is namespace
     assert is_protocol(namespace)
-    assert get_protocol_members(namespace) == set(type(singleton.Demo).model_fields)
+    expected_members = get_protocol_members(p.BaseModel) | set(
+        type(singleton.Demo).model_fields
+    )
+    assert get_protocol_members(namespace) == expected_members
     assert isinstance(singleton.Demo, namespace)
 assert Path(str(files("flext_demo"))).resolve().is_relative_to(
     Path(sys.prefix).resolve(),
@@ -216,7 +290,8 @@ assert native.success, native.error
 assert u.Cli.process_succeeded(native.value.outcome), native.value.stderr
 runtime_root = Path.cwd() / "settings-runtime"
 runtime_root.mkdir()
-(runtime_root / c.ENV_FILE_DEFAULT).write_text(
+scoped_env_file = Path(type(settings).model_config["env_file"]).name
+(runtime_root / scoped_env_file).write_text(
     f"{environment_key}={str(enabled).lower()}\\n", encoding="utf-8",
 )
 selected_env_file = Path.cwd() / f"{c.ENV_FILE_DEFAULT}.selected"
@@ -266,6 +341,7 @@ print(
             u.Cli.run_raw(
                 [str(u.Infra.runtime_python(root)), "-c", script],
                 cwd=root,
+                options=m.Cli.ProcessOptions(remove_env_keys=(c.ENV_FILE_ENV_VAR,)),
             ),
         )
         tm.that(
@@ -274,26 +350,6 @@ print(
             msg=process.stdout + process.stderr,
         )
         tm.that(process.stdout, has="generated config: frozen YAML")
-        for verb in ("check", "tests-full"):
-            output = tm.ok(
-                u.Tests.run_isolated_make(
-                    [verb],
-                    cwd=root,
-                    env={
-                        "GITHUB_TOKEN": settings.env_required("GITHUB_TOKEN"),
-                        config.Infra.codegen.make.ci.variable: (""),
-                        c.Infra.ENV_VAR_GITHUB_ACTIONS: (
-                            c.ParserBooleanToken.TRUE.value
-                        ),
-                    },
-                ),
-            )
-            tm.that(
-                u.Cli.process_succeeded(output.outcome),
-                eq=True,
-                msg=output.stdout + output.stderr,
-            )
-            tm.ok(u.Cli.atomic_verify_binary_file_states(retained_tests))
 
     @staticmethod
     def test_initializer_no_op_publishes_observable_request_proof(

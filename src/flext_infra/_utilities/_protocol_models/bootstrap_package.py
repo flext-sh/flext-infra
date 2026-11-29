@@ -40,7 +40,9 @@ class FlextInfraUtilitiesModelsProtocolBootstrapPackage:
 
         """
         bootstrap_init = package_dir / "_protocols" / "__init__.py"
-        return bootstrap_init.is_file() and is_source_bootstrap_owned(bootstrap_init)
+        return bootstrap_init.is_file() and is_source_bootstrap_owned(
+            bootstrap_init.read_text(encoding=c.DEFAULT_ENCODING)
+        )
 
     @classmethod
     def _bootstrap_package_sources(

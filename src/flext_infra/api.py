@@ -76,12 +76,13 @@ class FlextInfra(
         )
         if observed.failure:
             return r[bool].from_failure(observed)
+        ports = self.codegen_conform_collaborators()
         return services.FlextInfraCandidateBootstrapService(
-            planner=codegen.FlextInfraCodegenConform.Generate(
-                repository_root=source_root,
+            planner_factory=lambda root: codegen.FlextInfraCodegenConform.Generate(
+                repository_root=root,
                 state=m.Infra.CodegenConformState(
-                    repository_root=source_root,
-                    ports=self.codegen_conform_collaborators(),
+                    repository_root=root,
+                    ports=ports,
                 ),
                 runtime_settings=self.settings,
                 initial_context=self.context,
