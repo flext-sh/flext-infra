@@ -17,11 +17,14 @@ class TestsFlextInfraPytestConfigReceipts:
 
     @staticmethod
     @c.Tests.MARK.parametrize(
-        "publish_class", [False, True], ids=["instance", "class"]
+        ("publication", "publish_class"),
+        [("instance", False), ("class", True), ("lazy", False)],
+        ids=["instance", "class", "lazy"],
     )
     def test_class_and_instance_exports_bind_leaf_receipts(
         pytester: t.Tests.Pytester,
         *,
+        publication: str,
         publish_class: bool,
     ) -> None:
         """Bind real package config exports without launching another interpreter."""
@@ -37,12 +40,24 @@ class TestsFlextInfraPytestConfigReceipts:
         (packaged_config / "sample.yaml").write_text(
             "alpha: 7\nbeta: 11\n", encoding=c.DEFAULT_ENCODING
         )
-        (package / c.Infra.INIT_PY).write_text(
+        config_owner = "owner_config.py" if publication == "lazy" else c.Infra.INIT_PY
+        (package / config_owner).write_text(
             "from flext_core import FlextConfig\n\n"
             "class Root(FlextConfig):\n    alpha: int\n    beta: int\n\n"
             f"config = {'Root' if publish_class else 'Root.fetch_global()'}\n",
             encoding=c.DEFAULT_ENCODING,
         )
+        if publication == "lazy":
+            (package / c.Infra.INIT_PY).write_text(
+                "from flext_core import FlextLazy\n\n"
+                "lazy = FlextLazy()\n"
+                "lazy_imports = {'config': '.owner_config'}\n"
+                "lazy.install(__name__, globals(), lazy_imports)\n"
+                "lazy.defer_instances(\n"
+                "    __name__, globals(), lazy_imports, ('config',)\n"
+                ")\n",
+                encoding=c.DEFAULT_ENCODING,
+            )
         pytester.syspathinsert(source)
         cache = config.Infra.codegen.make.testmon_cache
         receipts = pytester.path / cache.config_receipts_directory

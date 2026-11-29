@@ -40,6 +40,7 @@ from importlib.util import find_spec
 from pathlib import Path
 
 from flext_core import FlextConfig
+
 from flext_infra import FlextInfraConfig, c, p, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
@@ -130,7 +131,11 @@ class FlextInfraUtilitiesPytestConfigDependencies:
                     # A config class also satisfies the structural model protocol;
                     # its own fetch_global() publishes and returns the instance.
                     singleton = singleton.fetch_global()
-                elif singleton is not None and not isinstance(singleton, p.BaseModel):
+                elif (
+                    singleton is not None
+                    and not isinstance(singleton, type)
+                    and not isinstance(singleton, p.BaseModel)
+                ):
                     # Lazy stand-ins resolve through their existing public owner.
                     singleton = singleton.fetch_global()
                 if singleton is not None:
