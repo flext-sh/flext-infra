@@ -85,6 +85,39 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
         tm.that(u.Tests.is_tracked_under(consumer, policy), eq=False)
 
     @staticmethod
+    def test_gascity_projections_leave_authored_skills_trackable() -> None:
+        """Keep OpenCode install artifacts separate from authored skills."""
+        workspace = u.Tests.workspace_spec(u.Tests.repository_ref("probe-root"))
+        for profile in (
+            c.Infra.MakeProfile.STANDALONE,
+            c.Infra.MakeProfile.WORKSPACE,
+        ):
+            rendered = tm.ok(
+                u.Infra.render_project_gitignore(
+                    config.Infra.codegen,
+                    profile=profile,
+                    project_name="probe-root",
+                    workspace=workspace,
+                ),
+            )
+            for name in (
+                ".gc-skill-ownership.json",
+                "core.gc-agents",
+                "gascity.mayor",
+                "gc.mayor",
+            ):
+                tm.fail(
+                    u.Tests.is_tracked_under(rendered, f".opencode/skills/{name}"),
+                )
+            tm.that(
+                u.Tests.is_tracked_under(
+                    rendered,
+                    ".opencode/skills/project-review/SKILL.md",
+                ),
+                eq=True,
+            )
+
+    @staticmethod
     def test_vendored_package_directory_is_trackable() -> None:
         """A vendored tree inside the package stays tracked and therefore packaged.
 
