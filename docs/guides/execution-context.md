@@ -1999,8 +1999,10 @@ including guarded `.envrc` publication. It must not construct a
 `CodegenConformRequest` in `APPLY` mode or use a `generation_only` flag. Planning,
 publication, physical CAS and staged validation retain one shared implementation.
 Only Conform owns mode, declaration migration, conformance observation, Beads
-identity seeding and routes. Preserve the existing family names; this contract does
-not establish implementation or runtime acceptance.
+identity seeding and routes. Declaration migration validates the composed repository's
+required Beads identity before publishing its declaration or retiring the legacy
+manifest. Preserve the existing family names; this contract does not establish
+implementation or runtime acceptance.
 A declared `_custom-check` replaces the complete check handler. Each invocation
 activates once, runs its pre hook, handler and post hook once, and a failure
 prevents later effects. Initial provisioning remains the responsibility of
