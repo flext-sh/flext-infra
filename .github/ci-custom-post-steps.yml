@@ -1,0 +1,10 @@
+      # Copyright (c) 2026 Datacosmos. SPDX-License-Identifier: MIT
+      # v2026.11.29.1 | Marlon Costa <marlon.costa@datacosmos.com.br>
+      - name: Required complete native check
+        id: infra-check-complete
+        if: ${{ !cancelled() && inputs.full_check != true && steps.approval-setup.outcome == 'success' }}
+        run: CI=Y make check CHECK_PHASE=complete
+      - name: Required full native tests
+        id: infra-tests-full
+        if: ${{ !cancelled() && steps.approval-setup.outcome == 'success' }}
+        run: CI=Y make tests-full
