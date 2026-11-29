@@ -26,7 +26,7 @@ class TestsNestedProtocolFacade:
     ) -> None:
         """A nested package never binds an unrelated top-level namesake."""
         root, source_package = u.Tests.create_lazy_init_workspace(tmp_path)
-        package = source_package / "contracts"
+        package = source_package / "flext_sample"
         qualified = f"{source_package.name}.{package.name}"
         self._write(source_package / "__init__.py", "")
         self._write(package / "__init__.py", "")
@@ -39,12 +39,12 @@ class TestsNestedProtocolFacade:
             "__all__ = ['PayloadOwner']\n"
         )
         self._write(package / "_protocols" / "payload.py", owner)
-        self._write(source_package.parent / "contracts" / "__init__.py", "")
+        self._write(source_package.parent / package.name / "__init__.py", "")
         self._write(
-            source_package.parent / "contracts" / "_protocols" / "__init__.py", ""
+            source_package.parent / package.name / "_protocols" / "__init__.py", ""
         )
         self._write(
-            source_package.parent / "contracts" / "_protocols" / "payload.py", owner
+            source_package.parent / package.name / "_protocols" / "payload.py", owner
         )
         facade = package / "protocols.py"
         self._write(
@@ -59,6 +59,9 @@ class TestsNestedProtocolFacade:
             + "        Payload: type[PayloadOwner.Payload] = PayloadOwner.Payload\n"
             "p = PublicProtocols\n__all__ = ['PublicProtocols', 'p']\n",
         )
+        service = u.Tests.create_lazy_init_service(root)
+        service.module = f"{qualified}._protocols"
+        tm.ok(u.Tests.materialize_lazy_init(service))
         with u.Infra.facade_source_project(root) as (project, sources):
             rendered = tm.ok(
                 tm.not_none(
