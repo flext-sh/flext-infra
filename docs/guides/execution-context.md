@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-11-29.4; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-11-29.5; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -3871,8 +3871,10 @@ Render a recorded pytest run through the public `validate cprofile-report` comma
 passing a captured profile and its paired `.pstats.json` as `--run-receipt`. The
 report owner authenticates the run context, selection and profile digests and elects
 all captured workers from that run; an anchor profile does not select tests or omit
-workers. Report ordering and row limits come from the pytest policy projected into
-Make. Render after the original operation has retained its native outcome, and keep
+workers. Ordinary report ordering and row limits come from the pytest policy
+projected into Make. An explicit diagnostic invocation may expand the public
+report limit to expose installed-provider call chains; it changes only the printed
+rows, never the capture, test selection or deadlines. Render after the original operation has retained its native outcome, and keep
 that first failure if diagnostics also fail. A missing or corrupt capture is a
 reporting failure, never a successful measurement. Diagnostic rendering does not
 select another capture or rerun the workload.
@@ -5519,6 +5521,8 @@ marker; its admission and re-derivation remain with the existing generated-provi
 owners, while authored unresolved bases retain their explicit failure. A namespace
 that directly combines `Protocol` with a concrete part still fails before
 publication. The same rule applies to nested namespace classes.
+Generated facade header rewrites retain the source offsets of the enclosing owner
+until stale bases have been removed.
 Binding identity is proven by the same alias declaration or exact nominal binding,
 never by equal expression text or generic origins with their arguments erased.
 Unknown kinds and unsupported dynamic identity proofs fail explicitly. No metadata

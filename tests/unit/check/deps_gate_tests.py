@@ -715,6 +715,8 @@ class TestsFlextInfraDepsGate:
                 bool(tuple((root / c.Infra.DEFAULT_SRC_DIR).rglob("*.pyc"))), eq=True
             )
             tm.that(u.Infra.publish_runtime_dependency_plan(plan).unwrap(), eq=True)
+            tm.that(scan.settings.path.read_bytes(), ne=before)
+            return
         elif change in {"source", "shipped-source"}:
             plan = u.Infra.runtime_dependency_plan(scan, inputs).unwrap()
             changed = "infra" if change == "shipped-source" else "src"
@@ -764,6 +766,7 @@ class TestsFlextInfraDepsGate:
                 "url = https://example.org/peer.git\nflext-managed = false\n",
                 encoding="utf-8",
             )
+        u.Tests.initialize_git_repo(root)
         pyproject = root / c.PYPROJECT_FILENAME
         payload = t.Infra.MUTABLE_INFRA_MAPPING_ADAPTER.validate_python(
             u.Cli.toml_read_json(pyproject).unwrap(),
