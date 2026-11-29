@@ -13,6 +13,7 @@ from pathlib import Path
 from flext_infra import FlextInfraConfig, c, m, p, r, t, u
 from flext_infra.codegen._conform import FlextInfraCodegenConformBootstrap
 from flext_infra.deps import phases as dependency_phases
+from flext_infra.workspace import FlextInfraWorkspaceDetector
 
 
 class FlextInfraCodegenConformFilePlans(FlextInfraCodegenConformBootstrap):
@@ -269,6 +270,11 @@ class FlextInfraCodegenConformFilePlans(FlextInfraCodegenConformBootstrap):
         )
         if composed.failure:
             return result_type.from_failure(composed)
+        beads = FlextInfraWorkspaceDetector.resolve_beads(
+            root, composed.value.spec.repository
+        )
+        if beads.failure:
+            return result_type.from_failure(beads)
         declaration = cls._codegen_declaration_plan(
             root,
             layers[1],

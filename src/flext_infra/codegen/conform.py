@@ -147,8 +147,13 @@ class FlextInfraCodegenConform:
         targets = u.Infra.repository_operation_targets(request.root, request.scope)
         if targets.failure:
             return r[bool].from_failure(targets)
+        root = request.root.expanduser().resolve()
         files: list[p.Infra.CodegenFilePlan] = []
         for target in targets.value:
+            if not target.root.resolve().is_relative_to(root):
+                return r[bool].fail(
+                    f"declared repository escapes workspace root: {target.root}",
+                )
             if (
                 target.managed is False
                 or not u.Infra.workspace_manifest_path(target.root).is_file()

@@ -2032,8 +2032,10 @@ including guarded `.envrc` publication. It must not construct a
 `CodegenConformRequest` in `APPLY` mode or use a `generation_only` flag. Planning,
 publication, physical CAS and staged validation retain one shared implementation.
 Only Conform owns mode, declaration migration, conformance observation, Beads
-identity seeding and routes. Preserve the existing family names; this contract does
-not establish implementation or runtime acceptance.
+identity seeding and routes. Declaration migration validates the composed repository's
+required Beads identity before publishing its declaration or retiring the legacy
+manifest. Preserve the existing family names; this contract does not establish
+implementation or runtime acceptance.
 A declared `_custom-check` replaces the complete check handler. Each invocation
 activates once, runs its pre hook, handler and post hook once, and a failure
 prevents later effects. Initial provisioning remains the responsibility of
@@ -3460,8 +3462,9 @@ environment, never recursive Make arguments. Only the non-secret source and
 extraction status travel with internal Make dispatch. Native Mise inherits the
 credential exports. The generated Make and direnv owners isolate global/system
 configuration discovery; other caller environment values remain inherited.
-`make status` reports the elected source, native extraction status, token
-presence and CI context once. The workspace-environment and network-credential
+When declared by the repository, `make status` reports the elected source, native
+extraction status, token presence and CI context once.
+The workspace-environment and network-credential
 guards report the same metadata on refusal, to stderr. If the checkout
 defers election, the diagnostic reports the known caller alias or `none`
 with extraction `not-selected`. An environment credential never reports a
@@ -3469,8 +3472,8 @@ command extraction. A successful bootstrap adds no such diagnostic.
 
 Optional credentials do not block offline verbs. In `setup` and `upg`, a selected
 gh producer's failure retains its native diagnostic and exit status before the
-first Mise lock or install; success with an empty credential also fails before
-provisioning. The shared guard records the refusal in the existing typed
+first Mise lock or install; success with an empty credential also fails with exit 2
+before provisioning. The shared guard records the refusal in the existing typed
 bootstrap operation report as `network-auth`, with the original exit status
 and no provisioned files.
 CI classification and caller precedence are unchanged. An invalid supplied token

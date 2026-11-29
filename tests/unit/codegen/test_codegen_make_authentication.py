@@ -10,9 +10,12 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from flext_infra import config
-from tests import c, m, p, tm, u
+from tests import c, m, tm, u
 
 pytestmark = c.Tests.MARK.slow
+
+
+_STATUS = m.Infra.MakeVerbSpec(name="status", description="Probe the active runtime.")
 
 
 class TestsFlextInfraCodegenMakeAuthentication:
@@ -23,17 +26,12 @@ class TestsFlextInfraCodegenMakeAuthentication:
         tmp_path: Path,
         expected: str,
         env: Mapping[str, str],
-    ) -> p.Cli.CommandOutput:
-        """Run a public verb whose tool child asserts every credential name.
-
-        Returns:
-            The successful make process output.
-
-        """
+    ) -> None:
+        """Run a public verb whose tool child asserts every credential name."""
         project_root, _ = u.Tests.render_make_environment(
             tmp_path,
             c.Infra.MakeProfile.STANDALONE,
-            shape=u.Tests.MakeEnvironmentShape(package=False),
+            shape=u.Tests.MakeEnvironmentShape(package=False, extra_verbs=(_STATUS,)),
         )
         tm.ok(u.Tests.create_python_environment(project_root))
         (project_root / "auth_probe.py").write_text(
@@ -83,7 +81,6 @@ class TestsFlextInfraCodegenMakeAuthentication:
         )
         tm.that(process.stdout.splitlines().count(diagnostic), eq=1)
         tm.that(process.stdout + process.stderr, lacks=expected)
-        return process
 
     @staticmethod
     def test_make_exports_the_caller_credential_under_every_name(
@@ -143,10 +140,11 @@ class TestsFlextInfraCodegenMakeAuthentication:
         project_root, _ = u.Tests.render_make_environment(
             tmp_path,
             c.Infra.MakeProfile.STANDALONE,
-            shape=u.Tests.MakeEnvironmentShape(package=False),
+            shape=u.Tests.MakeEnvironmentShape(package=False, extra_verbs=(_STATUS,)),
         )
-        if verb == "status":
+        if verb != "help":
             tm.ok(u.Tests.create_python_environment(project_root))
+        if verb == "status":
             (project_root / "custom.mk").write_text(
                 "_custom-status:\n"
                 '\t@test -z "$${GITHUB_TOKEN:-}$${GH_TOKEN:-}$${MISE_GITHUB_TOKEN:-}"\n'
@@ -163,7 +161,11 @@ class TestsFlextInfraCodegenMakeAuthentication:
                 },
             ),
         )
-        tm.ok(u.Cli.process_succeeded(process.outcome))
+        tm.that(
+            u.Cli.process_succeeded(process.outcome),
+            eq=True,
+            msg=process.stdout + process.stderr,
+        )
         if verb == "status":
             lines = process.stdout.splitlines()
             tm.that(lines.count("offline-status-handler-complete"), eq=1)
@@ -171,7 +173,7 @@ class TestsFlextInfraCodegenMakeAuthentication:
             tm.that(diagnostic, has="present=no ci=unset")
         tm.that(
             u.Infra.runtime_environment_dir(project_root).exists(),
-            eq=verb == "status",
+            eq=verb != "help",
         )
 
     @staticmethod
@@ -241,6 +243,14 @@ class TestsFlextInfraCodegenMakeAuthentication:
             f"ci={'local' if local_ci else 'unset'}"
         )
         tm.that(process.stderr.splitlines().count(auth), eq=1)
+        tm.that(
+            process.stderr,
+            has=[
+                "the declared GitHub credential command",
+                f"exited {extraction_exit}",
+                "without a token; refusing anonymous network access",
+            ],
+        )
         tm.that(process.stderr, has=f"Error {extraction_exit}")
         tm.that(process.stdout + process.stderr, lacks="oauth_token")
         report = m.Infra.WorkspaceOperationReport.model_validate_json(
