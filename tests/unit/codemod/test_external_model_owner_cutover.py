@@ -172,9 +172,31 @@ class TestsFlextInfraExternalModelOwnerCutover:
 
     @staticmethod
     @c.Tests.MARK.parametrize("deferred", [False, True], ids=["eager", "deferred"])
+    @c.Tests.MARK.parametrize(
+        ("installer_import", "installer_qualifier"),
+        [
+            u.Tests.param(
+                "import flext_core.lazy as lazy",
+                "lazy",
+                id="import-module",
+            ),
+            u.Tests.param(
+                "from flext_core import lazy",
+                "lazy",
+                id="from-module",
+            ),
+            u.Tests.param(
+                "from flext_core import lazy as publication",
+                "publication",
+                id="from-module-alias",
+            ),
+        ],
+    )
     def test_external_model_rename_preserves_independent_lazy_publications(
         tmp_path: Path,
         native_consumer: p.Tests.NativeConsumer,
+        installer_import: str,
+        installer_qualifier: str,
         *,
         deferred: bool,
     ) -> None:
@@ -191,13 +213,13 @@ class TestsFlextInfraExternalModelOwnerCutover:
         )
         sources = {
             package / c.Infra.INIT_PY: (
-                "import flext_core.lazy as lazy\n"
+                f"{installer_import}\n"
                 "import ai_hub._models.foreign as other_module\n"
                 "other_alias = other_module\n"
                 "other_alias.install_lazy_exports = False\n"
                 "__all__ = ('AiHubModelPipeline',)\n"
                 "literal_exports = __all__\n"
-                "lazy.install_lazy_exports(\n"
+                f"{installer_qualifier}.install_lazy_exports(\n"
                 "    module_name=__name__, module_globals=globals(),\n"
                 "    lazy_imports={'AiHubModelPipeline': '.protocols'},\n"
                 "    public_exports=('AiHubModelPipeline',),\n"
@@ -316,7 +338,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
 
     @staticmethod
     @c.Tests.MARK.parametrize(
-        ("initializer_source", "refusal"),
+        ("initializer_source", "refusal", "import_installer"),
         [
             u.Tests.param(
                 "install_lazy_exports(\n"
@@ -327,6 +349,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 "    },\n"
                 ")\n",
                 "destination is occupied",
+                True,
                 id="published-destination",
             ),
             u.Tests.param(
@@ -338,6 +361,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 "'AiHubProtocolsModelPipeline'),\n"
                 ")\n",
                 "destination is occupied",
+                True,
                 id="namespace-destination",
             ),
             u.Tests.param(
@@ -345,6 +369,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 "payload = routes\n"
                 "install_lazy_exports(__name__, globals(), routes)\n",
                 "literal is shared",
+                True,
                 id="shared-mapping",
             ),
             u.Tests.param(
@@ -355,6 +380,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 "    public_exports=names,\n"
                 ")\n",
                 "literal is shared",
+                True,
                 id="shared-metadata",
             ),
             u.Tests.param(
@@ -364,6 +390,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 "    lazy_imports={'AiHubModelPipeline': '.model_pipeline'},\n"
                 ")\n",
                 "current module namespace",
+                True,
                 id="foreign-namespace",
             ),
             u.Tests.param(
@@ -371,6 +398,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 "    'foreign', globals(), {'AiHubModelPipeline': '.model_pipeline'},\n"
                 ")\n",
                 "current module namespace",
+                True,
                 id="foreign-module-name",
             ),
             u.Tests.param(
@@ -379,6 +407,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 "    __name__, globals(), {'AiHubModelPipeline': '.model_pipeline'},\n"
                 ")\n",
                 "current module namespace",
+                True,
                 id="shadowed-module-name",
             ),
             u.Tests.param(
@@ -388,6 +417,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 "    __name__, globals(), {'AiHubModelPipeline': '.model_pipeline'},\n"
                 ")\n",
                 "current module namespace",
+                True,
                 id="shadowed-globals",
             ),
             u.Tests.param(
@@ -396,6 +426,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 "    {'AiHubModel' + 'Pipeline': '.model_pipeline'},\n"
                 ")\n",
                 "ambiguous native mapping",
+                True,
                 id="opaque-mapping-key",
             ),
             u.Tests.param(
@@ -406,6 +437,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 "if exports_enabled:\n"
                 "    __all__ = ('AiHubModelPipeline',)\n",
                 "__all__ has a separate later owner",
+                True,
                 id="later-conditional-all",
             ),
             u.Tests.param(
@@ -414,6 +446,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 ")\n"
                 "del __all__\n",
                 "__all__ has a separate later owner",
+                True,
                 id="later-deleted-all",
             ),
             u.Tests.param(
@@ -425,6 +458,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 "    __all__ = ('AiHubModelPipeline',)\n"
                 "finish()\n",
                 "__all__ has a separate later owner",
+                True,
                 id="later-global-all-without-source-binding",
             ),
             u.Tests.param(
@@ -437,6 +471,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 ")\n"
                 "finish()\n",
                 "__all__ has a separate later owner",
+                True,
                 id="earlier-helper-writes-installed-all",
             ),
             u.Tests.param(
@@ -447,6 +482,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 ")\n"
                 "from builtins import globals\n",
                 "current module namespace",
+                True,
                 id="globals-imported-after-use",
             ),
             u.Tests.param(
@@ -457,6 +493,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 ")\n"
                 "from flext_core.lazy import install_lazy_exports as publish\n",
                 "preceding installer binding",
+                True,
                 id="installer-imported-after-shadowed-call",
             ),
             u.Tests.param(
@@ -467,6 +504,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 "def publish(*args):\n"
                 "    return args\n",
                 "preceding installer binding",
+                True,
                 id="installer-rebound-after-use",
             ),
             u.Tests.param(
@@ -479,6 +517,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 "    __name__, globals(), {'AiHubModelPipeline': '.model_pipeline'},\n"
                 ")\n",
                 "preceding installer binding",
+                True,
                 id="installer-member-rebound-through-module-alias",
             ),
             u.Tests.param(
@@ -491,6 +530,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 "    __name__, globals(), {'AiHubModelPipeline': '.model_pipeline'},\n"
                 ")\n",
                 "preceding installer binding",
+                True,
                 id="installer-member-receiver-rebound-after-write",
             ),
             u.Tests.param(
@@ -503,7 +543,29 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 "    __name__, globals(), {'AiHubModelPipeline': '.model_pipeline'},\n"
                 ")\n",
                 "preceding installer binding",
+                True,
                 id="installer-member-write-in-helper",
+            ),
+            u.Tests.param(
+                "from flext_core import lazy as publication\n"
+                "publication.install_lazy_exports = False\n"
+                "publication.install_lazy_exports(\n"
+                "    __name__, globals(), {'AiHubModelPipeline': '.model_pipeline'},\n"
+                ")\n",
+                "preceding installer binding",
+                True,
+                id="from-imported-installer-module-member-rebound",
+            ),
+            u.Tests.param(
+                "from flext_core import lazy as publication\n"
+                "import ai_hub._models.foreign as foreign\n"
+                "publication = foreign\n"
+                "publication.install_lazy_exports(\n"
+                "    __name__, globals(), {'AiHubModelPipeline': '.model_pipeline'},\n"
+                ")\n",
+                "preceding installer binding",
+                True,
+                id="from-imported-installer-module-rebound",
             ),
             u.Tests.param(
                 "from .._models.foreign import *\n"
@@ -511,6 +573,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 "    __name__, globals(), {'AiHubModelPipeline': '.model_pipeline'},\n"
                 ")\n",
                 "destination is occupied",
+                True,
                 id="wildcard-namespace-destination",
             ),
             u.Tests.param(
@@ -519,7 +582,17 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 "    __name__, globals(), {'AiHubModelPipeline': '.model_pipeline'},\n"
                 ")\n",
                 "masks a different binding",
+                True,
                 id="masked-foreign-original",
+            ),
+            u.Tests.param(
+                "from flext_core.lazy import *\n"
+                "install_lazy_exports(\n"
+                "    __name__, globals(), {'AiHubModelPipeline': '.model_pipeline'},\n"
+                ")\n",
+                "preceding installer binding",
+                False,
+                id="wildcard-only-installer",
             ),
         ],
     )
@@ -527,6 +600,8 @@ class TestsFlextInfraExternalModelOwnerCutover:
         tmp_path: Path,
         initializer_source: str,
         refusal: str,
+        *,
+        import_installer: bool,
     ) -> None:
         """Refuse a competing destination or shared data before any source effect."""
         root, package = u.Tests.create_lazy_init_workspace(
@@ -535,16 +610,18 @@ class TestsFlextInfraExternalModelOwnerCutover:
         module = package / "protocols" / "model_pipeline.py"
         initializer = module.parent / c.Infra.INIT_PY
         foreign = package / "_models" / "foreign.py"
+        installer_import = (
+            "from flext_core.lazy import install_lazy_exports\n"
+            if import_installer
+            else ""
+        )
         sources = {
             module: "class AiHubModelPipeline:\n    pass\n",
             foreign: (
                 "class AiHubModelPipeline:\n    pass\n"
                 "class AiHubProtocolsModelPipeline:\n    pass\n"
             ),
-            initializer: (
-                "from flext_core.lazy import install_lazy_exports\n"
-                f"{initializer_source}"
-            ),
+            initializer: f"{installer_import}{initializer_source}",
         }
         for path, source in sources.items():
             tm.ok(u.Cli.ensure_dir(path.parent))

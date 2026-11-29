@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-11-29.15; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-11-29.17; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -104,6 +104,14 @@ retains the SDK's treatment of quoted references and supplies its native origin
 to the protocol-organization phase. That phase owns relocation of the legacy
 capability to its external protocol owner and verifies the public binding in the
 same candidate; the legacy generated holder is not an authored update target.
+
+The SDK's `ChangeSignature.get_changes` removal path preserves surviving
+keyword-only parameters for changes confined to one declaration. It still refuses
+positional-only signatures, hierarchy-wide removal involving keyword-only
+parameters, and removal of a variadic binding while keyword-only parameters remain.
+The elected revision comes from `Infra.codegen.toolchain.uv_override_dependencies`:
+native generation projects that declaration into project metadata before
+`make upg` resolves its lock; `setup` installs the locked source.
 
 Audit report publication accepts the JSON writer's Result before writing
 Markdown. A failed JSON destination must escape through the current Result
@@ -3653,6 +3661,12 @@ stable preceding import or a single alias of such an import. A nested write
 cannot establish execution order from its source position. Destinations already
 occupied by explicit or wildcard exports and masked foreign bindings remain
 refusals before publication.
+The native import layouts select direct installers and canonical module qualifiers,
+including `from flext_core import lazy` and its aliases. The publication owner then
+admits the selected binding once, before using its native object. Competing module
+or installer-member writes remain refusals for every supported import form.
+Wildcard installer imports remain selected candidates so the owner can refuse
+their missing nominal import provenance before publishing any rename.
 Literal aliases must have one consuming use across all elected project snapshots.
 Unrelated aliases and metadata remain intact. Opaque mapping keys, shared literals
 and later competing writes or deletions of `__all__` cannot authorize a partial

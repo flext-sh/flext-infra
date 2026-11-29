@@ -173,10 +173,10 @@ class FlextInfraUtilitiesRopeMovePublication:
     def _class_publication_mappings(
         cls, module: p.Infra.RopeSourceModule, index: t.Infra.RopeNativeBindingIndex
     ) -> tuple[t.Infra.RopeNativeStringMapping, ...]:
-        """Select module-scope calls by the installer's native import provenance.
+        """Select module-scope calls declared by the native import layouts.
 
         Returns:
-            The authenticated installer mapping facts from the source snapshot.
+            Candidate mapping facts whose binding is admitted by the owner.
 
         """
         scope = module.get_scope()
@@ -196,10 +196,8 @@ class FlextInfraUtilitiesRopeMovePublication:
                 if region is None or mapping.structural_scope is not scope:
                     continue
                 local = word.get_word_at(region[0])
-                if (
-                    (mapping.callee_member is None and local in direct)
-                    or (mapping.callee_member == installer and local in qualified)
-                    or cls._class_publication_installer(mapping) is not None
+                if (mapping.callee_member is None and local in direct) or (
+                    mapping.callee_member == installer and local in qualified
                 ):
                     selected[region] = mapping
         return tuple(selected.values())
@@ -218,17 +216,19 @@ class FlextInfraUtilitiesRopeMovePublication:
             c.Infra.LAZY_BOOTSTRAP_ROOT_PACKAGE,
             c.Infra.LAZY_BOOTSTRAP_MODULE,
         )
+        installer = "install_lazy_exports"
         layouts = tuple(
-            layout for layout in index.import_layouts()
+            layout
+            for layout in index.import_layouts()
             if index.context_at(layout.region[0]).structural_scope is scope
         )
         return (
             frozenset(
-                alias or imported
+                installer if imported == "*" else alias or imported
                 for layout in layouts
                 if layout.level == 0 and layout.module_name in providers
                 for imported, alias, _region in layout.aliases
-                if imported == "install_lazy_exports"
+                if imported in {installer, "*"}
             ),
             frozenset(
                 alias or imported.partition(".")[0]
@@ -236,6 +236,13 @@ class FlextInfraUtilitiesRopeMovePublication:
                 if layout.module_region is None
                 for imported, alias, _region in layout.aliases
                 if imported in providers
+            )
+            | frozenset(
+                alias or imported
+                for layout in layouts
+                if layout.level == 0 and layout.module_name is not None
+                for imported, alias, _region in layout.aliases
+                if f"{layout.module_name}.{imported}" == c.Infra.LAZY_BOOTSTRAP_MODULE
             ),
         )
 
@@ -289,6 +296,14 @@ class FlextInfraUtilitiesRopeMovePublication:
             and types.imported_module(binding)
             and binding.module_name in modules
             and binding.level == 0
+        ):
+            return binding
+        elif (
+            mapping.callee_member == "install_lazy_exports"
+            and types.imported_name(binding)
+            and binding.imported_module.level == 0
+            and f"{binding.imported_module.module_name}.{binding.imported_name}"
+            == c.Infra.LAZY_BOOTSTRAP_MODULE
         ):
             return binding
         return None
