@@ -41,43 +41,6 @@ def _assert_conform_check_reaches_fixed_point(root: Path) -> None:
 class TestsFlextInfraCodegenConform:
     """Prove one SSOT for project creation and existing-tree conformance."""
 
-    @staticmethod
-    def _declare_new_project(
-        root: Path, name: str, project: p.Infra.ProjectSpec
-    ) -> None:
-        """Prepare Git and the target's typed declaration before initialization."""
-        root.mkdir(parents=True, exist_ok=True)
-        repository = u.Tests.repository_ref(
-            name,
-            role=c.Infra.MakeProfile.STANDALONE,
-        )
-        integration = u.Tests.integration()
-        u.Tests.initialize_unborn_git_repo(
-            root,
-            origin_url=repository.url,
-            branch=integration.branch,
-        )
-        u.Tests.copy_tracked_mise_seeds(root)
-        u.Tests.write_project_beads_config(root, name)
-        declaration = m.Infra.RepositoryDeltaSpec.model_validate({
-            "project": project,
-            "integration": integration,
-        })
-        tm.ok(
-            u.Cli.yaml_dump(
-                root / c.CONFIG_DIR_NAME / c.Infra.CODEGEN_CONFIG_FILENAME,
-                {
-                    "Infra": {
-                        "codegen": {
-                            "repository": declaration.model_dump(
-                                mode="json", exclude_unset=True
-                            ),
-                        },
-                    },
-                },
-            )
-        )
-
     @u.Tests.fixture(scope="module")
     @staticmethod
     def conformed_template(
@@ -482,7 +445,7 @@ class TestsFlextInfraCodegenConform:
                 {"editor.wordWrap": c.ParserBooleanToken.ON},
             ),
         )
-        TestsFlextInfraCodegenConform._declare_new_project(
+        TestsFlextInfraConformSupport.declare_new_project(
             root,
             name,
             u.Tests.project_spec(name).model_copy(update={"upstream": "flext_cli"}),
@@ -889,7 +852,7 @@ class TestsFlextInfraCodegenConform:
             update={"upstream": "flext_cli"},
         )
         root = tmp_path / "consumer"
-        TestsFlextInfraCodegenConform._declare_new_project(root, "consumer", project)
+        TestsFlextInfraConformSupport.declare_new_project(root, "consumer", project)
         tm.ok(
             FlextInfraCodegenMakeBootstrap(
                 repository_root=root,
