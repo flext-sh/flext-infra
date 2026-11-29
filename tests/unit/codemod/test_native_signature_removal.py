@@ -34,6 +34,17 @@ class TestsFlextInfraNativeSignatureRemoval:
             ),
             u.Tests.param(
                 "import inspect\n"
+                "def build(value: str, index: str) -> str: return value + index\n"
+                "evidence = (build('a', 'b'), build(value='a', index='b'))\n"
+                "annotations = tuple((name, value) for name, value in "
+                "build.__annotations__.items() if name != 'index')\n"
+                "parameter_names = tuple(inspect.signature(build).parameters)\n",
+                "build",
+                "'b'",
+                id="compact-declaration-and-body",
+            ),
+            u.Tests.param(
+                "import inspect\n"
                 "def build(value: int, index: str, *, suffix: str = '!') -> str:\n"
                 "    if value:\n"
                 "        return index + build(value - 1, index=index, suffix=suffix)\n"
@@ -151,13 +162,32 @@ class TestsFlextInfraNativeSignatureRemoval:
                 "    def read() -> str:\n        return index\n    return read()\n",
                 id="captured-read",
             ),
+            u.Tests.param(
+                '    def describe(value: "index") -> str:\n'
+                "        return 'retained'\n"
+                "    return 'retained'\n",
+                id="quoted-parameter-annotation",
+            ),
+            u.Tests.param(
+                '    value: "index"\n'
+                "    return 'retained'\n",
+                id="quoted-local-annotation",
+            ),
+            u.Tests.param(
+                "    index = 'changed'\n    return 'retained'\n",
+                id="write",
+            ),
+            u.Tests.param(
+                "    del index\n    return 'retained'\n",
+                id="delete",
+            ),
         ],
     )
     def test_native_retirement_preserves_live_body_bindings(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
         body: str,
     ) -> None:
-        """Refuse retirement while direct or captured reads bind the parameter."""
+        """Refuse retirement while native body references bind the parameter."""
         workspace, path = rope_contract_consumer
         source = "def build(index: str) -> str:\n" + body
         original = source.encode(c.DEFAULT_ENCODING)

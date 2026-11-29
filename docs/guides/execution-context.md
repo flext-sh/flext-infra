@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-11-29.9; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-11-29.10; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -94,11 +94,12 @@ For an explicit replacement, the existing native Restructure request authenticat
 the exact parameter identity before rewriting its body references. The current
 Contracts owner stages those changes into its captured source view before native
 ChangeSignature removes the parameter and updates the complete caller population.
-Native occurrence selection distinguishes parameter reads from keyword-argument
-labels. The body-reference refusal uses the SDK's native keyword filter;
-positional and named callers remain in ChangeSignature's complete
-consumer population. Direct reads and captured closure bindings continue to block
-removal before publication.
+Native occurrence selection distinguishes parameter references from keyword-argument
+labels through the SDK's finder policy. The body-reference refusal excludes only
+its native formal-token declaration after that selection; direct reads, writes,
+deletes, captured closure bindings and quoted annotation references continue to
+block removal. Positional and named callers remain in ChangeSignature's complete
+consumer population.
 
 Audit report publication accepts the JSON writer's Result before writing
 Markdown. A failed JSON destination must escape through the current Result
