@@ -235,7 +235,7 @@ class TestsFlextInfraRuleCatalogCache:
                         "kind": "call",
                         "matches": {
                             "captured-call": {"BODY": {"pattern": "only($VALUE)"}}
-                        }
+                        },
                     },
                     "fix": "owned($VALUE)",
                 },
