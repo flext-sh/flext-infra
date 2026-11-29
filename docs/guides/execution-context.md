@@ -4206,6 +4206,10 @@ The lazy planning report records `ownership=authored`, `disposition=retained` an
 existing RETAIN action. Publication reelects ownership from the current target before
 its single write, so a later authored replacement is retained and is not counted as
 a generated file. No directory-name exemption list selects this behavior.
+Initializer planning honors same-run facade parents before their inheriting
+packages. A parent initializer being generated in the same run supplies its planned
+export set on the first render, including when its checkout path sorts after the
+child's. Unrelated packages retain the existing bottom-up planning preference.
 Shared input snapshots document the planner's inputs; later source edits do not
 invalidate an entire generation. Directed validation checks the actual generated
 targets rather than comparing every source with an earlier workspace snapshot.

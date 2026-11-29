@@ -235,7 +235,12 @@ class FlextInfraApplyRenames:
             text_states, text_scanned = FlextInfraCodemodRenameSources.inventory(
                 snapshot.members, params, python_sources=False
             )
-            states.update(text_states)
+            states.update(
+                (path, state.model_copy(update={"content": overrides[path]}))
+                if path in overrides
+                else (path, state)
+                for path, state in text_states.items()
+            )
             scanned += text_scanned
         return states, scanned
 
