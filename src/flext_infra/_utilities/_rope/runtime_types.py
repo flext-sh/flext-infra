@@ -26,7 +26,6 @@ class FlextInfraUtilitiesRopeRuntimeScopes(FlextInfraUtilitiesRopeRuntimeBase):
         """
         return isinstance(value, cls.runtime_type("rope.base.pyscopes", "Scope"))
 
-
     @classmethod
     def native_occurrence(
         cls, value: p.AttributeProbe
