@@ -3386,27 +3386,20 @@ level, the divergence remains a failure.
 
 ## Bootstrap credentials
 
-The GitHub credential is selected in the generated Makefile preamble, for every
-Make entry: the first non-empty of the caller's `GITHUB_TOKEN`, `GH_TOKEN`,
-`MISE_GITHUB_TOKEN`, then the existing `gh auth token` producer in the declared
-local or unset CI context. Make exports that one value as `GITHUB_TOKEN`, `GH_TOKEN`,
-and `MISE_GITHUB_TOKEN`, so gh, uv, and mise read the same credential and no inherited
-alias can shadow it; `GITHUB_API_TOKEN` is unexported. Native Mise inherits those
-exports. The generated Make and direnv owners isolate global/system configuration
-discovery, not all process variables; other caller environment values remain
-inherited. `status` reports the selected source, extraction exit status, credential
-presence, and CI classification without printing the value or credential-command
-stderr. Its initial entry reports the producer; a recursive entry can report the
-normalized inherited `GITHUB_TOKEN` instead. Caller credentials report extraction
-as `not-selected`, not as a successful credential-command invocation.
+The generated Makefile selects the first non-empty caller credential from
+`GITHUB_TOKEN`, `GH_TOKEN` and `MISE_GITHUB_TOKEN`. A local invocation without a
+caller credential can select the configured command in the host Mise scope when
+its executable is available. The first `setup` invocation establishes trust
+before its provisioning rerun selects a credential. Make exports the selected
+value under all three names and unexports `GITHUB_API_TOKEN`. Native Mise
+inherits those exports alongside the remaining caller environment.
 
-Optional credentials do not block offline verbs. In `setup` and `upg`, a selected
-gh producer's failure is reported and its exit status propagated before the first
-Mise lock or install; success with an empty credential also fails before provisioning.
-CI classification and caller precedence are unchanged. An invalid supplied token
-preserves the backend's native error, without an
-anonymous retry or source switch. CI jobs inject `GITHUB_TOKEN`; containers receive
-the variable or a BuildKit secret explicitly.
+Optional credentials do not block offline verbs. A selected command that fails
+or returns no token makes `setup` provisioning and `upg` fail before writing a
+lock. The error names the command and its exit status. A supplied token reaches
+the backend directly and a backend failure remains the operation's error. CI
+jobs inject `GITHUB_TOKEN`. Containers receive the variable or a BuildKit secret
+explicitly.
 
 The Make test launcher strips inherited GitHub credential aliases. The caller
 credential test supplies one alias explicitly. The host credential test supplies
