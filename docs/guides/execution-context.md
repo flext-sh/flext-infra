@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-11-28.12; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-11-29.2; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -717,6 +717,15 @@ their declared hook contract; they are not a second selector registry. Generatio
 renders the script verbs from that same registry: every verb and alias a command
 header declares in a declared root gets one public target, without an `all.sh`
 entrypoint or a mirroring `extra_verbs` entry.
+
+The facade-base phase keeps its header selection, declared-parent resolution,
+source rewrite and combined edit receipt in the existing facade-base rewrite part.
+The same declaration and composition owners remain in the same MRO order.
+Behavior-reference rewriting retains its own lazy member path; selecting the
+base phase does not load the unused behavior import-management capability.
+This uses the existing generated exports and source-derived lazy members, without
+another import mechanism. Runtime qualification still exercises the complete
+phase and its unchanged-source second pass.
 
 Facade planning preserves the complete import identity elected by the project
 discovery owner, including nested and namespace packages. A directory basename is
@@ -4345,9 +4354,12 @@ Missing required roots remain failed inventory entries. Explicit Git management,
 repository code-generation and read-only policies determine applicability; inapplicable
 entries retain their reason and receive no successful native outcome. Independent roots
 continue after a returned failure, and the original first failure remains the command
-result. The batch utility publishes typed receipts under the exact worktree Git
-directory's `.reports/setup-operations/`. Each receipt records actual roots,
-execution, native outcomes, returned paths and central issues.
+result. The batch utility publishes typed receipts in the invoking root's
+`.reports/setup-operations/`, including a valid standalone scaffold before Git
+initialization. Each receipt records actual roots, execution, native outcomes,
+returned paths and central issues. Publication uses the native atomic file owners
+and verifies the observed bytes and mode. Refactor evidence keeps its separate,
+Git-owned journal; batch validation does not acquire that prerequisite.
 
 The original tool bootstrap also publishes the elected operation report before
 Python or the installed Infra CLI is available. Its shell EXIT handler records
