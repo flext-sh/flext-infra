@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-11-29.15; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-11-29.16; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -102,6 +102,14 @@ native access use the keyword filter; its non-refusal preserves captured closure
 bindings and quoted annotation references. Every retained body binding blocks
 removal. Positional and named callers remain in ChangeSignature's complete consumer
 population.
+
+The SDK's `ChangeSignature.get_changes` removal path preserves surviving
+keyword-only parameters for changes confined to one declaration. It still refuses
+positional-only signatures, hierarchy-wide removal involving keyword-only
+parameters, and removal of a variadic binding while keyword-only parameters remain.
+The elected revision comes from `Infra.codegen.toolchain.uv_override_dependencies`:
+native generation projects that declaration into project metadata before
+`make upg` resolves its lock; `setup` installs the locked source.
 
 Audit report publication accepts the JSON writer's Result before writing
 Markdown. A failed JSON destination must escape through the current Result
