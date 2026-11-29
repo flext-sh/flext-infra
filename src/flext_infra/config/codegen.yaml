@@ -1623,7 +1623,6 @@ Infra:
         - "!scripts/__init__.py"
         - "scripts/*.sh"
         - "scripts/*.md"
-        - "scripts/maintenance/"
       - name: "TRACK: Beads team config; keep Dolt data, runtime state, and JSONL exports local."
         profiles: [ workspace, standalone ]
         patterns:
@@ -2107,6 +2106,13 @@ Infra:
         - "__pycache__/"
         - "base.mk"
         - "!.pre-commit-config.yaml"
+      - name: "Workspace root documentation"
+        profiles: [ workspace ]
+        patterns:
+        - "!/CLAUDE.md"
+        - "!/mkdocs.yml"
+        - "/scripts/maintenance/*"
+        - "!/scripts/maintenance/README.md"
     templates:
       root: project
       entries:
