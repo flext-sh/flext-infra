@@ -1,0 +1,44 @@
+"""Rendered contract for native setup activation and lock ownership.
+
+Copyright (c) 2026 FLEXT Team. All rights reserved.
+SPDX-License-Identifier: MIT
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from tests import c, tm, u
+
+pytestmark = c.Tests.MARK.slow
+
+
+class TestsFlextInfraSetupLifecycle:
+    """Setup authorizes the generated checkout and leaves repair to its owners."""
+
+    @staticmethod
+    @c.Tests.MARK.parametrize("role", tuple(c.Infra.MakeProfile))
+    def test_setup_authorizes_direnv_without_reconciling(
+        tmp_path: Path, role: c.Infra.MakeProfile
+    ) -> None:
+        """Every profile authorizes its checkout without generation or lock repair."""
+        root, _ = u.Tests.render_make_environment(tmp_path, role)
+        rendered = (root / c.Infra.MAKEFILE_FILENAME).read_text(
+            encoding=c.DEFAULT_ENCODING
+        )
+        lifecycle = rendered.split("_setup_lifecycle:", 1)[1].split(
+            ".PHONY: _setup_activated",
+            1,
+        )[0]
+        tm.that(
+            lifecycle, has=["$(GOVERNED_CHECKOUTS)", '$(DIRENV) allow "$$allow_root"']
+        )
+        tm.that(
+            lifecycle,
+            lacks=[
+                'bootstrap reconcile "$(PROJECT_ROOT)"',
+                "SETUP_MISE_LOCK_DRIFT",
+                "workspace sync-environment",
+                "workspace verify-environment",
+            ],
+        )
