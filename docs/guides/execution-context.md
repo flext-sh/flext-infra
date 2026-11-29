@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-11-29.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-11-29.2; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -717,6 +717,15 @@ their declared hook contract; they are not a second selector registry. Generatio
 renders the script verbs from that same registry: every verb and alias a command
 header declares in a declared root gets one public target, without an `all.sh`
 entrypoint or a mirroring `extra_verbs` entry.
+
+The facade-base phase keeps its header selection, declared-parent resolution,
+source rewrite and combined edit receipt in the existing facade-base rewrite part.
+The same declaration and composition owners remain in the same MRO order.
+Behavior-reference rewriting retains its own lazy member path; selecting the
+base phase does not load the unused behavior import-management capability.
+This uses the existing generated exports and source-derived lazy members, without
+another import mechanism. Runtime qualification still exercises the complete
+phase and its unchanged-source second pass.
 
 Facade planning preserves the complete import identity elected by the project
 discovery owner, including nested and namespace packages. A directory basename is
