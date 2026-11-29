@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-11-29.30; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-11-29.31; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -4715,13 +4715,21 @@ key or cache record, including when a reserve collision was reported. The
 dispatch-only matrix groups runs by workflow, event and ref without accessing a PR
 number.
 
-CI uploads the reports that the original operations produced on every job outcome,
-including successful checks, completed failures and interrupted runs. The upload also
-runs when no test workflow row is selected, preserving the check reports independently.
-Its allowlist includes structured check summaries, original
-suite/selection/inventory process outcomes, selection manifests, run context and
-accounting, cache integrity decisions and Markdown reconciliation. Raw process and test
-logs remain outside that artifact. Generation publication receipts include the latest
+For a non-cancelled job, CI uploads the existing structured reports after at least
+one post-setup approval row has succeeded or failed. Its allowlist includes
+structured check summaries from successful checks, completed failures and interrupted
+operations. This upload also runs when no test workflow row is selected, preserving
+the check reports independently. Raw process and test logs remain outside that
+structured artifact.
+On failure, the existing failure artifact preserves the files produced under
+`make.gate_receipts_directory` and `make.testmon_cache.reports_directory`, provided
+a post-setup approval row has succeeded or failed. This includes the original suite,
+selection and inventory process outcomes, selection manifests, run context and
+accounting, cache integrity decisions, Markdown reconciliation and raw logs actually
+produced. A later complete-check or custom post-step failure, including FULL
+qualification, retains these diagnostics even when the approval rows succeeded.
+A setup failure alone does not trigger this upload.
+Generation publication receipts include the latest
 receipt and immutable transaction history, retaining written, retained, attempted and
 pending targets without source snapshots. Planning evidence records candidate HEAD
 and dirty state when the selected root owns a Git repository, otherwise an explicit
@@ -4808,9 +4816,10 @@ revalidation. Configuration or runtime drift still prevents receipt publication.
 native pytest runner captures its candidate immediately before the original suite
 process and publishes original receipts after accounting and diagnostics are written. It
 retains its existing deadline and testmon execution. Both producers share the same
-capture and report-binding owner. CI preserves the public original receipts and their
-required structured reports, while omitting private checkpoints, commands and capture
-errors. The Make policy and receipt directory come from the typed codegen specification.
+capture and report-binding owner. The regular structured CI artifact preserves the
+public original receipts and their required structured reports, while omitting private
+checkpoints, commands and capture errors. The Make policy and receipt directory come
+from the typed codegen specification.
 CI signing/restore wiring, zero-execution cache evidence and other stage adapters remain
 required integration work. Verifying a setup proof never provisions a fresh runner.
 
