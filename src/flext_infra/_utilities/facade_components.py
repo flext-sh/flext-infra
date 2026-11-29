@@ -1116,9 +1116,12 @@ class FlextInfraUtilitiesFacadeComponents:
             if base not in wrappers
             and not cls._facade_foreign_class(project, module, directory, base)
             and not any(
-                base in provider.get_mro()[1:]
+                cls._same_facade_target(base, provider)
+                and cls._facade_alias_reaches(
+                    tuple(cls._facade_namespace_aliases(index, namespace).values()),
+                    provider,
+                )
                 for _origin, provider in resolved.value[2]
-                if provider is not base
             )
         ]
         aliases = cls._facade_alias_targets(index, namespace)
@@ -2041,7 +2044,21 @@ class FlextInfraUtilitiesFacadeComponents:
             first utility provider without a resolved namespace storage role.
 
         """
-        _owner, namespace, declarations, resolver_factory = elected
+        owner, namespace, declarations, resolver_factory = elected
+        module = namespace.get_module()
+        direct_aliases = tuple(
+            cls._facade_namespace_aliases(
+                module.get_source_binding_index(), namespace
+            ).values()
+        )
+        explicit = (
+            namespace is not owner
+            and not module.source_code.startswith(c.Infra.AUTOGEN_MARKER)
+            and any(
+                cls._facade_alias_reaches(direct_aliases, provider)
+                for _origin, provider in declarations
+            )
+        )
         payload = FlextInfraUtilitiesDeclarationPayload
         admitted: list[tuple[Path, p.Infra.RopeSourceClass]] = []
         nominal: list[p.Infra.RopeSourceClass] = []
@@ -2049,6 +2066,12 @@ class FlextInfraUtilitiesFacadeComponents:
             # A declaration that already descends from the namespace extends
             # it; composing it back would make the namespace its own ancestor.
             if provider is namespace or namespace in provider.get_mro()[1:]:
+                continue
+            # Authored publications select their own parts; generated or open
+            # namespaces still compose newly declared family providers.
+            if explicit and not any(
+                cls._same_facade_target(base, provider) for _expression, base in bases
+            ):
                 continue
             kind = FlextInfraUtilitiesFacadeMembers.class_kind(
                 provider, resolver_factory=resolver_factory, source_project=project

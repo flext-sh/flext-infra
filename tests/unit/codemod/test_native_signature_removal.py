@@ -34,6 +34,21 @@ class TestsFlextInfraNativeSignatureRemoval:
             ),
             u.Tests.param(
                 "import inspect\n"
+                "def build(value: int, index: str, *, suffix: str = '!') -> str:\n"
+                "    if value:\n"
+                "        return index + build(value - 1, index=index, suffix=suffix)\n"
+                "    return suffix\n"
+                "evidence = (build(2, 'b'), "
+                "build(value=1, index='b', suffix='?'))\n"
+                "annotations = tuple((name, value) for name, value in "
+                "build.__annotations__.items() if name != 'index')\n"
+                "parameter_names = tuple(inspect.signature(build).parameters)\n",
+                "build",
+                "'b'",
+                id="recursive-keyword-caller-inside-the-body",
+            ),
+            u.Tests.param(
+                "import inspect\n"
                 "from rope.base.pyobjectsdef import PyModule\n"
                 "class Owner:\n"
                 "    @staticmethod\n"
@@ -97,6 +112,35 @@ class TestsFlextInfraNativeSignatureRemoval:
             ),
             empty=True,
         )
+
+    @staticmethod
+    def test_unreplaced_parameter_read_is_rejected(
+        rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
+    ) -> None:
+        """Caller keyword filtering cannot authorize a retained body reference."""
+        workspace, path = rope_contract_consumer
+        source = (
+            "def build(index: str) -> str:\n"
+            "    return index\n"
+            "evidence = build(index='retained')\n"
+        )
+        path.write_text(source, encoding=c.DEFAULT_ENCODING)
+        removal = m.Infra.RopeSignatureRemoval(
+            id="retained-parameter-reference",
+            target=f"{path.parent.name}.{path.stem}.build",
+            parameter="index",
+            replacement="index",
+        )
+        with u.Tests.raises(
+            ValueError, match="parameter still has native body references"
+        ):
+            u.Infra.plan_contract_rules(
+                workspace,
+                {path: source},
+                (),
+                options=m.Infra.ContractAdmissionOptions(signature_removals=(removal,)),
+            )
+        tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
     @c.Tests.MARK.parametrize(

@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-11-29.8; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-11-29.9; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -95,8 +95,8 @@ the exact parameter identity before rewriting its body references. The current
 Contracts owner stages those changes into its captured source view before native
 ChangeSignature removes the parameter and updates the complete caller population.
 Native occurrence selection distinguishes parameter reads from keyword-argument
-labels. The body-reference refusal excludes keyword labels through the SDK's own
-finder policy; positional and named callers remain in ChangeSignature's complete
+labels. The body-reference refusal uses the SDK's native keyword filter;
+positional and named callers remain in ChangeSignature's complete
 consumer population. Direct reads and captured closure bindings continue to block
 removal before publication.
 

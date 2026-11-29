@@ -376,6 +376,114 @@ class UtilityFacadeOwnerPublication:
         )
         tm.that(u.Cli.process_succeeded(result.outcome), eq=True, msg=result.stderr)
 
+    @c.Tests.MARK.parametrize("family", ["c", "m", "p", "u"])
+    @c.Tests.MARK.parametrize("mode", ["explicit", "aggregate", "generated"])
+    def test_publication_selection_preserves_upstream_and_new_components(
+        self,
+        native_consumer: p.Tests.NativeConsumer,
+        tmp_path: Path,
+        family: Literal["c", "m", "p", "u"],
+        mode: Literal["explicit", "aggregate", "generated"],
+    ) -> None:
+        """Keep selected ancestry while open compositions admit new descendants."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        directory = u.Infra.facade_families()[family].directory
+        facade = package / f"{u.Infra.facade_families()[family].module}.py"
+        self._write(package / c.Infra.INIT_PY, "")
+        self._write(package / directory / c.Infra.INIT_PY, "")
+        for name in ("Published", "Selected"):
+            self._write(
+                package / directory / f"{name.lower()}.py",
+                "from typing import ClassVar\n"
+                f"class {name}Part:\n"
+                f"    {name.upper()}_VALUE: ClassVar[str] = {name.lower()!r}\n"
+                f"    class {name}Contract:\n        pass\n"
+                f"__all__ = ['{name}Part']\n",
+            )
+        self._write(
+            package / directory / "added.py",
+            "from typing import ClassVar\n"
+            "from .selected import SelectedPart\n"
+            "class AddedPart(SelectedPart):\n"
+            "    ADDED_VALUE: ClassVar[str] = 'added'\n"
+            "    class AddedContract:\n        pass\n"
+            "__all__ = ['AddedPart']\n",
+        )
+        self._write(
+            package.parent / "upstream.py",
+            "class Framework:\n"
+            "    class Sample:\n"
+            "        @classmethod\n"
+            "        def read_upstream(cls) -> str:\n"
+            "            return 'upstream'\n",
+        )
+        publication = (
+            "        class Registry:\n"
+            "            Published = PublishedPart\n"
+            if mode == "aggregate"
+            else "        Published = PublishedPart\n"
+            "        Upstream = Framework.Sample\n"
+        )
+        self._write(
+            facade,
+            (c.Infra.AUTOGEN_HEADER + "\n" if mode == "generated" else "")
+            + f"from {package.name}.{directory} import (\n"
+            "    PublishedPart,\n"
+            "    SelectedPart,\n"
+            ")\n"
+            "from upstream import Framework\n"
+            "class Facade(Framework):\n"
+            "    class Sample(Framework.Sample, SelectedPart, PublishedPart):\n"
+            + publication
+            + f"{family} = Facade\n__all__ = ['Facade', '{family}']\n",
+        )
+        service = u.Tests.create_lazy_init_service(root)
+        service.module = f"{package.name}.{directory}"
+        tm.ok(u.Tests.materialize_lazy_init(service))
+        rendered = tm.ok(
+            tm.not_none(u.Infra.render_utility_facade(package, family=family))
+        )
+        self._write(facade, rendered)
+        tm.ok(
+            tm.not_none(u.Infra.render_utility_facade(package, family=family)),
+            eq=rendered,
+        )
+        tm.ok(u.Tests.materialize_lazy_init(u.Tests.create_lazy_init_service(root)))
+        native_consumer(
+            f"sys.path.insert(0, {str(package.parent)!r})\n"
+            f"from {package.name} import {family} as public\n"
+            f"from {package.name}.{directory} import (\n"
+            "    AddedPart, PublishedPart, SelectedPart,\n"
+            ")\n"
+            "from upstream import Framework\n"
+            "assert public.__bases__ == (Framework,)\n"
+            "assert public.Sample.__bases__[0] is Framework.Sample\n"
+            "assert public.Sample.read_upstream() == 'upstream'\n"
+            "assert SelectedPart in public.Sample.__mro__\n"
+            "assert public.Sample.SelectedContract is SelectedPart.SelectedContract\n"
+            "assert public.Sample.SELECTED_VALUE == 'selected'\n"
+            + (
+                "assert public.Sample.Registry.Published is PublishedPart\n"
+                "assert PublishedPart in public.Sample.__mro__\n"
+                "assert public.Sample.PUBLISHED_VALUE == 'published'\n"
+                if mode == "aggregate"
+                else "assert public.Sample.Published is PublishedPart\n"
+                "assert public.Sample.Upstream is Framework.Sample\n"
+                "assert PublishedPart not in public.Sample.__mro__\n"
+                "assert not hasattr(public.Sample, 'PUBLISHED_VALUE')\n"
+            )
+            + (
+                "assert AddedPart not in public.Sample.__mro__\n"
+                "assert not hasattr(public.Sample, 'ADDED_VALUE')\n"
+                "assert not hasattr(public.Sample, 'AddedContract')\n"
+                if mode == "explicit"
+                else "assert AddedPart in public.Sample.__mro__\n"
+                "assert public.Sample.ADDED_VALUE == 'added'\n"
+                "assert public.Sample.AddedContract is AddedPart.AddedContract\n"
+            ),
+            cwd=root,
+        )
+
     @c.Tests.MARK.parametrize("family", ["c", "t", "p", "m", "u"])
     @c.Tests.MARK.parametrize(
         "invalid",
