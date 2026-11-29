@@ -171,6 +171,11 @@ class FlextInfraProtocolsGates:
             ...
 
         @property
+        def source_checkout(self) -> Path | None:
+            """Physical producer checkout for a staged source tree."""
+            ...
+
+        @property
         def runtime_root(self) -> Path | None:
             """Explicit physical runtime owner for a staged candidate."""
             ...

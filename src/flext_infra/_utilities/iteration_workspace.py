@@ -200,7 +200,8 @@ class FlextInfraUtilitiesIterationWorkspace:
             c.DEFAULT_ENCODING,
         )
         published = (
-            u.Cli.ensure_dir(report_path.parent)
+            u.Cli
+            .ensure_dir(report_path.parent)
             .flat_map(
                 lambda _directory: u.Cli.atomic_read_binary_file_state(
                     report_path, required=False

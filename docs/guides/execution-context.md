@@ -434,7 +434,9 @@ retains the runtime `__annotations__` of every remaining parameter, while proxy
 call rendering continues to emit values without declaration annotations.
 Acceptance executes real positional and keyword callers before and after native
 body replacement and parameter retirement, and replans the resulting source to
-prove convergence. A parameter already absent from the current application proves
+prove convergence. The body-reference check uses the declaration's native scope
+boundaries so later keyword callers remain eligible for signature propagation.
+A parameter already absent from the current application proves
 only convergence; it does not qualify the SDK's caller argument mapping.
 The [projector bootstrap dependency
 cut](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/018-generator-declarations.md#projector-bootstrap-dependency-cut)
@@ -1831,6 +1833,9 @@ The checker selects that repository and its governed members declared in
 `RunCommand.scope=self` default does not narrow the explicit capture request.
 Provisioning elects the containing runtime environment independently of this
 target selection.
+Semantic publication validates the staged source tree using the producer
+checkout's runtime. The staged gate run produces candidate verdicts, while
+Git identity and integration coverage receipts belong to the checkout gate run.
 The Make check handler does not forward `ALL` as a checking scope. Test and internal
 repair/format handlers use `GATE_SCOPE`, which selects governed members with `ALL=Y`
 in a workspace profile outside CI (ADR-038 decision 9, flext-bga5y).
@@ -2534,6 +2539,8 @@ remain declared by the same toolchain owner. Qualify changes through native
 generation, `make upg` and the locked-install checks.
 
 One `make upg` resolves the declared native project/workspace and tool manifests.
+When `UPG_PACKAGES` names packages, the executor sync and the checkout lock
+resolution use the same native package selectors.
 Attached members delegate resolution to their elected workspace; standalone
 repositories own their own locks. Lock ownership is
 [ADR-030](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/030-member-locks-composition-upg-guard.md)

@@ -418,8 +418,7 @@ class UtilityFacadeOwnerPublication:
             "            return 'upstream'\n",
         )
         publication = (
-            "        class Registry:\n"
-            "            Published = PublishedPart\n"
+            "        class Registry:\n            Published = PublishedPart\n"
             if mode == "aggregate"
             else "        Published = PublishedPart\n"
             "        Upstream = Framework.Sample\n"

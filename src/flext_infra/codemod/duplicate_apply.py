@@ -982,6 +982,7 @@ class FlextInfraCodemodDuplicateApply(
                     projects=cls._publication_projects(root, plans),
                     gates=(c.Infra.LINT, c.Infra.PYREFLY, c.Infra.FRESH_IMPORT),
                 ),
+                source_checkout=root,
             )
 
         return (

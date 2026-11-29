@@ -372,12 +372,14 @@ class FlextInfraUtilitiesRopeMovePublication:
             tokens.append((start, end))
         if len(entry[1]) > 1 and entry[1][1] == original:
             tokens.append(entry[2][1])
-        return result_type.ok(tuple(
-            cls._class_publication_literal_edit(
-                module.source_code, region, original, replacement
+        return result_type.ok(
+            tuple(
+                cls._class_publication_literal_edit(
+                    module.source_code, region, original, replacement
+                )
+                for region in tokens
             )
-            for region in tokens
-        ))
+        )
 
     @classmethod
     def _class_publication_metadata_edits(

@@ -69,7 +69,8 @@ class TestsFlextInfraSetupOperationBatch:
             scope,
             "toml-validation",
             lambda repository: (
-                u.Cli.files_read_text(repository / c.Infra.CONFIG_SPEC[0])
+                u.Cli
+                .files_read_text(repository / c.Infra.CONFIG_SPEC[0])
                 .flat_map(u.Cli.toml_mapping_from_text_result)
                 .map(lambda _payload: (repository / c.Infra.CONFIG_SPEC[0],))
             ),

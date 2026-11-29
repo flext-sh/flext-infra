@@ -943,9 +943,10 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
             imports=False,
             in_hierarchy=False,
         )
+        scope = target.get_scope()
         if any(
             not occurrence.is_function_keyword_parameter()
-            and occurrence.lineno >= target.get_scope().get_body_start()
+            and scope.get_body_start() <= occurrence.lineno <= scope.get_end()
             for occurrence in finder.find_occurrences(resource=resource)
         ):
             message = f"{removal.id}: parameter still has native body references"
