@@ -1069,9 +1069,12 @@ class FlextInfraModHandlers:
         if request.laws is not None or request.rule_ids is not None:
             return FlextInfraModHandlers._execute_exact(self, root, request, progress)
         if request.rule_id is not None:
-            return FlextInfraModHandlers.prepare_mod_rule(
-                self, request, progress
-            ).flat_map(lambda operation: operation())
+            prepared = FlextInfraModHandlers.prepare_mod_rule(self, request, progress)
+            return (
+                r[t.Cli.ResultValue].from_failure(prepared)
+                if prepared.failure
+                else prepared.value()
+            )
         selected = u.Infra.load_refactor_csv_campaigns(root)
         if selected.failure:
             return r[t.Cli.ResultValue].from_failure(selected)
