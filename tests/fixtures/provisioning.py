@@ -206,7 +206,6 @@ def _provision_consumer_template(
             m.Infra.GitRepoRequest(repo_root=_PROJECT_ROOT)
         )
     ).text.strip()
-    providers = Path(superproject) if superproject else _PROJECT_ROOT
     for verb, receipt in (
         ("upg", _CONSUMER_UPGRADE_RECEIPT),
         ("setup", _INFRA_SETUP_RECEIPT),
@@ -215,7 +214,9 @@ def _provision_consumer_template(
     ):
         output = tm.ok(
             u.Tests.run_isolated_make(
-                [verb, f"FLEXT={providers}"] if verb == "setup" else [verb],
+                [verb, f"FLEXT={superproject}"]
+                if verb == "setup" and superproject
+                else [verb],
                 cwd=root,
                 env={"GITHUB_TOKEN": os.environ["GITHUB_TOKEN"]},
             ),

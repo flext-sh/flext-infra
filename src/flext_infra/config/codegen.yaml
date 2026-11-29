@@ -2243,6 +2243,7 @@ Infra:
             policy: full
         .env.example:
           source: base/env.example.j2
+          requires_package: true
           profiles: [ workspace, standalone ]
           ownership: null
         .mise.toml:

@@ -365,7 +365,9 @@ class FlextInfraUtilitiesModelsProtocol:
 
         """
         bootstrap_init = package_dir / "_protocols" / "__init__.py"
-        return bootstrap_init.is_file() and is_source_bootstrap_owned(bootstrap_init)
+        return bootstrap_init.is_file() and is_source_bootstrap_owned(
+            bootstrap_init.read_text(encoding=c.DEFAULT_ENCODING)
+        )
 
     @classmethod
     def _bootstrap_prepared_packages(
@@ -2264,7 +2266,7 @@ class FlextInfraUtilitiesModelsProtocol:
             if not self.project.source_query(destination, "isfile"):
                 return None
             source = self.project.source_text(destination)
-            if is_source_bootstrap_owned(destination):
+            if is_source_bootstrap_owned(source):
                 source = c.Infra.AUTOGEN_HEADER + "\n" + source.partition("\n")[2]
             module = self.project.get_module(f"{self.package_name}.protocols")
             source, facade, namespace = self._source_aggregate_namespace(
@@ -3085,7 +3087,7 @@ class FlextInfraUtilitiesModelsProtocol:
                 # Generated holders are stale projections, never
                 # competing owners: they retire with no member check.
                 stale = is_source_bootstrap_owned(
-                    source_path,
+                    self.project.source_text(source_path),
                     candidate,
                     contract_docstrings=(
                         c.Infra.DocumentationText.MODEL_PROTOCOL_CONTRACT.value

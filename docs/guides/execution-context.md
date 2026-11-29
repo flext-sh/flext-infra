@@ -1949,9 +1949,14 @@ kind is then detected natively from that dependency; configuration never
 declares it.
 
 The generated project owns its declaration, Makefile, CI workflows, package,
-examples, and tests. Provision and validate it through its own `make setup`,
-`make check`, `make tests`, and `make build`. Its physical environment
-belongs to the generated repository.
+examples, and tests. New family stems carry the copyright and license from the
+same project declaration as the package templates. Generation derives the first
+pyproject's package import scope from the authored seed files in the same
+candidate. Package seeds declared by the catalog, including the environment
+example, are created with the package and retain their authored ownership.
+Provision and validate the checkout through its own `make setup`, `make check`,
+`make tests`, and `make build`. Its physical environment belongs to the generated
+repository.
 
 First generation authenticates the staged scaffold through the explicitly declared
 executor repository's provisioned physical runtime. The executor owns generation
@@ -3191,7 +3196,10 @@ binding. Neither step may write locks or qualify the dirty SDK. The native
 requirements artifact is declared once in the template catalog, where
 `bootstrap_distribution` identifies its executor and the destination key owns
 its path. Only a workspace that explicitly provides that distribution projects
-the artifact. The existing dependency owner derives its minimal local closure
+the artifact. A consumer fixture provisioned from a standalone Infra checkout uses
+its frozen installation. It passes an editable supplier only when Infra has a
+real FLEXT superproject with that workspace contract.
+The existing dependency owner derives its minimal local closure
 from `WorkspaceSpec` and PEP 621 declarations; the native DAG owner closes and
 orders it. Native pip reads the relative editable requirements with the supplier
 as its working directory and `--no-deps`, targeting the consumer's physical
