@@ -62,6 +62,30 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
         tm.that(blocked, eq=())
 
     @staticmethod
+    def test_openmoat_policy_is_trackable_in_its_source_repository(
+        infra_project_root: Path,
+    ) -> None:
+        """Track the authored policy and ignore consumer projections."""
+        source = tm.ok(
+            u.Infra.render_project_gitignore(
+                config.Infra.codegen,
+                profile=c.Infra.MakeProfile.STANDALONE,
+                project_name=config.Infra.name,
+                project_dir=infra_project_root,
+            ),
+        )
+        consumer = tm.ok(
+            u.Infra.render_project_gitignore(
+                config.Infra.codegen,
+                profile=c.Infra.MakeProfile.STANDALONE,
+                project_name="probe-project",
+            ),
+        )
+        policy = ".moat/policy.yaml"
+        tm.that(u.Tests.is_tracked_under(source, policy), eq=True)
+        tm.that(u.Tests.is_tracked_under(consumer, policy), eq=False)
+
+    @staticmethod
     def test_vendored_package_directory_is_trackable() -> None:
         """A vendored tree inside the package stays tracked and therefore packaged.
 
