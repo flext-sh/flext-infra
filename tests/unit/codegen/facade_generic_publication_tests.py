@@ -284,8 +284,7 @@ class TestsFacadeGenericPublication:
         _root, package, facade = cls._workspace(tmp_path)
         rendered = cls._rendered(package, facade)
         authored = (
-            "        if TYPE_CHECKING:\n"
-            "            ReviewNote: TypeAlias = str\n"
+            "        if TYPE_CHECKING:\n            ReviewNote: TypeAlias = str\n"
         )
         tm.ok(
             u.Cli.atomic_write_text_file(

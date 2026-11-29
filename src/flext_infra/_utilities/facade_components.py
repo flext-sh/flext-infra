@@ -2399,14 +2399,16 @@ class FlextInfraUtilitiesFacadeComponents:
                     case (
                         ast.Assign(
                             targets=[ast.Name(id=name)],
-                            value=ast.Attribute(value=ast.Name(id=base), attr=member)
-                            as value,
+                            value=ast.Attribute(
+                                value=ast.Name(id=base), attr=member
+                            ) as value,
                         )
                         | ast.AnnAssign(
                             target=ast.Name(id=name),
                             annotation=ast.Name(id="TypeAlias"),
-                            value=ast.Attribute(value=ast.Name(id=base), attr=member)
-                            as value,
+                            value=ast.Attribute(
+                                value=ast.Name(id=base), attr=member
+                            ) as value,
                         )
                     ) if name == member and base in bases:
                         offset = runtime.source_offset(module.source_code, value)
