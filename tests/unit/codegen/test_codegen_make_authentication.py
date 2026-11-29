@@ -10,7 +10,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from flext_infra import config
-from tests import c, p, tm, u
+from tests import c, m, p, tm, u
 
 pytestmark = c.Tests.MARK.slow
 
@@ -68,6 +68,20 @@ class TestsFlextInfraCodegenMakeAuthentication:
             msg=process.stdout + process.stderr,
         )
         tm.that(process.stdout, has="environment-authenticated")
+        source = next(
+            (
+                name
+                for name in ("GITHUB_TOKEN", "GH_TOKEN", "MISE_GITHUB_TOKEN")
+                if env.get(name)
+            ),
+            config.Infra.codegen.make.github_credential_command[0],
+        )
+        extraction = "not-selected" if source in env else "0"
+        diagnostic = (
+            f"github-auth source={source} extraction-exit={extraction} "
+            "present=yes ci=unset"
+        )
+        tm.that(process.stdout.splitlines().count(diagnostic), eq=1)
         tm.that(process.stdout + process.stderr, lacks=expected)
         return process
 
@@ -134,18 +148,27 @@ class TestsFlextInfraCodegenMakeAuthentication:
         if verb == "status":
             tm.ok(u.Tests.create_python_environment(project_root))
             (project_root / "custom.mk").write_text(
-                '_custom-status:\n\t@"$(RUNTIME_PYTHON)" -c "print(37)"\n',
+                "_custom-status:\n"
+                '\t@test -z "$${GITHUB_TOKEN:-}$${GH_TOKEN:-}$${MISE_GITHUB_TOKEN:-}"\n'
+                "\t@printf '%s\\n' offline-status-handler-complete\n",
                 encoding="utf-8",
             )
         process = tm.ok(
             u.Tests.run_isolated_make(
                 ["--no-print-directory", verb],
                 cwd=project_root,
+                env={
+                    c.Infra.ENV_VAR_GITHUB_ACTIONS: "",
+                    config.Infra.codegen.make.ci.variable: "",
+                },
             ),
         )
         tm.ok(u.Cli.process_succeeded(process.outcome))
         if verb == "status":
-            tm.that(process.stdout, has="37")
+            lines = process.stdout.splitlines()
+            tm.that(lines.count("offline-status-handler-complete"), eq=1)
+            diagnostic = next(line for line in lines if line.startswith("github-auth "))
+            tm.that(diagnostic, has="present=no ci=unset")
         tm.that(
             u.Infra.runtime_environment_dir(project_root).exists(),
             eq=verb == "status",
@@ -211,11 +234,40 @@ class TestsFlextInfraCodegenMakeAuthentication:
         )
         extraction_exit = diagnostic.split(" exited ", 1)[1].split()[0]
         tm.that(int(extraction_exit), ne=0)
+        auth = (
+            f"github-auth source={config.Infra.codegen.make.github_credential_command[0]} "
+            f"extraction-exit={extraction_exit} present=no "
+            f"ci={'local' if local_ci else 'unset'}"
+        )
+        tm.that(process.stderr.splitlines().count(auth), eq=1)
         tm.that(process.stderr, has=f"Error {extraction_exit}")
         tm.that(process.stdout + process.stderr, lacks="oauth_token")
-        tm.fail(
-            (project_root / c.Infra.WORKSPACE_BOOTSTRAP_REPORT_RELATIVE_PATH).exists(),
+        report = m.Infra.WorkspaceOperationReport.model_validate_json(
+            (project_root / c.Infra.WORKSPACE_BOOTSTRAP_REPORT_RELATIVE_PATH).read_bytes(),
         )
+        candidate = tm.ok(
+            u.Cli.run_raw(["git", "rev-parse", "--verify", "HEAD"], cwd=project_root),
+        )
+        tm.that(
+            report.candidate_read_exit_code,
+            eq=candidate.outcome.raw_return_code,
+        )
+        tm.that(
+            report.candidate_sha,
+            eq=(
+                candidate.stdout.strip()
+                if candidate.outcome.raw_return_code == 0
+                else None
+            ),
+        )
+        tm.that(report.scope, eq=(Path(),))
+        tm.that(len(report.receipts), eq=1)
+        receipt = report.receipts[0]
+        tm.that(receipt.stage, eq="network-auth")
+        tm.that(receipt.native_exit_code, eq=int(extraction_exit))
+        tm.that(receipt.completed, eq=False)
+        tm.that(receipt.files, eq=())
+        tm.that(receipt.root, eq=Path())
         tm.fail(u.Infra.runtime_environment_dir(project_root).exists())
         for path, content in locks.items():
             tm.that(path.read_bytes(), eq=content)

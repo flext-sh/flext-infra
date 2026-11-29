@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-11-29.13; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-11-29.14; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -3385,12 +3385,19 @@ environment, never recursive Make arguments. Only the non-secret source and
 extraction status travel with internal Make dispatch. Native Mise inherits the
 credential exports. The generated Make and direnv owners isolate global/system
 configuration discovery; other caller environment values remain inherited.
+`make status` reports the elected source, native extraction status, token
+presence and CI context once. The workspace-environment and network-credential
+guards report the same metadata on refusal, to stderr. If the checkout
+defers election, the diagnostic reports the known caller alias or `none`
+with extraction `not-selected`. An environment credential never reports a
+command extraction. A successful bootstrap adds no such diagnostic.
 
 Optional credentials do not block offline verbs. In `setup` and `upg`, a selected
 gh producer's failure retains its native diagnostic and exit status before the
 first Mise lock or install; success with an empty credential also fails before
-provisioning. This refusal precedes the bootstrap operation report and creates no
-successful provisioning receipt.
+provisioning. The shared guard records the refusal in the existing typed
+bootstrap operation report as `network-auth`, with the original exit status
+and no provisioned files.
 CI classification and caller precedence are unchanged. An invalid supplied token
 preserves the backend's native error, without an
 anonymous retry or source switch. CI jobs inject `GITHUB_TOKEN`; containers receive
