@@ -1993,8 +1993,15 @@ handler. Template edits alone are not rollout or runtime evidence.
 
 New targets declare their own project and integration identity under
 `Infra.codegen.repository` in `config/codegen.yaml`; native Git declares the
-repository location, origin and branch. The [project-kind guide](project-kinds.md)
-describes package identity, upstream dependency, license and authorship inputs.
+repository location and origin. To resolve the integration branch, Infra uses
+the repository's own integration declaration, then an explicit declaration
+supplied by the caller, then the submodule's branch in the governing
+`.gitmodules`. A submodule declaring `.` follows its superproject's resolution.
+For a standalone checkout without a declaration, Infra checks the supplied or
+configured branch policy against published Git. Each checkout's configuration
+is captured once. Only the repository declaration and, when needed, the branch
+policy enter validation. The [project-kind guide](project-kinds.md) describes
+package identity, upstream dependency, license and authorship inputs.
 Prepare the target's Git checkout and follow the
 [bootstrap owner](recovery.md#broken-bootstrap-the-checkouts-makefile-misbehaves):
 workspace generation consumes a declared new member, while `codegen init` admits
