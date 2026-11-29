@@ -171,9 +171,12 @@ class TestsFlextInfraExternalModelOwnerCutover:
         tm.that(fixed, empty=True)
 
     @staticmethod
+    @c.Tests.MARK.parametrize("deferred", [False, True], ids=["eager", "deferred"])
     def test_external_model_rename_preserves_independent_lazy_publications(
         tmp_path: Path,
         native_consumer: p.Tests.NativeConsumer,
+        *,
+        deferred: bool,
     ) -> None:
         """Native consumers retain explicit aliases, homonyms and literal payloads."""
         root, package = u.Tests.create_lazy_init_workspace(
@@ -183,11 +186,17 @@ class TestsFlextInfraExternalModelOwnerCutover:
         initializer = module.parent / c.Infra.INIT_PY
         foreign = package / "_models" / "foreign.py"
         foreign_initializer = package / "foreign" / c.Infra.INIT_PY
+        deferred_exports = (
+            "    deferred_members=('AiHubModelPipeline',),\n" if deferred else ""
+        )
         sources = {
             package / c.Infra.INIT_PY: (
-                "from flext_core.lazy import install_lazy_exports\n"
-                "install_lazy_exports(\n"
-                "    __name__, globals(), {'AiHubModelPipeline': '.protocols'},\n"
+                "import flext_core.lazy as lazy\n"
+                "__all__ = ('AiHubModelPipeline',)\n"
+                "literal_exports = __all__\n"
+                "lazy.install_lazy_exports(\n"
+                "    module_name=__name__, module_globals=globals(),\n"
+                "    lazy_imports={'AiHubModelPipeline': '.protocols'},\n"
                 "    public_exports=('AiHubModelPipeline',),\n"
                 ")\n"
             ),
@@ -197,11 +206,11 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 "import AiHubModelPipeline as _Target\n"
                 "AiHubModelPipeline = _Target\n"
             ),
-            module: "class AiHubModelPipeline:\n    pass\n",
+            module: "class AiHubModelPipeline:\n    marker = 'pipeline'\n",
             foreign: "class AiHubModelPipeline:\n    pass\n",
             initializer: (
                 "from types import MappingProxyType\n"
-                "from flext_core.lazy import install_lazy_exports\n"
+                "from flext_core.lazy import install_lazy_exports as publish\n"
                 "label = 'AiHubModelPipeline'\n"
                 "exports = MappingProxyType({\n"
                 "    'AiHubModelPipeline': '.model_pipeline',\n"
@@ -211,8 +220,9 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 "})\n"
                 "__all__ = ('AiHubModelPipeline', 'StablePipeline', "
                 "'StableBridge', 'ForeignPipeline')\n"
-                "install_lazy_exports(\n"
+                "publish(\n"
                 "    __name__, globals(), exports, public_exports=__all__,\n"
+                f"{deferred_exports}"
                 ")\n"
             ),
             foreign_initializer: (
@@ -259,23 +269,36 @@ class TestsFlextInfraExternalModelOwnerCutover:
         tm.that(updated[foreign_initializer], eq=sources[foreign_initializer])
         for edit in planned:
             tm.ok(u.Cli.atomic_write_text_file(edit.file_path, edit.updated_source))
+        deferred_evidence = (
+            "provider = 'ai_hub.protocols.model_pipeline'\n"
+            "assert provider not in sys.modules\n"
+            "standin = protocols.AiHubProtocolsModelPipeline\n"
+            "assert provider not in sys.modules\n"
+            "assert standin.marker == 'pipeline'\n"
+            "assert provider in sys.modules\n"
+            if deferred
+            else ""
+        )
         native_consumer(
             f"sys.path.insert(0, {str(package.parent)!r})\n"
             "import ai_hub\n"
             "from ai_hub import protocols, foreign\n"
+            f"{deferred_evidence}"
             "from ai_hub.protocols.model_pipeline import AiHubProtocolsModelPipeline\n"
             "from ai_hub._models.foreign import AiHubModelPipeline as ForeignPipeline\n"
             "assert set(protocols.__all__) == {\n"
             "    'AiHubProtocolsModelPipeline', 'StablePipeline', "
             "'StableBridge', 'ForeignPipeline',\n"
             "}\n"
-            "assert protocols.AiHubProtocolsModelPipeline "
-            "is AiHubProtocolsModelPipeline\n"
+            f"assert protocols.AiHubProtocolsModelPipeline is "
+            f"{'standin' if deferred else 'AiHubProtocolsModelPipeline'}\n"
             "assert protocols.StablePipeline is AiHubProtocolsModelPipeline\n"
             "assert protocols.StableBridge is AiHubProtocolsModelPipeline\n"
-            "assert ai_hub.AiHubProtocolsModelPipeline is AiHubProtocolsModelPipeline\n"
+            "assert ai_hub.AiHubProtocolsModelPipeline "
+            "is protocols.AiHubProtocolsModelPipeline\n"
             "assert protocols.ForeignPipeline is ForeignPipeline\n"
             "assert protocols.label == 'AiHubModelPipeline'\n"
+            "assert ai_hub.literal_exports == ('AiHubModelPipeline',)\n"
             "assert foreign.AiHubModelPipeline is ForeignPipeline\n"
             "assert not hasattr(protocols, 'AiHubModelPipeline')\n"
             "assert not hasattr(ai_hub, 'AiHubModelPipeline')\n",
@@ -283,10 +306,89 @@ class TestsFlextInfraExternalModelOwnerCutover:
         )
 
     @staticmethod
-    def test_external_model_rename_rejects_occupied_lazy_publication(
+    @c.Tests.MARK.parametrize(
+        ("initializer_source", "refusal"),
+        [
+            u.Tests.param(
+                "install_lazy_exports(\n"
+                "    __name__, globals(), {\n"
+                "        'AiHubModelPipeline': '.model_pipeline',\n"
+                "        'AiHubProtocolsModelPipeline': "
+                "('.._models.foreign', 'AiHubModelPipeline'),\n"
+                "    },\n"
+                ")\n",
+                "destination is occupied",
+                id="published-destination",
+            ),
+            u.Tests.param(
+                "from .._models.foreign import AiHubModelPipeline "
+                "as AiHubProtocolsModelPipeline\n"
+                "install_lazy_exports(\n"
+                "    __name__, globals(), {'AiHubModelPipeline': '.model_pipeline'},\n"
+                "    public_exports=('AiHubModelPipeline', "
+                "'AiHubProtocolsModelPipeline'),\n"
+                ")\n",
+                "destination is occupied",
+                id="namespace-destination",
+            ),
+            u.Tests.param(
+                "routes = {'AiHubModelPipeline': '.model_pipeline'}\n"
+                "payload = routes\n"
+                "install_lazy_exports(__name__, globals(), routes)\n",
+                "literal is shared",
+                id="shared-mapping",
+            ),
+            u.Tests.param(
+                "names = ('AiHubModelPipeline',)\n"
+                "payload = names\n"
+                "install_lazy_exports(\n"
+                "    __name__, globals(), {'AiHubModelPipeline': '.model_pipeline'},\n"
+                "    public_exports=names,\n"
+                ")\n",
+                "literal is shared",
+                id="shared-metadata",
+            ),
+            u.Tests.param(
+                "outside = {}\n"
+                "install_lazy_exports(\n"
+                "    module_name=__name__, module_globals=outside,\n"
+                "    lazy_imports={'AiHubModelPipeline': '.model_pipeline'},\n"
+                ")\n",
+                "current module namespace",
+                id="foreign-namespace",
+            ),
+            u.Tests.param(
+                "install_lazy_exports(\n"
+                "    'foreign', globals(), {'AiHubModelPipeline': '.model_pipeline'},\n"
+                ")\n",
+                "current module namespace",
+                id="foreign-module-name",
+            ),
+            u.Tests.param(
+                "__name__ = 'foreign'\n"
+                "install_lazy_exports(\n"
+                "    __name__, globals(), {'AiHubModelPipeline': '.model_pipeline'},\n"
+                ")\n",
+                "current module namespace",
+                id="shadowed-module-name",
+            ),
+            u.Tests.param(
+                "def globals():\n"
+                "    return {}\n"
+                "install_lazy_exports(\n"
+                "    __name__, globals(), {'AiHubModelPipeline': '.model_pipeline'},\n"
+                ")\n",
+                "current module namespace",
+                id="shadowed-globals",
+            ),
+        ],
+    )
+    def test_external_model_rename_rejects_unsafe_lazy_publication(
         tmp_path: Path,
+        initializer_source: str,
+        refusal: str,
     ) -> None:
-        """A competing published destination refuses the whole cutover unchanged."""
+        """Refuse a competing destination or shared data before any source effect."""
         root, package = u.Tests.create_lazy_init_workspace(
             tmp_path, project_name="ai-hub", package_name="ai_hub"
         )
@@ -298,13 +400,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
             foreign: "class AiHubModelPipeline:\n    pass\n",
             initializer: (
                 "from flext_core.lazy import install_lazy_exports\n"
-                "install_lazy_exports(\n"
-                "    __name__, globals(), {\n"
-                "        'AiHubModelPipeline': '.model_pipeline',\n"
-                "        'AiHubProtocolsModelPipeline': "
-                "('.._models.foreign', 'AiHubModelPipeline'),\n"
-                "    },\n"
-                ")\n"
+                f"{initializer_source}"
             ),
         }
         for path, source in sources.items():
@@ -313,7 +409,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
 
         with (
             infra.rope_workspace(root) as rope,
-            u.Tests.raises(ValueError, match="destination is occupied"),
+            u.Tests.raises(ValueError, match=refusal),
         ):
             u.Infra.plan_semantic_cutover(
                 c.Infra.SemanticCutoverPhase.EXTERNAL_MODEL_OWNER,
@@ -321,4 +417,4 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 sources=sources,
             )
         for path, source in sources.items():
-            tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
+            tm.that(path.read_bytes(), eq=source.encode(c.DEFAULT_ENCODING))
