@@ -419,13 +419,15 @@ class FlextInfraUtilitiesRopeSourceBindingCollector:
         """Prove an ordinary RHS from its captured route or native source context.
 
         Returns:
-            Whether the value is a source function or a known class instance.
+            Whether the value is a captured Boolean, source function or known instance.
 
         Raises:
             TypeError: If native expression inference violates its name contract.
 
         """
         if reference is not None:
+            if cls._reference_boolean(reference) is not None:
+                return True
             value = cls._reference_object(spec, reference)
         else:
             offset = FlextInfraUtilitiesRopeRuntimeModuleQueries.source_offset(
@@ -750,7 +752,10 @@ class FlextInfraUtilitiesRopeSourceBindingCollector:
             )
         visible = {**spec.lexical, **bindings}
         head = value
+        subscripted = False
         while isinstance(head, ast.Attribute | ast.Subscript):
+            if isinstance(head, ast.Subscript):
+                subscripted = True
             head = head.value
         if not isinstance(head, ast.Name) or not isinstance(
             value, ast.Name | ast.Attribute | ast.Subscript
@@ -758,7 +763,10 @@ class FlextInfraUtilitiesRopeSourceBindingCollector:
             return None
         if head.id in visible and visible[head.id] is None:
             return None
-        return cls._reference(value, visible, spec)
+        reference = cls._reference(value, visible, spec)
+        if subscripted and cls._reference_boolean(reference) is not None:
+            return None
+        return reference
 
     @classmethod
     def _aug_assign(
@@ -1095,6 +1103,24 @@ class FlextInfraUtilitiesRopeSourceBindingCollector:
             return statement.value
         return None
 
+    @staticmethod
+    def _reference_boolean(reference: p.Infra.SourceClassReference) -> bool | None:
+        """Resolve the Boolean value of an already captured constant reference.
+
+        Returns:
+            The proven Boolean constant, or None for another reference.
+
+        """
+        match (reference.target, reference.attributes):
+            case ("typing" | "typing_extensions", ("TYPE_CHECKING",)):
+                return False
+            case ("builtins", ("True",)):
+                return True
+            case ("builtins", ("False",)):
+                return False
+            case _:
+                return None
+
     @classmethod
     def _runtime_guard(
         cls,
@@ -1128,17 +1154,7 @@ class FlextInfraUtilitiesRopeSourceBindingCollector:
         if head.id not in visible or visible[head.id] is None:
             return None
         guard = cls._reference(test, visible, spec)
-        selected: bool | None = None
-        match (guard.target, guard.attributes):
-            case ("typing" | "typing_extensions", ("TYPE_CHECKING",)):
-                selected = False
-            case ("builtins", ("True",)):
-                selected = True
-            case ("builtins", ("False",)):
-                selected = False
-            case _:
-                pass
-        return selected
+        return cls._reference_boolean(guard)
 
     @staticmethod
     def type_checking_test(test: ast.expr) -> bool:

@@ -66,6 +66,19 @@ class TestsFlextInfraSourceMemberResolver:
                 "receiver.flag = missing_value\n", False, id="unknown-value"
             ),
             u.Tests.param(
+                "replacement = False\nreceiver.flag = replacement[0]\n",
+                False,
+                id="indexed-boolean-is-not-a-value-reference",
+            ),
+            u.Tests.param(
+                (
+                    "replacement = False\nindexed = replacement[0]\n"
+                    "receiver.flag = indexed\n"
+                ),
+                False,
+                id="indexed-boolean-alias-is-not-a-value-reference",
+            ),
+            u.Tests.param(
                 "receiver.Published = False\nreceiver = 1\n",
                 False,
                 id="receiver-rebound-after-class-store",
