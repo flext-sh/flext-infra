@@ -103,29 +103,28 @@ class FlextInfraUtilitiesRopeMovePublication:
         ):
             return result_type.fail("Class publication has an ambiguous native mapping")
 
+        edits: tuple[p.Infra.SourceRewrite, ...] = ()
         for mapping in mappings:
             keys = cls._class_publication_keys(module, mapping, identity)
             if not keys:
                 continue
             if len(mappings) != 1:
-                return result_type.fail(
-                    "Class publication requires one owned installer"
+                refusal = "Class publication requires one owned installer"
+            elif not cls._owns_class_publication_namespace(module, mapping):
+                refusal = "Class publication requires the current module namespace"
+            else:
+                entries = cls._mapping_entries(mapping)
+                if entries.failure:
+                    return result_type.from_failure(entries)
+                cls._require_exclusive_literal(
+                    module, index, mapping.region, mapping.argument_region
                 )
-            if not cls._owns_class_publication_namespace(module, mapping):
-                return result_type.fail(
-                    "Class publication requires the current module namespace"
+                edits = cls._class_publication_edits(
+                    module, index, mapping, keys, (original, replacement)
                 )
-            entries = cls._mapping_entries(mapping)
-            if entries.failure:
-                return result_type.from_failure(entries)
-            cls._require_exclusive_literal(
-                module, index, mapping.region, mapping.argument_region
-            )
-            edits = cls._class_publication_edits(
-                module, index, mapping, keys, (original, replacement)
-            )
-            return result_type.ok(edits)
-        return result_type.ok(())
+                break
+            return result_type.fail(refusal)
+        return result_type.ok(edits)
 
     @classmethod
     def _class_publication_mappings(
@@ -161,6 +160,8 @@ class FlextInfraUtilitiesRopeMovePublication:
         """
         types = FlextInfraUtilitiesRopeRuntimeTypes
         binding = mapping.callee_binding
+        if not types.native_name(binding):
+            return False
         modules = (
             c.Infra.LAZY_BOOTSTRAP_ROOT_PACKAGE,
             c.Infra.LAZY_BOOTSTRAP_MODULE,
@@ -192,25 +193,29 @@ class FlextInfraUtilitiesRopeMovePublication:
         module_names = tuple(
             argument
             for argument in mapping.arguments
-            if argument.selector in (0, "module_name")
+            if argument.selector in {0, "module_name"}
         )
         namespaces = tuple(
             argument
             for argument in mapping.arguments
-            if argument.selector in (1, "module_globals")
+            if argument.selector in {1, "module_globals"}
         )
+        if len(module_names) != 1 or len(namespaces) != 1:
+            return False
+        namespace = namespaces[0]
+        binding = namespace.binding
         runtime = FlextInfraUtilitiesRopeRuntimeModules
         return (
-            len(module_names) == len(namespaces) == 1
-            and module_names[0].name == "__name__"
+            module_names[0].name == "__name__"
             and module_names[0].call_arity is None
             and "__name__" not in module.get_scope().get_defined_names()
-            and namespaces[0].call_arity == (0, 0)
+            and namespace.call_arity == (0, 0)
+            and FlextInfraUtilitiesRopeRuntimeTypes.native_name(binding)
             and runtime.same_name(
                 runtime.qualified_name(
                     module.pycore.project, "globals", module_name="builtins"
                 ),
-                namespaces[0].binding,
+                binding,
             )
         )
 
@@ -283,9 +288,10 @@ class FlextInfraUtilitiesRopeMovePublication:
         if len(values) not in {1, 2}:
             message = "Class publication requires a provider or provider/attribute pair"
             raise ValueError(message)
-        attribute = values[1] if len(values) == 2 else key
+        provider, *attributes = values
+        attribute = attributes[0] if attributes else key
         return m.Infra.SourceClassReference(
-            target=importlib.util.resolve_name(values[0], package),
+            target=importlib.util.resolve_name(provider, package),
             attributes=(attribute,) if attribute else (),
             qualified_base=f"{package}.{key}",
         )
@@ -571,7 +577,8 @@ class FlextInfraUtilitiesRopeMovePublication:
             return result_type.fail("Lazy publication move requires one native wrapper")
         wrapper = wrappers[0]
         if not (
-            FlextInfraUtilitiesRopeRuntimeTypes.imported_name(wrapper)
+            FlextInfraUtilitiesRopeRuntimeTypes.native_name(wrapper)
+            and FlextInfraUtilitiesRopeRuntimeTypes.imported_name(wrapper)
             and wrapper.imported_name == "MappingProxyType"
             and wrapper.imported_module.module_name == "types"
             and wrapper.imported_module.level == 0

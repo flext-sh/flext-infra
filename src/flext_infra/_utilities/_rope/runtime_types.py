@@ -14,7 +14,7 @@ from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeBase
 
 
 class FlextInfraUtilitiesRopeRuntimeScopes(FlextInfraUtilitiesRopeRuntimeBase):
-    """Expose lexical-scope predicates for native Rope values."""
+    """Expose lexical scope and binding predicates for native Rope values."""
 
     @classmethod
     def native_scope(cls, value: p.AttributeProbe) -> TypeGuard[p.Infra.RopeScope]:
@@ -26,9 +26,17 @@ class FlextInfraUtilitiesRopeRuntimeScopes(FlextInfraUtilitiesRopeRuntimeBase):
         """
         return isinstance(value, cls.runtime_type("rope.base.pyscopes", "Scope"))
 
+    @classmethod
+    def native_name(
+        cls, value: p.AttributeProbe | None
+    ) -> TypeGuard[p.Infra.RopePyName]:
+        """Admit lexical bindings through their native SDK ancestry.
 
-class FlextInfraUtilitiesRopeRuntimeTypes(FlextInfraUtilitiesRopeRuntimeScopes):
-    """Expose typed predicates for Rope runtime objects."""
+        Returns:
+            Whether the object belongs to Rope's declared PyName hierarchy.
+
+        """
+        return isinstance(value, cls.runtime_type("rope.base.pynames", "PyName"))
 
     @classmethod
     def source_binding_index(
@@ -43,6 +51,10 @@ class FlextInfraUtilitiesRopeRuntimeTypes(FlextInfraUtilitiesRopeRuntimeScopes):
         return isinstance(
             value, cls.runtime_type("rope.base.sourcebindings", "SourceBindingIndex")
         )
+
+
+class FlextInfraUtilitiesRopeRuntimeTypes(FlextInfraUtilitiesRopeRuntimeScopes):
+    """Expose typed predicates for Rope runtime objects."""
 
     @classmethod
     def file_resource(cls, value: p.AttributeProbe) -> TypeGuard[t.Infra.RopeFile]:
