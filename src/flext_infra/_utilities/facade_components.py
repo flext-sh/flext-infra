@@ -1771,7 +1771,10 @@ class FlextInfraUtilitiesFacadeComponents:
                     for marker in markers
                 )
             ]
-            if concrete and len(concrete) < len(bases):
+            if concrete and any(
+                types.py_class(protocol) and cls._same_facade_target(base, protocol)
+                for base in klass.get_superclasses()
+            ):
                 message = (
                     f"Facade namespace {klass.get_name()} declares Protocol beside "
                     f"non-protocol parts {concrete}: {path}; fix: remove the "
