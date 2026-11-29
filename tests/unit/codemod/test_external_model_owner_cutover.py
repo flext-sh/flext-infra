@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from flext_infra import infra
-from tests import c, tm, u
+from tests import c, p, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -19,8 +19,35 @@ class TestsFlextInfraExternalModelOwnerCutover:
     """Only eligible external holders receive a path-derived native rename."""
 
     @staticmethod
+    @c.Tests.MARK.parametrize(
+        ("type_import", "type_export", "public_exports"),
+        [
+            u.Tests.param("", "", "('AiHubModelPipeline',)", id="lazy-only"),
+            u.Tests.param(
+                "from typing import TYPE_CHECKING\n",
+                "if TYPE_CHECKING:\n"
+                "    from .model_pipeline import AiHubModelPipeline\n"
+                "__all__ = ('AiHubModelPipeline',)\n",
+                "__all__",
+                id="type-checking",
+            ),
+        ],
+    )
+    @c.Tests.MARK.parametrize(
+        "deferred_exports",
+        [
+            u.Tests.param("", id="eager"),
+            u.Tests.param(
+                "    deferred_members=('AiHubModelPipeline',),\n", id="deferred"
+            ),
+        ],
+    )
     def test_external_model_holder_renames_consumers_and_lazy_export(
         tmp_path: Path,
+        type_import: str,
+        type_export: str,
+        public_exports: str,
+        deferred_exports: str,
     ) -> None:
         """Rope rewires imports and the lazy export while preserving a fixed point."""
         root, package = u.Tests.create_lazy_init_workspace(
@@ -39,11 +66,14 @@ class TestsFlextInfraExternalModelOwnerCutover:
             ),
             initializer: (
                 "from types import MappingProxyType\n"
+                f"{type_import}"
                 "from flext_core.lazy import install_lazy_exports\n"
+                f"{type_export}"
                 "install_lazy_exports(\n"
                 "    __name__, globals(),\n"
                 "    MappingProxyType({'AiHubModelPipeline': '.model_pipeline'}),\n"
-                "    public_exports=('AiHubModelPipeline',),\n"
+                f"    public_exports={public_exports},\n"
+                f"{deferred_exports}"
                 ")\n"
             ),
         }
@@ -51,7 +81,13 @@ class TestsFlextInfraExternalModelOwnerCutover:
             package / "_models" / "model_pipeline.py": (
                 "class AiHubModelPipeline:\n    pass\n"
             ),
-            package / "models.py": "class AiHubModelPipeline:\n    pass\n",
+            package / "models.py": (
+                "from flext_infra import FlextInfraModels\n"
+                "class AiHubModels(FlextInfraModels):\n    pass\n"
+                "class AiHubModelPipeline:\n    pass\n"
+                "m = AiHubModels\n"
+                "__all__ = ('AiHubModels', 'm')\n"
+            ),
             package / "collision.py": (
                 "class AiHubModelCollision:\n    pass\n"
                 "class AiHubCollision:\n    pass\n"
@@ -85,6 +121,172 @@ class TestsFlextInfraExternalModelOwnerCutover:
         tm.that(updated[module], has="class AiHubProtocolsModelPipeline:")
         tm.that(updated[consumer], has="AiHubProtocolsModelPipeline")
         tm.that(updated[initializer], has="AiHubProtocolsModelPipeline")
+        tm.that(updated[initializer], lacks="AiHubModelPipeline")
         for path, source in invalid.items():
             tm.that(updated[path], eq=source)
         tm.that(fixed, empty=True)
+
+    @u.Tests.fixture
+    @staticmethod
+    def independent_publication_checkout(tmp_path: Path) -> tuple[Path, Path]:
+        """Publish the verified cutover to a fresh native consumer checkout.
+
+        Returns:
+            The repository and package roots for the cold-import proof.
+
+        """
+        root, package = u.Tests.create_lazy_init_workspace(
+            tmp_path, project_name="ai-hub", package_name="ai_hub"
+        )
+        module = package / "protocols" / "model_pipeline.py"
+        initializer = module.parent / c.Infra.INIT_PY
+        foreign = package / "_models" / "foreign.py"
+        foreign_initializer = package / "foreign" / c.Infra.INIT_PY
+        sources = {
+            package / c.Infra.INIT_PY: (
+                "from flext_core.lazy import install_lazy_exports\n"
+                "install_lazy_exports(\n"
+                "    __name__, globals(), {'AiHubModelPipeline': '.protocols'},\n"
+                "    public_exports=('AiHubModelPipeline',),\n"
+                ")\n"
+            ),
+            foreign.parent / c.Infra.INIT_PY: "",
+            foreign.parent / "bridge.py": (
+                "from ai_hub.protocols.model_pipeline "
+                "import AiHubModelPipeline as _Target\n"
+                "AiHubModelPipeline = _Target\n"
+            ),
+            module: "class AiHubModelPipeline:\n    pass\n",
+            foreign: "class AiHubModelPipeline:\n    pass\n",
+            initializer: (
+                "from types import MappingProxyType\n"
+                "from flext_core.lazy import install_lazy_exports\n"
+                "label = 'AiHubModelPipeline'\n"
+                "exports = MappingProxyType({\n"
+                "    'AiHubModelPipeline': '.model_pipeline',\n"
+                "    'StablePipeline': ('.model_pipeline', 'AiHubModelPipeline'),\n"
+                "    'StableBridge': ('.._models.bridge', 'AiHubModelPipeline'),\n"
+                "    'ForeignPipeline': ('.._models.foreign', 'AiHubModelPipeline'),\n"
+                "})\n"
+                "__all__ = ('AiHubModelPipeline', 'StablePipeline', "
+                "'StableBridge', 'ForeignPipeline')\n"
+                "install_lazy_exports(\n"
+                "    __name__, globals(), exports, public_exports=__all__,\n"
+                ")\n"
+            ),
+            foreign_initializer: (
+                "from flext_core.lazy import install_lazy_exports\n"
+                "install_lazy_exports(\n"
+                "    __name__, globals(),\n"
+                "    {'AiHubModelPipeline': '.._models.foreign'},\n"
+                "    public_exports=('AiHubModelPipeline',),\n"
+                ")\n"
+            ),
+        }
+        for path, source in sources.items():
+            tm.ok(u.Cli.ensure_dir(path.parent))
+            tm.ok(u.Cli.atomic_write_text_file(path, source))
+
+        phase = c.Infra.SemanticCutoverPhase.EXTERNAL_MODEL_OWNER
+        with infra.rope_workspace(root) as rope:
+            planned = tm.ok(
+                u.Infra.plan_semantic_cutover(
+                    phase, rope_workspace=rope, sources=sources
+                )
+            )
+            updated = {
+                **sources,
+                **{edit.file_path: edit.updated_source for edit in planned},
+            }
+            fixed = tm.ok(
+                u.Infra.plan_semantic_cutover(
+                    phase, rope_workspace=rope, sources=updated
+                )
+            )
+
+        tm.that(
+            {edit.file_path for edit in planned},
+            eq={
+                module,
+                initializer,
+                package / c.Infra.INIT_PY,
+                foreign.parent / "bridge.py",
+            },
+        )
+        tm.that(fixed, empty=True)
+        tm.that(updated[foreign], eq=sources[foreign])
+        tm.that(updated[foreign_initializer], eq=sources[foreign_initializer])
+        for edit in planned:
+            tm.ok(u.Cli.atomic_write_text_file(edit.file_path, edit.updated_source))
+        return root, package
+
+    @staticmethod
+    def test_external_model_rename_preserves_independent_lazy_publications(
+        independent_publication_checkout: tuple[Path, Path],
+        native_consumer: p.Tests.NativeConsumer,
+    ) -> None:
+        """Native consumers retain explicit aliases, homonyms and literal payloads."""
+        root, package = independent_publication_checkout
+        native_consumer(
+            f"sys.path.insert(0, {str(package.parent)!r})\n"
+            "import ai_hub\n"
+            "from ai_hub import protocols, foreign\n"
+            "from ai_hub.protocols.model_pipeline import AiHubProtocolsModelPipeline\n"
+            "from ai_hub._models.foreign import AiHubModelPipeline as ForeignPipeline\n"
+            "assert set(protocols.__all__) == {\n"
+            "    'AiHubProtocolsModelPipeline', 'StablePipeline', "
+            "'StableBridge', 'ForeignPipeline',\n"
+            "}\n"
+            "assert protocols.AiHubProtocolsModelPipeline "
+            "is AiHubProtocolsModelPipeline\n"
+            "assert protocols.StablePipeline is AiHubProtocolsModelPipeline\n"
+            "assert protocols.StableBridge is AiHubProtocolsModelPipeline\n"
+            "assert ai_hub.AiHubProtocolsModelPipeline is AiHubProtocolsModelPipeline\n"
+            "assert protocols.ForeignPipeline is ForeignPipeline\n"
+            "assert protocols.label == 'AiHubModelPipeline'\n"
+            "assert foreign.AiHubModelPipeline is ForeignPipeline\n"
+            "assert not hasattr(protocols, 'AiHubModelPipeline')\n"
+            "assert not hasattr(ai_hub, 'AiHubModelPipeline')\n",
+            cwd=root,
+        )
+
+    @staticmethod
+    def test_external_model_rename_rejects_occupied_lazy_publication(
+        tmp_path: Path,
+    ) -> None:
+        """A competing published destination refuses the whole cutover unchanged."""
+        root, package = u.Tests.create_lazy_init_workspace(
+            tmp_path, project_name="ai-hub", package_name="ai_hub"
+        )
+        module = package / "protocols" / "model_pipeline.py"
+        initializer = module.parent / c.Infra.INIT_PY
+        foreign = package / "_models" / "foreign.py"
+        sources = {
+            module: "class AiHubModelPipeline:\n    pass\n",
+            foreign: "class AiHubModelPipeline:\n    pass\n",
+            initializer: (
+                "from flext_core.lazy import install_lazy_exports\n"
+                "install_lazy_exports(\n"
+                "    __name__, globals(), {\n"
+                "        'AiHubModelPipeline': '.model_pipeline',\n"
+                "        'AiHubProtocolsModelPipeline': "
+                "('.._models.foreign', 'AiHubModelPipeline'),\n"
+                "    },\n"
+                ")\n"
+            ),
+        }
+        for path, source in sources.items():
+            tm.ok(u.Cli.ensure_dir(path.parent))
+            tm.ok(u.Cli.atomic_write_text_file(path, source))
+
+        with (
+            infra.rope_workspace(root) as rope,
+            u.Tests.raises(ValueError, match="destination is occupied"),
+        ):
+            u.Infra.plan_semantic_cutover(
+                c.Infra.SemanticCutoverPhase.EXTERNAL_MODEL_OWNER,
+                rope_workspace=rope,
+                sources=sources,
+            )
+        for path, source in sources.items():
+            tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)

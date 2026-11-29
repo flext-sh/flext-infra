@@ -383,6 +383,8 @@ class TestsFlextInfraMiseToolchainProof:
             hand_owned.mkdir(exist_ok=True)
             (generated / name).write_text(f"{evidence[name]}\n", encoding="utf-8")
             (hand_owned / name).write_text("{}\n", encoding="utf-8")
+        for checkout in (generated, hand_owned):
+            u.Tests.initialize_git_repo(checkout)
 
         retired = {
             plan.path.name

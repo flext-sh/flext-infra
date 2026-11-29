@@ -60,20 +60,15 @@
 	{{ mise_network_admission() }} \
 	mise_bin="$(MISE)"; \
 	$(RESOLVE_DESIRED_PYTHON); \
-	{% if upgrade -%}
-	upg_pkg_flags=""; \
-	for pkg in $(UPG_PACKAGES); do upg_pkg_flags="$$upg_pkg_flags --upgrade-package $$pkg"; done; \
-	if [ -z "$$upg_pkg_flags" ]; then upg_pkg_flags=" --upgrade"; fi; \
-	{% endif -%}
 	set -f; \
 	$(GOVERNED_CHECKOUTS); \
 	for checkout in $$checkouts; do \
 		case "$$checkout" in .) continue ;; esac; \
 		[ ! -f "$$root/$$checkout/pyproject.toml" ] || \
-			$(UV) lock{% if upgrade %}$$upg_pkg_flags{% endif %} --project "$$root/$$checkout" --python "$$desired_python" --no-python-downloads; \
+			$(UV) lock{% if upgrade %} $(UV_UPGRADE_ARGS){% endif %} --project "$$root/$$checkout" --python "$$desired_python" --no-python-downloads; \
 	done; \
 	set +f; \
-	$(UV) lock{% if upgrade %}$$upg_pkg_flags{% endif %} --project "$(PROJECT_ROOT)" --python "$$desired_python" --no-python-downloads;
+	$(UV) lock{% if upgrade %} $(UV_UPGRADE_ARGS){% endif %} --project "$(PROJECT_ROOT)" --python "$$desired_python" --no-python-downloads;
 {%- endmacro %}
 
 {#- Authorize direnv on every governed checkout that ships an .envrc so
@@ -230,7 +225,7 @@ if [ "$$("{{ mise }}" -C {{ lock_root }} lock --bump --dry-run --json)" = "[]" ]
 	{% if toolchain.native_isolation -%}
 	bootstrap_pending=; \
 	{% endif %}bootstrap_publish_report() { \
-		if [ -d "$$(dirname "$${bootstrap_report}")" ]; then :; else mkdir -p "$$(dirname "$${bootstrap_report}")" 2>/dev/null || true; fi; \
+		mkdir -p "$$(dirname "$${bootstrap_report}")" || return $$?; \
 		{% if toolchain.native_isolation -%}
 		if [ -z "$${bootstrap_pending}" ]; then bootstrap_pending="$$(mktemp "$${bootstrap_report}.XXXXXXXX")" || return $$?; fi; \
 		{% endif %}if printf '%s\n' {{ report_literal }} | sed \

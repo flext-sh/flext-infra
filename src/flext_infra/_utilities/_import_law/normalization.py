@@ -132,7 +132,7 @@ class FlextInfraUtilitiesImportLawNormalization(
     @classmethod
     def _plan_import_normalization_phase(
         cls,
-        project_root: Path,
+        root: Path,
         files: Sequence[Path],
         *,
         sources: Mapping[Path, str],
@@ -146,10 +146,21 @@ class FlextInfraUtilitiesImportLawNormalization(
 
         """
         result_type = r[tuple[p.Infra.CodegenFilePlan, ...]]
-        root = project_root.resolve()
+        root = root.resolve()
+        initializer_effects = {
+            plan.path: plan
+            for plan in declared_files
+            if FlextInfraUtilitiesCodegenFilePlan.codegen_file_requires_effect(plan)
+        }
         with ExitStack() as stack:
             source_project = FlextInfraUtilitiesRopeRuntime.snapshot_project(
-                snapshot.engine, sources, declared_files=declared_files
+                snapshot.engine,
+                {
+                    path: text
+                    for path, text in sources.items()
+                    if path not in initializer_effects
+                },
+                declared_files=tuple(initializer_effects.values()),
             )
             stack.callback(source_project.close)
             owned = set(
@@ -202,7 +213,7 @@ class FlextInfraUtilitiesImportLawNormalization(
                 root, verified, tuple(sorted(owned)), runtime_diagnostics
             ):
                 return result_type.fail(message)
-            return plans
+            return result_type.ok((*initializer_effects.values(), *plans.value))
 
     @classmethod
     def _import_law_cycle_message(

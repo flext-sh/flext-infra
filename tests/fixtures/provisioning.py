@@ -409,6 +409,13 @@ def _write_receipt(path: Path, output: p.Cli.CommandOutput) -> None:
     )
 
 
+def _make_template_shape(profile: c.Infra.MakeProfile) -> u.Tests.MakeEnvironmentShape:
+    """Declare the root consumer for the workspace profile."""
+    if profile is c.Infra.MakeProfile.WORKSPACE:
+        return u.Tests.MakeEnvironmentShape(project_name=c.Infra.PKG_ROOT)
+    return u.Tests.MakeEnvironmentShape()
+
+
 def _provision_make_template(
     run_root: Path,
     profile: c.Infra.MakeProfile,
@@ -424,7 +431,10 @@ def _provision_make_template(
     # Git inputs remain immutable file-only mirrors. Native registry wheels,
     # build requirements and cold Mise artifacts still require provisioning.
     git_environment = {**git_environment, "UV_OFFLINE": c.ParserBooleanToken.ZERO}
-    root, _ = u.Tests.render_make_environment(parent, profile, bootstrap=True)
+    credential = {"GITHUB_TOKEN": t.SecretStr(os.environ["GITHUB_TOKEN"])}
+    root, _ = u.Tests.render_make_environment(
+        parent, profile, bootstrap=True, shape=_make_template_shape(profile)
+    )
     candidate_url = u.Tests.repository_ref(
         config.Infra.codegen.infra_repository.distribution,
     ).url
@@ -466,6 +476,7 @@ def _provision_make_template(
         u.Tests.run_isolated_make(
             ["--no-print-directory", "upg"],
             cwd=root,
+            private_env=credential,
             env={
                 **git_environment,
                 **u.Tests.hostile_uv_environment(hostile_venv),
@@ -512,6 +523,7 @@ def _provision_make_template(
         u.Tests.run_isolated_make(
             ["--no-print-directory", "setup"],
             cwd=checkout,
+            private_env=credential,
             env={
                 **git_environment,
                 **u.Tests.hostile_uv_environment(hostile_venv),
@@ -669,7 +681,7 @@ def resolved_make_templates(
             eq=True,
             msg=upgrade.stdout + upgrade.stderr,
         )
-        templates[profile] = parent / profile.value / "fixture-project"
+        templates[profile] = parent / profile.value / _make_template_shape(profile).project_name
     return templates
 
 

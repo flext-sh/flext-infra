@@ -6,21 +6,15 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from collections.abc import Generator
 from pathlib import Path
 
+from flext_infra import FlextInfraSettings
 from tests import c, tm, u
 
 
 class TestsFlextInfraDistributionIdentity:
     """Exercise real installed metadata through the public rule planner."""
-
-    @staticmethod
-    def project(root: Path) -> None:
-        """Provide ``project``."""
-        (root / c.PYPROJECT_FILENAME).write_text(
-            '[project]\nname = "metadata-consumer"\ndependencies = []\n',
-            encoding="utf-8",
-        )
 
     @staticmethod
     def distribution(root: Path) -> None:
@@ -35,42 +29,52 @@ class TestsFlextInfraDistributionIdentity:
     def test_repeated_directory_is_one_installation(
         self,
         tmp_path: Path,
+        target_site_packages: Path,
     ) -> None:
         """Test repeated directory is one installation."""
-        self.project(tmp_path)
         site = tmp_path / "site"
         self.distribution(site)
-        with (
-            tm.scope(python_paths=(str(site), str(site))),
-            u.Infra.codemod_workspace_snapshot(tmp_path) as snapshot,
-        ):
-            planned = u.Infra.codemod_rule_plan(snapshot)
+        alias = tmp_path / "site-alias"
+        alias.symlink_to(site, target_is_directory=True)
+        (target_site_packages / "identity-fixture.pth").write_text(
+            f"{site}\n{alias}\n", encoding=c.DEFAULT_ENCODING
+        )
+        observed = tm.ok(u.Infra.codemod_target_environment(tmp_path))
+        tm.that(set(observed.import_paths), has=[site, alias])
+        with u.Infra.codemod_workspace_snapshot(tmp_path) as snapshot:
+            planned = u.Infra.codemod_compose_rule_plan(
+                tmp_path, {tmp_path: None}, snapshot=snapshot
+            )
         tm.that(planned.success, truth=True, msg=planned.error)
 
     def test_distinct_duplicate_installations_are_rejected(
         self,
         tmp_path: Path,
+        target_site_packages: Path,
     ) -> None:
         """Test distinct duplicate installations are rejected."""
-        self.project(tmp_path)
         sites: list[str] = []
         for name in ("first", "second"):
             site = tmp_path / name
             self.distribution(site)
             sites.append(str(site))
+        (target_site_packages / "identity-fixture.pth").write_text(
+            "\n".join(sites) + "\n", encoding=c.DEFAULT_ENCODING
+        )
         with (
-            tm.scope(python_paths=sites),
             u.Tests.raises(ValueError, match="duplicate installed distribution"),
             u.Infra.codemod_workspace_snapshot(tmp_path) as snapshot,
         ):
-            u.Infra.codemod_rule_plan(snapshot)
+            _ = u.Infra.codemod_compose_rule_plan(
+                tmp_path, {tmp_path: None}, snapshot=snapshot
+            )
 
+    @staticmethod
     def test_selected_provider_cycle_escapes_without_normalization(
-        self,
         tmp_path: Path,
+        target_site_packages: Path,
     ) -> None:
         """The installed providers retain the dependency owner's cycle failure."""
-        self.project(tmp_path)
         site = tmp_path / "site"
         providers = ("catalog-cycle-first", "catalog-cycle-second")
         for name, dependency in zip(providers, reversed(providers), strict=True):
@@ -89,8 +93,10 @@ class TestsFlextInfraDistributionIdentity:
                 f"{c.Infra.CODEMOD_SCOPE_KEY}: {c.Infra.CODEMOD_SCOPE_UNIVERSAL}\n",
                 encoding=c.DEFAULT_ENCODING,
             )
+        (target_site_packages / "identity-fixture.pth").write_text(
+            f"{site}\n", encoding=c.DEFAULT_ENCODING
+        )
         with (
-            tm.scope(python_paths=(str(site),)),
             u.Tests.raises(
                 ValueError,
                 match=(
@@ -100,7 +106,9 @@ class TestsFlextInfraDistributionIdentity:
             ),
             u.Infra.codemod_workspace_snapshot(tmp_path) as snapshot,
         ):
-            u.Infra.codemod_rule_plan(snapshot)
+            _ = u.Infra.codemod_compose_rule_plan(
+                tmp_path, {tmp_path: None}, snapshot=snapshot
+            )
 
     @staticmethod
     def test_root_without_manifest_fails_as_a_typed_result(tmp_path: Path) -> None:
@@ -110,3 +118,37 @@ class TestsFlextInfraDistributionIdentity:
         with u.Infra.codemod_workspace_snapshot(root) as snapshot:
             planned = u.Infra.codemod_rule_plan(snapshot)
         tm.fail(planned, has=str(root / c.PYPROJECT_FILENAME))
+
+
+@u.Tests.fixture
+def target_site_packages(tmp_path: Path) -> Generator[Path]:
+    """Provision a physical target runtime for installed-metadata tests.
+
+    Yields:
+        The site-packages directory of the declared target runtime.
+
+    """
+    (tmp_path / c.PYPROJECT_FILENAME).write_text(
+        '[project]\nname = "metadata-consumer"\ndependencies = []\n',
+        encoding=c.DEFAULT_ENCODING,
+    )
+    u.Tests.provision_checkout(tmp_path)
+    probe = tm.ok(
+        u.Cli.run(
+            (
+                str(u.Infra.runtime_python(tmp_path)),
+                "-I",
+                "-c",
+                'import sysconfig; print(sysconfig.get_path("purelib"))',
+            ),
+            cwd=tmp_path,
+        )
+    )
+    prior = FlextInfraSettings.fetch_global().Infra.runtime_root
+    FlextInfraSettings.update_global(Infra={"RUNTIME_ROOT": str(tmp_path)})
+    try:
+        yield Path(probe.stdout.strip())
+    finally:
+        FlextInfraSettings.update_global(
+            Infra={"RUNTIME_ROOT": None if prior is None else str(prior)}
+        )
