@@ -427,8 +427,9 @@ These laws are authored rules over computed facts, each with fixtures (epic
   reads are rewritten to the binding ADR-028 Decision 10 elects.
 - **Constant type sets.** `isinstance(value, <set>)` outside the constants family,
   when the set is exactly a declared tuple-of-classes constant, is replaced by that
-  constant. The constant is elected by value from the facade's facts; two unmarked
-  constants with the same set fail with both paths.
+  constant. The rule renderer resolves deferred constants through the facade's
+  lazy member owner before electing the set by value. Two unmarked constants
+  with the same set fail with both paths.
 - **No deprecation window in this pipeline.** Every consumer of a renamed or moved
   name in the governed roots is rewired in the same cutover, so no pass-through or
   compatibility read survives.
