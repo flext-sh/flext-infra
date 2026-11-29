@@ -8,8 +8,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import pytest
+
 from flext_infra import FlextInfraCli
-from tests import c, tm, u
+from tests import c, t, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -40,15 +42,16 @@ class TestsFlextInfraValidateCli:
         """Test stub validate help returns zero."""
         tm.that(FlextInfraCli.infra_main(["validate", "stub-validate", "--help"]), eq=0)
 
+    @pytest.fixture
     @staticmethod
-    def _rule_project(tmp_path: Path, source: str) -> Path:
+    def namespace_project(tmp_path: Path) -> Path:
         """Create a package project whose own catalog declares one rule.
 
         Returns:
             The resulting ``Path``.
 
         """
-        project = tmp_path / "namespace-contract"
+        project = u.Tests.git_repository(tmp_path, name="namespace-contract")
         config_path = project / c.Infra.CODEMOD_CONFIG_RELPATH
         rules = config_path.parent / c.Cli.RULES_DIR_NAME
         rules.mkdir(parents=True)
@@ -69,45 +72,54 @@ class TestsFlextInfraValidateCli:
             "message: Observed contract\nrule:\n  pattern: first($VALUE)\n",
             encoding="utf-8",
         )
-        (package / "__init__.py").write_text(source, encoding="utf-8")
+        (package / c.Infra.INIT_PY).touch()
+        (package / "probe.py").write_text(
+            '"""Namespace contract fixture."""\n\n'
+            "from __future__ import annotations\n\n"
+            "class NamespaceContractProbe:\n"
+            '    """Publication fixture."""\n\n'
+            '__all__: list[str] = ["NamespaceContractProbe"]\n',
+            encoding=c.DEFAULT_ENCODING,
+        )
         return project
 
-    def test_namespace_validate_passes_without_findings(self, tmp_path: Path) -> None:
+    @staticmethod
+    @c.Tests.MARK.slow
+    def test_namespace_validate_passes_without_findings(
+        namespace_project: Path,
+    ) -> None:
         """Test namespace validate passes on a package without findings.
 
         An empty source tree is not evidence of conformance: the scan refuses
         it, so the passing case scans one real, rule-clean package module.
         """
-        project = self._rule_project(
-            tmp_path,
-            '"""Namespace contract fixture."""\n\n'
-            "from __future__ import annotations\n\nVALUE = 1\n",
-        )
-        # The rule engine runs ast-grep through the project's own declared
-        # Mise toolchain, which every governed project carries.
-        tm.ok((project / c.Infra.MISE_TOML_FILENAME).is_file())
-
         exit_code = FlextInfraCli.infra_main([
             "validate",
             "namespace",
             "--repository-root",
-            str(project),
+            str(namespace_project),
         ])
 
         tm.that(exit_code, eq=0)
 
+    @staticmethod
+    @c.Tests.MARK.slow
     def test_namespace_validate_exits_nonzero_for_rule_findings(
-        self,
-        tmp_path: Path,
+        namespace_project: Path,
+        capsys: t.Tests.CaptureFixture[str],
     ) -> None:
-        """Test namespace validate exits nonzero for rule findings."""
-        project = self._rule_project(tmp_path, "first(1)\n")
+        """Test namespace validate exits nonzero for the fixture's own rule."""
+        module = namespace_project / "src" / "namespace_contract" / "probe.py"
+        with module.open("a", encoding=c.DEFAULT_ENCODING) as source:
+            source.write("first(1)\n")
 
         exit_code = FlextInfraCli.infra_main([
             "validate",
             "namespace",
             "--repository-root",
-            str(project),
+            str(namespace_project),
         ])
 
         tm.that(exit_code, eq=1)
+        output = capsys.readouterr()
+        tm.that(output.out + output.err, has="[namespace-contract]")

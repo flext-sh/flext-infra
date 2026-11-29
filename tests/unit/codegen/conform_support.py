@@ -19,6 +19,43 @@ class TestsFlextInfraConformSupport:
     """Shared project fixtures for conformance and Make runtime contracts."""
 
     @staticmethod
+    def declare_new_project(
+        root: Path, name: str, project: p.Infra.ProjectSpec
+    ) -> None:
+        """Prepare Git and the target's typed declaration before initialization."""
+        root.mkdir(parents=True, exist_ok=True)
+        repository = u.Tests.repository_ref(
+            name,
+            role=c.Infra.MakeProfile.STANDALONE,
+        )
+        integration = u.Tests.integration()
+        u.Tests.initialize_unborn_git_repo(
+            root,
+            origin_url=repository.url,
+            branch=integration.branch,
+        )
+        u.Tests.copy_tracked_mise_seeds(root)
+        u.Tests.write_project_beads_config(root, name)
+        declaration = m.Infra.RepositoryDeltaSpec.model_validate({
+            "project": project,
+            "integration": integration,
+        })
+        tm.ok(
+            u.Cli.yaml_dump(
+                root / c.CONFIG_DIR_NAME / c.Infra.CODEGEN_CONFIG_FILENAME,
+                {
+                    "Infra": {
+                        "codegen": {
+                            "repository": declaration.model_dump(
+                                mode="json", exclude_unset=True
+                            ),
+                        },
+                    },
+                },
+            )
+        )
+
+    @staticmethod
     def conform_target(
         root: Path,
         repository: p.Infra.RepositoryRef,

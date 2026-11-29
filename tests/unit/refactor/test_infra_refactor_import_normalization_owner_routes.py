@@ -23,12 +23,17 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
 ):
     """Planned initializers and consumer routes land in one mod candidate."""
 
+    @u.Tests.fixture
     @classmethod
-    def test_foreign_reexport_moves_to_its_declaring_distribution(
-        cls, tmp_path: Path
-    ) -> None:
-        """A foreign class re-published by the root is imported from its owner."""
+    def foreign_reexport_checkout(cls, tmp_path: Path) -> tuple[Path, Path]:
+        """Prepare the consumer and its actual installed supplier.
+
+        Returns:
+            The project's root and the consumer module path.
+
+        """
         project, package = cls._project(tmp_path)
+        u.Tests.provision_checkout(project)
         families = u.Infra.facade_families()
         cls._lazy_init(
             package,
@@ -48,7 +53,14 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
             "__all__: list[str] = ['DemoConsumer']\n",
             encoding="utf-8",
         )
+        return project, consumer
 
+    @staticmethod
+    def test_foreign_reexport_moves_to_its_declaring_distribution(
+        foreign_reexport_checkout: tuple[Path, Path],
+    ) -> None:
+        """A foreign class re-published by the root is imported from its owner."""
+        project, consumer = foreign_reexport_checkout
         tm.that(
             FlextInfraCodemodLoopPhaseImportNormalization.apply_files(
                 project, (consumer,)
@@ -59,3 +71,4 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
         rewritten = consumer.read_text(encoding="utf-8")
         tm.that(rewritten, has="from flext_core import FlextConstants")
         tm.that(rewritten, lacks="from demo_pkg import FlextConstants")
+        tm.that(u.Tests.generated_init(consumer.parent), lacks="FlextConstants")

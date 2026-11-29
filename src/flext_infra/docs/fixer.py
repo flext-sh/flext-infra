@@ -53,11 +53,13 @@ class FlextInfraDocFixer(FlextInfraDocServiceBase):
         # Every ownership boundary is checked before the first repair effect.
         for scoped in bundle.scopes:
             scope = scoped.scope
-            loaded = u.Infra.load_codegen_inputs(scope.repository_root).unwrap()
-            selected = u.Infra.iter_scope_markdown_files(scope)
+            policy = u.Infra.load_codegen_policy(scope.repository_root).unwrap()
+            selected = u.Infra.iter_scope_markdown_files(
+                scope, policy=policy if scope.path == scope.repository_root else None
+            )
             managed = {
                 scope.repository_root / item.path: item
-                for item in loaded.spec.managed_file_specs
+                for item in policy.managed_file_specs
             }
             generated = {
                 scope.path / artifact.relative_path for artifact in scoped.artifacts

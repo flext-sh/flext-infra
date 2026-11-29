@@ -90,7 +90,7 @@ class FlextInfraWorkspaceDetector(
         )
 
     @classmethod
-    def _resolved_beads(
+    def resolve_beads(
         cls,
         resolved_root: Path,
         declaration: p.Infra.RepositoryDeltaSpec,
@@ -1098,7 +1098,7 @@ class FlextInfraWorkspaceDetector(
             the empty tuple, never a ``None`` success payload.
 
         """
-        resolved_beads = cls._resolved_beads(
+        resolved_beads = cls.resolve_beads(
             resolved_root,
             declaration,
         )

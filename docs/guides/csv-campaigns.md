@@ -198,7 +198,9 @@ Workspace model and acceptance (operator order 2026-10-25, tracker memory
   The rename planner no longer carries custom quoted-type or `__all__` rewrites.
 - Acceptance is a fresh campaign re-scan over an overlay of the candidate, supplied
   as the publication's plan validator (`SemanticPublicationOptions.plan_validator`),
-  before anything is committed.
+  before anything is committed. The re-scan overlays the candidate bytes on both
+  Python sources and the documentation and configuration files selected by
+  `text_globs`.
 - `--python-documentation` remains the route for text that names a symbol already
   absent from the code, which the engine can no longer resolve.
 

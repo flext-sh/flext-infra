@@ -135,6 +135,8 @@ class FlextInfraUtilitiesDocsScopePolicy(FlextInfraUtilitiesDocsScopeState):
     def excluded_doc_paths(
         project_root: Path,
         relative_paths: Sequence[Path],
+        *,
+        policy: p.Infra.CodegenConfigSpec | None = None,
     ) -> frozenset[Path]:
         """Return the docs-relative paths codegen excludes from physical copy.
 
@@ -147,14 +149,15 @@ class FlextInfraUtilitiesDocsScopePolicy(FlextInfraUtilitiesDocsScopeState):
             The excluded subset of ``relative_paths``.
 
         """
-        codegen = FlextInfraUtilitiesProjectManagedArtifacts.load_codegen_policy(
-            project_root
-        ).unwrap()
+        if policy is None:
+            policy = FlextInfraUtilitiesProjectManagedArtifacts.load_codegen_policy(
+                project_root
+            ).unwrap()
         return frozenset(
             relative_path
             for relative_path in relative_paths
             if FlextInfraUtilitiesDocsScopePolicy._docs_copy_excluded(
-                codegen,
+                policy,
                 relative_path,
             )
         )

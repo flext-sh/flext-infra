@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from flext_infra import gates
-from tests import m, tm, u
+from tests import c, m, p, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -58,39 +58,49 @@ class TestsFlextInfraReadonlyNamespaceContract:
         )
         return project
 
+    @u.Tests.fixture
     @staticmethod
+    def semantic_checker_context(tmp_path: Path) -> p.Infra.GateContext:
+        """Prepare the semantic project's native checker runtime and reports.
+
+        Returns:
+            The gate context for the provisioned checkout.
+
+        """
+        project = TestsFlextInfraReadonlyNamespaceContract._semantic_project(tmp_path)
+        u.Tests.provision_checkout(project)
+        reports = tmp_path / "reports"
+        reports.mkdir()
+        return m.Infra.GateContext(repository_root=project, reports_dir=reports)
+
+    @staticmethod
+    @c.Tests.MARK.parametrize("write_branch", [False, True])
     def test_real_checker_proves_producer_compatibility_and_readonly_assignment(
-        tmp_path: Path,
+        semantic_checker_context: p.Infra.GateContext, *, write_branch: bool
     ) -> None:
         """A real checker proves structural return typing and prohibits writes."""
-        project = TestsFlextInfraReadonlyNamespaceContract._semantic_project(tmp_path)
+        project = semantic_checker_context.repository_root
         proof = project / "src" / "sample" / "proof.py"
         proof.write_text(
-            "from sample.contracts import Contracts\n"
-            "from sample.settings import RuntimeSettings\n\n"
-            "def compatible(value: RuntimeSettings) -> Contracts.BranchSettings:\n"
-            "    return value.Branch\n",
+            (
+                "from sample.contracts import Contracts\n\n"
+                "def forbidden(value: Contracts.Settings, "
+                "branch: Contracts.BranchSettings) -> None:\n"
+                "    value.branch = branch\n"
+                if write_branch
+                else "from sample.contracts import Contracts\n"
+                "from sample.settings import RuntimeSettings\n\n"
+                "def compatible(value: RuntimeSettings) -> Contracts.BranchSettings:\n"
+                "    return value.Branch\n"
+            ),
             encoding="utf-8",
         )
-        context = m.Infra.GateContext(
-            repository_root=tmp_path, reports_dir=tmp_path / "reports"
+        checked = gates.FlextInfraGatesPyrefly(project).check_files(
+            (proof,), project, semantic_checker_context
         )
-        checker = gates.FlextInfraGatesPyrefly(tmp_path)
-        accepted = checker.check_files((proof,), project, context)
-        tm.that(accepted.result.passed, eq=True, msg=accepted.raw_output)
-        proof.write_text(
-            proof.read_text(encoding="utf-8") + "\ndef forbidden(\n"
-            "    value: Contracts.Settings, branch: Contracts.BranchSettings\n"
-            ") -> None:\n"
-            "    value.branch = branch\n",
-            encoding="utf-8",
-        )
-        rejected = checker.check_files((proof,), project, context)
-        tm.that(rejected.result.passed, eq=False)
-        tm.that(
-            any("read-only" in issue.message.lower() for issue in rejected.issues),
-            eq=True,
-        )
+        tm.that(checked.result.passed, eq=not write_branch, msg=checked.raw_output)
+        if write_branch:
+            tm.ok(any("read-only" in issue.message.lower() for issue in checked.issues))
 
     @staticmethod
     def test_protocol_getter_names_block_the_lint_gate(

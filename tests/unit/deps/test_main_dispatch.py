@@ -18,5 +18,10 @@ class TestsFlextInfraDepsMainDispatch:
         # NOTE (multi-agent, flext-wkii.17.9): deps exposes no conformance alias;
         # pyproject normalization is consumed only by the codegen owner.
         """Verify subcommand help is available."""
-        for subcommand in ("detect", "extra-paths", "modernize", "verify-locks"):
+        for subcommand in (
+            "detect",
+            "modernize",
+            "verify-locks",
+            "verify-pin-convergence",
+        ):
             tm.that(FlextInfraCli.infra_main(["deps", subcommand, "--help"]), eq=0)

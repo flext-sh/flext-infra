@@ -12,7 +12,8 @@ from urllib.parse import urlsplit
 
 from flext_cli import u
 
-from flext_infra import c, config, m, r
+from flext_infra import c, config, m
+from flext_infra._utilities import FlextInfraUtilitiesGit
 from flext_infra._utilities._docs import (
     FlextInfraUtilitiesDocsScope,
     FlextInfraUtilitiesDocsScopeBuild,
@@ -105,7 +106,9 @@ class FlextInfraUtilitiesDocsBase(FlextInfraUtilitiesDocsScopeBuild):
         )
 
     @staticmethod
-    def iter_scope_markdown_files(scope: p.Infra.DocScope) -> Sequence[Path]:
+    def iter_scope_markdown_files(
+        scope: p.Infra.DocScope, *, policy: p.Infra.CodegenConfigSpec | None = None
+    ) -> Sequence[Path]:
         """Return the governed Markdown paths for the scope.
 
         Returns:
@@ -115,13 +118,17 @@ class FlextInfraUtilitiesDocsBase(FlextInfraUtilitiesDocsScopeBuild):
         if scope.audit_markdown_paths is not None:
             return scope.audit_markdown_paths
         return FlextInfraUtilitiesDocsBase.scope_markdown_paths(
-            scope, FlextInfraUtilitiesDocsBase.iter_markdown_files(scope.path)
+            scope,
+            FlextInfraUtilitiesDocsBase.iter_markdown_files(scope.path),
+            policy=policy,
         )
 
     @staticmethod
     def scope_markdown_paths(
         scope: p.Infra.DocScope,
         candidates: Sequence[Path],
+        *,
+        policy: p.Infra.CodegenConfigSpec | None = None,
     ) -> Sequence[Path]:
         """Apply scope policy to already captured candidate paths.
 
@@ -152,6 +159,7 @@ class FlextInfraUtilitiesDocsBase(FlextInfraUtilitiesDocsScopeBuild):
             excluded = FlextInfraUtilitiesDocsScope.excluded_doc_paths(
                 scope_root,
                 relative_paths,
+                policy=policy,
             )
             return [
                 path
@@ -166,6 +174,7 @@ class FlextInfraUtilitiesDocsBase(FlextInfraUtilitiesDocsScopeBuild):
         excluded = FlextInfraUtilitiesDocsScope.excluded_doc_paths(
             scope_root,
             relative_paths,
+            policy=policy,
         )
         return [
             path
@@ -184,11 +193,9 @@ class FlextInfraUtilitiesDocsBase(FlextInfraUtilitiesDocsScopeBuild):
             The resulting ``p.Result[bool]``.
 
         """
-        path.parent.mkdir(parents=True, exist_ok=True)
-        u.write_file(
-            path, "\n".join(lines).rstrip() + "\n", encoding=c.DEFAULT_ENCODING
+        return u.Cli.atomic_write_text_file(
+            path, "\n".join(lines).rstrip() + "\n"
         )
-        return r[bool].ok(value=True)
 
     @staticmethod
     def docs_write_phase_reports(
@@ -256,11 +263,66 @@ class FlextInfraUtilitiesDocsBase(FlextInfraUtilitiesDocsScopeBuild):
             The resulting ``p.Result[Sequence[p.Infra.DocsPhaseReport]]``.
 
         """
-        return FlextInfraUtilitiesDocsScopeBuild.build_scopes(
-            repository_root=repository_root,
-            projects=projects,
-            output_dir=output_dir,
-        ).map(lambda scopes: [handler(scope) for scope in scopes])
+        return u.guard_result(
+            lambda: FlextInfraUtilitiesDocsScopeBuild.build_scopes(
+                repository_root=repository_root,
+                projects=projects,
+                output_dir=output_dir,
+            ).map(
+                lambda scopes: [
+                    FlextInfraUtilitiesDocsBase._run_scope(scope, handler)
+                    for scope in scopes
+                ],
+            ),
+            catch=c.EXC_OS_TYPE_VALUE,
+            op_name="docs scope execution",
+        )
+
+    @staticmethod
+    def docs_output_lock_path(repository_root: Path) -> Path:
+        """Locate the docs-output lock independently of the short mutation lease.
+
+        The parent plan validates the observed physical chain only. The native
+        SDK lock factory creates an absent metadata parent before acquisition;
+        this bootstrap supplies no guarded report or site creation receipts.
+
+        Returns:
+            The per-project documentation lock in the existing state owner.
+
+        """
+        lock_path = (
+            FlextInfraUtilitiesGit.mutation_lock_path(repository_root)
+            .unwrap()
+            .with_name(c.Infra.DOCS_OUTPUT_LOCK_FILENAME)
+        )
+        _ = u.Cli.atomic_plan_directory_chain(lock_path.parent).unwrap()
+        return lock_path
+
+    @staticmethod
+    def _run_scope(
+        scope: p.Infra.DocScope,
+        handler: Callable[[p.Infra.DocScope], p.Infra.DocsPhaseReport],
+    ) -> p.Infra.DocsPhaseReport:
+        """Keep report ancestry physical while cooperative docs writers run.
+
+        Returns:
+            The handler report after verifying the original directory receipts.
+
+        """
+        with u.Cli.file_changes_lock(
+            FlextInfraUtilitiesDocsBase.docs_output_lock_path(scope.path),
+        ):
+            plan = u.Cli.atomic_plan_directory_chain(scope.report_dir).unwrap()
+            created: list[p.Cli.AtomicDirectoryState] = []
+            _ = u.Cli.atomic_create_directory_chain_guarded(
+                plan,
+                permission_mode=config.Infra.codegen.modes.directory_generated,
+                created=created,
+            ).unwrap()
+            u.Cli.verify_guarded_directory_chain(plan, created)
+            report = handler(scope)
+            u.Cli.verify_guarded_directory_chain(plan, created)
+            return report
 
 
 __all__ = ["FlextInfraUtilitiesDocsBase"]

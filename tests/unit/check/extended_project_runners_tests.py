@@ -23,16 +23,15 @@ class TestsFlextInfraExtendedProjectRunners:
     @staticmethod
     @c.Tests.MARK.slow
     def test_run_projects_records_requested_gates(
-        real_python_package: Path,
+        analyzer_ready_package: Path,
     ) -> None:
         """Test run projects records requested gates."""
-        checker = FlextInfraWorkspaceChecker(repository_root=real_python_package.parent)
+        root = analyzer_ready_package.parent
+        checker = FlextInfraWorkspaceChecker(repository_root=root)
         result = checker.run_projects(
-            [real_python_package.name],
+            [analyzer_ready_package.name],
             ["lint", "pyrefly"],
-            u.Tests.gate_context(
-                real_python_package.parent, real_python_package.parent / "reports"
-            ),
+            u.Tests.gate_context(root, root / "reports"),
         )
 
         tm.ok(result)
@@ -46,15 +45,28 @@ class TestsFlextInfraExtendedProjectRunners:
     @c.Tests.MARK.parametrize("gate_method", ["lint", "format"])
     def test_public_method_returns_gate_result(
         gate_method: str,
-        real_python_package: Path,
+        analyzer_ready_package: Path,
     ) -> None:
         """Test public method returns gate result."""
-        checker = FlextInfraWorkspaceChecker(repository_root=real_python_package.parent)
+        root = analyzer_ready_package.parent
+        checker = FlextInfraWorkspaceChecker(repository_root=root)
         result = (
-            checker.lint(real_python_package)
+            checker.lint(analyzer_ready_package)
             if gate_method == "lint"
-            else checker.format(real_python_package)
+            else checker.format(analyzer_ready_package)
         )
 
         tm.ok(result)
         tm.that(result.value.gate, eq=gate_method)
+
+
+@u.Tests.fixture
+def analyzer_ready_package(real_python_package: Path) -> Path:
+    """Prepare the target-owned runtime that the checker invokes.
+
+    Returns:
+        The attached package with native analyzer executables.
+
+    """
+    u.Tests.provision_checkout(real_python_package)
+    return real_python_package

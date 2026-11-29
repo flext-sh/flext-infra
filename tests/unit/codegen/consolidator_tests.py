@@ -114,6 +114,7 @@ class TestsFlextInfraCodegenConsolidator:
             encoding="utf-8",
         )
         (package_dir / "module.py").write_text("VALUE = 1\n", encoding="utf-8")
+        u.Tests.provision_checkout(repository_root)
         result = u.Tests.consolidate_codegen(
             repository_root=repository_root,
             dry_run=True,

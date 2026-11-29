@@ -8,7 +8,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra.codegen import FlextInfraCodegenLayout, FlextInfraCodegenMakeBootstrap
+from flext_infra import infra
+from flext_infra.codegen import FlextInfraCodegenLayout
 from tests import c, config, m, tm, u
 from tests.unit.codegen import TestsFlextInfraCodegenLayoutSupport
 
@@ -160,6 +161,13 @@ class TestsFlextInfraCodegenLayoutGitignore:
         )
         u.Tests.copy_tracked_mise_seeds(root)
         u.Tests.write_project_beads_config(root, owner)
+        tm.ok(
+            u.Cli.atomic_write_text_file(
+                root / c.PYPROJECT_FILENAME,
+                f"[project]\nname = {owner!r}\nversion = '0.1.0'\n"
+                f"dependencies = [{u.Tests.flext_source()!r}]\n",
+            )
+        )
         declaration = m.Infra.RepositoryDeltaSpec.model_validate({
             "project": u.Tests.project_spec(owner).model_copy(
                 update={"upstream": "flext_cli"}
@@ -184,10 +192,13 @@ class TestsFlextInfraCodegenLayoutGitignore:
         codegen = tm.ok(u.Infra.load_codegen_inputs(root)).spec
         override = codegen.layout.project_overrides[owner]
         tm.ok(
-            FlextInfraCodegenMakeBootstrap(
-                repository_root=root,
-                apply_changes=True,
-            ).execute(),
+            infra.codegen_conform(
+                u.Tests.conform_request(
+                    root,
+                    what=c.Infra.CodegenConformSurface.GITIGNORE,
+                    mode=c.Infra.CodegenConformMode.APPLY,
+                )
+            ),
         )
         entries = (root / c.Infra.GITIGNORE).read_text(encoding="utf-8").splitlines()
         missing = tuple(

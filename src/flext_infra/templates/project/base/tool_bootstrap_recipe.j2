@@ -60,20 +60,15 @@
 	{{ mise_network_admission() }} \
 	mise_bin="$(MISE)"; \
 	$(RESOLVE_DESIRED_PYTHON); \
-	{% if upgrade -%}
-	upg_pkg_flags=""; \
-	for pkg in $(UPG_PACKAGES); do upg_pkg_flags="$$upg_pkg_flags --upgrade-package $$pkg"; done; \
-	if [ -z "$$upg_pkg_flags" ]; then upg_pkg_flags=" --upgrade"; fi; \
-	{% endif -%}
 	set -f; \
 	$(GOVERNED_CHECKOUTS); \
 	for checkout in $$checkouts; do \
 		case "$$checkout" in .) continue ;; esac; \
 		[ ! -f "$$root/$$checkout/pyproject.toml" ] || \
-			$(UV) lock{% if upgrade %}$$upg_pkg_flags{% endif %} --project "$$root/$$checkout" --python "$$desired_python" --no-python-downloads; \
+			$(UV) lock{% if upgrade %} $(UV_UPGRADE_ARGS){% endif %} --project "$$root/$$checkout" --python "$$desired_python" --no-python-downloads; \
 	done; \
 	set +f; \
-	$(UV) lock{% if upgrade %}$$upg_pkg_flags{% endif %} --project "$(PROJECT_ROOT)" --python "$$desired_python" --no-python-downloads;
+	$(UV) lock{% if upgrade %} $(UV_UPGRADE_ARGS){% endif %} --project "$(PROJECT_ROOT)" --python "$$desired_python" --no-python-downloads;
 {%- endmacro %}
 
 {#- Authorize direnv on every governed checkout that ships an .envrc so
@@ -218,19 +213,13 @@ if [ "$$("{{ mise }}" -C {{ lock_root }} lock --bump --dry-run --json)" = "[]" ]
 	fi;
 {%- endmacro %}
 
-{% macro tool_bootstrap_recipe(target, project_root, toolchain, install_tools, lifecycle, make, report_literal, report_relative_path) -%}
-{% set mise_selector = toolchain.mise_selector -%}
-.PHONY: {{ target }}
-
-# The lifecycle invokes recursive make through mise, so preserve jobserver FDs.
-{{ target }}:
-	+@set -eu; \
+{% macro bootstrap_operation_report(project_root, toolchain, report_literal, report_relative_path) -%}
 	bootstrap_stage=source-identity; bootstrap_completed=false; bootstrap_sha=null; bootstrap_git_status=null; mise_stage=; \
 	bootstrap_report="{{ project_root }}/{{ report_relative_path }}"; \
 	{% if toolchain.native_isolation -%}
 	bootstrap_pending=; \
 	{% endif %}bootstrap_publish_report() { \
-		if [ -d "$$(dirname "$${bootstrap_report}")" ]; then :; else mkdir -p "$$(dirname "$${bootstrap_report}")" 2>/dev/null || true; fi; \
+		mkdir -p "$$(dirname "$${bootstrap_report}")" || return $$?; \
 		{% if toolchain.native_isolation -%}
 		if [ -z "$${bootstrap_pending}" ]; then bootstrap_pending="$$(mktemp "$${bootstrap_report}.XXXXXXXX")" || return $$?; fi; \
 		{% endif %}if printf '%s\n' {{ report_literal }} | sed \
@@ -266,7 +255,17 @@ if [ "$$("{{ mise }}" -C {{ lock_root }} lock --bump --dry-run --json)" = "[]" ]
 			40|64) bootstrap_sha="\"$${bootstrap_candidate}\"" ;; \
 			*) printf 'ERROR: bootstrap candidate has an invalid object ID length\n' >&2; exit 2 ;; \
 		esac; \
-	else bootstrap_git_status=$$?; fi; \
+	else bootstrap_git_status=$$?; fi;
+{%- endmacro %}
+
+{% macro tool_bootstrap_recipe(target, project_root, toolchain, install_tools, lifecycle, make, report_literal, report_relative_path) -%}
+{% set mise_selector = toolchain.mise_selector -%}
+.PHONY: {{ target }}
+
+# The lifecycle invokes recursive make through mise, so preserve jobserver FDs.
+{{ target }}:
+	+@set -eu; \
+	{{ bootstrap_operation_report(project_root, toolchain, report_literal, report_relative_path) }} \
 	{{ mise_network_admission() }} \
 	{{ mise_toolchain_provision(project_root, toolchain, install_tools) }} \
 	mise_active="$$(MISE_LOCKED=1 "$${mise_reader}" -C "{{ project_root }}" tool "{{ mise_selector }}" --active)"; \

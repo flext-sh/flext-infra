@@ -35,6 +35,8 @@ from importlib.util import find_spec
 from pathlib import Path
 from typing import TypeGuard, TypeIs
 
+from flext_core.lazy import resolve_lazy_members
+
 from flext_infra import c, p, t
 from flext_infra._utilities._codemod import FlextInfraUtilitiesCodemodNativePackage
 from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
@@ -405,6 +407,7 @@ class FlextInfraUtilitiesCodemodTypeSetRules:
             Class to every facade path that binds it, first binding per path.
 
         """
+        resolve_lazy_members(owner)
         found: dict[type, list[str]] = {}
         seen: set[tuple[str, ...]] = set()
         for klass in owner.__mro__:
