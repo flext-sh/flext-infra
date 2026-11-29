@@ -463,61 +463,73 @@ class TestsFlextInfraCodegenMakeUpgrade:
         tm.that({path: path.read_bytes() for path in locks}, eq=before)
         tm.that(view.read_bytes(), eq=drifted_manifest)
 
+    @u.Tests.fixture
     @staticmethod
-    @c.Tests.MARK.parametrize(
-        "generated_make_template",
-        [c.Infra.MakeProfile.STANDALONE],
-        indirect=True,
-    )
+    def shared_lock_checkouts(
+        tmp_path: Path,
+        resolved_make_templates: Mapping[c.Infra.MakeProfile, Path],
+    ) -> tuple[Path, Path]:
+        """Attach two resolved projects and declare a shared native lock.
+
+        Returns:
+            The root and its registered member, each with a committed lock.
+
+        """
+        workspace = tmp_path / "workspace"
+        standalone = resolved_make_templates[c.Infra.MakeProfile.STANDALONE]
+        member = workspace / standalone.name
+        for profile, checkout in (
+            (c.Infra.MakeProfile.WORKSPACE, workspace),
+            (c.Infra.MakeProfile.STANDALONE, member),
+        ):
+            template = resolved_make_templates[profile]
+            cold = template.parent.parent / c.Tests.MAKE_TEMPLATE_CI_CHECKOUT
+            source = cold / profile.value / template.name
+            u.Tests.git_bootstrap(
+                tmp_path, ("clone", "--quiet", str(source), str(checkout)),
+            )
+        u.Tests.configure_git_identity(workspace)
+        u.Tests.WorktreeFixture.attach_submodule(
+            workspace, member, distribution=member.name, relative_path=member.name
+        )
+        manifest = workspace / c.PYPROJECT_FILENAME
+        document = u.Tests.toml_doc(manifest.read_text(encoding=c.DEFAULT_ENCODING))
+        tool = u.Cli.toml_ensure_table(document, "tool")
+        uv = u.Cli.toml_ensure_table(tool, "uv")
+        uv["workspace"] = {"members": [member.name]}
+        tm.ok(u.Cli.atomic_write_text_file(manifest, u.Cli.toml_dumps(document)))
+        u.Tests.commit_git_changes(workspace, "select shared native lock")
+        tm.ok(
+            u.Cli.run_checked(
+                [c.Infra.MISE, "trust", str(member / c.Infra.MISE_TOML_FILENAME)],
+            ),
+        )
+        return workspace, member
+
+    @staticmethod
     @c.Tests.MARK.remote
     @c.Tests.MARK.slow
     def test_native_shared_workspace_guard_stops_before_uv_lock(
-        tmp_path: Path,
-        generated_make_template: tuple[c.Infra.MakeProfile, Path],
+        shared_lock_checkouts: tuple[Path, Path],
+        hermetic_git_environment: Mapping[str, str],
     ) -> None:
-        """A remaining native shared-lock declaration still fails before UV writes."""
-        _profile, template = generated_make_template
-        workspace = tmp_path / "workspace"
-        member = workspace / "member"
-        shutil.copytree(
-            template,
-            member,
-            symlinks=True,
-            ignore=shutil.ignore_patterns(".venv", c.GIT_DIR_NAME),
-        )
-        u.Tests.initialize_git_repo(member)
-        workspace_lock = workspace / c.Infra.UV_LOCK_FILENAME
-        u.Tests.initialize_git_repo(workspace)
-        head = u.Tests.git_capture(member, "rev-parse", c.Infra.GIT_HEAD)
-        u.Tests.git_run(
-            workspace,
-            "update-index",
-            "--add",
-            "--cacheinfo",
-            f"160000,{head.strip()},member",
-        )
-        u.Tests.commit_git_changes(workspace, "attach member")
-        (workspace / c.PYPROJECT_FILENAME).write_text(
-            '[tool.uv.workspace]\nmembers = ["member"]\n',
-            encoding="utf-8",
-        )
-        member_lock = member / c.Infra.UV_LOCK_FILENAME
-        previous = member_lock.read_bytes() if member_lock.is_file() else None
-
+        """The upgrade rejects a shared lock before writing either project."""
+        workspace, member = shared_lock_checkouts
+        locks = tuple(root / c.Infra.UV_LOCK_FILENAME for root in (workspace, member))
+        previous = {path: path.read_bytes() for path in locks}
         upgraded = tm.ok(
             u.Tests.run_isolated_make(
                 ["--no-print-directory", "upg"],
                 cwd=member,
+                env=hermetic_git_environment,
             ),
         )
-
         tm.fail(u.Cli.process_succeeded(upgraded.outcome))
-        tm.that(upgraded.stderr, has=["ERROR[upg]", str(workspace.resolve())])
         tm.that(
-            member_lock.read_bytes() if member_lock.is_file() else None,
-            eq=previous,
+            upgraded.stderr,
+            has=f"ERROR[upg] {member}: uv resolves the member lock in {workspace}",
         )
-        tm.fail(workspace_lock.exists())
+        tm.that({path: path.read_bytes() for path in locks}, eq=previous)
 
     @staticmethod
     @c.Tests.MARK.remote
