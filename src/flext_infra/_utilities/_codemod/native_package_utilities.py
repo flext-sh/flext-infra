@@ -2313,9 +2313,13 @@ class FlextInfraUtilitiesCodemodNativePackage:
         package or a FLEXT facade package; family and layer-zero modules are
         rendered as ``ignores``. Every operand is derived from the project, so
         the native scan and ``make mod`` agree without per-finding admission.
+        Both embedded utilities come from the same catalog observation.
 
         Returns:
             The external-import rule document keyed by id.
+
+        Raises:
+            ValueError: If the provider does not declare a required utility.
 
         """
         package = FlextInfraUtilitiesPyprojectConform.project_package_name(
@@ -2329,21 +2333,23 @@ class FlextInfraUtilitiesCodemodNativePackage:
         shape = c.Infra.CODEMOD_EXTERNAL_IMPORT_SHAPE
         rule_id = f"{shape}{c.Infra.CODEMOD_GENERATED_ID_SEPARATOR}{package}"
         roles = (c.Infra.IMPORT_LAW_LAYER_ZERO_ROLE, c.Infra.IMPORT_LAW_FAMILY_ROLE)
+        utility_rules = FlextInfraUtilitiesCodemodRules.codemod_provider_utility_rules(
+            catalog
+        )
+        try:
+            utilities: dict[str, t.JsonValue] = {
+                name: dict(utility_rules[name])
+                for name in (library, c.Infra.CODEMOD_TYPE_CHECKING_GUARD_UTILITY)
+            }
+        except KeyError as exc:
+            msg = f"provider {catalog} declares no single utility {exc.args[0]}"
+            raise ValueError(msg) from exc
         document: dict[str, t.JsonValue] = {
             "id": rule_id,
             "language": c.Infra.CODEMOD_PYTHON_LANGUAGE,
             "severity": "error",
             "files": ["**/*.py"],
-            "utils": {
-                **{
-                    name: dict(
-                        FlextInfraUtilitiesCodemodRules.codemod_provider_utility_rule(
-                            catalog, name
-                        )
-                    )
-                    for name in (library, c.Infra.CODEMOD_TYPE_CHECKING_GUARD_UTILITY)
-                },
-            },
+            "utils": utilities,
             "rule": {"all": [{"pattern": "$MODULE"}, {"matches": library}]},
             "constraints": {
                 "MODULE": {
