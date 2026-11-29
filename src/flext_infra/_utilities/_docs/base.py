@@ -105,7 +105,9 @@ class FlextInfraUtilitiesDocsBase(FlextInfraUtilitiesDocsScopeBuild):
         )
 
     @staticmethod
-    def iter_scope_markdown_files(scope: p.Infra.DocScope) -> Sequence[Path]:
+    def iter_scope_markdown_files(
+        scope: p.Infra.DocScope, *, policy: p.Infra.CodegenConfigSpec | None = None
+    ) -> Sequence[Path]:
         """Return the governed Markdown paths for the scope.
 
         Returns:
@@ -115,13 +117,17 @@ class FlextInfraUtilitiesDocsBase(FlextInfraUtilitiesDocsScopeBuild):
         if scope.audit_markdown_paths is not None:
             return scope.audit_markdown_paths
         return FlextInfraUtilitiesDocsBase.scope_markdown_paths(
-            scope, FlextInfraUtilitiesDocsBase.iter_markdown_files(scope.path)
+            scope,
+            FlextInfraUtilitiesDocsBase.iter_markdown_files(scope.path),
+            policy=policy,
         )
 
     @staticmethod
     def scope_markdown_paths(
         scope: p.Infra.DocScope,
         candidates: Sequence[Path],
+        *,
+        policy: p.Infra.CodegenConfigSpec | None = None,
     ) -> Sequence[Path]:
         """Apply scope policy to already captured candidate paths.
 
@@ -152,6 +158,7 @@ class FlextInfraUtilitiesDocsBase(FlextInfraUtilitiesDocsScopeBuild):
             excluded = FlextInfraUtilitiesDocsScope.excluded_doc_paths(
                 scope_root,
                 relative_paths,
+                policy=policy,
             )
             return [
                 path
@@ -166,6 +173,7 @@ class FlextInfraUtilitiesDocsBase(FlextInfraUtilitiesDocsScopeBuild):
         excluded = FlextInfraUtilitiesDocsScope.excluded_doc_paths(
             scope_root,
             relative_paths,
+            policy=policy,
         )
         return [
             path

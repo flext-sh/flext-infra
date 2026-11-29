@@ -446,16 +446,16 @@ class FlextInfraCodegenConformFilePlans(FlextInfraCodegenConformBootstrap):
     @staticmethod
     def _retired_destinations(
         codegen: p.Infra.CodegenConfigSpec,
-    ) -> p.Result[tuple[Sequence[str], dict[str, str]]]:
+    ) -> p.Result[tuple[Sequence[str], dict[str, tuple[str, ...]]]]:
         """Collect declared retired projections with their removal evidence.
 
         Returns:
-            The resulting ``p.Result[tuple[Sequence[str], dict[str, str]]]``.
+            The destinations and their explicit evidence.
 
         """
-        result_type = r[tuple[Sequence[str], dict[str, str]]]
+        result_type = r[tuple[Sequence[str], dict[str, tuple[str, ...]]]]
         extra: list[str] = []
-        evidence_by_path: dict[str, str] = {}
+        evidence_by_path: dict[str, tuple[str, ...]] = {}
         for retired in codegen.retired_projections:
             declared = retired if isinstance(retired, str) else retired.path
             relative = Path(declared)
@@ -483,8 +483,8 @@ class FlextInfraCodegenConformFilePlans(FlextInfraCodegenConformBootstrap):
 
         A projection retires either because its template entry excludes this
         profile or because no template renders it any more (a renamed or
-        deleted template, declared in ``retired_projections``). Either way only
-        a file carrying the generated marker is removed.
+        deleted template, declared in ``retired_projections``). Removal requires
+        the destination's declared evidence or, for a plain path, a generated marker.
 
         Returns:
             The resulting ``p.Result[Sequence[p.Infra.CodegenFilePlan]]``.
@@ -520,7 +520,7 @@ class FlextInfraCodegenConformFilePlans(FlextInfraCodegenConformBootstrap):
         cls,
         root: Path,
         destinations: Sequence[str],
-        evidence_by_path: dict[str, str],
+        evidence_by_path: dict[str, tuple[str, ...]],
     ) -> p.Result[Sequence[p.Infra.CodegenFilePlan]]:
         """Plan removal of every still-present retired destination file.
 
@@ -568,13 +568,10 @@ class FlextInfraCodegenConformFilePlans(FlextInfraCodegenConformBootstrap):
                 if isinstance(getattr(current, "exception", None), UnicodeDecodeError):
                     continue
                 return result_type.from_failure(current)
-            evidence = evidence_by_path.get(destination)
-            if evidence is not None:
-                if evidence not in current.value:
-                    continue
-            elif not any(
-                marker in current.value for marker in c.Infra.TEMPLATE_GENERATED_MARKERS
-            ):
+            evidence = evidence_by_path.get(
+                destination, c.Infra.TEMPLATE_GENERATED_MARKERS
+            )
+            if not any(marker in current.value for marker in evidence):
                 continue
             absent_plan = cls._absent_file_plan(root, path)
             if absent_plan.failure:

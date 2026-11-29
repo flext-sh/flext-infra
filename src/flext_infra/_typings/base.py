@@ -220,6 +220,14 @@ class FlextInfraTypesBase:
     "Stage handler contract for the flext-infra check/codegen DAG pipelines."
     type PipelineHandlerMap = Mapping[str, PipelineHandler]
     "Stage-id to handler mapping used to build DAG pipeline stage specs."
+    type ModOperation = Callable[[], p.Result[t.Cli.ResultValue]]
+    "One bound mod operation after the owning catalogue has been selected."
+    type ModPreparation[RequestT] = tuple[
+        RequestT,
+        pathlib.Path,
+        tuple[tuple[str | None, pathlib.Path, p.Result[ModOperation]], ...],
+    ]
+    "The validated request, its physical root, and its ordered repository selections."
     type StrSet = set[str]
     "Mutable string set (supports .update/.intersection/etc)."
     type CanonicalValue = t.Scalar | Sequence[str]

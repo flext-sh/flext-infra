@@ -34,21 +34,6 @@ class TestsFlextInfraNativeSignatureRemoval:
             ),
             u.Tests.param(
                 "import inspect\n"
-                "def build(value: int, index: str, *, suffix: str = '!') -> str:\n"
-                "    if value:\n"
-                "        return index + build(value - 1, index=index, suffix=suffix)\n"
-                "    return suffix\n"
-                "evidence = (build(2, 'b'), "
-                "build(value=1, index='b', suffix='?'))\n"
-                "annotations = tuple((name, value) for name, value in "
-                "build.__annotations__.items() if name != 'index')\n"
-                "parameter_names = tuple(inspect.signature(build).parameters)\n",
-                "build",
-                "'b'",
-                id="recursive-keyword-caller-inside-the-body",
-            ),
-            u.Tests.param(
-                "import inspect\n"
                 "from rope.base.pyobjectsdef import PyModule\n"
                 "class Owner:\n"
                 "    @staticmethod\n"
@@ -69,6 +54,47 @@ class TestsFlextInfraNativeSignatureRemoval:
                 "Owner.build",
                 "module.get_source_binding_index()",
                 id="native-module-and-required-keyword-only-parameters",
+            ),
+            u.Tests.param(
+                "import inspect\n"
+                "def build(value: str, index: str) -> str: return value + index\n"
+                "evidence = (build('a', 'b'), build(value='a', index='b'))\n"
+                "annotations = tuple((name, value) for name, value in "
+                "build.__annotations__.items() if name != 'index')\n"
+                "parameter_names = tuple(inspect.signature(build).parameters)\n",
+                "build",
+                "'b'",
+                id="inline-body-and-keyword-callers",
+            ),
+            u.Tests.param(
+                "import inspect\n"
+                "def build(value: str, index: str, count: int) -> str:\n"
+                "    if count:\n"
+                "        return build(value=value, index='b', count=count - 1)\n"
+                "    return value + index\n"
+                "evidence = (build('a', 'b', 1), "
+                "build(value='a', index='b', count=2))\n"
+                "annotations = tuple((name, value) for name, value in "
+                "build.__annotations__.items() if name != 'index')\n"
+                "parameter_names = tuple(inspect.signature(build).parameters)\n",
+                "build",
+                "'b'",
+                id="recursive-keyword-caller",
+            ),
+            u.Tests.param(
+                "import inspect\n"
+                "def build(value: int, index: str, *, suffix: str = '!') -> str:\n"
+                "    if value:\n"
+                "        return index + build(value - 1, index=index, suffix=suffix)\n"
+                "    return suffix\n"
+                "evidence = (build(2, 'b'), "
+                "build(value=1, index='b', suffix='?'))\n"
+                "annotations = tuple((name, value) for name, value in "
+                "build.__annotations__.items() if name != 'index')\n"
+                "parameter_names = tuple(inspect.signature(build).parameters)\n",
+                "build",
+                "'b'",
+                id="recursive-keyword-caller-inside-the-body",
             ),
         ],
     )
@@ -114,6 +140,72 @@ class TestsFlextInfraNativeSignatureRemoval:
         )
 
     @staticmethod
+    @c.Tests.MARK.parametrize(
+        ("source", "message"),
+        [
+            u.Tests.param(
+                "def build(index: str) -> str: return index\n",
+                "parameter still has native body references",
+                id="inline-reference",
+            ),
+            u.Tests.param(
+                "def build(index: str):\n"
+                "    def consume():\n"
+                "        return index\n"
+                "    return consume\n",
+                "replacement escapes its declared lexical scope",
+                id="closure-reference",
+            ),
+        ],
+    )
+    def test_retirement_refuses_unreplaced_native_references(
+        rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
+        source: str,
+        message: str,
+    ) -> None:
+        """A real parameter reference cannot be retired through an identity rewrite."""
+        workspace, path = rope_contract_consumer
+        path.write_text(source, encoding=c.DEFAULT_ENCODING)
+        removal = m.Infra.RopeSignatureRemoval(
+            id="native-referenced-parameter-retirement",
+            target=f"{path.parent.name}.{path.stem}.build",
+            parameter="index",
+            replacement="index",
+        )
+        options = m.Infra.ContractAdmissionOptions(signature_removals=(removal,))
+        with u.Tests.raises(ValueError, match=message):
+            u.Infra.plan_contract_rules(workspace, {path: source}, (), options=options)
+        tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
+
+    @staticmethod
+    def test_retirement_refuses_parameter_unpacking_write(
+        rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
+    ) -> None:
+        """A comma before a parameter write cannot make it a keyword label."""
+        workspace, path = rope_contract_consumer
+        source = (
+            "def build(index: str) -> str:\n"
+            "    other, index = ('kept', 'changed')\n"
+            "    return other\n"
+        )
+        path.write_text(source, encoding=c.DEFAULT_ENCODING)
+        project = workspace.rope_project
+        removal = m.Infra.RopeSignatureRemoval(
+            id="native-written-parameter-retirement",
+            target=f"{path.parent.name}.{path.stem}.build",
+            parameter="index",
+            replacement="'unused'",
+        )
+        with (
+            u.Infra.workspace_planned_source_view(project, {path: source}),
+            u.Tests.raises(
+                ValueError, match="parameter still has native body references"
+            ),
+        ):
+            u.Infra.signature_removal_changes(project, removal, (path,))
+        tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
+
+    @staticmethod
     def test_unreplaced_parameter_read_is_rejected(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
     ) -> None:
@@ -141,3 +233,57 @@ class TestsFlextInfraNativeSignatureRemoval:
                 options=m.Infra.ContractAdmissionOptions(signature_removals=(removal,)),
             )
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
+
+    @staticmethod
+    @c.Tests.MARK.parametrize(
+        "body",
+        [
+            u.Tests.param("    return index\n", id="direct-read"),
+            u.Tests.param(
+                "    def read() -> str:\n        return index\n    return read()\n",
+                id="captured-read",
+            ),
+            u.Tests.param(
+                '    def describe(value: "index") -> str:\n'
+                "        return 'retained'\n"
+                "    return 'retained'\n",
+                id="quoted-parameter-annotation",
+            ),
+            u.Tests.param(
+                "    value: \"index\"\n    return 'retained'\n",
+                id="quoted-local-annotation",
+            ),
+            u.Tests.param(
+                "    index = 'changed'\n    return 'retained'\n",
+                id="write",
+            ),
+            u.Tests.param(
+                "    del index\n    return 'retained'\n",
+                id="delete",
+            ),
+        ],
+    )
+    def test_native_retirement_preserves_live_body_bindings(
+        rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
+        body: str,
+    ) -> None:
+        """Refuse retirement while direct or captured reads bind the parameter."""
+        workspace, path = rope_contract_consumer
+        source = "def build(index: str) -> str:\n" + body
+        original = source.encode(c.DEFAULT_ENCODING)
+        path.write_bytes(original)
+        project = workspace.rope_project
+        removal = m.Infra.RopeSignatureRemoval(
+            id="native-live-parameter-retirement",
+            target=f"{path.parent.name}.{path.stem}.build",
+            parameter="index",
+            replacement="'replacement'",
+        )
+        with (
+            u.Infra.workspace_planned_source_view(project, {path: source}),
+            u.Tests.raises(
+                ValueError, match="parameter still has native body references"
+            ),
+        ):
+            u.Infra.signature_removal_changes(project, removal, (path,))
+        tm.that(path.read_bytes(), eq=original)

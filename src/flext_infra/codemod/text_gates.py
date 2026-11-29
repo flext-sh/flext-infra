@@ -15,7 +15,7 @@ from __future__ import annotations
 import ast
 import functools
 import re
-from collections.abc import Mapping, MutableMapping, Sequence
+from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 from fnmatch import fnmatch
 from pathlib import Path
 
@@ -27,7 +27,12 @@ class FlextInfraModTextGateEngine:
 
     @classmethod
     def run(
-        cls, root: Path, *, apply: bool, rule_ids: tuple[str, ...] = ()
+        cls,
+        root: Path,
+        *,
+        apply: bool,
+        rule_ids: tuple[str, ...] = (),
+        catalogue_inputs: tuple[p.Cli.AtomicFileState, ...] | None = None,
     ) -> p.Result[t.Cli.ResultValue]:
         """Replay only text rules through their authenticated transaction.
 
@@ -35,10 +40,18 @@ class FlextInfraModTextGateEngine:
             The resulting ``p.Result[t.Cli.ResultValue]``.
 
         """
-        pending = cls.scan(root, fix=apply, validate_receipts=True, rule_ids=rule_ids)
+        pending = cls.scan(
+            root,
+            fix=apply,
+            validate_receipts=True,
+            rule_ids=rule_ids,
+            catalogue_inputs=catalogue_inputs,
+        )
         if pending.failure:
             return r[t.Cli.ResultValue].from_failure(pending)
-        remaining = cls.scan(root, fix=False, rule_ids=rule_ids)
+        remaining = cls.scan(
+            root, fix=False, rule_ids=rule_ids, catalogue_inputs=catalogue_inputs
+        )
         if remaining.failure:
             return r[t.Cli.ResultValue].from_failure(remaining)
         if remaining.value.findings:
@@ -52,7 +65,12 @@ class FlextInfraModTextGateEngine:
         )
 
     @classmethod
-    def load_rules(cls, root: Path) -> p.Result[tuple[p.Infra.ModTextRule, ...]]:
+    def load_rules(
+        cls,
+        root: Path,
+        *,
+        catalogue_inputs: MutableSequence[p.Cli.AtomicFileState] | None = None,
+    ) -> p.Result[tuple[p.Infra.ModTextRule, ...]]:
         """Load package and workspace text rules into one validated tuple.
 
         Returns:
@@ -62,6 +80,8 @@ class FlextInfraModTextGateEngine:
         snapshots = cls._catalogue_states(root.absolute())
         if snapshots.failure:
             return r[tuple[p.Infra.ModTextRule, ...]].from_failure(snapshots)
+        if catalogue_inputs is not None:
+            catalogue_inputs.extend(snapshots.value)
         return cls._rules_from_states(snapshots.value)
 
     @classmethod
@@ -688,6 +708,8 @@ class FlextInfraModTextGateEngine:
     def _elected_rules(
         cls,
         root: Path,
+        *,
+        catalogue_inputs: tuple[p.Cli.AtomicFileState, ...] | None = None,
     ) -> p.Result[
         tuple[
             tuple[p.Cli.AtomicFileState, ...],
@@ -710,6 +732,14 @@ class FlextInfraModTextGateEngine:
                     tuple[p.Infra.ModTextRule, ...],
                 ]
             ].from_failure(catalogues)
+        if catalogue_inputs is not None and catalogues.value != catalogue_inputs:
+            return r[
+                tuple[
+                    tuple[p.Cli.AtomicFileState, ...],
+                    m.Cli.AtomicFileState,
+                    tuple[p.Infra.ModTextRule, ...],
+                ]
+            ].fail(f"text rule catalogues changed after selection: {root}")
         loaded = cls._rules_from_states(catalogues.value)
         if loaded.failure:
             return r[
@@ -826,8 +856,11 @@ class FlextInfraModTextGateEngine:
         sources: Mapping[Path, str] | None = None,
         validate_receipts: bool = False,
         rule_ids: tuple[str, ...] = (),
+        catalogue_inputs: tuple[p.Cli.AtomicFileState, ...] | None = None,
     ) -> p.Result[tuple[p.Infra.ModTextReport, tuple[p.Infra.CodegenFilePlan, ...]]]:
         """Plan the complete text cascade without publishing any source.
+
+        A bound catalogue belongs to the one project the caller already elected.
 
         Returns:
             The workspace report and its final file plans, or the first failure.
@@ -839,13 +872,17 @@ class FlextInfraModTextGateEngine:
         files: set[Path] = set()
         plans: list[p.Infra.CodegenFilePlan] = []
         actionable = 0
-        for project in u.Infra.governed_project_roots(root):
+        for project in (
+            u.Infra.governed_project_roots(root)
+            if catalogue_inputs is None
+            else (root,)
+        ):
             scanned = cls._scan_project(
                 project,
-                fix=True,
                 sources=sources,
                 validate_receipts=validate_receipts,
                 rule_ids=rule_ids,
+                catalogue_inputs=catalogue_inputs,
             )
             if scanned.failure:
                 return scanned
@@ -876,6 +913,7 @@ class FlextInfraModTextGateEngine:
         fix: bool,
         validate_receipts: bool = False,
         rule_ids: tuple[str, ...] = (),
+        catalogue_inputs: tuple[p.Cli.AtomicFileState, ...] | None = None,
     ) -> p.Result[p.Infra.ModTextReport]:
         """Observe or publish the same complete text plan.
 
@@ -883,7 +921,12 @@ class FlextInfraModTextGateEngine:
             The observed or published report, or the first phase failure.
 
         """
-        planned = cls.plan(root, validate_receipts=validate_receipts, rule_ids=rule_ids)
+        planned = cls.plan(
+            root,
+            validate_receipts=validate_receipts,
+            rule_ids=rule_ids,
+            catalogue_inputs=catalogue_inputs,
+        )
         if planned.failure:
             return r[p.Infra.ModTextReport].from_failure(planned)
         report, plans = planned.value
@@ -898,10 +941,10 @@ class FlextInfraModTextGateEngine:
         cls,
         root: Path,
         *,
-        fix: bool,
         validate_receipts: bool,
         sources: Mapping[Path, str] | None = None,
         rule_ids: tuple[str, ...] = (),
+        catalogue_inputs: tuple[p.Cli.AtomicFileState, ...] | None = None,
     ) -> p.Result[tuple[p.Infra.ModTextReport, tuple[p.Infra.CodegenFilePlan, ...]]]:
         """Plan one member's rules using its declared distribution identity.
 
@@ -910,10 +953,10 @@ class FlextInfraModTextGateEngine:
 
         """
         outcome = r[tuple[p.Infra.ModTextReport, tuple[p.Infra.CodegenFilePlan, ...]]]
-        context = cls._elected_rules(root)
+        context = cls._elected_rules(root, catalogue_inputs=catalogue_inputs)
         if context.failure:
             return outcome.from_failure(context)
-        _catalogues, _identity, rules = context.value
+        catalogues, identity, rules = context.value
         if rule_ids:
             known = {rule.rule_id for rule in rules}
             unknown = set(rule_ids) - known
@@ -949,13 +992,25 @@ class FlextInfraModTextGateEngine:
                 )
             ),
             rules,
-            fix=fix,
+            fix=True,
             sources=sources,
         )
-        if scanned.failure or not validate_receipts:
+        if scanned.failure:
             return scanned
-        cls._validate_expected_receipts(rules, scanned.value[0])
-        return scanned
+        report, plans = scanned.value
+        if validate_receipts:
+            cls._validate_expected_receipts(rules, report)
+        return outcome.ok((
+            report,
+            tuple(
+                plan.model_copy(
+                    update={"inputs": (*plan.inputs, *catalogues, identity)}
+                )
+                for plan in plans
+            )
+            if catalogue_inputs is not None
+            else plans,
+        ))
 
     @staticmethod
     def _validate_expected_receipts(
