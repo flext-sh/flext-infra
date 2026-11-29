@@ -67,7 +67,7 @@ class TestsFlextInfraRopeSnapshot:
         first.evidence.append(evidence)
         tm.that(tuple(first.evidence), eq=(evidence,))
         tm.that(second.evidence, eq=[])
-        with u.Tests.raises(ValueError, match="binding"):
+        with u.Tests.raises(m.ValidationError, match="NativeBindingEvidence"):
             m.Infra.NativeObservationContext.model_validate({
                 "paths": (),
                 "evidence": ({"kind": "module"},),

@@ -108,7 +108,7 @@ class FlextInfraUtilitiesDocsCommandContract:
         """
         make_match = c.Infra.DOCS_MAKE_COMMAND_RE.match(candidate)
         if c.Infra.DOCS_RAW_PYTEST_COMMAND_RE.match(candidate):
-            return "direct pytest command bypasses `make test`"
+            return "direct pytest command bypasses `make tests`"
         if c.Infra.DOCS_RAW_TOOL_COMMAND_RE.match(candidate):
             return "direct tool command bypasses the root Make dispatcher"
         if make_match is None:
@@ -213,12 +213,14 @@ class FlextInfraUtilitiesDocsCommandContract:
 
         ``iter_scope_markdown_files`` owns every formal scope exclusion; this
         detector carries no path allowlist or bypass.
+        Configuration loading failures preserve the original exception when
+        available.
 
         Returns:
             The resulting ``Sequence[p.Infra.AuditIssue]``.
 
         Raises:
-            ValueError: If ``loaded.failure``.
+            ValueError: If configuration loading fails without an original exception.
 
         """
         loaded = FlextInfraUtilitiesProjectManagedArtifacts.load_codegen_inputs(

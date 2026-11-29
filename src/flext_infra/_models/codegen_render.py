@@ -562,6 +562,10 @@ class FlextInfraModelsCodegenRender(FlextInfraModelsCodegenLazyInit):
                 " retains its own text."
             ),
         )
+        copyright_notice: str | None = m.Field(
+            default=None,
+            description="Declared legal notice for a newly authored module.",
+        )
         module_prefix: str | None = m.Field(
             default=None,
             description=(

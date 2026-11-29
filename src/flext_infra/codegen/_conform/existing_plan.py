@@ -57,15 +57,14 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         self,
         root: Path,
         declared_files: tuple[p.Infra.CodegenFilePlan, ...] = (),
-    ) -> Generator[tuple[p.Infra.RopeProject, Mapping[Path, str]]]:
+    ) -> Generator[p.Infra.RopeProject]:
         """Bind candidate bytes for the lifetime of one native source consumer.
 
         Exiting restores the entry overlay, preserving observed ownership for
-        the next phase. Every binding gets its own source mapping; native
-        resource identity and inference remain owned by the elected project.
+        the next phase. The elected project retains native identities and inference.
 
         Yields:
-            The shared native project and its planned sources.
+            The shared native project reading its planned sources.
 
         Raises:
             RuntimeError: If no repository planning scope is open.
@@ -80,14 +79,14 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
             opened[root] = (
                 engine
                 if engine is not None
-                else stack.enter_context(u.Infra.facade_source_project(root))[0]
+                else stack.enter_context(u.Infra.workspace_candidate_project(root))
             )
-        with u.Infra.facade_source_project(
+        with u.Infra.workspace_candidate_project(
             root,
             declared_files=declared_files,
             source_project=opened[root],
-        ) as binding:
-            yield binding
+        ) as project:
+            yield project
 
     def _plan_existing_repository(
         self,
@@ -257,7 +256,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         with self._source_view(
             target.root,
             declared_files=sources.value[0],
-        ) as binding:
+        ) as source_project:
             tooling_runtime = None
             if contract.tooling:
                 tooling_context = self._existing_tooling_context(
@@ -265,7 +264,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
                         target, identity, codegen, (*initializers, *custom)
                     ),
                     managed_artifacts.value.resolution,
-                    source_project=binding[0],
+                    source_project=source_project,
                 )
                 if tooling_context.failure:
                     return result_type.from_failure(tooling_context)
@@ -282,7 +281,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
                 contract,
                 initializers,
                 custom,
-                source_project=binding[0],
+                source_project=source_project,
             )
 
     def _existing_untooled_runtime(
@@ -474,12 +473,13 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
             return result_type.fail(
                 "model protocol projection requires the authenticated run snapshot"
             )
-        with self._source_view(root, declared_files=declared_files) as binding:
+        with self._source_view(root, declared_files=declared_files) as source_project:
             rendered_sources: dict[Path, str] = {}
             retired: set[Path] = set()
-            for package_name in u.Infra.protocol_model_package_names(root, binding[0]):
+            packages = u.Infra.protocol_model_package_names(root, source_project)
+            for package_name in packages:
                 projected = u.Infra.protocol_model_projection_from_source(
-                    root, binding[0], package_name=package_name
+                    root, source_project, package_name=package_name
                 )
                 if projected.failure:
                     return result_type.from_failure(projected)
@@ -588,11 +588,11 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
                 "Facade planning requires its invocation ports and source snapshot"
             )
         with (
-            self._source_view(root, declared_files=declared_files) as binding,
+            self._source_view(root, declared_files=declared_files) as source_project,
             workspace_services.FlextInfraRopeWorkspace.open_workspace(
                 root,
-                rope_repository_root=Path(binding[0].root.real_path),
-                source_project=binding[0],
+                rope_repository_root=Path(source_project.root.real_path),
+                source_project=source_project,
                 snapshot=snapshot,
             ) as workspace,
         ):

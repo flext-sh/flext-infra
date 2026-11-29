@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import venv
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -20,8 +21,24 @@ class TestsFlextInfraCodegenMakeCheckPartition:
     """Keep CI, local checks and the fast hook on their declared boundaries."""
 
     @staticmethod
+    @c.Tests.MARK.parametrize("phase", tuple(c.Infra.CheckPhase))
+    def test_check_command_preserves_its_declared_phase(
+        phase: c.Infra.CheckPhase,
+    ) -> None:
+        """Neither checker phase may inherit the Makefile's ambient default."""
+        operation = m.Infra.MakeOperationSpec(
+            verb=c.Infra.VERB_CHECK,
+            phase=phase,
+        )
+
+        tm.that(
+            operation.make_command,
+            eq=f"make {c.Infra.VERB_CHECK} CHECK_PHASE={phase}",
+        )
+
+    @staticmethod
     def test_sonarcloud_render_contract_round_trips_typed_configuration() -> None:
-        """Resolve the full public render schema before filesystem scaffolding."""
+        """Round-trip owned inputs and reject fields belonging to artifact policy."""
         codegen = config.Infra.codegen
         policy = m.Infra.SonarcloudSpec.model_validate(
             codegen.sonarcloud.model_dump(),
@@ -37,13 +54,18 @@ class TestsFlextInfraCodegenMakeCheckPartition:
         rendered = m.Infra.SonarcloudRenderSpec(
             sonarcloud=policy,
             tests_dir=c.Infra.DIR_TESTS,
-            generated_source_globs=codegen.generated_source_globs,
         )
         restored = m.Infra.SonarcloudRenderSpec.model_validate_json(
             rendered.model_dump_json(),
         )
         tm.that(restored, eq=rendered)
         tm.that(restored.sonarcloud, eq=codegen.sonarcloud)
+        tm.that(restored.tests_dir, eq=c.Infra.DIR_TESTS)
+        with u.Tests.raises(e.PydanticValidationError, match="generated_source_globs"):
+            m.Infra.SonarcloudRenderSpec.model_validate({
+                **rendered.model_dump(),
+                "generated_source_globs": codegen.generated_source_globs,
+            })
 
     @staticmethod
     def test_registry_declares_one_kind_per_gate() -> None:
@@ -216,8 +238,8 @@ class TestsFlextInfraCodegenMakeCheckPartition:
     def test_ci_workflow_runs_only_the_ci_partition() -> None:
         """The CI job runs each approval verb once, in order, under the CI token.
 
-        CI never runs the pre-commit hook verb. The local partition runs only
-        in the operator-dispatched full qualification, never on push or PR.
+        CI never runs the pre-commit hook verb or the local partition. The
+        operator-dispatched complete qualification retains the CI token.
         """
         make = config.Infra.codegen.make
         steps = u.CodegenTestSupport.Ci.ci_job_steps(
@@ -238,9 +260,7 @@ class TestsFlextInfraCodegenMakeCheckPartition:
                 eq=f"{make.ci.variable}={make.ci.value} {row.make_command}",
             )
         local = f"{make.ci.variable}={make.ci.local_value} make"
-        for step in steps:
-            if local in str(step.get("run", "")):
-                tm.that(str(step.get("if", "")), has="inputs.full_check == true")
+        tm.fail(any(local in command for command in commands))
         tm.fail(any("make pre-commit" in command for command in commands))
 
     @staticmethod
@@ -259,31 +279,28 @@ class TestsFlextInfraCodegenMakeCheckPartition:
             mode="json", exclude_computed_fields=True
         )
         rows = u.Tests.json_rows(base, "workflow")
-        others = [
-            row["verb"]
-            for row in rows
-            if row["verb"] not in {c.Infra.VERB_CHECK, c.Infra.VERB_TEST}
-        ]
-        tm.that(others, empty=False)
-        for verb in others:
-            payload = {
-                **base,
-                "workflow": [
-                    {
-                        **row,
-                        "contexts": (
-                            [*u.Tests.json_strings(row["contexts"]), "pre_commit"]
-                            if row["verb"] == verb
-                            else row["contexts"]
-                        ),
-                    }
-                    for row in rows
-                ],
-            }
-            with u.Tests.raises(
-                e.PydanticValidationError, match="pre-commit hook requires"
-            ):
-                m.Infra.MakeSpec.model_validate(payload)
+        payload = {
+            **base,
+            "workflow": [
+                {
+                    **row,
+                    "contexts": (
+                        [
+                            context
+                            for context in u.Tests.json_strings(row["contexts"])
+                            if context != "pre_commit"
+                        ]
+                        if row["verb"] == c.Infra.VERB_SETUP
+                        else row["contexts"]
+                    ),
+                }
+                for row in rows
+            ],
+        }
+        with u.Tests.raises(
+            e.PydanticValidationError, match="pre-commit hook requires"
+        ):
+            m.Infra.MakeSpec.model_validate(payload)
 
     @staticmethod
     @c.Tests.MARK.parametrize(
@@ -506,7 +523,7 @@ class TestsFlextInfraCodegenMakeCheckPartition:
             tmp_path,
             c.Infra.MakeProfile.STANDALONE,
         )
-        tm.ok(u.Tests.create_python_environment(root))
+        venv.create(u.Infra.runtime_environment_dir(root))
         policy = config.Infra.codegen.make
         environment: Mapping[str, str]
         if context == "ci":

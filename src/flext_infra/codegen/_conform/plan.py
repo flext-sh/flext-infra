@@ -233,13 +233,8 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
             self.state.snapshot = snapshot
             try:
                 cohort = tuple(self.state.provider_plans or ())
-                with self._source_view(root, declared_files=cohort) as (
-                    project,
-                    sources,
-                ):
-                    selected = self._facade_source_selection(
-                        root, module, project, sources
-                    )
+                with self._source_view(root, declared_files=cohort) as project:
+                    selected = self._facade_source_selection(root, module, project)
                     if selected.failure:
                         return result_type.from_failure(selected)
                     destination, _mode = selected.value
@@ -265,7 +260,6 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
         root: Path,
         module: str | None,
         project: p.Infra.RopeProject,
-        sources: Mapping[Path, str],
     ) -> p.Result[tuple[Path, int]]:
         """Select the declared facade input and its original mode.
 
@@ -281,7 +275,11 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
         destination = next(
             (
                 path
-                for path in sources
+                for path in u.Infra.discover_python_files(
+                    root,
+                    workspace_excluded_top_dirs=frozenset(),
+                    source_project=project,
+                )
                 if path.name not in {c.Infra.INIT_PY, c.Infra.INIT_PYI}
                 and u.Infra.module_name_for_file(
                     path, project_root=root, source_project=project
@@ -435,7 +433,7 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
                     if request.module is not None:
                         with self._source_view(
                             project, declared_files=tuple(files.values())
-                        ) as (source_project, _sources):
+                        ) as source_project:
                             destinations = tuple(
                                 file.path
                                 for file in planned.value

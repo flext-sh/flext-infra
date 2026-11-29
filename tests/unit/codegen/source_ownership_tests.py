@@ -100,13 +100,17 @@ class TestsFlextInfraSourceOwnership:
         )
         owner = package / family.directory
         owner.mkdir()
-        (owner / c.Infra.INIT_PY).write_text("", encoding=c.DEFAULT_ENCODING)
+        reader = f"{layout.class_stem}{family.suffix}Reader"
+        (owner / c.Infra.INIT_PY).write_text(
+            f"from .reader import {reader}\n\n__all__ = [{reader!r}]\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
         (owner / "reader.py").write_text(
-            "class Reader:\n"
+            f"class {reader}:\n"
             "    @staticmethod\n"
             "    def read() -> int:\n"
             "        return 1\n"
-            "__all__ = ['Reader']\n",
+            f"__all__ = [{reader!r}]\n",
             encoding=c.DEFAULT_ENCODING,
         )
         guide = root / "docs" / "guides" / "execution-context.md"
@@ -116,7 +120,9 @@ class TestsFlextInfraSourceOwnership:
         tm.ok(
             u.Tests.create_python_environment(
                 root,
-                dependency_projects=u.Tests.python_dependency_projects(root),
+                dependency_projects=u.Tests.python_dependency_projects(
+                    root, session_runtime=session_runtime
+                ),
                 session_runtime=session_runtime,
             )
         )
@@ -165,8 +171,9 @@ class TestsFlextInfraSourceOwnership:
     ) -> None:
         """The elected runtime has the same query boundary inside or outside root."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
-        runtime = (root if nested else tmp_path) / "dependency_runtime"
-        runtime.mkdir()
+        runtime = u.Tests.git_repository(
+            root if nested else tmp_path, name="dependency_runtime"
+        )
         source = runtime / "provider.py"
         source.write_text("class Provider:\n    pass\n", encoding=c.DEFAULT_ENCODING)
         candidate = runtime / "new_package" / "__init__.py"

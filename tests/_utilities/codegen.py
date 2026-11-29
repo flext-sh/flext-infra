@@ -391,14 +391,16 @@ class TestsFlextInfraUtilitiesCodegen(
 
         """
         service = codegen.FlextInfraCodegenLazyInit(repository_root=repository_root)
-        planned = service.plan_files().unwrap()
+        planned = service.plan_files()
         changed = tuple(
-            plan for plan in planned if u.Infra.codegen_file_requires_effect(plan)
+            plan
+            for plan in planned.unwrap()
+            if u.Infra.codegen_file_requires_effect(plan)
         )
         if check_only:
             return len(changed)
-        materialized = TestsFlextInfraUtilitiesCodegen.materialize_lazy_init(
-            service,
+        materialized = TestsFlextInfraUtilitiesCodegen.materialize_codegen_plans(
+            planned,
         )
         return 0 if materialized.success else 1
 

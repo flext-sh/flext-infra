@@ -10,7 +10,7 @@ from pathlib import Path
 
 from flext_infra import config
 from flext_infra.codegen import FlextInfraCodegenConform
-from tests import c, m, p, t, tm, u
+from tests import c, e, m, p, t, tm, u
 from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
 
 pytestmark = [c.Tests.MARK.slow]
@@ -109,7 +109,7 @@ class TestsFlextInfraCodegenMakeContracts:
 
     @staticmethod
     @c.Tests.MARK.slow
-    def test_scaffold_make_help_documents_and_lists_custom_hooks(
+    def test_scaffold_make_help_lists_only_declared_public_verbs(
         infra_git_repo: Path,
     ) -> None:
         """Scaffold help lists the selector-free interface; hooks are lifecycle-only."""
@@ -136,23 +136,33 @@ class TestsFlextInfraCodegenMakeContracts:
         output = tm.ok(outcome)
         tm.that(output.stderr, eq="")
         tm.ok(u.Cli.process_succeeded(output.outcome))
-        tm.that(output.stdout, has=["help", "setup", "check", "test", "fmt", "docs"])
+        advertised = tuple(
+            line.split(maxsplit=1)[0]
+            for line in output.stdout.splitlines()
+            if line.startswith("  ") and not line.startswith("   ")
+        )
+        tm.that(
+            advertised,
+            eq=tuple(
+                verb.name
+                for verb in config.Infra.codegen.make.verbs
+                if c.Infra.MakeProfile.STANDALONE in verb.profiles
+            ),
+        )
         tm.that(output.stdout, lacks="Custom hooks (custom.mk):")
         tm.that(output.stdout, lacks="WHAT")
 
     @staticmethod
     @c.Tests.MARK.slow
     def test_scaffold_make_runs_pre_and_post_verb_hooks_in_order(
-        infra_git_repo: Path,
+        tmp_path: Path,
     ) -> None:
         """Generated dispatch runs pre-<verb>, custom handler, post-<verb> in order."""
-        root = infra_git_repo
-        workspace = TestsFlextInfraConformSupport.standalone_workspace(root)
-        TestsFlextInfraConformSupport.apply_conform_surface(
-            root,
-            workspace,
-            c.Infra.CodegenConformSurface.MAKEFILE,
+        root, _ = u.Tests.render_make_environment(
+            tmp_path,
+            c.Infra.MakeProfile.STANDALONE,
         )
+        tm.ok(u.Tests.create_python_environment(root))
         tm.ok(
             u.Cli.atomic_write_text_file(
                 root / "custom.mk",
@@ -162,13 +172,9 @@ class TestsFlextInfraCodegenMakeContracts:
                 "post-check:\n\t@echo HOOK_POST\n",
             ),
         )
-        # `check` requires a provisioned interpreter, which `make setup` would
-        # build. Stub it so this test stays about hook ordering.
-        u.Tests.write_executable(u.Infra.runtime_python(root), "#!/bin/sh\nexit 0\n")
-        # `check` also requires the Mise pin (db516968e).
-        u.Tests.copy_tracked_mise_seeds(root)
-        outcome = u.Cli.run_raw(["make", "-C", str(root), "check", ""])
-        output = tm.ok(outcome)
+        output = tm.ok(
+            u.Tests.run_isolated_make(["--no-print-directory", "check"], cwd=root),
+        )
         tm.that(
             u.Cli.process_succeeded(output.outcome),
             eq=True,
@@ -214,14 +220,13 @@ class TestsFlextInfraCodegenMakeContracts:
         )
         tm.ok(u.Cli.files_delete(root / "custom.mk"))
         (root / "custom.mk").mkdir()
-        result = TestsFlextInfraConformSupport.conform_in_workspace(
-            u.Tests.conform_request(
-                root,
-                scope=c.Infra.CodegenConformScope.SELF,
-                mode=c.Infra.CodegenConformMode.CHECK,
-            ),
-            workspace,
-        )
-        tm.fail(result)
-        tm.that(result.error, has="not a regular file")
-        tm.that(result.error, has=str(root / "custom.mk"))
+        with u.Tests.raises(e.OperationError, match="not a regular file") as raised:
+            TestsFlextInfraConformSupport.conform_in_workspace(
+                u.Tests.conform_request(
+                    root,
+                    scope=c.Infra.CodegenConformScope.SELF,
+                    mode=c.Infra.CodegenConformMode.CHECK,
+                ),
+                workspace,
+            )
+        tm.that(str(raised.value), has=str(root / "custom.mk"))

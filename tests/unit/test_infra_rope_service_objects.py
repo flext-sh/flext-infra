@@ -476,7 +476,9 @@ class TestsFlextInfraInfraRopeServiceObjects:
             replacement = tm.ok(u.Cli.atomic_read_binary_file_state(provider))
             # A read-only observation admits an identical inode replacement
             # (flext-cli contract); the candidate still refuses the witness.
-            tm.ok(u.Cli.atomic_verify_binary_file_states((observed,)))
+            tm.ok(
+                u.Cli.atomic_verify_binary_file_states((), read_only_states=(observed,))
+            )
             with u.Tests.raises(ValueError, match="captured state"):
                 workspace.bind_candidate(
                     declared_files=(

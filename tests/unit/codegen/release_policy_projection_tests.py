@@ -49,7 +49,7 @@ class TestsFlextInfraReleasePolicyProjection:
         if line is None:
             selected = tm.ok(
                 u.Infra.load_config_document_inputs(
-                    Path(__file__).resolve().parents[4],
+                    Path(__file__).resolve().parents[3],
                     filename="infra.yaml",
                 ),
             )
@@ -96,6 +96,13 @@ class TestsFlextInfraReleasePolicyProjection:
             c.Infra.RELEASE_COMMIT_SUBJECT.format(version=version),
         )
         member = seed.rename(owner / "member")
+        mise = tm.ok(u.Infra.managed_mise_self(Path(__file__).resolve().parents[3]))
+        tm.ok(
+            u.Cli.run_checked(
+                [str(mise), "trust", str(member / c.Infra.MISE_TOML_FILENAME)],
+                cwd=member,
+            ),
+        )
         u.Tests.WorktreeFixture.attach_submodule(
             owner,
             member,

@@ -13,7 +13,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from flext_infra.gates import FlextInfraGatesIndexDeclarations
-from tests import m, p, tm, u
+from tests import c, m, p, tm, u
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -43,30 +43,25 @@ class TestsFlextInfraIndexDeclarationsGate:
             orphan_gitlink: bool = False,
             declare_gitlink: bool = False,
         ) -> p.Infra.GateResult:
-            u.Infra.git_init(m.Infra.GitRepoRequest(repo_root=tmp_path))
+            u.Tests.initialize_git_repo(tmp_path)
             (tmp_path / ".ignore").write_text("ignored/\n", encoding="utf-8")
             (tmp_path / "kept.txt").write_text("kept\n", encoding="utf-8")
-            u.Infra.git_add_paths(
-                m.Infra.GitPathsRequest(
-                    repo_root=tmp_path,
-                    paths=[".ignore", "kept.txt"],
-                ),
-            )
+            tm.ok(u.Tests.git_run(tmp_path, "add", ".ignore", "kept.txt"))
             if orphan_gitlink:
                 nested = tmp_path / "nested"
                 nested.mkdir()
-                u.Infra.git_init(m.Infra.GitRepoRequest(repo_root=nested))
+                u.Tests.initialize_git_repo(nested)
                 (nested / "file.txt").write_text("inner\n", encoding="utf-8")
-                u.Infra.git_add_paths(
-                    m.Infra.GitPathsRequest(repo_root=nested, paths=["file.txt"]),
-                )
-                u.Infra.git_commit(
-                    m.Infra.GitCommitRequest(repo_root=nested, message="inner"),
-                )
-                # Staging a directory that carries its own .git records a gitlink,
-                # with no .gitmodules section and no warning.
-                u.Infra.git_add_paths(
-                    m.Infra.GitPathsRequest(repo_root=tmp_path, paths=["nested"]),
+                u.Tests.commit_git_changes(nested, "Seed the gitlink target")
+                head = u.Tests.git_capture(nested, "rev-parse", c.Infra.GIT_HEAD)
+                tm.ok(
+                    u.Tests.git_run(
+                        tmp_path,
+                        "update-index",
+                        "--add",
+                        "--cacheinfo",
+                        f"160000,{head},nested",
+                    )
                 )
                 if declare_gitlink:
                     (tmp_path / ".gitmodules").write_text(
@@ -74,15 +69,7 @@ class TestsFlextInfraIndexDeclarationsGate:
                         "\turl = https://example.invalid/nested.git\n",
                         encoding="utf-8",
                     )
-                    u.Infra.git_add_paths(
-                        m.Infra.GitPathsRequest(
-                            repo_root=tmp_path,
-                            paths=[".gitmodules"],
-                        ),
-                    )
-            u.Infra.git_commit(
-                m.Infra.GitCommitRequest(repo_root=tmp_path, message="seed"),
-            )
+                    tm.ok(u.Tests.git_run(tmp_path, "add", ".gitmodules"))
             context = m.Infra.GateContext(
                 repository_root=tmp_path,
                 reports_dir=tmp_path / ".reports",

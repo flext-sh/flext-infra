@@ -769,6 +769,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
         """Utility owners without a facade have no public surface at all."""
         package = tmp_path / "src" / "flext_sample"
         package.mkdir(parents=True)
+        u.Tests.standalone_workspace(tmp_path, "flext-sample")
         family = u.Infra.facade_family_declared_by(c.Infra.UTILITIES_PY)
         owner = package / family.directory / "owner.py"
         source = "class Owner:\n    pass\n__all__ = ['Owner']\n"
@@ -795,6 +796,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
         """An absent or preflight-created empty family needs no public surface."""
         package = tmp_path / "src" / "flext_sample"
         package.mkdir(parents=True)
+        u.Tests.standalone_workspace(tmp_path, "flext-sample")
         if present:
             family = u.Infra.facade_family_declared_by(c.Infra.UTILITIES_PY)
             (package / family.directory).mkdir()

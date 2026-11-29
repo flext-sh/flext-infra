@@ -150,6 +150,22 @@ class FlextInfraUtilitiesLintRecipes(
             config.Infra.codegen.scaffold.project,
         )
 
+    @staticmethod
+    def render_copyright_notice(
+        holder: str, license_id: str, year: int, *, marker: str | None = None
+    ) -> str:
+        """Format the declared notice, optionally recording its module identity.
+
+        Returns:
+            The copyright sentence, optional identity, and SPDX identifier.
+
+        """
+        return "\n".join((
+            f"Copyright (c) {year} {holder}. All rights reserved.",
+            *((marker,) if marker is not None else ()),
+            f"SPDX-License-Identifier: {license_id}",
+        ))
+
     @classmethod
     def copyright_notice(
         cls,
@@ -227,10 +243,8 @@ class FlextInfraUtilitiesLintRecipes(
             if notice.failure:
                 raise ValueError(notice.error)
             holder, license_id, year = notice.value
-            copyright_line = f"Copyright (c) {year} {holder}. All rights reserved."
-            spdx = f"SPDX-License-Identifier: {license_id}"
             if module is None:
-                return f"{copyright_line}\n{spdx}"
+                return cls.render_copyright_notice(holder, license_id, year)
             try:
                 identity = module.resolve().relative_to(candidate.resolve())
             except ValueError:
@@ -254,7 +268,7 @@ class FlextInfraUtilitiesLintRecipes(
             if not marker:
                 msg = f"module has no notice identity: {module}"
                 raise ValueError(msg)
-            return f"{copyright_line}\n{marker}\n{spdx}"
+            return cls.render_copyright_notice(holder, license_id, year, marker=marker)
         msg = f"package is outside any project manifest: {pkg_dir}"
         raise ValueError(msg)
 

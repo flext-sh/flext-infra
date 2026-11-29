@@ -6,9 +6,10 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
-from tests import c, tm, u
+from tests import c, m, tm, u
 
 
 class TestsFlextInfraRulePlanTargetEnvironment:
@@ -27,8 +28,22 @@ class TestsFlextInfraRulePlanTargetEnvironment:
             encoding="utf-8",
         )
         tm.ok(u.Cli.capture(["git", "init", "--quiet", str(project)]))
-        result = u.Infra.codemod_compose_rule_plan(project, {project.resolve(): None})
-        tm.fail(result, has="target repository environment is not provisioned")
+        probe = (
+            "from pathlib import Path\n"
+            "from flext_infra import u\n"
+            "root = Path.cwd()\n"
+            "result = u.Infra.codemod_compose_rule_plan(root, {root: None})\n"
+            "assert result.failure\n"
+            "print(result.error)\n"
+        )
+        observed = tm.ok(
+            u.Cli.run(
+                (sys.executable, "-c", probe),
+                cwd=project,
+                options=m.Cli.ProcessOptions(env={"RUNTIME_ROOT": str(project)}),
+            )
+        )
+        tm.that(observed.stdout, has="target repository environment is not provisioned")
 
     @staticmethod
     def test_workspace_target_elects_from_its_own_environment() -> None:
