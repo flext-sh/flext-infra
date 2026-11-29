@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-11-29.22; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-11-29.23; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -3684,9 +3684,10 @@ current module name and authenticated builtin globals. A lexical binding elected
 only by a later import cannot establish ownership at the call. Qualified calls
 refuse a competing member write unless Rope proves a distinct receiver with a
 stable preceding import or a single alias of such an import. A nested write
-cannot establish execution order from its source position. Destinations already
-occupied by explicit or wildcard exports and masked foreign bindings remain
-refusals before publication.
+cannot establish execution order from its source position. Explicitly occupied
+destinations and masked foreign bindings remain refusals before publication.
+Source-owned wildcard imports are refused earlier by the existing explicit
+class-binding collector, before publication destination or installer admission.
 The native import layouts discover direct installers and qualified candidates.
 The publication owner admits direct imports of `install_lazy_exports` from
 `flext_core` or `flext_core.lazy`, including function aliases. Qualified calls
@@ -3698,8 +3699,9 @@ The selected binding is admitted once, before using its native object. Competing
 module or installer-member writes remain refusals for every supported import form.
 Native consumer fixtures verify their original cold import before planning the
 rename, then exercise the transformed publication in a fresh consumer process.
-Wildcard installer imports remain selected candidates so the owner can refuse
-their missing nominal import provenance before publishing any rename.
+Native import layouts retain wildcard installer candidates. A class rename in
+source-owned code reaches the explicit class-binding refusal first; its tests
+preserve that original error and prove that every source byte remains unchanged.
 Literal aliases must have one consuming use across all elected project snapshots.
 Unrelated aliases and metadata remain intact. Opaque mapping keys, shared literals
 and later competing writes or deletions of `__all__` cannot authorize a partial
