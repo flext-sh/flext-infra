@@ -2140,6 +2140,12 @@ class FlextInfraUtilitiesCodemodNativePackage:
 
         """
         root = project.resolve()
+        files = FlextInfraUtilitiesWorkspaceSnapshot.workspace_python_files(
+            snapshot, root
+        )
+        if not files:
+            return ()
+
         law = FlextInfraUtilitiesImportLaw
         package = FlextInfraUtilitiesPyprojectConform.project_package_name(root)
         bootstrap = law.snapshot_bootstrap_dependencies(snapshot, root, package)
@@ -2169,9 +2175,7 @@ class FlextInfraUtilitiesCodemodNativePackage:
         return tuple(
             sorted(
                 path.relative_to(root).as_posix()
-                for path in FlextInfraUtilitiesWorkspaceSnapshot.workspace_python_files(
-                    snapshot, root
-                )
+                for path in files
                 if (located := law.snapshot_import_namespace(snapshot, root, path))
                 is not None
                 and (namespace := owner(located[1])) is not None
