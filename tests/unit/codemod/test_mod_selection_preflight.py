@@ -63,12 +63,16 @@ class TestsFlextInfraModSelectionPreflight:
 
         tm.ok(result)
 
-    @classmethod
-    def test_generated_id_is_deferred_when_authored_catalogue_has_no_match(
-        cls, tmp_path: Path
-    ) -> None:
-        """Singular selection leaves generation to its established native plan."""
-        root = cls._project(tmp_path)
+    @u.Tests.fixture
+    @staticmethod
+    def generated_rule_checkout(tmp_path: Path) -> Path:
+        """Prepare the real checkout, runtime and independent authored rule.
+
+        Returns:
+            The checkout whose generated rule selection remains unplanned.
+
+        """
+        root = TestsFlextInfraModSelectionPreflight._project(tmp_path)
         u.Tests.provision_runtime_environment(root)
         u.Tests.declare_rules(
             root,
@@ -79,6 +83,14 @@ class TestsFlextInfraModSelectionPreflight:
                 ),
             },
         )
+        return root
+
+    @staticmethod
+    def test_generated_id_is_deferred_when_authored_catalogue_has_no_match(
+        generated_rule_checkout: Path,
+    ) -> None:
+        """Singular selection leaves generation to its established native plan."""
+        root = generated_rule_checkout
         generated = f"renderer{c.Infra.CODEMOD_GENERATED_ID_SEPARATOR}fixture"
         authored = u.Infra.codemod_compose_rule_plan(
             root, {root: None}, rule_ids=(generated,)
