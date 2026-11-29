@@ -53,6 +53,8 @@ Infra:
     # generated-marker file under it, never an authored one.
     - config/rules/ast-grep/utils
     - config/rules/ast-grep/rules/generated
+    - path: ci/docker
+      evidence: "Source: template (base/ci/docker/"
     # Superseded resolver manifests are marked generated. Their uv-produced locks
     # identify the synthetic virtual root; never retire a different native source.
     - .flext/uv/local/pyproject.toml
@@ -1621,7 +1623,6 @@ Infra:
         - "!scripts/__init__.py"
         - "scripts/*.sh"
         - "scripts/*.md"
-        - "scripts/maintenance/"
       - name: "TRACK: Beads team config; keep Dolt data, runtime state, and JSONL exports local."
         profiles: [ workspace, standalone ]
         patterns:
@@ -2105,6 +2106,13 @@ Infra:
         - "__pycache__/"
         - "base.mk"
         - "!.pre-commit-config.yaml"
+      - name: "Workspace root documentation"
+        profiles: [ workspace ]
+        patterns:
+        - "!/CLAUDE.md"
+        - "!/mkdocs.yml"
+        - "/scripts/maintenance/*"
+        - "!/scripts/maintenance/README.md"
     templates:
       root: project
       entries:
