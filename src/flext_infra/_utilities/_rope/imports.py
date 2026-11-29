@@ -924,7 +924,7 @@ class FlextInfraUtilitiesRopeImports:
         for declaration, provider, scope in imports:
             if any(name == "*" for name, _alias, _region in declaration.aliases):
                 admission = cls._reject_star_consumer(
-                    rope_project, resource, provider, endpoints, consumers.value
+                    rope_project, resource, provider, consumers.value
                 )
                 if admission.failure:
                     return r[str].from_failure(admission)
@@ -965,10 +965,10 @@ class FlextInfraUtilitiesRopeImports:
             tuple[str, p.Infra.RopeResource | None],
         ],
     ) -> list[tuple[p.Infra.RopeSourceImportLayout, str, p.Infra.RopeScope]]:
-        """Collect import declarations whose provider is a relocation endpoint.
+        """Collect endpoint imports and wildcard imports from enclosing packages.
 
         Returns:
-            Each endpoint declaration with its provider and structural scope.
+            Each relevant declaration with its provider and structural scope.
 
         """
         names = frozenset(name for name, _owner in endpoints)
@@ -982,7 +982,12 @@ class FlextInfraUtilitiesRopeImports:
             provider = cls._import_provider(
                 rope_project, resource, declaration, endpoints
             )
-            if provider is None or provider not in names:
+            if provider is None:
+                continue
+            if provider not in names and not (
+                any(name == "*" for name, _alias, _region in declaration.aliases)
+                and any(name.startswith(f"{provider}.") for name in names)
+            ):
                 continue
             context = index.context_at(declaration.region[0])
             imports.append((declaration, provider, context.structural_scope))
@@ -1033,10 +1038,6 @@ class FlextInfraUtilitiesRopeImports:
         rope_project: p.Infra.RopeProject,
         resource: p.Infra.RopeFile,
         provider: str,
-        endpoints: tuple[
-            tuple[str, p.Infra.RopeResource | None],
-            tuple[str, p.Infra.RopeResource | None],
-        ],
         consumers: tuple[p.Infra.RopePyName, ...],
     ) -> p.Result[bool]:
         """Refuse a star import whose public exports bind a module consumer.
@@ -1045,14 +1046,10 @@ class FlextInfraUtilitiesRopeImports:
             Successful admission or the unresolved/unsupported star refusal.
 
         """
-        (source_module, source_resource), (_target, target_resource) = endpoints
-        owner_resource = (
-            source_resource if provider == source_module else target_resource
-        )
-        if owner_resource is None:
+        if rope_project.find_module(provider) is None:
             return r[bool].fail(f"unresolved Rope star-import provider: {provider}")
-        imported = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
-            FlextInfraUtilitiesRopeCore.resolve_pymodule(rope_project, owner_resource)
+        imported = FlextInfraUtilitiesRopeRuntimeTypes.require_declared_source_module(
+            rope_project, provider
         )
         index = imported.get_source_binding_index()
         attributes = imported.get_attributes()

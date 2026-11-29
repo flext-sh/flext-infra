@@ -106,12 +106,14 @@ class FlextInfraUtilitiesDocsBase(FlextInfraUtilitiesDocsScopeBuild):
 
     @staticmethod
     def iter_scope_markdown_files(scope: p.Infra.DocScope) -> Sequence[Path]:
-        """Collect the Markdown files governed by one documentation scope.
+        """Return the governed Markdown paths for the scope.
 
         Returns:
             The resulting ``Sequence[Path]``.
 
         """
+        if scope.audit_markdown_paths is not None:
+            return scope.audit_markdown_paths
         return FlextInfraUtilitiesDocsBase.scope_markdown_paths(
             scope, FlextInfraUtilitiesDocsBase.iter_markdown_files(scope.path)
         )

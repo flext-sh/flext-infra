@@ -130,6 +130,11 @@ class FlextInfraProtocolsDocsGeneration:
         """Structural data contract projected from the owning model."""
 
         @property
+        def audit_markdown_paths(self) -> tuple[Path, ...] | None:
+            """Governed Markdown paths captured for this audit scope."""
+            ...
+
+        @property
         def declared_files(
             self,
         ) -> tuple[FlextInfraProtocolsCodegenTransaction.CodegenFilePlan, ...]:
