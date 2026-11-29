@@ -566,7 +566,12 @@ class TestsFlextInfraExternalModelOwnerCutover:
     def test_external_model_rename_preserves_literal_shared_by_another_project(
         tmp_path: Path,
     ) -> None:
-        """Refuse to edit a literal another elected project imports by binding."""
+        """Refuse to edit a literal another elected project imports by binding.
+
+        Raises:
+            ValueError: The test workspace cannot supply its native rename planner.
+
+        """
         root, package = u.Tests.create_lazy_init_workspace(
             tmp_path, project_name="ai-hub", package_name="ai_hub"
         )

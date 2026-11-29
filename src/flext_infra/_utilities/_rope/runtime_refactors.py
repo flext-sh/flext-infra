@@ -921,7 +921,7 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
 
         Raises:
             ValueError: The target is not a function or still reads its parameter.
-            TypeError: The SDK returns an invalid native change set.
+            TypeError: The SDK returns an invalid occurrence or native change set.
 
         """
         runtime = FlextInfraUtilitiesRopeRuntimeModules
@@ -950,10 +950,7 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
             and (context := index.context_at(occurrence.get_word_range()[0])).role
             != "formal-token"
             and (
-                context.access is not None
-                or not FlextInfraUtilitiesRopeRuntimeTypes.require_native_occurrence(
-                    occurrence
-                ).is_function_keyword_parameter()
+                context.access is not None or not cls._native_keyword_label(occurrence)
             )
             for occurrence in finder.find_occurrences(resource=resource)
         ):
@@ -977,6 +974,22 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
             message = "Rope ChangeSignature returned an invalid change set"
             raise TypeError(message)
         return changes
+
+    @staticmethod
+    def _native_keyword_label(occurrence: p.Infra.RopeOccurrence) -> bool:
+        """Read the keyword-label fact after admitting the native occurrence.
+
+        Returns:
+            Whether Rope classifies this occurrence as a call keyword label.
+
+        Raises:
+            TypeError: The producer did not return a native Rope occurrence.
+
+        """
+        if not FlextInfraUtilitiesRopeRuntimeTypes.native_occurrence(occurrence):
+            message = "expected a native Rope occurrence"
+            raise TypeError(message)
+        return occurrence.is_function_keyword_parameter()
 
     @classmethod
     def _declaration_position(

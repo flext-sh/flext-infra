@@ -852,8 +852,8 @@ setup: _builtin_require_workspace
 endif
 
 # Upgrade relocks Mise and provisions the locked toolchain, then resolves
-# dependencies and writes the UV lock; projections belong to gen. Its one Python step runs last, from
-# the isolated executor (_upg_lifecycle). Attached members delegate the same
+# dependencies and writes the UV lock. The private generation phase of make
+# check publishes projections. Attached members delegate the same upgrade
 # operation to their physical workspace owner before resolving anything.
 ifeq ($(PROJECT_ROOT),$(RUNTIME_ROOT))
 {% if runtime_supplies_infra %}
@@ -1054,7 +1054,7 @@ _upg_lifecycle:
 
 # Lock resolves a changed dependency declaration (a newly declared requirement)
 # into the UV locks and keeps every pin they already hold; only upg moves a pin.
-# Gate, fix and build verbs act on this repository only, with one body per verb
+# Project checks, tests and builds run on this repository only, with one body per verb
 # in every profile: a workspace root evaluates itself exactly as CI does.
 _builtin_build_artifacts:
 {% if package %}
@@ -1070,8 +1070,8 @@ _builtin_build_artifacts:
 # make.check_gates_ci, CI={{ make.ci.pre_commit_value }} (the commit hook) runs
 # make.pre_commit_check_gates, CI={{ make.ci.local_value }} runs
 # make.check_gates_local, and an absent CI token runs every active gate.
-# Outside CI and the commit hook, every phase first converges gen -> fix ->
-# fmt to a fixed point: passes repeat until Git trees for the root and declared
+# Outside CI and the commit hook, every phase first converges generation,
+# repair and formatting: passes repeat until Git trees for the root and declared
 # members stop changing; a workspace still moving after
 # CHECK_CONVERGE_MAX_PASSES passes fails. CI={{ make.ci.value }} converges
 # nothing, so its read-only gates fail when any byte would change.
@@ -1107,7 +1107,7 @@ _builtin_tests_full_all: _builtin_require_environment
 _builtin_tests_harness_all: _builtin_require_environment
 	@{{ pytest_test_runner("tests-harness") | trim }}$(if $(MARKER), --marker "$$MARKER")
 
-# fmt is format-only (single-pass verb law): ruff formats Python, the
+# The private formatting phase is format-only: ruff formats Python, the
 # fmt_gates formatters run once through the checker's apply mode, and every
 # lint repair belongs to `make check`. Every repair requires read-only native
 # verification; remaining findings and tool failures both fail the verb.

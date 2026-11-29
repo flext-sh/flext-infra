@@ -21,6 +21,7 @@ from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeSourceBasesRuntime,
 )
 
+
 class FlextInfraUtilitiesRopeMovePublication:
     """Keep lazy publication providers inside the native source transaction."""
 
@@ -195,9 +196,10 @@ class FlextInfraUtilitiesRopeMovePublication:
                 if region is None or mapping.structural_scope is not scope:
                     continue
                 local = word.get_word_at(region[0])
-                if cls._class_publication_installer(mapping) or (
+                if (
                     (mapping.callee_member is None and local in direct)
                     or (mapping.callee_member == installer and local in qualified)
+                    or cls._class_publication_installer(mapping) is not None
                 ):
                     selected[region] = mapping
         return tuple(selected.values())
@@ -259,11 +261,13 @@ class FlextInfraUtilitiesRopeMovePublication:
         return word
 
     @staticmethod
-    def _class_publication_installer(mapping: t.Infra.RopeNativeStringMapping) -> bool:
+    def _class_publication_installer(
+        mapping: t.Infra.RopeNativeStringMapping,
+    ) -> p.Infra.RopeImportedName | p.Infra.RopeImportedModule | None:
         """Authenticate direct imports and qualified calls with the same supplier.
 
         Returns:
-            Whether the binding denotes the declared absolute lazy installer.
+            The import binding for the declared absolute installer, if proven.
 
         """
         types = FlextInfraUtilitiesRopeRuntimeTypes
@@ -273,18 +277,21 @@ class FlextInfraUtilitiesRopeMovePublication:
             c.Infra.LAZY_BOOTSTRAP_MODULE,
         )
         if mapping.callee_member is None:
-            return (
+            if (
                 types.imported_name(binding)
                 and binding.imported_name == "install_lazy_exports"
                 and binding.imported_module.module_name in modules
                 and binding.imported_module.level == 0
-            )
-        return (
+            ):
+                return binding
+        elif (
             mapping.callee_member == "install_lazy_exports"
             and types.imported_module(binding)
             and binding.module_name in modules
             and binding.level == 0
-        )
+        ):
+            return binding
+        return None
 
     @classmethod
     def _owns_class_publication_installer(
@@ -300,12 +307,9 @@ class FlextInfraUtilitiesRopeMovePublication:
 
         """
         region = mapping.call_region
-        supplier = mapping.callee_binding
-        if (
-            region is None
-            or supplier is None
-            or not cls._class_publication_installer(mapping)
-        ):
+        if region is None or (
+            supplier := cls._class_publication_installer(mapping)
+        ) is None:
             return False
         local = cls._publication_word_finder(module).get_word_at(region[0])
         if not cls._preceding_publication_import(module, index, local, region[0]):
@@ -509,12 +513,12 @@ class FlextInfraUtilitiesRopeMovePublication:
         module_names = tuple(
             argument
             for argument in mapping.arguments
-            if argument.selector in (0, "module_name")
+            if argument.selector in {0, "module_name"}
         )
         namespaces = tuple(
             argument
             for argument in mapping.arguments
-            if argument.selector in (1, "module_globals")
+            if argument.selector in {1, "module_globals"}
         )
         runtime = FlextInfraUtilitiesRopeRuntimeModules
         region = mapping.call_region
@@ -535,13 +539,12 @@ class FlextInfraUtilitiesRopeMovePublication:
                 module, index, "__name__", region=(0, region[0])
             )
             and (namespace := namespaces[0]).name is not None
-            and namespaces[0].call_arity == (0, 0)
-            and runtime.same_name(
-                runtime.qualified_name(
-                    module.pycore.project, "globals", module_name="builtins"
-                ),
-                namespace.binding,
-            )
+            and namespace.call_arity == (0, 0)
+            and namespace.binding is not None
+            and namespace.binding.get_object()
+            is runtime.qualified_name(
+                module.pycore.project, "globals", module_name="builtins"
+            ).get_object()
             and (
                 (
                     namespace.name == "globals"
@@ -622,12 +625,18 @@ class FlextInfraUtilitiesRopeMovePublication:
             ValueError: The entry has no provider or provider/attribute pair.
 
         """
-        if len(values) not in {1, 2}:
-            message = "Class publication requires a provider or provider/attribute pair"
-            raise ValueError(message)
-        attribute = values[1] if len(values) == 2 else key
+        match values:
+            case (provider,):
+                attribute = key
+            case (provider, attribute):
+                pass
+            case _:
+                message = (
+                    "Class publication requires a provider or provider/attribute pair"
+                )
+                raise ValueError(message)
         return m.Infra.SourceClassReference(
-            target=importlib.util.resolve_name(values[0], package),
+            target=importlib.util.resolve_name(provider, package),
             attributes=(attribute,) if attribute else (),
             qualified_base=f"{package}.{key}",
         )
@@ -811,8 +820,9 @@ class FlextInfraUtilitiesRopeMovePublication:
             lower, upper = offset, offset + 1
         raise ValueError(message)
 
-    @staticmethod
+    @classmethod
     def _publication_literal_uses(
+        cls,
         module: p.Infra.RopeSourceModule,
         projects: Sequence[p.Infra.RopeProject],
         definition: tuple[int, int],
@@ -831,29 +841,12 @@ class FlextInfraUtilitiesRopeMovePublication:
             message = "Class publication literal has no native source resource"
             raise ValueError(message)
         runtime = FlextInfraUtilitiesRopeRuntimeModules
-        owner = module.pycore.project
         package = module.get_name().removesuffix(".__init__")
         uses: set[tuple[str, int]] = set()
-        for project in dict.fromkeys((owner, *projects)):
-            candidate = resource
-            if project is not owner:
-                package_resource = project.find_module(package)
-                if package_resource is None:
-                    continue
-                path = Path(package_resource.real_path)
-                if package_resource.is_folder():
-                    path /= c.Infra.INIT_PY
-                if path != Path(resource.real_path):
-                    continue
-                candidate = runtime.file_resource_at(project, path)
-                snapshot = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
-                    project.get_pymodule(candidate)
-                )
-                if snapshot.source_code != module.source_code:
-                    message = (
-                        "Class publication binding differs across source snapshots"
-                    )
-                    raise ValueError(message)
+        for project in dict.fromkeys((module.pycore.project, *projects)):
+            candidate = cls._publication_resource(module, project, resource, package)
+            if candidate is None:
+                continue
             for location in runtime.runtime_find_occurrences(
                 project, candidate, definition[0], resources=None, in_hierarchy=False
             ):
@@ -866,6 +859,43 @@ class FlextInfraUtilitiesRopeMovePublication:
                 ):
                     uses.add((location.resource.real_path, location.offset))
         return frozenset(uses)
+
+    @staticmethod
+    def _publication_resource(
+        module: p.Infra.RopeSourceModule,
+        project: p.Infra.RopeProject,
+        resource: p.Infra.RopeFile,
+        package: str,
+    ) -> p.Infra.RopeFile | None:
+        """Elect the same publication source in a consuming Rope project.
+
+        Returns:
+            The authenticated resource when this project can bind the publication.
+
+        Raises:
+            ValueError: The elected source differs from the publisher snapshot.
+
+        """
+        if project is module.pycore.project:
+            return resource
+        package_resource = project.find_module(package)
+        if package_resource is None:
+            return None
+        path = Path(package_resource.real_path)
+        if package_resource.is_folder():
+            path /= c.Infra.INIT_PY
+        if path != Path(resource.real_path):
+            return None
+        candidate = FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(
+            project, path
+        )
+        snapshot = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
+            project.get_pymodule(candidate)
+        )
+        if snapshot.source_code != module.source_code:
+            message = "Class publication binding differs across source snapshots"
+            raise ValueError(message)
+        return candidate
 
     @staticmethod
     def _class_publication_literal_edit(

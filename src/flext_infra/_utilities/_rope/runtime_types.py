@@ -14,7 +14,7 @@ from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeBase
 
 
 class FlextInfraUtilitiesRopeRuntimeScopes(FlextInfraUtilitiesRopeRuntimeBase):
-    """Expose lexical-scope predicates for native Rope values."""
+    """Admit source scopes, indexes and their occurrences by native identity."""
 
     @classmethod
     def native_scope(cls, value: p.AttributeProbe) -> TypeGuard[p.Infra.RopeScope]:
@@ -26,9 +26,6 @@ class FlextInfraUtilitiesRopeRuntimeScopes(FlextInfraUtilitiesRopeRuntimeBase):
         """
         return isinstance(value, cls.runtime_type("rope.base.pyscopes", "Scope"))
 
-
-class FlextInfraUtilitiesRopeRuntimeTypes(FlextInfraUtilitiesRopeRuntimeScopes):
-    """Expose typed predicates for Rope runtime objects."""
 
     @classmethod
     def native_occurrence(
@@ -45,24 +42,6 @@ class FlextInfraUtilitiesRopeRuntimeTypes(FlextInfraUtilitiesRopeRuntimeScopes):
         )
 
     @classmethod
-    def require_native_occurrence(
-        cls, value: p.AttributeProbe
-    ) -> p.Infra.RopeOccurrence:
-        """Authenticate the occurrence before consuming its native source facts.
-
-        Returns:
-            The original native occurrence.
-
-        Raises:
-            TypeError: The producer did not return a native Rope occurrence.
-
-        """
-        if not cls.native_occurrence(value):
-            message = "expected a native Rope occurrence"
-            raise TypeError(message)
-        return value
-
-    @classmethod
     def source_binding_index(
         cls, value: p.AttributeProbe
     ) -> TypeGuard[t.Infra.RopeNativeBindingIndex]:
@@ -75,6 +54,10 @@ class FlextInfraUtilitiesRopeRuntimeTypes(FlextInfraUtilitiesRopeRuntimeScopes):
         return isinstance(
             value, cls.runtime_type("rope.base.sourcebindings", "SourceBindingIndex")
         )
+
+
+class FlextInfraUtilitiesRopeRuntimeTypes(FlextInfraUtilitiesRopeRuntimeScopes):
+    """Expose typed predicates for Rope runtime objects."""
 
     @classmethod
     def file_resource(cls, value: p.AttributeProbe) -> TypeGuard[t.Infra.RopeFile]:
@@ -347,8 +330,8 @@ class FlextInfraUtilitiesRopeRuntimeTypes(FlextInfraUtilitiesRopeRuntimeScopes):
 
     @classmethod
     def imported_name(
-        cls, value: p.Infra.RopePyName | None
-    ) -> TypeIs[p.Infra.RopeImportedName]:
+        cls, value: p.AttributeProbe
+    ) -> TypeGuard[p.Infra.RopeImportedName]:
         """Return whether ``value`` is a Rope imported name.
 
         Returns:
@@ -359,8 +342,8 @@ class FlextInfraUtilitiesRopeRuntimeTypes(FlextInfraUtilitiesRopeRuntimeScopes):
 
     @classmethod
     def imported_module(
-        cls, value: p.Infra.RopePyName | None
-    ) -> TypeIs[p.Infra.RopeImportedModule]:
+        cls, value: p.AttributeProbe
+    ) -> TypeGuard[p.Infra.RopeImportedModule]:
         """Prove native module-import provenance without evaluating the module.
 
         Returns:
