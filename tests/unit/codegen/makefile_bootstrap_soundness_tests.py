@@ -292,10 +292,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         )
         tm.that(
             process.stderr,
-            has=(
-                "github-auth source=none extraction-exit=not-selected "
-                "present=no ci=local"
-            ),
+            lacks="github-auth source=",
             msg=process.stdout + process.stderr,
         )
         tm.that(
