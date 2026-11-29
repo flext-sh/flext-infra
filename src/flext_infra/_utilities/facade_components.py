@@ -3847,6 +3847,9 @@ class FlextInfraUtilitiesFacadeComponents:
         """
         root = project.absolute()
         native = FlextInfraUtilitiesCodemodNativePackage
+        imported = native.codemod_imported_top_modules(snapshot, root)
+        if not imported:
+            return ()
         known = {
             *sys.stdlib_module_names,
             *native.codemod_facade_packages(snapshot, root),
@@ -3889,7 +3892,7 @@ class FlextInfraUtilitiesFacadeComponents:
         return tuple(
             sorted({
                 distribution
-                for module in native.codemod_imported_top_modules(snapshot, root)
+                for module in imported
                 if module not in known and not module.startswith("_")
                 for distribution in map(normalized, providers.get(module, ()))
                 if distribution not in exempt

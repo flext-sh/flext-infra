@@ -68,15 +68,27 @@ class TestsFlextInfraRuleCatalogCache:
             f"message: '{message}'\nrule:\n  pattern: only($VALUE)\n",
             encoding="utf-8",
         )
-        u.Tests.provision_checkout(project)
+        u.Tests.initialize_git_repo(project)
         return project, rule
 
-    def test_unchanged_catalog_preserves_the_public_plan(
-        self,
-        tmp_path: Path,
-    ) -> None:
-        """Repeated planning preserves every rule's authenticated identity."""
+    @u.Tests.fixture
+    def unchanged_catalog_checkout(self, tmp_path: Path) -> Path:
+        """Provision the inputs for a comparison of two real rule plans.
+
+        Returns:
+            The repository whose target interpreter can be queried.
+
+        """
         project, _ = self._project(tmp_path, "first")
+        tm.ok(u.Infra.codemod_target_environment(project))
+        return project
+
+    @staticmethod
+    def test_unchanged_catalog_preserves_the_public_plan(
+        unchanged_catalog_checkout: Path,
+    ) -> None:
+        """Preserve rule identity across independently captured snapshots."""
+        project = unchanged_catalog_checkout
 
         with u.Infra.codemod_workspace_snapshot(project) as snapshot:
             first = tm.ok(u.Infra.codemod_rule_plan(snapshot))

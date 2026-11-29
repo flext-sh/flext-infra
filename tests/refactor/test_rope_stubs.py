@@ -35,6 +35,7 @@ class TestsFlextInfraRefactorRopeStubs:
         (package_dir / "__init__.py").write_text("", encoding="utf-8")
         target = package_dir / "mod.py"
         target.write_text("class Demo:\n    pass\n\nvalue = Demo()\n", encoding="utf-8")
+        u.Tests.initialize_git_repo(tmp_path)
         project = u.Infra.init_rope_project(tmp_path)
         project = tm.not_none(project)
         try:
