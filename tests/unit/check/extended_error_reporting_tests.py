@@ -37,7 +37,7 @@ class TestsFlextInfraGateErrorReporting:
             "# Project\n\n[Missing](missing.md)\n",
             encoding="utf-8",
         )
-        u.Tests.initialize_git_repo(project_dir)
+        u.Tests.WorktreeFixture.register_checker_workspace(tmp_path, project_dir)
         gates = [c.Infra.FORMAT, c.Infra.MARKDOWN]
         reports_dir = tmp_path / "reports"
 
@@ -123,7 +123,7 @@ class TestsFlextInfraGateErrorReporting:
             "value = 1\n",
             encoding="utf-8",
         )
-        u.Tests.initialize_git_repo(project_dir)
+        u.Tests.WorktreeFixture.register_checker_workspace(tmp_path, project_dir)
 
         result = FlextInfraWorkspaceChecker(repository_root=tmp_path).run_projects(
             ["p1"],
@@ -166,7 +166,7 @@ class TestsFlextInfraGateErrorReporting:
         )
         invalid = source_dir / "invalid.py"
         invalid.write_text("def broken(:\n", encoding="utf-8")
-        u.Tests.initialize_git_repo(project_dir)
+        u.Tests.WorktreeFixture.register_checker_workspace(tmp_path, project_dir)
         reports_dir = tmp_path / "reports with spaces"
 
         projects = tm.ok(
@@ -233,7 +233,7 @@ class TestsFlextInfraGateErrorReporting:
             "value = 1\n",
             encoding="utf-8",
         )
-        u.Tests.initialize_git_repo(project_dir)
+        u.Tests.WorktreeFixture.register_checker_workspace(tmp_path, project_dir)
         reports_dir = tmp_path / "reports"
         blocked_receipt = (
             reports_dir
@@ -272,7 +272,7 @@ class TestsFlextInfraGateErrorReporting:
         """Test workspace checker emits real markdown failure."""
         project_dir = u.Tests.mk_project(tmp_path, "p1", markdown_config=config_text)
         (project_dir / "README.md").write_text(readme, encoding="utf-8")
-        u.Tests.initialize_git_repo(project_dir)
+        u.Tests.WorktreeFixture.register_checker_workspace(tmp_path, project_dir)
 
         result = FlextInfraWorkspaceChecker(repository_root=tmp_path).run_projects(
             ["p1"],
