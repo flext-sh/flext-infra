@@ -504,29 +504,10 @@ class TestsFlextInfraVscodeOwnerMergePublication:
 
     @staticmethod
     def test_invalid_member_config_keeps_versioned_workspace_settings(
-        tmp_path: Path,
+        attached_workspace_member: tuple[Path, Path],
     ) -> None:
         """An invalid member never changes the workspace's committed editor file."""
-        root = tmp_path / "parent"
-        member = u.Tests.WorktreeFixture.copied_member(
-            root,
-            "fixture-parent",
-            workspace="fixture-workspace",
-            database="fixture-database",
-            issue_prefix="fixture-prefix",
-        )
-        u.Tests.WorktreeFixture.attach_submodule(
-            root,
-            member,
-            distribution="fixture-member",
-            relative_path=member.relative_to(root).as_posix(),
-        )
-        u.Tests.WorktreeFixture.write_beads_project(
-            member,
-            workspace="fixture-workspace",
-            database="fixture-database",
-            issue_prefix="fixture-prefix",
-        )
+        root, member = attached_workspace_member
         settings_path = root / c.Infra.VSCODE_DIRNAME / c.Infra.VSCODE_SETTINGS_FILENAME
         settings_path.parent.mkdir(parents=True, exist_ok=True)
         rendered = tm.ok(FlextInfraCodegenConform.Generate.render_vscode_settings(root))

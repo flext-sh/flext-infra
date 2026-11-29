@@ -38,6 +38,7 @@ class TestsFlextInfraSetupLifecycle:
             lacks=[
                 'bootstrap reconcile "$(PROJECT_ROOT)"',
                 "SETUP_MISE_LOCK_DRIFT",
+                "could not rebuild mise.lock; setup continues",
                 "workspace sync-environment",
                 "workspace verify-environment",
             ],

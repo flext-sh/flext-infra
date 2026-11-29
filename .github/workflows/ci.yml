@@ -168,6 +168,16 @@ jobs:
         id: qualification-check
         if: ${{ !cancelled() && inputs.full_check == true && steps.approval-setup.outcome == 'success' }}
         run: CI=Y make check CHECK_PHASE=complete
+
+      # Project-owned steps after the approval verbs, injected verbatim from the
+      # project's own custom-post-steps file: failure diagnostics belong here,
+      # where `if: failure()` can observe the verb they diagnose.
+      # Copyright (c) 2026 Datacosmos. All rights reserved.
+      # SPDX-License-Identifier: MIT
+      # Revision 2026-11-29.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
+      - name: Full native test qualification
+        if: ${{ success() && github.event_name == 'workflow_dispatch' && inputs.full_check == true }}
+        run: CI=Y make tests-full
       # Reports exist once any approval row after setup executed, whichever
       # row failed first (a failed tests row skips every later check row);
       # uploading after a setup failure would only add a second, misleading error.

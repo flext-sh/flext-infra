@@ -328,7 +328,7 @@ endif
 # === SECTION: verb dispatch (managed) ===
 # Source: config:make.verbs and the canonical gate vocabulary. A verb exists
 # only in the profiles it declares (make.verbs[].profiles).
-PUBLIC_VERBS := setup upg mod check tests tests-full tests-harness help build clean mod-snapshots release-plan release-version release-tag release-build release-publish
+override PUBLIC_VERBS := setup upg mod check tests tests-full tests-harness help build clean mod-snapshots release-plan release-version release-tag release-build release-publish
 SCRIPT_VERBS := mod-snapshots
 
 CUSTOM_MAKEFILE := $(MAKEFILE_ROOT)/custom.mk
@@ -411,30 +411,57 @@ endif
 # Outside CI, an absent caller token selects the configured command when
 # installed. A failing command is surfaced by _builtin_require_github_credential.
 # Bare setup trusts the checkout before its provisioning rerun selects a token.
+# Public entries ignore inherited selection state; internal dispatch retains it.
 # Use the acquisition Mise in host scope to avoid runtime-scoped config and shims.
 override HOST_MISE_SCOPE := env -u MISE_CONFIG_DIR -u MISE_OVERRIDE_CONFIG_FILENAMES -u MISE_GLOBAL_CONFIG_FILE -u MISE_SYSTEM_CONFIG_DIR -u MISE_CEILING_PATHS -u MISE_AUTO_INSTALL
-GITHUB_TOKEN := $(firstword $(GITHUB_TOKEN) $(GH_TOKEN) $(MISE_GITHUB_TOKEN))
-GITHUB_CREDENTIAL_SOURCE := $(if $(GITHUB_TOKEN),environment,anonymous)
+ifneq ($(filter $(PUBLIC_VERBS),$(or $(MAKECMDGOALS),$(.DEFAULT_GOAL))),)
+override GITHUB_CREDENTIAL_SOURCE :=
+override GITHUB_CREDENTIAL_STATUS :=
+endif
+override GITHUB_CREDENTIAL_INPUT := $(firstword $(foreach alias,GITHUB_TOKEN GH_TOKEN MISE_GITHUB_TOKEN,$(if $($(alias)),$(alias))))
+override GITHUB_TOKEN := $(firstword $($(GITHUB_CREDENTIAL_INPUT)))
+ifeq ($(GITHUB_CREDENTIAL_SOURCE),)
+override GITHUB_CREDENTIAL_SOURCE := $(or $(GITHUB_CREDENTIAL_INPUT),anonymous)
+override GITHUB_CREDENTIAL_STATUS :=
 ifeq ($(GITHUB_TOKEN),)
 ifneq ($(strip $(CI)),Y)
 ifneq ($(MAKECMDGOALS),setup)
-GITHUB_CREDENTIAL_EXECUTABLE := $(shell command -v gh)
+override GITHUB_CREDENTIAL_EXECUTABLE := $(shell command -v gh)
+ifneq ($(PROJECT_ROOT),$(RUNTIME_ROOT))
+ifeq ($(MAKECMDGOALS),upg)
+override GITHUB_CREDENTIAL_EXECUTABLE :=
+endif
+endif
 ifneq ($(GITHUB_CREDENTIAL_EXECUTABLE),)
-GITHUB_CREDENTIAL_SOURCE := command
-GITHUB_TOKEN := $(shell $(HOST_MISE_SCOPE) MISE_AUTO_INSTALL=0 "$(BOOTSTRAP_MISE)" -C "$$HOME" exec -- gh auth token)
-GITHUB_CREDENTIAL_STATUS := $(.SHELLSTATUS)
+override GITHUB_CREDENTIAL_SOURCE := command
+override GITHUB_TOKEN := $(shell $(HOST_MISE_SCOPE) MISE_AUTO_INSTALL=0 "$(BOOTSTRAP_MISE)" -C "$$HOME" exec -- gh auth token)
+override GITHUB_CREDENTIAL_STATUS := $(.SHELLSTATUS)
 endif
 endif
 endif
+endif
+endif
+ifeq ($(MAKECMDGOALS),setup)
+override GITHUB_CREDENTIAL_SOURCE :=
 endif
 ifneq ($(GITHUB_TOKEN),)
-GH_TOKEN := $(GITHUB_TOKEN)
-MISE_GITHUB_TOKEN := $(GITHUB_TOKEN)
+override GH_TOKEN := $(GITHUB_TOKEN)
+override MISE_GITHUB_TOKEN := $(GITHUB_TOKEN)
 export GITHUB_TOKEN GH_TOKEN MISE_GITHUB_TOKEN
 else
 unexport GITHUB_TOKEN GH_TOKEN MISE_GITHUB_TOKEN
 endif
 unexport GITHUB_API_TOKEN
+override GITHUB_AUTH_SOURCE := $(or $(GITHUB_CREDENTIAL_SOURCE),$(GITHUB_CREDENTIAL_INPUT),anonymous)
+override GITHUB_AUTH_DIAGNOSTIC := github-auth source=$(subst command,gh,$(subst anonymous,none,$(GITHUB_AUTH_SOURCE))) \
+	extraction-exit=$(if $(filter command,$(GITHUB_AUTH_SOURCE)),$(or $(GITHUB_CREDENTIAL_STATUS),not-selected),not-selected) \
+	present=$(if $(GITHUB_TOKEN),yes,no) \
+	ci=$(if $(filter Y,$(CI)),ci,$(if $(filter N,$(CI)),local,unset))
+ifeq ($(MAKECMDGOALS),status)
+ifneq ($(filter status,$(PUBLIC_VERBS)),)
+$(info $(GITHUB_AUTH_DIAGNOSTIC))
+endif
+endif
 
 # Git and Mise discovery share the runtime boundary: an attached member's
 # verbs read workspace paths through the workspace runtime.
@@ -629,7 +656,7 @@ _bootstrap_setup_tools:
 	bootstrap_stage=lifecycle; \
 	MISE_AUTO_INSTALL=0 "$${mise_binary}" -C "$(PROJECT_ROOT)" exec -- env "CI=$(CI)" $(SELF_MAKE) $(TOOL_BOOTSTRAP_LIFECYCLE); \
 	bootstrap_stage=complete; bootstrap_completed=true
-_bootstrap_setup_tools: _builtin_require_workspace
+_bootstrap_setup_tools: _builtin_require_workspace _builtin_require_github_credential
 
 # Test and internal repair/format handlers use this scope. ALL=Y extends
 # them to every governed member, processed together by their existing runner
@@ -642,7 +669,7 @@ GATE_SCOPE := self
 # uv.lock without re-resolving or rewriting it, so manifest drift never blocks
 # provisioning. Check reports drift through `uv lock --check`; only `make upg`
 # writes the lock.
-RESOLVE_DESIRED_PYTHON = desired_python="$$($(MISE) -C "$(RUNTIME_ROOT)" which python)"; \
+RESOLVE_DESIRED_PYTHON = desired_python="$$("$$mise_bin" -C "$(RUNTIME_ROOT)" which python)"; \
 	if [ "$${OS:-}" = Windows_NT ]; then desired_python="$$(cygpath --unix "$$desired_python")"; fi; \
 	if [ ! -x "$$desired_python" ]; then \
 		printf 'ERROR[setup] Mise-resolved Python is not executable: %s\n' "$$desired_python" >&2; \
@@ -667,6 +694,7 @@ VERIFY_ENVIRONMENT = test -f "$$install_environment/pyvenv.cfg"; \
 	"$$install_python" -I -c 'import pathlib, sys; sys.exit(0 if sys.prefix != sys.base_prefix and pathlib.Path(sys.prefix).resolve() == pathlib.Path(sys.argv[1]).resolve() else "environment interpreter leaves its environment")' "$$install_environment"
 INSTALL_RUNTIME_RECIPE = set -eu; \
 	$(REQUIRE_WORKSPACE_ENVIRONMENT); \
+	mise_bin="$(MISE)"; \
 	$(RESOLVE_DESIRED_PYTHON); \
 	$(call TARGET_ENVIRONMENT,$(RUNTIME_VENV)); \
 	env -u MISE_PYTHON_UV_VENV_AUTO -u UV_PROJECT -u UV_WORKING_DIR -u UV_CONFIG_FILE -u UV_PROJECT_ENVIRONMENT -u UV_PYTHON -u UV_PYTHON_DOWNLOADS -u UV_NO_CONFIG -u UV_NO_SOURCES -u UV_FROZEN -u UV_LOCKED -u VIRTUAL_ENV -u PYTHONHOME -u PYTHONPATH -u PYTHONDONTWRITEBYTECODE UV_PROJECT_ENVIRONMENT="$$install_environment" timeout --signal=TERM --kill-after=5s 118s $(UV) sync --frozen --project "$(RUNTIME_ROOT)" --python "$$desired_python" --no-python-downloads $(SETUP_SYNC_ARGS); \
@@ -675,7 +703,7 @@ INSTALL_RUNTIME_RECIPE = set -eu; \
 		(cd "$(FLEXT)"; $(UV) pip install --no-config --python "$$install_python" --no-deps --requirement "requirements-infra.txt"); \
 		$(UV) pip install --python "$$install_python" --no-deps --editable "$(RUNTIME_ROOT)"; \
 	fi; \
-	env -u MISE_PYTHON_UV_VENV_AUTO -u UV_PROJECT -u UV_WORKING_DIR -u UV_CONFIG_FILE -u UV_PROJECT_ENVIRONMENT -u UV_PYTHON -u UV_PYTHON_DOWNLOADS -u UV_NO_CONFIG -u UV_NO_SOURCES -u UV_FROZEN -u UV_LOCKED -u VIRTUAL_ENV -u PYTHONHOME -u PYTHONPATH -u PYTHONDONTWRITEBYTECODE $(INSTALL_FLEXT_INFRA) workspace flext-editable --repository-root "$(RUNTIME_ROOT)" --candidate-environment "$$install_environment"$(if $(strip $(FLEXT)), --flext-root "$(FLEXT)"); \
+	PATH="$$(dirname "$$mise_bin"):$$PATH" env -u MISE_PYTHON_UV_VENV_AUTO -u UV_PROJECT -u UV_WORKING_DIR -u UV_CONFIG_FILE -u UV_PROJECT_ENVIRONMENT -u UV_PYTHON -u UV_PYTHON_DOWNLOADS -u UV_NO_CONFIG -u UV_NO_SOURCES -u UV_FROZEN -u UV_LOCKED -u VIRTUAL_ENV -u PYTHONHOME -u PYTHONPATH -u PYTHONDONTWRITEBYTECODE $(INSTALL_FLEXT_INFRA) workspace flext-editable --repository-root "$(RUNTIME_ROOT)" --candidate-environment "$$install_environment"$(if $(strip $(FLEXT)), --flext-root "$(FLEXT)"); \
 	$(VERIFY_ENVIRONMENT); \
 	printf 'setup: %s synchronized with uv.lock\n' "$$install_target"
 
@@ -800,10 +828,12 @@ INSTALL_GIT_HOOKS_RECIPE = set -eu; \
 # Members may use their containing workspace, never an unrelated checkout.
 REQUIRE_WORKSPACE_ENVIRONMENT = case "$(PROJECT_ROOT)/" in \
 	"$(RUNTIME_ROOT)/"*) ;; \
-	*) printf 'ERROR: runtime workspace does not contain this project: %s\n' "$(RUNTIME_ROOT)" >&2; exit 2 ;; \
+	*) printf '%s\n' '$(GITHUB_AUTH_DIAGNOSTIC)' >&2; \
+		printf 'ERROR: runtime workspace does not contain this project: %s\n' "$(RUNTIME_ROOT)" >&2; exit 2 ;; \
 	esac; \
 	for environment_path in "$$(dirname "$(RUNTIME_VENV)")" "$(RUNTIME_VENV)" "$(RUNTIME_BIN)" "$(PROJECT_ROOT)/.venv" "$(PROJECT_ROOT)/.venv/bin" "$(PROJECT_ROOT)/.venv/Scripts" "$$(dirname "$(FLEXT_INFRA_EXECUTOR_VENV)")" "$(FLEXT_INFRA_EXECUTOR_VENV)"; do \
 		if [ -L "$$environment_path" ]; then \
+			printf '%s\n' '$(GITHUB_AUTH_DIAGNOSTIC)' >&2; \
 			printf 'ERROR: workspace environment must be physical, not a symlink: %s\n' "$$environment_path" >&2; exit 2; \
 		fi; \
 	done
@@ -860,7 +890,7 @@ override CI := Y
 export CI
 override TOOL_BOOTSTRAP_LIFECYCLE := _setup_native_prepare
 endif
-override SELF_MAKE := "$(SELF_MAKE_EXECUTABLE)" --no-print-directory -f "$(SELF_MAKEFILE)"
+override SELF_MAKE := "$(SELF_MAKE_EXECUTABLE)" --no-print-directory -f "$(SELF_MAKEFILE)" "GITHUB_CREDENTIAL_SOURCE=$(GITHUB_CREDENTIAL_SOURCE)" "GITHUB_CREDENTIAL_STATUS=$(GITHUB_CREDENTIAL_STATUS)"
 
 define RUN_PUBLIC_POST
 	$(if $(filter post-$(1),$(CUSTOM_DECLARED_TARGETS)),+@$(SELF_MAKE) post-$(1))
@@ -1011,7 +1041,7 @@ _setup_trust: _builtin_require_workspace
 	fi; \
 	bootstrap_stage=trust; \
 	"$(BOOTSTRAP_MISE)" trust "$(PROJECT_ROOT)/.mise.toml";
-_setup_provision: _builtin_require_workspace _builtin_require_github_credential _bootstrap_setup_tools
+_setup_provision: _bootstrap_setup_tools
 
 else
 setup: _builtin_require_workspace
@@ -1020,8 +1050,8 @@ setup: _builtin_require_workspace
 endif
 
 # Upgrade relocks Mise and provisions the locked toolchain, then resolves
-# dependencies and writes the UV lock; projections belong to gen. Its one Python step runs last, from
-# the isolated executor (_upg_lifecycle). Attached members delegate the same
+# dependencies and writes the UV lock. The private generation phase of make
+# check publishes projections. Attached members delegate the same upgrade
 # operation to their physical workspace owner before resolving anything.
 ifeq ($(PROJECT_ROOT),$(RUNTIME_ROOT))
 
@@ -1205,8 +1235,49 @@ _builtin_setup_submodules: _builtin_require_workspace
 # nothing; the caller's token and anonymous access need no further check.
 .PHONY: _builtin_require_github_credential
 _builtin_require_github_credential:
-	@if [ "$(GITHUB_CREDENTIAL_SOURCE)" = command ] && { [ "$(GITHUB_CREDENTIAL_STATUS)" != 0 ] || [ -z "$${GITHUB_TOKEN:-}" ]; }; then \
+	@set -eu; \
+	if [ "$(GITHUB_CREDENTIAL_SOURCE)" = command ] && { [ "$(GITHUB_CREDENTIAL_STATUS)" != 0 ] || [ -z "$${GITHUB_TOKEN:-}" ]; }; then \
+		bootstrap_stage=source-identity; bootstrap_completed=false; bootstrap_sha=null; bootstrap_git_status=null; mise_stage=; \
+	bootstrap_report="$(PROJECT_ROOT)/.reports/setup-operations/tool-bootstrap.json"; \
+	bootstrap_publish_report() { \
+		mkdir -p "$$(dirname "$${bootstrap_report}")" || return $$?; \
+		if printf '%s\n' '{"root":".","operation":"tool-bootstrap","scope":["."],"receipts":[{"native_tool_qualifications":[],"runtime_context":null,"root":".","executed":true,"outcome":null,"native_exit_code":@@EXIT@@,"stage":"@@STAGE@@","completed":@@COMPLETE@@,"applicability":"","files":[],"issues":[]}],"candidate_read_exit_code":@@GIT_EXIT@@,"candidate_sha":@@SHA@@}' | sed \
+			-e "s/@@SHA@@/$${bootstrap_sha}/" \
+			-e "s/@@GIT_EXIT@@/$${bootstrap_git_status}/" \
+			-e "s/@@EXIT@@/$${bootstrap_status}/" \
+			-e "s/@@STAGE@@/$${bootstrap_stage}/" \
+			-e "s/@@COMPLETE@@/$${bootstrap_completed}/" > "$${bootstrap_report}.pending"; then :; else return $$?; fi; \
+		mv "$${bootstrap_report}.pending" "$${bootstrap_report}"; \
+	}; \
+	trap 'bootstrap_status=$$?; trap - EXIT; \
+		if [ -n "$${mise_stage}" ]; then \
+			if rm -rf "$${mise_stage}"; then :; else \
+				mise_cleanup_status=$$?; \
+				printf "ERROR: bootstrap staging cleanup failed (exit %s); original exit %s\n" "$${mise_cleanup_status}" "$${bootstrap_status}" >&2; \
+				if [ "$${bootstrap_status}" -eq 0 ]; then bootstrap_status=$${mise_cleanup_status}; fi; \
+			fi; \
+		fi; \
+		if bootstrap_publish_report; then :; else \
+			bootstrap_report_status=$$?; \
+			printf "ERROR: bootstrap evidence publication failed (exit %s); original exit %s\n" "$${bootstrap_report_status}" "$${bootstrap_status}" >&2; \
+			if [ "$${bootstrap_status}" -eq 0 ]; then bootstrap_status=$${bootstrap_report_status}; fi; \
+		fi; \
+		exit "$${bootstrap_status}"' EXIT; \
+	trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM; \
+	if bootstrap_candidate="$$(git -C "$(PROJECT_ROOT)" rev-parse --verify HEAD)"; then \
+		bootstrap_git_status=0; \
+		case "$${bootstrap_candidate}" in \
+			*[!0-9a-f]*) printf 'ERROR: bootstrap candidate is not a Git object ID\n' >&2; exit 2 ;; \
+		esac; \
+		case "$${#bootstrap_candidate}" in \
+			40|64) bootstrap_sha="\"$${bootstrap_candidate}\"" ;; \
+			*) printf 'ERROR: bootstrap candidate has an invalid object ID length\n' >&2; exit 2 ;; \
+		esac; \
+	else bootstrap_git_status=$$?; fi; \
+		bootstrap_stage=network-auth; \
+		printf '%s\n' '$(GITHUB_AUTH_DIAGNOSTIC)' >&2; \
 		printf 'ERROR: the declared GitHub credential command %s exited %s without a token; refusing anonymous network access\n' 'gh auth token' '$(GITHUB_CREDENTIAL_STATUS)' >&2; \
+		[ "$(GITHUB_CREDENTIAL_STATUS)" = 0 ] || exit "$(GITHUB_CREDENTIAL_STATUS)"; \
 		exit 2; \
 	fi
 
@@ -1461,7 +1532,7 @@ _upg_lifecycle:
 
 # Lock resolves a changed dependency declaration (a newly declared requirement)
 # into the UV locks and keeps every pin they already hold; only upg moves a pin.
-# Gate, fix and build verbs act on this repository only, with one body per verb
+# Project checks, tests and builds run on this repository only, with one body per verb
 # in every profile: a workspace root evaluates itself exactly as CI does.
 _builtin_build_artifacts:
 
@@ -1475,8 +1546,8 @@ _builtin_build_artifacts:
 # make.check_gates_ci, CI=C (the commit hook) runs
 # make.pre_commit_check_gates, CI=N runs
 # make.check_gates_local, and an absent CI token runs every active gate.
-# Outside CI and the commit hook, every phase first converges gen -> fix ->
-# fmt to a fixed point: passes repeat until Git trees for the root and declared
+# Outside CI and the commit hook, every phase first converges generation,
+# repair and formatting: passes repeat until Git trees for the root and declared
 # members stop changing; a workspace still moving after
 # CHECK_CONVERGE_MAX_PASSES passes fails. CI=Y converges
 # nothing, so its read-only gates fail when any byte would change.
@@ -1512,7 +1583,7 @@ _builtin_tests_full_all: _builtin_require_environment
 _builtin_tests_harness_all: _builtin_require_environment
 	@FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/.reports/tests/route.pstats" $(PROJECT_FLEXT_INFRA) workspace tests-harness --repository-root "$(PROJECT_ROOT)" --scope "$(GATE_SCOPE)"$(if $(MARKER), --marker "$$MARKER")
 
-# fmt is format-only (single-pass verb law): ruff formats Python, the
+# The private formatting phase is format-only: ruff formats Python, the
 # fmt_gates formatters run once through the checker's apply mode, and every
 # lint repair belongs to `make check`. Every repair requires read-only native
 # verification; remaining findings and tool failures both fail the verb.
@@ -1560,13 +1631,14 @@ _builtin_gen_all: _builtin_require_interpreter
 	set +f)
 
 # Structural rewrites run one theme at a time (ADR-028 Decision 18 item 2):
-# LAWS selects ENFORCE law ids, RULES selects exact rule ids; the engine refuses
-# a run without either.
+# LAWS selects ENFORCE law ids. One RULES id selects a concrete owner; multiple
+# RULES ids select the rule catalog. An unselected run uses the active catalog.
 _builtin_mod_apply: _builtin_require_environment
 	@set -eu; \
 	selection=""; \
 	for law in $(strip $(LAWS)); do selection="$$selection --laws $$law"; done; \
-	for rule in $(strip $(RULES)); do selection="$$selection --rule-ids $$rule"; done; \
+	rule_flag="$(if $(word 2,$(RULES)),--rule-ids,--rule)"; \
+	for rule in $(strip $(RULES)); do selection="$$selection $$rule_flag $$rule"; done; \
 	$(if $(MOD_PROFILE),FLEXT_INFRA_PROFILE=$(MOD_PROFILE) ,)FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/.reports/refactor/mod.pstats" $(PROJECT_FLEXT_INFRA) refactor mod --repository-root "$(PROJECT_ROOT)"$$selection
 
 # Public operations invoke only their own canonical implementation.

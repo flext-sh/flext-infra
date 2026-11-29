@@ -309,12 +309,13 @@ class TestsFlextInfraCodegenMakeVerbs:
         # A fresh checkout is trusted before anything resolves a Mise-managed
         # executable; the credential command runs only in the reread Makefile.
         tm.that(makefile, has="setup: _setup_trust")
+        tm.that(makefile, has="_setup_trust: _builtin_require_workspace\n")
+        tm.that(makefile, has="_setup_provision: _bootstrap_setup_tools\n")
         tm.that(
             makefile,
             has=(
-                "_setup_provision: _builtin_require_workspace "
-                "_builtin_require_github_credential "
-                "_bootstrap_setup_tools"
+                "_bootstrap_setup_tools: _builtin_require_workspace "
+                "_builtin_require_github_credential\n"
             ),
         )
         tm.that(makefile, has="ifneq ($(MAKECMDGOALS),help)")

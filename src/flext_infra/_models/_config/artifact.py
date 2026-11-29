@@ -374,11 +374,12 @@ class FlextInfraModelsConfigArtifact(
             m.Field(description="Repository-relative retired projection path"),
         ]
         evidence: Annotated[
-            t.NonEmptyStr,
+            tuple[t.NonEmptyStr, ...],
             m.Field(
+                min_length=1,
                 description=(
-                    "Literal bytes the generated file carries; removal requires "
-                    "the match so conform never deletes a hand-written file"
+                    "Literal evidence variants carried by generated files; "
+                    "removal requires an exact match to preserve authored files"
                 ),
             ),
         ]
@@ -590,7 +591,7 @@ class FlextInfraModelsConfigArtifact(
                     "Repository-relative generated projections that no template "
                     "renders any more; generation removes them from consumers. "
                     "A plain string removes files carrying the generated marker; "
-                    "a mapping adds the exact evidence bytes required for removal"
+                    "a mapping requires one of its exact evidence variants"
                 ),
             ),
         ]

@@ -23,6 +23,58 @@ class TestsFlextInfraUtilitiesDocsFixture:
     """Documentation and GitHub workflow workspace fixture helpers."""
 
     @staticmethod
+    def create_curated_docs_repository(
+        root: Path,
+        *,
+        config_name: str = "mkdocs.yml",
+        git_owned: bool = True,
+    ) -> Path:
+        """Create an authored site with optional native Git ownership.
+
+        Returns:
+            The repository containing the authored site and Node manifest.
+
+        """
+        repository = root / "frontend"
+        (repository / "docs").mkdir(parents=True)
+        for path, source in {
+            repository / ".gitignore": f"{c.Infra.DEFAULT_DOCS_OUTPUT_DIR}/\n",
+            repository / "package.json": '{"name":"frontend","private":true}\n',
+            repository / "README.md": "# Curated frontend\n",
+            repository / "docs/index.md": "# Curated frontend\n\nAuthored content.\n",
+            repository / config_name: (
+                "site_name: Curated frontend\nplugins: []\nnav:\n  - Home: index.md\n"
+            ),
+        }.items():
+            _ = path.write_text(source, encoding="utf-8")
+        if git_owned:
+            TestsFlextInfraUtilitiesGit.initialize_git_repo(
+                repository,
+                origin_url=TestsFlextInfraUtilitiesProjectFixture.repository_ref(
+                    repository.name,
+                ).url,
+            )
+        return repository
+
+    @staticmethod
+    def curated_docs_source_bytes(repository: Path) -> dict[Path, bytes]:
+        """Capture source bytes outside Git, native state and owned docs reports.
+
+        Returns:
+            Relative source paths and their complete contents.
+
+        """
+        reports = repository / c.Infra.DEFAULT_DOCS_OUTPUT_DIR
+        return {
+            path.relative_to(repository): path.read_bytes()
+            for path in repository.rglob("*")
+            if path.is_file()
+            and not path.is_relative_to(repository / ".git")
+            and not path.is_relative_to(repository / c.Infra.TRANSACTION_STATE_DIRNAME)
+            and not path.is_relative_to(reports)
+        }
+
+    @staticmethod
     def create_docs_workspace(
         root: Path,
         *,

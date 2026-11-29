@@ -221,9 +221,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         )
         isolation = tmp_path / "native-tools"
         (isolation / "home").mkdir(parents=True)
-        system_tools = (
-            test_mise_pin_bootstrap.TestsFlextInfraMisePinBootstrap
-        ).system_path_without_mise(isolation)
+        system_tools = u.Tests.system_path_without_mise(isolation)
         optional_credential_provider = system_tools / "gh"
         if optional_credential_provider.is_symlink():
             optional_credential_provider.unlink()
@@ -294,7 +292,10 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         )
         tm.that(
             process.stderr,
-            lacks="github-auth source=",
+            has=(
+                "github-auth source=none extraction-exit=not-selected "
+                "present=no ci=local"
+            ),
             msg=process.stdout + process.stderr,
         )
         tm.that(

@@ -82,6 +82,11 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
         default=None,
         description="Exact catalog rules selected for this isolated transaction",
     )
+    expected_rule: t.Port[p.Infra.CodemodRule] | None = m.Field(
+        default=None,
+        exclude=True,
+        description="Authored rule declaration elected before admission",
+    )
     rule_ids: tuple[str, ...] | None = m.Field(
         default=None,
         description="Exact ast-grep catalog rules selected for this transaction",
@@ -169,6 +174,15 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
         """
         self._snapshot = snapshot
         planned = u.Infra.codemod_rule_plan(snapshot, rule_ids=selection)
+        if (
+            planned.success
+            and self.expected_rule is not None
+            and self.expected_rule not in planned.value.rules
+        ):
+            return r[p.Infra.CodemodRulePlan].fail(
+                f"selected ast-grep declaration changed after selection: "
+                f"{self.expected_rule.resource}"
+            )
         if planned.success:
             self._plan = planned.value
             self._plan_selection = selection
