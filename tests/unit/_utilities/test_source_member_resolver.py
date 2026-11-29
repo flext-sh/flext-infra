@@ -16,6 +16,140 @@ class TestsFlextInfraSourceMemberResolver:
     """A bound source resolver retains its capture across member and C3 queries."""
 
     @staticmethod
+    @c.Tests.MARK.parametrize(
+        ("statement", "accepted"),
+        [
+            u.Tests.param(
+                "receiver.install_lazy_exports = False\n",
+                True,
+                id="unrelated-module-homonym",
+            ),
+            u.Tests.param("receiver.flag = False\n", True, id="module-data-member"),
+            u.Tests.param(
+                "receiver.new_hook = foreign.hook\n",
+                True,
+                id="module-function-value",
+            ),
+            u.Tests.param(
+                "receiver.flag = False\nreceiver = foreign.Published\n",
+                True,
+                id="receiver-rebound-after-value-store",
+            ),
+            u.Tests.param(
+                "replacement = False\nreceiver.flag = replacement\n"
+                "replacement = foreign.Published\n",
+                True,
+                id="value-rebound-after-store",
+            ),
+            u.Tests.param(
+                "import lazy_provider\nreceiver = lazy_provider\n"
+                "receiver.independent_value = False\n",
+                True,
+                id="independent-member-of-lazy-package",
+            ),
+            u.Tests.param(
+                "receiver.Published = False\n", False, id="class-destination"
+            ),
+            u.Tests.param(
+                "receiver.new_member = foreign.Published\n",
+                False,
+                id="class-value",
+            ),
+            u.Tests.param(
+                "receiver.child_module = False\n", False, id="module-destination"
+            ),
+            u.Tests.param("receiver.flag = foreign\n", False, id="module-value"),
+            u.Tests.param(
+                "receiver.opaque = False\n", False, id="unknown-destination"
+            ),
+            u.Tests.param(
+                "receiver.flag = missing_value\n", False, id="unknown-value"
+            ),
+            u.Tests.param(
+                "receiver.Published = False\nreceiver = 1\n",
+                False,
+                id="receiver-rebound-after-class-store",
+            ),
+            u.Tests.param(
+                "replacement = foreign.Published\nreceiver.flag = replacement\n"
+                "replacement = False\n",
+                False,
+                id="class-value-rebound-after-store",
+            ),
+            u.Tests.param(
+                "import lazy_provider\nreceiver = lazy_provider\n"
+                "receiver.LazyClass = False\n",
+                False,
+                id="lazy-class-destination",
+            ),
+            u.Tests.param(
+                "import dynamic_provider\nreceiver = dynamic_provider\n"
+                "receiver.unresolved = False\n",
+                False,
+                id="dynamic-destination",
+            ),
+        ],
+    )
+    def test_module_value_store_keeps_class_mutations_distinct(
+        tmp_path: Path, statement: str, *, accepted: bool
+    ) -> None:
+        """Resolve through ordinary module writes while refusing class-route changes."""
+        source = tmp_path / "mutation_owner.py"
+        content = (
+            "import foreign_module as foreign\n"
+            "receiver = foreign\n"
+            f"{statement}"
+            "class Contract:\n    pass\n"
+        )
+        foreign = tmp_path / "foreign_module.py"
+        foreign_content = (
+            "import types as child_module\n"
+            "class Published:\n    pass\n"
+            "flag = True\n"
+            "opaque: object\n"
+            "def hook():\n    return None\n"
+        )
+        sources = {
+            "mutation_owner": (source, content),
+            "foreign_module": (foreign, foreign_content),
+            "lazy_provider": (
+                tmp_path / "lazy_provider" / c.Infra.INIT_PY,
+                "from flext_core.lazy import install_lazy_exports\n"
+                "install_lazy_exports(\n"
+                "    __name__, globals(),\n"
+                "    {'LazyClass': ('foreign_module', 'Published')},\n"
+                ")\n",
+            ),
+            "dynamic_provider": (
+                tmp_path / "dynamic_provider.py",
+                "def __getattr__(name):\n    return unresolved(name)\n",
+            ),
+        }
+        reference = m.Infra.SourceClassReference(
+            target="mutation_owner",
+            attributes=("Contract",),
+            qualified_base="mutation_owner.Contract",
+        )
+        with (
+            closing(u.Infra.init_rope_project(tmp_path)) as original,
+            closing(u.Infra.snapshot_project(original, dict(sources.values()))) as project,
+        ):
+            resolver = u.Infra.source_member_resolver(project, sources=sources)
+            if accepted:
+                declared = u.Infra.require_semantic_module(
+                    project.get_module("mutation_owner")
+                ).get_attributes()["Contract"]
+                tm.that(
+                    resolver(reference).get_object() is declared.get_object(), eq=True
+                )
+            else:
+                with u.Tests.raises(
+                    ValueError,
+                    match="Unsupported class binding mutation in mutation_owner",
+                ):
+                    resolver(reference)
+
+    @staticmethod
     def test_installed_pydantic_import_keeps_the_exact_declaring_class(
         tmp_path: Path,
     ) -> None:

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import builtins
 from collections.abc import Mapping, MutableMapping, Sequence
+from pathlib import Path
 
 from rope.base import ast
 from rope.base.pynames import ImportedModule
@@ -300,8 +301,9 @@ class FlextInfraUtilitiesRopeSourceBindingCollector:
         message = cls._mutation_message(spec, node)
         raise ValueError(message)
 
-    @staticmethod
+    @classmethod
     def _foreign_attribute_mutation(
+        cls,
         spec: p.Infra.SourceBindingCollectorSpec,
         node: ast.Assign | ast.AnnAssign,
         targets: Sequence[ast.expr],
@@ -334,6 +336,8 @@ class FlextInfraUtilitiesRopeSourceBindingCollector:
             }:
                 return False
             receiver = target.value
+            if cls._module_value_store(spec, node, target, visible):
+                continue
             if isinstance(receiver, ast.Name) and (
                 receiver.id not in visible or visible[receiver.id] is not None
             ):
@@ -351,6 +355,82 @@ class FlextInfraUtilitiesRopeSourceBindingCollector:
             ):
                 return False
         return True
+
+    @classmethod
+    def _module_value_store(
+        cls,
+        spec: p.Infra.SourceBindingCollectorSpec,
+        node: ast.Assign | ast.AnnAssign,
+        target: ast.Attribute,
+        bindings: Mapping[str, p.Infra.SourceClassReference | None],
+    ) -> bool:
+        """Admit an ordinary value store without changing a module's class routes.
+
+        Returns:
+            Whether the lexical receiver, existing member and RHS prove that no
+            class or module binding changes.
+
+        """
+        receiver = target.value
+        head = receiver
+        while isinstance(head, ast.Attribute):
+            head = head.value
+        if (
+            not isinstance(head, ast.Name)
+            or bindings.get(head.id) is None
+            or node.value is None
+        ):
+            return False
+        owner = cls._reference_object(spec, cls._reference(receiver, bindings, spec))
+        if not FlextInfraUtilitiesRopeRuntimeTypes.pymodule(owner):
+            return False
+        attributes = owner.get_attributes()
+        member = attributes.get(target.attr)
+        if member is not None and not cls._ordinary_branch_object(member.get_object()):
+            return False
+        if member is None and "__getattr__" in attributes:
+            return False
+        declaring = owner.get_module()
+        if not FlextInfraUtilitiesRopeRuntimeTypes.source_module(declaring):
+            return False
+        resource = declaring.get_resource()
+        if resource is None or target.attr in (
+            FlextInfraUtilitiesRopeRuntimeModules.resolve_lazy_export_bindings(
+                owner.get_name(),
+                Path(resource.real_path),
+                declaring.source_code,
+                project=spec.provider.pycore.project,
+                pymodule=declaring,
+            )
+        ):
+            return False
+        reference = cls._name_assignment(spec, node, bindings)
+        if reference is not None:
+            value = cls._reference_object(spec, reference)
+        else:
+            offset = FlextInfraUtilitiesRopeRuntimeModuleQueries.source_offset(
+                spec.provider.source_code, node.value
+            )
+            scope = (
+                spec.provider.get_source_binding_index().context_at(offset).environment
+            )
+            inferred = FlextInfraUtilitiesRopeRuntimeBase.runtime_callable(
+                "rope.base.evaluate", "eval_node"
+            )(scope, node.value)
+            if inferred is None:
+                return False
+            if not isinstance(inferred, p.Infra.RopePyName):
+                message = "Mutation value inference returned an invalid native name"
+                raise TypeError(message)
+            # A name without a captured route must not borrow a later assignment.
+            if isinstance(node.value, ast.Name) and (
+                FlextInfraUtilitiesRopeRuntimeTypes.assigned_name(inferred)
+                or (line := inferred.get_definition_location()[1]) is None
+                or line >= node.lineno
+            ):
+                return False
+            value = inferred.get_object()
+        return cls._ordinary_branch_object(value)
 
     @staticmethod
     def _opaque_attribute_mutation(
@@ -910,23 +990,38 @@ class FlextInfraUtilitiesRopeSourceBindingCollector:
                 ),
             )
         if reference is not None:
-            if reference.target in spec.definitions:
-                return None, False
-            # Rope's own import name owns resolution: an import of a module
-            # absent from this environment (an ImportError-guarded
-            # alternative) is Rope's unknown object, not a lookup failure.
-            resolved = (
-                spec.provider
-                if reference.target == spec.module
-                else cls._imported_module_object(spec, reference.target)
-            )
-            for attribute in reference.attributes:
-                binding = resolved.get_attributes().get(attribute)
-                if binding is None:
-                    return None, False
-                resolved = binding.get_object()
-            return resolved, False
+            return cls._reference_object(spec, reference), False
         return None, False
+
+    @classmethod
+    def _reference_object(
+        cls,
+        spec: p.Infra.SourceBindingCollectorSpec,
+        reference: p.Infra.SourceClassReference,
+    ) -> p.Infra.RopePyObject | None:
+        """Resolve a captured import route without borrowing a later alias value.
+
+        Returns:
+            The native imported object, or no ordinary object for a local class
+            definition or missing member.
+
+        """
+        if reference.target in spec.definitions:
+            return None
+        # Rope's own import name owns resolution: an import of a module
+        # absent from this environment (an ImportError-guarded
+        # alternative) is Rope's unknown object, not a lookup failure.
+        resolved = (
+            spec.provider
+            if reference.target == spec.module
+            else cls._imported_module_object(spec, reference.target)
+        )
+        for attribute in reference.attributes:
+            binding = resolved.get_attributes().get(attribute)
+            if binding is None:
+                return None
+            resolved = binding.get_object()
+        return resolved
 
     @staticmethod
     def _imported_module_object(
