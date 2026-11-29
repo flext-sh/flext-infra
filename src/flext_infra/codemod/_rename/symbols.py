@@ -389,6 +389,69 @@ class FlextInfraCodemodRenameSymbols:
             projects, resource, offset, replacement, sources=sources
         ):
             cls._record_native_changes(project, changes, sources, effects, root)
+        if item.kind == "class":
+            cls._plan_class_publications(
+                projects, sources, item, replacement, effects[0]
+            )
+
+    @classmethod
+    def _plan_class_publications(
+        cls,
+        projects: Sequence[p.Infra.RopeProject],
+        sources: Mapping[Path, str],
+        item: p.Infra.Object,
+        replacement: str,
+        planned: MutableMapping[Path, MutableSequence[p.Infra.SourceRewrite]],
+    ) -> None:
+        """Include identity-proven lazy class publications in the native plan.
+
+        Raises:
+            ValueError: If the declaration or a selected publication is ambiguous.
+
+        """
+        binding = cls.resolve_member(projects[0], item.module_name, item.scope_path)
+        if binding is None:
+            msg = f"native publication declaration disappeared: {item.scope_path}"
+            raise ValueError(msg)
+        identity = u.Infra.native_object_identity(binding.get_object())
+        if not identity:
+            msg = f"native publication declaration has no identity: {item.scope_path}"
+            raise ValueError(msg)
+        for path in sources:
+            if (
+                path.name != c.Infra.INIT_PY
+                or "install_lazy_exports" not in sources[path]
+            ):
+                continue
+            owners = tuple(
+                project
+                for project in projects
+                if path.is_relative_to(Path(project.root.real_path))
+                and project.source_owned(path)
+            )
+            if not owners:
+                continue
+            project = cls._native_producer(owners, path)
+            resource = project.get_resource(
+                path.relative_to(Path(project.root.real_path)).as_posix()
+            )
+            module = u.Infra.require_source_module(project.get_pymodule(resource))
+            if module.source_code != sources[path]:
+                msg = f"native publication differs from its source snapshot: {path}"
+                raise ValueError(msg)
+            publication = u.Infra.class_rename_publication_edits(
+                module, identity=identity, replacement=replacement
+            )
+            if publication.failure:
+                raise ValueError(publication.error)
+            if publication.value:
+                cls._record_campaign_change(
+                    u.Infra.content_change(resource, sources[path], publication.value),
+                    context=(project, sources),
+                    identity=(),
+                    planned=planned,
+                    rename_definitions=True,
+                )
 
     @classmethod
     def _record_native_move(
