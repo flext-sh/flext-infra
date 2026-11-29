@@ -12,10 +12,7 @@ from pathlib import Path
 from git import GitCommandError, Repo
 
 from flext_infra import c, p, r
-from flext_infra._utilities._git import (
-    FlextInfraUtilitiesGitRepo,
-    FlextInfraUtilitiesGitWorktreeIO,
-)
+from flext_infra._utilities._git import FlextInfraUtilitiesGitRepo
 
 
 class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
@@ -60,25 +57,6 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
             return raw
         return None
 
-    @staticmethod
-    def _unretained_commits(repo: Repo, candidates: str) -> str:
-        """Return a candidate unreachable from this surviving store's shared refs."""
-        # --all would include detached HEAD and per-worktree refs that disappear.
-        with FlextInfraUtilitiesGitWorktreeIO.git_stdin(
-            candidates.encode(c.DEFAULT_ENCODING)
-        ) as stream:
-            return repo.git.rev_list(
-                "-1",
-                "--stdin",
-                "--not",
-                "--exclude=refs/bisect/*",
-                "--exclude=refs/rewritten/*",
-                "--exclude=refs/worktree/*",
-                "--glob=refs/*",
-                "--",
-                istream=stream,
-            )
-
     @classmethod
     def _unretained_head(cls, repo: Repo) -> str:
         """Check the lane's HEAD, its moves and Git's worktree-private refs.
@@ -87,12 +65,7 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
             The resulting ``str``.
 
         """
-        history = repo.git.reflog("show", "--format=%H", c.Infra.GIT_HEAD)
-        visited = set(history.splitlines())
-        # Expiration can leave the old side of a transition as the only copy.
-        visited.update(
-            entry.oldhexsha for entry in repo.head.log() if int(entry.oldhexsha, 16)
-        )
+        visited = cls._reflog_commits(repo, c.Infra.GIT_HEAD)
         tips = repo.git.rev_list(
             "--no-walk=unsorted",
             c.Infra.GIT_HEAD,

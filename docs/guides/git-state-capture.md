@@ -87,7 +87,14 @@ integration tip. Each keeps the rule its own operation needs:
   effective hooks. It returns the object ID reported by that invocation
   after verifying the elected HEAD and parent (`flext-drts0.6`).
 - `git_create_branch` refuses a branch that already exists.
-- `git_delete_ref` is a compare-and-swap on the expected object ID.
+- `git_delete_ref` is a compare-and-swap on the expected object ID. A local
+  branch must be free of worktrees. Its current tip and both endpoints of each
+  reflog entry must remain reachable through an independent shared ref after
+  deletion. Git locks the direct branch and its recovery refs in a prepared
+  transaction. While those locks are held, the adapter rechecks the reflog,
+  reachability and worktree registration. Symbolic aliases cannot serve as
+  recovery refs. The workspace manager coordinates concurrent checkout changes:
+  Git's ref transaction does not lock the worktree registry.
 - `git_delete_remote_branch` requires the observed object ID and deletes on that
   lease only.
 - `git_remove_clean_worktree` checks the selected registration and its initialized
