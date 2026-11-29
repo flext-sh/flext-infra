@@ -7,6 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from copy import deepcopy
 from functools import partial
 from pathlib import Path
 from time import monotonic
@@ -415,7 +416,7 @@ class FlextInfra(
         request: p.Infra.ModCommand,
         progress: p.Infra.ModProgress,
         *,
-        prepared: t.Infra.ModPreparation | None = None,
+        prepared: t.Infra.ModPreparation[p.Infra.ModCommand] | None = None,
     ) -> p.Result[t.Cli.ResultValue]:
         """Compose repository codemod runs in the declared dependency order.
 
@@ -431,7 +432,8 @@ class FlextInfra(
         complete active catalog; laws, rule IDs, one rule or a rename plan
         only narrow the focus (ADR-028 Decision 18 item 2). The CLI prepares
         singular selections before it queues. Each repository expands laws
-        into its own planned rules.
+        into its own planned rules. A supplied preparation must match the
+        validated request and physical root it was elected for.
 
         Returns:
             The project resolution failure, the first repository failure for a mutating
@@ -444,7 +446,14 @@ class FlextInfra(
             if selection.failure:
                 return r[t.Cli.ResultValue].from_failure(selection)
             prepared = selection.value
-        return self._run_mod(prepared, progress, apply=request.apply)
+        bound_request, bound_root, _operations = prepared
+        if bound_request != request or bound_root != (
+            u.Infra.resolve_repository_root_or_cwd(request.repository_root)
+        ):
+            return r[t.Cli.ResultValue].fail(
+                "prepared mod request does not match the execution request"
+            )
+        return self._run_mod(prepared, progress)
 
     def prepare_mod(
         self,
@@ -452,7 +461,7 @@ class FlextInfra(
         progress: p.Infra.ModProgress,
         *,
         require_valid_selection: bool = False,
-    ) -> p.Result[t.Infra.ModPreparation]:
+    ) -> p.Result[t.Infra.ModPreparation[p.Infra.ModCommand]]:
         """Elect the repositories and prepare a singular selection before admission.
 
         Direct inspections retain failed selections for the combined verdict.
@@ -462,10 +471,11 @@ class FlextInfra(
             The operations and selection verdicts in declared dependency order.
 
         """
-        outcome = r[t.Infra.ModPreparation]
-        root = u.Infra.resolve_repository_root_or_cwd(request.repository_root)
+        outcome = r[t.Infra.ModPreparation[p.Infra.ModCommand]]
+        bound_request = deepcopy(request)
+        root = u.Infra.resolve_repository_root_or_cwd(bound_request.repository_root)
         governed = frozenset(u.Infra.governed_project_roots(root))
-        selected = self._mod_selected_roots(root, request, governed)
+        selected = self._mod_selected_roots(root, bound_request, governed)
         if selected.failure:
             return outcome.from_failure(selected)
         repositories: tuple[tuple[str | None, Path], ...]
@@ -485,23 +495,21 @@ class FlextInfra(
             tuple[str | None, Path, p.Result[t.Infra.ModOperation]]
         ] = []
         for distribution, repository_root in repositories:
-            child = self._mod_child_request(request, repository_root, root=root)
+            child = self._mod_child_request(bound_request, repository_root, root=root)
             operation = (
                 self.prepare_mod_rule(child, progress)
                 if child.rule_id is not None
                 else r[t.Infra.ModOperation].ok(partial(super().mod, child, progress))
             )
-            if operation.failure and (require_valid_selection or request.apply):
+            if operation.failure and (require_valid_selection or bound_request.apply):
                 return outcome.from_failure(operation)
             operations.append((distribution, repository_root, operation))
-        return outcome.ok(tuple(operations))
+        return outcome.ok((bound_request, root, tuple(operations)))
 
     @staticmethod
     def _run_mod(
-        operations: t.Infra.ModPreparation,
+        prepared: t.Infra.ModPreparation[p.Infra.ModCommand],
         progress: p.Infra.ModProgress,
-        *,
-        apply: bool,
     ) -> p.Result[t.Cli.ResultValue]:
         """Run the prepared repository commands in their original dependency order.
 
@@ -509,6 +517,7 @@ class FlextInfra(
             The first apply failure or the combined inspection verdict.
 
         """
+        request, _root, operations = prepared
         failures: list[tuple[str, str]] = []
         for distribution, repository_root, operation in operations:
             if distribution is not None:
@@ -522,7 +531,7 @@ class FlextInfra(
                 return completed
             if completed.success:
                 continue
-            if apply:
+            if request.apply:
                 return completed
             failures.append((distribution, completed.error or "mod failed"))
         if failures:

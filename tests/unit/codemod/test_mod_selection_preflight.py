@@ -72,7 +72,7 @@ class TestsFlextInfraModSelectionPreflight:
         )
         tm.fail(authored)
         tm.that(authored.error_code, eq=c.ErrorCode.NOT_FOUND)
-        (operation,) = tm.ok(
+        _, _, (operation,) = tm.ok(
             infra.prepare_mod(
                 m.Infra.ModCommand(repository_root=root, rule_id=generated),
                 services.FlextInfraCliModProgress(),
@@ -94,11 +94,15 @@ class TestsFlextInfraModSelectionPreflight:
             return r[t.Cli.ResultValue].fail("valid project has pending changes")
 
         rejected = r[t.Infra.ModOperation].fail("unknown selection in broken")
-        prepared: t.Infra.ModPreparation = (
-            ("broken", tmp_path / "broken", rejected),
-            ("valid", valid, r[t.Infra.ModOperation].ok(inspect)),
-        )
         request = m.Infra.ModCommand(repository_root=tmp_path, dry_run_mode=True)
+        prepared: t.Infra.ModPreparation[p.Infra.ModCommand] = (
+            request,
+            tmp_path,
+            (
+                ("broken", tmp_path / "broken", rejected),
+                ("valid", valid, r[t.Infra.ModOperation].ok(inspect)),
+            ),
+        )
         progress = services.FlextInfraCliModProgress()
         result = infra.mod(request, progress, prepared=prepared)
         tm.fail(
@@ -109,6 +113,46 @@ class TestsFlextInfraModSelectionPreflight:
             ),
         )
         tm.that(inspected, eq=[valid])
+
+    @classmethod
+    def test_prepared_text_write_requires_the_same_request(cls, tmp_path: Path) -> None:
+        """A prepared write cannot run with another mode, root or project selection."""
+        root = cls._project(tmp_path)
+        u.Tests.provision_runtime_environment(root)
+        catalog = root / c.Infra.CODEMOD_TEXT_RULES_RELPATH
+        catalog.parent.mkdir(parents=True, exist_ok=True)
+        catalog.write_text(
+            "rules:\n  - id: change-marker\n    include: ['guide.md']\n"
+            "    find: 'old-marker'\n    replace: 'new-marker'\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        guide = root / "guide.md"
+        original = "old-marker\n"
+        guide.write_text(original, encoding=c.DEFAULT_ENCODING)
+        request = m.Infra.ModCommand(repository_root=root, rule_id="change-marker")
+        progress = services.FlextInfraCliModProgress()
+        prepared = tm.ok(infra.prepare_mod(request, progress))
+
+        for mismatch in (
+            m.Infra.ModCommand(
+                repository_root=root, rule_id=request.rule_id, check=True
+            ),
+            m.Infra.ModCommand(
+                repository_root=root, rule_id=request.rule_id, dry_run_mode=True
+            ),
+            m.Infra.ModCommand(repository_root=tmp_path, rule_id=request.rule_id),
+            m.Infra.ModCommand(
+                repository_root=root, rule_id=request.rule_id, projects=("other",)
+            ),
+        ):
+            tm.fail(
+                infra.mod(mismatch, progress, prepared=prepared),
+                has="prepared mod request does not match the execution request",
+            )
+            tm.that(guide.read_text(encoding=c.DEFAULT_ENCODING), eq=original)
+
+        tm.ok(infra.mod(request, progress, prepared=prepared))
+        tm.that(guide.read_text(encoding=c.DEFAULT_ENCODING), eq="new-marker\n")
 
     @staticmethod
     def test_bound_text_catalogue_never_plans_a_member(

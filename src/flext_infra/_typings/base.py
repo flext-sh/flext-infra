@@ -222,10 +222,12 @@ class FlextInfraTypesBase:
     "Stage-id to handler mapping used to build DAG pipeline stage specs."
     type ModOperation = Callable[[], p.Result[t.Cli.ResultValue]]
     "One bound mod operation after the owning catalogue has been selected."
-    type ModPreparation = tuple[
-        tuple[str | None, pathlib.Path, p.Result[ModOperation]], ...
+    type ModPreparation[RequestT] = tuple[
+        RequestT,
+        pathlib.Path,
+        tuple[tuple[str | None, pathlib.Path, p.Result[ModOperation]], ...],
     ]
-    "Ordered mod selections by repository, including failed selections."
+    "The validated request, its physical root, and its ordered repository selections."
     type StrSet = set[str]
     "Mutable string set (supports .update/.intersection/etc)."
     type CanonicalValue = t.Scalar | Sequence[str]
