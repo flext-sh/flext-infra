@@ -411,10 +411,13 @@ def _write_receipt(path: Path, output: p.Cli.CommandOutput) -> None:
 
 
 def _make_template_shape(profile: c.Infra.MakeProfile) -> u.Tests.MakeEnvironmentShape:
-    """Declare the root consumer for the workspace profile."""
+    """Declare the candidate provenance probe for both generated consumers."""
+    verbs = (m.Infra.MakeVerbSpec(name="status", description="Probe activation."),)
     if profile is c.Infra.MakeProfile.WORKSPACE:
-        return u.Tests.MakeEnvironmentShape(project_name=c.Infra.PKG_ROOT)
-    return u.Tests.MakeEnvironmentShape()
+        return u.Tests.MakeEnvironmentShape(
+            project_name=c.Infra.PKG_ROOT, extra_verbs=verbs
+        )
+    return u.Tests.MakeEnvironmentShape(extra_verbs=verbs)
 
 
 def _provision_make_template(
