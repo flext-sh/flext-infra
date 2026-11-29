@@ -638,7 +638,8 @@ Infra:
         # `make tests-harness` selects only them (MARKER=<one of them> narrows
         # the run to one) and reports every other external gate NOT EXECUTED.
         harness-gate-markers: [ remote ]
-        # A slow mark grants an item budget, never a CI exclusion.
+        # Additional exclusions for nonglobal CI invocations. Fast global
+        # incremental CI already deselects slow items through the runner policy.
         ci-excluded-markers: []
         # Fixtures declaring local engines or resolution cannot execute in approval.
         ci-excluded-fixtures: [ resolved_make_templates, detector_project, mod_workspace, smells_project, _clear_make_ci_token ]

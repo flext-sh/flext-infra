@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-11-29.4; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-11-29.5; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -3075,7 +3075,21 @@ An older committed Makefile retains its old behavior until the canonical generat
 replaces it; invoking another verb is not a repair of that projection. Separate
 bootstrap launchers and lock-convergence scripts are not lifecycle owners.
 
-`toolchain.tools` in the packaged `config/codegen.yaml` owns native tool declarations;
+The packaged `toolchain.tools` declares only tools consumed by the generator's own
+verbs. A consumer adds its required tools, including Go, through its own
+`config/codegen.yaml` at `Infra.codegen.toolchain.tools`; the captured configuration
+loader appends those entries to the packaged base. The generated Mise declaration
+renders each effective selector from that composed typed policy. A Go addition does
+not alter the independent Beads declaration, and tests obtain version expectations
+from the same consumer input instead of requiring a global `go` entry or a literal
+moving selector.
+
+Rule-planning fixtures that exercise installed distribution identity establish their
+real Git checkout before discovery. Repeated-path, duplicate-installation and
+provider-cycle scenarios keep their original metadata and error expectations; an
+unrelated missing checkout must not replace the behavior each scenario measures.
+
+`toolchain.tools` in the packaged `config/codegen.yaml` owns its native declarations;
 the toolchain model rejects a Mise `npm:` selector (ADR-025). Every locked tool
 carries a checksum: when the upstream registry publishes none, the plain
 `mise lock` that `make upg` always runs computes it from the downloaded artifact.
@@ -3866,6 +3880,16 @@ addition to the selected repository's source callers. A workspace operation can 
 its time inside a declared provider repository or the standard library; source-root
 filtering must not hide that caller chain from diagnosis. Both views use native pstats
 and the same complete immutable profile, without running or reconstructing the workload.
+
+Render a recorded pytest run through the public `validate cprofile-report` command,
+passing a captured profile and its paired `.pstats.json` as `--run-receipt`. The
+report owner authenticates the run context, selection and profile digests and elects
+all captured workers from that run; an anchor profile does not select tests or omit
+workers. Report ordering and row limits come from the pytest policy projected into
+Make. Render after the original operation has retained its native outcome, and keep
+that first failure if diagnostics also fail. A missing or corrupt capture is a
+reporting failure, never a successful measurement. Diagnostic rendering does not
+select another capture or rerun the workload.
 
 The standard Make operations admit the same opt-in setting:
 `FLEXT_INFRA_PROFILE=true make mod`,
