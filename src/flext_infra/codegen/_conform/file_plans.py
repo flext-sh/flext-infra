@@ -219,7 +219,9 @@ class FlextInfraCodegenConformFilePlans(FlextInfraCodegenConformBootstrap):
             return r[bool].from_failure(own_delta)
         conflicting = tuple(
             field
-            for field in own_delta.value.model_fields_set
+            for field in own_delta.value.model_fields_set.intersection(
+                delta.model_dump(exclude_unset=True, exclude_computed_fields=True),
+            )
             if getattr(own_delta.value, field) != getattr(delta, field)
         )
         if conflicting:

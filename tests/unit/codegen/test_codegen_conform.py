@@ -84,6 +84,201 @@ class TestsFlextInfraCodegenConform:
         u.Tests.commit_git_changes(template, "Seed conformed lifecycle fixture")
         return template
 
+    @u.Tests.fixture
+    @staticmethod
+    def partial_repository_declarations(
+        tmp_path: Path,
+        conformed_template: Path,
+    ) -> tuple[Path, p.Infra.WorkspaceManifestSpec]:
+        """Prepare real declarations split between the canonical and legacy inputs.
+
+        Returns:
+            The checkout and its legacy declaration awaiting public migration.
+
+        """
+        root = tmp_path / "partial-declarations"
+        u.Tests.reflink_copy_tree(conformed_template, root)
+        u.Tests.copy_tracked_mise_seeds(root, source_root=conformed_template)
+        repository = u.Tests.repository_ref(config.Infra.name).model_copy(
+            update={
+                "extra_verbs": tuple(
+                    m.Infra.MakeVerbSpec(
+                        name=f"project-{action}",
+                        description=f"Run the project's {action} action.",
+                    )
+                    for action in ("source", "promote", "parity", "yaml", "secrets")
+                ),
+                "script_dispatch": m.Infra.ScriptDispatchSpec(
+                    dispatcher="scripts/dispatch.py",
+                    roots=("scripts",),
+                ),
+            },
+        )
+        integration = m.Infra.WorkspaceIntegrationSpec(
+            provider=u.Tests.provider().name,
+            branch=config.Infra.codegen.branch_policy.integration_branch,
+        )
+        legacy = m.Infra.WorkspaceManifestSpec.model_validate({
+            "version": c.Infra.WORKSPACE_MANIFEST_VERSION,
+            "name": repository.name,
+            "repository": repository,
+            "integration": integration,
+        })
+        declaration = root / c.CONFIG_DIR_NAME / c.Infra.CODEGEN_CONFIG_FILENAME
+        document = tm.ok(
+            u.Infra.read_codegen_config_document(declaration.read_bytes()),
+        )
+        infra_document = dict(u.Cli.toml_mapping_child(document, "Infra") or {})
+        codegen = dict(u.Cli.toml_mapping_child(infra_document, "codegen") or {})
+        codegen["repository"] = {
+            "project": u.Tests.project_spec(config.Infra.name).model_dump(mode="json"),
+            "integration": integration.model_dump(mode="json"),
+            "read_only": False,
+        }
+        infra_document["codegen"] = codegen
+        tm.ok(
+            u.Cli.yaml_dump(declaration, {**document, "Infra": infra_document}),
+        )
+        tm.ok(
+            u.Cli.yaml_dump(
+                u.Infra.workspace_manifest_path(root),
+                legacy.model_dump(mode="json", exclude_none=True),
+            ),
+        )
+        for verb in repository.extra_verbs:
+            u.Tests.write_promoted_command(
+                root / "scripts" / f"{verb.name.replace('-', '_')}.py",
+                {
+                    "verb": verb.name,
+                    "what": "all",
+                    "domain": verb.name,
+                    "summary": verb.description,
+                    "description": verb.description,
+                    "example": f"make {verb.name} WHAT=all",
+                    "mutates": False,
+                    "aliases": [],
+                },
+            )
+        u.Tests.commit_git_changes(root, "Seed split repository declarations")
+        return root, legacy
+
+    @staticmethod
+    def test_partial_repository_migration_preserves_declared_project_and_dispatch(
+        partial_repository_declarations: tuple[Path, p.Infra.WorkspaceManifestSpec],
+    ) -> None:
+        """An absent legacy project cannot conflict with its canonical declaration."""
+        root, legacy = partial_repository_declarations
+        before = tm.ok(u.Infra.load_codegen_inputs(root)).spec.repository
+        tm.ok(before.project is not None)
+        delta = tm.ok(u.Infra.repository_declaration_delta(legacy))
+        tm.that(delta.project, eq=None)
+        tm.fail(
+            "project"
+            in delta.model_dump(exclude_unset=True, exclude_computed_fields=True),
+        )
+        request = u.Tests.conform_request(
+            root,
+            scope=c.Infra.CodegenConformScope.SELF,
+            mode=c.Infra.CodegenConformMode.APPLY,
+        )
+
+        tm.ok(infra.codegen_conform(request))
+
+        after = tm.ok(u.Infra.load_codegen_inputs(root)).spec.repository
+        tm.that(
+            after.model_dump(mode="json")["project"],
+            eq=before.model_dump(mode="json")["project"],
+        )
+        tm.that(
+            after.model_dump(mode="json")["integration"],
+            eq=before.model_dump(mode="json")["integration"],
+        )
+        for field in ("extra_verbs", "script_dispatch"):
+            tm.that(
+                after.model_dump(mode="json")[field],
+                eq=legacy.repository.model_dump(mode="json")[field],
+            )
+        tm.fail(u.Infra.workspace_manifest_path(root).exists())
+        rendered = (root / c.Infra.MAKEFILE_FILENAME).read_text(
+            encoding=c.DEFAULT_ENCODING,
+        )
+        for verb in legacy.repository.extra_verbs:
+            tm.that(
+                rendered,
+                has=f"_builtin-{verb.name}: _builtin_require_environment\n"
+                f"\t$(call _dispatch,{verb.name})",
+            )
+        tm.that(rendered, has="python -m scripts.dispatch ")
+        expected_tree = TestsFlextInfraConformSupport.project_tree(root)
+
+        repeated = tm.ok(infra.codegen_conform(request))
+
+        tm.that(repeated.written_files, eq=())
+        tm.that(
+            TestsFlextInfraConformSupport.project_tree(root),
+            eq=expected_tree,
+        )
+
+    @staticmethod
+    @c.Tests.MARK.parametrize("field", ["project", "integration", "read_only"])
+    def test_partial_repository_migration_rejects_explicit_conflicts(
+        partial_repository_declarations: tuple[Path, p.Infra.WorkspaceManifestSpec],
+        field: str,
+    ) -> None:
+        """Overlapping declarations still refuse before publication or retirement."""
+        root, legacy = partial_repository_declarations
+        if field == "project":
+            legacy = legacy.model_copy(
+                update={
+                    "project": u.Tests.project_spec(config.Infra.name).model_copy(
+                        update={"description": "Conflicting project description"},
+                    ),
+                },
+            )
+        elif field == "integration":
+            legacy = legacy.model_copy(
+                update={
+                    "integration": m.Infra.WorkspaceIntegrationSpec(
+                        provider="conflicting-provider",
+                        branch=config.Infra.codegen.branch_policy.integration_branch,
+                    ),
+                },
+            )
+        else:
+            legacy = legacy.model_copy(
+                update={
+                    "repository": legacy.repository.model_copy(
+                        update={"read_only": True},
+                    ),
+                },
+            )
+        legacy_path = u.Infra.workspace_manifest_path(root)
+        tm.ok(
+            u.Cli.yaml_dump(
+                legacy_path,
+                legacy.model_dump(mode="json", exclude_none=True),
+            ),
+        )
+        declaration = root / c.CONFIG_DIR_NAME / c.Infra.CODEGEN_CONFIG_FILENAME
+        own_bytes = declaration.read_bytes()
+        legacy_bytes = legacy_path.read_bytes()
+        before = TestsFlextInfraConformSupport.project_tree(root)
+
+        tm.fail(
+            infra.codegen_conform(
+                u.Tests.conform_request(
+                    root,
+                    scope=c.Infra.CodegenConformScope.SELF,
+                    mode=c.Infra.CodegenConformMode.APPLY,
+                ),
+            ),
+            has=f"repository declarations conflict with migration input: {field}",
+        )
+
+        tm.that(declaration.read_bytes(), eq=own_bytes)
+        tm.that(legacy_path.read_bytes(), eq=legacy_bytes)
+        tm.that(TestsFlextInfraConformSupport.project_tree(root), eq=before)
+
     @staticmethod
     def _lifecycle_fixture(
         tmp_path: Path,
