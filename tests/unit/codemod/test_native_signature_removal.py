@@ -243,6 +243,25 @@ class TestsFlextInfraNativeSignatureRemoval:
                 "    def read() -> str:\n        return index\n    return read()\n",
                 id="captured-read",
             ),
+            u.Tests.param(
+                '    def describe(value: "index") -> str:\n'
+                "        return 'retained'\n"
+                "    return 'retained'\n",
+                id="quoted-parameter-annotation",
+            ),
+            u.Tests.param(
+                '    value: "index"\n'
+                "    return 'retained'\n",
+                id="quoted-local-annotation",
+            ),
+            u.Tests.param(
+                "    index = 'changed'\n    return 'retained'\n",
+                id="write",
+            ),
+            u.Tests.param(
+                "    del index\n    return 'retained'\n",
+                id="delete",
+            ),
         ],
     )
     def test_native_retirement_preserves_live_body_bindings(
