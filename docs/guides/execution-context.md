@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-11-29.27; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-11-29.28; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -1872,13 +1872,22 @@ incremental execution. Checks and tests are independent native operations.
 requiring a prior check receipt. The public development commands are `make setup`,
 `make upg`, `make check`, `make tests`, `make check-full` and `make tests-full`;
 `make help` also lists the other declared operations and their inputs. Bare
-`make check` selects primary admission. Request `make check-full` for complete
-validation through the same check owner. Its handler fixes the complete phase,
-including when a caller supplies `CHECK_PHASE=primary`; it does not select gates
-or maintain another checking engine. `make check CHECK_PHASE=complete` remains
-supported. The typed complete workflow row declares `check-full`, so its canonical
-Make command does not inherit the primary default. In both phases, locally and
-in CI, gate capture
+`make check` retains primary admission. Explicit `make check-full` requests complete
+validation through the same checker, activation and `pre-check`, `_custom-check`
+and `post-check` extension contract. Its checker phase is complete even when the
+invoking Make environment selects primary. It retains the full form's existing
+host admission, local convergence and read-only CI and commit behavior. Normal
+`check` and `tests` selection stays unchanged, and CI's `full_check` input remains
+opt-in. The existing `check` phase input retains its contract.
+CI applies the check wrapper-parity requirement to `_custom-check-full` as well:
+an extension must chain `_builtin-check-full`, which enters the existing checker
+and its hooks.
+`MakeOperationSpec.make_command` emits `make check-full` for a complete check
+workflow row and an explicit primary phase for a primary row, so neither inherits
+an ambient checker phase. The typed workflow retains `check` with `phase=complete`
+and also accepts an explicit `check-full` row with complete evidence. The legacy
+invocation `make check CHECK_PHASE=complete` remains supported. In both phases,
+locally and in CI, gate capture
 invokes `check run` with `scope=all` explicitly from the selected `PROJECT_ROOT`.
 The checker selects that repository and its governed members declared in
 `.gitmodules`; primary admission requires this unfiltered scope. The lower-level
@@ -2049,18 +2058,20 @@ identity seeding and routes. Declaration migration validates the composed reposi
 required Beads identity before publishing its declaration or retiring the legacy
 manifest. Preserve the existing family names; this contract does not establish
 implementation or runtime acceptance.
-A declared `_custom-check` replaces the complete check handler. Each invocation
+Outside approval contexts, a declared `_custom-check` replaces the complete check
+handler. In CI, it must wrap `_builtin-check`; `_custom-check-full` must similarly
+wrap `_builtin-check-full`. Each invocation
 activates once, runs its pre hook, handler and post hook once, and a failure
 prevents later effects. Initial provisioning remains the responsibility of
 `make setup`. Public Make commands own the activation boundary and can be
 invoked directly.
-The builtin for `make check-full` reuses this same `check` dispatch family and
-passes `CHECK_PHASE=complete` explicitly to each private submake, including
-`pre-check`, `_custom-check` and `post-check`. A whole-verb custom handler remains
-the sole handler; no builtin is appended after it. If it delegates to
-`_builtin-check`, that native checker inherits the complete phase. This transport
-preserves the full operation against an original `CHECK_PHASE=primary` argument
-without invoking the public `check` target or activating the environment again.
+The builtin for `make check-full` enters the existing private `_activated-check`
+dispatch with an explicit `CHECK_PHASE=complete` argument. This entry validates
+the environment and elects the existing `pre-check`, chosen handler and
+`post-check` family without repeating the public Mise or direnv activation.
+The selected context's whole-verb or wrapper contract remains in force, and the
+complete phase propagates through private submakes despite an original
+`CHECK_PHASE=primary` argument.
 
 <!-- Contract revision 2026-11-28.1; Marlon Costa <marlon.costa@datacosmos.com.br>. -->
 The generation CLI reports repository, planned-file and written-file counts from

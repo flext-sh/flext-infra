@@ -145,11 +145,10 @@ class TestsFlextInfraCodegenMakeVerbs:
         tm.that(verbs, has=c.Infra.VERB_CHECK_FULL)
         # The dispatch chain that carries the declared gate list to the runtime.
         tm.that(makefile, has="_builtin-check: _builtin_check_all")
-        tm.that(makefile, has="_builtin-check-full: _builtin_require_environment")
-        tm.that(makefile, has="$(call RUN_PUBLIC,check,complete)")
+        tm.that(makefile, has="_builtin-check-full:")
         tm.that(
             makefile,
-            has="_builtin-check-full: override CHECK_PHASE := complete",
+            has="$(SELF_MAKE) _activated-check CHECK_PHASE=complete",
         )
         tm.that(makefile, has="_builtin_check_all: _builtin_require_environment")
         # No projection enumerates a gate id: check asks the checker, which

@@ -184,14 +184,16 @@ class TestsFlextInfraCodegenProjectVerbAdmission:
 
     @staticmethod
     @c.Tests.MARK.parametrize(
-        ("verb", "phase", "refused"),
+        ("verb", "phase", "commit", "refused"),
         [
-            (c.Infra.VERB_CHECK, None, False),
-            (c.Infra.VERB_CHECK, c.Infra.CheckPhase.PRIMARY, False),
-            (c.Infra.VERB_CHECK, c.Infra.CheckPhase.COMPLETE, True),
-            (c.Infra.VERB_CHECK_FULL, None, True),
-            (c.Infra.VERB_CHECK_FULL, c.Infra.CheckPhase.PRIMARY, True),
-            (c.Infra.VERB_CHECK_FULL, c.Infra.CheckPhase.COMPLETE, True),
+            (c.Infra.VERB_CHECK, None, False, False),
+            (c.Infra.VERB_CHECK, c.Infra.CheckPhase.PRIMARY, False, False),
+            (c.Infra.VERB_CHECK, c.Infra.CheckPhase.COMPLETE, False, True),
+            (c.Infra.VERB_CHECK_FULL, None, False, True),
+            (c.Infra.VERB_CHECK_FULL, c.Infra.CheckPhase.PRIMARY, False, True),
+            (c.Infra.VERB_CHECK_FULL, c.Infra.CheckPhase.COMPLETE, False, True),
+            (c.Infra.VERB_CHECK_FULL, None, True, False),
+            (c.Infra.VERB_CHECK, c.Infra.CheckPhase.COMPLETE, True, False),
         ],
     )
     def test_gated_check_full_refuses_only_the_complete_phase(
@@ -199,9 +201,10 @@ class TestsFlextInfraCodegenProjectVerbAdmission:
         *,
         verb: str,
         phase: c.Infra.CheckPhase | None,
+        commit: bool,
         refused: bool,
     ) -> None:
-        """The explicit full verb and legacy complete phase share host admission."""
+        """Complete checks use full admission; commits retain light admission."""
         root, _ = u.Tests.render_make_environment(
             tmp_path,
             c.Infra.MakeProfile.STANDALONE,
@@ -209,14 +212,17 @@ class TestsFlextInfraCodegenProjectVerbAdmission:
                 local_admission={
                     "host_load_gate": True,
                     "max_load5": 0.001,
-                    "gated_verbs": ["check-full"],
+                    "gated_verbs": [c.Infra.VERB_CHECK_FULL],
                 },
             ),
         )
         selector = [] if phase is None else [f"CHECK_PHASE={phase.value}"]
+        ci = config.Infra.codegen.make.ci
         process = tm.ok(
             u.Tests.run_isolated_make(
-                ["--no-print-directory", verb, *selector], cwd=root
+                ["--no-print-directory", verb, *selector],
+                cwd=root,
+                env={ci.variable: ci.pre_commit_value} if commit else None,
             )
         )
         tm.that("of 'check-full'" in process.stderr, eq=refused)

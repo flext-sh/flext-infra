@@ -529,7 +529,7 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
         complete = next(
             step
             for step in inputs.spec.make.workflow
-            if step.verb == c.Infra.VERB_CHECK_FULL
+            if step.verb in {c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL}
             and step.phase == c.Infra.CheckPhase.COMPLETE
         )
         check_steps = [

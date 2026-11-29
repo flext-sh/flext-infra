@@ -122,15 +122,13 @@ class TestsFlextInfraCodegenCheckActivation:
 
     @staticmethod
     @c.Tests.MARK.parametrize(
-        "provisioned_infra_checkout",
-        ["check-full-native", "check-full-custom"],
-        indirect=True,
+        "provisioned_infra_checkout", ["check-full-native"], indirect=True
     )
     def test_full_check_keeps_complete_phase_and_native_failure(
         provisioned_infra_checkout: tuple[str, Path],
     ) -> None:
-        """Full dispatch preserves custom ownership and its native complete phase."""
-        scenario, root = provisioned_infra_checkout
+        """A CI wrapper retains complete phase, native findings and causal failure."""
+        _, root = provisioned_infra_checkout
         make = tm.ok(u.Infra.load_codegen_policy(root)).make
         invalid = (
             root
@@ -148,12 +146,8 @@ class TestsFlextInfraCodegenCheckActivation:
             "\t@printf 'pre:%s\\n' \"$$CHECK_PHASE\" >> check-full.log\n"
             "_custom-check:\n"
             "\t@printf 'custom:%s\\n' \"$$CHECK_PHASE\" >> check-full.log\n"
-            + (
-                "\t+@$(SELF_MAKE) _builtin-check\n"
-                if scenario == "check-full-native"
-                else ""
-            )
-            + "post-check:\n"
+            "\t+@$(SELF_MAKE) _builtin-check\n"
+            "post-check:\n"
             "\t@printf 'post:%s\\n' \"$$CHECK_PHASE\" >> check-full.log\n",
             encoding=c.DEFAULT_ENCODING,
         )
@@ -189,14 +183,6 @@ class TestsFlextInfraCodegenCheckActivation:
         tm.that(process.outcome.forwarded_signal, eq=None)
         tm.that({path: path.read_bytes() for path in before}, eq=before)
         fresh_reports = set(reports.glob(report_pattern)) - previous_reports
-        if scenario == "check-full-custom":
-            tm.ok(u.Cli.process_succeeded(process.outcome))
-            tm.that(fresh_reports, empty=True)
-            tm.that(
-                (root / "check-full.log").read_text().splitlines(),
-                eq=["pre:complete", "custom:complete", "post:complete"],
-            )
-            return
         tm.fail(u.Cli.process_succeeded(process.outcome))
         tm.that(process.outcome.raw_return_code, eq=2)
         tm.that(
