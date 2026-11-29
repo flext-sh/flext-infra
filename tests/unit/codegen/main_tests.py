@@ -124,7 +124,6 @@ class TestsFlextInfraCodegenMain:
         """Tests for direct init command dispatch."""
 
         @staticmethod
-        @c.Tests.MARK.slow
         def test_check_mode(
             real_git_repo: Path, capsys: pytest.CaptureFixture[str]
         ) -> None:

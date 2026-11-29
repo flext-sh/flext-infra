@@ -726,7 +726,7 @@ Infra:
         refusal_guidance:
         - Do not wait for the load to drop; run the lighter form now, it runs at idle priority.
         - Prefer make tests (incremental Testmon) over make tests-full; run tests-full only occasionally.
-        - Prefer a narrow make mod RULES=<rule ids> over a full make mod, and make check CHECK_PHASE=primary over the full check.
+        - Prefer a narrow make mod RULES=<rule ids> over a full make mod, and make check over the on-demand make check-full.
         - Use at most 2 workers and never run heavy verbs in parallel across lanes.
         - A verb exception is a declared make.admission.overrides entry in the config SSOT, never a local edit or an environment bypass.
       common_arguments: [ HELP, OPTIONS ]
@@ -925,7 +925,7 @@ Infra:
         - "*.pstats"
       docs:
         # `make build` renders the MkDocs site into the reports directory.
-        # The docs workflow runs `make check CHECK_PHASE=complete` to verify
+        # The docs workflow runs `make check-full` to verify
         # documentation and projections; main-branch publication uploads
         # `.reports/docs/site`.
         # `validate` checks structure and blocks when the Markdown set is incomplete.
@@ -957,10 +957,10 @@ Infra:
         arguments: [ LAWS, RULES ]
         description: Refactor declared source structure through the shared pipeline and publish the complete coherent change; LAWS (ENFORCE ids) or RULES (rule ids) diagnose or repair one law (ADR-028 Decision 18 item 2).
       - name: check
-        description: Locally, converge generation, repairs and formatting to a fixed point; then run the selected validation phase (primary by default). Use make check-full for the context's full gate partition and, outside commit hooks, projection and documentation validation. CI and commit hooks skip convergence (ADR-037).
+        description: Locally, converge generation, repairs and formatting to a fixed point; then run the selected validation phase (primary by default). Use check-full for complete validation on demand. CI and commit hooks skip convergence (ADR-037).
         arguments: [ CHECK_PHASE ]
       - name: check-full
-        description: Explicitly run the complete check phase through the existing check hooks and handler, with the full form's host admission. Local execution converges generation, repairs and formatting first; CI and commit hooks remain read-only.
+        description: On demand, run the existing check hooks and handler with the complete phase, including the context's full gate partition and, outside commit hooks, projection and documentation validation. Local execution first converges generation, repairs and formatting; CI and commit hooks skip convergence.
       - name: tests
         description: Run native incremental tests through the persistent Testmon selection; in a workspace root ALL=Y includes every governed member.
         arguments: [ ALL ]

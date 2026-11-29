@@ -274,17 +274,24 @@ class FlextInfraModelsConfigMake(
             m.Field(description="Checker evidence phase; other verbs are complete"),
         ] = c.Infra.CheckPhase.COMPLETE
 
-        @m.computed_field
         @property
-        def make_command(self) -> str:
-            """Canonical Make transport for this typed workflow operation."""
+        def make_verb(self) -> str:
+            """Public Make entry point for this typed workflow operation."""
             if (
                 self.verb == c.Infra.VERB_CHECK
                 and self.phase == c.Infra.CheckPhase.COMPLETE
             ):
-                return f"make {c.Infra.VERB_CHECK_FULL}"
-            return f"make {self.verb}" + (
-                f" CHECK_PHASE={self.phase}" if self.verb == c.Infra.VERB_CHECK else ""
+                return c.Infra.VERB_CHECK_FULL
+            return self.verb
+
+        @m.computed_field
+        @property
+        def make_command(self) -> str:
+            """Canonical Make transport for this typed workflow operation."""
+            return f"make {self.make_verb}" + (
+                f" CHECK_PHASE={self.phase}"
+                if self.make_verb == c.Infra.VERB_CHECK
+                else ""
             )
 
         @m.model_validator(mode="after")
@@ -1067,13 +1074,8 @@ class FlextInfraModelsConfigMake(
                     the pre-commit rows are not setup followed by check.
 
             """
-            workflow_verbs = tuple(step.verb for step in self.workflow)
-            if any(
-                step.verb == c.Infra.VERB_CHECK
-                and step.phase == c.Infra.CheckPhase.COMPLETE
-                for step in (*self.workflow, *self.lifecycle_steps)
-            ):
-                workflow_verbs += (c.Infra.VERB_CHECK_FULL,)
+            workflow_verbs = tuple(step.make_verb for step in self.workflow)
+            lifecycle_verbs = tuple(step.make_verb for step in self.lifecycle_steps)
             identities = tuple(step.identity for step in self.workflow)
             if len(set(identities)) != len(identities):
                 msg = "make workflow phase identities must be unique"
@@ -1085,7 +1087,7 @@ class FlextInfraModelsConfigMake(
                     f"{', '.join(sorted(unknown_workflow))}"
                 )
                 raise ValueError(msg)
-            unknown_lifecycle = {step.verb for step in self.lifecycle_steps} - declared
+            unknown_lifecycle = set(lifecycle_verbs) - declared
             if unknown_lifecycle:
                 msg = (
                     "make lifecycle verbs are not declared public verbs: "
@@ -1097,14 +1099,16 @@ class FlextInfraModelsConfigMake(
                 f"{verb.name}(profiles="
                 f"{tuple(str(profile) for profile in verb.profiles)!r})"
                 for verb in self.verbs
-                if verb.name in workflow_verbs and verb.name not in admissible
+                if verb.name in (*workflow_verbs, *lifecycle_verbs)
+                and verb.name not in admissible
             )
             if partial_workflow:
                 required_profiles = tuple(
                     str(profile) for profile in FlextInfraConstantsConfig.MakeProfile
                 )
                 msg = (
-                    "make workflow verbs must be available in every profile: "
+                    "make workflow and lifecycle verbs must be available "
+                    "in every profile: "
                     f"{', '.join(partial_workflow)}; required_profiles="
                     f"{required_profiles!r}"
                 )
@@ -1271,6 +1275,18 @@ class FlextInfraModelsConfigMake(
         def approval_verbs(self) -> tuple[str, ...]:
             """Ordered approval derived once from the validated workflow."""
             return tuple(step.verb for step in self.workflow if "ci" in step.contexts)
+
+        @m.computed_field
+        @property
+        def approval_wrapper_verbs(self) -> tuple[str, ...]:
+            """Every public form of an approval operation retains its native handler."""
+            return tuple(
+                dict.fromkeys(
+                    step.make_verb
+                    for step in self.workflow
+                    if step.verb in self.approval_verbs
+                )
+            )
 
         @m.computed_field
         @property

@@ -426,7 +426,12 @@ class TestsFlextInfraCodegenMakeCheckPartition:
 
     @staticmethod
     @c.Tests.MARK.parametrize("verb", [c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL])
-    def test_ci_workflow_requires_all_profile_verbs(verb: str) -> None:
+    @c.Tests.MARK.parametrize("declared", [False, True])
+    def test_ci_workflow_requires_all_profile_verbs(
+        verb: str,
+        *,
+        declared: bool,
+    ) -> None:
         """A declared workflow operation must be callable by every consumer."""
         payload = config.Infra.codegen.make.model_dump(
             mode="json", exclude_computed_fields=True
@@ -437,9 +442,48 @@ class TestsFlextInfraCodegenMakeCheckPartition:
             if row["name"] == verb
             else row
             for row in u.Tests.json_rows(payload, "verbs")
+            if declared or row["name"] != verb
         ]
         with u.Tests.raises(
-            e.PydanticValidationError, match="available in every profile"
+            e.PydanticValidationError,
+            match=(
+                "available in every profile"
+                if declared
+                else "make workflow verbs are not declared public verbs"
+            ),
+        ):
+            m.Infra.MakeSpec.model_validate(payload)
+
+    @staticmethod
+    @c.Tests.MARK.parametrize("declared", [False, True])
+    def test_lifecycle_requires_all_profile_verbs(*, declared: bool) -> None:
+        """Lifecycle commands reject absent or profile-incomplete public handlers."""
+        payload = config.Infra.codegen.make.model_dump(
+            mode="json", exclude_computed_fields=True
+        )
+        operation = m.Infra.MakeVerbSpec(
+            name="fixture-lifecycle",
+            description="Additional lifecycle operation",
+            profiles=tuple(c.Infra.MakeProfile)[:-1],
+        )
+        if declared:
+            payload["verbs"] = [
+                *u.Tests.json_rows(payload, "verbs"),
+                operation.model_dump(mode="json"),
+            ]
+        payload["lifecycle_steps"] = [
+            *u.Tests.json_rows(payload, "lifecycle_steps"),
+            m.Infra.MakeLifecycleStepSpec(
+                verb=operation.name, contexts=("local",)
+            ).model_dump(mode="json", exclude_computed_fields=True),
+        ]
+        with u.Tests.raises(
+            e.PydanticValidationError,
+            match=(
+                "available in every profile"
+                if declared
+                else "make lifecycle verbs are not declared public verbs"
+            ),
         ):
             m.Infra.MakeSpec.model_validate(payload)
 

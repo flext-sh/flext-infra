@@ -83,8 +83,8 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
     VERB_CHECK_FULL: ClassVar[str] = "check-full"
     VERB_TEST: ClassVar[str] = "tests"
     VERB_TEST_FULL: ClassVar[str] = "tests-full"
-    ADMISSION_FULL_FORMS: ClassVar[tuple[str, ...]] = (VERB_CHECK_FULL, "mod-full")
-    "Admission names of the full check and mod forms (rendered by the Makefile)."
+    ADMISSION_FULL_FORMS: ClassVar[tuple[str, ...]] = ("mod-full",)
+    "Admission names of full forms without a separate public Make verb."
     VERB_TEST_HARNESS: ClassVar[str] = "tests-harness"
     VERB_NATIVE_GATE: ClassVar[str] = "native-gate"
     RUFF_UNSAFE_FIXES_FLAG: ClassVar[str] = "--unsafe-fixes"
