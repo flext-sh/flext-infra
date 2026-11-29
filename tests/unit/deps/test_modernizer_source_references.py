@@ -69,6 +69,7 @@ class TestsFlextInfraModernizerSourceReferences:
             "integration_branch = 'dev'\n",
             encoding="utf-8",
         )
+        u.Tests.initialize_git_repo(tmp_path)
         arguments = [
             "deps",
             "modernize",
@@ -162,7 +163,7 @@ class TestsFlextInfraModernizerSourceReferences:
             (
                 f"sample-kit[feature] @ git+{migration.url_prefix}"
                 f"sample-kit.git@{migration.source_ref}#subdirectory=python"
-                '; python_version >= "3.13"'
+                ' ; python_version >= "3.13"'
             ),
             (
                 "other-kit @ git+https://github.com/other-owner/kit.git"
