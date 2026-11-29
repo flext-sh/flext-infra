@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-11-29.13; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-11-29.14; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -1839,6 +1839,11 @@ The checker selects that repository and its governed members declared in
 `RunCommand.scope=self` default does not narrow the explicit capture request.
 Provisioning elects the containing runtime environment independently of this
 target selection.
+Semantic publication validates the staged source tree using the producer
+checkout's runtime. The staged gate run produces candidate verdicts, while
+Git identity and integration coverage receipts belong to the checkout gate run.
+Candidate gate artifacts remain in the producer checkout's report directory when
+the temporary staged tree is removed.
 The Make check handler does not forward `ALL` as a checking scope. Test and internal
 repair/format handlers use `GATE_SCOPE`, which selects governed members with `ALL=Y`
 in a workspace profile outside CI (ADR-038 decision 9, flext-bga5y).

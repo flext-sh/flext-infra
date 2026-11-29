@@ -8,6 +8,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
 
 from flext_infra.codegen import FlextInfraCodegenFixer
@@ -30,9 +31,53 @@ class TestsFlextInfraCodegenAutofixWorkspace:
         )
 
     @staticmethod
+    def _governed_project(tmp_path: Path, files: Mapping[str, str]) -> Path:
+        """Provision source that can pass the full candidate lint gate.
+
+        Returns:
+            The resulting ``Path``.
+
+        """
+        sources = {
+            "typings.py": (
+                "from flext_core import FlextTypes\n\n\n"
+                "class TestProjTypes(FlextTypes):\n"
+                '    """Types published by the fixture."""\n\n\n'
+                "t = TestProjTypes\n"
+                '__all__: list[str] = ["TestProjTypes", "t"]\n'
+            ),
+            "constants.py": (
+                "from flext_core import FlextConstants\n\n\n"
+                "class TestProjConstants(FlextConstants):\n"
+                '    """Constants published by the fixture."""\n\n\n'
+                "c = TestProjConstants\n"
+                '__all__: list[str] = ["TestProjConstants", "c"]\n'
+            ),
+            **files,
+        }
+        project = u.Tests.create_codegen_project(
+            tmp_path=tmp_path, name="test-proj", pkg_name="test_proj", files=sources
+        )
+        manifest = project / c.PYPROJECT_FILENAME
+        manifest.write_text(
+            manifest.read_text(encoding=c.DEFAULT_ENCODING)
+            + u.Tests.ruff_policy_toml(),
+            encoding=c.DEFAULT_ENCODING,
+        )
+        package = project / c.Infra.DEFAULT_SRC_DIR / "test_proj"
+        for name, source in sources.items():
+            path = package / name
+            notice = u.Infra.copyright_notice(package, module=path)
+            path.write_text(
+                f'"""{path.stem.capitalize()} fixture.\n\n{notice}\n"""\n\n'
+                f"from __future__ import annotations\n\n{source}",
+                encoding=c.DEFAULT_ENCODING,
+            )
+        return project
+
     @c.Tests.MARK.slow
     def test_project_without_pyproject_excluded_from_run(
-        tmp_path: Path, session_runtime: p.Tests.SessionRuntime
+        self, tmp_path: Path, session_runtime: p.Tests.SessionRuntime
     ) -> None:
         """Test project without pyproject excluded from run."""
         external_project = tmp_path / "external-project"
@@ -45,14 +90,12 @@ class TestsFlextInfraCodegenAutofixWorkspace:
         (pkg / "typings.py").write_text("pass\n")
         (pkg / "constants.py").write_text("pass\n")
         (pkg / "base.py").write_text("import typing\nT = typing.TypeVar('T')\n")
-        managed_project = u.Tests.create_codegen_project(
-            tmp_path=tmp_path,
-            name="test-proj",
-            pkg_name="test_proj",
-            files={
-                "base.py": "import typing\nT = typing.TypeVar('T')\n"
-                "class TestProjBase:\n    pass\n\n"
-                '__all__: list[str] = ["TestProjBase", "T"]\n',
+        managed_project = self._governed_project(
+            tmp_path,
+            {
+                "base.py": "class TestProjBase:\n"
+                '    """Base for the governed fixture."""\n\n\n'
+                '__all__: list[str] = ["TestProjBase"]\n',
             },
         )
         u.Tests.declare_workspace_projects(tmp_path, (managed_project.name,))
@@ -94,15 +137,14 @@ class TestsFlextInfraCodegenAutofixWorkspace:
         self, tmp_path: Path, session_runtime: p.Tests.SessionRuntime
     ) -> None:
         """Test files modified tracks affected files."""
-        project = u.Tests.create_codegen_project(
-            tmp_path=tmp_path,
-            name="test-proj",
-            pkg_name="test_proj",
-            files={
-                "base.py": "from typing import Final\nMAX_RETRIES: Final = 3\n"
-                "class TestProjBase:\n    pass\n\n"
+        project = self._governed_project(
+            tmp_path,
+            {
+                "base.py": "from typing import Final\n\nMAX_RETRIES: Final = 3\n\n\n"
+                "class TestProjBase:\n"
+                '    """Base that starts with an unrelocated constant."""\n\n\n'
                 '__all__: list[str] = ["MAX_RETRIES", "TestProjBase"]\n',
-                "constants.py": "class TestProjConstants:\n    pass\n",
+                "constants.py": 'class TestProjConstants:\n    """Constant owner."""\n',
             },
         )
         u.Tests.declare_workspace_projects(tmp_path, (project.name,))
