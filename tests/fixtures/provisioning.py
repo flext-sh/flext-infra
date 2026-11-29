@@ -416,14 +416,19 @@ def _provision_make_template(
 ) -> None:
     """Resolve one generated consumer through ``make upg`` once per run.
 
-    The upgrade runs under a foreign uv environment with a declared post-upg
-    hook, and a checkout of the resolved result installs every locked tool
-    into cold CI storage; both receipts are what the consumers assert.
+    The nested checkout must discover its native workspace from a caller
+    without Mise on PATH. The upgrade also sees a foreign uv environment and a
+    post-upg hook. A checkout of the resolved result installs every locked tool
+    from cold CI storage; both receipts are what the consumers assert.
     """
     parent = _run_scoped(run_root, "make-templates", profile.value)
     # Git inputs remain immutable file-only mirrors. Native registry wheels,
     # build requirements and cold Mise artifacts still require provisioning.
     git_environment = {**git_environment, "UV_OFFLINE": c.ParserBooleanToken.ZERO}
+    enclosing = parent / profile.value
+    u.Tests.WorktreeFixture.write_python_project(enclosing, "upgrade-container")
+    u.Tests.copy_tracked_mise_seeds(enclosing)
+    u.Tests.initialize_git_repo(enclosing)
     root, _ = u.Tests.render_make_environment(parent, profile, bootstrap=True)
     candidate_url = u.Tests.repository_ref(
         config.Infra.codegen.infra_repository.distribution,
@@ -455,6 +460,12 @@ def _provision_make_template(
     hostile_venv = parent / c.Tests.MAKE_TEMPLATE_HOSTILE_VENV
     (hostile_venv / "bin").mkdir(parents=True)
     (hostile_venv / "sentinel").write_text("untouched\n", encoding="utf-8")
+    system_tools = u.Tests.system_path_without_mise(parent, search_path=os.get_exec_path())
+    credential_provider = (
+        system_tools / config.Infra.codegen.make.github_credential_command[0]
+    )
+    if credential_provider.is_symlink():
+        credential_provider.unlink()
     custom = root / c.Infra.CUSTOM_MAKE_FILENAME
     custom.write_text(
         custom.read_text(encoding="utf-8") + ".PHONY: post-upg post-status\n"
@@ -469,6 +480,7 @@ def _provision_make_template(
             env={
                 **git_environment,
                 **u.Tests.hostile_uv_environment(hostile_venv),
+                "PATH": os.pathsep.join((str(hostile_venv / "bin"), str(system_tools))),
             },
         ),
     )

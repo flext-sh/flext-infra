@@ -329,7 +329,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
         checkout = (
             parent / c.Tests.MAKE_TEMPLATE_CI_CHECKOUT / profile.value / root.name
         )
-        upgrade_source, setup_source = self._assert_cold_setup_receipts(parent)
+        upgrade_source, setup_source = self._assert_cold_setup_receipts(root)
         infra_url = u.Tests.repository_ref(
             config.Infra.codegen.infra_repository.distribution,
         ).url
@@ -353,13 +353,14 @@ class TestsFlextInfraCodegenMakeUpgrade:
         tm.that(tuple((foreign / "bin").iterdir()), eq=())
 
     @staticmethod
-    def _assert_cold_setup_receipts(parent: Path) -> tuple[Path, Path]:
+    def _assert_cold_setup_receipts(root: Path) -> tuple[Path, Path]:
         """Require every cold-setup receipt to succeed and the hook to run.
 
         Returns:
             The upgrade and setup candidate-source receipt names.
 
         """
+        parent = root.parent.parent
         upgrade_receipt = Path(c.Tests.MAKE_TEMPLATE_UPG_RECEIPT)
         setup_receipt = Path(c.Tests.MAKE_TEMPLATE_CI_RECEIPT)
         upgrade_source = upgrade_receipt.with_stem(f"{upgrade_receipt.stem}-source")
@@ -377,6 +378,8 @@ class TestsFlextInfraCodegenMakeUpgrade:
                 msg=receipt.stdout + receipt.stderr,
             )
         upgrade = u.Tests.command_receipt(parent / c.Tests.MAKE_TEMPLATE_UPG_RECEIPT)
+        environment = root / c.Infra.ENVIRONMENT_DIRECTORY
+        tm.that(upgrade.stdout, has=f"setup: {environment} synchronized with uv.lock")
         tm.that(upgrade.stdout, has="upg-hook-ran")
         return (upgrade_source, setup_source)
 

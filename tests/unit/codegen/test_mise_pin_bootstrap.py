@@ -84,29 +84,6 @@ class TestsFlextInfraMisePinBootstrap:
         }
 
     @staticmethod
-    def system_path_without_mise(root: Path) -> Path:
-        """Expose real system executables with the host Mise deliberately absent.
-
-        Returns:
-            The resulting ``Path``.
-
-        """
-        destination = root / "system-bin"
-        destination.mkdir()
-        for directory in dict.fromkeys(os.defpath.split(os.pathsep)):
-            for source in Path(directory).iterdir():
-                target = destination / source.name
-                if (
-                    source.name != "mise"
-                    and not target.exists()
-                    and source.is_file()
-                    and os.access(source, os.X_OK)
-                ):
-                    target.symlink_to(source.resolve())
-        tm.that(shutil.which("mise", path=str(destination)), eq=None)
-        return destination
-
-    @staticmethod
     def _project(
         tmp_path: Path,
         *,
@@ -434,7 +411,7 @@ class TestsFlextInfraMisePinBootstrap:
         bootstrap_mise.symlink_to(tm.not_none(shutil.which("mise")))
         environment = {
             **self.environment(tmp_path),
-            "PATH": str(self.system_path_without_mise(tmp_path)),
+            "PATH": str(u.Tests.system_path_without_mise(tmp_path)),
             config.Infra.codegen.make.ci.variable: config.Infra.codegen.make.ci.value,
             "MISE_OFFLINE": "1",
         }
@@ -801,7 +778,7 @@ class TestsFlextInfraMisePinBootstrap:
         )
         environment = {
             **self.environment(tmp_path),
-            "PATH": str(self.system_path_without_mise(tmp_path)),
+            "PATH": str(u.Tests.system_path_without_mise(tmp_path)),
         }
         cold = tm.ok(
             u.Tests.run_isolated_make(["setup"], cwd=tmp_path, env=environment)
@@ -854,7 +831,7 @@ class TestsFlextInfraMisePinBootstrap:
         github_path.touch()
         environment = {
             **self.environment(tmp_path),
-            "PATH": str(self.system_path_without_mise(tmp_path)),
+            "PATH": str(u.Tests.system_path_without_mise(tmp_path)),
             "GITHUB_PATH": str(github_path),
         }
 
@@ -979,7 +956,7 @@ class TestsFlextInfraMisePinBootstrap:
                 cwd=current,
                 env={
                     **self.environment(current),
-                    "PATH": str(self.system_path_without_mise(current)),
+                    "PATH": str(u.Tests.system_path_without_mise(current)),
                 },
             ),
         )
@@ -1060,9 +1037,7 @@ class TestsFlextInfraMisePinBootstrap:
         )
         tm.fail(u.Cli.process_succeeded(failure.outcome))
         tm.ok(bool(failure.stderr.strip()))
-        system_tools = (
-            TestsFlextInfraMisePinBootstrap.system_path_without_mise(tmp_path)
-        )
+        system_tools = u.Tests.system_path_without_mise(tmp_path)
         provider = system_tools / command[0]
         if provider.is_symlink():
             provider.unlink()

@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-11-29.18; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-11-29.19; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -970,10 +970,13 @@ planning provider composition and its canonical ownership header. It recognizes
 no alternate bootstrap marker and never relaxes generation's authored guard.
 `require-facade-mro-completeness` is a phase law, not an independently declared
 public selector. The current `config/infra.yaml` declares `semantic:cutover` and
-the distinct `callback:facade-components` domain/nesting/consumer planner. Public
-selection follows that typed catalog. Preview and staged runtime admission must
-precede publication through the native publisher. A scoped recovery is not
-complete fleet validation.
+the distinct `callback:facade-components` domain/nesting/consumer planner.
+`make mod RULES=callback:facade-components` selects that concrete owner. A single
+`RULES` ID uses owner selection, multiple IDs select the rule catalog, and
+`LAWS` selects an enforcement theme. The preflight rejects unknown or ambiguous
+authored owners before queueing; generated IDs resolve in the native plan.
+Preview and staged runtime admission must precede publication through the native
+publisher. A scoped recovery is not complete fleet validation.
 
 Selected syntax rules normalize imports in the files their authenticated candidate
 changes, with the complete captured workspace available for resolving providers.
@@ -2463,10 +2466,12 @@ write locks. The `.envrc` watches `.mise.toml` and `mise.lock` to reload after
 `make upg`. Audit reports a missing pin; only `make upg` may resolve and write it.
 A runtime that is not yet installed requires `make setup`, whose provisioning
 happens before activation.
-Setup resolves the executable through `mise which python` at the environment-sync
-boundary and passes that exact path to uv. Upgrade consumes the declared resolver
-runtime without synchronizing the physical environment. Recursive Make calls do
-not require a caller-provided `SETUP_PYTHON` environment variable.
+Setup and upgrade resolve Python with the elected Mise at the environment-sync
+boundary and pass that exact path to uv. After writing the UV lock, upgrade
+synchronizes the physical environment with the frozen resolution. The installed
+`workspace flext-editable` step receives the same Mise directory first on its
+command path for native workspace discovery. Recursive Make calls do not require
+a caller-provided `SETUP_PYTHON` environment variable.
 Make provisioning and the shared workspace reader restrict global and system
 configuration discovery to the elected runtime's `.mise` directory; unrelated
 host tool declarations never belong to project provisioning. Direnv activation
@@ -5007,8 +5012,9 @@ one concrete rule identity. It resolves the ID before fact binding and loads onl
 the owning AST, text, CSV, or semantic rule engine; unrelated rules, receipts,
 callbacks and campaigns do not enter its candidate or fixed-point verification. The
 same resolved identity governs `--check`, `--dry-run`, and fix mode. Empty, ambiguous,
-duplicate,
-or unknown IDs fail before source observation or publication. Plain `make mod`
+duplicate, or unknown IDs fail before source observation or publication. A preparation
+binds the validated request and physical root; a different execution request is
+refused before any prepared operation runs. Plain `make mod`
 remains the complete-catalog convergence route and is not weakened by the
 single-rule command.
 The selected semantic route verifies its exact rule's fixed point and the real

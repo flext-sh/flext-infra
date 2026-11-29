@@ -390,6 +390,8 @@ class FlextInfraApplyRenames:
         snapshot: p.Infra.WorkspaceSnapshot,
         state: tuple[tuple[Path, p.Cli.AtomicFileState], Sequence[tuple[str, str]]],
         planned: tuple[Sequence[p.Infra.SemanticFilePlan], int],
+        *,
+        catalogue_inputs: tuple[p.Cli.AtomicFileState, ...],
     ) -> p.Result[tuple[Sequence[Path], int]]:
         """Accept the previewed campaign by a clean re-scan, then publish it.
 
@@ -407,6 +409,9 @@ class FlextInfraApplyRenames:
 
         def verify(changes: tuple[p.Cli.FileChange, ...]) -> p.Result[bool]:
             nonlocal pending
+            verified = u.Cli.atomic_verify_binary_file_states(catalogue_inputs)
+            if verified.failure:
+                return verified
             current = u.Cli.atomic_read_binary_file_state(csv_path, required=True)
             if current.failure:
                 return r[bool].from_failure(current)
@@ -479,6 +484,8 @@ class FlextInfraApplyRenames:
     def run(
         cls,
         params: p.Infra.ApplyRenamesInput,
+        *,
+        catalogue_inputs: tuple[p.Cli.AtomicFileState, ...] = (),
     ) -> p.Result[p.Infra.ApplyRenamesReport]:
         """Apply one declared campaign; check and verification share the planner.
 
@@ -491,7 +498,13 @@ class FlextInfraApplyRenames:
         if error is not None:
             return r[p.Infra.ApplyRenamesReport].fail(error)
         csv_path = Path(params.csv).resolve()
-        driver = u.Cli.atomic_read_binary_file_state(csv_path, required=True).unwrap()
+        driver = next(
+            (state for state in catalogue_inputs if state.path == csv_path), None
+        )
+        if driver is None:
+            driver = u.Cli.atomic_read_binary_file_state(
+                csv_path, required=True
+            ).unwrap()
         if driver.content is None:
             return r[p.Infra.ApplyRenamesReport].fail(
                 f"rename CSV disappeared: {csv_path}",
@@ -506,7 +519,11 @@ class FlextInfraApplyRenames:
             )
             if params.apply:
                 publication = cls._publish(
-                    params, snapshot, ((csv_path, driver), pairs), (plans, pending)
+                    params,
+                    snapshot,
+                    ((csv_path, driver), pairs),
+                    (plans, pending),
+                    catalogue_inputs=catalogue_inputs,
                 )
                 if publication.failure:
                     return r[p.Infra.ApplyRenamesReport].from_failure(publication)
