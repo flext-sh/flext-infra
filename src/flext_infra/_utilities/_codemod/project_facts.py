@@ -665,8 +665,6 @@ class FlextInfraUtilitiesCodemodProjectFacts:
         # (relative path, qualified class, selector) per asked class.
         questions: list[tuple[str, str, str]] = []
         family = cls._family_files(snapshot, root)
-        if not sources:
-            return {}
         for module, (path, _text) in sources.items():
             relative = path.relative_to(root).as_posix()
             if relative not in family:
