@@ -813,15 +813,20 @@ class FlextInfraUtilitiesCodemodProjectFacts:
             library, _separator, letter = identity.removeprefix(prefix).rpartition("-")
             requested.setdefault(library, []).append(letter)
             selectors.append((identity, library, letter))
+        sources = FlextInfraUtilitiesWorkspaceSnapshot.workspace_python_files(
+            snapshot, project.resolve()
+        )
         members = {
             library: FlextInfraUtilitiesFacadeMembers.library_members_owned_by(
                 library, letters, source_project=snapshot.engine
             )
             for library, letters in requested.items()
+            if sources
         }
         for identity, library, letter in selectors:
+            classified = members[library][letter] if sources else ()
             utilities[identity] = cls._fact_exact_names(
-                cls._published_members(library, letter, members[library][letter])
+                cls._published_members(library, letter, classified)
             )
         if any(identity.startswith(specialization) for identity in references):
             utilities[specialization] = cls._fact_exact_names(

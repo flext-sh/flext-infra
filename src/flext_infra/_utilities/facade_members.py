@@ -751,6 +751,13 @@ class FlextInfraUtilitiesFacadeMembers:
         )
         # One native classification serves every requested owner letter.
         owned: dict[str, list[str]] = {letter: [] for letter in letters}
+        cache: dict[
+            int,
+            tuple[
+                p.Infra.RopePyName | p.Infra.RopePyObject,
+                c.Infra.FacadeMemberKind,
+            ],
+        ] = {}
         for name, binding in module.get_attributes().items():
             if name.startswith("_"):
                 continue
@@ -759,6 +766,7 @@ class FlextInfraUtilitiesFacadeMembers:
                     binding,
                     resolver_factory=resolver_factory,
                     source_project=source_project,
+                    cache=cache,
                 )
             except ValueError as failure:
                 failure.add_note(f"library-member-owner: {library}.{name}")
