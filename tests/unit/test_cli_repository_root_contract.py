@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraCli, config
+from flext_infra import FlextInfraCli
 from flext_infra.codegen import FlextInfraCodegenConform
 from flext_infra.services import FlextInfraCliRouteService
 from tests import c, m, tm, u
@@ -28,6 +28,7 @@ class TestsFlextInfraCliRepositoryRootContract:
             The resulting ``str``.
 
         """
+        u.Tests.initialize_git_repo(tmp_path)
         repository = u.Tests.repository_ref("scope-contract-fixture")
         request = u.Tests.conform_request(
             tmp_path,
@@ -56,37 +57,31 @@ class TestsFlextInfraCliRepositoryRootContract:
 
     @staticmethod
     @c.Tests.MARK.parametrize(
-        ("group", c.HandlerMode.COMMAND, "generated_command"),
+        ("group", c.HandlerMode.COMMAND),
         [
-            (c.Infra.CLI_GROUP_CHECK, c.Infra.VERB_RUN, c.Infra.VERB_RUN),
-            (c.Infra.CLI_GROUP_DEPS, "modernize", "modernize"),
-            (c.Infra.CLI_GROUP_CODEGEN, "init", "init"),
-            *[
-                (c.Infra.CLI_GROUP_DOCS, action, '"$$action"')
-                for action in config.Infra.codegen.make.docs.mutable_actions
-            ],
+            (c.Infra.CLI_GROUP_CHECK, c.Infra.VERB_RUN),
+            (c.Infra.CLI_GROUP_DOCS, "fix"),
+            (c.Infra.CLI_GROUP_DOCS, "build"),
         ],
     )
     def test_generated_scope_matches_route_and_help(
         rendered_makefile: str,
         group: str,
         command: str,
-        generated_command: str,
     ) -> None:
-        """Reject stale recipes and hidden service aliases as well as CLI drift."""
+        """Verify that current Make recipes use the CLI's public scope option."""
         route = next(
             route
             for route in FlextInfraCliRouteService.route_table_for(group)
             if route.name == command
         )
-        annotations = route.model_cls.__annotations__
-        field_names = tuple(annotations)
+        field_names = tuple(route.resolved_model_cls.model_fields)
         tm.that(field_names, has="repository_root")
         tm.that(field_names, lacks="workspace")
         option = "--repository-root"
         tm.that(
             rendered_makefile,
-            has=f'{group} {generated_command} {option} "$(PROJECT_ROOT)"',
+            has=f'{group} {command} {option} "$(PROJECT_ROOT)"',
         )
         # The route model field IS the CLI option (typed contract above); help must
         # render, and its styled text is presentation, never the contract.

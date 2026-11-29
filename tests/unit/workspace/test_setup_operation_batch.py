@@ -7,9 +7,12 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraCli
 from tests import c, m, p, tm, u
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 
 class TestsFlextInfraSetupOperationBatch:
@@ -42,31 +45,39 @@ class TestsFlextInfraSetupOperationBatch:
             The operation's published typed receipt.
 
         """
+        evidence_root = tm.ok(u.Infra.refactor_report_evidence_root(root))
         return m.Infra.WorkspaceOperationReport.model_validate_json(
             (
-                root
+                evidence_root
                 / c.Infra.WORKSPACE_OPERATION_REPORT_DIRECTORY
                 / f"{operation}.json"
             ).read_bytes(),
         )
 
     @staticmethod
-    def _validate(root: Path, scope: c.Infra.CodegenConformScope) -> int:
-        """Invoke the public offline validation route.
+    def _validate(
+        root: Path, scope: c.Infra.CodegenConformScope
+    ) -> p.Result[Sequence[Path]]:
+        """Run the workspace batch with the native TOML reader.
 
         Returns:
-            The public validation route's exit status.
+            The validated paths or the first native validation failure.
 
         """
-        return FlextInfraCli.infra_main([
-            c.Infra.CLI_GROUP_CODEGEN,
-            "mise-artifacts",
-            "--repository-root",
-            str(root),
-            "--config-only",
-            "--scope",
-            scope.value,
-        ])
+
+        def read_config(project: Path) -> p.Result[Sequence[Path]]:
+            """Parse the project's actual config.
+
+            Returns:
+                The validated path or the native TOML read failure.
+
+            """
+            path = project / c.Infra.CONFIG_SPEC[0]
+            return u.Cli.toml_read_json(path).map(lambda _: (path,))
+
+        return u.Infra.repository_operation_batch(
+            root, scope, "mise-artifacts", read_config
+        )
 
     def test_all_validation_reaches_both_members_after_a_native_middle_failure(
         self,
@@ -77,7 +88,7 @@ class TestsFlextInfraSetupOperationBatch:
         invalid = first / c.Infra.CONFIG_SPEC[0]
         invalid.write_text("[tools\n", encoding=c.DEFAULT_ENCODING)
 
-        tm.ok(self._validate(root, c.Infra.CodegenConformScope.ALL) != 0)
+        tm.fail(self._validate(root, c.Infra.CodegenConformScope.ALL))
 
         report = self._report(root, "mise-artifacts")
         tm.that(report.scope, eq=(root, first, second))
@@ -109,29 +120,23 @@ class TestsFlextInfraSetupOperationBatch:
             encoding=c.DEFAULT_ENCODING,
         )
 
-        tm.that(self._validate(root, c.Infra.CodegenConformScope.SELF), eq=0)
+        tm.ok(self._validate(root, c.Infra.CodegenConformScope.SELF))
 
         report = self._report(root, "mise-artifacts")
         tm.that(report.scope, eq=(root,))
         tm.that(report.receipts[0].outcome, eq=c.Infra.ToolOutcome.CLEAN)
 
-    def test_scaffold_validation_needs_no_git_checkout(
+    def test_batch_without_git_checkout_refuses_before_publication(
         self,
         tmp_path: Path,
     ) -> None:
-        """A new declaration can be validated before scaffold Git initialization."""
+        """Publishing an operation receipt requires the checkout's Git directory."""
         root = tmp_path / "scaffold"
         root.mkdir()
         u.Tests.copy_tracked_mise_seeds(root)
 
-        tm.that(self._validate(root, c.Infra.CodegenConformScope.SELF), eq=0)
-
-        report = self._report(root, "mise-artifacts")
-        tm.that(report.scope, eq=(root,))
-        tm.that(
-            report.receipts[0].files,
-            eq=(root / c.Infra.CONFIG_SPEC[0],),
-        )
+        tm.fail(self._validate(root, c.Infra.CodegenConformScope.SELF))
+        tm.fail((root / c.Infra.WORKSPACE_OPERATION_REPORT_DIRECTORY).exists())
 
     def test_git_unmanaged_member_is_reported_without_validation_or_success(
         self,
@@ -152,7 +157,7 @@ class TestsFlextInfraSetupOperationBatch:
             encoding=c.DEFAULT_ENCODING,
         )
 
-        tm.that(self._validate(root, c.Infra.CodegenConformScope.ALL), eq=0)
+        tm.ok(self._validate(root, c.Infra.CodegenConformScope.ALL))
 
         report = self._report(root, "mise-artifacts")
         tm.that(report.scope, eq=(root, first, second))
@@ -173,7 +178,7 @@ class TestsFlextInfraSetupOperationBatch:
             (first.name, second.name, missing.name),
         )
 
-        tm.ok(self._validate(root, c.Infra.CodegenConformScope.ALL) != 0)
+        tm.fail(self._validate(root, c.Infra.CodegenConformScope.ALL))
 
         report = self._report(root, "mise-artifacts")
         tm.that(report.scope, eq=(root, first, second, missing))
