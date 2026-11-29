@@ -183,7 +183,19 @@ class FlextInfraUtilitiesRopeRuntimeMatching(FlextInfraUtilitiesRopeRuntimeBase)
         *,
         imports: bool,
         in_hierarchy: bool,
+        keywords: bool = True,
     ) -> t.Infra.RopeOccurrenceFinder:
+        """Delegate occurrence selection to the native SDK filters.
+
+        Keyword argument labels participate unless the caller excludes them.
+
+        Returns:
+            The native finder with the declared occurrence policies.
+
+        Raises:
+            TypeError: If the SDK returns an invalid occurrence finder.
+
+        """
         create_finder = cls.runtime_callable(
             "rope.refactor.occurrences",
             "create_finder",
@@ -194,6 +206,7 @@ class FlextInfraUtilitiesRopeRuntimeMatching(FlextInfraUtilitiesRopeRuntimeBase)
             pyname,
             imports=imports,
             in_hierarchy=in_hierarchy,
+            keywords=keywords,
         )
         if not isinstance(finder, p.Infra.RopeOccurrenceFinder):
             msg = "rope occurrence finder does not satisfy p.Infra.RopeOccurrenceFinder"

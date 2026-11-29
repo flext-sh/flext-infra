@@ -97,3 +97,41 @@ class TestsFlextInfraNativeSignatureRemoval:
             ),
             empty=True,
         )
+
+    @staticmethod
+    @c.Tests.MARK.parametrize(
+        "body",
+        [
+            u.Tests.param("    return index\n", id="direct-read"),
+            u.Tests.param(
+                "    def read() -> str:\n"
+                "        return index\n"
+                "    return read()\n",
+                id="captured-read",
+            ),
+        ],
+    )
+    def test_native_retirement_preserves_live_body_bindings(
+        rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
+        body: str,
+    ) -> None:
+        """Refuse retirement while direct or captured reads bind the parameter."""
+        workspace, path = rope_contract_consumer
+        source = "def build(index: str) -> str:\n" + body
+        original = source.encode(c.DEFAULT_ENCODING)
+        path.write_bytes(original)
+        project = workspace.rope_project
+        removal = m.Infra.RopeSignatureRemoval(
+            id="native-live-parameter-retirement",
+            target=f"{path.parent.name}.{path.stem}.build",
+            parameter="index",
+            replacement="'replacement'",
+        )
+        with (
+            u.Infra.workspace_planned_source_view(project, {path: source}),
+            u.Tests.raises(
+                ValueError, match="parameter still has native body references"
+            ),
+        ):
+            u.Infra.signature_removal_changes(project, removal, (path,))
+        tm.that(path.read_bytes(), eq=original)
