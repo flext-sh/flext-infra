@@ -195,7 +195,12 @@ class FlextInfraPytestRunnerBase(s[int]):
             termination_grace_seconds=tooling.tools.pytest.termination_grace_seconds,
             target=cache.target_directory,
             target_file=target_file,
-            reports=cache.reports_directory,
+            reports=Path(
+                u.Infra.env_value(
+                    c.Infra.PYTEST_ENV_REPORTS,
+                    str(cache.reports_directory),
+                ),
+            ),
             fixture=fixture,
             fixture_runtime_tree_roots=runtime_tree_roots,
             testmon_db=(

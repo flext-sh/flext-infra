@@ -11,7 +11,7 @@ import sqlite3
 from collections.abc import MutableSequence, Sequence
 from pathlib import Path
 
-from flext_infra import config
+from flext_infra import config, infra
 from tests import c, e, m, t, tm, u
 
 
@@ -20,14 +20,23 @@ class TestsFlextInfraPytestRunner:
 
     @staticmethod
     @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("has_origin", [False, True])
+    @c.Tests.MARK.parametrize(
+        ("has_origin", "reports_directory"),
+        [(False, None), (True, None), (True, ".reports/gates/tests")],
+    )
     def test_original_suite_receipt_binds_public_process_and_accounting(
         cached_runner_project: Path,
+        monkeypatch: t.Tests.MonkeyPatch,
         *,
         has_origin: bool,
+        reports_directory: str | None,
     ) -> None:
-        """A real suite produces its own public proof input without another run."""
+        """A real suite binds its receipts under the elected report destination."""
         root = cached_runner_project
+        if reports_directory is None:
+            monkeypatch.delenv(c.Infra.PYTEST_ENV_REPORTS, raising=False)
+        else:
+            monkeypatch.setenv(c.Infra.PYTEST_ENV_REPORTS, reports_directory)
         for key, value in (
             ("user.name", "Original Suite Test"),
             ("user.email", "suite@example.test"),
@@ -35,6 +44,7 @@ class TestsFlextInfraPytestRunner:
         ):
             u.Tests.git_bootstrap(root, ("config", key, value))
         if has_origin:
+            u.Tests.write_project_beads_config(root, "runner-sample")
             u.Tests.git_bootstrap(
                 root,
                 (
@@ -49,6 +59,11 @@ class TestsFlextInfraPytestRunner:
         tracked = root / "shared-tracked.txt"
         tracked.write_text("initial\n", encoding=c.DEFAULT_ENCODING)
         cache = config.Infra.codegen.make.testmon_cache
+        reports = (
+            cache.reports_directory
+            if reports_directory is None
+            else Path(reports_directory)
+        )
         tm.ok(
             u.Infra.git_add_paths(
                 m.Infra.GitPathsRequest(
@@ -106,14 +121,34 @@ class TestsFlextInfraPytestRunner:
             f"{advanced_head!r}], check=True)\n",
             encoding=c.DEFAULT_ENCODING,
         )
-        tm.that(tm.ok(runner.execute()), eq=0)
+        if has_origin:
+            tm.that(
+                tm.ok(
+                    infra.workspace_tests(
+                        m.Infra.WorkspaceTestsRequest(
+                            repository_root=root,
+                            scope=c.Infra.CodegenConformScope.SELF,
+                        ),
+                    ),
+                ),
+                eq=0,
+            )
+        else:
+            tm.that(tm.ok(runner.execute()), eq=0)
         receipts = tuple(
-            (root / runner.reports).rglob(c.Infra.GATE_ORIGINAL_RECEIPT_FILENAME),
+            (root / reports).rglob(c.Infra.GATE_ORIGINAL_RECEIPT_FILENAME),
         )
         tm.that(receipts, length=1)
         evidence = m.Infra.GateCommandEvidence.model_validate_json(
             receipts[0].read_bytes(),
         )
+        context = m.Infra.PytestRunContext.model_validate_json(
+            (receipts[0].parent / "run-context.json").read_bytes(),
+        )
+        tm.that(context.report_directory, eq=receipts[0].parent)
+        tm.that(context.testmon_db, eq=runner.testmon_db)
+        if reports_directory is not None:
+            tm.that((root / cache.reports_directory).exists(), eq=False)
         identity = tm.ok(u.Infra.git_identity(m.Infra.GitRepoRequest(repo_root=root)))
         tm.that(evidence.scope, eq="workspace")
         tm.that(evidence.commit_sha, eq=original_head)
@@ -137,6 +172,52 @@ class TestsFlextInfraPytestRunner:
                 report.digest,
                 eq=f"sha256:{u.Cli.sha256_bytes((root / report.path).read_bytes())}",
             )
+
+    @staticmethod
+    @c.Tests.MARK.slow
+    @c.Tests.MARK.parametrize(
+        "reports_directory",
+        ["", "../outside-reports", "/outside-reports", "linked-reports"],
+    )
+    def test_workspace_tests_rejects_invalid_report_destinations(
+        cached_runner_project: Path,
+        monkeypatch: t.Tests.MonkeyPatch,
+        *,
+        reports_directory: str,
+    ) -> None:
+        """The public route rejects invalid report paths before running a suite."""
+        root = cached_runner_project
+        u.Tests.write_project_beads_config(root, "runner-sample")
+        u.Tests.git_bootstrap(
+            root,
+            (
+                "remote",
+                "set-url",
+                c.Infra.GIT_ORIGIN,
+                u.Tests.WorktreeFixture.governed_repository_url("runner-sample"),
+            ),
+        )
+        if reports_directory == "linked-reports":
+            outside = root.parent / "outside-reports"
+            outside.mkdir()
+            (root / reports_directory).symlink_to(outside, target_is_directory=True)
+        monkeypatch.setenv(c.Infra.PYTEST_ENV_REPORTS, reports_directory)
+
+        with u.Tests.raises(ValueError, match="reports (must|escapes)"):
+            tm.ok(
+                infra.workspace_tests(
+                    m.Infra.WorkspaceTestsRequest(
+                        repository_root=root,
+                        scope=c.Infra.CodegenConformScope.SELF,
+                    ),
+                ),
+            )
+
+        cache = config.Infra.codegen.make.testmon_cache
+        tm.that((root / cache.database_filename).exists(), eq=False)
+        tm.that(tuple(root.rglob("run-context.json")), length=0)
+        if reports_directory == "linked-reports":
+            tm.that(tuple((root.parent / "outside-reports").iterdir()), length=0)
 
     @staticmethod
     @c.Tests.MARK.parametrize("ci_context", [True, False])
