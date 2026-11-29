@@ -21,9 +21,19 @@ class TestsFlextInfraCodegenMakeCheckPartition:
     """Keep CI, local checks and the fast hook on their declared boundaries."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize("phase", tuple(c.Infra.CheckPhase))
+    @c.Tests.MARK.parametrize(
+        ("phase", "command"),
+        [
+            (
+                c.Infra.CheckPhase.PRIMARY,
+                f"make {c.Infra.VERB_CHECK} CHECK_PHASE={c.Infra.CheckPhase.PRIMARY}",
+            ),
+            (c.Infra.CheckPhase.COMPLETE, f"make {c.Infra.VERB_CHECK_FULL}"),
+        ],
+    )
     def test_check_command_preserves_its_declared_phase(
         phase: c.Infra.CheckPhase,
+        command: str,
     ) -> None:
         """Neither checker phase may inherit the Makefile's ambient default."""
         operation = m.Infra.MakeOperationSpec(
@@ -31,10 +41,7 @@ class TestsFlextInfraCodegenMakeCheckPartition:
             phase=phase,
         )
 
-        tm.that(
-            operation.make_command,
-            eq=f"make {c.Infra.VERB_CHECK} CHECK_PHASE={phase}",
-        )
+        tm.that(operation.make_command, eq=command)
 
     @staticmethod
     def test_sonarcloud_render_contract_round_trips_typed_configuration() -> None:
@@ -259,6 +266,14 @@ class TestsFlextInfraCodegenMakeCheckPartition:
                 commands[position],
                 eq=f"{make.ci.variable}={make.ci.value} {row.make_command}",
             )
+        complete = next(
+            step for step in steps if step.get("id") == "qualification-check"
+        )
+        tm.that(
+            complete["run"],
+            eq=f"{make.ci.variable}={make.ci.value} make {c.Infra.VERB_CHECK_FULL}",
+        )
+        tm.that(complete["if"], has="inputs.full_check == true")
         local = f"{make.ci.variable}={make.ci.local_value} make"
         tm.fail(any(local in command for command in commands))
         tm.fail(any("make pre-commit" in command for command in commands))
@@ -410,7 +425,8 @@ class TestsFlextInfraCodegenMakeCheckPartition:
         )
 
     @staticmethod
-    def test_ci_workflow_requires_all_profile_verbs() -> None:
+    @c.Tests.MARK.parametrize("verb", [c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL])
+    def test_ci_workflow_requires_all_profile_verbs(verb: str) -> None:
         """A declared workflow operation must be callable by every consumer."""
         payload = config.Infra.codegen.make.model_dump(
             mode="json", exclude_computed_fields=True
@@ -418,7 +434,7 @@ class TestsFlextInfraCodegenMakeCheckPartition:
         every_profile = [*(profile.value for profile in tuple(c.Infra.MakeProfile))]
         payload["verbs"] = [
             {**row, "profiles": [*every_profile][:-1]}
-            if row["name"] == c.Infra.VERB_CHECK
+            if row["name"] == verb
             else row
             for row in u.Tests.json_rows(payload, "verbs")
         ]

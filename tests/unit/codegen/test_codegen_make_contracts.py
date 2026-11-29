@@ -154,10 +154,21 @@ class TestsFlextInfraCodegenMakeContracts:
 
     @staticmethod
     @c.Tests.MARK.slow
+    @c.Tests.MARK.parametrize(
+        ("verb", "phase", "exit_code"),
+        [
+            (c.Infra.VERB_CHECK, c.Infra.CheckPhase.PRIMARY, 0),
+            (c.Infra.VERB_CHECK_FULL, c.Infra.CheckPhase.COMPLETE, 0),
+            (c.Infra.VERB_CHECK_FULL, c.Infra.CheckPhase.COMPLETE, 17),
+        ],
+    )
     def test_scaffold_make_runs_pre_and_post_verb_hooks_in_order(
         tmp_path: Path,
+        verb: str,
+        phase: c.Infra.CheckPhase,
+        exit_code: int,
     ) -> None:
-        """Generated dispatch runs pre-<verb>, custom handler, post-<verb> in order."""
+        """Public checks preserve their phase, hooks and first handler failure."""
         root, _ = u.Tests.render_make_environment(
             tmp_path,
             c.Infra.MakeProfile.STANDALONE,
@@ -167,26 +178,64 @@ class TestsFlextInfraCodegenMakeContracts:
             u.Cli.atomic_write_text_file(
                 root / "custom.mk",
                 ".PHONY: pre-check post-check _custom-check\n"
-                "pre-check:\n\t@echo HOOK_PRE\n"
-                "_custom-check:\n\t@echo HANDLER_BODY\n"
-                "post-check:\n\t@echo HOOK_POST\n",
+                "pre-check:\n\t@echo HOOK_PRE:$(CHECK_PHASE)\n"
+                "_custom-check:\n\t@echo HANDLER_BODY:$(CHECK_PHASE)\n"
+                f"\t@exit {exit_code}\n"
+                "post-check:\n\t@echo HOOK_POST:$(CHECK_PHASE)\n",
             ),
         )
+        arguments = ["--no-print-directory", verb]
+        if verb == c.Infra.VERB_CHECK_FULL:
+            arguments.append(f"CHECK_PHASE={c.Infra.CheckPhase.PRIMARY}")
         output = tm.ok(
-            u.Tests.run_isolated_make(["--no-print-directory", "check"], cwd=root),
+            u.Tests.run_isolated_make(arguments, cwd=root),
         )
         tm.that(
             u.Cli.process_succeeded(output.outcome),
-            eq=True,
+            eq=exit_code == 0,
             msg=output.stdout + output.stderr,
         )
-        combined = output.stdout + output.stderr
-        pre_at = combined.find("HOOK_PRE")
-        body_at = combined.find("HANDLER_BODY")
-        post_at = combined.find("HOOK_POST")
-        tm.ok(pre_at >= 0 and body_at >= 0 and post_at >= 0)
-        tm.ok(pre_at < body_at)
-        tm.ok(body_at < post_at)
+        expected = [f"HOOK_PRE:{phase}", f"HANDLER_BODY:{phase}"]
+        if exit_code == 0:
+            expected.append(f"HOOK_POST:{phase}")
+        else:
+            tm.that(output.stderr, has=f"Error {exit_code}")
+        tm.that(
+            [
+                line
+                for line in output.stdout.splitlines()
+                if line.startswith(("HOOK_", "HANDLER_"))
+            ],
+            eq=expected,
+        )
+
+    @staticmethod
+    @c.Tests.MARK.slow
+    def test_ci_complete_check_requires_its_canonical_handler(tmp_path: Path) -> None:
+        """A CI extension cannot replace the complete check transport."""
+        root, _ = u.Tests.render_make_environment(
+            tmp_path,
+            c.Infra.MakeProfile.STANDALONE,
+        )
+        tm.ok(
+            u.Cli.atomic_write_text_file(
+                root / "custom.mk",
+                ".PHONY: _custom-check-full\n_custom-check-full:\n\t@true\n",
+            ),
+        )
+        ci = config.Infra.codegen.make.ci
+        output = tm.ok(
+            u.Tests.run_isolated_make(
+                ["--no-print-directory", c.Infra.VERB_CHECK_FULL],
+                cwd=root,
+                env={ci.variable: ci.value},
+            ),
+        )
+        tm.fail(u.Cli.process_succeeded(output.outcome))
+        tm.that(
+            output.stderr,
+            has="_custom-check-full must chain _builtin-check-full",
+        )
 
     @staticmethod
     def test_custom_make_accepts_pre_post_verb_hooks(

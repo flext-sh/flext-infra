@@ -57,8 +57,8 @@ override SHELL := /bin/sh
 # scope, and PYTHON_CPU_COUNT sizes Python worker pools to the same CPUs. A
 # gated heavy form refuses to start while the 5-minute load average exceeds
 # its limit and every other verb always starts; a mod without RULES or LAWS is the full form,
-# named mod-full, and a check outside the commit stage without
-# CHECK_PHASE=primary is the full form, named check-full. Overrides apply when
+# named mod-full; check-full and a check without CHECK_PHASE=primary use the
+# full check form outside the commit stage. Overrides apply when
 # the invocation names exactly one verb.
 # The default phase is assigned before admission reads it, so a bare
 # `make check` is the primary form and never the gated check-full.
@@ -67,6 +67,7 @@ ifeq ($(MAKELEVEL)$(filter {{ make.ci.value }},$({{ make.ci.variable }})),0)
 override ADMISSION_VERB := $(if $(word 2,$(MAKECMDGOALS)),,$(or $(MAKECMDGOALS),$(.DEFAULT_GOAL),help))
 override ADMISSION_VERB := $(if $(filter mod,$(ADMISSION_VERB)),$(if $(strip $(RULES)$(LAWS)),mod,mod-full),$(ADMISSION_VERB))
 override ADMISSION_VERB := $(if $(filter check,$(ADMISSION_VERB)),$(if $(filter primary,$(CHECK_PHASE))$(filter {{ make.ci.pre_commit_value }},$({{ make.ci.variable }})),check,check-full),$(ADMISSION_VERB))
+override ADMISSION_VERB := $(if $(and $(filter check-full,$(ADMISSION_VERB)),$(filter {{ make.ci.pre_commit_value }},$({{ make.ci.variable }}))),check,$(ADMISSION_VERB))
 override ADMISSION_MAX_LOAD5 := {{ make.admission.max_load5 }}
 override ADMISSION_MEMORY_LIMIT_BYTES := {{ make.admission.memory_limit_bytes }}
 override ADMISSION_MAX_PROCESSES := {{ make.admission.max_processes }}
@@ -286,10 +287,14 @@ ifneq ($(.SHELLSTATUS),0)
 $(error Failed to inspect custom Make targets in $(CUSTOM_MAKEFILE))
 endif
 ifeq ($(APPROVAL_CONTEXT),{{ make.ci.value }})
-ifneq ($(filter {{ make.approval_verbs | join(" ") }},$(CUSTOM_DECLARED_TARGETS)),)
+{% set approval_handlers = make.approval_verbs | list -%}
+{% if "check" in approval_handlers and "check-full" not in approval_handlers -%}
+{% set approval_handlers = approval_handlers + ["check-full"] -%}
+{% endif -%}
+ifneq ($(filter {{ approval_handlers | join(" ") }},$(CUSTOM_DECLARED_TARGETS)),)
 $(error Approval stages cannot be replaced by custom targets)
 endif
-{% for verb in make.approval_verbs %}
+{% for verb in approval_handlers %}
 ifneq ($(filter _custom-{{ verb }},$(CUSTOM_DECLARED_TARGETS)),)
 override CUSTOM_WRAPPER_REFERENCE_COUNT := {{ custom_reference_count("_builtin-" ~ verb) }}
 ifneq ($(.SHELLSTATUS),0)
@@ -1174,6 +1179,9 @@ _builtin-build: _builtin_build_artifacts
 	@$(PROJECT_FLEXT_INFRA) docs build --repository-root "$(PROJECT_ROOT)" --output-dir "{{ make.docs.reports_dir }}" --projects .
 
 _builtin-check: _builtin_check_all
+
+_builtin-check-full:
+	+@$(SELF_MAKE) _activated-check CHECK_PHASE=complete
 
 _builtin-tests: _builtin_tests_all
 _builtin-tests-full: _builtin_tests_full_all

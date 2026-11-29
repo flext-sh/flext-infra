@@ -278,6 +278,11 @@ class FlextInfraModelsConfigMake(
         @property
         def make_command(self) -> str:
             """Canonical Make transport for this typed workflow operation."""
+            if (
+                self.verb == c.Infra.VERB_CHECK
+                and self.phase == c.Infra.CheckPhase.COMPLETE
+            ):
+                return f"make {c.Infra.VERB_CHECK_FULL}"
             return f"make {self.verb}" + (
                 f" CHECK_PHASE={self.phase}" if self.verb == c.Infra.VERB_CHECK else ""
             )
@@ -1063,6 +1068,12 @@ class FlextInfraModelsConfigMake(
 
             """
             workflow_verbs = tuple(step.verb for step in self.workflow)
+            if any(
+                step.verb == c.Infra.VERB_CHECK
+                and step.phase == c.Infra.CheckPhase.COMPLETE
+                for step in (*self.workflow, *self.lifecycle_steps)
+            ):
+                workflow_verbs += (c.Infra.VERB_CHECK_FULL,)
             identities = tuple(step.identity for step in self.workflow)
             if len(set(identities)) != len(identities):
                 msg = "make workflow phase identities must be unique"

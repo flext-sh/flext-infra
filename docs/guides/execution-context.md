@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-11-29.26; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-11-29.27; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -1870,10 +1870,19 @@ cold lane (a fresh worktree, or a lock or toolchain change) and the next
 incremental execution. Checks and tests are independent native operations.
 `flext-infra workspace tests --repository-root <root> --scope all` runs without
 requiring a prior check receipt. Generated Make consumers use `make tests`; bare
-`make check` selects primary admission. Request `make check CHECK_PHASE=complete`
-for complete validation. `MakeOperationSpec.make_command` carries the phase
-explicitly for each check workflow row, so a complete row does not inherit the
-Makefile's primary default. In both phases, locally and in CI, gate capture
+`make check` retains primary admission. Explicit `make check-full` requests complete
+validation through the same checker, activation and `pre-check`, `_custom-check`
+and `post-check` extension contract. Its checker phase is complete even when the
+invoking Make environment selects primary. It retains the full form's existing
+host admission, local convergence and read-only CI and commit behavior. Normal
+`check` and `tests` selection stays unchanged, and CI's `full_check` input remains
+opt-in. The existing `check` phase input retains its contract.
+CI applies the check wrapper-parity requirement to `_custom-check-full` as well:
+an extension must chain `_builtin-check-full`, which enters the existing checker
+and its hooks.
+`MakeOperationSpec.make_command` emits `make check-full` for a complete check
+workflow row and an explicit primary phase for a primary row, so neither inherits
+an ambient checker phase. In both phases, locally and in CI, gate capture
 invokes `check run` with `scope=all` explicitly from the selected `PROJECT_ROOT`.
 The checker selects that repository and its governed members declared in
 `.gitmodules`; primary admission requires this unfiltered scope. The lower-level
