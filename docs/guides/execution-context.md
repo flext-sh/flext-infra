@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-11-28.12; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-11-29.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -4345,9 +4345,12 @@ Missing required roots remain failed inventory entries. Explicit Git management,
 repository code-generation and read-only policies determine applicability; inapplicable
 entries retain their reason and receive no successful native outcome. Independent roots
 continue after a returned failure, and the original first failure remains the command
-result. The batch utility publishes typed receipts under the exact worktree Git
-directory's `.reports/setup-operations/`. Each receipt records actual roots,
-execution, native outcomes, returned paths and central issues.
+result. The batch utility publishes typed receipts in the invoking root's
+`.reports/setup-operations/`, including a valid standalone scaffold before Git
+initialization. Each receipt records actual roots, execution, native outcomes,
+returned paths and central issues. Publication uses the native atomic file owners
+and verifies the observed bytes and mode. Refactor evidence keeps its separate,
+Git-owned journal; batch validation does not acquire that prerequisite.
 
 The original tool bootstrap also publishes the elected operation report before
 Python or the installed Infra CLI is available. Its shell EXIT handler records
