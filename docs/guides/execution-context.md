@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-11-29.16; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-11-29.17; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -2453,10 +2453,12 @@ write locks. The `.envrc` watches `.mise.toml` and `mise.lock` to reload after
 `make upg`. Audit reports a missing pin; only `make upg` may resolve and write it.
 A runtime that is not yet installed requires `make setup`, whose provisioning
 happens before activation.
-Setup resolves the executable through `mise which python` at the environment-sync
-boundary and passes that exact path to uv. Upgrade consumes the declared resolver
-runtime without synchronizing the physical environment. Recursive Make calls do
-not require a caller-provided `SETUP_PYTHON` environment variable.
+Setup and upgrade resolve Python with the elected Mise at the environment-sync
+boundary and pass that exact path to uv. After writing the UV lock, upgrade
+synchronizes the physical environment with the frozen resolution. The installed
+`workspace flext-editable` step receives the same Mise directory first on its
+command path for native workspace discovery. Recursive Make calls do not require
+a caller-provided `SETUP_PYTHON` environment variable.
 Make provisioning and the shared workspace reader restrict global and system
 configuration discovery to the elected runtime's `.mise` directory; unrelated
 host tool declarations never belong to project provisioning. Direnv activation

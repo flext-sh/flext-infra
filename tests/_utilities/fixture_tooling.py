@@ -701,6 +701,35 @@ class TestsFlextInfraUtilitiesToolingFixture:
             tm.ok(u.Cli.atomic_write_text_file(rules_root / f"{name}.yml", body))
 
     @staticmethod
+    def system_path_without_mise(
+        root: Path, *, search_path: Sequence[str] | None = None
+    ) -> Path:
+        """Expose the caller's native tools with Mise deliberately absent.
+
+        Returns:
+            The directory of native executable links.
+
+        """
+        destination = root / "system-bin"
+        destination.mkdir()
+        directories = os.defpath.split(os.pathsep) if search_path is None else search_path
+        for directory in dict.fromkeys(directories):
+            bin_directory = Path(directory)
+            if not bin_directory.is_dir():
+                continue
+            for source in bin_directory.iterdir():
+                target = destination / source.name
+                if (
+                    source.stem != c.Infra.MISE
+                    and not target.exists()
+                    and source.is_file()
+                    and os.access(source, os.X_OK)
+                ):
+                    target.symlink_to(source.resolve())
+        tm.that(shutil.which(c.Infra.MISE, path=str(destination)), eq=None)
+        return destination
+
+    @staticmethod
     def run_isolated_make(
         args: Sequence[str],
         *,
