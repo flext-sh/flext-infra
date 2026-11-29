@@ -53,6 +53,8 @@ Infra:
     # generated-marker file under it, never an authored one.
     - config/rules/ast-grep/utils
     - config/rules/ast-grep/rules/generated
+    - path: ci/docker
+      evidence: "Source: template (base/ci/docker/"
     # Superseded resolver manifests are marked generated. Their uv-produced locks
     # identify the synthetic virtual root; never retire a different native source.
     - .flext/uv/local/pyproject.toml
