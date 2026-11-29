@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-11-29.2; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-11-29.3; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -5500,6 +5500,13 @@ is shared across the requested letters; qualified publishers remain qualified
 (`infra.contracts` and `infra.pulumi.lib` are independent publication boundaries).
 Source ancestry and declaration kinds retain the configured owner precedence;
 direct protocol declarations are not confused with concrete protocol descendants.
+Facade namespace admission identifies a direct `Protocol` base through the native
+resolved superclass identities, including aliased imports and `Protocol[T]` after
+`__mro_entries__` expansion. An unresolved provider retained by a previous generated
+facade is not a protocol marker; its admission and re-derivation remain with the
+existing generated-provider owners. A namespace that directly combines `Protocol`
+with a concrete part still fails before publication. The same rule applies to
+classes nested in that namespace.
 Binding identity is proven by the same alias declaration or exact nominal binding,
 never by equal expression text or generic origins with their arguments erased.
 Unknown kinds and unsupported dynamic identity proofs fail explicitly. No metadata
