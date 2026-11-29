@@ -231,7 +231,7 @@ class TestsFacadeGenericPublication:
         )
         tm.ok(u.Cli.atomic_write_text_file(facade, model_source))
         protocol_facade = package / "protocols.py"
-        sources = {
+        for path, source in {
             package / "_protocols/result.py": (
                 "from typing import Protocol\n\n"
                 "class ProtocolsResult:\n"
@@ -250,8 +250,7 @@ class TestsFacadeGenericPublication:
                 "p = Protocols\n\n"
                 "__all__: list[str] = ['Protocols', 'p']\n"
             ),
-        }
-        for path, source in sources.items():
+        }.items():
             tm.ok(u.Cli.atomic_write_text_file(path, source))
         tm.ok(u.Tests.materialize_lazy_init(u.Tests.create_lazy_init_service(root)))
         cls._rendered(package, facade)
