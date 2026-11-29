@@ -365,11 +365,11 @@ class FlextInfraProtocolsConfigArtifact:
             ...
 
         @property
-        def evidence(self) -> t.NonEmptyStr:
+        def evidence(self) -> tuple[t.NonEmptyStr, ...]:
             """Structural member projected from the owning model.
 
-            Literal bytes the generated file carries; removal requires the match so
-            conform never deletes a hand-written file.
+            Literal evidence variants carried by generated files; removal requires
+            an exact match to preserve authored files.
             """
             ...
 
@@ -481,8 +481,8 @@ class FlextInfraProtocolsConfigArtifact:
 
             Repository-relative generated projections that no template renders any
             more; generation removes them from consumers. A plain string removes
-            files carrying the generated marker; a mapping adds the exact evidence
-            bytes required for removal.
+            files carrying the generated marker; a mapping requires one of its exact
+            evidence variants.
             """
             ...
 
