@@ -714,7 +714,7 @@ SYNC_UPGRADE_EXECUTOR_WITH = $(call TARGET_ENVIRONMENT,$(FLEXT_INFRA_EXECUTOR_VE
 # every member's declared extras and groups, without copying dependency graphs,
 # and compiles the bytecode once, so the first import in a new lane never pays
 # the compilation inside a test's time limit.
-{% set setup_sync_arguments = ["--all-extras", "--all-groups", "--link-mode", uv_link_mode, "--compile-bytecode"] %}
+{% set setup_sync_arguments = ["--all-extras", "--all-groups", "--link-mode", uv_link_mode] %}
 {% if make_profile == "workspace" %}{% set setup_sync_arguments = setup_sync_arguments + ["--all-packages"] %}{% endif %}
 {% if toolchain.native_isolation -%}
 override SETUP_SYNC_ARGS := {{ (setup_sync_arguments + ["--no-editable"]) | join(" ") }}
@@ -1145,7 +1145,7 @@ _builtin_fix_all: _builtin_require_environment
 _builtin_clean_generated: _builtin_require_interpreter
 	@$(PROJECT_FLEXT_INFRA) maintenance clean --repository-root "$(PROJECT_ROOT)" --apply
 
-# Heavy verbs (check, tests, tests-full, tests-harness, mod)
+# Heavy verbs (check, check-full, tests, tests-full, tests-harness, mod)
 # admit themselves into the per-host FIFO queue and arm their wall-time budget only once
 # admitted (FLEXT ADR-032, config Infra.gate_admission): queue time never
 # counts against a budget. GEN_PROFILE=1 / MOD_PROFILE=1 capture cProfile.

@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-11-29.29; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-11-29.30; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -1877,7 +1877,9 @@ cold lane (a fresh worktree, or a lock or toolchain change) and the next
 `make tests` is incremental. It is a distinct operation, not an alias for
 incremental execution. Checks and tests are independent native operations.
 `flext-infra workspace tests --repository-root <root> --scope all` runs without
-requiring a prior check receipt. Generated Make consumers use `make tests`; bare
+requiring a prior check receipt. The public development commands are `make setup`,
+`make upg`, `make check`, `make tests`, `make check-full` and `make tests-full`;
+`make help` also lists the other declared operations and their inputs. Bare
 `make check` selects primary admission. `make check-full` is the canonical public
 entry for complete validation through the same checker, activation and
 `pre-check`, `_custom-check` and `post-check` extension contract. Its checker phase
@@ -1891,7 +1893,10 @@ an extension must chain `_builtin-check-full`, which enters the existing checker
 and its hooks.
 `MakeOperationSpec.make_command` projects `make check-full` for a complete check
 workflow row and an explicit primary phase for a primary row, so neither inherits
-an ambient checker phase. In both phases, locally and in CI, gate capture
+an ambient checker phase. The typed workflow retains `check` with `phase=complete`
+and also accepts an explicit `check-full` row with complete evidence. The legacy
+invocation `make check CHECK_PHASE=complete` remains supported. In both phases,
+locally and in CI, gate capture
 invokes `check run` with `scope=all` explicitly from the selected `PROJECT_ROOT`.
 The checker selects that repository and its governed members declared in
 `.gitmodules`; primary admission requires this unfiltered scope. The lower-level
@@ -1923,7 +1928,11 @@ validation adds conformance observation with `scope=self` and documentation
 validation/audit for the invoked root after the captured gates. These additional
 root checks have their own target selection. A primary receipt does not include
 those additional checks.
-The CI workflow also exposes an optional `full_check` boolean on
+Full operations run when explicitly requested by the operator or a declared
+workflow step; invoking bare `make check` or `make tests` does not select them.
+The documentation workflow retains its declared complete check after `make build`
+and invokes it as `make check-full`. The CI workflow also exposes an optional
+`full_check` boolean on
 `workflow_dispatch` and `workflow_call`, defaulting to false. It runs
 `make check-full` with `make.ci.value`, in addition to the unchanged required CI
 operations. It preserves read-only CI execution and the CI gate partition while
@@ -2071,11 +2080,20 @@ identity seeding and routes. Declaration migration validates the composed reposi
 required Beads identity before publishing its declaration or retiring the legacy
 manifest. Preserve the existing family names; this contract does not establish
 implementation or runtime acceptance.
-A declared `_custom-check` replaces the complete check handler. Each invocation
+Outside approval contexts, a declared `_custom-check` replaces the complete check
+handler. In CI, it must wrap `_builtin-check`; `_custom-check-full` must similarly
+wrap `_builtin-check-full`. Each invocation
 activates once, runs its pre hook, handler and post hook once, and a failure
 prevents later effects. Initial provisioning remains the responsibility of
 `make setup`. Public Make commands own the activation boundary and can be
 invoked directly.
+The builtin for `make check-full` enters the existing private `_activated-check`
+dispatch with an explicit `CHECK_PHASE=complete` argument. This entry validates
+the environment and elects the existing `pre-check`, chosen handler and
+`post-check` family without repeating the public Mise or direnv activation.
+The selected context's whole-verb or wrapper contract remains in force, and the
+complete phase propagates through private submakes despite an original
+`CHECK_PHASE=primary` argument.
 
 <!-- Contract revision 2026-11-28.1; Marlon Costa <marlon.costa@datacosmos.com.br>. -->
 The generation CLI reports repository, planned-file and written-file counts from
@@ -3050,7 +3068,8 @@ prefix for these verbs.
   is diagnostic, never ownership. A renewal that fails expires the route's own
   deadline, and a vanished ticket fails the admission.
 - A full-weight run that succeeded in a checkout is refused before it queues while
-  its repeat window in `Infra.gate_admission.repeat` is open: `make check-full`,
+  its repeat window in `Infra.gate_admission.repeat` is open: `make check-full`
+  (or `make check CHECK_PHASE=complete`),
   `make tests-full`, `make mod` without `LAWS`/`RULES`, and `make mod` repeating the
   same selection. `u.Infra.gate_repeat_refuse` exits 75 and names the earlier run,
   the time left and the declared lighter form. `u.Infra.gate_repeat_record` keeps the

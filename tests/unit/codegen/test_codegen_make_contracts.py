@@ -191,9 +191,22 @@ class TestsFlextInfraCodegenMakeContracts:
                 '\t@printf "HOOK_POST:%s\\n" "$$CHECK_PHASE"\n',
             ),
         )
-        primary = c.Infra.CheckPhase.PRIMARY.value
-        selector = [f"CHECK_PHASE={primary}"] if from_environment is False else []
-        environment = {"CHECK_PHASE": primary} if from_environment else {}
+        approval_context = (
+            u.Infra.env_value(config.Infra.codegen.make.ci.variable).strip()
+            == config.Infra.codegen.make.ci.value
+            or u.Infra.env_value(config.Infra.codegen.make.ci.remote_variable)
+            == config.Infra.codegen.make.ci.remote_value
+        )
+        selector = (
+            [f"CHECK_PHASE={c.Infra.CheckPhase.PRIMARY.value}"]
+            if from_environment is False
+            else []
+        )
+        environment = (
+            {"CHECK_PHASE": c.Infra.CheckPhase.PRIMARY.value}
+            if from_environment
+            else {}
+        )
         with u.Tests.env_vars_context(vars_to_clear=("CHECK_PHASE",)):
             output = tm.ok(
                 u.Tests.run_isolated_make(
@@ -202,6 +215,11 @@ class TestsFlextInfraCodegenMakeContracts:
                     env=environment,
                 ),
             )
+        if approval_context:
+            tm.fail(u.Cli.process_succeeded(output.outcome))
+            tm.that(output.stderr, has="_custom-check must chain _builtin-check")
+            tm.that(output.stdout, lacks=["HOOK_PRE", "HANDLER_BODY", "HOOK_POST"])
+            return
         tm.that(
             u.Cli.process_succeeded(output.outcome),
             eq=exit_code == 0,

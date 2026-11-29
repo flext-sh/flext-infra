@@ -191,6 +191,7 @@ class TestsFlextInfraCodegenProjectVerbAdmission:
             ((c.Infra.VERB_CHECK,), c.Infra.CheckPhase.COMPLETE, False, True),
             ((c.Infra.VERB_CHECK_FULL,), None, False, True),
             ((c.Infra.VERB_CHECK_FULL,), c.Infra.CheckPhase.PRIMARY, False, True),
+            ((c.Infra.VERB_CHECK_FULL,), c.Infra.CheckPhase.COMPLETE, False, True),
             ((c.Infra.VERB_CHECK_FULL,), c.Infra.CheckPhase.PRIMARY, True, True),
             (
                 (c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL),

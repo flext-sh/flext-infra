@@ -17,17 +17,27 @@ pytestmark = c.Tests.MARK.slow
 class TestsNestedProtocolFacade:
     """Exercise qualified imports and rendering convergence through public utilities."""
 
-    @c.Tests.MARK.parametrize("inherited", [False, True])
+    @c.Tests.MARK.parametrize(
+        ("package_name", "inherited", "nested_owner"),
+        (
+            ("contracts", False, False),
+            ("contracts", True, True),
+            ("flext_sample", False, True),
+            ("flext_sample", True, True),
+        ),
+    )
     def test_nested_package_protocol_owners_keep_native_identity(
         self,
         tmp_path: Path,
         native_consumer: p.Tests.NativeConsumer,
+        package_name: str,
         *,
         inherited: bool,
+        nested_owner: bool,
     ) -> None:
         """A nested package never binds an unrelated top-level namesake."""
         root, source_package = u.Tests.create_lazy_init_workspace(tmp_path)
-        package = source_package / "contracts"
+        package = source_package / package_name
         qualified = f"{source_package.name}.{package.name}"
         self._write(source_package / "__init__.py", "")
         self._write(package / "__init__.py", "")
@@ -40,12 +50,12 @@ class TestsNestedProtocolFacade:
             "__all__ = ['PayloadOwner']\n"
         )
         self._write(package / "_protocols" / "payload.py", owner)
-        self._write(source_package.parent / "contracts" / "__init__.py", "")
+        self._write(source_package.parent / package.name / "__init__.py", "")
         self._write(
-            source_package.parent / "contracts" / "_protocols" / "__init__.py", ""
+            source_package.parent / package.name / "_protocols" / "__init__.py", ""
         )
         self._write(
-            source_package.parent / "contracts" / "_protocols" / "payload.py", owner
+            source_package.parent / package.name / "_protocols" / "payload.py", owner
         )
         facade = package / "protocols.py"
         self._write(
@@ -79,10 +89,12 @@ class TestsNestedProtocolFacade:
         native_consumer(
             f"sys.path.insert(0, {str(source_package.parent)!r})\n"
             f"from {qualified}.protocols import p\n"
+            f"from {qualified}._protocols import PayloadOwner as published_owner\n"
             f"from {qualified}._protocols.payload import PayloadOwner\n"
+            "assert published_owner is PayloadOwner\n"
             "assert p.Sample.Payload is PayloadOwner.Payload\n"
-            f"assert (PayloadOwner in p.Sample.__mro__) is {inherited!r}\n"
-            f"assert (PayloadOwner in p.__mro__) is {not inherited!r}\n",
+            f"assert (PayloadOwner in p.Sample.__mro__) is {nested_owner!r}\n"
+            f"assert (PayloadOwner in p.__mro__) is {not nested_owner!r}\n",
             cwd=root,
         )
 

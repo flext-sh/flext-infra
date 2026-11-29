@@ -124,7 +124,7 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
         unresolved: set[tuple[Path, str, str]] = set()
         try:
             working, import_findings = cls._declaration_import_rewrites(
-                project, working
+                project, working, project_roots=workspace.snapshot.members
             )
             findings.extend(import_findings)
             if working != sources:
@@ -252,6 +252,8 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
         cls,
         project: p.Infra.RopeProject,
         sources: Mapping[Path, str],
+        *,
+        project_roots: tuple[Path, ...],
     ) -> tuple[
         MutableMapping[Path, str],
         tuple[p.Infra.DeclarationRelocationFinding, ...],
@@ -260,21 +262,24 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
 
         An own-namespace provider has to relocate; importing its defining leaf
         does not repair the dependency. Unresolved identities remain typed red
-        findings while the other safe semantic edits can proceed.
+        findings while the other safe semantic edits can proceed. Each source
+        retains its elected checkout owner when the native project spans
+        independent repositories; namespace queries use the planned source view.
+        Namespace discovery propagates ``ValueError`` for a source without an
+        elected project owner.
 
         Returns:
             Proposed sources and every dependency lacking a permitted owner.
 
         """
         layers = FlextInfraUtilitiesImportLaw
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
         root = Path(project.root.real_path)
         proposed = dict(sources)
         findings: list[p.Infra.DeclarationRelocationFinding] = []
         graph, _modules = layers.snapshot_import_graph(
             project,
             resources=tuple(
-                runtime.file_resource_at(project, path)
+                FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(project, path)
                 for path in sources
                 if path.suffix == c.Infra.EXT_PYTHON
             ),
@@ -282,18 +287,12 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
         for path, source in sources.items():
             if source.startswith(c.Infra.AUTOGEN_MARKER):
                 continue
-            owner = FlextInfraUtilitiesProjectDiscovery.nearest_project_root(
-                root, path, source_project=project
+            located = cls._declaration_import_namespace(
+                root, path, project_roots=project_roots, source_project=project
             )
-            if owner is None:
-                continue
-            located = layers.import_namespace(owner, path, source_project=project)
             if located is None:
                 continue
-            namespace, module = located
-            package = FlextInfraUtilitiesProjectDiscovery.package_name_for_dir(
-                namespace, project_root=owner, source_project=project
-            )
+            namespace, module, package = located
             if (
                 layers.import_module_role(
                     module,
@@ -311,7 +310,7 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
                     path,
                     source,
                     namespace,
-                    runtime,
+                    FlextInfraUtilitiesRopeRuntimeModules,
                     root,
                     sources,
                 ),
@@ -325,6 +324,43 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
                     exports,
                 )
         return proposed, tuple(findings)
+
+    @staticmethod
+    def _declaration_import_namespace(
+        repository_root: Path,
+        path: Path,
+        *,
+        project_roots: tuple[Path, ...],
+        source_project: p.Infra.RopeProject,
+    ) -> tuple[Path, str, str] | None:
+        """Resolve a declaration namespace through its elected checkout owner.
+
+        Returns:
+            The namespace, dotted module and declared package, or no namespace.
+
+        Raises:
+            ValueError: If a source has no elected project owner.
+
+        """
+        owner = FlextInfraUtilitiesProjectDiscovery.nearest_project_root(
+            repository_root, path, source_project=source_project
+        )
+        if owner is None or owner not in project_roots:
+            msg = f"declaration source project owner is unresolved: {path}"
+            raise ValueError(msg)
+        located = FlextInfraUtilitiesImportLaw.import_namespace(
+            owner, path, source_project=source_project
+        )
+        if located is None:
+            return None
+        namespace, module = located
+        return (
+            namespace,
+            module,
+            FlextInfraUtilitiesProjectDiscovery.package_name_for_dir(
+                namespace, project_root=owner, source_project=source_project
+            ),
+        )
 
     @classmethod
     def _collect_settings_exports(

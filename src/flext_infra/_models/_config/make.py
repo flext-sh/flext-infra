@@ -1224,7 +1224,7 @@ class FlextInfraModelsConfigMake(
             complete = next(
                 step
                 for step in self.workflow
-                if step.verb == c.Infra.VERB_CHECK
+                if step.verb in {c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL}
                 and step.phase == c.Infra.CheckPhase.COMPLETE
             )
             if not any(
@@ -1290,6 +1290,10 @@ class FlextInfraModelsConfigMake(
                     step.make_verb
                     for step in self.workflow
                     if step.verb in self.approval_verbs
+                    or (
+                        step.verb == c.Infra.VERB_CHECK_FULL
+                        and c.Infra.VERB_CHECK in self.approval_verbs
+                    )
                 )
             )
 
