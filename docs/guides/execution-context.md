@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-11-29.19; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-11-29.20; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -3967,7 +3967,8 @@ all captured workers from that run; an anchor profile does not select tests or o
 workers. Ordinary report ordering and row limits come from the pytest policy
 projected into Make. An explicit diagnostic invocation may expand the public
 report limit to expose installed-provider call chains; it changes only the printed
-rows, never the capture, test selection or deadlines. Render after the original operation has retained its native outcome, and keep
+rows, never the capture, test selection or deadlines.
+Render after the original operation has retained its native outcome, and keep
 that first failure if diagnostics also fail. A missing or corrupt capture is a
 reporting failure, never a successful measurement. Diagnostic rendering does not
 select another capture or rerun the workload.
