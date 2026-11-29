@@ -3448,7 +3448,8 @@ level, the divergence remains a failure.
 The GitHub credential is selected once per public Make operation: the first
 non-empty of the caller's exported `GITHUB_TOKEN`, `GH_TOKEN`, `MISE_GITHUB_TOKEN`,
 then the installed `gh auth token` producer in the declared local or unset CI
-context. Internal recursive entries retain that selection and its extraction
+context. The command runs from the host home with Mise tool auto-install
+disabled. Internal recursive entries retain that selection and its extraction
 status. A producer absent at election leaves the operation anonymous even when
 tool provisioning or activation later exposes it. A new public entry elects again
 and ignores caller-supplied internal selection state. `setup` first trusts the
