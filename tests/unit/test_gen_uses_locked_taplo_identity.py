@@ -1,9 +1,4 @@
-"""Generation formats TOML with the declared Taplo, through the lock when it pins one.
-
-Mise resolves the formatter: the release the committed ``mise.lock`` pins
-wherever it pins Taplo, the declared selector otherwise. A missing, stale or
-incomplete lock never stops generation (operator-ruling-2026-10-09-setup-resilient);
-``make audit`` proves the pins.
+"""Generation formats TOML with Taplo from the committed toolchain lock.
 
 Copyright (c) 2025 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -19,7 +14,7 @@ from tests import c, p, tm, u
 
 
 class TestsFlextInfraGenUsesLockedTaploIdentity:
-    """The formatter comes from the declared toolchain; the lock never blocks it."""
+    """The committed lock owns the formatter version used for generation."""
 
     _SOURCE = "a = 1\n\n[tool]\nb = 2\n"
 
@@ -76,17 +71,17 @@ class TestsFlextInfraGenUsesLockedTaploIdentity:
         """The live checkout formats with its own committed lock, as configured."""
         self._assert_formatted(Path(flext_infra.__file__).resolve().parents[2])
 
-    def test_lock_without_the_formatter_entry_still_formats(
+    def test_lock_without_the_formatter_entry_fails_loud(
         self,
         tmp_path: Path,
     ) -> None:
-        """A lock that does not pin Taplo yet never stops generation."""
-        self._assert_formatted(
-            self._declared_root(
-                tmp_path,
-                strip_from_lock=c.Infra.TAPLO_MISE_TOOL_NAME,
-            ),
+        """Generation reports the missing pin before running any formatter."""
+        tool = c.Infra.TAPLO_MISE_TOOL_NAME
+        root = self._declared_root(
+            tmp_path,
+            strip_from_lock=tool,
         )
+        tm.fail(self._format(root), has=f"pins no [[tools.{tool}]] entry")
 
     def test_previous_generation_tree_resolves_its_formatter(
         self,
