@@ -5,6 +5,8 @@
 
 > Project profile: `flext-infra`
 
+<!-- Revision 2026-11-28.2; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+
 <!-- TOC START -->
 
 - [Test design](#test-design)
@@ -84,7 +86,7 @@ unchecked mapping, cast, or alternate model to satisfy the checker.
 
 ## Canonical execution
 
-Run tests only through the dispatcher at the workspace root:
+Run tests only through the selected repository's Make dispatcher:
 
 ```bash
 make tests
@@ -98,18 +100,18 @@ with a file or narrower directory. The runner accounts for collection, selection
 execution and declared exclusions through its existing typed receipts. Never
 clear or replace the database, or invoke the underlying runner directly.
 
-The supported Testmon environment combines installed toolchain provenance with current
-`config/*.yaml` content. Declare additional template and resource directories in the
-workspace manifest's `test_inputs.templates` and `test_inputs.resources`. Declare
-behavior-affecting environment variable names in `test_inputs.environment`; only their
-digests enter the environment identifier, never their values. Missing and empty values
-remain distinct. Directory creation, removal, and content changes invalidate the
-selection conservatively while preserving the same external database. Each downstream
-workspace owns its own declarations; the infrastructure template catalog does not stand
-in for downstream inputs. Declared directories use the existing authenticated physical
-inventory contract: symbolic links and multiply linked files fail explicitly. This is
-not an unrestricted filesystem dependency scanner; declare physical source inputs and
-repair the inventory owner if a legitimate native consumer requires another shape.
+The supported Testmon environment combines installed toolchain provenance, the
+elected pytest policy and the marker scope. Separating marker scopes preserves
+executions that another scope deselects. Configuration edits do not otherwise name
+a new environment: the existing recorder tracks the config files a test opens and
+the typed config leaves it reads, so changed inputs reselect their consumers while
+the persistent database remains available. The pytest policy itself keys the
+environment because it shapes the run rather than an individual test's behavior.
+
+`make.testmon_cache` owns the database filename and config-receipt directory. Both
+live in the elected fixture checkout when one supplies the run, otherwise in the repository
+checkout. The [config-receipt contract](#execution-budgets-and-the-shared-runner)
+explains how those reads affect incremental selection.
 
 For an explicitly requested complete execution, use:
 
@@ -189,15 +191,23 @@ of an earlier command. Use the existing typed receipt owner to retain each phase
 identity and outcome. Administrative PR integration does not replace native runtime,
 lint, type, coverage, or post-merge proof.
 
-Run the complete verification gate through the same dispatcher:
+Run the complete verification phase through the same dispatcher:
 
 ```bash
-make check
+make check CHECK_PHASE=complete
 ```
 
-The checker evaluates the current declared repository. An omitted project selection
-never expands to nested members; a root without project metadata fails even if it
-contains declared members. Fleet orchestration invokes each repository's own lifecycle.
+Bare `make check` selects the primary prerequisites. The complete phase retains
+the invocation context's gate partition and, outside the commit-hook context,
+adds projection and documentation validation. Local convergence and the CI/commit
+boundaries follow the check-phase contract.
+
+The lower-level checker resolves `scope=self` with no project selection to the
+current declared repository; a root without project metadata fails even if it
+contains declared members. The public `make check` route explicitly captures
+`scope=all`, including governed members. The
+workspace scope contract
+separates that inventory from projection and documentation scopes.
 
 Conformance can explicitly select multiple repository owners for one generation
 transaction. Lazy-init opens a separate Rope index for each selected owner and combines
@@ -206,7 +216,7 @@ scan to include submodules. A module target must resolve in exactly one selected
 Missing or ambiguous targets fail before publication, and repeated generation verifies
 the complete selected set.
 
-Run the declared operation without selectors. If a required workflow is missing,
+Use only the inputs declared for the operation. If a required workflow is missing,
 repair its existing owner and rerun the standard verb; do not introduce a parallel
 diagnostic command or revive retired aliases.
 

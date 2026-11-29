@@ -99,9 +99,7 @@ class TestsFlextInfraCodegenExistingFacadeScaffold:
         )
         root, package = self._plan(tmp_path, authored_models=authored)
         plan = self._planned(root)
-        projection = tm.not_none(
-            u.Tests.planned_text(plan, f"src/{package}/models.py")
-        )
+        projection = tm.not_none(u.Tests.planned_text(plan, f"src/{package}/models.py"))
         tm.that(projection, has=('"""Authored."""', '"""Authored models facade."""'))
         tm.that(projection, has="m = SampleLibraryModels")
         tm.that(
