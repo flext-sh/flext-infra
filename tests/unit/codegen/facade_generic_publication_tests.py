@@ -1,4 +1,4 @@
-"""Generic member classes are published so mypy can subscript them.
+"""Facade composition preserves inherited generic classes.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -14,21 +14,16 @@ pytestmark = c.Tests.MARK.slow
 
 
 class TestsFacadeGenericPublication:
-    """A generic member class keeps its identity and gains one publication."""
+    """A generic member keeps its native class identity and parameters."""
 
     @staticmethod
-    def _part(*, generic: bool) -> str:
-        """Declare one generic (or plain) summary beside a plain entry.
+    def _part() -> str:
+        """Declare one generic summary beside a plain entry.
 
         Returns:
             The part module source.
 
         """
-        summary = (
-            "    class Summary[V](m.RootModel[dict[str, V]]):\n"
-            if generic
-            else "    class Summary(m.RootModel[dict[str, int]]):\n"
-        )
         return (
             "from flext_core import m\n\n\n"
             "class ModelsLedger:\n"
@@ -36,7 +31,7 @@ class TestsFacadeGenericPublication:
             "    class Entry(m.BaseModel):\n"
             '        """One ledger entry."""\n\n'
             "        amount: int = 0\n\n"
-            f"{summary}"
+            "    class Summary[V](m.RootModel[dict[str, V]]):\n"
             '        """One value per ledger file."""\n\n\n'
             "__all__: list[str] = ['ModelsLedger']\n"
         )
@@ -53,7 +48,7 @@ class TestsFacadeGenericPublication:
         sources = {
             "__init__.py": "",
             "_models/__init__.py": "",
-            "_models/ledger.py": TestsFacadeGenericPublication._part(generic=True),
+            "_models/ledger.py": TestsFacadeGenericPublication._part(),
             "models.py": "",
             "_protocols/__init__.py": "",
             "protocols.py": (
@@ -104,15 +99,13 @@ class TestsFacadeGenericPublication:
         return rendered
 
     @classmethod
-    def test_generic_member_is_published_and_keeps_its_identity(
+    def test_generic_member_keeps_its_identity_through_inheritance(
         cls, tmp_path: Path, native_consumer: p.Tests.NativeConsumer
     ) -> None:
-        """Only the generic member gains ``Name: TypeAlias = Part.Name``."""
+        """Specialize the same class through the composed runtime facade."""
         root, package, facade = cls._workspace(tmp_path)
         rendered = cls._rendered(package, facade)
-        tm.that(rendered, has="        Summary: TypeAlias = ModelsLedger.Summary\n")
-        tm.that(rendered, has="from typing import TYPE_CHECKING, TypeAlias\n")
-        tm.that(rendered, lacks="Entry: TypeAlias")
+        tm.that(rendered, lacks="TypeAlias")
         native_consumer(
             f"sys.path.insert(0, {str(package.parent)!r})\n"
             f"from {package.name}.models import m\n"
@@ -125,19 +118,28 @@ class TestsFacadeGenericPublication:
         )
 
     @classmethod
-    def test_publication_retires_when_the_member_stops_being_generic(
-        cls, tmp_path: Path
-    ) -> None:
-        """A member that is no longer generic returns to pure MRO composition."""
+    def test_obsolete_type_only_publication_retires(cls, tmp_path: Path) -> None:
+        """Discard a previously generated alias without removing its base."""
         _root, package, facade = cls._workspace(tmp_path)
-        cls._rendered(package, facade)
-        tm.ok(
-            u.Cli.atomic_write_text_file(
-                package / "_models/ledger.py", cls._part(generic=False)
+        with_alias = (
+            facade
+            .read_text(encoding=c.DEFAULT_ENCODING)
+            .replace(
+                "from __future__ import annotations\n",
+                "from __future__ import annotations\n\n"
+                "from typing import TYPE_CHECKING, TypeAlias\n",
+            )
+            .replace(
+                '        """Ledger namespace."""\n',
+                '        """Ledger namespace."""\n\n'
+                "        if TYPE_CHECKING:\n"
+                "            Summary: TypeAlias = ModelsLedger.Summary\n",
             )
         )
+        tm.ok(u.Cli.atomic_write_text_file(facade, with_alias))
         rendered = cls._rendered(package, facade)
         tm.that(rendered, lacks="TypeAlias")
+        tm.that(rendered, has="class Ledger(ModelsLedger):")
 
     @staticmethod
     def test_real_facade_generic_member_subscripts_and_calls() -> None:

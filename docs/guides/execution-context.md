@@ -1383,8 +1383,12 @@ their original cause at the existing operation boundary; they never become a
 silently omitted model or an empty successful inventory.
 
 Facade projection composes constants, utilities and models from the exports and
-base order declared in their configured private family. Authored dependency ports
-retain their consumer-owned capability contracts and normal `p` facade composition.
+base order declared in their configured private family. It exposes generic
+classes through their native inheritance. Its managed-class replay removes
+obsolete type-only aliases of those inherited classes so static consumers
+specialize the same class that runtime consumers receive (ADR-031). Authored
+dependency ports retain their consumer-owned capability contracts and normal
+`p` facade composition.
 Protocol placement follows ADR-018: model mirrors correspond to `_models/`,
 internal service contracts and DI ports use `_protocols/_services/`, and external
 integration capabilities use `_protocols/_external/`. The public `p` identities
