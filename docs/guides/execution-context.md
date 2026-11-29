@@ -5684,6 +5684,10 @@ belongs to that source view and is never retained across candidate transitions.
 Owned-member reference election also
 captures each facade's member names once per census, rather than enumerating
 the facade again for every owner/member/receiver combination.
+An explicitly empty reference selection retains the authenticated lineage and
+native hierarchy validation, but does not enumerate foreign member bindings
+that cannot contribute. The project's own member declarations remain census
+inputs, including inherited bindings, even without consumer references.
 Protocol-member consumption resolves every receiver through Rope's lexical
 scope and original imported identity. It does not infer a module-wide binding
 from a FLEXT AST census: repeated imports, shadowing and nested scopes remain

@@ -247,7 +247,7 @@ class TestsFlextInfraMarkdownFormatAndCodeGates:
         document = project / "README.md"
         content = "# Title   \n"
         document.write_text(content, encoding="utf-8")
-        u.Tests.initialize_git_repo(project)
+        u.Tests.WorktreeFixture.register_checker_workspace(tmp_path, project)
         checked = FlextInfraWorkspaceChecker(repository_root=tmp_path).run_projects(
             [project.name],
             [gate_id],
