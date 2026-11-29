@@ -445,6 +445,24 @@ class FlextInfraProtocolsWorkspaceSnapshot:
             ...
 
         @property
+        def codemod_catalogs(
+            self,
+        ) -> dict[
+            Path,
+            tuple[
+                Sequence[FlextInfraProtocolsRefactorAstGrep.CodemodRule],
+                Mapping[Path, Sequence[t.JsonMapping]],
+            ],
+        ]:
+            """Authenticated catalogs in this snapshot."""
+            ...
+
+        @property
+        def codemod_utility_catalogs(self) -> dict[Path, Mapping[str, t.JsonMapping]]:
+            """Authenticated utility catalogs."""
+            ...
+
+        @property
         def codemod_renderings(
             self,
         ) -> dict[

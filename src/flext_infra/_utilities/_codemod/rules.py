@@ -249,7 +249,11 @@ class FlextInfraUtilitiesCodemodRules(
 
     @classmethod
     def codemod_provider_utility_rule(
-        cls, config_path: Path, identity: str
+        cls,
+        config_path: Path,
+        identity: str,
+        *,
+        snapshot: p.Infra.WorkspaceSnapshot | None = None,
     ) -> t.JsonMapping:
         """Return the native rule of one utility a provider declares.
 
@@ -260,7 +264,7 @@ class FlextInfraUtilitiesCodemodRules(
             ValueError: If the provider declares no single such utility.
 
         """
-        rules = cls.codemod_provider_utility_rules(config_path)
+        rules = cls.codemod_provider_utility_rules(config_path, snapshot=snapshot)
         if identity not in rules:
             msg = f"provider {config_path} declares no single utility {identity}"
             raise ValueError(msg)
@@ -268,7 +272,10 @@ class FlextInfraUtilitiesCodemodRules(
 
     @classmethod
     def codemod_provider_utility_rules(
-        cls, config_path: Path
+        cls,
+        config_path: Path,
+        *,
+        snapshot: p.Infra.WorkspaceSnapshot | None = None,
     ) -> Mapping[str, t.JsonMapping]:
         """Return the native rule of every utility a provider declares.
 
@@ -280,6 +287,10 @@ class FlextInfraUtilitiesCodemodRules(
             TypeError: If a utility document carries no rule mapping.
 
         """
+        if snapshot is not None:
+            observed = snapshot.codemod_utility_catalogs.get(config_path)
+            if observed is not None:
+                return observed
         rules: dict[str, t.JsonMapping] = {}
         for (_language, declared), document in cls._collect_utility_documents(
             cls._read_provider_declaration(config_path), config_path
@@ -292,6 +303,8 @@ class FlextInfraUtilitiesCodemodRules(
                 msg = f"provider {config_path} declares utility {declared} twice"
                 raise ValueError(msg)
             rules[declared] = rule
+        if snapshot is not None:
+            snapshot.codemod_utility_catalogs[config_path] = rules
         return rules
 
     @classmethod

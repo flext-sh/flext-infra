@@ -136,7 +136,9 @@ file; global utilities retain one document per file as ast-grep requires.
 Computed fact utilities are serialized into the staged scan by the same typed JSON
 owner; they carry facts only (names, paths, regular expressions of published
 identities), never a pattern or a law of their own.
-Authored catalogs, fixtures and snapshots keep their existing source format.
+Authored catalogs, fixtures and snapshots keep their existing source format. Scope and
+partition producers share one authenticated observation of the packaged catalog per
+workspace snapshot. A new snapshot reads the catalog again.
 This avoids runtime-value normalization and one file write per elected scan
 rule without changing native rule identities, scopes, bindings or diagnostics.
 Parsed authored catalogs are reused only in process memory, keyed by provider,
