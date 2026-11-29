@@ -1,8 +1,8 @@
 """Conform creates absent family facades in an existing FLEXT repository.
 
 A repository newly declared ``internal_flext`` must not need hand-written
-facades before its first generation: the scaffold templates render each
-absent facade once, and never touch one that already exists.
+facades before its first generation. The planner adds missing facades and
+reconciles their generated composition while preserving authored regions.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 
 
 class TestsFlextInfraCodegenExistingFacadeScaffold:
-    """Existing internal FLEXT repositories gain only their absent facades."""
+    """Existing internal FLEXT repositories gain their canonical facades."""
 
     @staticmethod
     def _plan(tmp_path: Path, *, authored_models: str | None) -> tuple[Path, str]:
@@ -86,8 +86,8 @@ class TestsFlextInfraCodegenExistingFacadeScaffold:
             tm.that(text, has=f"class {project.class_stem}{suffix}")
 
     @c.Tests.MARK.slow
-    def test_an_existing_facade_is_never_rewritten(self, tmp_path: Path) -> None:
-        """An authored facade keeps its bytes; only absent ones are planned."""
+    def test_an_existing_facade_retains_authored_regions(self, tmp_path: Path) -> None:
+        """Conform retains authored documentation while planning the composition."""
         authored = (
             '"""Authored."""\n\n'
             "from __future__ import annotations\n\n"
@@ -99,7 +99,11 @@ class TestsFlextInfraCodegenExistingFacadeScaffold:
         )
         root, package = self._plan(tmp_path, authored_models=authored)
         plan = self._planned(root)
-        tm.that(u.Tests.planned_text(plan, f"src/{package}/models.py"), none=True)
+        projection = tm.not_none(
+            u.Tests.planned_text(plan, f"src/{package}/models.py")
+        )
+        tm.that(projection, has=('"""Authored."""', '"""Authored models facade."""'))
+        tm.that(projection, has="m = SampleLibraryModels")
         tm.that(
             (root / c.Infra.DEFAULT_SRC_DIR / package / "models.py").read_text(
                 encoding="utf-8"
