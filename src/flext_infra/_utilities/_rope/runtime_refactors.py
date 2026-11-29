@@ -942,13 +942,17 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
             target.get_parameters()[removal.parameter],
             imports=False,
             in_hierarchy=False,
-            keywords=False,
         )
         scope_start, scope_end = target.get_scope().get_region()
         index = target.get_module().get_source_binding_index()
         if any(
             scope_start <= occurrence.get_word_range()[0] < scope_end
-            and index.context_at(occurrence.get_word_range()[0]).role != "formal-token"
+            and (context := index.context_at(occurrence.get_word_range()[0])).role
+            != "formal-token"
+            and (
+                context.access is not None
+                or not occurrence.is_function_keyword_parameter()
+            )
             for occurrence in finder.find_occurrences(resource=resource)
         ):
             message = f"{removal.id}: parameter still has native body references"

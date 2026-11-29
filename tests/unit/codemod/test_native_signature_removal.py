@@ -161,3 +161,31 @@ class TestsFlextInfraNativeSignatureRemoval:
         with u.Tests.raises(ValueError, match=message):
             u.Infra.plan_contract_rules(workspace, {path: source}, (), options=options)
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
+
+    @staticmethod
+    def test_retirement_refuses_parameter_unpacking_write(
+        rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
+    ) -> None:
+        """A comma before a parameter write cannot make it a keyword label."""
+        workspace, path = rope_contract_consumer
+        source = (
+            "def build(index: str) -> str:\n"
+            "    other, index = ('kept', 'changed')\n"
+            "    return other\n"
+        )
+        path.write_text(source, encoding=c.DEFAULT_ENCODING)
+        project = workspace.rope_project
+        removal = m.Infra.RopeSignatureRemoval(
+            id="native-written-parameter-retirement",
+            target=f"{path.parent.name}.{path.stem}.build",
+            parameter="index",
+            replacement="'unused'",
+        )
+        with (
+            u.Infra.workspace_planned_source_view(project, {path: source}),
+            u.Tests.raises(
+                ValueError, match="parameter still has native body references"
+            ),
+        ):
+            u.Infra.signature_removal_changes(project, removal, (path,))
+        tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
