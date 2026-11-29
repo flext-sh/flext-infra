@@ -555,7 +555,7 @@ class FlextInfraUtilitiesRopeMovePublication:
             and not cls._publication_binding_writes(
                 module, index, "__name__", region=(0, region[0])
             )
-            and (namespace := namespaces[0]).name is not None
+            and (namespace_name := (namespace := namespaces[0]).name) is not None
             and namespace.call_arity == (0, 0)
             and namespace.binding is not None
             and namespace.binding.get_object()
@@ -564,14 +564,14 @@ class FlextInfraUtilitiesRopeMovePublication:
             ).get_object()
             and (
                 (
-                    namespace.name == "globals"
+                    namespace_name == "globals"
                     and "globals" not in module.get_attributes()
                     and not cls._publication_binding_writes(
                         module, index, "globals", region=(0, region[0])
                     )
                 )
                 or cls._preceding_publication_import(
-                    module, index, namespace.name, region[0]
+                    module, index, namespace_name, region[0]
                 )
             )
         )
