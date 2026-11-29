@@ -110,9 +110,12 @@ class TestsFlextInfraPytestProfile:
             "clock.FlextInfraPytestClock.publish_profile(profile, output)\n"
             "before = output.read_bytes()\n"
             "before_modified = output.stat().st_mtime_ns\n"
+            "armed = True\n"
             "def interrupt(event, arguments):\n"
-            "    if event == 'marshal.dumps':\n"
+            "    global armed\n"
+            "    if event == 'marshal.dumps' and armed:\n"
             "        assert output.read_bytes() == before\n"
+            "        armed = False\n"
             "        os.kill(os.getpid(), signal.SIGINT)\n"
             "sys.addaudithook(interrupt)\n"
             "try:\n"
@@ -181,10 +184,15 @@ class TestsFlextInfraPytestProfile:
     ) -> None:
         """A failed final artifact cannot hide a native failure or accept success."""
         script = (
-            c.Infra.PYTEST_PROFILE_BOOTSTRAP + "def fail_pytest(name, arguments):\n"
+            c.Infra.PYTEST_PROFILE_BOOTSTRAP
+            + "profile_parent = Path(sys.argv[1]).parent\n"
+            "def fail_pytest(name, arguments):\n"
             "    if (name == 'exec'\n"
             "            and arguments[0].co_filename.endswith(\n"
             "                '/pytest/__main__.py')):\n"
+            "        if profile_parent.exists():\n"
+            "            profile_parent.rename(profile_parent.with_name(\n"
+            "                'preserved-profile-parent'))\n"
             + (
                 "        raise RuntimeError('original pytest failure')\n"
                 if cause == "exception"
