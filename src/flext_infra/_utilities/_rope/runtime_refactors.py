@@ -942,6 +942,7 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
             target.get_parameters()[removal.parameter],
             imports=False,
             in_hierarchy=False,
+            keywords=False,
         )
         if any(
             occurrence.lineno >= target.get_scope().get_body_start()

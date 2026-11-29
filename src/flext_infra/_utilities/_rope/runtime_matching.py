@@ -183,6 +183,7 @@ class FlextInfraUtilitiesRopeRuntimeMatching(FlextInfraUtilitiesRopeRuntimeBase)
         *,
         imports: bool,
         in_hierarchy: bool,
+        keywords: bool = True,
     ) -> t.Infra.RopeOccurrenceFinder:
         create_finder = cls.runtime_callable(
             "rope.refactor.occurrences",
@@ -194,6 +195,7 @@ class FlextInfraUtilitiesRopeRuntimeMatching(FlextInfraUtilitiesRopeRuntimeBase)
             pyname,
             imports=imports,
             in_hierarchy=in_hierarchy,
+            keywords=keywords,
         )
         if not isinstance(finder, p.Infra.RopeOccurrenceFinder):
             msg = "rope occurrence finder does not satisfy p.Infra.RopeOccurrenceFinder"
