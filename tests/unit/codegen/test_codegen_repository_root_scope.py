@@ -80,6 +80,15 @@ class TestsFlextInfraCodegenRepositoryRootScope:
             ),
         )
         tm.ok(u.Tests.create_python_environment(root))
+        tm.ok(
+            infra.codegen_generate(
+                m.Infra.CodegenGenerateRequest(
+                    root=root,
+                    what=c.Infra.CodegenConformSurface.ENVRC,
+                    scope=c.Infra.CodegenConformScope.ALL,
+                ),
+            ),
+        )
         shutil.copy2(
             Path(sys.executable).with_name(c.Infra.RUFF),
             u.Infra.runtime_python(root).with_name(c.Infra.RUFF),
@@ -110,7 +119,6 @@ class TestsFlextInfraCodegenRepositoryRootScope:
                     "RULES=private-scope-contract",
                 ],
                 cwd=root,
-                env={"GITHUB_ACTIONS": "true"},
             )
         )
         tm.that(
