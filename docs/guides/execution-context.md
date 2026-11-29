@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-11-29.21; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-11-29.22; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -3687,10 +3687,17 @@ stable preceding import or a single alias of such an import. A nested write
 cannot establish execution order from its source position. Destinations already
 occupied by explicit or wildcard exports and masked foreign bindings remain
 refusals before publication.
-The native import layouts select direct installers and canonical module qualifiers,
-including `from flext_core import lazy` and its aliases. The publication owner then
-admits the selected binding once, before using its native object. Competing module
-or installer-member writes remain refusals for every supported import form.
+The native import layouts discover direct installers and qualified candidates.
+The publication owner admits direct imports of `install_lazy_exports` from
+`flext_core` or `flext_core.lazy`, including function aliases. Qualified calls
+require the real `flext_core` root namespace, with or without an import alias.
+Core publishes `lazy` as a `FlextLazy` instance, not a namespace exposing
+`install_lazy_exports`. Imports of that singleton remain discovered candidates
+so the owner refuses them before file effects instead of returning an empty plan.
+The selected binding is admitted once, before using its native object. Competing
+module or installer-member writes remain refusals for every supported import form.
+Native consumer fixtures verify their original cold import before planning the
+rename, then exercise the transformed publication in a fresh consumer process.
 Wildcard installer imports remain selected candidates so the owner can refuse
 their missing nominal import provenance before publishing any rename.
 Literal aliases must have one consuming use across all elected project snapshots.

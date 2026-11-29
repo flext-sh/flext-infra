@@ -272,7 +272,7 @@ class FlextInfraUtilitiesRopeMovePublication:
     def _class_publication_installer(
         mapping: t.Infra.RopeNativeStringMapping,
     ) -> p.Infra.RopeImportedName | p.Infra.RopeImportedModule | None:
-        """Authenticate direct imports and qualified calls with the same supplier.
+        """Authenticate direct installer imports and qualified root-namespace calls.
 
         Returns:
             The import binding for the declared absolute installer, if proven.
@@ -298,15 +298,8 @@ class FlextInfraUtilitiesRopeMovePublication:
         if types.imported_module(binding):
             return (
                 binding
-                if binding.module_name in modules and binding.level == 0
-                else None
-            )
-        if types.imported_name(binding):
-            return (
-                binding
-                if binding.imported_module.level == 0
-                and f"{binding.imported_module.module_name}.{binding.imported_name}"
-                == c.Infra.LAZY_BOOTSTRAP_MODULE
+                if binding.module_name == c.Infra.LAZY_BOOTSTRAP_ROOT_PACKAGE
+                and binding.level == 0
                 else None
             )
         return None
