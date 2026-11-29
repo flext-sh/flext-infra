@@ -5487,7 +5487,9 @@ accept native bindings, not arbitrary runtime objects. Published facade selectio
 is shared across the requested letters; qualified publishers remain qualified
 (`infra.contracts` and `infra.pulumi.lib` are independent publication boundaries).
 Source ancestry and declaration kinds retain the configured owner precedence;
-direct protocol declarations are not confused with concrete protocol descendants.
+a namespace is a protocol when its direct bases include the native `Protocol`
+marker, including an import alias. Generated facade header rewrites retain the
+source offsets of the enclosing owner until stale bases have been removed.
 Binding identity is proven by the same alias declaration or exact nominal binding,
 never by equal expression text or generic origins with their arguments erased.
 Unknown kinds and unsupported dynamic identity proofs fail explicitly. No metadata

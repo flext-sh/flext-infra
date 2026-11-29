@@ -1759,6 +1759,13 @@ class FlextInfraUtilitiesFacadeComponents:
                 ).base_bindings
                 if binding is not None
             ]
+            if not any(
+                types.py_class(base)
+                and types.py_class(protocol)
+                and cls._same_facade_target(base, protocol)
+                for _, base in bases
+            ):
+                continue
             # An aliased import (``Protocol as Interface``) is one class.
             concrete = [
                 expression
@@ -1771,7 +1778,7 @@ class FlextInfraUtilitiesFacadeComponents:
                     for marker in markers
                 )
             ]
-            if concrete and len(concrete) < len(bases):
+            if concrete:
                 message = (
                     f"Facade namespace {klass.get_name()} declares Protocol beside "
                     f"non-protocol parts {concrete}: {path}; fix: remove the "
@@ -2790,11 +2797,7 @@ class FlextInfraUtilitiesFacadeComponents:
         prefix, dropped = cls._facade_owner_prefix(
             current,
             scope,
-            # A generated projection re-emits the current ownership header, so
-            # a retired header line never survives regeneration.
-            source[: layout.region[0]].partition("\n")[2]
-            if source.startswith(c.Infra.AUTOGEN_MARKER)
-            else source[: layout.region[0]],
+            source[: layout.region[0]],
             frozenset(
                 source[first:last]
                 for first, last in layout.bases
@@ -2805,15 +2808,15 @@ class FlextInfraUtilitiesFacadeComponents:
             class_name=actual.get_name(),
             base_class=None,
             base_module=None,
-            module_prefix=cls._facade_current_header(
-                cls._facade_prune_dropped_imports(
-                    prefix,
-                    dropped,
-                    source[layout.region[0] :].replace(
-                        source[layout.region[0] : layout.header_end], ""
-                    )
-                    + " ".join(desired_bases),
+            module_prefix=cls._facade_prune_dropped_imports(
+                prefix.partition("\n")[2]
+                if prefix.startswith(c.Infra.AUTOGEN_MARKER)
+                else prefix,
+                dropped,
+                source[layout.region[0] :].replace(
+                    source[layout.region[0] : layout.header_end], ""
                 )
+                + " ".join(desired_bases),
             ),
             module_suffix=source[end:],
             class_bases=desired_bases,
@@ -2836,18 +2839,6 @@ class FlextInfraUtilitiesFacadeComponents:
             managed_header=c.Infra.AUTOGEN_HEADER,
         )
         return cls.generate_module_skeleton(context=context)
-
-    @staticmethod
-    def _facade_current_header(prefix: str) -> str:
-        """Rewrite an earlier generated header line to the current one.
-
-        Returns:
-            The prefix led by ``c.Infra.AUTOGEN_HEADER`` when it was generated.
-
-        """
-        if not prefix.startswith(c.Infra.AUTOGEN_MARKER):
-            return prefix
-        return c.Infra.AUTOGEN_HEADER + "\n" + prefix.partition("\n")[2]
 
     @staticmethod
     def _facade_prune_dropped_imports(
