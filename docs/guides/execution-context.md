@@ -4447,6 +4447,10 @@ No empty marker phase is invoked or converted to success. Zero execution is acce
 only as an integrity-checked cache hit with complete inventory/deselection accounting.
 The SQLite owner checkpoints and checks the integrity of that database before
 and after the run.
+When the runner records a suite interruption, a node may report setup and its
+call before teardown is interrupted. Keep those phases in the receipt. JUnit
+continues to count completed cases, and the incomplete run retains its native
+nonzero outcome.
 
 A caller supplying a qualified fixture to `workspace_tests` elects a single
 source project and a disjoint private working checkout. Testmon uses its
