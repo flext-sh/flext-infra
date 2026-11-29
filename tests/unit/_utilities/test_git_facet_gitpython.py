@@ -16,6 +16,35 @@ class TestsFlextInfraGitFacet:
     """Exercise the public Git facade against a real repository worktree."""
 
     @staticmethod
+    def _cat_file_children() -> set[str]:
+        """Find this process's Git object readers in the native POSIX process table.
+
+        Returns:
+            The resulting ``set[str]``.
+
+        """
+        processes = tm.ok(u.Cli.run(["ps", "-A", "-o", "ppid=,pid=,args="]))
+        owner = str(os.getpid())
+        readers: set[str] = set()
+        for line in processes.stdout.splitlines():
+            parent, pid, *arguments = line.split()
+            if parent == owner and arguments[1:2] == ["cat-file"]:
+                readers.add(pid)
+        return readers
+
+    @classmethod
+    def test_head_and_identity_release_their_object_readers(
+        cls, real_git_repo: Path
+    ) -> None:
+        """Neither public Git read keeps a new git cat-file process alive."""
+        request = m.Infra.GitRepoRequest(repo_root=real_git_repo)
+        original = cls._cat_file_children()
+        tm.ok(u.Infra.git_repository_head(request))
+        tm.that(cls._cat_file_children() - original, eq=set())
+        tm.ok(u.Infra.git_identity(request))
+        tm.that(cls._cat_file_children() - original, eq=set())
+
+    @staticmethod
     def test_inside_work_tree_uses_requested_directory(tmp_path: Path) -> None:
         """Control storage and its previews are outside the working tree."""
         repository = u.Tests.git_repository(tmp_path, "consumer")

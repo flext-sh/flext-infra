@@ -438,9 +438,7 @@ class TestsFlextInfraCodegenMakeCheckPartition:
         )
         every_profile = [*(profile.value for profile in tuple(c.Infra.MakeProfile))]
         payload["verbs"] = [
-            {**row, "profiles": [*every_profile][:-1]}
-            if row["name"] == verb
-            else row
+            {**row, "profiles": [*every_profile][:-1]} if row["name"] == verb else row
             for row in u.Tests.json_rows(payload, "verbs")
             if declared or row["name"] != verb
         ]

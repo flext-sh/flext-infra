@@ -167,7 +167,7 @@ jobs:
       - name: Complete check qualification
         id: qualification-check
         if: ${{ !cancelled() && inputs.full_check == true && steps.approval-setup.outcome == 'success' }}
-        run: CI=Y make check CHECK_PHASE=complete
+        run: CI=Y make check-full
 
       # Project-owned steps after the approval verbs, injected verbatim from the
       # project's own custom-post-steps file: failure diagnostics belong here,

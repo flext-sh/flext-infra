@@ -68,9 +68,15 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
             candidates.encode(c.DEFAULT_ENCODING)
         ) as stream:
             return repo.git.rev_list(
-                "-1", "--stdin", "--not", "--exclude=refs/bisect/*",
-                "--exclude=refs/rewritten/*", "--exclude=refs/worktree/*",
-                "--glob=refs/*", "--", istream=stream,
+                "-1",
+                "--stdin",
+                "--not",
+                "--exclude=refs/bisect/*",
+                "--exclude=refs/rewritten/*",
+                "--exclude=refs/worktree/*",
+                "--glob=refs/*",
+                "--",
+                istream=stream,
             )
 
     @classmethod
@@ -88,15 +94,22 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
             entry.oldhexsha for entry in repo.head.log() if int(entry.oldhexsha, 16)
         )
         tips = repo.git.rev_list(
-            "--no-walk=unsorted", c.Infra.GIT_HEAD, "--glob=refs/bisect/*",
-            "--glob=refs/rewritten/*", "--glob=refs/worktree/*", "--",
+            "--no-walk=unsorted",
+            c.Infra.GIT_HEAD,
+            "--glob=refs/bisect/*",
+            "--glob=refs/rewritten/*",
+            "--glob=refs/worktree/*",
+            "--",
         )
         visited.update(tips.splitlines())
         return cls._unretained_commits(repo, "\n".join(visited))
 
     @classmethod
     def _unretained_submodule(
-        cls, repo: Repo, peer_root: Path, removed_roots: tuple[Path, ...],
+        cls,
+        repo: Repo,
+        peer_root: Path,
+        removed_roots: tuple[Path, ...],
     ) -> str:
         """Prove private refs against a surviving object store and its refs.
 
@@ -109,8 +122,10 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
 
         """
         if not (peer_root / c.Infra.GIT_DIR).exists():
-            msg = (f"no independent submodule checkout available for preservation: "
-                   f"{peer_root}")
+            msg = (
+                f"no independent submodule checkout available for preservation: "
+                f"{peer_root}"
+            )
             raise ValueError(msg)
         with cls._repo(peer_root) as peer:
             # Alternates can place objects outside the peer's own common directory.
@@ -123,8 +138,10 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
             if any(
                 store.is_relative_to(root) for store in stores for root in removed_roots
             ):
-                msg = (f"submodule recovery store is inside the retiring checkout: "
-                       f"{peer_root}")
+                msg = (
+                    f"submodule recovery store is inside the retiring checkout: "
+                    f"{peer_root}"
+                )
                 raise ValueError(msg)
             refs = repo.git.rev_list(
                 "--single-worktree", "--all", "--reflog", "--no-walk=unsorted"
@@ -176,16 +193,22 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
         """
         with cls._repo(worktree_root) as worktree_repo:
             removed_roots = (
-                worktree_root.resolve(), Path(worktree_repo.git_dir).resolve()
+                worktree_root.resolve(),
+                Path(worktree_repo.git_dir).resolve(),
             )
             members = worktree_repo.git.submodule(
-                "foreach", "--quiet", "--recursive", "printf '%s\\0' "
-                                                     '"$displaypath"',
+                "foreach",
+                "--quiet",
+                "--recursive",
+                "printf '%s\\0' \"$displaypath\"",
             )
         for relative in (*reversed(tuple(filter(None, members.split("\0")))), ""):
             root = worktree_root / relative
-            with cls._repo(root) as repo, repo.git.custom_environment(
-                GIT_OPTIONAL_LOCKS=c.ParserBooleanToken.ZERO
+            with (
+                cls._repo(root) as repo,
+                repo.git.custom_environment(
+                    GIT_OPTIONAL_LOCKS=c.ParserBooleanToken.ZERO
+                ),
             ):
                 if repo.git.status(
                     "--porcelain",
@@ -203,7 +226,8 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
                     cls._unretained_submodule(
                         repo, source_root / relative, removed_roots
                     )
-                    if relative else cls._unretained_head(repo)
+                    if relative
+                    else cls._unretained_head(repo)
                 )
                 if exclusive:
                     return r[bool].fail(

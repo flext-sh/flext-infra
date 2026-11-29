@@ -116,7 +116,7 @@ jobs:
 
       # One check per run, on the tree the site was built from.
       - name: Check documentation and projections
-        run: make check CHECK_PHASE=complete
+        run: make check-full
 
       # The site artifact exists only to feed deploy on main; an integration
       # push proves the build and uploads nothing.
