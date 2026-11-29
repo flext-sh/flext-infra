@@ -4329,17 +4329,16 @@ writes locks; setup preserves the first install error without another lock mode.
 After installation, local setup authorizes the published `.envrc` with native
 `direnv allow`; CI skips that authorization. Setup never renders, compares or
 repairs environment files: `make check` verifies environment provenance and
-projection drift, and local `make check` owns regeneration. Repository batch operations
-such as `codegen mise-artifacts` select `all` in local workspaces; attached
-members, standalone repositories and CI select `self`. Git declarations own discovery
+projection drift, and local `make check` owns regeneration. The repository batch
+utility accepts an explicit `all` or `self` scope. Git declarations own discovery
 order, and each operation runs serially through its original validator or consumer.
 Missing required roots remain failed inventory entries. Explicit Git management,
 repository code-generation and read-only policies determine applicability; inapplicable
 entries retain their reason and receive no successful native outcome. Independent roots
 continue after a returned failure, and the original first failure remains the command
-result. The typed receipts in `.reports/setup-operations/` record actual roots,
-execution,
-native outcomes, returned paths and central issues; CI preserves those reports.
+result. The batch utility publishes typed receipts under the exact worktree Git
+directory's `.reports/setup-operations/`. Each receipt records actual roots,
+execution, native outcomes, returned paths and central issues.
 
 The original tool bootstrap also publishes the elected operation report before
 Python or the installed Infra CLI is available. Its shell EXIT handler records
