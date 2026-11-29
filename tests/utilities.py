@@ -296,6 +296,7 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
             u.Tests.WorktreeFixture.write_python_project(
                 project_root,
                 repository.distribution,
+                package=shape.package,
             )
             for relative, command in shape.commands:
                 u.Tests.write_promoted_command(project_root / relative, command)

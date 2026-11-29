@@ -1984,6 +1984,10 @@ required by default before handlers and hooks. `make check` keeps that boundary:
 a missing or invalid environment stops before hooks or convergence. A local check
 then converges generation, repairs and formatting through its private phase
 handlers; those handlers do not declare public `gen`, `fix` or `fmt` verbs.
+Repository verb groups order the sections in `make help`. A verb with a
+declared CLI route uses the console script in the elected runtime and passes
+each nonempty Make input as one quoted option value. Content-only scaffolds
+keep the build no-op and create no package facade stems.
 Convergence snapshots the root and each declared workspace member. Each
 snapshot starts from that repository's `HEAD` in a temporary Git index, then
 captures working tree changes. This preserves gitlinks and the real staging
@@ -5585,6 +5589,8 @@ the same source to find receiver references.
 Tooling derived from planned Python sources uses that same injected view for
 first-party namespace discovery as well as runtime bases. Its source walk
 includes directories such as a planned `src/` before they exist on disk.
+Namespace discovery prunes hidden and excluded directories before descending
+into them, including a provisioned checkout runtime.
 Physical checkout discovery continues to use Git's inventory.
 The lazy-initializer orchestrator binds its existing planning, rendering, source-view
 and snapshot owners directly. Its first-party namespace phase likewise binds the

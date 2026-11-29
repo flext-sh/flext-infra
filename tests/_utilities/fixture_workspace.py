@@ -878,7 +878,9 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
             return root
 
         @classmethod
-        def write_python_project(cls, root: Path, distribution: str) -> Path:
+        def write_python_project(
+            cls, root: Path, distribution: str, *, package: bool = True
+        ) -> Path:
             """Write the minimum typed project used by real Git fixtures.
 
             The internal dependency declares its own direct Git source: the
@@ -924,9 +926,13 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
                 f'[project.urls]\nRepository = "{repository_url}"\n{tooling}',
                 encoding="utf-8",
             )
-            package = root / "src" / distribution.replace("-", "_")
-            package.mkdir(parents=True)
-            (package / "__init__.py").write_text("", encoding="utf-8")
+            if package:
+                source_package = root / "src" / distribution.replace("-", "_")
+                source_package.mkdir(parents=True)
+                (source_package / "__init__.py").write_text("", encoding="utf-8")
+            else:
+                with pyproject.open("a", encoding="utf-8") as declaration:
+                    declaration.write("\n[tool.uv]\npackage = false\n")
             return pyproject
 
         @staticmethod

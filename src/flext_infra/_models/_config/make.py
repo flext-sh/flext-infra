@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Annotated, Literal, Self
@@ -232,6 +233,25 @@ class FlextInfraModelsConfigMake(
                 ),
             ),
         ] = ()
+
+        @m.model_validator(mode="after")
+        def _validate_cli_argument_names(self) -> Self:
+            """Require Make identifiers for inputs transported as CLI options.
+
+            Returns:
+                The validated verb.
+
+            Raises:
+                ValueError: If a CLI input cannot be exported as a Make variable.
+
+            """
+            if self.cli and any(
+                re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", name) is None
+                for name in self.arguments
+            ):
+                msg = f"{self.name}: CLI arguments must use Make identifiers"
+                raise ValueError(msg)
+            return self
 
     class MakeVerbGroupSpec(FlextInfraModelsConfigContract.ConfigContract):
         """One ordered `make help` section of repository-owned verbs."""

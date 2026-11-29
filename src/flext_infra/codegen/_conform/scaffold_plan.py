@@ -477,7 +477,11 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
         missing_stems: tuple[p.Infra.CodegenFilePlan, ...] = ()
         # A consumer's facades compose its consumed distribution, which is not
         # installed before ``make setup``; ``codegen scaffold`` seeds them after.
-        if project is not None and project.package_name is not None:
+        if (
+            render_inputs.target.repository.package
+            and project is not None
+            and project.package_name is not None
+        ):
             missing_stems = FlextInfraCodegenScaffolder.plan_stems(
                 render_inputs.target.root,
                 project,

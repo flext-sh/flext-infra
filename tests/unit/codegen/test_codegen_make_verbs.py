@@ -157,7 +157,12 @@ class TestsFlextInfraCodegenMakeVerbs:
         for invocation in check_invocations:
             tm.that(invocation, lacks="--apply")
         for gate_set in (c.Infra.CheckGateSet.FIX, c.Infra.CheckGateSet.FMT):
-            tm.that(makefile, has=f"--gate-set {gate_set.value} --apply")
+            apply_calls = tuple(
+                line
+                for line in makefile.splitlines()
+                if f"--gate-set {gate_set.value} " in line and "--apply" in line.split()
+            )
+            tm.that(apply_calls, length=1)
         tm.that(makefile, lacks="--report-findings")
 
     @staticmethod
@@ -245,20 +250,21 @@ class TestsFlextInfraCodegenMakeVerbs:
             "example": "make sync",
             "mutates": False,
         }
-        project_root, _repository_root = u.Tests.render_make_environment(
-            tmp_path,
-            c.Infra.MakeProfile.STANDALONE,
-            shape=u.Tests.MakeEnvironmentShape(
-                script_dispatch=script_dispatch,
-                commands=(("scripts/sync/all.sh", command),),
-            ),
+        workspace = u.Tests.standalone_workspace(tmp_path)
+        u.Tests.write_promoted_command(tmp_path / "scripts/sync/all.sh", command)
+        repository = workspace.repository.model_copy(
+            update={"script_dispatch": script_dispatch},
         )
-        makefile = (project_root / "Makefile").read_text(encoding="utf-8")
+        makefile = u.Tests.conform_makefile_text(
+            tmp_path,
+            workspace.model_copy(update={"repository": repository}),
+        )
         tm.that(
             makefile,
             has="_builtin-sync: _builtin_require_environment\n\t$(call _dispatch,sync)",
         )
-        tm.that(makefile, has="scripts/dispatch.py")
+        dispatcher = Path(script_dispatch.dispatcher).with_suffix("")
+        tm.that(makefile, has=f"python -m {'.'.join(dispatcher.parts)}")
 
     @staticmethod
     def test_arbitrary_unknown_command_line_variable_is_ignored(
@@ -306,7 +312,8 @@ class TestsFlextInfraCodegenMakeVerbs:
         tm.that(
             makefile,
             has=(
-                "_setup_provision: _builtin_require_github_credential "
+                "_setup_provision: _builtin_require_workspace "
+                "_builtin_require_github_credential "
                 "_bootstrap_setup_tools"
             ),
         )
@@ -374,18 +381,11 @@ class TestsFlextInfraCodegenMakeVerbs:
                 for line in lines
                 if line.startswith("PUBLIC_VERBS :=")
             )
-            builtin_tokens = next(
-                line[len("BUILTIN_VERBS :=") :].split()
-                for line in lines
-                if line.startswith("BUILTIN_VERBS :=")
-            )
-            public_padded = f" {' '.join(public_tokens)} "
-            builtin_padded = f" {' '.join(builtin_tokens)} "
+            expected = [verb.name for verb in declared if profile in verb.profiles]
+            tm.that(public_tokens, eq=expected)
             for verb in declared:
                 if profile not in verb.profiles:
                     continue
-                tm.that(public_padded, has=f" {verb.name} ")
-                tm.that(builtin_padded, has=f" {verb.name} ")
                 if verb.name not in body_free:
                     tm.that(makefile, has=f"_builtin-{verb.name}:")
 
