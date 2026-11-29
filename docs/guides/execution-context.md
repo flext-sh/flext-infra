@@ -5288,7 +5288,9 @@ those slots. The optional base module and class remain paired for ordinary
 skeleton consumers. Missing domains start without an invented first provider;
 their initializer owns the required documentation. Existing authored regions
 remain actual source inputs, never placeholder Config/Settings/Ping content.
-An owning composition's base order is part of that semantic contract. Two
+An owning composition's base order is part of that semantic contract.
+Repeated rendering recognizes a retained base by its native declaration
+identity across source views and keeps its precedence. Two
 individually valid domains can impose opposite precedence on shared ancestors,
 making their generated aggregate impossible to import. Repair the contradictory
 owning composition and preserve its consumed capabilities; do not hand-reorder
