@@ -25,7 +25,7 @@ _custom-tests:
 		if FLEXT_INFRA_PROFILE=false $(PROJECT_FLEXT_INFRA) validate cprofile-report \
 			--repository-root "$(PROJECT_ROOT)" --profile "$$profile" \
 			--run-receipt "$$profile.json" --output "$$report" \
-			--sort "$(PYTEST_PROFILE_SORT)" --limit "$(PYTEST_PROFILE_LIMIT)"; then \
+			--sort "$(PYTEST_PROFILE_SORT)" --limit 1000; then \
 			cat "$$report" || report_status=$$?; \
 		else \
 			report_status=$$?; \
