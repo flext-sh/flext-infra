@@ -10,7 +10,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, TypeAlias
+from typing import TYPE_CHECKING
 
 from flext_cli import FlextCliModels
 
@@ -86,8 +86,8 @@ class FlextInfraModels(FlextCliModels):
         """Infrastructure-domain models - all classes exposed directly."""
 
         if TYPE_CHECKING:
-            ModScanCounts: TypeAlias = FlextInfraModelsScan.ModScanCounts
-            ModOccurrenceReport: TypeAlias = FlextInfraModelsScan.ModOccurrenceReport
+            ModScanCounts = FlextInfraModelsScan.ModScanCounts
+            ModOccurrenceReport = FlextInfraModelsScan.ModOccurrenceReport
 
 
 m = FlextInfraModels

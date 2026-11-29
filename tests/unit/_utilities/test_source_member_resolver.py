@@ -59,12 +59,8 @@ class TestsFlextInfraSourceMemberResolver:
                 "receiver.child_module = False\n", False, id="module-destination"
             ),
             u.Tests.param("receiver.flag = foreign\n", False, id="module-value"),
-            u.Tests.param(
-                "receiver.opaque = False\n", False, id="unknown-destination"
-            ),
-            u.Tests.param(
-                "receiver.flag = missing_value\n", False, id="unknown-value"
-            ),
+            u.Tests.param("receiver.opaque = False\n", False, id="unknown-destination"),
+            u.Tests.param("receiver.flag = missing_value\n", False, id="unknown-value"),
             u.Tests.param(
                 "replacement = False\nreceiver.flag = replacement[0]\n",
                 False,

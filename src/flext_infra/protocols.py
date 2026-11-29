@@ -7,7 +7,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, TypeAlias
+from typing import TYPE_CHECKING
 
 from flext_cli import FlextCliProtocols
 
@@ -113,10 +113,10 @@ class FlextInfraProtocols(FlextCliProtocols):
         """Aggregate source-derived protocol contracts."""
 
         if TYPE_CHECKING:
-            NativeStorageSlot: TypeAlias = FlextInfraProtocolsCheck.NativeStorageSlot
-            RopeWildcard: TypeAlias = FlextInfraProtocolsRopeRuntime.RopeWildcard
-            ModScanCounts: TypeAlias = FlextInfraProtocolsScan.ModScanCounts
-            ModOccurrenceReport: TypeAlias = FlextInfraProtocolsScan.ModOccurrenceReport
+            NativeStorageSlot = FlextInfraProtocolsCheck.NativeStorageSlot
+            RopeWildcard = FlextInfraProtocolsRopeRuntime.RopeWildcard
+            ModScanCounts = FlextInfraProtocolsScan.ModScanCounts
+            ModOccurrenceReport = FlextInfraProtocolsScan.ModOccurrenceReport
 
 
 p = FlextInfraProtocols
