@@ -14,28 +14,83 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from flext_infra import config
-from tests import c, m, p, tm, u
+from tests import c, m, p, t, tm, u
 
 pytestmark = c.Tests.MARK.slow
-
-
-_STATUS_SHAPE = u.Tests.MakeEnvironmentShape(
-    extra_verbs=(m.Infra.MakeVerbSpec(name="status", description="Probe activation."),),
-)
 
 
 class TestsFlextInfraCodegenMakeEnvironment:
     """Prove generated operations ignore the caller shell environment."""
 
+    @u.Tests.fixture(scope="session")
+    @staticmethod
+    def _status_template(tmp_path_factory: t.Tests.TempPathFactory) -> Path:
+        """Render the declared status verb and its activation artifacts once.
+
+        Returns:
+            The generated standalone template.
+
+        """
+        root, _ = u.Tests.render_make_environment(
+            tmp_path_factory.mktemp("status-template"),
+            c.Infra.MakeProfile.STANDALONE,
+            shape=u.Tests.MakeEnvironmentShape(
+                extra_verbs=(
+                    m.Infra.MakeVerbSpec(
+                        name="status", description="Probe activation."
+                    ),
+                ),
+            ),
+        )
+        return root
+
+    @u.Tests.fixture(scope="session")
+    @staticmethod
+    def _plain_template(tmp_path_factory: t.Tests.TempPathFactory) -> Path:
+        """Render the standard standalone activation artifacts once.
+
+        Returns:
+            The generated template with the standard verbs.
+
+        """
+        root, _ = u.Tests.render_make_environment(
+            tmp_path_factory.mktemp("plain-template"), c.Infra.MakeProfile.STANDALONE
+        )
+        return root
+
+    @staticmethod
+    def _activation_checkout(tmp_path: Path, template: Path) -> Path:
+        """Copy and activate the template at its new physical root.
+
+        Returns:
+            The isolated checkout with its own Mise and direnv approval.
+
+        """
+        root = u.Tests.resolved_make_checkout(
+            template, tmp_path, c.Infra.MakeProfile.STANDALONE
+        )
+        u.Tests.copy_tracked_mise_seeds(root, source_root=template)
+        tm.ok(u.Cli.run_checked(["direnv", "allow", str(root)], cwd=root))
+        return root
+
+    @u.Tests.fixture
+    @classmethod
+    def status_checkout(cls, tmp_path: Path, _status_template: Path) -> Path:
+        """Return an independent checkout declaring the status verb."""
+        return cls._activation_checkout(tmp_path, _status_template)
+
+    @u.Tests.fixture
+    @classmethod
+    def plain_checkout(cls, tmp_path: Path, _plain_template: Path) -> Path:
+        """Return an independent checkout declaring only the standard verbs."""
+        return cls._activation_checkout(tmp_path, _plain_template)
+
     @staticmethod
     def test_credential_rewrite_rejection_never_prints_the_git_key(
         tmp_path: Path,
+        plain_checkout: Path,
     ) -> None:
         """Native Make refuses a credential-bearing rewrite without exposing it."""
-        project_root, _ = u.Tests.render_make_environment(
-            tmp_path,
-            c.Infra.MakeProfile.STANDALONE,
-        )
         credential = "fixture-credential-sentinel"
         source = (
             f'[url "https://fixture-user:{credential}@github.com/"]\n'
@@ -46,7 +101,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
         checked = tm.ok(
             u.Tests.run_isolated_make(
                 ["--no-print-directory", "check"],
-                cwd=project_root,
+                cwd=plain_checkout,
                 env={
                     "GIT_CONFIG_GLOBAL": str(global_config),
                     "GIT_CONFIG_NOSYSTEM": c.ParserBooleanToken.ONE,
@@ -61,6 +116,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
     @staticmethod
     def test_ci_dispatch_resolves_mise_tools_outside_the_project(
         tmp_path: Path,
+        status_checkout: Path,
     ) -> None:
         """CI activates a verb inside the project Mise environment, as direnv does.
 
@@ -69,18 +125,13 @@ class TestsFlextInfraCodegenMakeEnvironment:
         test builds) finds no configured version and the verb diverges from
         the same verb run locally.
         """
-        project_root, _ = u.Tests.render_make_environment(
-            tmp_path,
-            c.Infra.MakeProfile.STANDALONE,
-            shape=_STATUS_SHAPE,
-        )
-        tm.ok(u.Tests.create_python_environment(project_root))
+        tm.ok(u.Tests.create_python_environment(status_checkout))
         checkout_mise = Path(__file__).resolve().parents[3] / ".bin" / "mise"
-        (project_root / ".bin").mkdir(exist_ok=True)
-        (project_root / ".bin" / "mise").symlink_to(checkout_mise)
+        (status_checkout / ".bin").mkdir(exist_ok=True)
+        (status_checkout / ".bin" / "mise").symlink_to(checkout_mise)
         outside = tmp_path / "outside-the-project"
         outside.mkdir()
-        (project_root / "custom.mk").write_text(
+        (status_checkout / "custom.mk").write_text(
             "_custom-status:\n"
             f'\t@cd "{outside}" && command -v uv > "$(PROJECT_ROOT)/tool.log"\n',
             encoding="utf-8",
@@ -88,7 +139,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
         process = tm.ok(
             u.Tests.run_isolated_make(
                 ["--no-print-directory", "status"],
-                cwd=project_root,
+                cwd=status_checkout,
                 env={
                     config.Infra.codegen.make.ci.variable: (
                         config.Infra.codegen.make.ci.value
@@ -102,7 +153,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
             eq=True,
             msg=process.stdout + process.stderr,
         )
-        resolved = (project_root / "tool.log").read_text(encoding="utf-8").strip()
+        resolved = (status_checkout / "tool.log").read_text(encoding="utf-8").strip()
         tm.that(resolved, has=f"{os.sep}installs{os.sep}uv{os.sep}")
 
     @staticmethod
@@ -164,6 +215,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
     @c.Tests.MARK.parametrize("host_command", [False, True])
     def test_make_hands_the_selected_credential_to_the_real_mise_child(
         tmp_path: Path,
+        status_checkout: Path,
         *,
         host_command: bool,
     ) -> None:
@@ -176,18 +228,16 @@ class TestsFlextInfraCodegenMakeEnvironment:
         declared command runs in the host Mise scope, so a parent Make's
         runtime-scoped Mise variables never hide the host's gh from it.
         """
-        project_root, _ = u.Tests.render_make_environment(
-            tmp_path,
-            c.Infra.MakeProfile.STANDALONE,
-            shape=_STATUS_SHAPE,
-        )
         tm.ok(
             u.Cli.run_checked(
-                ["uv", "venv", "--python", sys.executable, str(project_root / ".venv")],
-                cwd=project_root,
+                [
+                    "uv", "venv", "--python", sys.executable,
+                    str(status_checkout / ".venv"),
+                ],
+                cwd=status_checkout,
             ),
         )
-        (project_root / "auth_probe.py").write_text(
+        (status_checkout / "auth_probe.py").write_text(
             "import os\n"
             "values = {os.environ.get(name) for name in "
             "('GITHUB_TOKEN', 'GH_TOKEN', 'MISE_GITHUB_TOKEN')}\n"
@@ -195,7 +245,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
             "print('mise-authenticated')\n",
             encoding="utf-8",
         )
-        (project_root / "custom.mk").write_text(
+        (status_checkout / "custom.mk").write_text(
             "_custom-status:\n"
             '\t@mise -C "$(PROJECT_ROOT)" exec -- '
             '"$(RUNTIME_PYTHON)" "$(PROJECT_ROOT)/auth_probe.py"\n',
@@ -205,13 +255,13 @@ class TestsFlextInfraCodegenMakeEnvironment:
         process = tm.ok(
             u.Tests.run_isolated_make(
                 ["--no-print-directory", "status"],
-                cwd=project_root,
+                cwd=status_checkout,
                 env={
                     "EXPECTED_CREDENTIAL": credential,
                     **(
                         TestsFlextInfraCodegenMakeEnvironment._lane_scope_over_host_gh(
                             tmp_path,
-                            project_root,
+                            status_checkout,
                             credential,
                         )
                         if host_command
@@ -233,6 +283,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
     @c.Tests.MARK.parametrize("credential", ["", "invalid-test-credential"])
     def test_make_without_gh_auth_stops_at_the_environment_boundary(
         tmp_path: Path,
+        status_checkout: Path,
         verb: str,
         credential: str,
     ) -> None:
@@ -242,18 +293,13 @@ class TestsFlextInfraCodegenMakeEnvironment:
         declared environment boundary with the ``make setup`` cure; neither
         asks for authentication nor creates an environment.
         """
-        project_root, _ = u.Tests.render_make_environment(
-            tmp_path,
-            c.Infra.MakeProfile.STANDALONE,
-            shape=_STATUS_SHAPE,
-        )
         empty_config = tmp_path / "empty-gh-config"
         empty_config.mkdir()
         unset = ""
         process = tm.ok(
             u.Tests.run_isolated_make(
                 ["--no-print-directory", verb],
-                cwd=project_root,
+                cwd=status_checkout,
                 env={
                     "GH_CONFIG_DIR": str(empty_config),
                     "GH_TOKEN": credential,
@@ -276,32 +322,27 @@ class TestsFlextInfraCodegenMakeEnvironment:
                 has=["workspace interpreter is not provisioned", "make setup"],
             )
         tm.that(output, lacks="authentication is required")
-        tm.fail((project_root / ".venv").exists())
+        tm.fail((status_checkout / ".venv").exists())
 
     @staticmethod
     @c.Tests.MARK.parametrize("failure_return", [None, 37])
     def test_public_dispatch_activates_once_before_hooks(
-        tmp_path: Path,
+        status_checkout: Path,
         *,
         failure_return: int | None,
     ) -> None:
         """Real direnv evaluates before dispatch and stops an invalid environment."""
-        project_root, _ = u.Tests.render_make_environment(
-            tmp_path,
-            c.Infra.MakeProfile.STANDALONE,
-            shape=_STATUS_SHAPE,
-        )
-        runtime_environment = u.Infra.runtime_environment_dir(project_root)
-        tm.ok(u.Tests.create_python_environment(project_root))
+        runtime_environment = u.Infra.runtime_environment_dir(status_checkout)
+        tm.ok(u.Tests.create_python_environment(status_checkout))
         tm.fail(runtime_environment.is_symlink())
         tm.ok((runtime_environment / "bin" / "python").is_symlink())
-        (project_root / ".envrc.local").write_text(
+        (status_checkout / ".envrc.local").write_text(
             "printf 'activated\\n' >> activation.log\n"
             'export MAKE_ACTIVATION_PROOF="$PROJECT_ROOT"\n'
             + (f"return {failure_return}\n" if failure_return is not None else ""),
             encoding="utf-8",
         )
-        (project_root / "custom.mk").write_text(
+        (status_checkout / "custom.mk").write_text(
             ".PHONY: pre-status _custom-status post-status\n"
             + "".join(
                 f"{target}:\n"
@@ -320,15 +361,15 @@ class TestsFlextInfraCodegenMakeEnvironment:
         process = tm.ok(
             u.Tests.run_isolated_make(
                 ["--no-print-directory", "status"],
-                cwd=project_root,
+                cwd=status_checkout,
             ),
         )
-        activation = project_root / "activation.log"
+        activation = status_checkout / "activation.log"
         tm.that(activation.is_file(), eq=True, msg=process.stdout + process.stderr)
         tm.that(activation.read_text(), eq="activated\n")
         if failure_return is not None:
             tm.fail(u.Cli.process_succeeded(process.outcome))
-            tm.fail((project_root / "dispatch.log").exists())
+            tm.fail((status_checkout / "dispatch.log").exists())
         else:
             tm.that(
                 u.Cli.process_succeeded(process.outcome),
@@ -336,11 +377,11 @@ class TestsFlextInfraCodegenMakeEnvironment:
                 msg=process.stdout + process.stderr,
             )
             tm.that(
-                (project_root / "dispatch.log").read_text().splitlines(),
+                (status_checkout / "dispatch.log").read_text().splitlines(),
                 eq=["pre-status", "_custom-status", "post-status"],
             )
             tm.that(
-                (project_root / "runtime.log").read_text().strip(),
+                (status_checkout / "runtime.log").read_text().strip(),
                 eq=str(runtime_environment),
             )
 
@@ -353,33 +394,31 @@ class TestsFlextInfraCodegenMakeEnvironment:
     )
     def test_foreign_environment_is_rejected_before_effects(
         tmp_path: Path,
+        status_checkout: Path,
         verb: str,
         environment_part: str,
         *,
         broken: bool,
     ) -> None:
         """A borrowed environment is preserved and rejected before activation."""
-        project_root, _ = u.Tests.render_make_environment(
-            tmp_path,
-            c.Infra.MakeProfile.STANDALONE,
-            shape=_STATUS_SHAPE,
-        )
         foreign = tmp_path / "foreign" / ".venv"
         marker = foreign / "owner.txt"
         if not broken:
             foreign.mkdir(parents=True)
             marker.write_text("foreign workspace", encoding="utf-8")
-        runtime_environment = u.Infra.runtime_environment_dir(project_root)
+        runtime_environment = u.Infra.runtime_environment_dir(status_checkout)
         borrowed = {
             "runtime": runtime_environment,
             "runtime-bin": runtime_environment / "bin",
-        }.get(environment_part, project_root / environment_part)
+        }.get(environment_part, status_checkout / environment_part)
         borrowed.parent.mkdir(parents=True, exist_ok=True)
         borrowed.symlink_to(foreign, target_is_directory=True)
-        effect = project_root / "activation-effect"
-        (project_root / ".envrc").write_text(f'touch "{effect}"\n', encoding="utf-8")
+        effect = status_checkout / "activation-effect"
+        (status_checkout / ".envrc").write_text(f'touch "{effect}"\n', encoding="utf-8")
         process = tm.ok(
-            u.Tests.run_isolated_make(["--no-print-directory", verb], cwd=project_root),
+            u.Tests.run_isolated_make(
+                ["--no-print-directory", verb], cwd=status_checkout
+            ),
         )
         tm.that(process.outcome.raw_return_code, ne=0)
         tm.that(
@@ -400,6 +439,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
     @c.Tests.MARK.parametrize("command_line", [False, True])
     def test_derived_workspace_paths_ignore_foreign_redirection(
         tmp_path: Path,
+        plain_checkout: Path,
         *,
         command_line: bool,
     ) -> None:
@@ -412,10 +452,6 @@ class TestsFlextInfraCodegenMakeEnvironment:
         from the environment or the command line, therefore never reaches a
         recipe's child process.
         """
-        project_root, _ = u.Tests.render_make_environment(
-            tmp_path,
-            c.Infra.MakeProfile.STANDALONE,
-        )
         foreign = tmp_path / "foreign"
         names = (
             "MAKEFILE_ROOT",
@@ -430,7 +466,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
             "VIRTUAL_ENV",
         )
         redirected = (*names, "UV_PROJECT")
-        (project_root / "custom.mk").write_text(
+        (plain_checkout / "custom.mk").write_text(
             "post-help:\n\t@printf '%s\\n' "
             + " ".join(f"'{name}=$({name})'" for name in names)
             + ' "UV_PROJECT_CHILD=$${UV_PROJECT-}"\n',
@@ -443,7 +479,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
                     "help",
                     *(f"{name}={foreign}" for name in redirected if command_line),
                 ],
-                cwd=project_root,
+                cwd=plain_checkout,
                 env=None if command_line else dict.fromkeys(redirected, str(foreign)),
             ),
         )
@@ -456,11 +492,11 @@ class TestsFlextInfraCodegenMakeEnvironment:
             "REPOSITORY_ROOT",
             "RUNTIME_ROOT",
         ):
-            tm.that(process.stdout, has=f"{name}={project_root}\n")
+            tm.that(process.stdout, has=f"{name}={plain_checkout}\n")
         for name in ("RUNTIME_VENV", "UV_PROJECT_ENVIRONMENT", "VIRTUAL_ENV"):
             tm.that(
                 process.stdout,
-                has=f"{name}={u.Infra.runtime_environment_dir(project_root)}\n",
+                has=f"{name}={u.Infra.runtime_environment_dir(plain_checkout)}\n",
             )
 
     @staticmethod
@@ -553,6 +589,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
             u.Tests.run_isolated_make(
                 ["--no-print-directory", "setup"],
                 cwd=project_root,
+                private_env={"GITHUB_TOKEN": t.SecretStr(os.environ["GITHUB_TOKEN"])},
             ),
         )
         tm.that(
@@ -914,20 +951,16 @@ class TestsFlextInfraCodegenMakeEnvironment:
     @staticmethod
     def test_public_dispatch_keeps_tools_outside_the_foreign_environment(
         tmp_path: Path,
+        status_checkout: Path,
     ) -> None:
         """Observe the selected tool and sanitized PATH inside the public verb."""
-        root, _ = u.Tests.render_make_environment(
-            tmp_path,
-            c.Infra.MakeProfile.STANDALONE,
-            shape=_STATUS_SHAPE,
-        )
-        tm.ok(u.Tests.create_python_environment(root))
+        tm.ok(u.Tests.create_python_environment(status_checkout))
         _, hostile_bin, env = (
             TestsFlextInfraCodegenMakeEnvironment._hostile_interpreter_probe(tmp_path)
         )
         tool_dir = tmp_path / "provisioned-tools"
         tool_dir.mkdir()
-        (root / c.Infra.CUSTOM_MAKE_FILENAME).write_text(
+        (status_checkout / c.Infra.CUSTOM_MAKE_FILENAME).write_text(
             "_custom-status:\n"
             "\t@command -v uv\n"
             '\t@printf "dispatch-path=%s\\n" "$$PATH"\n',
@@ -936,7 +969,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
         process = tm.ok(
             u.Tests.run_isolated_make(
                 ["--no-print-directory", "status"],
-                cwd=root,
+                cwd=status_checkout,
                 env={**env, "PATH": os.pathsep.join((str(tool_dir), env["PATH"]))},
             ),
         )
@@ -950,13 +983,9 @@ class TestsFlextInfraCodegenMakeEnvironment:
         tm.that(paths, lacks=[str(hostile_bin)])
 
     @staticmethod
-    def test_generated_operations_bind_uv_to_runtime_root(tmp_path: Path) -> None:
+    def test_generated_operations_bind_uv_to_runtime_root(plain_checkout: Path) -> None:
         """All generated uv operations use the profile-owned environment."""
-        project_root, _repository_root = u.Tests.render_make_environment(
-            tmp_path,
-            c.Infra.MakeProfile.STANDALONE,
-        )
-        makefile = (project_root / "Makefile").read_text()
+        makefile = (plain_checkout / "Makefile").read_text()
 
         tm.that(
             "override UV_PROJECT_ENVIRONMENT := $(RUNTIME_VENV)" in makefile,
@@ -971,23 +1000,23 @@ class TestsFlextInfraCodegenMakeEnvironment:
         # Make never accepts a caller-selected database path: it derives the
         # external persistent testmon cache from the typed SSOT and hands it
         # to the runner, which reads it exclusively from that Make input.
-        (project_root / "custom.mk").write_text(
+        (plain_checkout / "custom.mk").write_text(
             "post-help:\n\t@printf '%s\\n' 'RUNTIME_VENV=$(RUNTIME_VENV)'\n",
             encoding="utf-8",
         )
         environment = tm.ok(
             u.Tests.run_isolated_make(
                 ["--no-print-directory", "help"],
-                cwd=project_root,
+                cwd=plain_checkout,
             ),
         )
         tm.ok(u.Cli.process_succeeded(environment.outcome))
         # Primary standalone checkouts retain their local environment;
         # linked Git worktrees are exercised separately above.
-        checkout_venv = project_root.resolve() / c.Infra.ENVIRONMENT_DIRECTORY
-        tm.that(u.Infra.runtime_environment_dir(project_root), eq=checkout_venv)
+        checkout_venv = plain_checkout.resolve() / c.Infra.ENVIRONMENT_DIRECTORY
+        tm.that(u.Infra.runtime_environment_dir(plain_checkout), eq=checkout_venv)
         tm.that(environment.stdout, has=f"RUNTIME_VENV={checkout_venv}\n")
-        envrc = (project_root / ".envrc").read_text(encoding="utf-8")
+        envrc = (plain_checkout / ".envrc").read_text(encoding="utf-8")
         tm.that(
             envrc,
             has=f'VENV_DIR="${{RUNTIME_ROOT}}/{c.Infra.ENVIRONMENT_DIRECTORY}"',
@@ -1018,21 +1047,17 @@ class TestsFlextInfraCodegenMakeEnvironment:
             lacks="$(UV_PROJECT)",
         )
         tm.ok('$(UV) build --project "$(PROJECT_ROOT)"' in makefile)
-        envrc = (project_root / ".envrc").read_text(encoding="utf-8")
+        envrc = (plain_checkout / ".envrc").read_text(encoding="utf-8")
         tm.that(envrc, lacks="export UV_PROJECT")
         for forced in ("PYTHONPYCACHEPREFIX", "export TMPDIR", "PROJECT_STATE_ROOT"):
             tm.that(envrc, lacks=forced)
 
     @staticmethod
     def test_generated_make_routes_a_focal_what_to_the_scoped_surface(
-        tmp_path: Path,
+        plain_checkout: Path,
     ) -> None:
         """A requested surface never plans the whole workspace first."""
-        project_root, _repository_root = u.Tests.render_make_environment(
-            tmp_path,
-            c.Infra.MakeProfile.STANDALONE,
-        )
-        makefile = (project_root / c.Infra.MAKEFILE_FILENAME).read_text(
+        makefile = (plain_checkout / c.Infra.MAKEFILE_FILENAME).read_text(
             encoding="utf-8"
         )
         tm.that(makefile, has='what="$(strip $(WHAT))"')
@@ -1041,14 +1066,10 @@ class TestsFlextInfraCodegenMakeEnvironment:
 
     @staticmethod
     def test_generated_make_appends_the_uv_file_transport_to_caller_git_config(
-        tmp_path: Path,
+        plain_checkout: Path,
     ) -> None:
         """An inherited Git policy cannot hide the uv cache file transport."""
-        project_root, _repository_root = u.Tests.render_make_environment(
-            tmp_path,
-            c.Infra.MakeProfile.STANDALONE,
-        )
-        (project_root / c.Infra.CUSTOM_MAKE_FILENAME).write_text(
+        (plain_checkout / c.Infra.CUSTOM_MAKE_FILENAME).write_text(
             "post-help:\n"
             "\t@printf 'key0=%s\\n' '$(GIT_CONFIG_KEY_0)'\n"
             "\t@printf 'value0=%s\\n' '$(GIT_CONFIG_VALUE_0)'\n"
@@ -1059,7 +1080,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
         process = tm.ok(
             u.Tests.run_isolated_make(
                 ["--no-print-directory", "help"],
-                cwd=project_root,
+                cwd=plain_checkout,
                 env={
                     "GIT_CONFIG_COUNT": "1",
                     "GIT_CONFIG_KEY_0": "caller.setting",
@@ -1101,18 +1122,13 @@ class TestsFlextInfraCodegenMakeEnvironment:
 
     @staticmethod
     def test_public_gate_fails_closed_before_managed_environment_exists(
-        tmp_path: Path,
+        plain_checkout: Path,
     ) -> None:
         """A public gate preserves the canonical setup-required diagnostic."""
-        project_root, _repository_root = u.Tests.render_make_environment(
-            tmp_path,
-            c.Infra.MakeProfile.STANDALONE,
-        )
-
         process = tm.ok(
             u.Tests.run_isolated_make(
                 ["--no-print-directory", "tests"],
-                cwd=project_root,
+                cwd=plain_checkout,
             ),
         )
 
@@ -1147,15 +1163,11 @@ class TestsFlextInfraCodegenMakeEnvironment:
 
     @staticmethod
     def test_activated_environment_resolves_managed_host_tools_first(
-        tmp_path: Path,
+        plain_checkout: Path,
     ) -> None:
         """The activated checkout resolves host tools to the managed shim farm."""
-        project_root, _repository_root = u.Tests.render_make_environment(
-            tmp_path,
-            c.Infra.MakeProfile.STANDALONE,
-        )
         managed = ("gc", "bd", "rtk", "openmoat")
-        (project_root / "custom.mk").write_text(
+        (plain_checkout / "custom.mk").write_text(
             ".PHONY: probe-host-tools\n"
             "probe-host-tools:\n"
             "\t@printf '%s\\n' \"$$PATH\" > resolved-path.txt\n"
@@ -1166,14 +1178,14 @@ class TestsFlextInfraCodegenMakeEnvironment:
         )
         tm.ok(
             u.Cli.run_checked(
-                (c.Infra.CLI_DIRENV, "allow", str(project_root)),
-                cwd=project_root,
+                (c.Infra.CLI_DIRENV, "allow", str(plain_checkout)),
+                cwd=plain_checkout,
             ),
         )
         process = tm.ok(
             u.Tests.run_isolated_make(
                 ["--no-print-directory", "probe-host-tools"],
-                cwd=project_root,
+                cwd=plain_checkout,
             ),
         )
         tm.that(
@@ -1182,14 +1194,14 @@ class TestsFlextInfraCodegenMakeEnvironment:
             msg=process.stdout + process.stderr,
         )
         entries = (
-            (project_root / "resolved-path.txt")
+            (plain_checkout / "resolved-path.txt")
             .read_text(
                 encoding="utf-8",
             )
             .split(os.pathsep)
         )
         resolved_gc = (
-            (project_root / "resolved-gc.txt")
+            (plain_checkout / "resolved-gc.txt")
             .read_text(
                 encoding="utf-8",
             )
@@ -1201,7 +1213,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
                 tm.that(farm, lt=entries.index(system_root))
         for tool in managed:
             resolved = (
-                (project_root / f"resolved-{tool}.txt")
+                (plain_checkout / f"resolved-{tool}.txt")
                 .read_text(
                     encoding="utf-8",
                 )
