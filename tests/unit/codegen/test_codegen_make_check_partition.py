@@ -241,6 +241,10 @@ class TestsFlextInfraCodegenMakeCheckPartition:
         with u.Tests.raises(e.PydanticValidationError, match="tokens must be distinct"):
             m.Infra.MakeSpec.model_validate(payload)
 
+
+class TestsFlextInfraCodegenMakeWorkflowContracts:
+    """Enforce workflow order, lifecycle admission and runtime prerequisites."""
+
     @staticmethod
     def test_ci_workflow_runs_only_the_ci_partition() -> None:
         """The CI job runs each approval verb once, in order, under the CI token.
