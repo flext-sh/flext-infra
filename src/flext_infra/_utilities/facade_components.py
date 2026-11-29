@@ -73,8 +73,8 @@ class FlextInfraUtilitiesFacadeComponents:
         overlay vs live module scan); object identity would then reject a
         binding that is in fact the class the facade already imports. Two
         bindings name the same target when both are classes of the same
-        qualified origin (module + name); a genuine collision — a different
-        class reusing the short name — keeps the occupation verdict.
+        qualified origin (module + complete scope path); a genuine collision —
+        a different class reusing the short name — keeps the occupation verdict.
 
         Returns:
             Whether both objects denote the same underlying class.
@@ -84,12 +84,9 @@ class FlextInfraUtilitiesFacadeComponents:
             return True
         if not FlextInfraUtilitiesRopeRuntime.abstract_class(occupied):
             return False
-        occupied_module = occupied.get_module()
-        return (
-            occupied_module is not None
-            and occupied_module.get_name() == provider.get_module().get_name()
-            and occupied.get_name() == provider.get_name()
-        )
+        identity = FlextInfraUtilitiesRopeRuntimeModules.native_object_identity
+        provider_identity = identity(provider)
+        return bool(provider_identity) and identity(occupied) == provider_identity
 
     @staticmethod
     def generate_module_skeleton(
