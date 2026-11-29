@@ -1195,14 +1195,15 @@ class FlextInfraUtilitiesFacadeMembers:
         """
         package = FlextInfraUtilitiesPyprojectConform.project_package_name(project)
         letters = sorted(set(config.Infra.tooling.facade_members.owners.values()))
-        if cache is None:
-            cache = {}
+        cache = {} if cache is None else cache
         lineage = cls.facade_member_lineage(
             package, letters, source_project=source_project
         )
         references: dict[str, set[str]] = {}
         names: dict[str, set[str]] = {}
         for root in lineage:
+            if root != package and referenced == frozenset():
+                continue
             facades = cls.facade_source_classes(
                 root, letters, source_project=source_project
             )

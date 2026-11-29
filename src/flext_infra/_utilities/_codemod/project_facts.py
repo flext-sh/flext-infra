@@ -1201,7 +1201,9 @@ class FlextInfraUtilitiesCodemodProjectFacts:
         return tuple(sorted(found))
 
     @classmethod
-    def codemod_partitioned_shapes(cls) -> t.StrTuple:
+    def codemod_partitioned_shapes(
+        cls, snapshot: p.Infra.WorkspaceSnapshot
+    ) -> t.StrTuple:
         """Name every catalog rule that declares ``metadata.scope.partition``.
 
         The partitioned renderer may emit exactly these shapes: the catalog's
@@ -1211,12 +1213,12 @@ class FlextInfraUtilitiesCodemodProjectFacts:
             The sorted ids of the partitioned catalog rules.
 
         """
-        rules, _documents = cls._infra_catalog()
+        rules, _documents = cls._infra_catalog(snapshot)
         return tuple(sorted(rule.id for rule in rules if rule.partitioned))
 
     @staticmethod
     def _infra_catalog(
-        snapshot: p.Infra.WorkspaceSnapshot | None = None,
+        snapshot: p.Infra.WorkspaceSnapshot,
     ) -> tuple[
         Sequence[p.Infra.CodemodRule],
         Mapping[Path, Sequence[t.JsonMapping]],
@@ -1230,10 +1232,8 @@ class FlextInfraUtilitiesCodemodProjectFacts:
         catalog = (
             FlextInfraConfig.ssot_config_dir().parent / c.Infra.CODEMOD_CONFIG_RELPATH
         )
-        if (
-            snapshot is not None
-            and (observed := snapshot.codemod_catalogs.get(catalog)) is not None
-        ):
+        observed = snapshot.codemod_catalogs.get(catalog)
+        if observed is not None:
             return observed
         documents: dict[Path, Sequence[t.JsonMapping]] = {}
         rules = FlextInfraUtilitiesCodemodRules.codemod_catalog_rules(
@@ -1242,8 +1242,7 @@ class FlextInfraUtilitiesCodemodProjectFacts:
             documents=documents,
         ).unwrap()
         observed = (rules, documents)
-        if snapshot is not None:
-            snapshot.codemod_catalogs[catalog] = observed
+        snapshot.codemod_catalogs[catalog] = observed
         return observed
 
     @classmethod
