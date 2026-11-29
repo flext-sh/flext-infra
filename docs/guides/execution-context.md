@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-11-29.2; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-11-29.5; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -3867,6 +3867,18 @@ its time inside a declared provider repository or the standard library; source-r
 filtering must not hide that caller chain from diagnosis. Both views use native pstats
 and the same complete immutable profile, without running or reconstructing the workload.
 
+Render a recorded pytest run through the public `validate cprofile-report` command,
+passing a captured profile and its paired `.pstats.json` as `--run-receipt`. The
+report owner authenticates the run context, selection and profile digests and elects
+all captured workers from that run; an anchor profile does not select tests or omit
+workers. Ordinary report ordering and row limits come from the pytest policy
+projected into Make. An explicit diagnostic invocation may expand the public
+report limit to expose installed-provider call chains; it changes only the printed
+rows, never the capture, test selection or deadlines. Render after the original operation has retained its native outcome, and keep
+that first failure if diagnostics also fail. A missing or corrupt capture is a
+reporting failure, never a successful measurement. Diagnostic rendering does not
+select another capture or rerun the workload.
+
 The standard Make operations admit the same opt-in setting:
 `FLEXT_INFRA_PROFILE=true make mod`,
 `FLEXT_INFRA_PROFILE=true make check` and `FLEXT_INFRA_PROFILE=true make tests`
@@ -5500,10 +5512,17 @@ is shared across the requested letters; qualified publishers remain qualified
 (`infra.contracts` and `infra.pulumi.lib` are independent publication boundaries).
 Source ancestry and declaration kinds retain the configured owner precedence;
 direct protocol declarations are not confused with concrete protocol descendants.
-A facade's Protocol/Generic marker is proven by native source ancestry; an
-unresolved provider from its previous generated projection is not a marker.
-The existing generated-base reconciliation owns removal of that retired provider,
-while authored unresolved bases retain their explicit failure.
+Facade namespace admission identifies `Protocol` among the direct effective bases
+returned by the native source engine, including aliased imports and parameterized
+bases such as `Protocol[T]`. The engine owns their `__mro_entries__` expansion;
+this decision does not compare generic alias identities or discard their arguments.
+An unresolved provider retained by a previous generated facade is not a protocol
+marker; its admission and re-derivation remain with the existing generated-provider
+owners, while authored unresolved bases retain their explicit failure. A namespace
+that directly combines `Protocol` with a concrete part still fails before
+publication. The same rule applies to nested namespace classes.
+Generated facade header rewrites retain the source offsets of the enclosing owner
+until stale bases have been removed.
 Binding identity is proven by the same alias declaration or exact nominal binding,
 never by equal expression text or generic origins with their arguments erased.
 Unknown kinds and unsupported dynamic identity proofs fail explicitly. No metadata
