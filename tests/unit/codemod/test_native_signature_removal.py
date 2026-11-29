@@ -81,6 +81,21 @@ class TestsFlextInfraNativeSignatureRemoval:
                 "'b'",
                 id="recursive-keyword-caller",
             ),
+            u.Tests.param(
+                "import inspect\n"
+                "def build(value: int, index: str, *, suffix: str = '!') -> str:\n"
+                "    if value:\n"
+                "        return index + build(value - 1, index=index, suffix=suffix)\n"
+                "    return suffix\n"
+                "evidence = (build(2, 'b'), "
+                "build(value=1, index='b', suffix='?'))\n"
+                "annotations = tuple((name, value) for name, value in "
+                "build.__annotations__.items() if name != 'index')\n"
+                "parameter_names = tuple(inspect.signature(build).parameters)\n",
+                "build",
+                "'b'",
+                id="recursive-keyword-caller-inside-the-body",
+            ),
         ],
     )
     def test_used_parameter_retirement_preserves_real_consumer(
@@ -189,3 +204,68 @@ class TestsFlextInfraNativeSignatureRemoval:
         ):
             u.Infra.signature_removal_changes(project, removal, (path,))
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
+
+    @staticmethod
+    def test_unreplaced_parameter_read_is_rejected(
+        rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
+    ) -> None:
+        """Caller keyword filtering cannot authorize a retained body reference."""
+        workspace, path = rope_contract_consumer
+        source = (
+            "def build(index: str) -> str:\n"
+            "    return index\n"
+            "evidence = build(index='retained')\n"
+        )
+        path.write_text(source, encoding=c.DEFAULT_ENCODING)
+        removal = m.Infra.RopeSignatureRemoval(
+            id="retained-parameter-reference",
+            target=f"{path.parent.name}.{path.stem}.build",
+            parameter="index",
+            replacement="index",
+        )
+        with u.Tests.raises(
+            ValueError, match="parameter still has native body references"
+        ):
+            u.Infra.plan_contract_rules(
+                workspace,
+                {path: source},
+                (),
+                options=m.Infra.ContractAdmissionOptions(signature_removals=(removal,)),
+            )
+        tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
+
+    @staticmethod
+    @c.Tests.MARK.parametrize(
+        "body",
+        [
+            u.Tests.param("    return index\n", id="direct-read"),
+            u.Tests.param(
+                "    def read() -> str:\n        return index\n    return read()\n",
+                id="captured-read",
+            ),
+        ],
+    )
+    def test_native_retirement_preserves_live_body_bindings(
+        rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
+        body: str,
+    ) -> None:
+        """Refuse retirement while direct or captured reads bind the parameter."""
+        workspace, path = rope_contract_consumer
+        source = "def build(index: str) -> str:\n" + body
+        original = source.encode(c.DEFAULT_ENCODING)
+        path.write_bytes(original)
+        project = workspace.rope_project
+        removal = m.Infra.RopeSignatureRemoval(
+            id="native-live-parameter-retirement",
+            target=f"{path.parent.name}.{path.stem}.build",
+            parameter="index",
+            replacement="'replacement'",
+        )
+        with (
+            u.Infra.workspace_planned_source_view(project, {path: source}),
+            u.Tests.raises(
+                ValueError, match="parameter still has native body references"
+            ),
+        ):
+            u.Infra.signature_removal_changes(project, removal, (path,))
+        tm.that(path.read_bytes(), eq=original)
