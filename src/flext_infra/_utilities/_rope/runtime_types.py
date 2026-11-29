@@ -31,6 +31,20 @@ class FlextInfraUtilitiesRopeRuntimeTypes(FlextInfraUtilitiesRopeRuntimeScopes):
     """Expose typed predicates for Rope runtime objects."""
 
     @classmethod
+    def source_binding_index(
+        cls, value: p.AttributeProbe
+    ) -> TypeGuard[t.Infra.RopeNativeBindingIndex]:
+        """Check the installed Rope class before using its native index queries.
+
+        Returns:
+            Whether the value is Rope's source binding index.
+
+        """
+        return isinstance(
+            value, cls.runtime_type("rope.base.sourcebindings", "SourceBindingIndex")
+        )
+
+    @classmethod
     def file_resource(cls, value: p.AttributeProbe) -> TypeGuard[t.Infra.RopeFile]:
         return isinstance(value, cls.runtime_type("rope.base.resources", "File"))
 
