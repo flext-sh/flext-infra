@@ -1,6 +1,7 @@
 # Recovery runbook
 
 <!-- Revision 2026-11-28.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-11-29.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos: named complete validation on demand. -->
 
 <!-- TOC START -->
 
@@ -168,9 +169,11 @@ native source, never the consumer's import merely to hide the missing dependency
 Before an administrative merge of diverged lanes: realign the branch
 (`git merge --no-ff` the declared integration base), then run the repository's
 applicable `make mod` rule or law selection and the declared check/test workflow on
-the realigned sources. Local `make check` owns generation, repair and formatting
-convergence; request `CHECK_PHASE=complete` for complete validation. The private
-generation/repair/format handlers are not additional public Make commands.
+the realigned sources. The ordinary validation operations are `make check` and
+`make tests`. Local `make check` owns generation, repair and formatting
+convergence. Request `make check-full` and `make tests-full` on demand or when the
+active acceptance requires complete evidence. The private generation/repair/format
+handlers are not additional public Make commands.
 Repair a broken Make projection through the documented bootstrap owner first.
 Textual mergeability is not semantic integrity.
 

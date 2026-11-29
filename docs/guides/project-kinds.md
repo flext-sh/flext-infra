@@ -2,6 +2,7 @@
 
 <!-- Revision 2026-11-28.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 <!-- Revision 2026-11-29.3; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos: explicit curated documentation scopes. -->
+<!-- Revision 2026-11-29.4; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos: named complete validation on demand. -->
 
 <!-- TOC START -->
 
@@ -107,8 +108,9 @@ parts:
 ### Gates
 
 Each gate selects applicability from the repository's own facts. Local
-`make check CHECK_PHASE=complete` selects the complete active inventory; bare
-`make check` selects primary admission. Applicable gates include lint, format,
+`make check-full` selects the complete active inventory on demand or when the
+active acceptance requires it; bare `make check` selects primary admission.
+Applicable gates include lint, format,
 Pyrefly type checking, security, markdown, duplication, layout, direnv, the lock
 and environment proofs and the codemod catalog over the repository's declared
 surfaces. Two gates are not applicable because they judge a
@@ -126,8 +128,12 @@ Once the consumed distribution is installed, seed the test facades:
 
 ```bash
 flext-infra codegen scaffold --repository-root .
-make check CHECK_PHASE=complete
+make check
+make tests
 ```
+
+Request `make check-full` and `make tests-full` separately when complete
+qualification is requested or required by the active acceptance.
 
 `codegen init` runs before the consumed distribution is installed, so it does not seed
 test facades: those compose the distribution's facades and are seeded by

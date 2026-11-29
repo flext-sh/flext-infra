@@ -58,13 +58,14 @@ class TestsFlextInfraCodegenMakeCheckPartition:
             )
 
     @staticmethod
-    def test_complete_workflow_accepts_the_explicit_full_verb() -> None:
+    @c.Tests.MARK.parametrize("verb", [c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL])
+    def test_complete_workflow_accepts_the_explicit_full_verb(verb: str) -> None:
         """Both typed spellings retain the same complete workflow transport."""
         payload = config.Infra.codegen.make.model_dump(
             mode="json", exclude_computed_fields=True
         )
         payload["workflow"] = [
-            {**row, "verb": c.Infra.VERB_CHECK_FULL}
+            {**row, "verb": verb}
             if row["verb"] == c.Infra.VERB_CHECK
             and row["phase"] == c.Infra.CheckPhase.COMPLETE
             else row
@@ -72,9 +73,14 @@ class TestsFlextInfraCodegenMakeCheckPartition:
         ]
         make = m.Infra.MakeSpec.model_validate(payload)
         complete = next(
-            step for step in make.workflow if step.verb == c.Infra.VERB_CHECK_FULL
+            step
+            for step in make.workflow
+            if step.verb in {c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL}
+            and step.phase == c.Infra.CheckPhase.COMPLETE
         )
         tm.that(complete.make_command, eq=f"make {c.Infra.VERB_CHECK_FULL}")
+        tm.that(make.approval_wrapper_verbs, has=c.Infra.VERB_CHECK)
+        tm.that(make.approval_wrapper_verbs, has=c.Infra.VERB_CHECK_FULL)
 
     @staticmethod
     @c.Tests.MARK.parametrize("verb", (c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL))
@@ -291,6 +297,10 @@ class TestsFlextInfraCodegenMakeCheckPartition:
         with u.Tests.raises(e.PydanticValidationError, match="tokens must be distinct"):
             m.Infra.MakeSpec.model_validate(payload)
 
+
+class TestsFlextInfraCodegenMakeWorkflowContracts:
+    """Enforce workflow order, lifecycle admission and runtime prerequisites."""
+
     @staticmethod
     def test_ci_workflow_runs_only_the_ci_partition() -> None:
         """The CI job runs each approval verb once, in order, under the CI token.
@@ -402,6 +412,25 @@ class TestsFlextInfraCodegenMakeCheckPartition:
             m.Infra.MakeSpec.model_validate(payload)
 
     @staticmethod
+    @c.Tests.MARK.parametrize("verb", [c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL])
+    def test_ci_workflow_rejects_automatic_complete_checks(verb: str) -> None:
+        """Neither complete check transport belongs in automatic fast CI."""
+        payload = config.Infra.codegen.make.model_dump(
+            mode="json", exclude_computed_fields=True
+        )
+        payload["workflow"] = [
+            *u.Tests.json_rows(payload, "workflow"),
+            m.Infra.MakeWorkflowStepSpec(
+                identity="fixture-complete-check",
+                verb=verb,
+                phase=c.Infra.CheckPhase.COMPLETE,
+                contexts=("local", "ci"),
+            ).model_dump(mode="json", exclude_computed_fields=True),
+        ]
+        with u.Tests.raises(e.PydanticValidationError, match="CI requires setup"):
+            m.Infra.MakeSpec.model_validate(payload)
+
+    @staticmethod
     @c.Tests.MARK.parametrize(("first", "second"), [("setup", "check")])
     def test_ci_workflow_rejects_reordered_milestones(first: str, second: str) -> None:
         """Provisioning precedes the approval milestones."""
@@ -476,7 +505,12 @@ class TestsFlextInfraCodegenMakeCheckPartition:
 
     @staticmethod
     @c.Tests.MARK.parametrize("verb", [c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL])
-    def test_ci_workflow_requires_all_profile_verbs(verb: str) -> None:
+    @c.Tests.MARK.parametrize("declared", [False, True])
+    def test_ci_workflow_requires_all_profile_verbs(
+        verb: str,
+        *,
+        declared: bool,
+    ) -> None:
         """A declared workflow operation must be callable by every consumer."""
         payload = config.Infra.codegen.make.model_dump(
             mode="json", exclude_computed_fields=True
@@ -487,9 +521,48 @@ class TestsFlextInfraCodegenMakeCheckPartition:
             if row["name"] == verb
             else row
             for row in u.Tests.json_rows(payload, "verbs")
+            if declared or row["name"] != verb
         ]
         with u.Tests.raises(
-            e.PydanticValidationError, match="available in every profile"
+            e.PydanticValidationError,
+            match=(
+                "available in every profile"
+                if declared
+                else "make workflow verbs are not declared public verbs"
+            ),
+        ):
+            m.Infra.MakeSpec.model_validate(payload)
+
+    @staticmethod
+    @c.Tests.MARK.parametrize("declared", [False, True])
+    def test_lifecycle_requires_all_profile_verbs(*, declared: bool) -> None:
+        """Lifecycle commands reject absent or profile-incomplete public handlers."""
+        payload = config.Infra.codegen.make.model_dump(
+            mode="json", exclude_computed_fields=True
+        )
+        operation = m.Infra.MakeVerbSpec(
+            name="fixture-lifecycle",
+            description="Additional lifecycle operation",
+            profiles=tuple(c.Infra.MakeProfile)[:-1],
+        )
+        if declared:
+            payload["verbs"] = [
+                *u.Tests.json_rows(payload, "verbs"),
+                operation.model_dump(mode="json"),
+            ]
+        payload["lifecycle_steps"] = [
+            *u.Tests.json_rows(payload, "lifecycle_steps"),
+            m.Infra.MakeLifecycleStepSpec(
+                verb=operation.name, contexts=("local",)
+            ).model_dump(mode="json", exclude_computed_fields=True),
+        ]
+        with u.Tests.raises(
+            e.PydanticValidationError,
+            match=(
+                "available in every profile"
+                if declared
+                else "make lifecycle verbs are not declared public verbs"
+            ),
         ):
             m.Infra.MakeSpec.model_validate(payload)
 

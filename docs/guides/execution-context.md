@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-11-29.28; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-11-29.30; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -698,9 +698,10 @@ not this required contract, establish which generated consumers have adopted it.
 Generated README quality guidance is owned by `DocumentationText.QUALITY_BODY`
 in `src/flext_infra/_constants/docs.py`, consumed by the `quality_gates` macro in
 `templates/docs/_macros.md.j2`. Both languages point to `make help` for the current
-command surface rather than copying a verb list. Local `make check` converges
-generation, repairs and formatting before validating its selected phase; CI and
-commit-hook contexts (`Y` and `C`) verify without that convergence. The
+command surface and explain the declared lifecycle. Local `make check` and
+`make check-full` converge generation, repairs and formatting before validating
+their selected phase; CI and commit-hook contexts (`Y` and `C`) verify without
+that convergence. The
 [check-phase contract](#independent-native-checks-and-testmon-execution-adr-029)
 distinguishes primary admission from complete validation. Change this authored
 contract before its presentation text, then publish through the docs owner, never
@@ -1843,6 +1844,13 @@ reconcile installed metadata through `make setup` before running its consumer te
 
 ### Independent Native Checks and Testmon Execution (ADR-029)
 
+`make setup` provisions the declared frozen locks; only `make upg` resolves
+updates and writes them. The ordinary validation operations are `make check`
+and `make tests`. Request `make check-full` and `make tests-full` on demand or
+whenever the active acceptance requires complete evidence. An acceptance that
+requires complete checks or slow tests still requires that evidence; primary or
+fast CI cannot satisfy it.
+
 `make tests` uses the persistent Testmon owner's native incremental selection over
 the complete applicable population
 ([ADR-029](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/029-always-working-one-complete-cycle.md)).
@@ -1872,17 +1880,18 @@ incremental execution. Checks and tests are independent native operations.
 requiring a prior check receipt. The public development commands are `make setup`,
 `make upg`, `make check`, `make tests`, `make check-full` and `make tests-full`;
 `make help` also lists the other declared operations and their inputs. Bare
-`make check` retains primary admission. Explicit `make check-full` requests complete
-validation through the same checker, activation and `pre-check`, `_custom-check`
-and `post-check` extension contract. Its checker phase is complete even when the
-invoking Make environment selects primary. It retains the full form's existing
-host admission, local convergence and read-only CI and commit behavior. Normal
-`check` and `tests` selection stays unchanged, and CI's `full_check` input remains
-opt-in. The existing `check` phase input retains its contract.
+`make check` selects primary admission. `make check-full` is the canonical public
+entry for complete validation through the same checker, activation and
+`pre-check`, `_custom-check` and `post-check` extension contract. Its checker phase
+is complete even when the invoking Make environment selects primary. It retains
+the full form's existing host admission, local convergence and read-only CI and
+commit behavior. Ordinary `check` and `tests` selection stays unchanged, and CI's
+`full_check` input remains opt-in. Existing callers may continue to use
+`CHECK_PHASE=complete`; the internal phase and receipt identities remain unchanged.
 CI applies the check wrapper-parity requirement to `_custom-check-full` as well:
 an extension must chain `_builtin-check-full`, which enters the existing checker
 and its hooks.
-`MakeOperationSpec.make_command` emits `make check-full` for a complete check
+`MakeOperationSpec.make_command` projects `make check-full` for a complete check
 workflow row and an explicit primary phase for a primary row, so neither inherits
 an ambient checker phase. The typed workflow retains `check` with `phase=complete`
 and also accepts an explicit `check-full` row with complete evidence. The legacy
@@ -1910,7 +1919,7 @@ retains the full configured check inventory and its context partitions. Both use
 the same native checker, original capture and SARIF publisher. Test owners execute
 their native engines and report the original outcome; missing, red or old check
 receipts never block testing. Complete check and test evidence remains necessary
-for integration and completion.
+when the active integration or completion criteria require it.
 The Make handler converges generation, repairs and formatting before either phase
 in the local or unset CI context. CI and commit-hook tokens (`Y` and `C`) skip
 convergence. The native
@@ -1924,13 +1933,17 @@ workflow step; invoking bare `make check` or `make tests` does not select them.
 The documentation workflow retains its declared complete check after `make build`
 and invokes it as `make check-full`. The CI workflow also exposes an optional
 `full_check` boolean on
-`workflow_dispatch` and `workflow_call`, defaulting to false. It runs the
+`workflow_dispatch` and `workflow_call`, defaulting to false. It runs
 `make check-full` with `make.ci.value`, in addition to the unchanged required CI
 operations. It preserves read-only CI execution and the CI gate partition while
 adding conformance and documentation validation; it does not attest the complete
 local gate inventory. The workflow records the candidate SHA and uploads that
 check's receipts through the same artifact owner; a primary-only result is
 not complete-check evidence.
+Infra's authored `Full native test qualification` post-step runs
+`CI=Y make tests-full` after successful prior steps on `workflow_dispatch` with
+`full_check=true`. Its event guard excludes `workflow_call`. Ordinary push and
+pull-request approval retain setup, primary checking and incremental fast tests.
 Native checks emit bounded progress at selection, identity/report preparation,
 and prerequisite-wave boundaries before per-gate completion messages. These
 messages identify the stage reached by an interrupted producer; they do not
@@ -1940,14 +1953,16 @@ Original invocation, policy, report digests, global topology and per-repository
 source identities remain mandatory; primary evidence never proves complete
 check or publication acceptance. Initial admission does not replace the final
 completion-cycle tests. Mutating local operations refresh primary source proof
-before complete check and final native incremental tests; the read-only CI
-workflow reuses initial proof only while it remains current. These are separate
-declared invocations, never a forced second pass inside one tests invocation.
+before any requested complete check and final native incremental tests; the
+read-only CI workflow reuses initial proof only while it remains current. These
+are separate declared invocations, never a forced second pass inside one tests
+invocation.
 Ordinary test failures preserve the first original status while every selected
 repository is reached. Configuration failures escape unchanged. Existing
 receipt-based operations retain their own admission contracts. Full applicable
-checks remain required before completion and integration; a member-only receipt
-never claims fleet completion.
+checks and full-suite tests remain required before completion and integration
+whenever the active acceptance requires them; missing required evidence remains
+incomplete. A member-only receipt never claims fleet completion.
 
 Every native Ruff diagnostic blocks the lint gate: the lint producer reports each
 finding under its Ruff rule name, and no rule, name or source identity removes one.
@@ -1979,9 +1994,9 @@ tests, publication or any subsequent lifecycle phase on red prerequisite evidenc
 The phase-aware Make and CI consumers are generated projections. An older Makefile
 must be recovered through the
 [declared bootstrap owner](recovery.md#broken-bootstrap-the-checkouts-makefile-misbehaves)
-before its commands can establish the current contract; setting `CHECK_PHASE` on
-an older projection does not add phase support. Template edits alone are not
-rollout or runtime evidence.
+before its commands can establish the current contract. Neither setting
+`CHECK_PHASE` on an older projection nor naming `check-full` supplies a missing
+handler. Template edits alone are not rollout or runtime evidence.
 
 ## New projects
 
@@ -2549,15 +2564,22 @@ manifest and writes its lock. Installing the recorded release belongs to setup.
 Generation projects the declared Mise configuration without resolving a lock or
 regenerating unrelated project files.
 
-When Beads tracking is configured, the generated `.envrc.local` carries its environment:
-`AGENTS_GAS_CITY_ROOT` selects the Gas City root, the Gas City runtime publication
-provides the port, and the rig metadata provides its database in `server` mode. The
-`.envrc` loads that file last. The environment source declared in
-`BeadsWorkspaceEnvironmentSpec.environment_sources` provides the city identity; the
-template fixes neither its location nor a port. JSON reads must succeed before any
-variable is exported. If generation drops the server selection, fix the model or
-template and regenerate; never initialize an embedded database or write host and port
-by hand.
+When Beads tracking is configured, `config/beads.yaml` owns the repository's ledger
+identity and declared wrapper for ownership reads. The generated `.beads/metadata.json`
+and `.beads/config.yaml` carry that identity and the catalog's storage contract.
+For a Gas City participant, the projection declares an inherited city endpoint,
+keeps `dolt.mode: server` and disables repository auto-start. Gas City owns the
+endpoint mirror and server lifecycle; the client uses native discovery. The
+declared identity and endpoint mirror do not prove a live connection.
+
+Project `.envrc` activation is storage-neutral: it does not export
+`AGENTS_GAS_CITY_ROOT`, `BEADS_DIR` or `BEADS_DOLT_*`. It preserves operator host
+shims before project tool activation. `.envrc.local` contains custom overrides;
+Conform removes historical generated activation sections while preserving authored
+content. Do not restore those sections, initialize an embedded database or set a
+host, port or database manually. Ownership reads use the declared wrapper and the
+host's native tools and discovery; a missing managed runtime leaves connectivity
+unproven.
 
 ## Dependency locks
 
@@ -4482,8 +4504,8 @@ configuration or provisioned toolchain capability. Removing that ownerless
 best-effort advertisement removes no supported acceptance capability: it never
 contributed a truthful verdict. Registered rule diagnostics remain unchanged;
 no dictionary, installation, provider or suppression replaces the hook.
-The file check remains bounded; `make check-full` is still
-required for complete acceptance.
+The file check remains bounded; request `make check-full` when the active
+acceptance requires complete checking.
 
 Trailing comma layout has one owner: Ruff's formatter. The tooling SSOT records
 the removal of redundant `missing-trailing-comma` (COM812) lint enforcement using
@@ -4510,9 +4532,9 @@ Local runs, CI, and hooks derive their gates from the same active set and from
 each gate's declared stage (`c.Infra.GateStage` in the registry row, or `stage` on a
 `make.project_check_gates` entry); no hand-kept gate list exists. Phase selection
 comes first: primary uses `make.check_prerequisite_gates` in every context.
-For `make check-full`, the local or unset CI context selects the complete
-active set, the CI context selects `make.check_gates_ci`, and the commit context
-selects `make.pre_commit_check_gates`. Ruff and
+For complete checking (`make check-full`), the local or unset CI context selects
+the complete active set, the CI context selects `make.check_gates_ci`, and the
+commit context selects `make.pre_commit_check_gates`. Ruff and
 Pyrefly are the only Python analyzers: Ruff owns formatting and lint, Pyrefly
 owns whole-program type analysis, and no second type checker runs beside them
 (operator order 2026-11-13, `ag-6w7a`). Ruff uses one shared external cache
@@ -4528,8 +4550,9 @@ a raw `rumdl` invocation does not replace it. When enabled, the generated pre-pu
 drops inherited `CI` and runs the workflow's primary check once, then the
 incremental tests; CI runs setup, the primary check and the fast tests, without
 external infrastructure or Docker (operator decision 2026-11-22). The local
-workflow retains the complete check and test steps. Every gate blocks in
-every context that runs it; there is no informative or advisory gate.
+workflow retains the complete check and test steps for acceptance that requires
+them. Every gate blocks in every context that runs it; there is no informative
+or advisory gate.
 Conflict detection uses the canonical Git inventory, including unpublished files,
 and the shared merge-control classifier. It reads literal source-link targets without
 following them. Every finding, including a native warning, blocks approval while its
