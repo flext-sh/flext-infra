@@ -65,10 +65,9 @@ class FlextInfraPytestDiagExtractor(
         Every reported node must show one setup and one teardown phase, plus a
         call phase whenever setup passed. A native failed worker-crash report
         explains missing phases only for that node; repeated phases still fail.
-        An interrupted suite may end with one in-flight item whose setup passed
-        and whose call and teardown have no report yet; that item is retained as
-        reported but not executed, so the accounting publishes the run as
-        incomplete instead of discarding the executed prefix.
+        An interrupted suite can report a passed setup and a call before
+        teardown. Retain that in-flight item's observed phases. JUnit counts
+        completed cases, so accounting can publish the incomplete execution.
 
         Args:
             report_log: The structured report-log path.
@@ -112,7 +111,11 @@ class FlextInfraPytestDiagExtractor(
                 stopped and dict(phases) == {"setup": "passed"}
             ):
                 continue
-            if interrupted and dict(phases) == {"setup": "passed"}:
+            if (
+                interrupted
+                and phases.get("setup") == "passed"
+                and phases.keys() <= {"setup", "call"}
+            ):
                 continue
             if (
                 "setup" not in phases
@@ -254,7 +257,7 @@ class FlextInfraPytestDiagExtractor(
         Failed calls and failed setup, teardown or worker-crash phases retain
         their actual node identities. Collection without TestReports remains
         zero execution; original traceback bytes stay in the raw log. An
-        interrupted suite retains its setup-only tail as not executed.
+        interrupted suite retains its reported phases before teardown.
 
         Args:
             report_log: The structured report-log path.

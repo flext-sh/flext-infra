@@ -729,7 +729,7 @@ class FlextInfraUtilitiesFacadeComponents:
             rendered = cls._facade_rendered_class(
                 projected.value,
                 source,
-                (planned.value[4], planned.value[6]),
+                planned.value[4],
                 step,
             )
         return rendered.flat_map(
@@ -951,11 +951,14 @@ class FlextInfraUtilitiesFacadeComponents:
             ordered = cls._facade_class_bases(
                 project,
                 (path, directory, module, rendered),
-                {
-                    FlextInfraUtilitiesProjectDiscovery.module_name_for_provider(
-                        module, source_project=project
-                    ): (path, text)
-                },
+                FlextInfraUtilitiesRopeSourceBasesRuntime.source_member_resolver_factory(
+                    project,
+                    sources={
+                        FlextInfraUtilitiesProjectDiscovery.module_name_for_provider(
+                            module, source_project=project
+                        ): (path, text)
+                    },
+                ),
             )
             if ordered.success and recomposed:
                 ordered = cls._facade_consumer_orders(project, (path, text), rendered)
@@ -1045,14 +1048,13 @@ class FlextInfraUtilitiesFacadeComponents:
             p.Infra.RopeSourceClassLayout,
             list[tuple[str, p.Infra.RopePyObject]],
             list[t.Infra.RopeFromImport],
-            dict[str, str],
         ]
     ]:
         """Plan the facade composition against the module's own native epoch.
 
         Returns:
             The module, owner, namespace layout, retained bases, added
-            imports and generic member publications, or the first failure.
+            imports, or the first failure.
 
         """
         runtime = FlextInfraUtilitiesRopeRuntimeModules
@@ -1071,7 +1073,6 @@ class FlextInfraUtilitiesFacadeComponents:
                     p.Infra.RopeSourceClassLayout,
                     list[tuple[str, p.Infra.RopePyObject]],
                     list[t.Infra.RopeFromImport],
-                    dict[str, str],
                 ]
             ].from_failure(resolved)
         owner, namespace = resolved.value[0], resolved.value[1]
@@ -1101,7 +1102,6 @@ class FlextInfraUtilitiesFacadeComponents:
                     p.Infra.RopeSourceClassLayout,
                     list[tuple[str, p.Infra.RopePyObject]],
                     list[t.Infra.RopeFromImport],
-                    dict[str, str],
                 ]
             ].from_failure(framed)
         layout, bases = framed.value
@@ -1160,7 +1160,6 @@ class FlextInfraUtilitiesFacadeComponents:
                     p.Infra.RopeSourceClassLayout,
                     list[tuple[str, p.Infra.RopePyObject]],
                     list[t.Infra.RopeFromImport],
-                    dict[str, str],
                 ]
             ].from_failure(providers)
         composed = cls._facade_retained_providers(
@@ -1186,7 +1185,6 @@ class FlextInfraUtilitiesFacadeComponents:
                     p.Infra.RopeSourceClassLayout,
                     list[tuple[str, p.Infra.RopePyObject]],
                     list[t.Infra.RopeFromImport],
-                    dict[str, str],
                 ]
             ].from_failure(composed)
         # Utility storage admits only ClassVar/Final members
@@ -1198,16 +1196,6 @@ class FlextInfraUtilitiesFacadeComponents:
             () if family is c.Infra.FacadeFamily.U else providers.value[1],
             (aliases, composed.value[0]),
         )
-        # Utility namespaces admit no TypeAlias storage (see above).
-        publications = (
-            {}
-            if family is c.Infra.FacadeFamily.U
-            else cls._facade_generic_publications(
-                namespace,
-                composed.value[0],
-                frozenset(provider for _path, provider in resolved.value[2]),
-            )
-        )
         if loose.failure:
             return r[
                 tuple[
@@ -1217,7 +1205,6 @@ class FlextInfraUtilitiesFacadeComponents:
                     p.Infra.RopeSourceClassLayout,
                     list[tuple[str, p.Infra.RopePyObject]],
                     list[t.Infra.RopeFromImport],
-                    dict[str, str],
                 ]
             ].from_failure(loose)
         return r[
@@ -1228,7 +1215,6 @@ class FlextInfraUtilitiesFacadeComponents:
                 p.Infra.RopeSourceClassLayout,
                 list[tuple[str, p.Infra.RopePyObject]],
                 list[t.Infra.RopeFromImport],
-                dict[str, str],
             ]
         ].ok((
             module,
@@ -1239,9 +1225,7 @@ class FlextInfraUtilitiesFacadeComponents:
             cls._facade_planned_imports(
                 cls._facade_declaring_packages(project, resolved.value[2]),
                 composed.value[1],
-                type_alias=bool(publications),
             ),
-            publications,
         ))
 
     @staticmethod
@@ -1374,18 +1358,18 @@ class FlextInfraUtilitiesFacadeComponents:
             for origin, declaration in ((path, owner), *declarations)
         }
         sources.update(cls._facade_owner_domain_sources(project, sources))
-        proven = cls._facade_class_bases(
-            project,
-            (path, directory, module, owner),
-            sources,
-        )
-        if proven.failure:
-            return result_type.from_failure(proven)
         resolver_factory = (
             FlextInfraUtilitiesRopeSourceBasesRuntime.source_member_resolver_factory(
                 project, sources=sources
             )
         )
+        proven = cls._facade_class_bases(
+            project,
+            (path, directory, module, owner),
+            resolver_factory,
+        )
+        if proven.failure:
+            return result_type.from_failure(proven)
         namespaces = cls._facade_inherited_namespaces(
             owner, directory, resolver_factory=resolver_factory, project=project
         )
@@ -1485,7 +1469,7 @@ class FlextInfraUtilitiesFacadeComponents:
         cls,
         project: p.Infra.RopeProject,
         facade: tuple[Path, Path, p.Infra.RopeSourceModule, p.Infra.RopeSourceClass],
-        sources: Mapping[str, tuple[Path, str]],
+        resolver_factory: t.Infra.RopeSourceMemberResolverFactory,
     ) -> p.Result[tuple[t.StrTuple, ...]]:
         """Prove every facade class base before any source is rendered.
 
@@ -1550,12 +1534,7 @@ class FlextInfraUtilitiesFacadeComponents:
             else:
                 proven.append((reference,))
         return result_type.create_from_callable(
-            partial(
-                FlextInfraUtilitiesRopeSourceBasesRuntime.source_class_orders,
-                project,
-                sources,
-                tuple(proven),
-            )
+            lambda: tuple(resolver_factory().class_order(group) for group in proven)
         )
 
     @staticmethod
@@ -1757,6 +1736,11 @@ class FlextInfraUtilitiesFacadeComponents:
                 for child in klass.get_scope().get_scopes()
                 if types.py_class(child.pyobject)
             )
+            if not any(
+                types.py_class(protocol) and cls._same_facade_target(base, protocol)
+                for base in klass.get_superclasses()
+            ):
+                continue
             bases = [
                 (source[start:end], binding.get_object())
                 for (start, end), binding in index.class_layout(
@@ -1764,13 +1748,6 @@ class FlextInfraUtilitiesFacadeComponents:
                 ).base_bindings
                 if binding is not None
             ]
-            if not any(
-                types.py_class(base)
-                and types.py_class(protocol)
-                and cls._same_facade_target(base, protocol)
-                for _, base in bases
-            ):
-                continue
             # An aliased import (``Protocol as Interface``) is one class.
             marked_bases = [
                 base
@@ -2388,73 +2365,13 @@ class FlextInfraUtilitiesFacadeComponents:
         return tuple(names)
 
     @classmethod
-    def _facade_generic_publications(
-        cls,
-        namespace: p.Infra.RopeSourceClass,
-        retained: Sequence[tuple[str, p.Infra.RopePyObject]],
-        parts: frozenset[p.Infra.RopeSourceClass],
-    ) -> dict[str, str]:
-        """Publish the PEP 695 generic member classes a namespace inherits.
-
-        mypy binds ``C.attr`` only from C's own names (python/mypy#22457), so
-        an inherited generic member class is not subscriptable through the
-        namespace; ``Name: TypeAlias = Part.Name`` keeps the class itself and
-        makes it subscriptable. It is emitted under ``if TYPE_CHECKING:``, so
-        the runtime still reaches the class through MRO and importing the
-        facade loads no part. Non-generic and private members stay pure MRO.
-
-        Returns:
-            Each published name with its ``Part.Name`` expression.
-
-        """
-        types = FlextInfraUtilitiesRopeRuntimeTypes
-        module = types.require_source_module(namespace.get_module())
-        # A name the namespace already binds stays authored unless the binding
-        # is this publication itself, read back from an earlier generation.
-        bound = {
-            declaration.targets[0][0]: module.source_code[
-                declaration.value[0] : declaration.value[1]
-            ]
-            for declaration in module.get_source_binding_index().assignment_layouts(
-                namespace.get_scope()
-            )
-            if declaration.value is not None and len(declaration.targets) == 1
-        }
-        for _, aliases in cls._facade_publication_guards(namespace):
-            bound.update(aliases)
-        defined = namespace.get_scope().get_defined_names()
-        publications: dict[str, str] = {}
-        for expression, base in retained:
-            if not (
-                types.py_class(base)
-                and any(cls._same_facade_target(base, part) for part in parts)
-            ):
-                continue
-            index = types.require_source_module(
-                base.get_module()
-            ).get_source_binding_index()
-            for scope in base.get_scope().get_scopes():
-                member = scope.pyobject
-                if not types.py_class(member):
-                    continue
-                name = member.get_name()
-                published = f"{expression}.{name}"
-                if (
-                    not name.startswith("_")
-                    and index.class_layout(scope).type_parameters
-                    and (name not in defined or bound.get(name) == published)
-                ):
-                    publications.setdefault(name, published)
-        return publications
-
-    @classmethod
     def _facade_publication_guards(
         cls, namespace: p.Infra.RopeSourceClass
     ) -> tuple[tuple[ast.If, dict[str, str]], ...]:
-        """Read the generated type-only aliases belonging to this facade body.
+        """Read type-only bindings that repeat the effective inherited member.
 
         Returns:
-            The owning guards and each guard's aliases of direct family bases.
+            Guards whose every binding is proven redundant by native identity.
 
         """
         module = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
@@ -2466,6 +2383,8 @@ class FlextInfraUtilitiesFacadeComponents:
         ):
             return ()
         bases = {base.id for base in definition.bases if isinstance(base, ast.Name)}
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        index = module.get_source_binding_index()
         guards: list[tuple[ast.If, dict[str, str]]] = []
         for guard in definition.body:
             if (
@@ -2477,11 +2396,32 @@ class FlextInfraUtilitiesFacadeComponents:
             aliases: dict[str, str] = {}
             for statement in guard.body:
                 match statement:
-                    case ast.AnnAssign(
-                        target=ast.Name(id=name),
-                        annotation=ast.Name(id="TypeAlias"),
-                        value=ast.Attribute(value=ast.Name(id=base), attr=member),
+                    case (
+                        ast.Assign(
+                            targets=[ast.Name(id=name)],
+                            value=ast.Attribute(
+                                value=ast.Name(id=base), attr=member
+                            ) as value,
+                        )
+                        | ast.AnnAssign(
+                            target=ast.Name(id=name),
+                            annotation=ast.Name(id="TypeAlias"),
+                            value=ast.Attribute(
+                                value=ast.Name(id=base), attr=member
+                            ) as value,
+                        )
                     ) if name == member and base in bases:
+                        offset = runtime.source_offset(module.source_code, value)
+                        binding = runtime.resolve_symbol(
+                            index.context_at(offset).environment, value
+                        )
+                        if (
+                            binding is None
+                            or not cls._facade_binding_repeats_inheritance(
+                                namespace, name, binding.get_object()
+                            )
+                        ):
+                            break
                         aliases[name] = f"{base}.{member}"
                     case _:
                         break
@@ -2585,8 +2525,6 @@ class FlextInfraUtilitiesFacadeComponents:
     def _facade_planned_imports(
         packages: Mapping[str, str],
         bindings: Sequence[str],
-        *,
-        type_alias: bool,
     ) -> list[t.Infra.RopeFromImport]:
         """Build the imports this planning adds on top of the module's own epoch.
 
@@ -2595,8 +2533,7 @@ class FlextInfraUtilitiesFacadeComponents:
         Bindings of one package share one import statement.
 
         Returns:
-            One import per importing package, then ``TYPE_CHECKING`` and
-            ``TypeAlias`` when a generic member publication needs them.
+            One import per importing package.
 
         """
         runtime = FlextInfraUtilitiesRopeRuntimeModules
@@ -2604,21 +2541,10 @@ class FlextInfraUtilitiesFacadeComponents:
         for binding in bindings:
             grouped.setdefault(packages[binding], []).append(binding)
         return [
-            *(
-                runtime.from_import(
-                    package, 0, tuple((binding, None) for binding in sorted(names))
-                )
-                for package, names in grouped.items()
-            ),
-            *(
-                (
-                    runtime.from_import(
-                        "typing", 0, (("TYPE_CHECKING", None), ("TypeAlias", None))
-                    ),
-                )
-                if type_alias
-                else ()
-            ),
+            runtime.from_import(
+                package, 0, tuple((binding, None) for binding in sorted(names))
+            )
+            for package, names in grouped.items()
         ]
 
     @staticmethod
@@ -2829,9 +2755,7 @@ class FlextInfraUtilitiesFacadeComponents:
         cls,
         projected: tuple[p.Infra.RopeSourceModule, p.Infra.RopeSourceClass],
         source: str,
-        composition: tuple[
-            Sequence[tuple[str, p.Infra.RopePyObject]], Mapping[str, str]
-        ],
+        retained: Sequence[tuple[str, p.Infra.RopePyObject]],
         step: int,
     ) -> p.Result[str]:
         """Fill the module skeleton from the projected namespace layout.
@@ -2840,7 +2764,6 @@ class FlextInfraUtilitiesFacadeComponents:
             Rendered source or the template owner's original typed failure.
 
         """
-        retained, publications = composition
         current, actual = projected
         scope = actual.get_scope()
         # Epoch guard: the layout, lines and every offset below are read from
@@ -2861,7 +2784,7 @@ class FlextInfraUtilitiesFacadeComponents:
             (current, actual),
             source,
             (layout, end),
-            (step, bool(publications)),
+            step,
             retained,
         )
         class_line = scope.get_start()
@@ -2910,7 +2833,6 @@ class FlextInfraUtilitiesFacadeComponents:
             ],
             indentation=" " * step,
             body_source=body_source,
-            publications=publications,
             managed_header=c.Infra.AUTOGEN_HEADER,
         )
         return cls.generate_module_skeleton(context=context)
@@ -2976,14 +2898,13 @@ class FlextInfraUtilitiesFacadeComponents:
         projected: tuple[p.Infra.RopeSourceModule, p.Infra.RopeSourceClass],
         source: str,
         frame: tuple[p.Infra.RopeSourceClassLayout, int],
-        rendering: tuple[int, bool],
+        step: int,
         retained: Sequence[tuple[str, p.Infra.RopePyObject]],
     ) -> str:
         """Split the namespace body, retiring obsolete generated bindings.
 
-        A managed body whose every statement retired, and that receives no
-        generic member publication, keeps a ``pass`` so the namespace stays a
-        valid class body.
+        A managed body whose every statement retired keeps a ``pass`` so the
+        namespace stays a valid class body.
 
         Returns:
             The verbatim body text without its retired statements.
@@ -2991,7 +2912,6 @@ class FlextInfraUtilitiesFacadeComponents:
         """
         current, actual = projected
         layout, end = frame
-        step, published = rendering
         scope = actual.get_scope()
         index = current.get_source_binding_index()
         retired = (
@@ -3011,7 +2931,7 @@ class FlextInfraUtilitiesFacadeComponents:
             (layout.header_end, end),
             retired,
         )
-        if retired and not published and not body_source.strip():
+        if retired and not body_source.strip():
             class_indent = source[
                 current.lines.get_line_start(scope.get_start()) : layout.region[0]
             ]
@@ -3085,6 +3005,37 @@ class FlextInfraUtilitiesFacadeComponents:
         return frozenset(retired)
 
     @classmethod
+    def _facade_binding_repeats_inheritance(
+        cls,
+        namespace: p.Infra.RopeSourceClass,
+        name: str,
+        target: p.Infra.RopePyObject,
+    ) -> bool:
+        """Prove a binding names the effective member of the native C3 order.
+
+        Returns:
+            Whether the same-named inherited member is the bound class.
+
+        """
+        types = FlextInfraUtilitiesRopeRuntimeTypes
+        # The namespace's own native MRO is Python's C3 order: concatenated
+        # base MROs would let an earlier ancestor hide a later override.
+        reached = next(
+            (
+                ancestor.get_attributes()[name].get_object()
+                for ancestor in namespace.get_mro()[1:]
+                if types.py_class(ancestor)
+                and name in ancestor.get_scope().get_defined_names()
+            ),
+            None,
+        )
+        return (
+            reached is not None
+            and types.py_class(target)
+            and (reached is target or cls._same_facade_target(reached, target))
+        )
+
+    @classmethod
     def _facade_retired_bindings(
         cls,
         index: p.Infra.RopeSourceBindingIndex,
@@ -3104,10 +3055,6 @@ class FlextInfraUtilitiesFacadeComponents:
             The statement regions of every redundant binding.
 
         """
-        types = FlextInfraUtilitiesRopeRuntimeTypes
-        # The namespace's own native MRO is Python's C3 order: concatenated
-        # base MROs would let an earlier ancestor hide a later override.
-        ancestors = namespace.get_mro()[1:] if retained else []
         retired: set[tuple[int, int]] = set()
         for assignment in cls._facade_resolved_assignments(index, namespace):
             if (
@@ -3122,21 +3069,10 @@ class FlextInfraUtilitiesFacadeComponents:
                 != f"type[{value}]"
             ):
                 continue
-            name = assignment.targets[0][0]
-            reached = next(
-                (
-                    ancestor.get_attributes()[name].get_object()
-                    for ancestor in ancestors
-                    if types.py_class(ancestor)
-                    and name in ancestor.get_scope().get_defined_names()
-                ),
-                None,
-            )
-            target = assignment.value_binding.get_object()
-            if (
-                reached is not None
-                and types.py_class(target)
-                and (reached is target or cls._same_facade_target(reached, target))
+            if retained and cls._facade_binding_repeats_inheritance(
+                namespace,
+                assignment.targets[0][0],
+                assignment.value_binding.get_object(),
             ):
                 retired.add(assignment.region)
         return frozenset(retired)

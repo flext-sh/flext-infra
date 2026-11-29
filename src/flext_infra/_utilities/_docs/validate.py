@@ -219,7 +219,7 @@ class FlextInfraUtilitiesDocsValidate:
         _ = u.Cli.json_write(
             scope.report_dir / c.Infra.DOCS_VALIDATE_SUMMARY_FILENAME,
             {c.Infra.RK_SUMMARY: report.model_dump(mode="json")},
-        )
+        ).unwrap()
         _ = FlextInfraUtilitiesDocsBase.write_markdown(
             scope.report_dir / c.Infra.DOCS_VALIDATE_REPORT_FILENAME,
             [
@@ -230,7 +230,7 @@ class FlextInfraUtilitiesDocsValidate:
                 f"Message: {report.message}",
                 f"TODO written: {int(report.todo_written)}",
             ],
-        )
+        ).unwrap()
 
 
 __all__: list[str] = ["FlextInfraUtilitiesDocsValidate"]

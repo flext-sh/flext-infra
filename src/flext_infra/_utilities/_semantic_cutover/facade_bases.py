@@ -35,7 +35,6 @@ from libcst.metadata import (
 from flext_infra import c, config, m, p, r, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
-    FlextInfraUtilitiesGit,
     FlextInfraUtilitiesImportLaw,
     FlextInfraUtilitiesPrivateImportFacades,
     FlextInfraUtilitiesProjectDiscovery,
@@ -698,6 +697,7 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
         *,
         native_project: p.Infra.RopeProject,
         source_project: p.Infra.RopeProject,
+        project_roots: tuple[Path, ...],
     ) -> p.Result[tuple[p.Infra.SemanticMigrationEdit, ...]]:
         """Resolve removed typing behavior to its unique declared utility owner.
 
@@ -715,15 +715,11 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
 
         """
         owners: MutableMapping[Path, MutableMapping[Path, str]] = {}
-        # Repository membership is declared once, by the workspace's
-        # .gitmodules (ADR-024): each consumer belongs to the deepest governed
-        # repository containing it, never to a manifest probed in a view.
-        repository = Path(source_project.root.real_path).resolve()
-        declared = FlextInfraUtilitiesGit.git_submodule_declarations(
-            repository, source_project=source_project
-        ).unwrap()
+        # The workspace already elected repository membership (ADR-024).
+        # Its shared native anchor can be only the parent of independent roots.
+        # Each consumer belongs to the deepest elected repository containing it.
         governed = sorted(
-            (repository, *(repository / item.path for item in declared)),
+            project_roots,
             key=lambda root: len(root.parts),
             reverse=True,
         )
@@ -747,6 +743,7 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
             with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
                 Path(source_project.root.real_path),
                 planned_sources={**production, **owner_sources},
+                project_roots=project_roots,
                 source_project=source_project,
             ) as (_bound_project, _captured):
                 ownership = cls.behavior_utility_owners(

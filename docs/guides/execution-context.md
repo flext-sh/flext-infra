@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-11-29.2; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-11-29.26; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -92,8 +92,26 @@ adding a retirement declaration or capability; an unused-parameter abstraction
 does not address that migration.
 For an explicit replacement, the existing native Restructure request authenticates
 the exact parameter identity before rewriting its body references. The current
-Contracts owner stages those changes into its captured source view before native
-ChangeSignature removes the parameter and updates the complete caller population.
+Contracts owner stages those changes into its captured source view. The retirement
+guard checks identity-bound occurrences within the native function region. It
+excludes formal tokens and caller keyword labels while retaining body reads,
+writes, deletions, and any remaining occurrence without an identified keyword
+role. Native ChangeSignature then removes the parameter and updates positional and
+named callers.
+The keyword-label query authenticates the SDK's real `Occurrence` at the existing
+runtime-type boundary, after the region, formal-token and access checks. This
+retains the SDK's treatment of quoted references and supplies its native origin
+to the protocol-organization phase. That phase owns relocation of the legacy
+capability to its external protocol owner and verifies the public binding in the
+same candidate; the legacy generated holder is not an authored update target.
+
+The SDK's `ChangeSignature.get_changes` removal path preserves surviving
+keyword-only parameters for changes confined to one declaration. It still refuses
+positional-only signatures, hierarchy-wide removal involving keyword-only
+parameters, and removal of a variadic binding while keyword-only parameters remain.
+The elected revision comes from `Infra.codegen.toolchain.uv_override_dependencies`:
+native generation projects that declaration into project metadata before
+`make upg` resolves its lock; `setup` installs the locked source.
 
 Audit report publication accepts the JSON writer's Result before writing
 Markdown. A failed JSON destination must escape through the current Result
@@ -123,15 +141,20 @@ Provider classification composes native types in every family and structural
 protocols only in the protocol family. A module-level family class (a model
 declared beside its part class) fails generation with the part class it must
 move into: facades publish classes through MRO composition. A PEP 695 generic
-member class a namespace inherits from its family part is also published as
-`Name: TypeAlias = Part.Name`, the one form the compatibility type surface can
-subscript there (global axiom in `config/tooling.yaml`). It is emitted
-under `if TYPE_CHECKING:` in the namespace, so the runtime reaches the class
-through MRO and importing the facade loads no part (ADR-018, every facade part
-is deferred). Each render replaces the generated guard for inherited aliases
-with the aliases still required by the current declaration. This retires the
-publication and any now-unused typing imports when the member stops being
-generic or moves. A stale
+member class remains inherited from its family part, with its original identity,
+parameters, bounds, defaults, variance and constructor. Automatic facade rendering
+adds no type-only shadow. An explicit `Name: TypeAlias = Part.Name` specializes
+the bare class without its parameters; a PEP 695 `type` declaration creates a
+non-callable `TypeAliasType`. Importing the facade loads no part (ADR-018, every
+facade part is deferred). Each render retires only a generated guard made entirely
+of exact inherited member aliases, recognizing both the former annotated form and
+the direct form. Each binding must repeat the effective native C3 member identity.
+Authored specializations and unrelated guarded declarations remain intact. Any
+now-unused typing imports retire with their redundant bindings. The public module
+skeleton context retains its explicit `publications` input and template behavior;
+the facade producer leaves that input empty. This does not change the native
+namespace, provider, collision or Protocol-marker admission contracts.
+A stale
 generated `Name = Name` publication retires with its import once the name is
 reached through a retained base or no longer binds a class.
 Metaclass ancestry uses the SDK's native `BuiltinType` identity instead of
@@ -436,9 +459,7 @@ retains the runtime `__annotations__` of every remaining parameter, while proxy
 call rendering continues to emit values without declaration annotations.
 Acceptance executes real positional and keyword callers before and after native
 body replacement and parameter retirement, and replans the resulting source to
-prove convergence. The body-reference check uses the declaration's native scope
-boundaries so later keyword callers remain eligible for signature propagation.
-A parameter already absent from the current application proves
+prove convergence. A parameter already absent from the current application proves
 only convergence; it does not qualify the SDK's caller argument mapping.
 The [projector bootstrap dependency
 cut](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/018-generator-declarations.md#projector-bootstrap-dependency-cut)
@@ -842,6 +863,12 @@ Facade export readers receive the elected native source module. Unpublished
 rendered source enters the same invocation project's candidate binding before
 module lookup and export reading; that binding restores its entry candidate on
 exit. A detached string module or a second project cannot supply this identity.
+The conform planner consumes the bound native project directly. It skips
+materializing a second workspace-wide source map for consumers that query the
+project, while the shared binding still authenticates every candidate.
+Base ordering and member lookup reuse one resolver per capture. Provider names
+stay in that resolver. The native model contract is reused only within the
+elected project's module-cache epoch.
 
 Semantic rules use the existing native contract catalog and its typed models,
 protocols and constants vocabulary. The unconnected second Rope DSL interpreter,
@@ -956,10 +983,13 @@ planning provider composition and its canonical ownership header. It recognizes
 no alternate bootstrap marker and never relaxes generation's authored guard.
 `require-facade-mro-completeness` is a phase law, not an independently declared
 public selector. The current `config/infra.yaml` declares `semantic:cutover` and
-the distinct `callback:facade-components` domain/nesting/consumer planner. Public
-selection follows that typed catalog. Preview and staged runtime admission must
-precede publication through the native publisher. A scoped recovery is not
-complete fleet validation.
+the distinct `callback:facade-components` domain/nesting/consumer planner.
+`make mod RULES=callback:facade-components` selects that concrete owner. A single
+`RULES` ID uses owner selection, multiple IDs select the rule catalog, and
+`LAWS` selects an enforcement theme. The preflight rejects unknown or ambiguous
+authored owners before queueing; generated IDs resolve in the native plan.
+Preview and staged runtime admission must precede publication through the native
+publisher. A scoped recovery is not complete fleet validation.
 
 Selected syntax rules normalize imports in the files their authenticated candidate
 changes, with the complete captured workspace available for resolving providers.
@@ -1317,6 +1347,12 @@ configuration snapshots alongside the destination snapshot, including for a
 no-op. Workspace rendering also receives the local topology so its member
 whitelist agrees with conform; the initial `.gitmodules` snapshot authenticates
 that input even when absent. Packaged defaults do not enumerate consumers.
+Gas City skill symlinks and ownership manifests are machine-local output for
+`.agents`, `.claude`, `.codex` and `.opencode`. The shared ignore sections exclude
+those projections while keeping authored skill directories trackable. Consumers
+regenerate their policy from this owner. An ignore change does not remove an
+already tracked file: retire only identified runtime projections and qualify the
+existing merge boundary against their reintroduction.
 The configured `.trigger-tree/` pattern keeps the agent's local session history,
 session state and lock outside versioned project content; it does not remove those
 files or exclude product changes from capture.
@@ -1335,8 +1371,9 @@ Before accepting a phase, retain evidence of complete consumer rewiring and
 superseded-path removal, domain-correct reuse and net-negative simplification
 without functional reduction. Global make-check/verification-loop own runtime,
 native gates and receipt requirements. A successful publication is not proof of
-lint/type/test success or idempotence: run the applicable gates and repeated
-gen/fix/fmt on the unchanged candidate, and report failed or unexecuted scopes.
+lint/type/test success or idempotence: run `make check` twice on the unchanged
+candidate, then validate runtime and run `make tests`; report failed or unexecuted
+scopes. After a source change, restart with `make setup` before `make check`.
 
 Security gates reuse the gate-base source discovery (`source_scan.roots`) and
 native runner. Explicit file targets and generated Python remain auditable;
@@ -1377,8 +1414,12 @@ their original cause at the existing operation boundary; they never become a
 silently omitted model or an empty successful inventory.
 
 Facade projection composes constants, utilities and models from the exports and
-base order declared in their configured private family. Authored dependency ports
-retain their consumer-owned capability contracts and normal `p` facade composition.
+base order declared in their configured private family. It exposes generic
+classes through their native inheritance. Its managed-class replay removes
+obsolete type-only aliases of those inherited classes so static consumers
+specialize the same class that runtime consumers receive (ADR-031). Authored
+dependency ports retain their consumer-owned capability contracts and normal
+`p` facade composition.
 Protocol placement follows ADR-018: model mirrors correspond to `_models/`,
 internal service contracts and DI ports use `_protocols/_services/`, and external
 integration capabilities use `_protocols/_external/`. The public `p` identities
@@ -1842,6 +1883,8 @@ target selection.
 Semantic publication validates the staged source tree using the producer
 checkout's runtime. The staged gate run produces candidate verdicts, while
 Git identity and integration coverage receipts belong to the checkout gate run.
+Candidate gate artifacts remain in the producer checkout's report directory when
+the temporary staged tree is removed.
 The Make check handler does not forward `ALL` as a checking scope. Test and internal
 repair/format handlers use `GATE_SCOPE`, which selects governed members with `ALL=Y`
 in a workspace profile outside CI (ADR-038 decision 9, flext-bga5y).
@@ -1943,9 +1986,14 @@ kind is then detected natively from that dependency; configuration never
 declares it.
 
 The generated project owns its declaration, Makefile, CI workflows, package,
-examples, and tests. Provision and validate it through its own `make setup`,
-`make check`, `make tests`, and `make build`. Its physical environment
-belongs to the generated repository.
+examples, and tests. New family stems carry the copyright and license from the
+same project declaration as the package templates. Generation derives the first
+pyproject's package import scope from the authored seed files in the same
+candidate. Package seeds declared by the catalog, including the environment
+example, are created with the package and retain their authored ownership.
+Provision and validate the checkout through its own `make setup`, `make check`,
+`make tests`, and `make build`. Its physical environment belongs to the generated
+repository.
 
 First generation authenticates the staged scaffold through the explicitly declared
 executor repository's provisioned physical runtime. The executor owns generation
@@ -1984,8 +2032,10 @@ including guarded `.envrc` publication. It must not construct a
 `CodegenConformRequest` in `APPLY` mode or use a `generation_only` flag. Planning,
 publication, physical CAS and staged validation retain one shared implementation.
 Only Conform owns mode, declaration migration, conformance observation, Beads
-identity seeding and routes. Preserve the existing family names; this contract does
-not establish implementation or runtime acceptance.
+identity seeding and routes. Declaration migration validates the composed repository's
+required Beads identity before publishing its declaration or retiring the legacy
+manifest. Preserve the existing family names; this contract does not establish
+implementation or runtime acceptance.
 A declared `_custom-check` replaces the complete check handler. Each invocation
 activates once, runs its pre hook, handler and post hook once, and a failure
 prevents later effects. Initial provisioning remains the responsibility of
@@ -2451,10 +2501,12 @@ write locks. The `.envrc` watches `.mise.toml` and `mise.lock` to reload after
 `make upg`. Audit reports a missing pin; only `make upg` may resolve and write it.
 A runtime that is not yet installed requires `make setup`, whose provisioning
 happens before activation.
-Setup resolves the executable through `mise which python` at the environment-sync
-boundary and passes that exact path to uv. Upgrade consumes the declared resolver
-runtime without synchronizing the physical environment. Recursive Make calls do
-not require a caller-provided `SETUP_PYTHON` environment variable.
+Setup and upgrade resolve Python with the elected Mise at the environment-sync
+boundary and pass that exact path to uv. After writing the UV lock, upgrade
+synchronizes the physical environment with the frozen resolution. The installed
+`workspace flext-editable` step receives the same Mise directory first on its
+command path for native workspace discovery. Recursive Make calls do not require
+a caller-provided `SETUP_PYTHON` environment variable.
 Make provisioning and the shared workspace reader restrict global and system
 configuration discovery to the elected runtime's `.mise` directory; unrelated
 host tool declarations never belong to project provisioning. Direnv activation
@@ -2898,6 +2950,13 @@ executor methods do not establish that behavioral contract; the original public
 generation command validates admission integration.
 Reusable real-file cohort construction belongs to the existing pytest fixture
 owner; the public-behavior tests receive those validated declarations directly.
+Candidate bootstrap tests provision the source and target repositories in fixture
+setup. Their timed calls exercise recovery, publication, and replay on those repos.
+Each target and each post-publication proof receives a fresh conform planner
+for its elected checkout. The campaign combines their plans before publication;
+prior target identities and pre-publication witnesses stay in their own plan.
+The verification pass compares the same normalized Python bytes the publisher
+would write, preserving the plan's destination and tracking witnesses.
 Repository-wide and initializer generation retain those same passive read states
 and import edges in their invocation state before closing each native snapshot.
 Candidate staging consumes the original objects after closure; it does not keep
@@ -3088,7 +3147,31 @@ An older committed Makefile retains its old behavior until the canonical generat
 replaces it; invoking another verb is not a repair of that projection. Separate
 bootstrap launchers and lock-convergence scripts are not lifecycle owners.
 
-`toolchain.tools` in the packaged `config/codegen.yaml` owns native tool declarations;
+The packaged `toolchain.tools` declares only tools consumed by the generator's own
+verbs. A consumer adds its required tools, including Go, through its own
+`config/codegen.yaml` at `Infra.codegen.toolchain.tools`; the captured configuration
+loader appends those entries to the packaged base. The generated Mise declaration
+renders each effective selector from that composed typed policy. A Go addition does
+not alter the independent Beads declaration, and tests obtain version expectations
+from the same consumer input instead of requiring a global `go` entry or a literal
+moving selector.
+
+Rule-planning fixtures that exercise installed distribution identity provision their
+real Git checkout and the declared physical Python runtime before discovery. The
+target interpreter reads the fixture metadata through its site-packages; repeated
+paths, distinct duplicate installations and provider cycles retain their original
+identity and error expectations. An unrelated missing checkout or the reviewer's
+ambient environment must not replace the behavior each scenario measures.
+
+Retired projection mappings declare a nonempty tuple of exact evidence variants
+at the codegen owner. Publication removes a destination only when one complete
+variant occurs in its captured content; it never substitutes a generic generated
+marker for that mapping. Multiline evidence remains one variant, preserving its
+bytes and ownership boundary. Plain retired paths retain the generated-marker
+contract. Generated protocol declarations follow the model through native
+regeneration; a source-only change does not qualify stale projections or runtime.
+
+`toolchain.tools` in the packaged `config/codegen.yaml` owns its native declarations;
 the toolchain model rejects a Mise `npm:` selector (ADR-025). Every locked tool
 carries a checksum: when the upstream registry publishes none, the plain
 `mise lock` that `make upg` always runs computes it from the downloaded artifact.
@@ -3178,7 +3261,10 @@ binding. Neither step may write locks or qualify the dirty SDK. The native
 requirements artifact is declared once in the template catalog, where
 `bootstrap_distribution` identifies its executor and the destination key owns
 its path. Only a workspace that explicitly provides that distribution projects
-the artifact. The existing dependency owner derives its minimal local closure
+the artifact. A consumer fixture provisioned from a standalone Infra checkout uses
+its frozen installation. It passes an editable supplier only when Infra has a
+real FLEXT superproject with that workspace contract.
+The existing dependency owner derives its minimal local closure
 from `WorkspaceSpec` and PEP 621 declarations; the native DAG owner closes and
 orders it. Native pip reads the relative editable requirements with the supplier
 as its working directory and `--no-deps`, targeting the consumer's physical
@@ -3359,23 +3445,38 @@ level, the divergence remains a failure.
 
 ## Bootstrap credentials
 
-The GitHub credential is selected in the generated Makefile preamble, for every
-Make entry: the first non-empty of the caller's `GITHUB_TOKEN`, `GH_TOKEN`,
-`MISE_GITHUB_TOKEN`, then the existing `gh auth token` producer in the declared
-local or unset CI context. Make exports that one value as `GITHUB_TOKEN`, `GH_TOKEN`,
-and `MISE_GITHUB_TOKEN`, so gh, uv, and mise read the same credential and no inherited
-alias can shadow it; `GITHUB_API_TOKEN` is unexported. Native Mise inherits those
-exports. The generated Make and direnv owners isolate global/system configuration
-discovery, not all process variables; other caller environment values remain
-inherited. `status` reports the selected source, extraction exit status, credential
-presence, and CI classification without printing the value or credential-command
-stderr. Its initial entry reports the producer; a recursive entry can report the
-normalized inherited `GITHUB_TOKEN` instead. Caller credentials report extraction
-as `not-selected`, not as a successful credential-command invocation.
+The GitHub credential is selected once per public Make operation: the first
+non-empty of the caller's exported `GITHUB_TOKEN`, `GH_TOKEN`, `MISE_GITHUB_TOKEN`,
+then the installed `gh auth token` producer in the declared local or unset CI
+context. The command runs from the host home with Mise tool auto-install
+disabled. Internal recursive entries retain that selection and its extraction
+status. A producer absent at election leaves the operation anonymous even when
+tool provisioning or activation later exposes it. A new public entry elects again
+and ignores caller-supplied internal selection state. `setup` first trusts the
+checkout and elects in `_setup_provision`; attached members delegate `setup` and
+`upg` before the physical workspace owner elects.
+
+Make exports the selected value as `GITHUB_TOKEN`, `GH_TOKEN`, and
+`MISE_GITHUB_TOKEN`, so gh, uv, and mise read the same credential and no inherited
+alias can shadow it; `GITHUB_API_TOKEN` is unexported. Credentials remain in the
+environment, never recursive Make arguments. Only the non-secret source and
+extraction status travel with internal Make dispatch. Native Mise inherits the
+credential exports. The generated Make and direnv owners isolate global/system
+configuration discovery; other caller environment values remain inherited.
+When declared by the repository, `make status` reports the elected source, native
+extraction status, token presence and CI context once.
+The workspace-environment and network-credential
+guards report the same metadata on refusal, to stderr. If the checkout
+defers election, the diagnostic reports the known caller alias or `none`
+with extraction `not-selected`. An environment credential never reports a
+command extraction. A successful bootstrap adds no such diagnostic.
 
 Optional credentials do not block offline verbs. In `setup` and `upg`, a selected
-gh producer's failure is reported and its exit status propagated before the first
-Mise lock or install; success with an empty credential also fails before provisioning.
+gh producer's failure retains its native diagnostic and exit status before the
+first Mise lock or install; success with an empty credential also fails with exit 2
+before provisioning. The shared guard records the refusal in the existing typed
+bootstrap operation report as `network-auth`, with the original exit status
+and no provisioned files.
 CI classification and caller precedence are unchanged. An invalid supplied token
 preserves the backend's native error, without an
 anonymous retry or source switch. CI jobs inject `GITHUB_TOKEN`; containers receive
@@ -3493,12 +3594,13 @@ checkpoint, not another architecture SSOT:
 3. Reuse the existing correct-domain helpers under SSOT/YAGNI/DRY/SOLID/DI/CA.
    Rewire every producer/export/consumer and remove superseded routes together,
    without losing functionality or weakening runtime contracts.
-4. Repair canonical sources, not projections; regenerate and prove repeated gen/fix/fmt
-   idempotent. Generalize recurring causes at the existing rule/semantic owner.
+4. Repair canonical sources, not projections; run `make setup` and `make check`,
+   repeating after changes until two consecutive checks publish no changes.
+   Generalize recurring causes at the existing rule/semantic owner.
 5. Use the existing custom `refactor ast` and `refactor violations-sweep` CLI owners,
    verifying their current help. Record per-rule before/after and full-catalog
-collateral
-   evidence for the root and every declared member (currently 32 projects), including
+   collateral evidence for the root and every declared member (currently 32 projects),
+   including
    zero, applicability, failed and unexecuted rows. Changed detectors require a new
    baseline; lower totals never excuse introduced findings.
 6. Prove global lint/type/test/coverage/docs/build and real public runtime over the
@@ -3614,6 +3716,41 @@ unsupported or ambiguous publications return a typed refusal before file plans
 are published. Executable imports remain native Rope move effects. Existing
 initializer templates own generated structure; these edits preserve the authored
 body, comments and all unrelated literals.
+Class renames compose publication edits into that same native source transaction.
+Rope supplies the mapping, call argument, sequence-token, import and occurrence
+facts; the consumer keeps the shared context type in the Rope typings owner.
+The selected installer must have one preceding source import and receive the
+current module name and authenticated builtin globals. A lexical binding elected
+only by a later import cannot establish ownership at the call. Qualified calls
+refuse a competing member write unless Rope proves a distinct receiver with a
+stable preceding import or a single alias of such an import. A nested write
+cannot establish execution order from its source position. Explicitly occupied
+destinations and masked foreign bindings remain refusals before publication.
+Source-owned wildcard imports are refused earlier by the existing explicit
+class-binding collector, before publication destination or installer admission.
+The native import layouts discover direct installers and qualified candidates.
+The publication owner admits direct imports of `install_lazy_exports` from
+`flext_core` or `flext_core.lazy`, including function aliases. Qualified calls
+require the real `flext_core` root namespace, with or without an import alias.
+Core publishes `lazy` as a `FlextLazy` instance, not a namespace exposing
+`install_lazy_exports`. Imports of that singleton remain discovered candidates
+so the owner refuses them before file effects instead of returning an empty plan.
+The selected binding is admitted once, before using its native object. Competing
+module or installer-member writes remain refusals for every supported import form.
+Native consumer fixtures verify their original cold import before planning the
+rename, then exercise the transformed publication in a fresh consumer process.
+Native import layouts retain wildcard installer candidates. A class rename in
+source-owned code reaches the explicit class-binding refusal first; its tests
+preserve that original error and prove that every source byte remains unchanged.
+Literal aliases must have one consuming use across all elected project snapshots.
+Unrelated aliases and metadata remain intact. Opaque mapping keys, shared literals
+and later competing writes or deletions of `__all__` cannot authorize a partial
+rename. A nested write is also refused when Rope cannot prove a local binding.
+Its position in a helper's definition does not establish when it will execute.
+Qualification covers the existing renderer, eager and deferred public access,
+independent homonyms,
+cross-project sharing and atomic refusal; static compilation alone does not
+qualify this transaction.
 Scoped alias relocation stays in the existing Rope imports owner. It consumes
 native import layouts and original scope identities, uses native ImportInfo for
 new import declarations and ChangeCollector for indexed alias/provider spans.
@@ -3879,6 +4016,19 @@ addition to the selected repository's source callers. A workspace operation can 
 its time inside a declared provider repository or the standard library; source-root
 filtering must not hide that caller chain from diagnosis. Both views use native pstats
 and the same complete immutable profile, without running or reconstructing the workload.
+
+Render a recorded pytest run through the public `validate cprofile-report` command,
+passing a captured profile and its paired `.pstats.json` as `--run-receipt`. The
+report owner authenticates the run context, selection and profile digests and elects
+all captured workers from that run; an anchor profile does not select tests or omit
+workers. Ordinary report ordering and row limits come from the pytest policy
+projected into Make. An explicit diagnostic invocation may expand the public
+report limit to expose installed-provider call chains; it changes only the printed
+rows, never the capture, test selection or deadlines.
+Render after the original operation has retained its native outcome, and keep
+that first failure if diagnostics also fail. A missing or corrupt capture is a
+reporting failure, never a successful measurement. Diagnostic rendering does not
+select another capture or rerun the workload.
 
 The standard Make operations admit the same opt-in setting:
 `FLEXT_INFRA_PROFILE=true make mod`,
@@ -4447,6 +4597,10 @@ No empty marker phase is invoked or converted to success. Zero execution is acce
 only as an integrity-checked cache hit with complete inventory/deselection accounting.
 The SQLite owner checkpoints and checks the integrity of that database before
 and after the run.
+When the runner records a suite interruption, a node may report setup and its
+call before teardown is interrupted. Keep those phases in the receipt. JUnit
+continues to count completed cases, and the incomplete run retains its native
+nonzero outcome.
 
 A caller supplying a qualified fixture to `workspace_tests` elects a single
 source project and a disjoint private working checkout. Testmon uses its
@@ -4933,8 +5087,9 @@ one concrete rule identity. It resolves the ID before fact binding and loads onl
 the owning AST, text, CSV, or semantic rule engine; unrelated rules, receipts,
 callbacks and campaigns do not enter its candidate or fixed-point verification. The
 same resolved identity governs `--check`, `--dry-run`, and fix mode. Empty, ambiguous,
-duplicate,
-or unknown IDs fail before source observation or publication. Plain `make mod`
+duplicate, or unknown IDs fail before source observation or publication. A preparation
+binds the validated request and physical root; a different execution request is
+refused before any prepared operation runs. Plain `make mod`
 remains the complete-catalog convergence route and is not weakened by the
 single-rule command.
 The selected semantic route verifies its exact rule's fixed point and the real
@@ -5524,15 +5679,24 @@ source project, including external-library classification. Their canonical APIs
 accept native bindings, not arbitrary runtime objects. Published facade selection
 is shared across the requested letters; qualified publishers remain qualified
 (`infra.contracts` and `infra.pulumi.lib` are independent publication boundaries).
-Source ancestry and declaration kinds retain the configured owner precedence.
-A namespace is a protocol when its direct bases include the native `Protocol`
-marker, including an import alias. The validator checks concrete parts through
-their bound source ancestry. The generated-base reconciliation removes retired
-providers while authored unresolved bases retain their explicit failure.
-Facade header rewrites retain the source offsets of the enclosing owner until
-stale bases have been removed.
+Source ancestry and declaration kinds retain the configured owner precedence;
+direct protocol declarations are not confused with concrete protocol descendants.
+Facade namespace admission identifies `Protocol` among the direct effective bases
+returned by the native source engine, including aliased imports and parameterized
+bases such as `Protocol[T]`. The engine owns their `__mro_entries__` expansion;
+this decision does not compare generic alias identities or discard their arguments.
+An unresolved provider retained by a previous generated facade is not a protocol
+marker; its admission and re-derivation remain with the existing generated-provider
+owners, while authored unresolved bases retain their explicit failure. A namespace
+that directly combines `Protocol` with a concrete part still fails before
+publication. The same rule applies to nested namespace classes.
+Generated facade header rewrites retain the source offsets of the enclosing owner
+until stale bases have been removed.
 Binding identity is proven by the same alias declaration or exact nominal binding,
 never by equal expression text or generic origins with their arguments erased.
+Facade class targets use the existing native object identity, including the module
+and the complete enclosing scope path. Equal short names in different nested
+scopes do not make an authored shadow redundant under C3.
 Unknown kinds and unsupported dynamic identity proofs fail explicitly. No metadata
 producer imports the target to bootstrap its own migration, and no runtime API
 compatibility branch or second classifier is retained.
@@ -5549,6 +5713,12 @@ directory facts keyed by physical path and module facts keyed by native parsed-m
 identity. Resource invalidation cannot reuse facts from the replaced parse. An explicit
 planned source view derives its own facts and cannot populate the original snapshot's
 facts.
+Semantic campaigns with explicit consumer roots carry the snapshot's elected
+member roots into behavior-consumer ownership and source-view discovery. Their
+shared native project may be anchored at the common parent of independent
+checkouts. Each source belongs to its deepest elected repository; an unselected
+source fails ownership admission. The physical source inventory remains Git-owned
+within each elected checkout.
 Facade-letter election consumes the parsed module from that same source
 project, including candidate overlays. It must not parse the module's text
 again or keep a separate source-text cache to identify its exported letters.
@@ -5790,6 +5960,9 @@ Own-method MRO promotion authenticates builtin decorators by native identity,
 including imported aliases. The emitted classmethod decorator must retain the
 builtin object identity in its actual lexical scope; a shadowed same-spelled name does
 not satisfy the publication contract.
+Post-promotion reads the selected scope's indexed decorator bindings and uses
+the shared native binding comparison. SDK module wrappers for the same Python
+builtin retain that identity; a source declaration that shadows it is refused.
 The existing native import owner elects a deterministic capability-derived alias
 only when the canonical member binding is shadowed in a participating lexical
 scope. It checks native bindings for each candidate spelling, publishes the

@@ -14,9 +14,14 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from flext_infra import config
-from tests import c, p, tm, u
+from tests import c, m, p, tm, u
 
 pytestmark = c.Tests.MARK.slow
+
+
+_STATUS_SHAPE = u.Tests.MakeEnvironmentShape(
+    extra_verbs=(m.Infra.MakeVerbSpec(name="status", description="Probe activation."),),
+)
 
 
 class TestsFlextInfraCodegenMakeEnvironment:
@@ -67,6 +72,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
         project_root, _ = u.Tests.render_make_environment(
             tmp_path,
             c.Infra.MakeProfile.STANDALONE,
+            shape=_STATUS_SHAPE,
         )
         tm.ok(u.Tests.create_python_environment(project_root))
         checkout_mise = Path(__file__).resolve().parents[3] / ".bin" / "mise"
@@ -173,6 +179,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
         project_root, _ = u.Tests.render_make_environment(
             tmp_path,
             c.Infra.MakeProfile.STANDALONE,
+            shape=_STATUS_SHAPE,
         )
         tm.ok(
             u.Cli.run_checked(
@@ -238,6 +245,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
         project_root, _ = u.Tests.render_make_environment(
             tmp_path,
             c.Infra.MakeProfile.STANDALONE,
+            shape=_STATUS_SHAPE,
         )
         empty_config = tmp_path / "empty-gh-config"
         empty_config.mkdir()
@@ -265,7 +273,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
             tm.that(process.outcome.raw_return_code, ne=0)
             tm.that(
                 process.stderr,
-                has=["missing environment interpreter", "make setup"],
+                has=["workspace interpreter is not provisioned", "make setup"],
             )
         tm.that(output, lacks="authentication is required")
         tm.fail((project_root / ".venv").exists())
@@ -281,6 +289,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
         project_root, _ = u.Tests.render_make_environment(
             tmp_path,
             c.Infra.MakeProfile.STANDALONE,
+            shape=_STATUS_SHAPE,
         )
         runtime_environment = u.Infra.runtime_environment_dir(project_root)
         tm.ok(u.Tests.create_python_environment(project_root))
@@ -353,6 +362,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
         project_root, _ = u.Tests.render_make_environment(
             tmp_path,
             c.Infra.MakeProfile.STANDALONE,
+            shape=_STATUS_SHAPE,
         )
         foreign = tmp_path / "foreign" / ".venv"
         marker = foreign / "owner.txt"
@@ -875,34 +885,42 @@ class TestsFlextInfraCodegenMakeEnvironment:
         return {path.relative_to(root).as_posix(): path.read_bytes() for path in paths}
 
     @staticmethod
-    def test_dispatched_runner_preserves_provisioned_external_tools(
+    def test_public_dispatch_keeps_tools_outside_the_foreign_environment(
         tmp_path: Path,
     ) -> None:
-        """Keep managed tools reachable while removing the hostile active venv.
-
-        The runner is exercised through the generated shell contract:
-        the Makefile sanitizes PATH by removing the caller's active
-        venv bin while preserving provisioned tool directories.
-        uv queries the interpreter before dispatching, so a fake
-        executable causes EOF parsing errors — the contract is
-        exercised through the Makefile projection itself, which is
-        the owner's canonical view of the dispatch chain.
-        """
-        project_root, _repository_root = u.Tests.render_make_environment(
+        """Observe the selected tool and sanitized PATH inside the public verb."""
+        root, _ = u.Tests.render_make_environment(
             tmp_path,
             c.Infra.MakeProfile.STANDALONE,
+            shape=_STATUS_SHAPE,
         )
-        makefile = (project_root / "Makefile").read_text(encoding="utf-8")
-        # The test verb dispatches through _builtin_test_all which
-        # requires the managed environment.
-        tm.that(makefile, has="_builtin-test: _builtin_test_all")
-        tm.that(makefile, has="_builtin_test_all: _builtin_require_environment")
-        # The runner invocation uses $(UV_RUN) which strips
-        # VIRTUAL_ENV and prepends the profile runtime bin.
-        tm.that(makefile, has="$(UV_RUN) $(PROJECT_NAME)")
-        # Sanitization removes the caller venv bin from PATH.
-        tm.that(makefile, has="SANITIZED_CALLER_PATH")
-        tm.that(makefile, lacks="hostile")
+        tm.ok(u.Tests.create_python_environment(root))
+        _, hostile_bin, env = (
+            TestsFlextInfraCodegenMakeEnvironment._hostile_interpreter_probe(tmp_path)
+        )
+        tool_dir = tmp_path / "provisioned-tools"
+        tool_dir.mkdir()
+        (root / c.Infra.CUSTOM_MAKE_FILENAME).write_text(
+            "_custom-status:\n"
+            "\t@command -v uv\n"
+            '\t@printf "dispatch-path=%s\\n" "$$PATH"\n',
+            encoding=c.DEFAULT_ENCODING,
+        )
+        process = tm.ok(
+            u.Tests.run_isolated_make(
+                ["--no-print-directory", "status"],
+                cwd=root,
+                env={**env, "PATH": os.pathsep.join((str(tool_dir), env["PATH"]))},
+            ),
+        )
+        tm.that(u.Cli.process_succeeded(process.outcome), eq=True, msg=process.stderr)
+        paths = next(
+            line.removeprefix("dispatch-path=").split(os.pathsep)
+            for line in process.stdout.splitlines()
+            if line.startswith("dispatch-path=")
+        )
+        tm.that(paths, has=[str(tool_dir)])
+        tm.that(paths, lacks=[str(hostile_bin)])
 
     @staticmethod
     def test_generated_operations_bind_uv_to_runtime_root(tmp_path: Path) -> None:
@@ -1066,7 +1084,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
 
         process = tm.ok(
             u.Tests.run_isolated_make(
-                ["--no-print-directory", "test"],
+                ["--no-print-directory", "tests"],
                 cwd=project_root,
             ),
         )
@@ -1074,7 +1092,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
         tm.that(process.outcome.raw_return_code, ne=0)
         tm.that(
             process.stdout + process.stderr,
-            has=["missing environment interpreter", "make setup creates it"],
+            has=["workspace interpreter is not provisioned", "make setup"],
         )
 
     @staticmethod

@@ -560,7 +560,7 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
 
     # --- cubic AI-review gate SSOT ---
     CUBIC_BINARY: ClassVar[str] = "cubic"
-    "Provisioned by mise from codegen.toolchain.tools entry 'cubic'."
+    "Cubic executable name resolved from the process PATH."
     CUBIC_API_KEY_ENV: ClassVar[str] = "CUBIC_API_KEY"
     "Headless credential variable cubic reads; the gate never stores it."
     CUBIC_REVIEW_ARGS: ClassVar[Sequence[str]] = ("review", "-b", "--json")
