@@ -5488,6 +5488,10 @@ is shared across the requested letters; qualified publishers remain qualified
 (`infra.contracts` and `infra.pulumi.lib` are independent publication boundaries).
 Source ancestry and declaration kinds retain the configured owner precedence;
 direct protocol declarations are not confused with concrete protocol descendants.
+A facade's Protocol/Generic marker is proven by native source ancestry; an
+unresolved provider from its previous generated projection is not a marker.
+The existing generated-base reconciliation owns removal of that retired provider,
+while authored unresolved bases retain their explicit failure.
 Binding identity is proven by the same alias declaration or exact nominal binding,
 never by equal expression text or generic origins with their arguments erased.
 Unknown kinds and unsupported dynamic identity proofs fail explicitly. No metadata
