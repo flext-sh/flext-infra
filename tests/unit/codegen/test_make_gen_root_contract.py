@@ -106,11 +106,12 @@ class TestsFlextInfraMakeGenRootContract:
             encoding=c.Infra.ENCODING_DEFAULT,
         )
         tm.that(rendered, lacks="REFUSE_MEMBER_RUNTIME")
+        tm.that(rendered, has="_setup_provision: _bootstrap_setup_tools\n")
         tm.that(
             rendered,
             has=(
-                "_setup_provision: _builtin_require_workspace "
-                "_builtin_require_github_credential _bootstrap_setup_tools"
+                "_bootstrap_setup_tools: _builtin_require_workspace "
+                "_builtin_require_github_credential\n"
             ),
         )
 

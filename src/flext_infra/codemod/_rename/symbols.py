@@ -417,8 +417,8 @@ class FlextInfraCodemodRenameSymbols:
         if not identity:
             msg = f"native publication declaration has no identity: {item.scope_path}"
             raise ValueError(msg)
-        for path, source in sources.items():
-            if path.name != c.Infra.INIT_PY or "install_lazy_exports" not in source:
+        for path in sources:
+            if path.name != c.Infra.INIT_PY:
                 continue
             owners = tuple(
                 project
@@ -433,17 +433,17 @@ class FlextInfraCodemodRenameSymbols:
                 path.relative_to(Path(project.root.real_path)).as_posix()
             )
             module = u.Infra.require_source_module(project.get_pymodule(resource))
-            if module.source_code != source:
+            if module.source_code != sources[path]:
                 msg = f"native publication differs from its source snapshot: {path}"
                 raise ValueError(msg)
             publication = u.Infra.class_rename_publication_edits(
-                module, identity=identity, replacement=replacement
+                module, identity=identity, replacement=replacement, projects=projects
             )
             if publication.failure:
                 raise ValueError(publication.error)
             if publication.value:
                 cls._record_campaign_change(
-                    u.Infra.content_change(resource, source, publication.value),
+                    u.Infra.content_change(resource, sources[path], publication.value),
                     context=(project, sources),
                     identity=(),
                     planned=planned,

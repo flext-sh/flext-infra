@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import infra
-from tests import c, m, tm, u
+from tests import c, infra, m, tm, u
 from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
 
 pytestmark = [c.Tests.MARK.slow]
@@ -29,7 +28,7 @@ class TestsFlextInfraCodegenConsoleScripts:
         package = tm.not_none(project.package_name)
         script = m.Infra.ConsoleScriptSpec(
             name=f"{name}-hook",
-            target=f"{package}.cli:{project.class_stem}Cli.main",
+            target=f"{package}.__main__:{project.class_stem}Main.main",
         )
         TestsFlextInfraConformSupport.declare_new_project(
             root,
@@ -55,7 +54,10 @@ class TestsFlextInfraCodegenConsoleScripts:
         scripts = u.Tests.toml_table_at(
             pyproject.read_text(encoding=c.DEFAULT_ENCODING), "project", "scripts"
         )
-        tm.that(scripts.get(name), eq=script.target)
+        tm.that(
+            scripts.get(name),
+            eq=f"{package}.cli:{project.class_stem}Cli.main",
+        )
         tm.that(scripts.get(script.name), eq=script.target)
         tm.ok(infra.codegen_conform(request))
         tm.that(

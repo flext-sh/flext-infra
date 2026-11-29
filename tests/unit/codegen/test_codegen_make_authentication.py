@@ -52,7 +52,12 @@ class TestsFlextInfraCodegenMakeAuthentication:
             u.Tests.run_isolated_make(
                 ["--no-print-directory", "status"],
                 cwd=project_root,
-                env={"EXPECTED_CREDENTIAL": expected, **env},
+                env={
+                    c.Infra.ENV_VAR_GITHUB_ACTIONS: "",
+                    config.Infra.codegen.make.ci.variable: "",
+                    "EXPECTED_CREDENTIAL": expected,
+                    **env,
+                },
             ),
         )
         tm.that(
@@ -61,6 +66,20 @@ class TestsFlextInfraCodegenMakeAuthentication:
             msg=process.stdout + process.stderr,
         )
         tm.that(process.stdout, has="environment-authenticated")
+        source = next(
+            (
+                name
+                for name in ("GITHUB_TOKEN", "GH_TOKEN", "MISE_GITHUB_TOKEN")
+                if env.get(name)
+            ),
+            config.Infra.codegen.make.github_credential_command[0],
+        )
+        extraction = "not-selected" if source in env else "0"
+        diagnostic = (
+            f"github-auth source={source} extraction-exit={extraction} "
+            "present=yes ci=unset"
+        )
+        tm.that(process.stdout.splitlines().count(diagnostic), eq=1)
         tm.that(process.stdout + process.stderr, lacks=expected)
 
     @staticmethod
@@ -127,13 +146,19 @@ class TestsFlextInfraCodegenMakeAuthentication:
             tm.ok(u.Tests.create_python_environment(project_root))
         if verb == "status":
             (project_root / "custom.mk").write_text(
-                '_custom-status:\n\t@"$(RUNTIME_PYTHON)" -c "print(37)"\n',
+                "_custom-status:\n"
+                '\t@test -z "$${GITHUB_TOKEN:-}$${GH_TOKEN:-}$${MISE_GITHUB_TOKEN:-}"\n'
+                "\t@printf '%s\\n' offline-status-handler-complete\n",
                 encoding="utf-8",
             )
         process = tm.ok(
             u.Tests.run_isolated_make(
                 ["--no-print-directory", verb],
                 cwd=project_root,
+                env={
+                    c.Infra.ENV_VAR_GITHUB_ACTIONS: "",
+                    config.Infra.codegen.make.ci.variable: "",
+                },
             ),
         )
         tm.that(
@@ -142,7 +167,10 @@ class TestsFlextInfraCodegenMakeAuthentication:
             msg=process.stdout + process.stderr,
         )
         if verb == "status":
-            tm.that(process.stdout, has="37")
+            lines = process.stdout.splitlines()
+            tm.that(lines.count("offline-status-handler-complete"), eq=1)
+            diagnostic = next(line for line in lines if line.startswith("github-auth "))
+            tm.that(diagnostic, has="present=no ci=unset")
         tm.that(
             u.Infra.runtime_environment_dir(project_root).exists(),
             eq=verb != "help",
@@ -151,9 +179,14 @@ class TestsFlextInfraCodegenMakeAuthentication:
     @staticmethod
     @c.Tests.MARK.parametrize("verb", ["setup", "upg"])
     @c.Tests.MARK.parametrize("local_ci", [False, True])
+    @c.Tests.MARK.parametrize(
+        "selection_origin",
+        ["absent", "environment", "command-line"],
+    )
     def test_network_bootstrap_retains_credential_failure_before_first_lock(
         tmp_path: Path,
         verb: str,
+        selection_origin: str,
         *,
         local_ci: bool,
     ) -> None:
@@ -172,22 +205,82 @@ class TestsFlextInfraCodegenMakeAuthentication:
             if path.exists()
         }
         ci = config.Infra.codegen.make.ci
+        selection = {
+            "GITHUB_CREDENTIAL_SOURCE": "anonymous",
+            "GITHUB_CREDENTIAL_STATUS": "0",
+            "PUBLIC_VERBS": "",
+        }
+        arguments = ["--no-print-directory", verb]
+        if selection_origin == "command-line":
+            arguments.extend(f"{name}={value}" for name, value in selection.items())
         process = tm.ok(
             u.Tests.run_isolated_make(
-                ["--no-print-directory", verb],
+                arguments,
                 cwd=project_root,
-                env={ci.variable: ci.local_value} if local_ci else None,
+                env={
+                    c.Infra.ENV_VAR_GITHUB_ACTIONS: "",
+                    ci.variable: ci.local_value if local_ci else "",
+                    **(selection if selection_origin == "environment" else {}),
+                },
             ),
         )
         tm.fail(u.Cli.process_succeeded(process.outcome))
+        diagnostic = next(
+            line
+            for line in process.stderr.splitlines()
+            if line.startswith("ERROR: the declared GitHub credential command ")
+        )
+        tm.that(
+            diagnostic,
+            has=" ".join(config.Infra.codegen.make.github_credential_command),
+        )
+        extraction_exit = diagnostic.split(" exited ", 1)[1].split()[0]
+        tm.that(int(extraction_exit), ne=0)
+        auth = (
+            "github-auth source="
+            f"{config.Infra.codegen.make.github_credential_command[0]} "
+            f"extraction-exit={extraction_exit} present=no "
+            f"ci={'local' if local_ci else 'unset'}"
+        )
+        tm.that(process.stderr.splitlines().count(auth), eq=1)
         tm.that(
             process.stderr,
             has=[
                 "the declared GitHub credential command",
+                f"exited {extraction_exit}",
                 "without a token; refusing anonymous network access",
             ],
         )
+        tm.that(process.stderr, has=f"Error {extraction_exit}")
         tm.that(process.stdout + process.stderr, lacks="oauth_token")
+        report = m.Infra.WorkspaceOperationReport.model_validate_json(
+            (
+                project_root / c.Infra.WORKSPACE_BOOTSTRAP_REPORT_RELATIVE_PATH
+            ).read_bytes(),
+        )
+        candidate = tm.ok(
+            u.Cli.run_raw(["git", "rev-parse", "--verify", "HEAD"], cwd=project_root),
+        )
+        tm.that(
+            report.candidate_read_exit_code,
+            eq=candidate.outcome.raw_return_code,
+        )
+        tm.that(
+            report.candidate_sha,
+            eq=(
+                candidate.stdout.strip()
+                if candidate.outcome.raw_return_code == 0
+                else None
+            ),
+        )
+        tm.that(report.scope, eq=(Path(),))
+        tm.that(len(report.receipts), eq=1)
+        receipt = report.receipts[0]
+        tm.that(receipt.stage, eq="network-auth")
+        tm.that(receipt.native_exit_code, eq=int(extraction_exit))
+        tm.that(receipt.completed, eq=False)
+        tm.that(receipt.files, eq=())
+        tm.that(receipt.root, eq=Path())
         tm.fail(u.Infra.runtime_environment_dir(project_root).exists())
         for path, content in locks.items():
             tm.that(path.read_bytes(), eq=content)

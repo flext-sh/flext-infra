@@ -980,6 +980,9 @@ class FlextInfraCodemodDuplicateApply(
                 m.Infra.RunCommand(
                     repository_root=published_root,
                     projects=cls._publication_projects(root, plans),
+                    reports_dir=str(
+                        m.Infra.RunCommand(repository_root=root).reports_dir_path
+                    ),
                     gates=(c.Infra.LINT, c.Infra.PYREFLY, c.Infra.FRESH_IMPORT),
                 ),
                 source_checkout=root,

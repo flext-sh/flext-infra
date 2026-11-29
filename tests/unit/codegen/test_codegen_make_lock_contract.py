@@ -8,8 +8,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import config, infra
-from tests import c, tm, u
+from flext_infra import config
+from tests import c, infra, tm, u
 
 pytestmark = c.Tests.MARK.slow
 

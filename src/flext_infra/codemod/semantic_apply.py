@@ -2648,6 +2648,7 @@ class FlextInfraCodemodSemanticApply(
                             ),
                             gates=(c.Infra.LINT, c.Infra.PYREFLY, c.Infra.FRESH_IMPORT),
                         ),
+                        source_checkout=reports_root,
                     )
                     .map(lambda _: True)
                 ),

@@ -45,6 +45,40 @@ class TestsFlextInfraCodegenConfigLifecycle:
             for requirement in dependencies
         ]
         tm.ok(u.Cli.toml_write_mapping(manifest, {**payload, "project": project}))
+        retained_tests = tuple(
+            tm.ok(u.Cli.atomic_read_binary_file_state(path, required=True))
+            for path in sorted({
+                path
+                for directory in u.Infra.native_tool_setting(
+                    config.Infra.tooling,
+                    "pytest.ini_options",
+                    "testpaths",
+                    Sequence[str],
+                )
+                for pattern in u.Infra.native_tool_setting(
+                    config.Infra.tooling,
+                    "pytest.ini_options",
+                    "python_files",
+                    Sequence[str],
+                )
+                for path in (root / directory).rglob(pattern)
+                if path.is_file()
+            })
+        )
+        tm.that(
+            retained_tests,
+            empty=False,
+            msg="The generated project must own executable Python tests",
+        )
+        for state in retained_tests:
+            tm.ok(
+                u.Cli.atomic_write_binary_file_guarded(
+                    state,
+                    tm.not_none(state.content)
+                    + b"\n# Authored test changes survive managed generation.\n",
+                    permission_mode=tm.not_none(state.mode),
+                ),
+            )
         test_directory, *_ = u.Infra.native_tool_setting(
             config.Infra.tooling, "pytest.ini_options", "testpaths", Sequence[str]
         )
@@ -53,12 +87,12 @@ class TestsFlextInfraCodegenConfigLifecycle:
         )
         authored = root / test_directory / test_pattern.replace("*", "consumer_config")
         authored.parent.mkdir(parents=True, exist_ok=True)
-        notice = u.Infra.copyright_notice(root, module=authored)
         tm.ok(
             u.Cli.atomic_write_text_file(
                 authored,
                 (
-                    f'"""Consumer-owned config contract.\n\n{notice}\n"""\n\n'
+                    '"""Consumer-owned config contract.\n\n'
+                    f'{u.Infra.copyright_notice(root, module=authored)}\n"""\n\n'
                     "from flext_demo import FlextDemoConfig, config\n\n\n"
                     "def test_config_is_the_consumer_singleton() -> None:\n"
                     '    """Resolve the installed consumer-owned config."""\n'
@@ -67,6 +101,10 @@ class TestsFlextInfraCodegenConfigLifecycle:
             ),
         )
         retained_tests = (
+            *(
+                tm.ok(u.Cli.atomic_read_binary_file_state(state.path, required=True))
+                for state in retained_tests
+            ),
             tm.ok(u.Cli.atomic_read_binary_file_state(authored, required=True)),
         )
         for verb in ("upg", "setup", "build"):
@@ -95,7 +133,7 @@ class TestsFlextInfraCodegenConfigLifecycle:
                     root,
                     "resolve the generated consumer declarations and locks",
                 )
-        for verb in ("check", "tests"):
+        for verb in ("check", "tests-full"):
             output = tm.ok(
                 u.Tests.run_isolated_make(
                     [verb],
