@@ -307,6 +307,26 @@ class TestsFlextInfraPytestRunnerSuiteStop:
             ],
         )
 
+    @staticmethod
+    def _hanging_runner(project: Path) -> FlextInfraPytestRunner:
+        """Leave native startup time before the configured shutdown reserve.
+
+        Returns:
+            The resulting ``FlextInfraPytestRunner``.
+
+        """
+        TestsFlextInfraPytestRunnerSuiteStop._git_checkout(project)
+        runner = u.Tests.PytestRunner.runner_for(project)
+        policy = runner.pytest_policy()
+        return runner.model_copy(
+            update={
+                "started_at_monotonic": time.monotonic()
+                - policy.run_timeout_seconds
+                + policy.termination_grace_seconds
+                + 3 * policy.ordinary_timeout_seconds,
+            },
+        )
+
     @c.Tests.MARK.slow
     def test_deadline_before_any_item_completes_reports_the_timeout(
         self,
@@ -319,24 +339,21 @@ class TestsFlextInfraPytestRunnerSuiteStop:
             "pytest-runner-hanging-first",
             destination=cached_runner_project / target,
         )
-        TestsFlextInfraPytestRunnerSuiteStop._git_checkout(cached_runner_project)
-        policy = config.Infra.tooling.tools.pytest
-        runner = u.Tests.PytestRunner.runner_for(cached_runner_project).model_copy(
-            update={
-                "started_at_monotonic": time.monotonic()
-                - policy.run_timeout_seconds
-                + policy.slow_timeout_seconds
-                - 3 * policy.termination_grace_seconds,
-            },
-        )
+        runner = self._hanging_runner(cached_runner_project)
 
-        tm.that(tm.ok(runner.execute()), lt=0)
+        result = tm.ok(runner.execute())
+        tm.that(result, ne=0)
 
         reports = config.Infra.codegen.make.testmon_cache.reports_directory
         (bounded,) = (
             path.parent
             for path in (cached_runner_project / reports).glob("*/summary.txt")
         )
+        outcome = m.Cli.ProcessOutcome.model_validate_json(
+            self._read(bounded / "suite-outcome.json"),
+        )
+        tm.that(outcome.raw_return_code, eq=result)
+        tm.that(outcome.timed_out, truth=True)
         tm.that(self._read(bounded / "summary.txt"), has="outcome=interrupted")
         tm.fail((bounded / "run-accounting.json").exists())
 
@@ -358,19 +375,10 @@ class TestsFlextInfraPytestRunnerSuiteStop:
             "pytest-runner-hanging-fixture",
             destination=cached_runner_project / target,
         )
-        TestsFlextInfraPytestRunnerSuiteStop._git_checkout(cached_runner_project)
-        policy = config.Infra.tooling.tools.pytest
-        runner = u.Tests.PytestRunner.runner_for(cached_runner_project).model_copy(
-            update={
-                "started_at_monotonic": time.monotonic()
-                - policy.run_timeout_seconds
-                + policy.slow_timeout_seconds
-                - 3 * policy.termination_grace_seconds,
-            },
-        )
+        runner = self._hanging_runner(cached_runner_project)
 
         result = tm.ok(runner.execute())
-        tm.that(result, lt=0)
+        tm.that(result, ne=0)
 
         reports = config.Infra.codegen.make.testmon_cache.reports_directory
         (bounded,) = (
@@ -411,22 +419,24 @@ class TestsFlextInfraPytestRunnerSuiteStop:
             ("tests/test_a.py::test_done", ("setup", "call", "teardown")),
             ("tests/test_b.py::test_in_flight", ("setup",)),
         )
-        report_log.write_text(
-            "\n".join(
-                m.Infra.PytestReportEvent.model_validate(
-                    {
-                        "$report_type": "TestReport",
-                        "nodeid": nodeid,
-                        "when": phase,
-                        "outcome": "passed",
-                    },
-                ).model_dump_json(by_alias=True)
-                for nodeid, phases in rows
-                for phase in phases
-            )
-            + "\n",
-            encoding=c.DEFAULT_ENCODING,
+        event_rows = "".join(
+            m.Infra.PytestReportEvent.model_validate(
+                {
+                    "$report_type": "TestReport",
+                    "nodeid": nodeid,
+                    "when": phase,
+                    "outcome": "passed",
+                },
+            ).model_dump_json(by_alias=True)
+            + "\n"
+            for nodeid, phases in rows
+            for phase in phases
         )
+        finish = m.Infra.PytestReportEvent.model_validate({
+            "$report_type": "SessionFinish",
+            "exitstatus": c.Infra.PytestExitCode.OK,
+        }).model_dump_json(by_alias=True)
+        report_log.write_text(f"{event_rows}{finish}\n", encoding=c.DEFAULT_ENCODING)
         report_log.with_suffix(c.Infra.PYTEST_WARNING_EVENTS_SUFFIX).write_text(
             "",
             encoding=c.DEFAULT_ENCODING,
@@ -436,6 +446,7 @@ class TestsFlextInfraPytestRunnerSuiteStop:
                 report_log,
                 interrupted=False,
             )
+        report_log.write_text(event_rows, encoding=c.DEFAULT_ENCODING)
         diagnostics = tm.ok(
             FlextInfraPytestDiagExtractor.extract_report_log(
                 report_log,

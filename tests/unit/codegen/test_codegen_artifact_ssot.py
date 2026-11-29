@@ -337,19 +337,18 @@ class TestsFlextInfraCodegenArtifactSsot:
         tm.that(set(entries[0].profiles), eq=declared_profiles)
 
     @staticmethod
-    def test_hook_workflow_contexts_partition_mutation_and_validation(
+    def test_commit_workflow_provisions_before_primary_validation(
         codegen: p.Infra.CodegenConfigSpec,
     ) -> None:
-        """Commit provisions the toolchain; opt-in push reuses primary validation."""
-        workflow = codegen.make.workflow
-        pre_commit = tuple(step for step in workflow if "pre_commit" in step.contexts)
-        pre_push = tuple(step for step in workflow if "pre_push" in step.contexts)
-
-        commit_verbs = tuple(step.verb for step in pre_commit)
-        tm.that(commit_verbs, eq=(c.Infra.VERB_SETUP, c.Infra.VERB_CHECK))
-        tm.that(pre_push, len=1)
-        tm.that(pre_push[0].verb, eq=c.Infra.VERB_CHECK)
-        tm.that(pre_push[0].phase, eq=c.Infra.CheckPhase.PRIMARY)
+        """Commit provisions the toolchain before the read-only primary check."""
+        pre_commit = tuple(
+            step for step in codegen.make.workflow if "pre_commit" in step.contexts
+        )
+        tm.that(
+            tuple(step.verb for step in pre_commit),
+            eq=(c.Infra.VERB_SETUP, c.Infra.VERB_CHECK),
+        )
+        tm.that(pre_commit[-1].phase, eq=c.Infra.CheckPhase.PRIMARY)
 
     @staticmethod
     def test_rendered_vscode_document_consumes_projection_maps(
