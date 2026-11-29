@@ -289,7 +289,8 @@ class FlextInfraUtilitiesDocsBase(FlextInfraUtilitiesDocsScopeBuild):
 
         """
         lock_path = (
-            FlextInfraUtilitiesGit.mutation_lock_path(repository_root)
+            FlextInfraUtilitiesGit
+            .mutation_lock_path(repository_root)
             .unwrap()
             .with_name(c.Infra.DOCS_OUTPUT_LOCK_FILENAME)
         )
