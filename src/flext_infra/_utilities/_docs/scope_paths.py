@@ -89,6 +89,22 @@ class FlextInfraUtilitiesDocsScopePaths:
             )
 
     @staticmethod
+    def docs_mkdocs_config_paths(project_root: Path) -> tuple[Path, ...]:
+        """Return the physical primary and product site configurations.
+
+        Returns:
+            Existing configurations in the native builder's order.
+
+        """
+        return tuple(
+            path
+            for name in ("mkdocs.yml", "mkdocs.yaml")
+            if FlextInfraUtilitiesDocsScopePaths._physical_file_exists(
+                path := project_root / name,
+            )
+        )
+
+    @staticmethod
     def _docs_repository_roots(
         repository_root: Path,
         extra_roots: Sequence[Path],

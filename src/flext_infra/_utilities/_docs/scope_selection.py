@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import MutableMapping, Sequence
 from pathlib import Path
 
-from flext_infra import m, p
+from flext_infra import c, m, p
 from flext_infra._utilities._docs import FlextInfraUtilitiesDocsScope
 from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
 
@@ -47,6 +47,10 @@ class FlextInfraUtilitiesDocsScopeSelection:
             if scope is None:
                 msg = f"docs project selector does not resolve: {name}"
                 raise ValueError(msg)
+            if FlextInfraUtilitiesDocsScope.is_curated_docs_scope(scope) and any(
+                selected.path == scope.path for selected in scopes
+            ):
+                continue
             scopes.append(scope)
         return tuple(scopes)
 
@@ -98,7 +102,7 @@ class FlextInfraUtilitiesDocsScopeSelection:
         name: str,
         output_dir: Path | str,
     ) -> p.Infra.DocScope | None:
-        """Build a selected path scope when it is a local pyproject project.
+        """Build an explicitly selected project or curated documentation site.
 
         Returns:
             The resulting ``m.Infra.DocScope | None``.
@@ -123,12 +127,26 @@ class FlextInfraUtilitiesDocsScopeSelection:
             )
         if project_root not in roots.value:
             return None
-        if not FlextInfraUtilitiesDocsScope.project_state(project_root).payload:
+        if FlextInfraUtilitiesDocsScope.project_state(project_root).payload:
+            return FlextInfraUtilitiesDocsScopeSelection._governed_scope(
+                project_root,
+                output_dir,
+                repository_root=repository_root,
+            )
+        if FlextInfraUtilitiesDocsScope._physical_file_exists(
+            project_root / c.PYPROJECT_FILENAME,
+        ) or not FlextInfraUtilitiesDocsScope.docs_mkdocs_config_paths(project_root):
             return None
-        return FlextInfraUtilitiesDocsScopeSelection._governed_scope(
-            project_root,
-            output_dir,
-            repository_root=repository_root,
+        return m.Infra.DocScope(
+            name=relative.as_posix(),
+            path=project_root,
+            report_dir=FlextInfraUtilitiesDocsScopeSelection._report_directory(
+                project_root,
+                output_dir,
+            ),
+            project_class=c.Infra.DOCS_CURATED_PROJECT_CLASS,
+            package_name="",
+            repository_root_override=repository_root,
         )
 
     @staticmethod
@@ -211,6 +229,7 @@ class FlextInfraUtilitiesDocsScopeSelection:
         )
         return m.Infra.DocScope(
             name=project_name,
+            metadata_projection=projection,
             documentation_language=FlextInfraUtilitiesDocsScope.docs_documentation_language(
                 docs_meta
             ),

@@ -310,6 +310,8 @@ class FlextInfraConstantsDocs:
 
     DOCS_ENGINE_MODULE: ClassVar[str] = "properdocs"
     "Docs engine run as ``python -m``; its CLI installs the MkDocs plugin alias."
+    DOCS_CURATED_PROJECT_CLASS: ClassVar[str] = "curated"
+    DOCS_OUTPUT_LOCK_FILENAME: ClassVar[str] = "docs-output.lock"
     DEFAULT_DOCS_OUTPUT_DIR: ClassVar[str] = ".reports/docs"
     "Rooted exclusions: the project README mirror and the curated API mirror."
     # Registered docs CLI action names; make.docs.actions must stay inside this
