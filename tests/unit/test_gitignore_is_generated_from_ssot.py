@@ -62,10 +62,10 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
         tm.that(blocked, eq=())
 
     @staticmethod
-    def test_openmoat_policy_is_trackable_in_its_source_repository(
+    def test_openmoat_host_policy_is_ignored_in_infra_and_consumers(
         infra_project_root: Path,
     ) -> None:
-        """Track the authored policy and ignore consumer projections."""
+        """Keep host policy projections untracked in Infra and its consumers."""
         source = tm.ok(
             u.Infra.render_project_gitignore(
                 config.Infra.codegen,
@@ -82,7 +82,7 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
             ),
         )
         policy = ".moat/policy.yaml"
-        tm.that(u.Tests.is_tracked_under(source, policy), eq=True)
+        tm.that(u.Tests.is_tracked_under(source, policy), eq=False)
         tm.that(u.Tests.is_tracked_under(consumer, policy), eq=False)
 
     @staticmethod
