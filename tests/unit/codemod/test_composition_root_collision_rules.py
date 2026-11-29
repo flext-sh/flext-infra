@@ -47,17 +47,26 @@ class TestsFlextInfraCodemodCompositionRootCollisionRules:
         for rule_id, document in documents.items():
             tm.ok(u.Cli.yaml_dump(catalog / "rules" / f"{rule_id}.yml", document))
         tm.ok(u.Cli.yaml_dump(catalog / "sgconfig.yml", {"ruleDirs": ["rules"]}))
-        output = u.Cli.capture([
-            c.Infra.SG,
-            "scan",
-            "-c",
-            str(catalog / "sgconfig.yml"),
-            "--json=compact",
-            str(repository),
-        ]).unwrap()
+        scan = tm.ok(
+            u.Cli.run_raw([
+                c.Infra.SG,
+                "scan",
+                "-c",
+                str(catalog / "sgconfig.yml"),
+                "--json=compact",
+                str(repository),
+            ])
+        )
+        tm.fail(scan.outcome.timed_out)
+        tm.that(scan.outcome.forwarded_signal, eq=None)
         findings = sorted(
             f"{Path(finding['file']).name}:{finding['ruleId'].partition('--')[0]}"
-            for finding in json.loads(output)
+            for finding in json.loads(scan.stdout)
+        )
+        tm.that(
+            scan.outcome.raw_return_code,
+            eq=c.Cli.EXIT_CODE_FAILURE if findings else c.Cli.EXIT_CODE_SUCCESS,
+            msg=scan.stderr,
         )
         messages = "\n".join(
             str(document["message"]) for document in documents.values()

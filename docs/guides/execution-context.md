@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-11-29.5; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-11-29.6; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -3075,7 +3075,23 @@ An older committed Makefile retains its old behavior until the canonical generat
 replaces it; invoking another verb is not a repair of that projection. Separate
 bootstrap launchers and lock-convergence scripts are not lifecycle owners.
 
-`toolchain.tools` in the packaged `config/codegen.yaml` owns native tool declarations;
+The packaged `toolchain.tools` declares only tools consumed by the generator's own
+verbs. A consumer adds its required tools, including Go, through its own
+`config/codegen.yaml` at `Infra.codegen.toolchain.tools`; the captured configuration
+loader appends those entries to the packaged base. The generated Mise declaration
+renders each effective selector from that composed typed policy. A Go addition does
+not alter the independent Beads declaration, and tests obtain version expectations
+from the same consumer input instead of requiring a global `go` entry or a literal
+moving selector.
+
+Rule-planning fixtures that exercise installed distribution identity provision their
+real Git checkout and the declared physical Python runtime before discovery. The
+target interpreter reads the fixture metadata through its site-packages; repeated
+paths, distinct duplicate installations and provider cycles retain their original
+identity and error expectations. An unrelated missing checkout or the reviewer's
+ambient environment must not replace the behavior each scenario measures.
+
+`toolchain.tools` in the packaged `config/codegen.yaml` owns its native declarations;
 the toolchain model rejects a Mise `npm:` selector (ADR-025). Every locked tool
 carries a checksum: when the upstream registry publishes none, the plain
 `mise lock` that `make upg` always runs computes it from the downloaded artifact.
@@ -5525,6 +5541,9 @@ Generated facade header rewrites retain the source offsets of the enclosing owne
 until stale bases have been removed.
 Binding identity is proven by the same alias declaration or exact nominal binding,
 never by equal expression text or generic origins with their arguments erased.
+Facade class targets use the existing native object identity, including the module
+and the complete enclosing scope path. Equal short names in different nested
+scopes do not make an authored shadow redundant under C3.
 Unknown kinds and unsupported dynamic identity proofs fail explicitly. No metadata
 producer imports the target to bootstrap its own migration, and no runtime API
 compatibility branch or second classifier is retained.
@@ -5550,8 +5569,9 @@ Protocol-consumer discovery likewise reads the native module's tree and lexical
 scope together. It must not construct a string module after separately parsing
 the same source to find receiver references.
 Tooling derived from planned Python sources uses that same injected view for
-first-party namespace discovery as well as runtime bases. It must not reopen
-physical workspace metadata while deriving the planned artifact.
+first-party namespace discovery as well as runtime bases. Its source walk
+includes directories such as a planned `src/` before they exist on disk.
+Physical checkout discovery continues to use Git's inventory.
 The lazy-initializer orchestrator binds its existing planning, rendering, source-view
 and snapshot owners directly. Its first-party namespace phase likewise binds the
 consumed utilities directly and loads runtime detector and dependency services only

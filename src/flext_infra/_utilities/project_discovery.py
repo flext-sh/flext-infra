@@ -301,10 +301,15 @@ class FlextInfraUtilitiesProjectDiscovery(
         nonparticipants = cls.repository_nonparticipant_paths(
             project_dir, source_project=source_project
         )
-        # Git owns which files belong to the checkout: one inventory, taken at
-        # the checked root, decides the candidates. No directory below it is
-        # probed, so an ignored or ceiling-bounded directory is never entered.
-        source_paths = cls._source_scope_paths(project_dir)
+        source_paths = (
+            iter(cls._source_scope_paths(project_dir))
+            if source_project is None
+            else (
+                parent / name
+                for parent, _, files in source_project.source_walk(project_dir)
+                for name in files
+            )
+        )
         source_containers = frozenset(
             project_dir / path.relative_to(project_dir).parts[0]
             for path in source_paths
