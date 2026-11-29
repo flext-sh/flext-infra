@@ -90,8 +90,17 @@ integration tip. Each keeps the rule its own operation needs:
 - `git_delete_ref` is a compare-and-swap on the expected object ID.
 - `git_delete_remote_branch` requires the observed object ID and deletes on that
   lease only.
-- `git_remove_clean_worktree` refuses an unregistered, locked or dirty worktree and
-  a dirty nested submodule; it never forces removal or prunes other registrations.
+- `git_remove_clean_worktree` checks the selected registration and its initialized
+  submodules. It retains locked and dirty lanes, ignored files with no cache owner,
+  and commits reachable only from the lane's HEAD or its reflog. A shared Git ref
+  protects a commit after retirement. In a submodule whose Git storage is removed
+  with the lane, its refs and reflogs must be reachable from shared refs in the
+  surviving submodule checkout and its independent object storage. The coordinator verifies
+  publication, integration ancestry and the disposition of local receipts.
+  Cache directories tagged by their producer and Python bytecode with its source
+  are regenerable. Other ignored files must be preserved outside the checkout
+  before retirement. Native Git requires force for a superproject with submodules
+  after every initialized checkout passes the same preflight.
 
 Automated lane publication (`u.Infra.git_publish_lane`, used by `make
 release-version` and `flext-infra workspace propagate`) owns one deterministic

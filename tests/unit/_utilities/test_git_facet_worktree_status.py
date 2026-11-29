@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from importlib.util import cache_from_source
 from pathlib import Path
 
 from flext_infra import FlextInfraGitService
@@ -204,9 +205,12 @@ class TestsFlextInfraGitFacetWorktreeStatus:
         tm.ok(refreshed)
         tm.ok(refreshed.value)
 
+    @c.Tests.MARK.parametrize("private_commit", [False, True])
     def test_remove_clean_worktree_retires_a_clean_superproject_lane(
         self,
         tmp_path: Path,
+        *,
+        private_commit: bool,
     ) -> None:
         """A proven-clean lane with submodules retires; the primary is untouched."""
         repository = u.Tests.git_repository(tmp_path)
@@ -228,6 +232,20 @@ class TestsFlextInfraGitFacetWorktreeStatus:
             ),
         )
 
+        if private_commit:
+            member = lane / "member"
+            peer = repository / "member"
+            u.Tests.git_run(member, "commit", "--allow-empty", "-m", "Only private")
+            private = u.Tests.git_capture(member, "rev-parse", "HEAD")
+            u.Tests.git_run(
+                member, "update-ref", "refs/remotes/origin/obsolete", private
+            )
+            u.Tests.git_run(member, "switch", "--detach", "HEAD^")
+            tm.fail(u.Infra.git_remove_clean_worktree(repository, lane), has=private)
+            # FETCH_HEAD and an object in the peer still give no durable shared ref.
+            u.Tests.git_run(peer, "fetch", str(member), private)
+            tm.fail(u.Infra.git_remove_clean_worktree(repository, lane), has=private)
+            u.Tests.git_run(peer, "update-ref", "refs/wip/checkpoint/member", private)
         tm.ok(u.Infra.git_remove_clean_worktree(repository, lane))
 
         tm.that(lane.exists(), truth=False)
@@ -254,13 +272,20 @@ class TestsFlextInfraGitFacetWorktreeStatus:
             eq=configured,
         )
 
+    @c.Tests.MARK.parametrize("ignored", [False, True])
     def test_remove_clean_worktree_refuses_dirty_nested_submodule(
         self,
         tmp_path: Path,
+        *,
+        ignored: bool,
     ) -> None:
         repository = u.Tests.git_repository(tmp_path)
         nested_source = u.Tests.git_repository(tmp_path, "nested-source")
         member_source = u.Tests.git_repository(tmp_path, "member-source")
+        if ignored:
+            (nested_source / ".gitignore").write_text("dirty.txt\n", encoding="utf-8")
+            u.Tests.git_run(nested_source, "add", ".gitignore")
+            u.Tests.git_run(nested_source, "commit", "-m", "Ignore fixture notes")
         self._add_submodule(member_source, nested_source, "nested")
         self._add_submodule(repository, member_source, "member")
         lane = u.Tests.git_linked_lane(tmp_path, repository, "dirty-lane")
@@ -272,7 +297,7 @@ class TestsFlextInfraGitFacetWorktreeStatus:
 
         result = u.Infra.git_remove_clean_worktree(repository, lane)
 
-        tm.fail(result, has="dirty nested submodule")
+        tm.fail(result, has="ignored file" if ignored else "dirty nested submodule")
         tm.that(lane.is_dir(), truth=True)
 
     @staticmethod
@@ -294,7 +319,16 @@ class TestsFlextInfraGitFacetWorktreeStatus:
     ) -> None:
         """A registered, unlocked, clean lane is removed; its branch stays."""
         repository = u.Tests.git_repository(tmp_path)
+        (repository / ".gitignore").write_text("tool-cache/\n", encoding="utf-8")
+        u.Tests.git_run(repository, "add", ".gitignore")
+        u.Tests.git_run(repository, "commit", "-m", "Ignore the producer cache")
         lane = u.Tests.git_linked_lane(tmp_path, repository, "clean-lane")
+        cache = lane / "tool-cache"
+        cache.mkdir()
+        (cache / "CACHEDIR.TAG").write_bytes(
+            b"Signature: 8a477f597d28d172789f06886806bc55\n"
+        )
+        (cache / "index").write_bytes(b"derived")
 
         tm.ok(u.Infra.git_remove_clean_worktree(repository, lane))
 
@@ -310,7 +344,7 @@ class TestsFlextInfraGitFacetWorktreeStatus:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("layer", ["untracked", "staged"])
+    @c.Tests.MARK.parametrize("layer", ["untracked", "staged", "ignored"])
     def test_remove_clean_worktree_refuses_dirty_worktree(
         tmp_path: Path,
         layer: str,
@@ -322,10 +356,13 @@ class TestsFlextInfraGitFacetWorktreeStatus:
         retained.write_text("retained WIP\n", encoding="utf-8")
         if layer == "staged":
             _ = u.Tests.git_run(lane, "add", "--", retained.name)
+        if layer == "ignored":
+            exclude = repository / ".git" / "info" / "exclude"
+            exclude.write_text(f"{retained.name}\n", encoding="utf-8")
 
         result = u.Infra.git_remove_clean_worktree(repository, lane)
 
-        tm.fail(result, has="dirty worktree")
+        tm.fail(result, has="ignored file" if layer == "ignored" else "dirty worktree")
         tm.that(retained.read_text(encoding="utf-8"), eq="retained WIP\n")
 
     @staticmethod
@@ -519,3 +556,56 @@ class TestsFlextInfraGitFacetWorktreeStatus:
                 )
             ).value
         )
+
+
+class TestsFlextInfraGitWorktreePreservation:
+    """Exercise the last surviving copy of a file or commit at retirement."""
+
+    @staticmethod
+    @c.Tests.MARK.parametrize("position", ["head", "reflog", "old-side"])
+    def test_detached_commit_survives_until_referenced(
+        tmp_path: Path,
+        position: str,
+    ) -> None:
+        """A detached commit needs a surviving ref even after HEAD moves back."""
+        repository = u.Tests.git_repository(tmp_path)
+        lane = tmp_path / "detached"
+        u.Tests.git_run(repository, "worktree", "add", "--detach", str(lane), "HEAD")
+        u.Tests.git_run(lane, "commit", "--allow-empty", "-m", "Exclusive lane work")
+        oid = u.Tests.git_capture(lane, "rev-parse", "HEAD")
+        if position == "old-side":
+            u.Tests.git_run(lane, "reflog", "expire", "--expire=all", "HEAD")
+        if position != "head":
+            u.Tests.git_run(lane, "switch", "--detach", "HEAD^")
+
+        tm.fail(u.Infra.git_remove_clean_worktree(repository, lane), has=oid)
+        tm.that(lane.is_dir(), truth=True)
+        u.Tests.git_run(repository, "update-ref", "refs/wip/checkpoint/recovered", oid)
+        tm.ok(u.Infra.git_remove_clean_worktree(repository, lane))
+        tm.that(lane.exists(), truth=False)
+
+    @staticmethod
+    @c.Tests.MARK.parametrize("resource", ["receipt", "orphan-bytecode"])
+    def test_cache_tag_protects_evidence_and_orphan_code(
+        tmp_path: Path,
+        resource: str,
+    ) -> None:
+        """A tagged cache cannot dispose of a nested receipt or sourceless code."""
+        repository = u.Tests.git_repository(tmp_path)
+        exclude = repository / ".git" / "info" / "exclude"
+        exclude.write_text("cache/\n", encoding="utf-8")
+        lane = u.Tests.git_linked_lane(tmp_path, repository, "cached-lane")
+        cache = lane / "cache"
+        cache.mkdir()
+        (cache / "CACHEDIR.TAG").write_bytes(
+            b"Signature: 8a477f597d28d172789f06886806bc55\n"
+        )
+        if resource == "receipt":
+            retained = cache / c.Infra.REPORTS_DIR_NAME / "native.json"
+        else:
+            retained = Path(cache_from_source(str(cache / "missing.py")))
+        retained.parent.mkdir(parents=True)
+        retained.write_bytes(b"only copy")
+
+        tm.fail(u.Infra.git_remove_clean_worktree(repository, lane), has=str(retained))
+        tm.that(retained.read_bytes(), eq=b"only copy")
