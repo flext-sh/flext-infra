@@ -38,7 +38,11 @@ Core model facade remains the Pydantic SDK owner for other FLEXT packages; it is
 not that package's unfinished facade. Preserve the schema's fields, validation,
 frozen/extra policy and defaults when moving its owner. A public model identity
 with consumers retains its route through an authored family holder composing the
-single layer-zero declaration by MRO. Helpers are admitted only by native identity
+single layer-zero declaration by MRO. The same native ancestry supplies the model
+inventory for structural protocols, whose destination is the authored family
+holder's mirror. Config and settings ports describe their frozen namespace values
+as read-only. Their implementations retain the concrete Pydantic fields.
+Helpers are admitted only by native identity
 and a complete acyclic candidate graph without facade dependencies, never by their
 filename. Generated facades and lazy exports follow the source owners through their
 existing publisher; schemas are never copied or replaced with re-export shims.

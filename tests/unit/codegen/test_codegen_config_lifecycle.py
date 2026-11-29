@@ -145,7 +145,7 @@ for port, namespace, singleton in (
     (p.Demo.Config, p.Demo.ConfigNamespace, config),
     (p.Demo.Settings, p.Demo.SettingsNamespace, settings),
 ):
-    assert get_type_hints(port, localns={"p": p})["Demo"] is namespace
+    assert get_type_hints(port.Demo.fget, localns={"p": p})["return"] is namespace
     assert is_protocol(namespace)
     assert get_protocol_members(namespace) == set(type(singleton.Demo).model_fields)
     assert isinstance(singleton.Demo, namespace)

@@ -1,14 +1,14 @@
 {# Config and settings expose the same direct namespace data protocol shape. -#}
 {%- macro namespace_protocol(kind) -%}
-{%- set namespace_line = "        " ~ ns ~ ": p." ~ ns ~ "." ~ kind ~ "Namespace" -%}
-{%- set namespace_declaration = namespace_line if namespace_line | length <= tooling_runtime.tool_options["ruff"]["line-length"] else "        " ~ ns ~ ": (\n            p." ~ ns ~ "." ~ kind ~ "Namespace\n        )" -%}
+{%- set namespace_line = "        def " ~ ns ~ "(self) -> p." ~ ns ~ "." ~ kind ~ "Namespace:" -%}
+{%- set namespace_declaration = namespace_line if namespace_line | length <= tooling_runtime.tool_options["ruff"]["line-length"] else "        def " ~ ns ~ "(\n            self,\n        ) -> p." ~ ns ~ "." ~ kind ~ "Namespace:" -%}
 """Structural {{ kind | lower }} declarations for {{ package_name }}.
 
 Copyright (c) {{ year }} {{ author_name }}. All rights reserved.
 SPDX-License-Identifier: {{ license }}
 """
 
-{# NOTE:field-only protocols describe direct singleton data without forwarding properties. -#}
+{# The port is read-only. The concrete singleton still exposes a direct model field. -#}
 from __future__ import annotations
 
 from collections.abc import (
@@ -36,8 +36,10 @@ class {{ class_stem }}Protocols{{ kind }}:
     class {{ kind }}({% if kind == "Settings" %}parent_p.Settings, {% endif %}Protocol):
         """Direct project {{ kind | lower }} singleton surface."""
 
+        @property
 {{ namespace_declaration }}
-        """The canonical structural {{ kind | lower }} namespace contract."""
+            """Expose the validated {{ kind | lower }} namespace."""
+            ...
 
 
 __all__: list[str] = ["{{ class_stem }}Protocols{{ kind }}"]
