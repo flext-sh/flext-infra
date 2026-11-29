@@ -382,7 +382,7 @@ class TestsFlextInfraMiseToolchainProof:
             u.Tests.standalone_workspace(root, config.Infra.name)
         for name, content in (
             (".prettierrc", f'{{{evidence[".prettierrc"][0]}: "preserve"}}\n'),
-            (".prettierignore", f'{evidence[".prettierignore"][0]}\n.venv/\n'),
+            (".prettierignore", f"{evidence['.prettierignore'][0]}\n.venv/\n"),
         ):
             (generated / name).write_text(content, encoding="utf-8")
             (hand_owned / name).write_text("{}\n", encoding="utf-8")

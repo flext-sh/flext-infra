@@ -664,8 +664,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 "install_lazy_exports(__name__, globals(), routes)\n"
             ),
             receiver_package / "consumer.py": (
-                "from ai_hub.protocols import routes as incoming\n"
-                "saved = incoming\n"
+                "from ai_hub.protocols import routes as incoming\nsaved = incoming\n"
             ),
         }
         for path, source in sources.items():

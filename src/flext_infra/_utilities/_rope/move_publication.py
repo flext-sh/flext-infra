@@ -146,7 +146,8 @@ class FlextInfraUtilitiesRopeMovePublication:
                 masked is not None
                 and FlextInfraUtilitiesRopeRuntimeModules.native_object_identity(
                     masked.get_object()
-                ) != identity
+                )
+                != identity
             ):
                 return result_type.fail("Class publication masks a different binding")
         if not cls._owns_class_publication_installer(module, index, mapping):
@@ -324,9 +325,10 @@ class FlextInfraUtilitiesRopeMovePublication:
 
         """
         region = mapping.call_region
-        if region is None or (
-            supplier := cls._class_publication_installer(mapping)
-        ) is None:
+        if (
+            region is None
+            or (supplier := cls._class_publication_installer(mapping)) is None
+        ):
             return False
         local = cls._publication_word_finder(module).get_word_at(region[0])
         if not cls._preceding_publication_import(module, index, local, region[0]):
@@ -403,7 +405,8 @@ class FlextInfraUtilitiesRopeMovePublication:
             and layout.region[1] <= occurrence.offset
             and cls._publication_binding_writes(
                 module, index, name, region=(0, len(module.source_code))
-            ) == (layout.targets[0][1][0],)
+            )
+            == (layout.targets[0][1][0],)
             and (value := layout.value) is not None
             and word.get_word_range(value[0]) == value
             and (provider := layout.value_binding) is not None
@@ -445,14 +448,14 @@ class FlextInfraUtilitiesRopeMovePublication:
                     if layout.module_region is None
                     else imported
                 )
-            ) == name
+            )
+            == name
         )
         return (
             len(imports) == 1
             and imports[0][1] <= before
             and any(
-                fragment.depth == 1
-                and (fragment.start, fragment.end) == imports[0]
+                fragment.depth == 1 and (fragment.start, fragment.end) == imports[0]
                 for fragment in index.fragments
             )
             and not any(
@@ -768,7 +771,8 @@ class FlextInfraUtilitiesRopeMovePublication:
             for assignment in index.assignment_layouts(
                 name=c.Infra.DUNDER_ALL, include_string_tokens=True
             )
-            if assignment.value is None or (
+            if assignment.value is None
+            or (
                 assignment.string_tokens is not None
                 and all(name not in rename for name, _span in assignment.string_tokens)
             )

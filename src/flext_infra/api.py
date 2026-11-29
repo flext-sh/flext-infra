@@ -491,9 +491,7 @@ class FlextInfra(
                 for distribution in ordered
                 if by_distribution[distribution] in selected.value
             )
-        operations: list[
-            tuple[str | None, Path, p.Result[t.Infra.ModOperation]]
-        ] = []
+        operations: list[tuple[str | None, Path, p.Result[t.Infra.ModOperation]]] = []
         for distribution, repository_root in repositories:
             child = self._mod_child_request(bound_request, repository_root, root=root)
             operation = (

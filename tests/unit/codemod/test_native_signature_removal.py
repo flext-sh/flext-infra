@@ -250,8 +250,7 @@ class TestsFlextInfraNativeSignatureRemoval:
                 id="quoted-parameter-annotation",
             ),
             u.Tests.param(
-                '    value: "index"\n'
-                "    return 'retained'\n",
+                "    value: \"index\"\n    return 'retained'\n",
                 id="quoted-local-annotation",
             ),
             u.Tests.param(
