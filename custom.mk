@@ -10,3 +10,16 @@ _custom-tests:
 		[ "$$status" -ne 0 ] || status=$$qualification_status; \
 	}; \
 	exit "$$status"
+
+_custom-check:
+	+@status=0; \
+	$(SELF_MAKE) _builtin-check || status=$$?; \
+	for receipt in "$(PROJECT_ROOT)"/.reports/gates/*/check/*/*/*.raw.log; do \
+		[ -f "$$receipt" ] || continue; \
+		printf '\nNative check receipt: %s\n' "$$receipt"; \
+		cat "$$receipt" || { \
+			receipt_status=$$?; \
+			[ "$$status" -ne 0 ] || status=$$receipt_status; \
+		}; \
+	done; \
+	exit "$$status"
