@@ -489,21 +489,15 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         )
         return m.Infra.WorkspaceRuntimeContext.model_validate_json(observed.stdout)
 
-    @c.Tests.MARK.parametrize("invocation", ["root", "member"])
-    @c.Tests.MARK.parametrize("excluded", [False, True])
-    @c.Tests.MARK.parametrize("hosted", [False, True])
-    def test_hosted_runtime_is_independent_of_local_ci_partition(
-        self,
-        tmp_path: Path,
-        invocation: str,
-        *,
-        excluded: bool,
-        hosted: bool,
-    ) -> None:
-        """Make and the runtime API distinguish hosted isolation from local CI.
+    @u.Tests.fixture
+    def hosted_runtime_checkout(
+        self, tmp_path: Path, *, excluded: bool
+    ) -> tuple[Path, Path]:
+        """Prepare a real workspace and member for hosted and local election.
 
-        This observes election before provisioning. The workspace owns a real
-        environment; the associated member has no environment to borrow.
+        Returns:
+            The provisioned workspace root and the member checkout.
+
         """
         root, _ = u.Tests.render_make_environment(
             tmp_path / "hosted-container",
@@ -549,6 +543,20 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         )
         tm.fail(environment.is_symlink())
         tm.ok((environment / "pyvenv.cfg").is_file())
+        return root, member
+
+    @c.Tests.MARK.parametrize("invocation", ["root", "member"])
+    @c.Tests.MARK.parametrize("excluded", [False, True])
+    @c.Tests.MARK.parametrize("hosted", [False, True])
+    def test_hosted_runtime_is_independent_of_local_ci_partition(
+        self,
+        hosted_runtime_checkout: tuple[Path, Path],
+        invocation: str,
+        *,
+        hosted: bool,
+    ) -> None:
+        """Make and the runtime API distinguish hosted isolation from local CI."""
+        root, member = hosted_runtime_checkout
         member_environment = member / c.Infra.ENVIRONMENT_DIRECTORY
         tm.fail(member_environment.exists())
         project = root if invocation == "root" else member
