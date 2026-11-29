@@ -38,6 +38,7 @@ class TestsFlextInfraLazyInitWorkspaceElection:
                 session_runtime=session_runtime,
             )
         )
+        u.Tests.provision_checkout(workspace)
         tm.ok(
             u.Cli.run_checked(
                 (

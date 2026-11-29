@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Sequence
+from difflib import unified_diff
 from pathlib import Path
 
 from typing_extensions import TypeForm
@@ -110,6 +111,8 @@ class TestsFlextInfraCodegenMain:
             str(root),
             "--scope",
             "self",
+            "--what",
+            "pyproject",
             "--mode",
         ]
 
@@ -321,7 +324,17 @@ class TestsFlextInfraCodegenMain:
                 eq=True,
                 msg=fixed_point.value.stderr or fixed_point.value.stdout,
             )
-            tm.that(pyproject.read_bytes(), eq=published)
+            actual = pyproject.read_bytes()
+            tm.that(
+                actual,
+                eq=published,
+                msg="".join(
+                    unified_diff(
+                        published.decode(c.DEFAULT_ENCODING).splitlines(keepends=True),
+                        actual.decode(c.DEFAULT_ENCODING).splitlines(keepends=True),
+                    )
+                ),
+            )
 
         @staticmethod
         def test_unknown_command_surfaces_root_cause_via_subprocess() -> None:
