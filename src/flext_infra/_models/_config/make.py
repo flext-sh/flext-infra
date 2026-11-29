@@ -1099,7 +1099,7 @@ class FlextInfraModelsConfigMake(
                 f"{verb.name}(profiles="
                 f"{tuple(str(profile) for profile in verb.profiles)!r})"
                 for verb in self.verbs
-                if verb.name in (*workflow_verbs, *lifecycle_verbs)
+                if verb.name in {*workflow_verbs, *lifecycle_verbs}
                 and verb.name not in admissible
             )
             if partial_workflow:

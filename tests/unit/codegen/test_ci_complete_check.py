@@ -9,7 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from flext_infra import config
-from tests import c, tm, u
+from tests import c, e, m, tm, u
 
 
 class TestsFlextInfraCiCompleteCheck:
@@ -90,3 +90,22 @@ class TestsFlextInfraCiCompleteCheck:
             if step.get("name") == "Upload gate receipts on failure"
         )
         tm.that(receipts["if"], has="steps.qualification-check.outcome == 'failure'")
+
+    @staticmethod
+    @c.Tests.MARK.parametrize("verb", [c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL])
+    def test_ci_workflow_rejects_automatic_complete_checks(verb: str) -> None:
+        """Neither complete check transport belongs in automatic fast CI."""
+        payload = config.Infra.codegen.make.model_dump(
+            mode="json", exclude_computed_fields=True
+        )
+        payload["workflow"] = [
+            *u.Tests.json_rows(payload, "workflow"),
+            m.Infra.MakeWorkflowStepSpec(
+                identity="fixture-complete-check",
+                verb=verb,
+                phase=c.Infra.CheckPhase.COMPLETE,
+                contexts=("local", "ci"),
+            ).model_dump(mode="json", exclude_computed_fields=True),
+        ]
+        with u.Tests.raises(e.PydanticValidationError, match="CI requires setup"):
+            m.Infra.MakeSpec.model_validate(payload)

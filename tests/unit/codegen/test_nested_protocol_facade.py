@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from flext_infra import infra
 from tests import c, p, tm, u
 
 pytestmark = c.Tests.MARK.slow
@@ -59,30 +60,29 @@ class TestsNestedProtocolFacade:
             + "        Payload: type[PayloadOwner.Payload] = PayloadOwner.Payload\n"
             "p = PublicProtocols\n__all__ = ['PublicProtocols', 'p']\n",
         )
-        with u.Infra.facade_source_project(root) as (project, sources):
-            rendered = tm.ok(
-                tm.not_none(
-                    u.Infra.render_utility_facade(
-                        package, family="p", project=project, sources=sources
+        for mode in (
+            c.Infra.CodegenConformMode.APPLY,
+            c.Infra.CodegenConformMode.CHECK,
+        ):
+            result = tm.ok(
+                infra.codegen_conform(
+                    u.Tests.conform_request(
+                        root,
+                        what=c.Infra.CodegenConformSurface.FACADES,
+                        mode=mode,
+                        module=f"{qualified}.protocols",
                     )
                 )
             )
-        self._write(facade, rendered)
-        with u.Infra.facade_source_project(root) as (project, sources):
-            tm.ok(
-                tm.not_none(
-                    u.Infra.render_utility_facade(
-                        package, family="p", project=project, sources=sources
-                    )
-                ),
-                eq=rendered,
-            )
+            if mode == c.Infra.CodegenConformMode.CHECK:
+                tm.that(result.written_files, eq=())
         native_consumer(
             f"sys.path.insert(0, {str(source_package.parent)!r})\n"
             f"from {qualified}.protocols import p\n"
             f"from {qualified}._protocols.payload import PayloadOwner\n"
             "assert p.Sample.Payload is PayloadOwner.Payload\n"
-            "assert PayloadOwner in p.Sample.__mro__\n",
+            f"assert (PayloadOwner in p.Sample.__mro__) is {inherited!r}\n"
+            f"assert (PayloadOwner in p.__mro__) is {not inherited!r}\n",
             cwd=root,
         )
 
