@@ -51,7 +51,7 @@ class FlextInfraUtilitiesDocsScopePaths:
         return not planned.value.directories
 
     @staticmethod
-    def _physical_file_exists(path: Path) -> bool:
+    def physical_file_exists(path: Path) -> bool:
         """Return file presence only after descriptor-authenticated inspection.
 
         Returns:
@@ -99,7 +99,7 @@ class FlextInfraUtilitiesDocsScopePaths:
         return tuple(
             path
             for name in ("mkdocs.yml", "mkdocs.yaml")
-            if FlextInfraUtilitiesDocsScopePaths._physical_file_exists(
+            if FlextInfraUtilitiesDocsScopePaths.physical_file_exists(
                 path := project_root / name,
             )
         )

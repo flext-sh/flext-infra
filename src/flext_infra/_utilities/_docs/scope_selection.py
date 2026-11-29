@@ -133,7 +133,7 @@ class FlextInfraUtilitiesDocsScopeSelection:
                 output_dir,
                 repository_root=repository_root,
             )
-        if FlextInfraUtilitiesDocsScope._physical_file_exists(
+        if FlextInfraUtilitiesDocsScope.physical_file_exists(
             project_root / c.PYPROJECT_FILENAME,
         ) or not FlextInfraUtilitiesDocsScope.docs_mkdocs_config_paths(project_root):
             return None
@@ -229,7 +229,11 @@ class FlextInfraUtilitiesDocsScopeSelection:
         )
         return m.Infra.DocScope(
             name=project_name,
-            metadata_projection=projection,
+            metadata_projection=(
+                m.Infra.CodegenFilePlan.model_validate(projection, from_attributes=True)
+                if projection is not None
+                else None
+            ),
             documentation_language=FlextInfraUtilitiesDocsScope.docs_documentation_language(
                 docs_meta
             ),

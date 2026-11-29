@@ -1,6 +1,7 @@
 """Public documentation workflows for explicitly selected curated sites.
 
-Copyright (c) 2026 Marlon Costa <marlon.costa@datacosmos.com.br>, Datacosmos.
+Copyright (c) 2026 Datacosmos. All rights reserved.
+Author: Marlon Costa <marlon.costa@datacosmos.com.br>.
 SPDX-License-Identifier: MIT
 """
 
@@ -331,7 +332,9 @@ class TestsFlextInfraCuratedDocsScope:
         tm.that(u.Infra.docs_output_lock_path(repository).parent, eq=state)
         tm.that(tm.ok(u.Cli.atomic_plan_directory_chain(state)).directories, eq=())
         if state_exists:
-            tm.that((state / "preserved.txt").read_bytes(), eq=b"existing native state\n")
+            tm.that(
+                (state / "preserved.txt").read_bytes(), eq=b"existing native state\n"
+            )
 
     @staticmethod
     @c.Tests.MARK.parametrize("dangling", (False, True))
@@ -426,7 +429,7 @@ class TestsFlextInfraCuratedDocsScope:
         )
 
         tm.fail(result)
-        tm.that("curated documentation scope" in result.error, eq=True)
+        tm.that(result.error, has="curated documentation scope")
         tm.that(u.Tests.curated_docs_source_bytes(repository), eq=before)
         tm.fail((repository / c.Infra.DEFAULT_DOCS_OUTPUT_DIR).exists())
 

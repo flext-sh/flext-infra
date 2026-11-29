@@ -97,6 +97,9 @@ class FlextInfraUtilitiesDocsScopeBuild(
         Returns:
             The resulting ``Sequence[p.Infra.DocScope]``.
 
+        Raises:
+            ValueError: If the physical repository root is missing.
+
         """
         resolved_root = FlextInfraUtilitiesDocsScope.absolute_lexical(repository_root)
         if not FlextInfraUtilitiesDocsScope.physical_directory_exists(resolved_root):
