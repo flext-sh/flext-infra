@@ -13,11 +13,11 @@ _custom-tests:
 
 _custom-check:
 	+@status=0; \
-	$(SELF_MAKE) _builtin-check || status=$?; \
+	$(SELF_MAKE) _builtin-check || status=$$?; \
 	if [ "$(CHECK_PHASE)" != "complete" ]; then \
 		$(SELF_MAKE) _builtin-check CHECK_PHASE=complete || { \
-			complete_status=$?; \
-			[ "$status" -ne 0 ] || status=$complete_status; \
+			complete_status=$$?; \
+			[ "$$status" -ne 0 ] || status=$$complete_status; \
 		}; \
 	fi; \
 	for receipt in "$(PROJECT_ROOT)"/.reports/gates/*/check/*/*/*.raw.log; do \

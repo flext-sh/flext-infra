@@ -148,9 +148,7 @@ class TestsFlextInfraNativeSignatureRemoval:
         [
             u.Tests.param("    return index\n", id="direct-read"),
             u.Tests.param(
-                "    def read() -> str:\n"
-                "        return index\n"
-                "    return read()\n",
+                "    def read() -> str:\n        return index\n    return read()\n",
                 id="captured-read",
             ),
         ],
