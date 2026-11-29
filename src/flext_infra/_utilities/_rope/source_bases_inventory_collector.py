@@ -386,9 +386,9 @@ class FlextInfraUtilitiesRopeSourceBindingCollector:
             return False
         attributes = owner.get_attributes()
         member = attributes.get(target.attr)
-        if member is not None and not cls._ordinary_branch_object(member.get_object()):
-            return False
-        if member is None and "__getattr__" in attributes:
+        if (
+            member is not None and not cls._ordinary_branch_object(member.get_object())
+        ) or (member is None and "__getattr__" in attributes):
             return False
         declaring = owner.get_module()
         if not FlextInfraUtilitiesRopeRuntimeTypes.source_module(declaring):
@@ -404,29 +404,49 @@ class FlextInfraUtilitiesRopeSourceBindingCollector:
             )
         ):
             return False
-        reference = cls._name_assignment(spec, node, bindings)
+        return cls._ordinary_mutation_value(
+            spec, node.value, cls._name_assignment(spec, node, bindings), node.lineno
+        )
+
+    @classmethod
+    def _ordinary_mutation_value(
+        cls,
+        spec: p.Infra.SourceBindingCollectorSpec,
+        expression: ast.expr,
+        reference: p.Infra.SourceClassReference | None,
+        store_line: int,
+    ) -> bool:
+        """Prove an ordinary RHS from its captured route or native source context.
+
+        Returns:
+            Whether the value is a source function or a known class instance.
+
+        Raises:
+            TypeError: If native expression inference violates its name contract.
+
+        """
         if reference is not None:
             value = cls._reference_object(spec, reference)
         else:
             offset = FlextInfraUtilitiesRopeRuntimeModuleQueries.source_offset(
-                spec.provider.source_code, node.value
+                spec.provider.source_code, expression
             )
             scope = (
                 spec.provider.get_source_binding_index().context_at(offset).environment
             )
             inferred = FlextInfraUtilitiesRopeRuntimeBase.runtime_callable(
                 "rope.base.evaluate", "eval_node"
-            )(scope, node.value)
+            )(scope, expression)
             if inferred is None:
                 return False
             if not isinstance(inferred, p.Infra.RopePyName):
                 message = "Mutation value inference returned an invalid native name"
                 raise TypeError(message)
             # A name without a captured route must not borrow a later assignment.
-            if isinstance(node.value, ast.Name) and (
+            if isinstance(expression, ast.Name) and (
                 FlextInfraUtilitiesRopeRuntimeTypes.assigned_name(inferred)
                 or (line := inferred.get_definition_location()[1]) is None
-                or line >= node.lineno
+                or line >= store_line
             ):
                 return False
             value = inferred.get_object()

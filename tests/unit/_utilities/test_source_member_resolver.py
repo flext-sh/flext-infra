@@ -114,11 +114,13 @@ class TestsFlextInfraSourceMemberResolver:
             "foreign_module": (foreign, foreign_content),
             "lazy_provider": (
                 tmp_path / "lazy_provider" / c.Infra.INIT_PY,
-                "from flext_core.lazy import install_lazy_exports\n"
-                "install_lazy_exports(\n"
-                "    __name__, globals(),\n"
-                "    {'LazyClass': ('foreign_module', 'Published')},\n"
-                ")\n",
+                (
+                    "from flext_core.lazy import install_lazy_exports\n"
+                    "install_lazy_exports(\n"
+                    "    __name__, globals(),\n"
+                    "    {'LazyClass': ('foreign_module', 'Published')},\n"
+                    ")\n"
+                ),
             ),
             "dynamic_provider": (
                 tmp_path / "dynamic_provider.py",
@@ -132,7 +134,9 @@ class TestsFlextInfraSourceMemberResolver:
         )
         with (
             closing(u.Infra.init_rope_project(tmp_path)) as original,
-            closing(u.Infra.snapshot_project(original, dict(sources.values()))) as project,
+            closing(
+                u.Infra.snapshot_project(original, dict(sources.values()))
+            ) as project,
         ):
             resolver = u.Infra.source_member_resolver(project, sources=sources)
             if accepted:
