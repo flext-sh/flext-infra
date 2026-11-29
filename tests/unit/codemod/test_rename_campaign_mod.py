@@ -428,15 +428,12 @@ class TestsFlextInfraRenameCampaignMod:
                     "    find: 'campaign_token'\n    replace: 'renamed'\n",
                     encoding=c.DEFAULT_ENCODING,
                 )
-        operation = tm.ok(
-            infra.prepare_mod(
-                m.Infra.ModCommand(repository_root=mod_workspace, rule_id=selector),
-                services.FlextInfraCliModProgress(),
-            ),
-        )
+        request = m.Infra.ModCommand(repository_root=mod_workspace, rule_id=selector)
+        progress = services.FlextInfraCliModProgress()
+        prepared = tm.ok(infra.prepare_mod(request, progress))
         target.write_text(
             target.read_text(encoding=c.DEFAULT_ENCODING) + suffix,
             encoding=c.DEFAULT_ENCODING,
         )
-        tm.fail(operation(), has=str(target))
+        tm.fail(infra.mod(request, progress, prepared=prepared), has=str(target))
         tm.that(guide.read_text(encoding=c.DEFAULT_ENCODING), eq=original)

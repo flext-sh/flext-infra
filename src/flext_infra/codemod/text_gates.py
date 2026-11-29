@@ -860,6 +860,8 @@ class FlextInfraModTextGateEngine:
     ) -> p.Result[tuple[p.Infra.ModTextReport, tuple[p.Infra.CodegenFilePlan, ...]]]:
         """Plan the complete text cascade without publishing any source.
 
+        A bound catalogue belongs to the one project the caller already elected.
+
         Returns:
             The workspace report and its final file plans, or the first failure.
 
@@ -870,13 +872,17 @@ class FlextInfraModTextGateEngine:
         files: set[Path] = set()
         plans: list[p.Infra.CodegenFilePlan] = []
         actionable = 0
-        for project in u.Infra.governed_project_roots(root):
+        for project in (
+            u.Infra.governed_project_roots(root)
+            if catalogue_inputs is None
+            else (root,)
+        ):
             scanned = cls._scan_project(
                 project,
                 sources=sources,
                 validate_receipts=validate_receipts,
                 rule_ids=rule_ids,
-                catalogue_inputs=catalogue_inputs if project == root else None,
+                catalogue_inputs=catalogue_inputs,
             )
             if scanned.failure:
                 return scanned

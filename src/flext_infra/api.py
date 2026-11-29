@@ -6,7 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from functools import partial
 from pathlib import Path
 from time import monotonic
@@ -414,6 +414,8 @@ class FlextInfra(
         self,
         request: p.Infra.ModCommand,
         progress: p.Infra.ModProgress,
+        *,
+        prepared: t.Infra.ModPreparation | None = None,
     ) -> p.Result[t.Cli.ResultValue]:
         """Compose repository codemod runs in the declared dependency order.
 
@@ -427,9 +429,9 @@ class FlextInfra(
         nothing, so every selected repository runs and one aggregated failure
         names each failing repository. A selector-free run converges the
         complete active catalog; laws, rule IDs, one rule or a rename plan
-        only narrow the focus (ADR-028 Decision 18 item 2). The CLI route
-        validates the selection once through ``mod_selection`` before it
-        queues; each repository expands laws into its own planned rules.
+        only narrow the focus (ADR-028 Decision 18 item 2). The CLI prepares
+        singular selections before it queues. Each repository expands laws
+        into its own planned rules.
 
         Returns:
             The project resolution failure, the first repository failure for a mutating
@@ -437,61 +439,66 @@ class FlextInfra(
             check/dry-run, or acceptance of every selected run.
 
         """
-        prepared = self.prepare_mod(request, progress)
-        if prepared.failure:
-            return r[t.Cli.ResultValue].from_failure(prepared)
-        return prepared.value()
+        if prepared is None:
+            selection = self.prepare_mod(request, progress)
+            if selection.failure:
+                return r[t.Cli.ResultValue].from_failure(selection)
+            prepared = selection.value
+        return self._run_mod(prepared, progress, apply=request.apply)
 
     def prepare_mod(
         self,
         request: p.Infra.ModCommand,
         progress: p.Infra.ModProgress,
-    ) -> p.Result[Callable[[], p.Result[t.Cli.ResultValue]]]:
+        *,
+        require_valid_selection: bool = False,
+    ) -> p.Result[t.Infra.ModPreparation]:
         """Elect the repositories and prepare a singular selection before admission.
 
+        Direct inspections retain failed selections for the combined verdict.
+        A mutating request or strict CLI preflight stops at the first refusal.
+
         Returns:
-            The operation bound to the elected scope or its preflight failure.
+            The operations and selection verdicts in declared dependency order.
 
         """
-        outcome = r[Callable[[], p.Result[t.Cli.ResultValue]]]
+        outcome = r[t.Infra.ModPreparation]
         root = u.Infra.resolve_repository_root_or_cwd(request.repository_root)
         governed = frozenset(u.Infra.governed_project_roots(root))
         selected = self._mod_selected_roots(root, request, governed)
         if selected.failure:
             return outcome.from_failure(selected)
+        repositories: tuple[tuple[str | None, Path], ...]
         if governed == frozenset({root}):
-            if request.rule_id is not None:
-                return self.prepare_mod_rule(request, progress)
-            return outcome.ok(partial(super().mod, request, progress))
-        order = self._mod_repository_order(root, governed)
-        if order.failure:
-            return outcome.from_failure(order)
-        ordered, by_distribution = order.value
+            repositories = ((None, root),)
+        else:
+            order = self._mod_repository_order(root, governed)
+            if order.failure:
+                return outcome.from_failure(order)
+            ordered, by_distribution = order.value
+            repositories = tuple(
+                (distribution, by_distribution[distribution])
+                for distribution in ordered
+                if by_distribution[distribution] in selected.value
+            )
         operations: list[
-            tuple[str, Path, Callable[[], p.Result[t.Cli.ResultValue]]]
+            tuple[str | None, Path, p.Result[t.Infra.ModOperation]]
         ] = []
-        for distribution in ordered:
-            repository_root = by_distribution[distribution]
-            if repository_root not in selected.value:
-                continue
+        for distribution, repository_root in repositories:
             child = self._mod_child_request(request, repository_root, root=root)
             operation = (
                 self.prepare_mod_rule(child, progress)
                 if child.rule_id is not None
-                else outcome.ok(partial(super().mod, child, progress))
+                else r[t.Infra.ModOperation].ok(partial(super().mod, child, progress))
             )
-            if operation.failure:
+            if operation.failure and (require_valid_selection or request.apply):
                 return outcome.from_failure(operation)
-            operations.append((distribution, repository_root, operation.value))
-        return outcome.ok(
-            partial(self._run_mod, tuple(operations), progress, apply=request.apply)
-        )
+            operations.append((distribution, repository_root, operation))
+        return outcome.ok(tuple(operations))
 
     @staticmethod
     def _run_mod(
-        operations: Sequence[
-            tuple[str, Path, Callable[[], p.Result[t.Cli.ResultValue]]]
-        ],
+        operations: t.Infra.ModPreparation,
         progress: p.Infra.ModProgress,
         *,
         apply: bool,
@@ -504,8 +511,15 @@ class FlextInfra(
         """
         failures: list[tuple[str, str]] = []
         for distribution, repository_root, operation in operations:
-            progress.emit(f"mod: repository {distribution} root={repository_root}")
-            completed = operation()
+            if distribution is not None:
+                progress.emit(f"mod: repository {distribution} root={repository_root}")
+            completed = (
+                r[t.Cli.ResultValue].from_failure(operation)
+                if operation.failure
+                else operation.value()
+            )
+            if distribution is None:
+                return completed
             if completed.success:
                 continue
             if apply:

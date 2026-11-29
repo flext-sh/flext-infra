@@ -8,8 +8,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from flext_infra import infra
-from tests import m, tm, u
+from flext_infra import codemod, infra, services
+from tests import c, m, p, r, t, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -49,6 +49,96 @@ class TestsFlextInfraModSelectionPreflight:
         )
 
         tm.ok(result)
+
+    @classmethod
+    def test_generated_id_is_deferred_when_authored_catalogue_has_no_match(
+        cls, tmp_path: Path
+    ) -> None:
+        """Singular selection leaves generation to its established native plan."""
+        root = cls._project(tmp_path)
+        u.Tests.provision_runtime_environment(root)
+        u.Tests.declare_rules(
+            root,
+            {
+                "independent-rule": (
+                    "id: independent-rule\nlanguage: Python\nseverity: warning\n"
+                    "rule:\n  pattern: marker = dict()\nfix: marker = {}\n"
+                ),
+            },
+        )
+        generated = f"renderer{c.Infra.CODEMOD_GENERATED_ID_SEPARATOR}fixture"
+        authored = u.Infra.codemod_compose_rule_plan(
+            root, {root: None}, rule_ids=(generated,)
+        )
+        tm.fail(authored)
+        tm.that(authored.error_code, eq=c.ErrorCode.NOT_FOUND)
+        (operation,) = tm.ok(
+            infra.prepare_mod(
+                m.Infra.ModCommand(repository_root=root, rule_id=generated),
+                services.FlextInfraCliModProgress(),
+                require_valid_selection=True,
+            )
+        )
+        tm.ok(operation[2])
+
+    @staticmethod
+    def test_public_dry_run_executes_valid_prepared_projects_and_aggregates_failures(
+        tmp_path: Path,
+    ) -> None:
+        """A failed selection cannot hide the remaining inspection results."""
+        inspected: list[Path] = []
+        valid = tmp_path / "valid"
+
+        def inspect() -> p.Result[t.Cli.ResultValue]:
+            inspected.append(valid)
+            return r[t.Cli.ResultValue].fail("valid project has pending changes")
+
+        rejected = r[t.Infra.ModOperation].fail("unknown selection in broken")
+        prepared: t.Infra.ModPreparation = (
+            ("broken", tmp_path / "broken", rejected),
+            ("valid", valid, r[t.Infra.ModOperation].ok(inspect)),
+        )
+        request = m.Infra.ModCommand(repository_root=tmp_path, dry_run_mode=True)
+        progress = services.FlextInfraCliModProgress()
+        result = infra.mod(request, progress, prepared=prepared)
+        tm.fail(
+            result,
+            has=(
+                "mod failed in 2 repositories: broken: unknown selection in broken; "
+                "valid: valid project has pending changes"
+            ),
+        )
+        tm.that(inspected, eq=[valid])
+
+    @staticmethod
+    def test_bound_text_catalogue_never_plans_a_member(
+        modernizer_workspace_with_projects: Path,
+    ) -> None:
+        """The singular text owner edits exactly its already elected project."""
+        root = modernizer_workspace_with_projects
+        member = root / "selected"
+        tm.that(member in u.Infra.governed_project_roots(root), eq=True)
+        selector = "change-marker"
+        for project in u.Infra.governed_project_roots(root):
+            catalog = project / c.Infra.CODEMOD_TEXT_RULES_RELPATH
+            catalog.parent.mkdir(parents=True, exist_ok=True)
+            catalog.write_text(
+                "rules:\n  - id: change-marker\n    include: ['guide.md']\n"
+                "    find: 'old-marker'\n    replace: 'new-marker'\n",
+                encoding=c.DEFAULT_ENCODING,
+            )
+            (project / "guide.md").write_text(
+                "old-marker\n", encoding=c.DEFAULT_ENCODING
+            )
+        catalog_inputs: list[p.Cli.AtomicFileState] = []
+        engine = codemod.FlextInfraModTextGateEngine
+        tm.ok(engine.load_rules(root, catalogue_inputs=catalog_inputs))
+        _report, plans = tm.ok(
+            engine.plan(
+                root, rule_ids=(selector,), catalogue_inputs=tuple(catalog_inputs)
+            )
+        )
+        tm.that([plan.path for plan in plans], eq=[root / "guide.md"])
 
 
 __all__: list[str] = ["TestsFlextInfraModSelectionPreflight"]

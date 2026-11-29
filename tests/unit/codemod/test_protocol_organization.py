@@ -30,7 +30,9 @@ class TestsFlextInfraProtocolOrganization:
         layout = tm.not_none(u.Infra.layout(root))
         package, module = layout.package_dir, layout.package_name
         holder = package / "_protocols" / "combined.py"
+        unrelated = root / "independent.py"
         sources = {
+            unrelated: "marker = dict()\n",
             holder.parent / c.Infra.INIT_PY: '"""Protocol family."""\n',
             holder: (
                 "from typing import Protocol, runtime_checkable\n"
@@ -60,6 +62,15 @@ class TestsFlextInfraProtocolOrganization:
         for path, source in sources.items():
             tm.ok(u.Cli.ensure_dir(path.parent))
             tm.ok(u.Cli.atomic_write_text_file(path, source))
+        u.Tests.declare_rules(
+            root,
+            {
+                "independent-rule": (
+                    "id: independent-rule\nlanguage: Python\nseverity: warning\n"
+                    "rule:\n  pattern: marker = dict()\nfix: marker = {}\n"
+                ),
+            },
+        )
         tm.ok(u.Tests.provision_scan_workspace(root, session_runtime=session_runtime))
         process = tm.ok(
             u.Tests.run_isolated_make(
@@ -74,6 +85,7 @@ class TestsFlextInfraProtocolOrganization:
         destination = holder.parent / "_external" / holder.name
         tm.that(destination.read_text(), has="class ExternalPath")
         tm.that(holder.read_text(), lacks="class ExternalPath")
+        tm.that(unrelated.read_text(encoding=c.DEFAULT_ENCODING), eq=sources[unrelated])
         native_consumer(
             f"sys.path.insert(0, {str(package.parent)!r})\n"
             f"from {module}.protocols import p\n"

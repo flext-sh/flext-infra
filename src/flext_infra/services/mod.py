@@ -23,8 +23,6 @@ from flext_infra.codemod.loop import (
 from flext_infra.gates import FlextInfraGatesPyrefly
 from flext_infra.validate import FlextInfraValidateFreshImport
 
-type _ModOperation = Callable[[], p.Result[t.Cli.ResultValue]]
-
 
 class FlextInfraModHandlers:
     """Compose the existing mod executor using the API's injected capabilities."""
@@ -571,7 +569,7 @@ class FlextInfraModHandlers:
         progress: p.Infra.ModProgress,
         campaigns: p.Infra.RefactorCsvCampaignsSpec,
         catalogue_inputs: list[p.Cli.AtomicFileState],
-    ) -> p.Result[_ModOperation] | None:
+    ) -> p.Result[t.Infra.ModOperation] | None:
         """Bind one declared campaign or owner without starting its executor.
 
         Returns:
@@ -595,14 +593,14 @@ class FlextInfraModHandlers:
                 }),
             )
             if boundary is not None:
-                return r[_ModOperation].from_failure(boundary)
+                return r[t.Infra.ModOperation].from_failure(boundary)
             driver = u.Cli.atomic_read_binary_file_state(
                 (root / c.CONFIG_DIR_NAME / campaign.csv).resolve(), required=True
             )
             if driver.failure:
-                return r[_ModOperation].from_failure(driver)
+                return r[t.Infra.ModOperation].from_failure(driver)
             catalogue_inputs.append(driver.value)
-            return r[_ModOperation].ok(
+            return r[t.Infra.ModOperation].ok(
                 partial(
                     FlextInfraModHandlers._focused_csv,
                     root,
@@ -618,11 +616,11 @@ class FlextInfraModHandlers:
         if owner is None:
             return None
         if request.rename_plan is not None or campaigns.semantic_decisions:
-            return r[_ModOperation].fail(
+            return r[t.Infra.ModOperation].fail(
                 "selected semantic/callback owner conflicts with rename plan or "
                 "decisions"
             )
-        return r[_ModOperation].ok(
+        return r[t.Infra.ModOperation].ok(
             partial(
                 FlextInfraModHandlers._run_declared_owner,
                 context,
@@ -723,7 +721,7 @@ class FlextInfraModHandlers:
     @staticmethod
     def _run_prepared_rule(
         root: Path,
-        operation: _ModOperation,
+        operation: t.Infra.ModOperation,
         *,
         catalogue_inputs: tuple[p.Cli.AtomicFileState, ...],
         generated_collision: str | None,
@@ -754,7 +752,7 @@ class FlextInfraModHandlers:
         self: p.Infra.ModExecutionContext,
         request: p.Infra.ModCommand,
         progress: p.Infra.ModProgress,
-    ) -> p.Result[_ModOperation]:
+    ) -> p.Result[t.Infra.ModOperation]:
         """Elect one concrete owner from the admitted repositories' catalogues.
 
         Generated AST IDs resolve in the native exact plan after admission.
@@ -774,19 +772,19 @@ class FlextInfraModHandlers:
         inputs: list[p.Cli.AtomicFileState] = []
         campaigns = u.Infra.load_refactor_csv_campaigns(root, catalogue_inputs=inputs)
         if campaigns.failure:
-            return r[_ModOperation].from_failure(campaigns)
+            return r[t.Infra.ModOperation].from_failure(campaigns)
         text_inputs: list[p.Cli.AtomicFileState] = []
         text_rules = codemod.FlextInfraModTextGateEngine.load_rules(
             root, catalogue_inputs=text_inputs
         )
         if text_rules.failure:
-            return r[_ModOperation].from_failure(text_rules)
+            return r[t.Infra.ModOperation].from_failure(text_rules)
         inputs.extend(text_inputs)
         ast_rules = u.Infra.codemod_compose_rule_plan(
             root, {root: None}, rule_ids=(selector,)
         )
         if ast_rules.failure and ast_rules.error_code != c.ErrorCode.NOT_FOUND:
-            return r[_ModOperation].from_failure(ast_rules)
+            return r[t.Infra.ModOperation].from_failure(ast_rules)
         native = FlextInfraModHandlers._selected_native_rules(root, selector, inputs)
         declared = FlextInfraModHandlers._prepare_declared_selection(
             self, request, progress, campaigns.value, inputs
@@ -807,8 +805,8 @@ class FlextInfraModHandlers:
             root,
             selector,
             operations=(
-                r[_ModOperation].ok(batch) if ast_rules.success else None,
-                r[_ModOperation].ok(
+                r[t.Infra.ModOperation].ok(batch) if ast_rules.success else None,
+                r[t.Infra.ModOperation].ok(
                     partial(
                         codemod.FlextInfraModTextGateEngine.run,
                         root,
@@ -837,7 +835,7 @@ class FlextInfraModHandlers:
         request: p.Infra.ModCommand,
         native: p.Infra.RopeContractRules,
         catalogue_inputs: tuple[p.Cli.AtomicFileState, ...],
-    ) -> p.Result[_ModOperation] | None:
+    ) -> p.Result[t.Infra.ModOperation] | None:
         """Bind an admitted native rule to the exact declarations it selected.
 
         Returns:
@@ -852,10 +850,10 @@ class FlextInfraModHandlers:
         ):
             return None
         if request.rename_plan is not None:
-            return r[_ModOperation].fail(
+            return r[t.Infra.ModOperation].fail(
                 "a semantic rule cannot also consume a rename plan"
             )
-        return r[_ModOperation].ok(
+        return r[t.Infra.ModOperation].ok(
             partial(
                 FlextInfraModHandlers._mod_semantic_rule,
                 context,
@@ -871,10 +869,10 @@ class FlextInfraModHandlers:
         root: Path,
         selector: str,
         *,
-        operations: tuple[p.Result[_ModOperation] | None, ...],
-        generated: _ModOperation | None,
+        operations: tuple[p.Result[t.Infra.ModOperation] | None, ...],
+        generated: t.Infra.ModOperation | None,
         catalogue_inputs: tuple[p.Cli.AtomicFileState, ...],
-    ) -> p.Result[_ModOperation]:
+    ) -> p.Result[t.Infra.ModOperation]:
         """Keep the elected operation and its authenticated input states together.
 
         Returns:
@@ -883,20 +881,20 @@ class FlextInfraModHandlers:
         """
         declared = tuple(operation for operation in operations if operation is not None)
         if len(declared) > 1:
-            return r[_ModOperation].fail(
+            return r[t.Infra.ModOperation].fail(
                 f"ambiguous refactor mod rule selector {selector}"
             )
         if declared:
             selected = declared[0]
         elif generated is not None:
-            selected = r[_ModOperation].ok(generated)
+            selected = r[t.Infra.ModOperation].ok(generated)
         else:
-            return r[_ModOperation].fail(
+            return r[t.Infra.ModOperation].fail(
                 f"unknown refactor mod rule selector: {selector}"
             )
         if selected.failure:
             return selected
-        return r[_ModOperation].ok(
+        return r[t.Infra.ModOperation].ok(
             partial(
                 FlextInfraModHandlers._run_prepared_rule,
                 root,
