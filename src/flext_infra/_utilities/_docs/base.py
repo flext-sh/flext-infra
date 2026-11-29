@@ -263,15 +263,19 @@ class FlextInfraUtilitiesDocsBase(FlextInfraUtilitiesDocsScopeBuild):
             The resulting ``p.Result[Sequence[p.Infra.DocsPhaseReport]]``.
 
         """
-        return FlextInfraUtilitiesDocsScopeBuild.build_scopes(
-            repository_root=repository_root,
-            projects=projects,
-            output_dir=output_dir,
-        ).map(
-            lambda scopes: [
-                FlextInfraUtilitiesDocsBase._run_scope(scope, handler)
-                for scope in scopes
-            ],
+        return u.guard_result(
+            lambda: FlextInfraUtilitiesDocsScopeBuild.build_scopes(
+                repository_root=repository_root,
+                projects=projects,
+                output_dir=output_dir,
+            ).map(
+                lambda scopes: [
+                    FlextInfraUtilitiesDocsBase._run_scope(scope, handler)
+                    for scope in scopes
+                ],
+            ),
+            catch=c.EXC_OS_TYPE_VALUE,
+            op_name="docs scope execution",
         )
 
     @staticmethod
