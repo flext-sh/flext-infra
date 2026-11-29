@@ -135,28 +135,29 @@ class FlextInfraUtilitiesDocsScopePolicy(FlextInfraUtilitiesDocsScopeState):
     def excluded_doc_paths(
         project_root: Path,
         relative_paths: Sequence[Path],
+        *,
+        policy: p.Infra.CodegenConfigSpec | None = None,
     ) -> frozenset[Path]:
         """Return the docs-relative paths codegen excludes from physical copy.
 
         The typed codegen policy is loaded once for the complete candidate set;
         reloading it per path revalidates the whole configuration for every
-        Markdown file in the scope.
+        Markdown file in the scope. Path exclusions consume the strict policy
+        without classifying unrelated project sources.
 
         Returns:
             The excluded subset of ``relative_paths``.
 
         """
-        codegen = (
-            FlextInfraUtilitiesProjectManagedArtifacts
-            .load_codegen_inputs(project_root)
-            .unwrap()
-            .spec
-        )
+        if policy is None:
+            policy = FlextInfraUtilitiesProjectManagedArtifacts.load_codegen_policy(
+                project_root
+            ).unwrap()
         return frozenset(
             relative_path
             for relative_path in relative_paths
             if FlextInfraUtilitiesDocsScopePolicy._docs_copy_excluded(
-                codegen,
+                policy,
                 relative_path,
             )
         )

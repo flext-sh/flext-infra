@@ -9,7 +9,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from flext_infra.docs import FlextInfraDocGenerator
-from tests import p, r, tm, u
+from tests import c, p, r, tm, u
+
+pytestmark = c.Tests.MARK.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -160,7 +162,7 @@ class TestsFlextInfraDocsGeneratorGuides:
         destination = workspace / "flext-a/docs/guides/operator.md"
         destination.parent.mkdir(parents=True)
         destination.write_text(
-            "<!-- AUTO-GENERATED FILE — regenerate through `make gen`"
+            "<!-- AUTO-GENERATED FILE — regenerate through `make check`"
             " from the workspace root. -->\n"
             "<!-- Source of truth: `docs/guides/operator.md`;"
             " adjust that source, never this projection. -->\n\n"

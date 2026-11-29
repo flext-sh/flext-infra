@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import os
 import stat
-from collections.abc import Callable, Mapping, MutableMapping, Sequence
+from collections.abc import Callable, Mapping, MutableMapping, MutableSequence, Sequence
 from copy import deepcopy
 from functools import lru_cache, partial
 from pathlib import Path
@@ -373,6 +373,8 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
     def load_refactor_csv_campaigns(
         cls,
         repository_root: Path,
+        *,
+        catalogue_inputs: MutableSequence[p.Cli.AtomicFileState] | None = None,
     ) -> p.Result[p.Infra.RefactorCsvCampaignsSpec]:
         """Elect only this target's declared campaigns through its F.yaml layers.
 
@@ -386,6 +388,8 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         )
         if document.failure:
             return r[p.Infra.RefactorCsvCampaignsSpec].from_failure(document)
+        if catalogue_inputs is not None:
+            catalogue_inputs.extend(document.value.sources)
         return u.validate_value(
             m.Infra.RefactorCsvCampaignsSpec,
             u.Cli.json_walk_path(
@@ -530,16 +534,14 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
             kind detected from native project facts.
 
         """
+        spec = FlextInfraUtilitiesProjectManagedArtifacts._validated_codegen_policy(
+            document, repository_root
+        )
         kind = FlextInfraUtilitiesProjectDiscoveryShape.detected_project_kind(
             repository_root,
             source_project=source_project,
         )
-        return (
-            FlextInfraUtilitiesProjectManagedArtifacts._validated_codegen_policy(
-                document, repository_root
-            ),
-            kind,
-        )
+        return spec, kind
 
     @staticmethod
     def _validated_codegen_policy(
@@ -581,6 +583,9 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         Returns:
             The composed document; schema consumers validate their owned section.
 
+        Raises:
+            ValueError: If a tracked project layer declares the host load gate.
+
         """
         merged: t.JsonDict = {}
         for path in sources:
@@ -620,6 +625,21 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
                     retained_beads = retained_beads.get(namespace)
                 if isinstance(retained_beads, dict):
                     retained_beads.pop("ownership_command_prefix", None)
+            # ADR-032: a tracked project layer never disables or bypasses the
+            # host load gate; only the packaged SSOT and an untracked local
+            # layer declare it (operator decision 2026-11-19, flext-lgbai).
+            for gate_key in ("host_load_gate", "gated_verbs"):
+                gate_path = ("Infra", "codegen", "make", "admission", gate_key)
+                if (
+                    len(sources) > 1
+                    and path == sources[1]
+                    and u.Cli.json_walk_path(values, gate_path) is not None
+                ):
+                    msg = (
+                        f"{path}: make.admission.{gate_key} is declared only by "
+                        "the packaged SSOT or the untracked local layer (ADR-032)"
+                    )
+                    raise ValueError(msg)
             merged = FlextStrictYamlConfigSource.merge_values(merged, values)
         return merged
 

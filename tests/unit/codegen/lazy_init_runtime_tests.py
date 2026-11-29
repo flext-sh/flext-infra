@@ -17,6 +17,8 @@ import pytest
 from flext_infra import infra
 from tests import c, m, tm, u
 
+pytestmark = c.Tests.MARK.slow
+
 
 class TestsFlextInfraLazyInitRuntime:
     """Exercise generated roots through Python's real import machinery."""
@@ -431,10 +433,11 @@ class TestsFlextInfraLazyInitRuntime:
                 "__all__ = ['PublishedOwner']\n",
             )
         if ownership in {"module", "module-only"}:
+            parent = f"Ancestor{family.suffix}"
             sources[package / "ancestor.py"] = (
-                "class Ancestor: pass\n__all__ = ['Ancestor']\n"
+                f"class {parent}: pass\n__all__ = [{parent!r}]\n"
             )
-            base = "backing.Ancestor" if ownership == "module" else "backing"
+            base = f"backing.{parent}" if ownership == "module" else "backing"
             sources[facade] = (
                 f"import {package.name}.ancestor as backing\n"
                 f"class Facade({base}): pass\n"
@@ -449,11 +452,14 @@ class TestsFlextInfraLazyInitRuntime:
             "--",
             *(str(path.relative_to(repository)) for path in sources),
         )
-        if ownership == "module-only":
+        if ownership in {"module-only", "standalone"}:
             original = facade.read_bytes()
             rejected = tm.not_none(u.Infra.render_utility_facade(package, family="m"))
-            tm.fail(rejected, has="Module used as a class base")
-            tm.ok(isinstance(rejected.exception, ValueError))
+            if ownership == "module-only":
+                tm.fail(rejected, has="Module used as a class base")
+                tm.ok(isinstance(rejected.exception, ValueError))
+            else:
+                tm.fail(rejected, has="Module-level family declarations must nest")
             tm.that(facade.read_bytes(), eq=original)
             return
         rendered = tm.ok(
@@ -461,28 +467,28 @@ class TestsFlextInfraLazyInitRuntime:
         )
         tm.ok(u.Cli.atomic_write_text_file(facade, rendered))
         tm.that(u.Tests.run_lazy_init(repository), eq=0)
+        domain = (
+            "m"
+            if ownership == "module"
+            else f"m.{u.Infra.domain_namespace(u.derive_class_stem(package.name))}"
+        )
         tm.that(
             u.Tests.run_lazy_init_probe(
                 f"from {package.name} import m\n"
-                "payload = m.Payload.model_validate_json('{\"value\":7}')\n"
+                f"owner = {domain}\n"
+                "payload = owner.Payload.model_validate_json('{\"value\":7}')\n"
                 "print(isinstance(payload.value, int))\n"
-                "print(m.Payload.model_validate_json("
+                "print(owner.Payload.model_validate_json("
                 "payload.model_dump_json()) == payload)\n"
                 + (
-                    "print((m.First.value, m.Second.value) == ('first', 'second'))\n"
+                    "print((owner.First.value, owner.Second.value) == "
+                    "('first', 'second'))\n"
                     if ownership == "entities"
-                    else ""
-                )
-                + (
-                    f"from {package.name} import Standalone\n"
-                    "record = Standalone.model_validate_json('{\"value\":7}')\n"
-                    "print(record.value == 7)\n"
-                    if ownership == "standalone"
                     else ""
                 ),
                 python_paths=(str(package.parent),),
             ),
-            eq=["True"] * (3 if ownership in {"entities", "standalone"} else 2),
+            eq=["True"] * (3 if ownership == "entities" else 2),
         )
         tm.ok(
             tm.not_none(u.Infra.render_utility_facade(package, family="m")), eq=rendered

@@ -62,7 +62,6 @@ class TestsFlextInfraCodegenHookConformance:
             u.Cli.template_render(
                 _HOOK_TEMPLATE,
                 m.Infra.MakeWorkflowRenderSpec(
-                    scenario_data_roots=config.Infra.codegen.exclusions.scenario_data_roots,
                     dist="flext-demo",
                     make=config.Infra.codegen.make,
                 ),
@@ -118,7 +117,6 @@ class TestsFlextInfraCodegenHookConformance:
             u.Cli.template_render(
                 _HOOK_TEMPLATE,
                 m.Infra.MakeWorkflowRenderSpec(
-                    scenario_data_roots=config.Infra.codegen.exclusions.scenario_data_roots,
                     dist="flext-demo",
                     make=make,
                 ),
@@ -146,7 +144,6 @@ class TestsFlextInfraCodegenHookConformance:
             tmp_path,
             c.Infra.MakeProfile.STANDALONE,
         )
-        tm.ok(u.Tests.create_python_environment(root))
         policy = config.Infra.codegen.make
         make = m.Infra.MakeSpec.model_validate({
             **policy.model_dump(exclude_computed_fields=True),
@@ -156,7 +153,6 @@ class TestsFlextInfraCodegenHookConformance:
             u.Cli.template_render(
                 _HOOK_TEMPLATE,
                 m.Infra.MakeWorkflowRenderSpec(
-                    scenario_data_roots=config.Infra.codegen.exclusions.scenario_data_roots,
                     dist="fixture-project",
                     make=make,
                 ),
@@ -195,7 +191,7 @@ class TestsFlextInfraCodegenHookConformance:
         )
 
         tm.that(process.outcome.raw_return_code, ne=0)
-        tm.that(process.stderr, has="No module named flext_infra")
+        tm.that(process.stderr, has="workspace interpreter is not provisioned")
 
     def test_check_and_apply_never_overwrite_foreign_hook_shims(
         self,
@@ -235,14 +231,13 @@ class TestsFlextInfraCodegenHookConformance:
         )
 
     @staticmethod
-    def test_commit_hook_checks_markdown_through_the_canonical_gates(
+    def test_commit_hook_checks_through_the_make_runtime_route(
         tmp_path: Path,
     ) -> None:
-        """A staged Markdown file runs the commit-stage markdown gates.
+        """The commit check runs its Make verb with the commit-stage CI value.
 
-        The gates read declared foreign projected blocks the way make check
-        and make fmt do, so the commit hook never reports a finding the check
-        verb masks and never runs a second, raw linter path.
+        Make forces the runtime environment and selects the commit-stage gates,
+        so the hook never picks an interpreter or engine path by itself.
         """
         make = config.Infra.codegen.make.model_copy(update={"pre_commit": True})
         hook_config = tmp_path / c.Infra.PRE_COMMIT_CONFIG_FILENAME
@@ -253,7 +248,6 @@ class TestsFlextInfraCodegenHookConformance:
                     u.Cli.template_render(
                         _HOOK_TEMPLATE,
                         m.Infra.MakeWorkflowRenderSpec(
-                            scenario_data_roots=config.Infra.codegen.exclusions.scenario_data_roots,
                             dist="flext-demo",
                             make=make,
                         ),
@@ -281,17 +275,11 @@ class TestsFlextInfraCodegenHookConformance:
             ),
             "entry",
         )
-        markdown_gates = (c.Infra.MARKDOWN, c.Infra.MARKDOWN_FORMAT)
-        tm.ok(all(gate in make.pre_commit_check_gates for gate in markdown_gates))
         tm.that(
             entry,
-            has=(
-                f"{make.ci.variable}={make.ci.pre_commit_value} "
-                '"$FLEXT" check run --repository-root . '
-                + " ".join(f"--gates {gate}" for gate in markdown_gates)
-            ),
+            has=f"{make.ci.variable}={make.ci.pre_commit_value} {check.make_command}",
         )
-        tm.that(entry, lacks="rumdl")
+        tm.that(entry, lacks=['"$FLEXT"', ".venv/bin", "rumdl"])
 
     @staticmethod
     def test_hook_stages_follow_configuration() -> None:
@@ -301,7 +289,6 @@ class TestsFlextInfraCodegenHookConformance:
             u.Cli.template_render(
                 _HOOK_TEMPLATE,
                 m.Infra.MakeWorkflowRenderSpec(
-                    scenario_data_roots=config.Infra.codegen.exclusions.scenario_data_roots,
                     dist="flext-demo",
                     make=make,
                 ),
@@ -317,7 +304,6 @@ class TestsFlextInfraCodegenHookConformance:
             u.Cli.template_render(
                 _HOOK_TEMPLATE,
                 m.Infra.MakeWorkflowRenderSpec(
-                    scenario_data_roots=config.Infra.codegen.exclusions.scenario_data_roots,
                     dist="flext-demo",
                     make=config.Infra.codegen.make.model_copy(
                         update={"pre_commit": False, "pre_push": False},
@@ -332,6 +318,30 @@ class TestsFlextInfraCodegenHookConformance:
         tm.that(rendered, lacks="flext-pre-push-")
 
     @staticmethod
+    def test_pre_push_runs_the_incremental_tests_after_the_primary_check() -> None:
+        """Pre-push runs the primary check, then the incremental tests.
+
+        Operator decision 2026-11-19: a project that opts into pre-push gets
+        its primary check followed by its incremental tests in that hook; CI
+        runs the same fast tests since the 2026-11-22 decision.
+        """
+        rendered = tm.ok(
+            u.Cli.template_render(
+                _HOOK_TEMPLATE,
+                m.Infra.MakeWorkflowRenderSpec(
+                    dist="flext-demo",
+                    make=config.Infra.codegen.make.model_copy(
+                        update={"pre_push": True},
+                    ),
+                ),
+            ),
+        )
+        check = rendered.find("id: flext-pre-push-check-primary")
+        tests = rendered.find("id: flext-pre-push-tests-primary")
+        tm.that(check, ne=-1)
+        tm.that(tests > check, truth=True)
+
+    @staticmethod
     def test_enabled_gates_render_exactly_the_declared_stages() -> None:
         """Each gate renders exactly its configured workflow rows, no more."""
         make = config.Infra.codegen.make
@@ -340,7 +350,6 @@ class TestsFlextInfraCodegenHookConformance:
             u.Cli.template_render(
                 _HOOK_TEMPLATE,
                 m.Infra.MakeWorkflowRenderSpec(
-                    scenario_data_roots=config.Infra.codegen.exclusions.scenario_data_roots,
                     dist="flext-demo",
                     make=make.model_copy(update={"pre_commit": True, "pre_push": True}),
                 ),
@@ -358,7 +367,6 @@ class TestsFlextInfraCodegenHookConformance:
             u.Cli.template_render(
                 _HOOK_TEMPLATE,
                 m.Infra.MakeWorkflowRenderSpec(
-                    scenario_data_roots=config.Infra.codegen.exclusions.scenario_data_roots,
                     dist="flext-demo",
                     make=make.model_copy(
                         update={"pre_commit": True, "pre_push": False},
@@ -374,6 +382,7 @@ class TestsFlextInfraCodegenHookConformance:
         """Keep a generated projection whose template declares standalone."""
         root = tmp_path / "flext-member"
         root.mkdir()
+        u.Tests.initialize_git_repo(root)
         hook_config = root / ".pre-commit-config.yaml"
         hook_config.write_text(
             "# Generated by flext_infra codegen for flext-member — DO NOT EDIT\n"
@@ -394,6 +403,7 @@ class TestsFlextInfraCodegenHookConformance:
         tmp_path: Path,
     ) -> None:
         """Remove a generated projection excluded from the selected profile."""
+        u.Tests.initialize_git_repo(tmp_path)
         target = tmp_path / ".github/ci-template/ci.yml"
         target.parent.mkdir(parents=True)
         target.write_text(

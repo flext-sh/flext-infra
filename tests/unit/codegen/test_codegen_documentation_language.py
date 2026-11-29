@@ -11,6 +11,8 @@ from pathlib import Path
 from tests import c, m, t, tm, u
 from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
 
+pytestmark = c.Tests.MARK.slow
+
 
 class TestsFlextInfraCodegenDocumentationLanguage:
     """Validate the sole authorial key before activating any real repository."""
@@ -91,7 +93,7 @@ class TestsFlextInfraCodegenDocumentationLanguage:
         document = tm.not_none(u.Cli.toml_parse_text(english))
         custom_docs = u.Cli.toml_ensure_path(document, ("tool", "flext", "docs"))
         custom_docs["site_title"] = "Título autoral"
-        custom_docs["exclude_docs"] = ["private/**"]
+        custom_docs["project_class"] = "guide"
         vendor = u.Cli.toml_ensure_path(document, ("tool", "bandit"))
         vendor["exclude_dirs"] = ["private"]
         managed = u.Cli.toml_ensure_path(document, ("tool", "ruff"))
@@ -114,7 +116,7 @@ class TestsFlextInfraCodegenDocumentationLanguage:
         docs = u.Tests.toml_table_at(portuguese, "tool", "flext", "docs")
         tm.that(docs["documentation_language"], eq="pt-BR")
         tm.that(docs["site_title"], eq="Título autoral")
-        tm.that(docs["exclude_docs"], eq=["private/**"])
+        tm.that(docs["project_class"], eq="guide")
         tm.that(
             u.Tests.toml_table_at(portuguese, "tool", "bandit"),
             eq={"exclude_dirs": ["private"]},

@@ -10,10 +10,8 @@ from collections.abc import Generator, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 
-from flext_infra import c, config, deps as dependency_services, m, p, r, t, u
-from flext_infra.codegen._conform.context_render import (
-    FlextInfraCodegenConformContextRender,
-)
+from flext_infra import c, config, deps, m, p, r, t, u
+from flext_infra.codegen._conform import FlextInfraCodegenConformContextRender
 from flext_infra.deps.phases import FlextInfraToolTablesPhase
 
 
@@ -183,9 +181,7 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
         if first_party == isort.get(c.Infra.KNOWN_FIRST_PARTY_HYPHEN):
             return tooling
         isort[c.Infra.KNOWN_FIRST_PARTY_HYPHEN] = first_party
-        return (
-            dependency_services.FlextInfraPyprojectModernizer.tooling_context_from_payload
-        )(
+        return (deps.FlextInfraPyprojectModernizer.tooling_context_from_payload)(
             payload,
             project_kind=tooling.project_kind,
             tool_config=tool_config,
@@ -786,7 +782,6 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
             spec = m.Infra.MakeWorkflowRenderSpec.model_validate({
                 "dist": (dist),
                 "make": (codegen.make),
-                "scenario_data_roots": (codegen.exclusions.scenario_data_roots),
             })
         elif destination == c.Infra.MARKDOWN_CONFIG_FILENAME:
             tooling = render_inputs.tooling_runtime
@@ -813,6 +808,7 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
             spec = m.Infra.ToolchainSpec.model_validate(toolchain_data)
         elif destination == c.Infra.GIT_HOOK_VALIDATOR_RELPATH:
             spec = m.Infra.GitHookRenderSpec(
+                make=config.Infra.codegen.make,
                 preservation_ref_namespaces=(
                     codegen.branch_policy.preservation_ref_namespaces
                 ),
@@ -881,7 +877,7 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
                 return r[p.BaseModel].fail(
                     "Beads rendering requires enabled Beads identity",
                 )
-            # Why: this marker is regenerated on every `make gen`, but the
+            # Why: this marker is regenerated on every `make check`, but the
             # ledger identity inside it is owned by the checkout, not by the
             # fleet SSOT. Rendering without it stripped the key, and Beads then
             # minted a NEW identity on next access — a consumer rig lost its
@@ -1006,6 +1002,7 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
                 ),
                 "system_packages": (tuple(codegen.ci_system_packages.get(dist, ()))),
                 "packages_read": (dist in codegen.ci_package_registry_read),
+                "docs_site_publish": (dist not in codegen.docs_site_unpublished),
                 "superproject": (None if superproject is None else superproject.value),
             }),
         )
@@ -1194,6 +1191,21 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
                     in u.Infra.installed_runtime_closure(
                         codegen.infra_repository.distribution,
                     )
+                ),
+                "runtime_supplies_infra": (
+                    u.Infra.dep_name(codegen.infra_repository.distribution)
+                    in {
+                        u.Infra.dep_name(requirement)
+                        for requirement in (
+                            target.repository.distribution,
+                            *u.Infra.project_development_requirements(
+                                codegen.scaffold.project,
+                                distribution=target.repository.distribution,
+                                standalone=target.make_profile
+                                is c.Infra.MakeProfile.STANDALONE,
+                            ),
+                        )
+                    }
                 ),
                 "toolchain": (codegen.toolchain),
                 "python_version": (codegen.toolchain.python_version),

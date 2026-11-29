@@ -22,13 +22,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     # Why: a newer push to the same branch makes this proof obsolete, so it is
-    # cancelled. The group holds only this job: a deploy that already started
-    # sits in its own non-cancelling group and always finishes.
+    # cancelled. The group holds only this job: a started deploy, when the site
+    # is published, sits in its own non-cancelling group and always finishes.
     concurrency:
       group: ${{ github.workflow }}-${{ github.ref }}
       cancel-in-progress: true
     # packages: read only for distributions declared in codegen
-    # ci_package_registry_read: make gen/check resolve their GitHub Packages.
+    # ci_package_registry_read: make check resolves their GitHub Packages.
     permissions:
       contents: read
     # Why: GitHub-hosted runners share egress IPs, so the unauthenticated
@@ -123,15 +123,12 @@ jobs:
           key: ${{ steps.tool-cache.outputs.cache-primary-key }}
 
 
-      - name: Generate documentation
-        run: make gen
-
       - name: Build site
         run: make build
 
       # One check per run, on the tree the site was built from.
       - name: Check documentation and projections
-        run: make check
+        run: make check CHECK_PHASE=complete
 
       # The site artifact exists only to feed deploy on main; an integration
       # push proves the build and uploads nothing.
@@ -166,17 +163,19 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: docs-reports
-          # Structured docs reports only — omit raw docs log trees that may carry
+          # Structured docs and check reports only — omit raw log trees that may carry
           # env-derived secrets from lifecycle commands.
           path: |
-            flext-infra/.reports/**/audit-summary.json
-            flext-infra/.reports/**/audit-report.md
-            flext-infra/.reports/**/validate-summary.json
-            flext-infra/.reports/**/validate-report.md
-            flext-infra/apps/*/.reports/**/audit-summary.json
-            flext-infra/apps/*/.reports/**/audit-report.md
-            flext-infra/apps/*/.reports/**/validate-summary.json
-            flext-infra/apps/*/.reports/**/validate-report.md
+            .reports/**/audit-summary.json
+            .reports/**/audit-report.md
+            .reports/**/validate-summary.json
+            .reports/**/validate-report.md
+            apps/*/.reports/**/audit-summary.json
+            apps/*/.reports/**/audit-report.md
+            apps/*/.reports/**/validate-summary.json
+            apps/*/.reports/**/validate-report.md
+            .reports/gates/**/check/**/*.sarif
+            .reports/gates/**/check/**/*.md
           if-no-files-found: error
           # The allowlisted reports live under hidden .reports directories.
           # upload-artifact excludes hidden paths unless this is explicit.

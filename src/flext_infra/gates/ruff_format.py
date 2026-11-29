@@ -10,7 +10,7 @@ from collections.abc import MutableSequence, Sequence
 from typing import TYPE_CHECKING, ClassVar, override
 
 from flext_infra import c, config, m, r, t, u
-from flext_infra.gates.ruff_base import FlextInfraGatesRuffGate
+from flext_infra.gates import FlextInfraGatesRuffGate
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -153,7 +153,7 @@ class FlextInfraGatesRuffFormat(FlextInfraGatesRuffGate):
         publisher (``make mod``) needs its output formatter-clean at write
         time, because the mod circuit enforces canonical formatting on the
         first pass after applying instead of deferring to a project-wide
-        ``make fmt`` sweep.
+        ``make check`` sweep.
 
         Returns:
             The resulting ``p.Result[bool]``.

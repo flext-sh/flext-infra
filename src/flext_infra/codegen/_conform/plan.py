@@ -13,11 +13,10 @@ from contextlib import ExitStack
 from pathlib import Path
 from typing import Literal, cast
 
-from flext_infra import c, m, p, r, u, workspace as workspace_services
+from flext_infra import c, m, p, r, u
 from flext_infra.codegen import FlextInfraCodegenLazyInit
-from flext_infra.codegen._conform.scaffold_plan import (
-    FlextInfraCodegenConformScaffoldPlan,
-)
+from flext_infra.codegen._conform import FlextInfraCodegenConformScaffoldPlan
+from flext_infra.workspace import FlextInfraWorkspaceDetector
 
 
 class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
@@ -234,13 +233,8 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
             self.state.snapshot = snapshot
             try:
                 cohort = tuple(self.state.provider_plans or ())
-                with self._source_view(root, declared_files=cohort) as (
-                    project,
-                    sources,
-                ):
-                    selected = self._facade_source_selection(
-                        root, module, project, sources
-                    )
+                with self._source_view(root, declared_files=cohort) as project:
+                    selected = self._facade_source_selection(root, module, project)
                     if selected.failure:
                         return result_type.from_failure(selected)
                     destination, _mode = selected.value
@@ -266,7 +260,6 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
         root: Path,
         module: str | None,
         project: p.Infra.RopeProject,
-        sources: Mapping[Path, str],
     ) -> p.Result[tuple[Path, int]]:
         """Select the declared facade input and its original mode.
 
@@ -282,7 +275,11 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
         destination = next(
             (
                 path
-                for path in sources
+                for path in u.Infra.discover_python_files(
+                    root,
+                    workspace_excluded_top_dirs=frozenset(),
+                    source_project=project,
+                )
                 if path.name not in {c.Infra.INIT_PY, c.Infra.INIT_PYI}
                 and u.Infra.module_name_for_file(
                     path, project_root=root, source_project=project
@@ -436,7 +433,7 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
                     if request.module is not None:
                         with self._source_view(
                             project, declared_files=tuple(files.values())
-                        ) as (source_project, _sources):
+                        ) as source_project:
                             destinations = tuple(
                                 file.path
                                 for file in planned.value
@@ -531,14 +528,12 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
             return result_type.ok(cached)
         workspace = self.state.initial_workspace
         if workspace is None:
-            workspace_result = (
-                workspace_services.FlextInfraWorkspaceDetector.load_workspace_spec(
-                    root,
-                    inputs=inputs,
-                    allow_unprovisioned_members=(
-                        request.what in c.Infra.ALLOW_UNPROVISIONED_SURFACES
-                    ),
-                )
+            workspace_result = FlextInfraWorkspaceDetector.load_workspace_spec(
+                root,
+                inputs=inputs,
+                allow_unprovisioned_members=(
+                    request.what in c.Infra.ALLOW_UNPROVISIONED_SURFACES
+                ),
             )
             if workspace_result.failure:
                 return result_type.from_failure(workspace_result)
@@ -548,12 +543,10 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
             self.state.initial_workspace is None
             and request.what not in c.Infra.DECLARED_TARGET_SURFACES
         ):
-            current_target_result = (
-                workspace_services.FlextInfraWorkspaceDetector.conform_target(
-                    root,
-                    workspace,
-                    inputs=inputs,
-                )
+            current_target_result = FlextInfraWorkspaceDetector.conform_target(
+                root,
+                workspace,
+                inputs=inputs,
             )
             if current_target_result.failure:
                 return result_type.from_failure(current_target_result)
@@ -562,10 +555,8 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
             )
             current_repository = current_target.repository
         else:
-            rendered = (
-                workspace_services.FlextInfraWorkspaceDetector.conform_repository(
-                    root, current_repository
-                )
+            rendered = FlextInfraWorkspaceDetector.conform_repository(
+                root, current_repository
             )
             if rendered.failure:
                 return result_type.from_failure(rendered)
@@ -1248,6 +1239,62 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
             task, inputs, planned_inputs.value, started
         )
 
+    @staticmethod
+    def _workspace_runtime_codegen(
+        repository_root: Path,
+        workspace: p.Infra.WorkspaceSpec,
+        codegen: p.Infra.CodegenConfigSpec,
+    ) -> p.Result[p.Infra.CodegenConfigSpec]:
+        """Compose attached members' declared tools into the workspace runtime.
+
+        An attached member (a gitlink rendered on the WORKSPACE profile) runs
+        on its superproject's Mise runtime, so the workspace toolchain carries
+        every tool its attached members declare. One tool declared with two
+        effective versions fails with both declarations named.
+
+        Returns:
+            The workspace codegen with the composed toolchain, or the conflict.
+
+        """
+        result_type = r[p.Infra.CodegenConfigSpec]
+        toolchain = codegen.toolchain
+        tools = {entry.name: entry for entry in toolchain.tools}
+        versions = dict(toolchain.tool_versions)
+        owners = dict.fromkeys(tools, repository_root.name)
+        for member in workspace.subprojects:
+            if member.role != c.Infra.MakeProfile.WORKSPACE:
+                continue
+            loaded = u.Infra.load_codegen_inputs(repository_root / member.path)
+            if loaded.failure:
+                return result_type.from_failure(loaded)
+            member_toolchain = loaded.value.spec.toolchain
+            for entry in member_toolchain.tools:
+                version = member_toolchain.tool_versions[entry.name]
+                if entry.name not in tools:
+                    tools[entry.name] = entry
+                    versions[entry.name] = version
+                    owners[entry.name] = member.name
+                elif versions[entry.name] != version:
+                    return result_type.fail(
+                        f"workspace toolchain conflict for {entry.name}: "
+                        f"{owners[entry.name]} declares {versions[entry.name]}, "
+                        f"{member.name} declares {version}",
+                    )
+        if len(tools) == len(toolchain.tools):
+            return result_type.ok(codegen)
+        return result_type.ok(
+            codegen.model_copy(
+                update={
+                    "toolchain": toolchain.model_copy(
+                        update={
+                            "tools": tuple(tools.values()),
+                            "tool_version_pins": versions,
+                        },
+                    ),
+                },
+            ),
+        )
+
     def _lazy_init_outcome(
         self,
         task: p.Infra.CodegenRepositoryPlanTask,
@@ -1293,7 +1340,7 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
 
         """
         repository_root, target, local_workspace = planned_inputs
-        runtime = u.Infra.workspace_runtime_codegen(
+        runtime = self._workspace_runtime_codegen(
             repository_root, local_workspace, inputs.spec
         )
         if runtime.failure:
@@ -1392,7 +1439,7 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
         if local.failure:
             return result_type.from_failure(local)
         local_workspace = local.value
-        target_result = workspace_services.FlextInfraWorkspaceDetector.conform_target(
+        target_result = FlextInfraWorkspaceDetector.conform_target(
             repository_root,
             local_workspace,
             inputs=inputs,
@@ -1429,7 +1476,7 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
 
         """
         result_type = r[m.Infra.WorkspaceSpec]
-        detector = workspace_services.FlextInfraWorkspaceDetector
+        detector = FlextInfraWorkspaceDetector
         members: list[p.Infra.RepositoryRef] = []
         for member in workspace.subprojects:
             rendered = detector.conform_repository(root / member.path, member)
@@ -1496,11 +1543,9 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
             The resulting ``p.Result[p.Infra.WorkspaceSpec]``.
 
         """
-        declared_member = (
-            workspace_services.FlextInfraWorkspaceDetector.load_workspace_spec(
-                repository_root,
-                inputs=inputs,
-            )
+        declared_member = FlextInfraWorkspaceDetector.load_workspace_spec(
+            repository_root,
+            inputs=inputs,
         )
         if declared_member.failure or repository.path == Path():
             return declared_member

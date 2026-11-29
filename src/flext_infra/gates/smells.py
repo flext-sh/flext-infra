@@ -77,21 +77,12 @@ class FlextInfraGatesSmells(FlextInfraGates):
         """
         started = time.monotonic()
         scan = self._scan(project_dir, ctx)
-        issues = self._scanned_issues(scan, project_dir)
-        return self._build_gate_execution(
-            m.Infra.GateExecutionParams.model_validate({
-                "project_dir": (project_dir),
-                "verdict": (not issues),
-                "outcome": (
-                    c.Infra.ToolOutcome.FINDINGS
-                    if issues
-                    else c.Infra.ToolOutcome.CLEAN
-                ),
-                "issues": (tuple(issues)),
-                "raw_output": (self._raw_output(scan)),
-                "started": (started),
-            }),
-            ctx=ctx,
+        return self._parsed_gate_execution(
+            project_dir,
+            ctx,
+            scan,
+            started,
+            parsed=self._parse_check_output(scan, project_dir, ctx),
         )
 
     @override
@@ -215,7 +206,8 @@ class FlextInfraGatesSmells(FlextInfraGates):
         )
         if not config_path.is_file():
             return self._unrunnable_scan_output(
-                f"generated qlty configuration is absent: {config_path}; run make gen",
+                f"generated qlty configuration is absent: {config_path}; run make "
+                f"check",
             )
         return self._run(
             self._scan_command(binary, project_dir),
@@ -235,7 +227,7 @@ class FlextInfraGatesSmells(FlextInfraGates):
             file=c.PYPROJECT_FILENAME,
             line=1,
             column=0,
-            code=FlextInfraGatesSmells.gate_id,
+            code=c.Infra.ToolOutcome.ERROR.value,
             message=message or "qlty returned no parseable SARIF output",
             severity=str(c.Infra.GateSeverity.ERROR.value),
         )

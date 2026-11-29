@@ -11,6 +11,8 @@ from pathlib import Path
 from flext_infra import FlextInfraCli
 from tests import c, m, t, tm, u
 
+pytestmark = c.Tests.MARK.slow
+
 
 class TestsFlextInfraSourceExportScope:
     """Exercise both export verdicts through the real public AST command."""
@@ -38,24 +40,26 @@ class TestsFlextInfraSourceExportScope:
             path = mod_workspace / relative
             tm.ok(u.Cli.ensure_dir(path.parent))
             tm.ok(u.Cli.atomic_write_text_file(path, text))
-        rules = ("declare-single-class-export",)
         exit_code = FlextInfraCli.infra_main([
             "refactor",
             "ast",
             "--repository-root",
             str(mod_workspace),
-            "--rules",
-            ",".join(rules),
         ])
         console = capsys.readouterr()
         report = m.Infra.ModScanEvidence.model_validate_json(
             (mod_workspace / c.Infra.MOD_SCAN_REPORT_RELATIVE_PATH).read_bytes(),
         )
         tm.that(exit_code, ne=0, msg=console.out + console.err)
-        expected = {("declare-single-class-export", "sample.py")}
+        expected = {"sample.py"}
         if not exported:
-            expected.add(("declare-single-class-export", suite))
+            expected.add(suite)
         tm.that(
-            {(entry.rule_id, entry.file.as_posix()) for entry in report.entries},
+            {
+                entry.file.as_posix()
+                for entry in report.entries
+                if entry.rule_id.partition(c.Infra.CODEMOD_GENERATED_ID_SEPARATOR)[0]
+                == "declare-single-class-export"
+            },
             eq=expected,
         )

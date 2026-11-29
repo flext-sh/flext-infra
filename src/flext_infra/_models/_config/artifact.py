@@ -374,11 +374,12 @@ class FlextInfraModelsConfigArtifact(
             m.Field(description="Repository-relative retired projection path"),
         ]
         evidence: Annotated[
-            t.NonEmptyStr,
+            tuple[t.NonEmptyStr, ...],
             m.Field(
+                min_length=1,
                 description=(
-                    "Literal bytes the generated file carries; removal requires "
-                    "the match so conform never deletes a hand-written file"
+                    "Literal evidence variants carried by generated files; "
+                    "removal requires an exact match to preserve authored files"
                 ),
             ),
         ]
@@ -590,13 +591,20 @@ class FlextInfraModelsConfigArtifact(
                     "Repository-relative generated projections that no template "
                     "renders any more; generation removes them from consumers. "
                     "A plain string removes files carrying the generated marker; "
-                    "a mapping adds the exact evidence bytes required for removal"
+                    "a mapping requires one of its exact evidence variants"
                 ),
             ),
         ]
         fresh_import_workers: Annotated[
             int,
             m.Field(ge=1, le=16, description="Concurrent fresh-import subprocesses"),
+        ]
+        fresh_import_timeout_seconds: Annotated[
+            int,
+            m.Field(
+                ge=1,
+                description="Deadline of one fresh-import subprocess, in seconds",
+            ),
         ]
         lint_snapshot_workers: Annotated[
             int,
@@ -699,6 +707,16 @@ class FlextInfraModelsConfigArtifact(
                 ),
             ),
         ]
+        docs_site_unpublished: Annotated[
+            tuple[t.NonEmptyStr, ...],
+            m.Field(
+                description=(
+                    "Distributions whose generated docs workflow never publishes "
+                    "the built site to GitHub Pages; every other distribution "
+                    "deploys it from main"
+                ),
+            ),
+        ]
         sonarcloud: Annotated[
             FlextInfraModelsConfigRender.SonarcloudSpec,
             m.Field(description="Fleet SonarCloud automatic-analysis scope policy"),
@@ -765,12 +783,16 @@ class FlextInfraModelsConfigArtifact(
                 ValueError: If an override names an undeclared verb.
 
             """
-            declared = {verb.name for verb in self.make.verbs} | {
-                verb.name for verb in self.repository.extra_verbs
+            declared = {
+                *(verb.name for verb in self.make.verbs),
+                *(verb.name for verb in self.repository.extra_verbs),
+                *c.Infra.ADMISSION_FULL_FORMS,
             }
-            unknown = sorted(set(self.make.admission.overrides) - declared)
+            admission = self.make.admission
+            named = {*admission.overrides, *admission.gated_verbs}
+            unknown = sorted(named - declared)
             if unknown:
-                msg = f"make.admission.overrides name undeclared verbs: {unknown}"
+                msg = f"make.admission names undeclared verbs: {unknown}"
                 raise ValueError(msg)
             return self
 

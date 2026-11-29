@@ -1,4 +1,4 @@
-# AUTO-GENERATED FILE — Regenerate with: make gen
+# AUTO-GENERATED FILE — Regenerate with: make check
 """Tests. Protocols package.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
@@ -31,11 +31,8 @@ install_lazy_exports(
         "TestsFlextInfraProtocolsSemanticCutover": ".semantic_cutover",
     },
     public_exports=__all__,
-    deferred_members={
-        "TestsFlextInfraProtocolsBase": (
-            "AstGrepFixtureSnapshots",
-            "PytestDiagOptions",
-        ),
-        "TestsFlextInfraProtocolsSemanticCutover": ("SemanticCutoverScenario",),
-    },
+    deferred_members=(
+        "TestsFlextInfraProtocolsBase",
+        "TestsFlextInfraProtocolsSemanticCutover",
+    ),
 )

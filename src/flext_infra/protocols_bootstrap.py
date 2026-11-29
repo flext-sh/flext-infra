@@ -25,21 +25,17 @@ import tomllib
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol, TypeIs, override
+from typing import Protocol, TypeIs, override
 
-if TYPE_CHECKING:
-    from flext_infra import FlextInfraCli
-    from flext_infra._utilities.protocol_publication import (
-        FlextInfraUtilitiesProtocolPublication,
-    )
-
+from flext_infra import FlextInfraCli
+from flext_infra._utilities import FlextInfraUtilitiesProtocolPublication
 
 _SOURCE_BOOTSTRAP_MARKER = "# AUTO-GENERATED FILE - Source bootstrap"
 _SOURCE_BOOTSTRAP_CONTRACT_DOCSTRING = (
     "Structural data contract projected from the owning model."
 )
 _MAX_IMPORT_LINE_LENGTH = 88
-_GENERATED_INIT_HEADER = "# AUTO-GENERATED FILE — Regenerate with: make gen"
+_GENERATED_INIT_HEADER = "# AUTO-GENERATED FILE — Regenerate with: make check"
 _FIELD_ALIAS_KEYWORDS = frozenset({"alias", "validation_alias", "serialization_alias"})
 _FIELD_ASSIGNMENT_KEYWORDS = _FIELD_ALIAS_KEYWORDS | frozenset({
     "default",
@@ -1371,7 +1367,7 @@ def _declares_mirrored_model_entity(
 
 
 def is_source_bootstrap_owned(
-    protocol_path: Path,
+    source: str,
     contract: ast.ClassDef | None = None,
     *,
     contract_docstrings: Sequence[str] = (_SOURCE_BOOTSTRAP_CONTRACT_DOCSTRING,),
@@ -1386,9 +1382,9 @@ def is_source_bootstrap_owned(
         The resulting ``bool``.
 
     """
-    return protocol_path.read_text(encoding="utf-8").startswith(
-        _SOURCE_BOOTSTRAP_MARKER
-    ) or (contract is not None and ast.get_docstring(contract) in contract_docstrings)
+    return source.startswith(_SOURCE_BOOTSTRAP_MARKER) or (
+        contract is not None and ast.get_docstring(contract) in contract_docstrings
+    )
 
 
 def _canonical_protocol_contracts(
@@ -1436,6 +1432,7 @@ def _retired_member_patches(
     holder: ast.ClassDef,
     canonical: Mapping[str, tuple[Path, str]],
     offsets: Sequence[int],
+    source: str,
 ) -> list[_Patch]:
     """Plan removal of legacy holder members displaced by canonical owners.
 
@@ -1453,7 +1450,7 @@ def _retired_member_patches(
             continue
         canonical_path, signature = elected
         actual = _protocol_contract_signature(member)
-        if actual != signature and not is_source_bootstrap_owned(path, member):
+        if actual != signature and not is_source_bootstrap_owned(source, member):
             msg = (
                 "incompatible legacy protocol contract "
                 f"{holder.name}.{member.name}: {path}; canonical owner "
@@ -1524,7 +1521,9 @@ def consolidate_protocol_owners(
             patch
             for holder in tree.body
             if isinstance(holder, ast.ClassDef)
-            for patch in _retired_member_patches(path, holder, canonical, offsets)
+            for patch in _retired_member_patches(
+                path, holder, canonical, offsets, source
+            )
         ]
         if patches:
             updated = _apply_patches(source, patches)
@@ -2441,7 +2440,7 @@ def _render_family_init(
 ) -> str:
     """Render one protocol family initializer in the lazy-init generator layout.
 
-    The result carries the generator header, so ``make gen`` owns it afterwards.
+    The result carries the generator header, so ``make check`` owns it afterwards.
 
     Returns:
         The initializer source: type-only imports, ``__all__`` and the lazy mapping.
@@ -2586,9 +2585,7 @@ def _publication() -> type[FlextInfraUtilitiesProtocolPublication]:
         The publication owner class.
 
     """
-    return importlib.import_module(
-        "flext_infra._utilities.protocol_publication"
-    ).FlextInfraUtilitiesProtocolPublication
+    return FlextInfraUtilitiesProtocolPublication
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -2624,7 +2621,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     command = arguments[2:] if arguments[1] == "--" else arguments[1:]
     sys.path.insert(0, str(root / "src"))
-    cli: type[FlextInfraCli] = importlib.import_module("flext_infra").FlextInfraCli
+    cli: type[FlextInfraCli] = FlextInfraCli
     return cli.infra_main(command)
 
 

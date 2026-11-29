@@ -14,18 +14,17 @@ from __future__ import annotations
 
 import builtins
 from collections.abc import Mapping, MutableMapping, Sequence
+from pathlib import Path
 
 from rope.base import ast
 from rope.base.pynames import ImportedModule
 from rope.base.pyobjectsdef import PyModule, PyPackage
 
 from flext_infra import c, m, p
-from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeModules
-from flext_infra._utilities._rope.runtime_base import FlextInfraUtilitiesRopeRuntimeBase
-from flext_infra._utilities._rope.runtime_module_queries import (
+from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeRuntimeBase,
     FlextInfraUtilitiesRopeRuntimeModuleQueries,
-)
-from flext_infra._utilities._rope.runtime_types import (
+    FlextInfraUtilitiesRopeRuntimeModules,
     FlextInfraUtilitiesRopeRuntimeTypes,
 )
 
@@ -302,8 +301,9 @@ class FlextInfraUtilitiesRopeSourceBindingCollector:
         message = cls._mutation_message(spec, node)
         raise ValueError(message)
 
-    @staticmethod
+    @classmethod
     def _foreign_attribute_mutation(
+        cls,
         spec: p.Infra.SourceBindingCollectorSpec,
         node: ast.Assign | ast.AnnAssign,
         targets: Sequence[ast.expr],
@@ -336,6 +336,8 @@ class FlextInfraUtilitiesRopeSourceBindingCollector:
             }:
                 return False
             receiver = target.value
+            if cls._module_value_store(spec, node, target, visible):
+                continue
             if isinstance(receiver, ast.Name) and (
                 receiver.id not in visible or visible[receiver.id] is not None
             ):
@@ -353,6 +355,104 @@ class FlextInfraUtilitiesRopeSourceBindingCollector:
             ):
                 return False
         return True
+
+    @classmethod
+    def _module_value_store(
+        cls,
+        spec: p.Infra.SourceBindingCollectorSpec,
+        node: ast.Assign | ast.AnnAssign,
+        target: ast.Attribute,
+        bindings: Mapping[str, p.Infra.SourceClassReference | None],
+    ) -> bool:
+        """Admit an ordinary value store without changing a module's class routes.
+
+        Returns:
+            Whether the lexical receiver, existing member and RHS prove that no
+            class or module binding changes.
+
+        """
+        receiver = target.value
+        head = receiver
+        while isinstance(head, ast.Attribute):
+            head = head.value
+        if (
+            not isinstance(head, ast.Name)
+            or bindings.get(head.id) is None
+            or node.value is None
+        ):
+            return False
+        owner = cls._reference_object(spec, cls._reference(receiver, bindings, spec))
+        if not FlextInfraUtilitiesRopeRuntimeTypes.pymodule(owner):
+            return False
+        attributes = owner.get_attributes()
+        member = attributes.get(target.attr)
+        if (
+            member is not None and not cls._ordinary_branch_object(member.get_object())
+        ) or (member is None and "__getattr__" in attributes):
+            return False
+        declaring = owner.get_module()
+        if not FlextInfraUtilitiesRopeRuntimeTypes.source_module(declaring):
+            return False
+        resource = declaring.get_resource()
+        if resource is None or target.attr in (
+            FlextInfraUtilitiesRopeRuntimeModules.resolve_lazy_export_bindings(
+                owner.get_name(),
+                Path(resource.real_path),
+                declaring.source_code,
+                project=spec.provider.pycore.project,
+                pymodule=declaring,
+            )
+        ):
+            return False
+        return cls._ordinary_mutation_value(
+            spec, node.value, cls._name_assignment(spec, node, bindings), node.lineno
+        )
+
+    @classmethod
+    def _ordinary_mutation_value(
+        cls,
+        spec: p.Infra.SourceBindingCollectorSpec,
+        expression: ast.expr,
+        reference: p.Infra.SourceClassReference | None,
+        store_line: int,
+    ) -> bool:
+        """Prove an ordinary RHS from its captured route or native source context.
+
+        Returns:
+            Whether the value is a captured Boolean, source function or known instance.
+
+        Raises:
+            TypeError: If native expression inference violates its name contract.
+
+        """
+        if reference is not None:
+            if cls._reference_boolean(reference) is not None:
+                return True
+            value = cls._reference_object(spec, reference)
+        else:
+            offset = FlextInfraUtilitiesRopeRuntimeModuleQueries.source_offset(
+                spec.provider.source_code, expression
+            )
+            scope = (
+                spec.provider.get_source_binding_index().context_at(offset).environment
+            )
+            inferred = FlextInfraUtilitiesRopeRuntimeBase.runtime_callable(
+                "rope.base.evaluate", "eval_node"
+            )(scope, expression)
+            if inferred is None:
+                return False
+            if not isinstance(inferred, p.Infra.RopePyName):
+                message = "Mutation value inference returned an invalid native name"
+                raise TypeError(message)
+            # A name without a captured route must not borrow a later assignment.
+            if isinstance(expression, ast.Name) and (
+                FlextInfraUtilitiesRopeRuntimeTypes.assigned_name(inferred)
+                or (line := inferred.get_definition_location()[1]) is None
+                or line >= store_line
+            ):
+                return False
+            value = inferred.get_object()
+        return cls._ordinary_branch_object(value)
 
     @staticmethod
     def _opaque_attribute_mutation(
@@ -652,7 +752,10 @@ class FlextInfraUtilitiesRopeSourceBindingCollector:
             )
         visible = {**spec.lexical, **bindings}
         head = value
+        subscripted = False
         while isinstance(head, ast.Attribute | ast.Subscript):
+            if isinstance(head, ast.Subscript):
+                subscripted = True
             head = head.value
         if not isinstance(head, ast.Name) or not isinstance(
             value, ast.Name | ast.Attribute | ast.Subscript
@@ -660,7 +763,10 @@ class FlextInfraUtilitiesRopeSourceBindingCollector:
             return None
         if head.id in visible and visible[head.id] is None:
             return None
-        return cls._reference(value, visible, spec)
+        reference = cls._reference(value, visible, spec)
+        if subscripted and cls._reference_boolean(reference) is not None:
+            return None
+        return reference
 
     @classmethod
     def _aug_assign(
@@ -912,23 +1018,38 @@ class FlextInfraUtilitiesRopeSourceBindingCollector:
                 ),
             )
         if reference is not None:
-            if reference.target in spec.definitions:
-                return None, False
-            # Rope's own import name owns resolution: an import of a module
-            # absent from this environment (an ImportError-guarded
-            # alternative) is Rope's unknown object, not a lookup failure.
-            resolved = (
-                spec.provider
-                if reference.target == spec.module
-                else cls._imported_module_object(spec, reference.target)
-            )
-            for attribute in reference.attributes:
-                binding = resolved.get_attributes().get(attribute)
-                if binding is None:
-                    return None, False
-                resolved = binding.get_object()
-            return resolved, False
+            return cls._reference_object(spec, reference), False
         return None, False
+
+    @classmethod
+    def _reference_object(
+        cls,
+        spec: p.Infra.SourceBindingCollectorSpec,
+        reference: p.Infra.SourceClassReference,
+    ) -> p.Infra.RopePyObject | None:
+        """Resolve a captured import route without borrowing a later alias value.
+
+        Returns:
+            The native imported object, or no ordinary object for a local class
+            definition or missing member.
+
+        """
+        if reference.target in spec.definitions:
+            return None
+        # Rope's own import name owns resolution: an import of a module
+        # absent from this environment (an ImportError-guarded
+        # alternative) is Rope's unknown object, not a lookup failure.
+        resolved = (
+            spec.provider
+            if reference.target == spec.module
+            else cls._imported_module_object(spec, reference.target)
+        )
+        for attribute in reference.attributes:
+            binding = resolved.get_attributes().get(attribute)
+            if binding is None:
+                return None
+            resolved = binding.get_object()
+        return resolved
 
     @staticmethod
     def _imported_module_object(
@@ -982,6 +1103,24 @@ class FlextInfraUtilitiesRopeSourceBindingCollector:
             return statement.value
         return None
 
+    @staticmethod
+    def _reference_boolean(reference: p.Infra.SourceClassReference) -> bool | None:
+        """Resolve the Boolean value of an already captured constant reference.
+
+        Returns:
+            The proven Boolean constant, or None for another reference.
+
+        """
+        match (reference.target, reference.attributes):
+            case ("typing" | "typing_extensions", ("TYPE_CHECKING",)):
+                return False
+            case ("builtins", ("True",)):
+                return True
+            case ("builtins", ("False",)):
+                return False
+            case _:
+                return None
+
     @classmethod
     def _runtime_guard(
         cls,
@@ -1015,17 +1154,7 @@ class FlextInfraUtilitiesRopeSourceBindingCollector:
         if head.id not in visible or visible[head.id] is None:
             return None
         guard = cls._reference(test, visible, spec)
-        selected: bool | None = None
-        match (guard.target, guard.attributes):
-            case ("typing" | "typing_extensions", ("TYPE_CHECKING",)):
-                selected = False
-            case ("builtins", ("True",)):
-                selected = True
-            case ("builtins", ("False",)):
-                selected = False
-            case _:
-                pass
-        return selected
+        return cls._reference_boolean(guard)
 
     @staticmethod
     def type_checking_test(test: ast.expr) -> bool:

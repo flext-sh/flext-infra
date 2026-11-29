@@ -13,6 +13,8 @@ import pytest
 from flext_infra import config, infra
 from tests import c, e, m, p, tm, u
 
+pytestmark = c.Tests.MARK.slow
+
 
 class TestsFlextInfraRopeSnapshot:
     """Validate the closed snapshot inventory against governed entry files."""
@@ -65,7 +67,7 @@ class TestsFlextInfraRopeSnapshot:
         first.evidence.append(evidence)
         tm.that(tuple(first.evidence), eq=(evidence,))
         tm.that(second.evidence, eq=[])
-        with u.Tests.raises(ValueError, match="binding"):
+        with u.Tests.raises(m.ValidationError, match="NativeBindingEvidence"):
             m.Infra.NativeObservationContext.model_validate({
                 "paths": (),
                 "evidence": ({"kind": "module"},),

@@ -80,6 +80,11 @@ class FlextInfraModelsDocsGeneration:
     class DocScope(FlextInfraModelsBase.FrozenArbitrary):
         """Documentation scope targeting a project or workspace root."""
 
+        audit_markdown_paths: tuple[Path, ...] | None = m.Field(
+            default=None,
+            exclude=True,
+            description="Governed Markdown paths captured for this audit scope",
+        )
         declared_files: tuple[
             FlextInfraModelsConfigArtifact.CodegenFilePlan,
             ...,

@@ -16,6 +16,8 @@ from flext_infra import config
 from flext_infra.gates import FlextInfraGatesRuffLint
 from tests import c, m, tm, u
 
+pytestmark = c.Tests.MARK.slow
+
 
 class TestsFlextInfraLazyInitGeneration:
     """Validate rendered initializers produced from fixture packages."""
@@ -243,21 +245,27 @@ class TestsFlextInfraLazyInitGeneration:
         )
         # The owner import still fits once wrapped; the mapping entry does not.
         module = "owner_" + "x" * (width - len("owner_") - 38)
-        name = "DemoFacade" + "Y" * (width - len(module) - len("DemoFacade") - 15)
+        name = "DemoFacade" + "Y" * (width - len(module) - len("DemoFacade") + 8)
         (package / f"{module}.py").write_text(
             f"class {name}: pass\n__all__ = [{name!r}]\n",
             encoding=c.DEFAULT_ENCODING,
         )
 
         TestsFlextInfraLazyInitGeneration._apply(repository)
-        content = u.Tests.generated_init(package)
-
         tm.that(
-            content,
-            has=f'        "{name}": (\n            ".{module}"\n        ),\n    }}),',
+            u.Tests.run_lazy_init_probe(
+                f"import {package.name} as package\n"
+                f"from {package.name}.{module} import {name}\n"
+                f"print(package.{name} is {name})\n",
+                python_paths=(str(package.parent),),
+                cwd=repository,
+            ),
+            eq=["True"],
         )
+        init_path = package / c.Infra.INIT_PY
+        TestsFlextInfraLazyInitGeneration._ruff("format", "--check", str(init_path))
         TestsFlextInfraLazyInitGeneration._ruff(
-            "format", "--check", str(package / c.Infra.INIT_PY)
+            "check", "--no-fix", "--select", "COM812", str(init_path)
         )
 
     @staticmethod
@@ -310,7 +318,7 @@ class TestsFlextInfraLazyInitGeneration:
 
     @staticmethod
     def test_nested_package_resolves_its_exports_lazily(tmp_path: Path) -> None:
-        """A nested package propagates module and child exports without importing."""
+        """Resolve each package's own exports lazily from its declaring modules."""
         repository, package = u.Tests.demo_lazy_init_workspace(tmp_path)
         services = package / "services"
         nested = services / "nested"
@@ -328,16 +336,17 @@ class TestsFlextInfraLazyInitGeneration:
         tm.that(
             u.Tests.run_lazy_init_probe(
                 f"import sys\nimport {namespace} as package\n"
+                f"import {namespace}.nested as child\n"
                 f"print('{namespace}.demo' not in sys.modules and "
                 f"'{namespace}.nested.item' not in sys.modules)\n"
                 f"from {namespace}.demo import Demo\n"
                 f"from {namespace}.nested.item import Nested\n"
-                "print(package.Demo is Demo and package.Nested is Nested)\n"
-                "print(sorted(package.__all__))\n",
+                "print(package.Demo is Demo and child.Nested is Nested)\n"
+                "print(sorted(package.__all__), sorted(child.__all__))\n",
                 python_paths=(str(package.parent),),
                 cwd=repository,
             ),
-            eq=["True", "True", "['Demo', 'Nested']"],
+            eq=["True", "True", "['Demo'] ['Nested']"],
         )
 
     @staticmethod

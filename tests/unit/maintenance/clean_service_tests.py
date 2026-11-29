@@ -20,8 +20,9 @@ class TestsFlextInfraCleanService:
     """Validate cleanup through its public service contract."""
 
     @staticmethod
-    def test_apply_removes_broken_managed_worktree_links(tmp_path: Path) -> None:
-        """A failed test lane cannot leave a dangling workspace entry."""
+    def test_apply_preserves_broken_worktree_links(tmp_path: Path) -> None:
+        """Disposable cleanup leaves worktree lifecycle to its Git owner."""
+        u.Tests.initialize_git_repo(tmp_path)
         worktrees = tmp_path / c.Infra.WORKTREES_DIRNAME
         worktrees.mkdir()
         broken = worktrees / "broken-lane"
@@ -33,7 +34,7 @@ class TestsFlextInfraCleanService:
         ).execute()
 
         tm.ok(result.success)
-        tm.fail(broken.is_symlink())
+        tm.ok(broken.is_symlink())
 
     @staticmethod
     def test_apply_removes_member_disposables(tmp_path: Path) -> None:

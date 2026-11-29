@@ -38,11 +38,6 @@ class FlextInfraModelsCodegenRender(FlextInfraModelsCodegenLazyInit):
             )
 
             name: t.NonEmptyStr = m.Field(description="The nested structural contract")
-            depth: int = m.Field(
-                default=0,
-                ge=0,
-                description="The contract's nesting depth beneath its owner",
-            )
             type_parameters: tuple[str, ...] = m.Field(
                 description="Complete parameter declarations with bounds and defaults"
             )
@@ -313,6 +308,16 @@ class FlextInfraModelsCodegenRender(FlextInfraModelsCodegenLazyInit):
                 ),
             ),
         ] = False
+        docs_site_publish: Annotated[
+            bool,
+            m.Field(
+                default=True,
+                description=(
+                    "Upload the built docs site and deploy it to GitHub Pages "
+                    "from main; False keeps the docs workflow a build-only proof"
+                ),
+            ),
+        ] = True
         superproject: Annotated[
             FlextInfraModelsConfigProvider.CiSuperprojectCheckoutSpec | None,
             m.Field(
@@ -354,19 +359,14 @@ class FlextInfraModelsCodegenRender(FlextInfraModelsCodegenLazyInit):
             FlextInfraModelsConfigMake.MakeSpec,
             m.Field(description="Canonical workflow command contract"),
         ]
-        scenario_data_roots: Annotated[
-            tuple[t.NonEmptyStr, ...],
-            m.Field(
-                description=(
-                    "Scenario-data roots the staged-file hook never hands to "
-                    "a gate (codegen.exclusions.scenario_data_roots)"
-                ),
-            ),
-        ]
 
     class GitHookRenderSpec(FlextInfraModelsConfigContract.ConfigContract):
         """Typed input consumed by the generated Git hook validator."""
 
+        make: Annotated[
+            FlextInfraModelsConfigMake.MakeSpec,
+            m.Field(description="Canonical workflow command contract"),
+        ]
         preservation_ref_namespaces: Annotated[
             tuple[t.NonEmptyStr, ...],
             m.Field(description="Remote ref prefixes exempt from the pre-push matrix"),
@@ -561,6 +561,10 @@ class FlextInfraModelsCodegenRender(FlextInfraModelsCodegenLazyInit):
                 "Owned documentation for a new skeleton; existing source"
                 " retains its own text."
             ),
+        )
+        copyright_notice: str | None = m.Field(
+            default=None,
+            description="Declared legal notice for a newly authored module.",
         )
         module_prefix: str | None = m.Field(
             default=None,

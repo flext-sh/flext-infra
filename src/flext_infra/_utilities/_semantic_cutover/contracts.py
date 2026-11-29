@@ -16,7 +16,7 @@ from collections.abc import (
     MutableSequence,
     Sequence,
 )
-from functools import partial
+from functools import lru_cache, partial
 from pathlib import Path
 from typing import NamedTuple
 
@@ -43,7 +43,7 @@ from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeSourceBasesRuntime,
     FlextInfraUtilitiesRopeStructure,
 )
-from flext_infra._utilities._rope._analysis.exports import (
+from flext_infra._utilities._rope._analysis import (
     FlextInfraUtilitiesRopeAnalysisExports,
 )
 from flext_infra._utilities._semantic_cutover import (
@@ -55,15 +55,11 @@ from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesSemanticDeclarationRetirement,
     FlextInfraUtilitiesSemanticDelegations,
     FlextInfraUtilitiesSemanticFamilyTypeReferences,
+    FlextInfraUtilitiesSemanticModelFieldContracts,
+    FlextInfraUtilitiesSemanticOpaquePorts,
 )
 from flext_infra._utilities._semantic_cutover.model_envelopes import (
     FlextInfraUtilitiesSemanticModelEnvelopes,
-)
-from flext_infra._utilities._semantic_cutover.model_field_contracts import (
-    FlextInfraUtilitiesSemanticModelFieldContracts,
-)
-from flext_infra._utilities._semantic_cutover.opaque_ports import (
-    FlextInfraUtilitiesSemanticOpaquePorts,
 )
 
 
@@ -216,8 +212,7 @@ class FlextInfraUtilitiesSemanticContracts(
 
         """
         packaged = (
-            type(config).ssot_config_dir().parent
-            / c.Infra.CODEMOD_ROPE_CONTRACTS_RELPATH
+            config.ssot_config_dir().parent / c.Infra.CODEMOD_ROPE_CONTRACTS_RELPATH
         )
         roots = dict.fromkeys((
             repository_root.resolve(),
@@ -285,11 +280,10 @@ class FlextInfraUtilitiesSemanticContracts(
         if state.content is None:
             message = f"Rope contract catalogue disappeared: {catalogue}"
             raise ValueError(message)
-        declared = u.Cli.config_decode(
-            u.Cli.yaml_parse(state.content.decode(c.DEFAULT_ENCODING)).unwrap(),
-            m.Infra.RopeContractRules,
-            source_path=catalogue,
-            metadata=m.Infra.RopeContractOrigin(owner_root=owner_root),
+        declared = FlextInfraUtilitiesSemanticContracts._decoded_contract_rules(
+            state.content,
+            catalogue,
+            owner_root,
         )
         if declared.method_transfers and owner_root is None:
             message = "method ownership transfer requires its project catalogue"
@@ -302,6 +296,29 @@ class FlextInfraUtilitiesSemanticContracts(
                 raise ValueError(message)
             rules.append(rule)
         return declared, state
+
+    @staticmethod
+    @lru_cache(maxsize=c.Infra.CONTENT_CACHE_MAXSIZE)
+    def _decoded_contract_rules(
+        content: bytes,
+        catalogue: Path,
+        owner_root: Path | None,
+    ) -> p.Infra.RopeContractRules:
+        """Memoize the immutable decode of exact catalogue bytes per origin.
+
+        The source observation is still read on every call; only parsing and
+        validation of identical bytes are shared. Exceptions are never cached.
+
+        Returns:
+            The validated, immutable contract declarations.
+
+        """
+        return u.Cli.config_decode(
+            u.Cli.yaml_parse(content.decode(c.DEFAULT_ENCODING)).unwrap(),
+            m.Infra.RopeContractRules,
+            source_path=catalogue,
+            metadata=m.Infra.RopeContractOrigin(owner_root=owner_root),
+        )
 
     @classmethod
     def plan_contract_rules(
@@ -483,6 +500,11 @@ class FlextInfraUtilitiesSemanticContracts(
             tuple[str, str], t.Infra.RopeImplementationPaths
         ] = {}
         restrictions = (options.annotation_only, options.class_alias_only)
+        # One native checker run per distinct stage content: the model-envelope
+        # and opaque-port rules read the same diagnostics of an unchanged stage.
+        diagnostics: MutableMapping[
+            tuple[tuple[Path, str], ...], Sequence[p.Infra.Issue]
+        ] = {}
         for declared_rule in rules:
             for pattern, goal in cls._source_contract_templates(
                 workspace.rope_project,
@@ -511,7 +533,13 @@ class FlextInfraUtilitiesSemanticContracts(
                             project,
                             rule,
                             proposed_sources,
-                            (implementation_owners, working, owned_modules, workspace),
+                            (
+                                implementation_owners,
+                                working,
+                                owned_modules,
+                                workspace,
+                                diagnostics,
+                            ),
                             restrictions,
                         ),
                         (working, applied),
@@ -768,6 +796,7 @@ class FlextInfraUtilitiesSemanticContracts(
             Mapping[Path, str],
             Mapping[str, Path],
             p.Infra.RopeWorkspaceDsl,
+            MutableMapping[tuple[tuple[Path, str], ...], Sequence[p.Infra.Issue]],
         ],
         restrictions: tuple[bool, bool],
     ) -> list[p.Infra.RopeChangeContents]:
@@ -780,6 +809,10 @@ class FlextInfraUtilitiesSemanticContracts(
             if checker is None:
                 message = "model-envelope admission requires its native checker"
                 raise RuntimeError(message)
+            stage = tuple(sorted(context[1].items()))
+            findings = context[4].get(stage)
+            if findings is None:
+                findings = context[4][stage] = checker(context[1])
             transform = (
                 cls.model_envelope_changes
                 if rule.operation
@@ -790,7 +823,7 @@ class FlextInfraUtilitiesSemanticContracts(
                 project,
                 rule,
                 cls._contract_scope_resources(project, rule, tuple(context[1])),
-                checker(context[1]),
+                findings,
                 (
                     workspace.model_protocol_identities
                     if rule.operation

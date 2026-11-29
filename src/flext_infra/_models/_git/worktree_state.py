@@ -69,6 +69,15 @@ class FlextInfraModelsGitWorktreeState:
             tuple[Path, ...],
             m.Field(description="Literal owned relative paths; empty selects nothing"),
         ]
+        base: Annotated[
+            str | None,
+            m.Field(
+                description=(
+                    "Declared commit a destination stands on; absent keeps the "
+                    "source HEAD"
+                ),
+            ),
+        ] = None
 
     class GitWorktreeIndexEntry(m.ContractModel):
         """One stage-zero Git index entry."""
@@ -193,6 +202,15 @@ class FlextInfraModelsGitWorktreeState:
             str,
             m.Field(description="Original HEAD commit object identifier"),
         ]
+        base: Annotated[
+            str | None,
+            m.Field(
+                description=(
+                    "Resolved declared commit a destination stands on; absent "
+                    "means the original HEAD"
+                ),
+            ),
+        ] = None
         branch: Annotated[
             str | None,
             m.Field(description="Original native branch; absent for detached HEAD"),
@@ -239,22 +257,6 @@ class FlextInfraModelsGitWorktreeState:
                     "Reachable commit retaining raw working bytes and snapshot metadata"
                 ),
             ),
-        ]
-
-    class GitLaneOwnershipReceipt(m.ContractModel):
-        """Existing owned Git state retained remotely and integrated before a lane."""
-
-        checkpoint: Annotated[
-            FlextInfraModelsGitWorktreeState.GitWorktreeStateCheckpoint,
-            m.Field(
-                description=(
-                    "Full-repository capture identifying the prior owned branch"
-                ),
-            ),
-        ]
-        publication: Annotated[
-            (FlextInfraModelsGitWorktreeState.GitWorktreeCheckpointPublication),
-            m.Field(description="Live independently retained checkpoint publication"),
         ]
 
 

@@ -1,4 +1,4 @@
-# AUTO-GENERATED FILE — Regenerate with: make gen
+# AUTO-GENERATED FILE — Regenerate with: make check
 """Source-derived structural model contracts.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
@@ -128,6 +128,11 @@ class FlextInfraProtocolsDocsGeneration:
     @runtime_checkable
     class DocScope(FlextInfraProtocolsBase.FrozenArbitrary, Protocol):
         """Structural data contract projected from the owning model."""
+
+        @property
+        def audit_markdown_paths(self) -> tuple[Path, ...] | None:
+            """Governed Markdown paths captured for this audit scope."""
+            ...
 
         @property
         def declared_files(

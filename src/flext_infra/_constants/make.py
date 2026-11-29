@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from enum import StrEnum
 from typing import TYPE_CHECKING, ClassVar
 
-from flext_infra._constants.config import FlextInfraConstantsConfig
+from flext_infra._constants import FlextInfraConstantsConfig
 
 if TYPE_CHECKING:
     from flext_infra import t
@@ -32,23 +32,33 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
 
         GLOBAL_INCREMENTAL shares FULL's marker scope, but uses Testmon to
         select impacted cases. INCREMENTAL retains the local/slow partition.
-        FULL executes the complete inventory once without Testmon.
+        FULL executes the complete inventory once and records it in Testmon
+        under its own marker scope, which locally is GLOBAL_INCREMENTAL's, so
+        one FULL run warms a cold database for the next incremental run.
+        HARNESS selects only the harness gates the other scopes deselect,
+        through Testmon, under the harness that provides their inputs.
         """
 
         INCREMENTAL = "incremental"
         GLOBAL_INCREMENTAL = "global-incremental"
         FULL = "full"
         COVERAGE = "coverage"
+        HARNESS = "harness"
 
         @property
         def is_global(self) -> bool:
             """Whether the inventory retains FULL's external and CI marker scope."""
-            return self in {self.GLOBAL_INCREMENTAL, self.FULL}
+            return self in {self.GLOBAL_INCREMENTAL, self.FULL, self.HARNESS}
 
         @property
         def is_incremental(self) -> bool:
             """Whether testmon selects impacted cases before suite execution."""
-            return self in {self.INCREMENTAL, self.GLOBAL_INCREMENTAL}
+            return self in {self.INCREMENTAL, self.GLOBAL_INCREMENTAL, self.HARNESS}
+
+        @property
+        def records_testmon(self) -> bool:
+            """Whether the run opens the Testmon database (selecting or not)."""
+            return self.is_incremental or self is self.FULL
 
     MAKE_ASSIGNMENT_RE: ClassVar[t.RegexPattern] = re.compile(
         r"^[A-Za-z_][A-Za-z0-9_]*\s*(?::?:|\?|\+)?=",
@@ -72,20 +82,15 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
     VERB_CHECK: ClassVar[str] = "check"
     VERB_TEST: ClassVar[str] = "tests"
     VERB_TEST_FULL: ClassVar[str] = "tests-full"
+    ADMISSION_FULL_FORMS: ClassVar[tuple[str, ...]] = ("check-full", "mod-full")
+    "Admission names of the full check and mod forms (rendered by the Makefile)."
+    VERB_TEST_HARNESS: ClassVar[str] = "tests-harness"
     VERB_NATIVE_GATE: ClassVar[str] = "native-gate"
     RUFF_UNSAFE_FIXES_FLAG: ClassVar[str] = "--unsafe-fixes"
     RUFF_CACHE_ENVIRONMENT_VARIABLE: ClassVar[str] = "RUFF_CACHE_DIR"
     """Ruff's immutable external cache-directory environment contract."""
     TEMPORARY_DIRECTORY_VARIABLE: ClassVar[str] = "TMPDIR"
     """Declared temporary root under which pytest keeps its own basetemp."""
-    TEST_SELECTION_DISABLE_PLUGIN_ARGS: ClassVar[t.StrTuple] = (
-        "-p",
-        "no:pytest-testmon",
-        "-p",
-        "no:testmon.pytest_testmon",
-    )
-    """Block the selection plugin's installed entrypoint and module forms."""
-
     CLI_GROUP_CHECK: ClassVar[str] = "check"
     CLI_GROUP_CODEGEN: ClassVar[str] = "codegen"
     CLI_GROUP_DEPS: ClassVar[str] = "deps"
@@ -161,9 +166,17 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
     PYTEST_ENV_TARGET_FILE: ClassVar[str] = "FLEXT_PYTEST_TARGET_FILE"
     PYTEST_ENV_CI: ClassVar[str] = "CI"
     PYTEST_ENV_TESTMON_DATAFILE: ClassVar[str] = "TESTMON_DATAFILE"
+    PYTEST_ENV_PYCACHE_PREFIX: ClassVar[str] = "PYTHONPYCACHEPREFIX"
+    PYTEST_CACHE_DIRECTORY: ClassVar[str] = ".pytest_cache"
+    SQLITE_DATABASE_SIDECAR_SUFFIXES: ClassVar[tuple[str, ...]] = (
+        "-wal",
+        "-shm",
+        "-journal",
+    )
     PYTEST_WARNING_EVENTS_SUFFIX: ClassVar[str] = ".warnings.jsonl"
     PYTEST_INHERITED_ENV_REMOVE_KEYS: ClassVar[Sequence[str]] = (
         "PYTEST_ADDOPTS",
+        "PYTHONDONTWRITEBYTECODE",
         "PYTHONPATH",
     )
 

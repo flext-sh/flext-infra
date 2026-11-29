@@ -9,9 +9,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from flext_infra import config
-from tests import c, tm, u
-from tests.unit.codegen.ci_matrix_support import TestsFlextInfraCodegenCiMatrixSupport
+from tests import c, config, tm, u
+from tests.unit.codegen import TestsFlextInfraCodegenCiMatrixSupport
 
 
 @c.Tests.MARK.slow
@@ -141,7 +140,8 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
         observed = tuple(
             command
             for step in steps
-            if isinstance(command := step.get("run"), str)
+            if step.get("id") != "qualification-check"
+            and isinstance(command := step.get("run"), str)
             and command.startswith(prefix)
         )
         tm.that(observed, eq=expected)
@@ -262,15 +262,9 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
         )
         token = f"{make.ci.variable}={make.ci.pre_commit_value}"
         for hook, step in zip(commits, commit_steps, strict=True):
-            # Setup provisions through Make; check runs on the staged files.
-            tm.that(
-                hook["entry"],
-                has=(
-                    f'{token} "$FLEXT" check run'
-                    if step.verb == c.Infra.VERB_CHECK
-                    else f"{token} {step.make_command}"
-                ),
-            )
+            # Every commit row runs its declared verb through Make.
+            tm.that(hook["entry"], has=f"{token} {step.make_command}")
+            tm.that(hook["pass_filenames"], eq=False)
         pushes = [hook for hook in hooks if hook.get("stages") == ["pre-push"]]
         expected = tuple(
             step.verb
@@ -311,21 +305,30 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
         )
         tm.that(workflow, has="cancel-in-progress: true")
 
+    @u.Tests.fixture
+    @staticmethod
+    def independently_rendered_project(tmp_path: Path) -> Path:
+        """Generate an equivalent project in its own fresh Git checkout.
+
+        Returns:
+            The independently generated checkout.
+
+        """
+        return TestsFlextInfraCodegenCiMatrixSupport.render_project(
+            tmp_path / "member-again"
+        )
+
+    @staticmethod
     def test_ci_workflow_is_identical_across_fresh_checkouts(
-        self,
-        tmp_path: Path,
         rendered_project: Path,
+        independently_rendered_project: Path,
     ) -> None:
         """Equivalent declarations produce the same public CI artifact bytes."""
-        root = rendered_project
-        workflow = (root / ".github" / "workflows" / "ci.yml").read_text(
-            encoding="utf-8",
+        workflow = Path(".github/workflows/ci.yml")
+        tm.that(
+            (independently_rendered_project / workflow).read_bytes(),
+            eq=(rendered_project / workflow).read_bytes(),
         )
-        root2 = self.render_project(tmp_path / "member-again")
-        workflow2 = (root2 / ".github" / "workflows" / "ci.yml").read_text(
-            encoding="utf-8",
-        )
-        tm.that(workflow2, eq=workflow)
 
     @staticmethod
     def test_docs_workflow_inits_private_submodules_when_configured() -> None:

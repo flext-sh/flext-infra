@@ -37,21 +37,19 @@ class FlextInfraUtilitiesProjectDiscoveryCandidates(
         target = m.Infra.WorkspaceOperationTarget(root=resolved)
         if scope == c.Infra.CodegenConformScope.SELF:
             return result_type.ok((target,))
-        if scope != c.Infra.CodegenConformScope.ALL:
-            return result_type.fail(f"operation scope must be self or all: {scope}")
         declared = FlextInfraUtilitiesGit.git_submodule_declarations(resolved)
         if declared.failure:
             return result_type.from_failure(declared)
-        return result_type.ok((
-            target,
-            *(
-                m.Infra.WorkspaceOperationTarget(
-                    root=resolved / declaration.path,
-                    managed=declaration.managed,
-                )
-                for declaration in declared.value
-            ),
-        ))
+        members = tuple(
+            m.Infra.WorkspaceOperationTarget(
+                root=resolved / declaration.path,
+                managed=declaration.managed,
+            )
+            for declaration in declared.value
+        )
+        if scope == c.Infra.CodegenConformScope.DECLARED:
+            return result_type.ok(members)
+        return result_type.ok((target, *members))
 
     @classmethod
     def discover_project_candidates(

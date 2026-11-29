@@ -15,6 +15,8 @@ from tests.unit.refactor.import_normalization_support import (
     TestsFlextInfraRefactorImportNormalizationSupport,
 )
 
+pytestmark = c.Tests.MARK.slow
+
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -45,6 +47,17 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
                 project_root=project, file_path=module, source=source
             ),
             eq=source,
+        )
+
+    @staticmethod
+    def test_root_layer_zero_helper_keeps_its_root_layer_rank() -> None:
+        """A ``<root>_<suffix>`` declaration helper ranks with its root layer."""
+        layer = u.Infra.module_import_layer
+        tm.that(layer("demo_pkg._settings_models"), eq=layer("demo_pkg._settings"))
+        tm.that(layer("demo_pkg._config_models"), eq=layer("demo_pkg._config"))
+        tm.that(
+            layer("demo_pkg._settings_models"),
+            ne=layer("demo_pkg._utilities.helper"),
         )
 
     @classmethod

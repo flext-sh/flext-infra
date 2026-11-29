@@ -52,10 +52,17 @@ class TestsFlextInfraCodegenConformHatchHook:
                 m.Infra.CodegenConformRequest, m.Infra.CodegenFilePlan]``.
 
         """
-        u.Tests.copy_tracked_mise_seeds(root.parent)
+        workspace = TestsFlextInfraCodegenConformHatchHook._hook_workspace(hook_path)
+        root.mkdir()
+        u.Tests.initialize_unborn_git_repo(
+            root,
+            origin_url=workspace.repository.url,
+            branch=u.Tests.integration().branch,
+        )
+        u.Tests.copy_tracked_mise_seeds(root)
         service, request = TestsFlextInfraConformSupport.check_conform_service(
             root,
-            TestsFlextInfraCodegenConformHatchHook._hook_workspace(hook_path),
+            workspace,
             what=c.Infra.CodegenConformSurface.PYPROJECT,
         )
         plan = tm.ok(service.plan(request))
@@ -138,7 +145,6 @@ class TestsFlextInfraCodegenConformHatchHook:
             root,
             Path("scripts/hatch_build.py"),
         )
-        root.mkdir(parents=True, exist_ok=True)
         # Publish exactly what the plan declares: bytes and permission bits, so
         # the fixed point never depends on the process umask.
         published = root / c.PYPROJECT_FILENAME

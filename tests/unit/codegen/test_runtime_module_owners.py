@@ -10,9 +10,8 @@ import sys
 from itertools import permutations
 from pathlib import Path
 
-from flext_infra import config, infra
-from tests import c, t, tm, u
-from tests.unit.codegen.test_codegen_ci_matrix import TestsFlextInfraCodegenCiMatrix
+from tests import c, config, infra, t, tm, u
+from tests.unit.codegen import TestsFlextInfraCodegenCiMatrix
 
 
 class TestsFlextInfraRuntimeModuleOwners:
@@ -81,6 +80,7 @@ class TestsFlextInfraRuntimeModuleOwners:
                 },
             )
         )
+        u.Tests.initialize_git_repo(tmp_path)
         declared = tm.ok(u.Infra.load_codegen_inputs(tmp_path)).spec
         expected = declared.runtime_module_overrides["ai-hub"]
         for project_name in ("ai-hub", "flext-core", "flext-infra", "flext-demo"):

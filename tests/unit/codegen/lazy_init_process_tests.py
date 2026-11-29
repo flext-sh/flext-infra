@@ -11,6 +11,8 @@ from pathlib import Path
 
 from tests import c, tm, u
 
+pytestmark = c.Tests.MARK.slow
+
 
 class TestsFlextInfraLazyInitProcessing:
     """Validate recursive generation through the public service surface."""
@@ -175,8 +177,19 @@ class TestsFlextInfraLazyInitProcessing:
         tm.ok(worker_import in level_four_imports)
         tm.that(contents[-1], contains="FlextTestsWorker")
         tm.that(contents[-1], contains='"worker"')
-        tm.that(contents[0], contains="FlextTestsWorker")
-        tm.that(contents[1], contains="FlextTestsWorker")
+        for ancestor in contents[:-1]:
+            tm.that(ancestor, lacks="FlextTestsWorker")
+        namespace = f"{package_root.name}.services._parts.runtime"
+        tm.that(
+            u.Tests.run_lazy_init_probe(
+                f"import {namespace} as runtime\n"
+                f"from {namespace}.worker import FlextTestsWorker\n"
+                "print(runtime.FlextTestsWorker is FlextTestsWorker)\n",
+                python_paths=(str(package_root.parent),),
+                cwd=repository_root,
+            ),
+            eq=["True"],
+        )
         tm.that(check_result, eq=0)
         tm.that(after, eq=before)
 

@@ -1,4 +1,4 @@
-# AUTO-GENERATED FILE — Regenerate with: make gen
+# AUTO-GENERATED FILE — Regenerate with: make check
 """Source-derived structural model contracts.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
@@ -168,6 +168,11 @@ class FlextInfraProtocolsGates:
         @property
         def repository_root(self) -> Path:
             """Repository root directory."""
+            ...
+
+        @property
+        def source_checkout(self) -> Path | None:
+            """Physical producer checkout for a staged source tree."""
             ...
 
         @property

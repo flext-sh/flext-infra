@@ -1,5 +1,7 @@
 # Recovery runbook
 
+<!-- Revision 2026-11-28.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+
 <!-- TOC START -->
 
 - [Broken bootstrap (the checkout's Makefile misbehaves)](#broken-bootstrap-the-checkouts-makefile-misbehaves)
@@ -40,7 +42,7 @@ through the existing guarded planner and publisher. Change the renderer or its
 configuration when that projection is wrong, then publish through this owner.
 The adapter adds no public Make verb.
 
-Creation normally runs through the workspace's `make gen` after the new member
+Creation normally runs through the workspace's `make check` after the new member
 declares its own metadata and its Git checkout is prepared. A standalone target
 without a Makefile uses the same initialization adapter. A prepared tree with its
 own complete project, integration, kind and source provenance receives the declared
@@ -53,7 +55,7 @@ sources. Enabled Beads participation requires the destination's own declared ide
 Generation materializes files; installation and runtime bootstrap belong to `setup`.
 
 For that standalone cold entry, run `codegen init`, `make upg`, `make setup`,
-then `make gen`. The provisioned generation tool runtime owns its native Mise,
+then `make check`. The provisioned generation tool runtime owns its native Mise,
 Python and UV prerequisites. Setup installs the resolved destination dependencies
 into that destination's physical environment. Initialization and generation do
 not install dependencies, resolve locks, initialize Git or create commits.
@@ -120,7 +122,7 @@ its existing owner; it does not retroactively authenticate that installation.
 ## The recovery loop
 
 Run generation and structural modification as separate operations, preserving
-their original failures and publication receipts. Repeat `make gen` after its
+their original failures and publication receipts. Repeat `make check` after its
 inputs change or to prove convergence on unchanged inputs. A failed or interrupted
 run does not count as convergence and is not retried without repairing its cause.
 
@@ -158,21 +160,25 @@ input, not permission to rewrite its version or widen its authority.
 ## Orphan imports
 
 The `deps` gate (deptry) fails any import the declared dependencies do not
-cover, at check time. Cure the declaration (the project's dependency SSOT or
-the org override surface), never the consumer's import.
+cover, at check time. Cure the repository's dependency declaration or its declared
+native source, never the consumer's import merely to hide the missing dependency.
 
 ## Racing-lane merges
 
 Before an administrative merge of diverged lanes: realign the branch
 (`git merge --no-ff` the declared integration base), then run the repository's
-applicable canonical `mod`, `fix`, `fmt`, `check` and `tests` operations on the
-realigned sources. Repair a broken Make projection through the documented
-bootstrap owner first. Textual mergeability is not semantic integrity.
+applicable `make mod` rule or law selection and the declared check/test workflow on
+the realigned sources. Local `make check` owns generation, repair and formatting
+convergence; request `CHECK_PHASE=complete` for complete validation. The private
+generation/repair/format handlers are not additional public Make commands.
+Repair a broken Make projection through the documented bootstrap owner first.
+Textual mergeability is not semantic integrity.
 
 ## Render provenance
 
 Generated artifacts carry `# @flext-rendered-by: flext-infra <version>`.
 A drift between this stamp and the consumed motor is a regeneration order:
-`make gen` re-renders with the declared generator. `make check` validates
-projections and their provenance without regenerating them; retain the actual
+local `make check` re-renders with the declared generator. In CI, the complete
+check phase validates projections and their provenance without regenerating them;
+the default primary phase does not establish that complete verdict. Retain the actual
 diagnostic and receipt rather than treating the stamp alone as proof.

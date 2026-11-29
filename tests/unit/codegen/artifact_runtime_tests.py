@@ -108,51 +108,8 @@ class TestsArtifactRuntime:
                 ("c", "t", "p", "m", "u", "infra"),
             )
         provider = u.Tests.repository_ref("flext-core")
-        sources = tuple(
-            source
-            for source in u.Tests.locked_git_sources(producer)
-            if source[0] == provider.url
-        )
-        tm.that(len(sources), eq=1)
-        url, _branch, sha = sources[0]
-        repository = tmp_path / "provider"
-        tm.ok(
-            u.Cli.run_checked(
-                [
-                    c.Infra.GIT,
-                    "clone",
-                    "--no-checkout",
-                    url,
-                    str(repository),
-                ],
-                cwd=tmp_path,
-                options=options,
-            ),
-        )
-        tm.ok(
-            u.Cli.run_checked(
-                [c.Infra.GIT, "checkout", "--detach", sha],
-                cwd=repository,
-                options=options,
-            ),
-        )
-        tm.that(
-            tm.ok(
-                u.Cli.capture(
-                    [c.Infra.GIT, "rev-parse", c.Infra.GIT_HEAD],
-                    cwd=repository,
-                ),
-            ).strip(),
-            eq=sha,
-        )
-        tm.that(
-            tm.ok(
-                u.Cli.capture(
-                    [c.Infra.GIT, "config", "--get", "remote.origin.url"],
-                    cwd=repository,
-                ),
-            ).strip(),
-            eq=url,
+        repository = u.Tests.checkout_locked_provider(
+            producer, provider.url, tmp_path / "provider", options
         )
         return (
             repository,
@@ -178,19 +135,16 @@ class TestsArtifactRuntime:
             uv: The managed uv binary path.
             repository: The repository whose distribution is built.
             options: Process options carrying the build environment.
-            artifacts: Scratch root owning the direct, source and rebuilt
-                output directories.
+            artifacts: Scratch directory owning the build outputs.
             archive_kind: The parametrized archive kind under proof.
 
         Returns:
             The isolated wheel artifact with the untouched build manifest.
 
         """
-        direct = artifacts / "direct"
-        source = artifacts / "source"
-        rebuilt = artifacts / "rebuilt"
         manifest_before = (repository / c.PYPROJECT_FILENAME).read_bytes()
-        destination = direct if archive_kind == "wheel" else source
+        # By default uv builds the wheel from its newly built sdist.
+        build_selection = ("--wheel",) if archive_kind == "wheel" else ()
         tm.ok(
             u.Cli.run_checked(
                 [
@@ -198,34 +152,17 @@ class TestsArtifactRuntime:
                     "build",
                     "--project",
                     str(repository),
-                    f"--{archive_kind}",
+                    *build_selection,
                     "--out-dir",
-                    str(destination),
+                    str(artifacts),
                 ],
                 cwd=repository.parent,
                 options=options,
             ),
         )
-        directory = direct
         if archive_kind == "sdist":
-            sdists = tuple(source.glob("*.tar.gz"))
-            tm.that(len(sdists), eq=1)
-            tm.ok(
-                u.Cli.run_checked(
-                    [
-                        uv,
-                        "build",
-                        str(sdists[0]),
-                        "--wheel",
-                        "--out-dir",
-                        str(rebuilt),
-                    ],
-                    cwd=repository.parent,
-                    options=options,
-                ),
-            )
-            directory = rebuilt
-        wheels = tuple(directory.glob("*.whl"))
+            tm.that(len(tuple(artifacts.glob("*.tar.gz"))), eq=1)
+        wheels = tuple(artifacts.glob("*.whl"))
         tm.that(len(wheels), eq=1)
         return wheels[0], manifest_before
 

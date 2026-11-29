@@ -1,4 +1,4 @@
-# AUTO-GENERATED FILE — Regenerate with: make gen
+# AUTO-GENERATED FILE — Regenerate with: make check
 """Utilities facade for flext-infra.
 
 Re-exports flext_core utilities and adds infrastructure-specific
@@ -20,7 +20,9 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesDocs,
     FlextInfraUtilitiesEnforcementCatalog,
     FlextInfraUtilitiesFacadeMembers,
+    FlextInfraUtilitiesFacadeNamespace,
     FlextInfraUtilitiesGateAdmission,
+    FlextInfraUtilitiesImportedNames,
     FlextInfraUtilitiesLazyInitLetters,
     FlextInfraUtilitiesLazyInitPlan,
     FlextInfraUtilitiesLazyInitRender,
@@ -36,9 +38,12 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesPromoted,
     FlextInfraUtilitiesProtectedEdit,
     FlextInfraUtilitiesProtocolPublication,
+    FlextInfraUtilitiesPydanticCensus,
     FlextInfraUtilitiesPyrefly,
     FlextInfraUtilitiesPytest,
     FlextInfraUtilitiesPytestCollection,
+    FlextInfraUtilitiesPytestConfigDependencies,
+    FlextInfraUtilitiesPytestSuiteStop,
     FlextInfraUtilitiesPythonModel,
     FlextInfraUtilitiesQualifiedNames,
     FlextInfraUtilitiesRefactorCensus,
@@ -81,7 +86,9 @@ class FlextInfraUtilities(u):
         FlextInfraUtilitiesDocs,
         FlextInfraUtilitiesEnforcementCatalog,
         FlextInfraUtilitiesFacadeMembers,
+        FlextInfraUtilitiesFacadeNamespace,
         FlextInfraUtilitiesGateAdmission,
+        FlextInfraUtilitiesImportedNames,
         FlextInfraUtilitiesLazyInitLetters,
         FlextInfraUtilitiesLazyInitPlan,
         FlextInfraUtilitiesLazyInitRender,
@@ -99,8 +106,11 @@ class FlextInfraUtilities(u):
         FlextInfraUtilitiesModelsProtocolContracts,
         FlextInfraUtilitiesProtocolPublication,
         FlextInfraUtilitiesModelsProtocolRetirement,
+        FlextInfraUtilitiesPydanticCensus,
         FlextInfraUtilitiesPyrefly,
         FlextInfraUtilitiesPytestCollection,
+        FlextInfraUtilitiesPytestConfigDependencies,
+        FlextInfraUtilitiesPytestSuiteStop,
         FlextInfraUtilitiesPytest,
         FlextInfraUtilitiesPythonModel,
         FlextInfraUtilitiesQualifiedNames,

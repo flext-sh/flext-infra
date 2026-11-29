@@ -11,7 +11,7 @@ from contextlib import closing
 from pathlib import Path
 
 from flext_infra import c, m, p, r, t, u
-from flext_infra.codemod._gates.runner import FlextInfraModGateRunner
+from flext_infra.codemod._gates import FlextInfraModGateRunner
 
 
 class FlextInfraModGateFindings(FlextInfraModGateRunner):
@@ -354,7 +354,7 @@ class FlextInfraModGateFindings(FlextInfraModGateRunner):
                     if snapshot is not None
                     and snapshot.content is not None
                     and snapshot.content.startswith(
-                        c.Infra.AUTOGEN_HEADER.encode(c.DEFAULT_ENCODING)
+                        c.Infra.AUTOGEN_MARKER.encode(c.DEFAULT_ENCODING)
                     )
                     else "authored"
                 ),

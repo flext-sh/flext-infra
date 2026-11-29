@@ -1,4 +1,4 @@
-# AUTO-GENERATED FILE — Regenerate with: make gen
+# AUTO-GENERATED FILE — Regenerate with: make check
 """Tests. Models package.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
@@ -29,11 +29,8 @@ install_lazy_exports(
         "TestsFlextInfraModelsSemanticCutover": ".semantic_cutover",
     },
     public_exports=__all__,
-    deferred_members={
-        "TestsFlextInfraModelsBase": (
-            "AstGrepFixtureSnapshots",
-            "PytestDiagOptions",
-        ),
-        "TestsFlextInfraModelsSemanticCutover": ("SemanticCutoverScenario",),
-    },
+    deferred_members=(
+        "TestsFlextInfraModelsBase",
+        "TestsFlextInfraModelsSemanticCutover",
+    ),
 )

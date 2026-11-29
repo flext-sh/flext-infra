@@ -1,4 +1,4 @@
-# AUTO-GENERATED FILE — Regenerate with: make gen
+# AUTO-GENERATED FILE — Regenerate with: make check
 """Flext Infra. Protocols. Git package.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
@@ -36,22 +36,9 @@ install_lazy_exports(
         "FlextInfraProtocolsGitWorktreeState": ".worktree_state",
     },
     public_exports=__all__,
-    deferred_members={
-        "FlextInfraProtocolsGitIdentity": ("GitIdentityReport",),
-        "FlextInfraProtocolsGitWorktreeFacts": ("GitTreeStats",),
-        "FlextInfraProtocolsGitWorktreeState": (
-            "GitMutationScope",
-            "GitWorktreeCheckpointPublication",
-            "GitWorktreeStateRequest",
-            "GitWorktreeIndexEntry",
-            "GitIndexFileState",
-            "GitIndexRetirementRequest",
-            "GitWorktreeObservedFile",
-            "GitWorktreeFileState",
-            "GitWorktreeObservedContent",
-            "GitWorktreeStateSnapshot",
-            "GitWorktreeStateCheckpoint",
-            "GitLaneOwnershipReceipt",
-        ),
-    },
+    deferred_members=(
+        "FlextInfraProtocolsGitIdentity",
+        "FlextInfraProtocolsGitWorktreeFacts",
+        "FlextInfraProtocolsGitWorktreeState",
+    ),
 )

@@ -182,6 +182,22 @@ class FlextInfraUtilitiesDocsScopeState(FlextInfraUtilitiesDocsScopePaths):
         ).payload
 
     @staticmethod
+    def is_curated_docs_scope(scope: p.Infra.DocScope) -> bool:
+        """Identify an explicitly selected site without project metadata.
+
+        Returns:
+            Whether native site configuration owns this documentation scope.
+
+        """
+        return (
+            scope.project_class == c.Infra.DOCS_CURATED_PROJECT_CLASS
+            and not FlextInfraUtilitiesDocsScopeState.project_state(
+                scope.path,
+                metadata_projection=scope.metadata_projection,
+            ).payload
+        )
+
+    @staticmethod
     def docs_documentation_language(
         docs_meta: t.JsonMapping,
     ) -> t.Infra.DocumentationLanguage:

@@ -11,7 +11,6 @@ import pstats
 import signal
 import sys
 from collections.abc import Callable
-from math import isfinite
 from pathlib import Path
 from time import monotonic
 
@@ -61,10 +60,13 @@ class TestsFlextInfraPytestProfile:
             )
             + "clock.FlextInfraPytestClock.register_signal_checkpoint(\n"
             "    profile, output)\n"
+            "armed = True\n"
             "def interrupt(name, arguments):\n"
+            "    global armed\n"
             "    if name == 'tempfile.mkstemp':\n"
             "        stages.append(name)\n"
-            f"    if name == {event!r}:\n"
+            f"    if name == {event!r} and armed:\n"
+            "        armed = False\n"
             "        os.kill(os.getpid(), signal.SIGTERM)\n"
             "sys.addaudithook(interrupt)\n"
             "sys.setprofile(observe)\n"
@@ -108,9 +110,12 @@ class TestsFlextInfraPytestProfile:
             "clock.FlextInfraPytestClock.publish_profile(profile, output)\n"
             "before = output.read_bytes()\n"
             "before_modified = output.stat().st_mtime_ns\n"
+            "armed = True\n"
             "def interrupt(event, arguments):\n"
-            "    if event == 'marshal.dumps':\n"
+            "    global armed\n"
+            "    if event == 'marshal.dumps' and armed:\n"
             "        assert output.read_bytes() == before\n"
+            "        armed = False\n"
             "        os.kill(os.getpid(), signal.SIGINT)\n"
             "sys.addaudithook(interrupt)\n"
             "try:\n"
@@ -179,10 +184,15 @@ class TestsFlextInfraPytestProfile:
     ) -> None:
         """A failed final artifact cannot hide a native failure or accept success."""
         script = (
-            c.Infra.PYTEST_PROFILE_BOOTSTRAP + "def fail_pytest(name, arguments):\n"
+            c.Infra.PYTEST_PROFILE_BOOTSTRAP
+            + "profile_parent = Path(sys.argv[1]).parent\n"
+            "def fail_pytest(name, arguments):\n"
             "    if (name == 'exec'\n"
             "            and arguments[0].co_filename.endswith(\n"
             "                '/pytest/__main__.py')):\n"
+            "        if profile_parent.exists():\n"
+            "            profile_parent.rename(profile_parent.with_name(\n"
+            "                'preserved-profile-parent'))\n"
             + (
                 "        raise RuntimeError('original pytest failure')\n"
                 if cause == "exception"
@@ -413,7 +423,6 @@ class TestsFlextInfraPytestProfile:
             for name, function in measured.func_profiles.items()
             if name
             in {
-                "_config_testmon_digest",
                 "snapshot_config_sources",
                 "_validated_config_roots",
                 "__class_getitem__",
@@ -539,9 +548,6 @@ class TestsFlextInfraPytestProfile:
                             c.Infra.PYTEST_ENV_TARGET: str(runner.target),
                             c.Infra.PYTEST_ENV_TARGET_FILE: str(target),
                             c.Infra.PYTEST_ENV_REPORTS: str(runner.reports),
-                            cache.database_environment_variable: str(
-                                tm.not_none(runner.testmon_db)
-                            ),
                         },
                     ),
                 ),
@@ -657,9 +663,6 @@ class TestsFlextInfraPytestProfile:
                             c.Infra.PYTEST_ENV_TARGET: str(runner.target),
                             c.Infra.PYTEST_ENV_TARGET_FILE: str(target),
                             c.Infra.PYTEST_ENV_REPORTS: str(runner.reports),
-                            cache.database_environment_variable: str(
-                                tm.not_none(runner.testmon_db)
-                            ),
                         },
                     ),
                 ),
@@ -723,10 +726,9 @@ class TestsFlextInfraPytestProfile:
             contexts[0].read_text(encoding="utf-8"),
         )
         tm.that(context.testmon_db, eq=runner.testmon_db)
-        tm.ok(isfinite(context.deadline_monotonic))
-        tm.that(context.deadline_monotonic, gt=started_at)
         tm.that(
-            context.deadline_monotonic,
+            tm.not_none(context.deadline_monotonic),
+            gt=started_at,
             lte=monotonic() + config.Infra.tooling.tools.pytest.run_timeout_seconds,
         )
         command = (contexts[0].parent / "command.txt").read_text(encoding="utf-8")

@@ -20,13 +20,13 @@ from flext_infra import c, config, m, p, r, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesDependencies,
     FlextInfraUtilitiesManagedConflicts,
+    FlextInfraUtilitiesNativeTooling,
 )
 from flext_infra._utilities._git import FlextInfraUtilitiesGitWorktreeRoots
 from flext_infra._utilities._pyproject import (
     FlextInfraUtilitiesPyprojectOverlay,
     FlextInfraUtilitiesPyprojectUvSources,
 )
-from flext_infra._utilities.native_tooling import FlextInfraUtilitiesNativeTooling
 
 
 class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources):
@@ -735,10 +735,24 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
             return result.from_failure(parsed)
         source, project_name = parsed.value[0], parsed.value[1]
         provenance = options if options is not None else cls.PyprojectConformOptions()
+        document_requirements = tuple(
+            line
+            for path, key in FlextInfraUtilitiesDependencies.requirement_arrays(
+                parsed.value[2]
+            )
+            for raw in (
+                (u.Cli.toml_mapping_path(parsed.value[2], path) or {}).get(key),
+            )
+            for line in (raw if isinstance(raw, list) else ())
+            if isinstance(line, str)
+        )
         origins = cls._declared_requirement_sources(
             project_name=project_name,
             workspace=workspace,
-            required_dev_dependencies=required_dev_dependencies,
+            required_dev_dependencies=(
+                *document_requirements,
+                *required_dev_dependencies,
+            ),
             flext_line=provenance.flext_line,
         )
         if origins.failure:
@@ -1220,6 +1234,8 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
         tool = u.Cli.toml_table_child(document, c.Infra.TOOL)
         if tool is None:
             return r[bool].ok(value=True)
+        for retired_tool in ("mypy", "pyright", "pydantic-mypy"):
+            u.Cli.toml_remove_key_if_present(tool, retired_tool)
         pyrefly = u.Cli.toml_table_child(tool, c.Infra.PYREFLY)
         if pyrefly is not None:
             u.Cli.toml_remove_key_if_present(pyrefly, "python-interpreter-path")

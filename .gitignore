@@ -23,6 +23,7 @@
 .claude/shell-snapshots/
 .claude/worktrees/
 .claude/settings.local.json.bak
+.trigger-tree/
 
 # WHITELIST: Governed agent projections (every repository role)
 !.agents/
@@ -42,6 +43,9 @@
 # Private local config layers
 /config/*.local.yaml
 
+# Host command policy projection (runtime state, never source)
+/.moat/policy.yaml
+
 # Gas City skill projections (runtime state, never source)
 .agents/skills/.gc-skill-ownership.json
 .agents/skills/core.gc-*
@@ -55,6 +59,10 @@
 .codex/skills/core.gc-*
 .codex/skills/gascity.*
 .codex/skills/gc.*
+.opencode/skills/.gc-skill-ownership.json
+.opencode/skills/core.gc-*
+.opencode/skills/gascity.*
+.opencode/skills/gc.*
 
 # Gas City rig runtime and lane worktrees (runtime state, never source)
 .gc/
@@ -67,6 +75,13 @@
 # RESIDUE: never track backups or repo-local policy copies
 *.bak
 config/build-constraints.txt
+
+# Local runtime and transient state (never source)
+/.build/
+/.runtime/
+/.test-tmp/
+/.zcode/
+/.mise-lock-transaction.lock
 
 # Aider AI data
 .aider/
@@ -197,8 +212,6 @@ fix-report.json
 # Backup files inside allowed directories
 **/*.bak
 **/*.bak.*
-**/*.bkp
-**/*.bkp?
 **/*.backup
 **/*.orig
 **/*.md.backup
@@ -295,7 +308,6 @@ base.mk
 __pyrefly_virtual__/
 .benchmarks/
 .archive/
-.bkp/
 .cache/
 .dolt_dropped_databases/
 .doltcfg/

@@ -15,6 +15,8 @@ from flext_infra import FlextInfraCli
 from flext_infra.gates import FlextInfraGatesPyrefly
 from tests import c, m, p, t, tm, u
 
+pytestmark = c.Tests.MARK.slow
+
 
 class TestsFlextInfraModelEnvelopeContracts:
     """Prove analyzer admission, native transformation and retained model identity."""
@@ -152,7 +154,9 @@ class TestsFlextInfraModelEnvelopeContracts:
         consumer.write_text(original, encoding=c.DEFAULT_ENCODING)
         u.Tests.create_python_environment(
             root,
-            dependency_projects=u.Tests.python_dependency_projects(root),
+            dependency_projects=u.Tests.python_dependency_projects(
+                root, session_runtime=session_runtime
+            ),
             session_runtime=session_runtime,
         ).unwrap()
         u.Tests.provision_checkout(root)

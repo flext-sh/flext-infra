@@ -18,7 +18,6 @@ from flext_infra import c, m, p, r
 from flext_infra._utilities import (
     FlextInfraUtilitiesProjectDiscovery,
     FlextInfraUtilitiesProjectManagedArtifacts,
-    FlextInfraUtilitiesRefactor,
 )
 
 
@@ -113,13 +112,14 @@ class FlextInfraUtilitiesIterationWorkspace:
             ValueError: If bootstrap report requires one elected scalar field.
 
         """
+        relative_root = c.Infra.WORKSPACE_BOOTSTRAP_RELATIVE_ROOT
         report = m.Infra.WorkspaceOperationReport(
-            root=Path(),
+            root=relative_root,
             operation="tool-bootstrap",
-            scope=(Path(),),
+            scope=(relative_root,),
             receipts=(
                 m.Infra.WorkspaceOperationReceipt(
-                    root=Path(),
+                    root=relative_root,
                     executed=True,
                     outcome=None,
                 ),
@@ -154,6 +154,9 @@ class FlextInfraUtilitiesIterationWorkspace:
     ) -> p.Result[Sequence[Path]]:
         """Attempt a discovered repository scope serially through its original owner.
 
+        Like the native bootstrap, receipts live under the invoking root even
+        before Git initialization.
+
         Returns:
             Original returned paths, or the first causal failure after reporting.
 
@@ -182,17 +185,53 @@ class FlextInfraUtilitiesIterationWorkspace:
             files.extend(observed)
             if failure is not None and first_failure is None:
                 first_failure = failure
-        published = FlextInfraUtilitiesRefactor.publish_refactor_report_evidence(
-            resolved,
-            m.Infra.WorkspaceOperationReport.model_validate({
-                "root": (resolved),
-                "operation": (operation),
-                "scope": (roots),
-                "receipts": (tuple(receipts)),
-            }),
-            relative_path=(
-                c.Infra.WORKSPACE_OPERATION_REPORT_DIRECTORY / f"{operation}.json"
-            ),
+        report = m.Infra.WorkspaceOperationReport.model_validate({
+            "root": (resolved),
+            "operation": (operation),
+            "scope": (roots),
+            "receipts": (tuple(receipts)),
+        })
+        report_path = (
+            resolved
+            / c.Infra.WORKSPACE_OPERATION_REPORT_DIRECTORY
+            / f"{operation}.json"
+        )
+        content = (report.model_dump_json(indent=2, round_trip=True) + "\n").encode(
+            c.DEFAULT_ENCODING,
+        )
+        published = (
+            u.Cli
+            .ensure_dir(report_path.parent)
+            .flat_map(
+                lambda _directory: u.Cli.atomic_read_binary_file_state(
+                    report_path, required=False
+                )
+            )
+            .flat_map(
+                lambda before: u.Cli.atomic_write_binary_file_guarded(
+                    before,
+                    content,
+                    permission_mode=c.Infra.MOD_SCAN_REPORT_MODE,
+                )
+            )
+            .flat_map(
+                lambda _written: u.Cli.atomic_read_binary_file_state(
+                    report_path, required=True
+                )
+            )
+            .flat_map(
+                lambda observed: (
+                    r[Path].ok(report_path)
+                    if (
+                        observed.content == content
+                        and observed.mode == c.Infra.MOD_SCAN_REPORT_MODE
+                    )
+                    else r[Path].fail(
+                        "published setup receipt differs from planned bytes: "
+                        f"{report_path}",
+                    )
+                )
+            )
         )
         if published.failure:
             if first_failure is not None:

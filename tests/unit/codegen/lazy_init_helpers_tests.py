@@ -12,6 +12,8 @@ from pathlib import Path
 import flext_infra
 from tests import c, tm, u
 
+pytestmark = c.Tests.MARK.slow
+
 
 class TestsFlextInfraLazyInitHelpers:
     """Validate lazy-init through the public service surface only."""
@@ -77,15 +79,17 @@ class TestsFlextInfraLazyInitHelpers:
             package_name="ai_hub",
         )
         original = (
-            f"{c.Infra.AUTOGEN_HEADER}\n" if generated_init else ""
-        ) + '"""Existing initializer."""\n'
+            f'{c.Infra.AUTOGEN_HEADER}\n"""Existing initializer."""\n'
+            if generated_init
+            else '"""Existing initializer."""\nowner_marker = "authored"\n'
+        )
         package_root.joinpath(c.Infra.INIT_PY).write_text(
             original,
             encoding=c.DEFAULT_ENCODING,
         )
         u.Tests.write_lazy_init_namespace_module(
             package_root / "models.py",
-            class_name="m.AiHub",
+            class_name="AiHubModels",
             alias="m",
             docstring="AI Hub models.",
         )
@@ -97,7 +101,7 @@ class TestsFlextInfraLazyInitHelpers:
             tm.that(generated, eq=original)
             return
         tm.that(generated, has="AUTO-GENERATED FILE")
-        tm.that(generated, has='"m.AiHub"')
+        tm.that(generated, has='"AiHubModels"')
         tm.that(generated, has='"m"')
         tm.that(generated, lacks="Existing initializer")
 
@@ -361,7 +365,7 @@ class TestsFlextInfraLazyInitHelpers:
         tm.that(u.Tests.run_lazy_init(repository_root), eq=0)
         exports_content = u.Tests.generated_init(package_root)
 
-        tm.that(exports_content, has='"services"')
+        tm.that(exports_content, lacks='"services"')
         child_content = u.Tests.generated_init(child_dir)
         for name in ("FlextDemoService", "BLUE", "FlextModelsDemoServices", "m"):
             tm.that(exports_content, lacks=f'"{name}"')
@@ -679,12 +683,13 @@ class TestsFlextInfraLazyInitHelpers:
             package_name="ai_hub",
         )
         package_root.joinpath(c.Infra.INIT_PY).write_text(
-            f'{c.Infra.AUTOGEN_HEADER}\n__all__: tuple[str, ...] = ("m.AiHub", "m")\n',
+            f"{c.Infra.AUTOGEN_HEADER}\n"
+            '__all__: tuple[str, ...] = ("AiHubModels", "m")\n',
             encoding=c.DEFAULT_ENCODING,
         )
         u.Tests.write_lazy_init_namespace_module(
             package_root / "models.py",
-            class_name="m.AiHub",
+            class_name="AiHubModels",
             alias="m",
         )
         package_root.joinpath(c.Infra.CONSTANTS_PY).write_text(
@@ -730,7 +735,7 @@ class TestsFlextInfraLazyInitHelpers:
                 "assert ai_hub.c is ai_hub.AiHubConstants\n"
                 "assert flext_infra.c in ai_hub.c.__mro__\n"
                 "assert ai_hub.c is not flext_infra.c\n"
-                "assert ai_hub.m is m.AiHub"
+                "assert ai_hub.m is ai_hub.AiHubModels\n"
                 "assert 'tc' not in ai_hub.__all__\n"
                 "try:\n    from ai_hub import tc\n"
                 "except ImportError:\n    print('undeclared alias rejected')\n"

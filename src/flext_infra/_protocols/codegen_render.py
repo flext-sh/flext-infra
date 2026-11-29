@@ -1,4 +1,4 @@
-# AUTO-GENERATED FILE — Regenerate with: make gen
+# AUTO-GENERATED FILE — Regenerate with: make check
 """Source-derived structural model contracts.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
@@ -112,11 +112,6 @@ class FlextInfraProtocolsCodegenRender:
         @property
         def name(self) -> t.NonEmptyStr:
             """The nested structural contract."""
-            ...
-
-        @property
-        def depth(self) -> int:
-            """The contract's nesting depth beneath its owner."""
             ...
 
         @property
@@ -339,6 +334,15 @@ class FlextInfraProtocolsCodegenRender:
             ...
 
         @property
+        def docs_site_publish(self) -> bool:
+            """Structural member projected from the owning model.
+
+            Upload the built docs site and deploy it to GitHub Pages from main;
+            False keeps the docs workflow a build-only proof.
+            """
+            ...
+
+        @property
         def superproject(
             self,
         ) -> FlextInfraProtocolsConfigProvider.CiSuperprojectCheckoutSpec | None:
@@ -366,18 +370,14 @@ class FlextInfraProtocolsCodegenRender:
             """Canonical workflow command contract."""
             ...
 
-        @property
-        def scenario_data_roots(self) -> tuple[t.NonEmptyStr, ...]:
-            """Structural member projected from the owning model.
-
-            Scenario-data roots the staged-file hook never hands to a gate
-            (codegen.exclusions.scenario_data_roots).
-            """
-            ...
-
     @runtime_checkable
     class GitHookRenderSpec(FlextInfraProtocolsConfigContract.ConfigContract, Protocol):
         """Structural data contract projected from the owning model."""
+
+        @property
+        def make(self) -> FlextInfraProtocolsConfigMake.MakeSpec:
+            """Canonical workflow command contract."""
+            ...
 
         @property
         def preservation_ref_namespaces(self) -> tuple[t.NonEmptyStr, ...]:
@@ -560,6 +560,7 @@ class FlextInfraProtocolsCodegenRender:
         base_class: t.NonEmptyStr | None
         base_module: t.NonEmptyStr | None
         docstring: str | None
+        copyright_notice: str | None
         module_prefix: str | None
         module_suffix: str
         class_bases: tuple[str, ...]

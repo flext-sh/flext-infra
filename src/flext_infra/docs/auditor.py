@@ -82,10 +82,14 @@ class FlextInfraDocAuditor(
     ) -> p.Infra.DocsPhaseReport:
         """Audit one scope and persist the standard reports.
 
+        Capture the governed Markdown paths once for the detectors and report.
+
         Returns:
             The resulting ``m.Infra.DocsPhaseReport``.
 
         """
+        markdown_paths = tuple(u.Infra.iter_scope_markdown_files(scope))
+        scope = scope.model_copy(update={"audit_markdown_paths": markdown_paths})
         checks, issues = self._collect_issues(scope, params.check)
         docstring_coverage = (
             u.Infra.docs_public_docstring_coverage(scope)

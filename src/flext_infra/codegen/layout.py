@@ -11,11 +11,11 @@ from pathlib import Path
 from typing import Annotated, override
 
 from flext_infra import m, p, r, u
+from flext_infra.codegen import FlextInfraCodegenExecution
 from flext_infra.codegen._layout import (
     FlextInfraCodegenLayoutApply,
     FlextInfraCodegenLayoutPlan,
 )
-from flext_infra.codegen.execution import FlextInfraCodegenExecution
 
 
 class FlextInfraCodegenLayout(
@@ -49,9 +49,7 @@ class FlextInfraCodegenLayout(
                 continue
             applied = self.apply_project(project_dir, planned)
             if applied.failure:
-                return r[str].fail(
-                    applied.error or f"layout apply failed: {project_dir.name}",
-                )
+                return r[str].from_failure(applied)
             residual = self.plan_project(project_dir)
             unresolved = tuple(
                 finding.path

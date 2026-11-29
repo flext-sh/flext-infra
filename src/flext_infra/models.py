@@ -1,4 +1,4 @@
-# AUTO-GENERATED FILE — Regenerate with: make gen
+# AUTO-GENERATED FILE — Regenerate with: make check
 """Domain models for flext-infra.
 
 Defines data models and domain entities for infrastructure services including
@@ -10,9 +10,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, TypeAlias
-
-from flext_cli import m
+from flext_cli import FlextCliModels
 
 from flext_infra._models import (
     FlextInfraModelsCensus,
@@ -84,10 +82,6 @@ class FlextInfraModels(m):
         FlextInfraModelsConfig,
     ):
         """Infrastructure-domain models - all classes exposed directly."""
-
-        if TYPE_CHECKING:
-            ModScanCounts: TypeAlias = FlextInfraModelsScan.ModScanCounts
-            ModOccurrenceReport: TypeAlias = FlextInfraModelsScan.ModOccurrenceReport
 
 
 m = FlextInfraModels

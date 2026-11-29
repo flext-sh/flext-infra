@@ -67,6 +67,11 @@ class FlextInfraTypesRope(FlextInfraTypesRopeNative):
     type RopeParsedModule = FlextInfraProtocolsRopeRuntime.RopeParsedModule
     type RopePyModule = FlextInfraProtocolsRopeRuntime.RopePyModule
     type RopeSourceModule = FlextInfraProtocolsRopeRuntime.RopeSourceModule
+    type RopePublicationContext = tuple[
+        RopeSourceModule,
+        FlextInfraTypesRopeNative.RopeNativeBindingIndex,
+        Sequence[RopeProject],
+    ]
     type RopePyName = FlextInfraProtocolsRopeRuntime.RopePyName
     type RopeAssignedName = FlextInfraProtocolsRopeRuntime.RopeAssignedName
     type RopePyObject = FlextInfraProtocolsRopeRuntime.RopePyObject
@@ -82,6 +87,7 @@ class FlextInfraTypesRope(FlextInfraTypesRopeNative):
     type RopeOccurrence = FlextInfraProtocolsRopeRuntime.RopeOccurrence
     type RopeOccurrenceFinder = FlextInfraProtocolsRopeRuntime.RopeOccurrenceFinder
     type RopeOccurrenceFilter = Callable[[RopeOccurrence], bool]
+    type RopeBindingIndex = FlextInfraProtocolsRopeRuntime.RopeSourceBindingIndex
 
     type RopeTransformFn = Callable[
         [RopeProject, RopeResource],

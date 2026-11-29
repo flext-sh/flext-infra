@@ -185,7 +185,7 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
                     not resource_move
                     and state.content is not None
                     and state.content.decode(c.DEFAULT_ENCODING).startswith(
-                        c.Infra.AUTOGEN_HEADER
+                        c.Infra.AUTOGEN_MARKER
                     )
                 ):
                     if path.name != c.Infra.INIT_PY:
@@ -597,6 +597,18 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
             if intermediate.with_suffix("").exists():
                 return r[Path].fail(
                     f"module intermediate is occupied: {intermediate.with_suffix('')}"
+                )
+            shadowed = (
+                project.find_module(target.stem)
+                if cls._resource(project, root, source).parent
+                in project.get_source_folders()
+                else None
+            )
+            if shadowed is not None:
+                return r[Path].fail(
+                    "module intermediate would capture the imports of"
+                    f" {target.stem!r} ({shadowed.real_path}): choose another"
+                    " destination stem"
                 )
             if intermediate != target:
                 virtual.append(
@@ -1664,7 +1676,7 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
                     if (
                         path in virtual_paths
                         or path == request.source_file
-                        or sources[path].startswith(c.Infra.AUTOGEN_HEADER)
+                        or sources[path].startswith(c.Infra.AUTOGEN_MARKER)
                     ):
                         continue
                     updated = FlextInfraUtilitiesRopeImports.plan_from_import_aliases(

@@ -42,7 +42,7 @@ from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeRuntime,
     FlextInfraUtilitiesRopeSourceBasesAliases,
 )
-from flext_infra._utilities._rope._analysis.rope_analysis_workspace import (
+from flext_infra._utilities._rope._analysis import (
     FlextInfraUtilitiesRopeAnalysisWorkspace,
 )
 
@@ -332,7 +332,7 @@ class FlextInfraUtilitiesCodemodNativePackage:
         }
 
     @staticmethod
-    def _codemod_name_utils() -> t.JsonDict:
+    def _codemod_name_utils(snapshot: p.Infra.WorkspaceSnapshot) -> t.JsonDict:
         """Local utilities of the generated shapes: a binding and a free use.
 
         The binding rule is the universal catalog's ``name-binding`` utility,
@@ -345,6 +345,7 @@ class FlextInfraUtilitiesCodemodNativePackage:
         binding = FlextInfraUtilitiesCodemodRules.codemod_provider_utility_rule(
             FlextInfraConfig.ssot_config_dir().parent / c.Infra.CODEMOD_CONFIG_RELPATH,
             c.Infra.CODEMOD_NAME_BINDING_UTILITY,
+            snapshot=snapshot,
         )
         outside_imports: list[t.JsonValue] = [
             {"not": {"inside": {"kind": kind, "stopBy": "end"}}}
@@ -471,7 +472,9 @@ class FlextInfraUtilitiesCodemodNativePackage:
                 carved.setdefault((family[0], name), set()).update(files)
         documents = dict(
             cls._codemod_header_documents(
-                facts, {key: tuple(sorted(files)) for key, files in carved.items()}
+                snapshot,
+                facts,
+                {key: tuple(sorted(files)) for key, files in carved.items()},
             )
         )
         documents.update(
@@ -484,6 +487,7 @@ class FlextInfraUtilitiesCodemodNativePackage:
     @classmethod
     def _codemod_header_documents(
         cls,
+        snapshot: p.Infra.WorkspaceSnapshot,
         facts: p.Infra.CodemodPackageExportsFacts,
         carve: Mapping[tuple[str, str], t.StrTuple],
     ) -> Mapping[str, t.JsonMapping]:
@@ -528,7 +532,7 @@ class FlextInfraUtilitiesCodemodNativePackage:
                 scope = None if package == root else home.as_posix()
                 carved = carve.get((package, name), ())
                 groups.setdefault((package, scope, nested, carved), set()).add(name)
-        utils = cls._codemod_name_utils()
+        utils = cls._codemod_name_utils(snapshot)
         documents: dict[str, t.JsonMapping] = {}
         # The root scope is None; order it before every directory scope.
         for (package, scope, nested, carved), names in sorted(
@@ -941,7 +945,7 @@ class FlextInfraUtilitiesCodemodNativePackage:
                         f"Bind `{'`, `'.join(bound)}` from `{upstream}` in the "
                         f"`{letter}` family of `{package}`."
                     ),
-                    "utils": dict(cls._codemod_name_utils()),
+                    "utils": dict(cls._codemod_name_utils(snapshot)),
                     "files": [*cls._codemod_file_globs(bound_files)],
                     "rule": cls._codemod_header_rule(bound),
                     "fix": f"$ANCHOR\nfrom {upstream} import $USED",
@@ -988,7 +992,11 @@ class FlextInfraUtilitiesCodemodNativePackage:
             exempt = sorted({*by_package.get(package, ()), *layer_zero})
             documents.update(
                 cls._codemod_own_root_document(
-                    package, home, letters, cls._codemod_foreign_ignores(exempt)
+                    snapshot,
+                    package,
+                    home,
+                    letters,
+                    cls._codemod_foreign_ignores(exempt),
                 )
             )
             documents.update(
@@ -1047,7 +1055,9 @@ class FlextInfraUtilitiesCodemodNativePackage:
             )
         )
         documents.update(
-            cls._codemod_letter_module_object_documents(facade_packages, facts.exports)
+            cls._codemod_letter_module_object_documents(
+                snapshot, facade_packages, facts.exports
+            )
         )
         return documents
 
@@ -1076,6 +1086,7 @@ class FlextInfraUtilitiesCodemodNativePackage:
     @classmethod
     def _codemod_own_root_document(
         cls,
+        snapshot: p.Infra.WorkspaceSnapshot,
         package: str,
         home: str,
         letters: frozenset[str],
@@ -1105,7 +1116,7 @@ class FlextInfraUtilitiesCodemodNativePackage:
                     "from its own root."
                 ),
                 "metadata": {"enforce": ["ENFORCE-003", "ENFORCE-080"]},
-                "utils": dict(cls._codemod_name_utils()),
+                "utils": dict(cls._codemod_name_utils(snapshot)),
                 "files": [cls._codemod_directory_glob(home)],
                 "ignores": list(ignores),
                 "rule": cls._codemod_header_rule(sorted(letters)),
@@ -1368,7 +1379,10 @@ class FlextInfraUtilitiesCodemodNativePackage:
 
     @classmethod
     def _codemod_letter_module_object_documents(
-        cls, facade_packages: Sequence[str], exports: Mapping[str, Sequence[str]]
+        cls,
+        snapshot: p.Infra.WorkspaceSnapshot,
+        facade_packages: Sequence[str],
+        exports: Mapping[str, Sequence[str]],
     ) -> Mapping[str, t.JsonMapping]:
         """Read a published name bound by name, never through a package object.
 
@@ -1386,7 +1400,7 @@ class FlextInfraUtilitiesCodemodNativePackage:
         """
         separator = c.Infra.CODEMOD_GENERATED_ID_SEPARATOR
         shape = c.Infra.CODEMOD_IMPORT_HEADER_SHAPE
-        utils = cls._codemod_name_utils()
+        utils = cls._codemod_name_utils(snapshot)
         local: t.JsonDict = {
             "inside": {
                 "kind": "module",
@@ -1989,10 +2003,9 @@ class FlextInfraUtilitiesCodemodNativePackage:
             The generated ``module-member`` rule documents keyed by id.
 
         """
-        del snapshot
         del project
         resolvable = cls.codemod_header_resolvable_names(facts)
-        utils = cls._codemod_name_utils()
+        utils = cls._codemod_name_utils(snapshot)
         documents: dict[str, t.JsonMapping] = {}
         for package, children in sorted(facts.modules.items()):
             branches: list[t.JsonDict] = [
@@ -2127,6 +2140,12 @@ class FlextInfraUtilitiesCodemodNativePackage:
 
         """
         root = project.resolve()
+        files = FlextInfraUtilitiesWorkspaceSnapshot.workspace_python_files(
+            snapshot, root
+        )
+        if not files:
+            return ()
+
         law = FlextInfraUtilitiesImportLaw
         package = FlextInfraUtilitiesPyprojectConform.project_package_name(root)
         bootstrap = law.snapshot_bootstrap_dependencies(snapshot, root, package)
@@ -2156,9 +2175,7 @@ class FlextInfraUtilitiesCodemodNativePackage:
         return tuple(
             sorted(
                 path.relative_to(root).as_posix()
-                for path in FlextInfraUtilitiesWorkspaceSnapshot.workspace_python_files(
-                    snapshot, root
-                )
+                for path in files
                 if (located := law.snapshot_import_namespace(snapshot, root, path))
                 is not None
                 and (namespace := owner(located[1])) is not None
@@ -2313,9 +2330,13 @@ class FlextInfraUtilitiesCodemodNativePackage:
         package or a FLEXT facade package; family and layer-zero modules are
         rendered as ``ignores``. Every operand is derived from the project, so
         the native scan and ``make mod`` agree without per-finding admission.
+        Both embedded utilities come from the same catalog observation.
 
         Returns:
             The external-import rule document keyed by id.
+
+        Raises:
+            ValueError: If the provider does not declare a required utility.
 
         """
         package = FlextInfraUtilitiesPyprojectConform.project_package_name(
@@ -2329,21 +2350,23 @@ class FlextInfraUtilitiesCodemodNativePackage:
         shape = c.Infra.CODEMOD_EXTERNAL_IMPORT_SHAPE
         rule_id = f"{shape}{c.Infra.CODEMOD_GENERATED_ID_SEPARATOR}{package}"
         roles = (c.Infra.IMPORT_LAW_LAYER_ZERO_ROLE, c.Infra.IMPORT_LAW_FAMILY_ROLE)
+        utility_rules = FlextInfraUtilitiesCodemodRules.codemod_provider_utility_rules(
+            catalog, snapshot=snapshot
+        )
+        try:
+            utilities: dict[str, t.JsonValue] = {
+                name: dict(utility_rules[name])
+                for name in (library, c.Infra.CODEMOD_TYPE_CHECKING_GUARD_UTILITY)
+            }
+        except KeyError as exc:
+            msg = f"provider {catalog} declares no single utility {exc.args[0]}"
+            raise ValueError(msg) from exc
         document: dict[str, t.JsonValue] = {
             "id": rule_id,
             "language": c.Infra.CODEMOD_PYTHON_LANGUAGE,
             "severity": "error",
             "files": ["**/*.py"],
-            "utils": {
-                **{
-                    name: dict(
-                        FlextInfraUtilitiesCodemodRules.codemod_provider_utility_rule(
-                            catalog, name
-                        )
-                    )
-                    for name in (library, c.Infra.CODEMOD_TYPE_CHECKING_GUARD_UTILITY)
-                },
-            },
+            "utils": utilities,
             "rule": {"all": [{"pattern": "$MODULE"}, {"matches": library}]},
             "constraints": {
                 "MODULE": {
@@ -2613,6 +2636,7 @@ class FlextInfraUtilitiesCodemodNativePackage:
         root_rule = FlextInfraUtilitiesCodemodRules.codemod_provider_utility_rule(
             FlextInfraConfig.ssot_config_dir().parent / c.Infra.CODEMOD_CONFIG_RELPATH,
             root_name,
+            snapshot=snapshot,
         )
         own: t.JsonDict = {"MODULE": {"matches": c.Infra.CODEMOD_OWN_PACKAGE_UTILITY}}
         own_module: t.JsonDict = {
@@ -2644,7 +2668,7 @@ class FlextInfraUtilitiesCodemodNativePackage:
                 },
                 "constraints": own,
                 "message": (
-                    "Layer-zero settings/config imports from its own root "
+                    "Layer-zero module imports from its own root "
                     "`$MODULE`, including TYPE_CHECKING: use native or valid "
                     "upstream contracts, never its own namespace."
                 ),
@@ -2683,7 +2707,7 @@ class FlextInfraUtilitiesCodemodNativePackage:
                 },
                 "constraints": own_module,
                 "message": (
-                    "Layer-zero settings/config imports its own namespace "
+                    "Layer-zero module imports its own namespace "
                     "`$MODULE`, including TYPE_CHECKING: use native, valid "
                     "upstream contracts or an identity-proven acyclic layer-zero "
                     "helper."

@@ -380,22 +380,12 @@ class FlextInfraUtilitiesGitignore:
         the layout override additions and the repository-owned patterns. Every
         renderer of ``base/gitignore.j2`` (conform planning, the layout engine,
         ``codegen new``) consumes this projection, so the layout gate can never
-        demand a pattern that ``make gen`` does not materialize.
+        demand a pattern that ``make check`` does not materialize.
 
         Returns:
             The resulting ``tuple[p.Infra.ScaffoldGitignoreSectionSpec, ...],``.
 
         """
-        # The deny-all root policy exists to whitelist governed subprojects. An
-        # attached member renders the workspace profile (cosmos-8fmi7.1.9.5) yet
-        # has no subprojects of its own, so its ignore policy stays standalone;
-        # otherwise every untracked file under its own trees is swallowed.
-        if (
-            profile is c.Infra.MakeProfile.WORKSPACE
-            and workspace is not None
-            and not workspace.subprojects
-        ):
-            profile = c.Infra.MakeProfile.STANDALONE
         sections = [
             section
             for section in codegen.gitignore_sections

@@ -11,6 +11,8 @@ from pathlib import Path
 
 from tests import c, p, tm, u
 
+pytestmark = c.Tests.MARK.slow
+
 
 class TestsFlextInfraLazyInitWorkspaceElection:
     """Workspace planning consumes installed parents without publishing them."""
@@ -28,12 +30,15 @@ class TestsFlextInfraLazyInitWorkspaceElection:
             u.Tests.create_python_environment(
                 workspace,
                 dependency_projects=(
-                    *u.Tests.python_dependency_projects(checkout),
+                    *u.Tests.python_dependency_projects(
+                        checkout, session_runtime=session_runtime
+                    ),
                     checkout,
                 ),
                 session_runtime=session_runtime,
             )
         )
+        u.Tests.provision_checkout(workspace)
         tm.ok(
             u.Cli.run_checked(
                 (

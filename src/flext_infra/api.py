@@ -7,6 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from copy import deepcopy
 from functools import partial
 from pathlib import Path
 from time import monotonic
@@ -75,12 +76,13 @@ class FlextInfra(
         )
         if observed.failure:
             return r[bool].from_failure(observed)
+        ports = self.codegen_conform_collaborators()
         return services.FlextInfraCandidateBootstrapService(
-            planner=codegen.FlextInfraCodegenConform.Generate(
-                repository_root=source_root,
+            planner_factory=lambda root: codegen.FlextInfraCodegenConform.Generate(
+                repository_root=root,
                 state=m.Infra.CodegenConformState(
-                    repository_root=source_root,
-                    ports=self.codegen_conform_collaborators(),
+                    repository_root=root,
+                    ports=ports,
                 ),
                 runtime_settings=self.settings,
                 initial_context=self.context,
@@ -414,6 +416,8 @@ class FlextInfra(
         self,
         request: p.Infra.ModCommand,
         progress: p.Infra.ModProgress,
+        *,
+        prepared: t.Infra.ModPreparation[p.Infra.ModCommand] | None = None,
     ) -> p.Result[t.Cli.ResultValue]:
         """Compose repository codemod runs in the declared dependency order.
 
@@ -427,9 +431,10 @@ class FlextInfra(
         nothing, so every selected repository runs and one aggregated failure
         names each failing repository. A selector-free run converges the
         complete active catalog; laws, rule IDs, one rule or a rename plan
-        only narrow the focus (ADR-028 Decision 18 item 2). The CLI route
-        validates the selection once through ``mod_selection`` before it
-        queues; each repository expands laws into its own planned rules.
+        only narrow the focus (ADR-028 Decision 18 item 2). The CLI prepares
+        singular selections before it queues. Each repository expands laws
+        into its own planned rules. A supplied preparation must match the
+        validated request and physical root it was elected for.
 
         Returns:
             The project resolution failure, the first repository failure for a mutating
@@ -437,28 +442,92 @@ class FlextInfra(
             check/dry-run, or acceptance of every selected run.
 
         """
-        root = u.Infra.resolve_repository_root_or_cwd(request.repository_root)
-        governed = frozenset(u.Infra.governed_project_roots(root))
-        selected = self._mod_selected_roots(root, request, governed)
-        if selected.failure:
-            return r[t.Cli.ResultValue].from_failure(selected)
-        selected_roots = selected.value
-        if governed == frozenset({root}):
-            return super().mod(request, progress)
-        order = self._mod_repository_order(root, governed)
-        if order.failure:
-            return r[t.Cli.ResultValue].from_failure(order)
-        ordered, by_distribution = order.value
-        failures: list[tuple[str, str]] = []
-        for distribution in ordered:
-            repository_root = by_distribution[distribution]
-            if repository_root not in selected_roots:
-                continue
-            progress.emit(f"mod: repository {distribution} root={repository_root}")
-            completed = super().mod(
-                self._mod_child_request(request, repository_root, root=root),
-                progress,
+        if prepared is None:
+            selection = self.prepare_mod(request, progress)
+            if selection.failure:
+                return r[t.Cli.ResultValue].from_failure(selection)
+            prepared = selection.value
+        bound_request, bound_root, _operations = prepared
+        if bound_request != request or bound_root != (
+            u.Infra.resolve_repository_root_or_cwd(request.repository_root)
+        ):
+            return r[t.Cli.ResultValue].fail(
+                "prepared mod request does not match the execution request"
             )
+        return self._run_mod(prepared, progress)
+
+    def prepare_mod(
+        self,
+        request: p.Infra.ModCommand,
+        progress: p.Infra.ModProgress,
+        *,
+        require_valid_selection: bool = False,
+    ) -> p.Result[t.Infra.ModPreparation[p.Infra.ModCommand]]:
+        """Elect the repositories and prepare a singular selection before admission.
+
+        Direct inspections retain failed selections for the combined verdict.
+        A mutating request or strict CLI preflight stops at the first refusal.
+
+        Returns:
+            The operations and selection verdicts in declared dependency order.
+
+        """
+        outcome = r[t.Infra.ModPreparation[p.Infra.ModCommand]]
+        bound_request = deepcopy(request)
+        root = u.Infra.resolve_repository_root_or_cwd(bound_request.repository_root)
+        governed = frozenset(u.Infra.governed_project_roots(root))
+        selected = self._mod_selected_roots(root, bound_request, governed)
+        if selected.failure:
+            return outcome.from_failure(selected)
+        repositories: tuple[tuple[str | None, Path], ...]
+        if governed == frozenset({root}):
+            repositories = ((None, root),)
+        else:
+            order = self._mod_repository_order(root, governed)
+            if order.failure:
+                return outcome.from_failure(order)
+            ordered, by_distribution = order.value
+            repositories = tuple(
+                (distribution, by_distribution[distribution])
+                for distribution in ordered
+                if by_distribution[distribution] in selected.value
+            )
+        operations: list[tuple[str | None, Path, p.Result[t.Infra.ModOperation]]] = []
+        for distribution, repository_root in repositories:
+            child = self._mod_child_request(bound_request, repository_root, root=root)
+            operation = (
+                self.prepare_mod_rule(child, progress)
+                if child.rule_id is not None
+                else r[t.Infra.ModOperation].ok(partial(super().mod, child, progress))
+            )
+            if operation.failure and (require_valid_selection or bound_request.apply):
+                return outcome.from_failure(operation)
+            operations.append((distribution, repository_root, operation))
+        return outcome.ok((bound_request, root, tuple(operations)))
+
+    @staticmethod
+    def _run_mod(
+        prepared: t.Infra.ModPreparation[p.Infra.ModCommand],
+        progress: p.Infra.ModProgress,
+    ) -> p.Result[t.Cli.ResultValue]:
+        """Run the prepared repository commands in their original dependency order.
+
+        Returns:
+            The first apply failure or the combined inspection verdict.
+
+        """
+        request, _root, operations = prepared
+        failures: list[tuple[str, str]] = []
+        for distribution, repository_root, operation in operations:
+            if distribution is not None:
+                progress.emit(f"mod: repository {distribution} root={repository_root}")
+            completed = (
+                r[t.Cli.ResultValue].from_failure(operation)
+                if operation.failure
+                else operation.value()
+            )
+            if distribution is None:
+                return completed
             if completed.success:
                 continue
             if request.apply:
@@ -589,46 +658,128 @@ class FlextInfra(
         execution_mode: c.Infra.PytestExecutionMode = (
             c.Infra.PytestExecutionMode.GLOBAL_INCREMENTAL
         ),
+        fixture: m.Infra.PytestFixture | None = None,
     ) -> p.Result[int]:
         """Execute native tests in the selected project contexts.
 
         Ordinary test failures retain their original first status while every
         selected repository is reached. Interruptions and infrastructure errors
         stop dispatch with their native status; configuration failures escape.
-        Discovery and member execution share this operation's clock.
+        Each member runs on its own suite clock, started when it is dispatched:
+        a shared clock left every later member only the budget its
+        predecessors did not spend.
         FULL executes the complete applicable suite once in each project context
-        without Testmon, an incremental pre-run or database access.
+        and records it in Testmon without selecting, warming the incremental run.
         A declared file selects only this repository through that same runner.
+        A declared marker narrows only the harness scope to that harness gate.
+        A qualified fixture binds a single project to its private working checkout.
 
         Returns:
             The first failing native test status, or zero after every success.
 
         """
         started_at_monotonic = monotonic()
-        context = FlextInfra.project_context(request.repository_root).unwrap()
-        if context.identity is None or context.runtime is None:
-            return r[int].fail(f"tests require a project context: {context.cwd}")
-        root = context.identity.repo_root
-        workspace_root = context.runtime.runtime_root
+        if (
+            request.marker is not None
+            and execution_mode != c.Infra.PytestExecutionMode.HARNESS
+        ):
+            return r[int].fail(
+                f"tests marker narrows only the harness scope: {execution_mode}"
+            )
+        resolved_context = FlextInfra.project_context(request.repository_root)
+        if resolved_context.failure:
+            return r[int].from_failure(resolved_context)
+        context = resolved_context.value
         if (
             request.file is not None
             or request.scope == c.Infra.CodegenConformScope.SELF
+            or fixture is not None
         ):
-            return r[int].ok(
-                validate.FlextInfraPytestRunner.execute_project_context(
-                    context,
-                    started_at_monotonic=started_at_monotonic,
-                    execution_mode=(
-                        c.Infra.PytestExecutionMode.FULL
-                        if request.file is not None
-                        else execution_mode
-                    ),
-                    target_file=request.file,
-                )
+            return FlextInfra._workspace_tests_project(
+                request, context, execution_mode, started_at_monotonic, fixture
             )
-        observed = workspace.FlextInfraWorkspaceDetector.load_workspace_spec(
+        members = FlextInfra._workspace_test_members(context)
+        if members.failure:
+            return r[int].from_failure(members)
+        # A member owning no harness gate is an empty harness scope; the run
+        # still fails when no member executed a harness item.
+        harness = execution_mode == c.Infra.PytestExecutionMode.HARNESS
+        status, executed = 0, not harness
+        for distribution, selected, project in members.value:
+            u.Cli.info(f"tests: repository {distribution} root={selected}")
+            outcome = validate.FlextInfraPytestRunner.execute_project_context(
+                project,
+                started_at_monotonic=monotonic(),
+                execution_mode=execution_mode,
+                harness_marker=request.marker,
+            )
+            u.Cli.info(f"tests: repository {distribution} exit={outcome}")
+            if harness and outcome == c.Infra.PytestExitCode.NO_TESTS_COLLECTED:
+                continue
+            executed = True
+            if outcome:
+                if outcome != c.Infra.Pytest.ExitCode.TESTS_FAILED:
+                    return r[int].ok(outcome)
+                if not status:
+                    status = outcome
+        return r[int].ok(
+            status if executed else int(c.Infra.PytestExitCode.NO_TESTS_COLLECTED)
+        )
+
+    @staticmethod
+    def _workspace_tests_project(
+        request: p.Infra.WorkspaceTestsRequest,
+        context: p.Infra.WorkspaceProjectContext,
+        execution_mode: c.Infra.PytestExecutionMode,
+        started_at_monotonic: float,
+        fixture: m.Infra.PytestFixture | None,
+    ) -> p.Result[int]:
+        """Bind a caller-qualified fixture to one explicitly selected project.
+
+        Returns:
+            The original native test status or a fixture scope failure.
+
+        """
+        if fixture is not None:
+            if request.scope != c.Infra.CodegenConformScope.SELF:
+                return r[int].fail("a pytest fixture requires explicit self scope")
+            current = m.Infra.WorkspaceProjectContext.model_validate(context)
+            context = current.model_copy(update={"pytest_fixture": fixture})
+        return r[int].ok(
+            validate.FlextInfraPytestRunner.execute_project_context(
+                context,
+                started_at_monotonic=started_at_monotonic,
+                execution_mode=(
+                    c.Infra.PytestExecutionMode.FULL
+                    if request.file is not None
+                    else execution_mode
+                ),
+                target_file=request.file,
+                harness_marker=request.marker,
+            )
+        )
+
+    @staticmethod
+    def _workspace_test_members(
+        context: p.Infra.WorkspaceProjectContext,
+    ) -> p.Result[Sequence[tuple[str, Path, p.Infra.WorkspaceProjectContext]]]:
+        """Resolve every governed member's context in dependency order.
+
+        Returns:
+            ``(distribution, root, context)`` per governed member, the submitted
+            repository reusing ``context``, or the first resolution failure.
+
+        """
+        root = context.identity.repo_root
+        workspace_root = context.runtime.runtime_root
+        spec = workspace.FlextInfraWorkspaceDetector.load_workspace_spec(
             workspace_root,
-        ).unwrap()
+        )
+        if spec.failure:
+            return r[
+                Sequence[tuple[str, Path, p.Infra.WorkspaceProjectContext]]
+            ].from_failure(spec)
+        observed = spec.value
         governed = frozenset(u.Infra.governed_project_roots(workspace_root))
         references = tuple(
             repository
@@ -641,30 +792,20 @@ class FlextInfra(
             for repository in references
         }
         if frozenset(by_distribution.values()) != governed:
-            return r[int].fail(
+            return r[Sequence[tuple[str, Path, p.Infra.WorkspaceProjectContext]]].fail(
                 "tests workspace declarations differ from governed roots"
             )
-        status = 0
-        for distribution in ordered:
-            selected = by_distribution[distribution]
-            u.Cli.info(f"tests: repository {distribution} root={selected}")
-            project = (
-                context
-                if selected == root
-                else FlextInfra.project_context(selected).unwrap()
-            )
-            outcome = validate.FlextInfraPytestRunner.execute_project_context(
-                project,
-                started_at_monotonic=started_at_monotonic,
-                execution_mode=execution_mode,
-            )
-            u.Cli.info(f"tests: repository {distribution} exit={outcome}")
-            if outcome:
-                if outcome != c.Infra.Pytest.ExitCode.TESTS_FAILED:
-                    return r[int].ok(outcome)
-                if not status:
-                    status = outcome
-        return r[int].ok(status)
+        return r.traverse(
+            ordered,
+            lambda distribution: (
+                r[p.Infra.WorkspaceProjectContext].ok(context)
+                if by_distribution[distribution] == root
+                else FlextInfra.project_context(by_distribution[distribution])
+            ).map(
+                lambda project: (distribution, by_distribution[distribution], project)
+            ),
+            exceptions=(),
+        )
 
     @staticmethod
     def project_context(cwd: Path) -> p.Result[p.Infra.WorkspaceProjectContext]:
@@ -681,9 +822,7 @@ class FlextInfra(
             )
         identity = u.Infra.git_identity(m.Infra.GitRepoRequest(repo_root=resolved))
         if identity.failure:
-            return r[p.Infra.WorkspaceProjectContext].ok(
-                m.Infra.WorkspaceProjectContext(cwd=resolved),
-            )
+            return r[p.Infra.WorkspaceProjectContext].from_failure(identity)
         root = identity.value.repo_root
         captured_runtime = FlextInfra._project_captured_runtime(resolved, root)
         if captured_runtime.failure:

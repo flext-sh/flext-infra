@@ -1,0 +1,6 @@
+      # Copyright (c) 2026 Datacosmos. All rights reserved.
+      # SPDX-License-Identifier: MIT
+      # Revision 2026-11-29.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
+      - name: Full native test qualification
+        if: ${{ success() && github.event_name == 'workflow_dispatch' && inputs.full_check == true }}
+        run: CI=Y make tests-full

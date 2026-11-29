@@ -19,6 +19,8 @@ import flext_infra
 from flext_infra.validate import FlextInfraValidateFreshImport
 from tests import c, m, tm, u
 
+pytestmark = c.Tests.MARK.slow
+
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
@@ -37,7 +39,7 @@ class TestsFlextInfraFreshImportCompleteness:
 
         The scenario's model module is placed in a generation-eligible
         workspace and its package initializer is produced by the lazy-init
-        generator, exactly as ``make gen`` would.
+        generator, exactly as ``make check`` would.
 
         Returns:
             The first violation, or ``None`` when the probe passes.

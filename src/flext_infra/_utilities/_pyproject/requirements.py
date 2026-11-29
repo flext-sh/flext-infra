@@ -16,9 +16,7 @@ from packaging.utils import canonicalize_name
 
 from flext_infra import c, config, m, r, t
 from flext_infra._utilities import FlextInfraUtilitiesDependencies
-from flext_infra._utilities._git.requirement_source import (
-    FlextInfraUtilitiesGitRequirementSource,
-)
+from flext_infra._utilities._git import FlextInfraUtilitiesGitRequirementSource
 
 if TYPE_CHECKING:
     from flext_infra import p
@@ -201,11 +199,17 @@ class FlextInfraUtilitiesPyprojectRequirements:
         cls,
         generated: Sequence[str | p.Infra.DependencyGroupInclude],
         custom: Sequence[str | p.Infra.DependencyGroupInclude],
+        *,
+        order_generated: bool = False,
     ) -> tuple[str | p.Infra.DependencyGroupInclude, ...]:
-        """Lead missing complete requirements and preserve authored entries.
+        """Lead the generated requirements and preserve the other authored entries.
 
-        Packaging owns requirement identity, including version constraints.
-        Explicit retirement policy determines which authored entries are removed.
+        The SSOT owns a generated requirement by name: an authored requirement
+        with the same name, extras, marker and origin but another constraint is
+        replaced by the generated one, so each distribution appears once.
+        Explicit retirement policy determines which other authored entries are
+        removed. The dev policy orders its entire generated tier. An overlay
+        only prepends missing entries and retains the positions of present ones.
 
         Returns:
             The resulting ``tuple[str | m.Infra.DependencyGroupInclude, ...]``.
@@ -216,47 +220,44 @@ class FlextInfraUtilitiesPyprojectRequirements:
                 tuple(entry for entry in custom if isinstance(entry, str)),
             ),
         )
+        owned = {
+            FlextInfraUtilitiesDependencies.requirement_variant_identity(
+                entry
+            ): Requirement(entry)
+            for entry in generated
+            if isinstance(entry, str)
+        }
         authored = cls.unique_group_entries([
-            entry for entry in custom if not isinstance(entry, str) or entry in active
-        ])
-        requirements = {
-            Requirement(entry) for entry in authored if isinstance(entry, str)
-        }
-        inclusions = {
-            canonicalize_name(entry.include_group)
-            for entry in authored
+            entry
+            for entry in custom
             if not isinstance(entry, str)
+            or (
+                entry in active
+                and owned.get(
+                    FlextInfraUtilitiesDependencies.requirement_variant_identity(entry),
+                    Requirement(entry),
+                )
+                == Requirement(entry)
+            )
+        ])
+        live = {
+            Requirement(entry)
+            if isinstance(entry, str)
+            else canonicalize_name(entry.include_group): entry
+            for entry in authored
         }
-        additions: list[str | p.Infra.DependencyGroupInclude] = []
-        for entry in generated:
-            if isinstance(entry, str):
-                parsed = Requirement(entry)
-                if parsed in requirements:
-                    continue
-                requirements.add(parsed)
-            else:
-                included = canonicalize_name(entry.include_group)
-                if included in inclusions:
-                    continue
-                inclusions.add(included)
-            additions.append(entry)
-        return (*additions, *authored)
-
-    @staticmethod
-    def _development_requirement_identity(
-        requirement: str,
-    ) -> tuple[tuple[str, str], tuple[str | None, str | None]]:
-        """Scope floor replacement to the same extras, marker and origin.
-
-        Returns:
-            The resulting ``tuple[tuple[str, str], tuple[str | None, str | None]]``.
-
-        """
-        parsed = Requirement(requirement)
-        return (
-            (canonicalize_name(parsed.name), ",".join(sorted(parsed.extras))),
-            (str(parsed.marker) if parsed.marker is not None else None, parsed.url),
-        )
+        ordered: list[str | p.Infra.DependencyGroupInclude] = []
+        for entry in cls.unique_group_entries(generated):
+            key = (
+                Requirement(entry)
+                if isinstance(entry, str)
+                else canonicalize_name(entry.include_group)
+            )
+            if order_generated:
+                ordered.append(live.pop(key, entry))
+            elif key not in live:
+                ordered.append(entry)
+        return (*ordered, *live.values())
 
     @staticmethod
     def requirement_group_fields(
@@ -464,11 +465,7 @@ class FlextInfraUtilitiesPyprojectRequirements:
             or dependency_name in provenance.native_sources
             or cls._declares_direct_source(requirement)
         ):
-            return r[str].ok(
-                FlextInfraUtilitiesDependencies.fleet_requirement(requirement)
-                if workspace
-                else requirement.strip(),
-            )
+            return r[str].ok(requirement.strip())
         if "@" not in requirement.partition(";")[0] and (
             FlextInfraUtilitiesDependencies
             .dependency_constraint(
@@ -643,7 +640,7 @@ class FlextInfraUtilitiesPyprojectRequirements:
             return r[tuple[str, str]].fail(
                 f"candidate dependency must pin a full Git commit: {dependency_name}",
             )
-        if url and url != candidate_url:
+        if url != candidate_url:
             return r[tuple[str, str]].fail(
                 "candidate dependency Git URL differs from declared provenance: "
                 f"{dependency_name}",
@@ -783,6 +780,7 @@ class FlextInfraUtilitiesPyprojectRequirements:
         dev = cls.merge_dependency_group_entries(
             required_dev,
             live_dev,
+            order_generated=True,
         )
         if dev or u.Cli.toml_value(groups, dev_name) is not None:
             u.Cli.toml_sync_value(
@@ -860,7 +858,9 @@ class FlextInfraUtilitiesPyprojectRequirements:
 
         """
         parsed = Requirement(requirement)
-        identity = cls._development_requirement_identity(requirement)
+        identity = FlextInfraUtilitiesDependencies.requirement_variant_identity(
+            requirement
+        )
         if (
             not canonicalize_name(parsed.name).startswith("flext-")
             or parsed.url is not None
@@ -870,7 +870,9 @@ class FlextInfraUtilitiesPyprojectRequirements:
         return any(
             identity[0] == candidate[0] and identity[1][0] == candidate[1][0]
             for source in authored_live
-            for candidate in (cls._development_requirement_identity(source),)
+            for candidate in (
+                FlextInfraUtilitiesDependencies.requirement_variant_identity(source),
+            )
         )
 
     @staticmethod

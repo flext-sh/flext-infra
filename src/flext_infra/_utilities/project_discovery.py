@@ -286,9 +286,6 @@ class FlextInfraUtilitiesProjectDiscovery(
         Returns:
             Directory names in deterministic order.
 
-        Raises:
-            RuntimeError: If ``project_dir`` is outside a Git checkout.
-
         """
         if not (
             project_dir.is_dir()
@@ -304,17 +301,15 @@ class FlextInfraUtilitiesProjectDiscovery(
         nonparticipants = cls.repository_nonparticipant_paths(
             project_dir, source_project=source_project
         )
-        # Git owns which files belong to the checkout: one inventory, taken at
-        # the checked root, decides the candidates. No directory below it is
-        # probed, so an ignored or ceiling-bounded directory is never entered.
-        source_paths = FlextInfraUtilitiesGit.git_source_scope_paths(project_dir)
-        if source_paths is None:
-            source_paths = FlextInfraUtilitiesProjectDiscovery._staged_preview_sources(
-                project_dir
+        source_paths = (
+            iter(cls._source_scope_paths(project_dir))
+            if source_project is None
+            else (
+                parent / name
+                for parent, _, files in source_project.source_walk(project_dir)
+                for name in files
             )
-        if source_paths is None:
-            msg = f"Python source discovery requires a Git checkout: {project_dir}"
-            raise RuntimeError(msg)
+        )
         source_containers = frozenset(
             project_dir / path.relative_to(project_dir).parts[0]
             for path in source_paths
@@ -698,10 +693,6 @@ class FlextInfraUtilitiesProjectDiscovery(
         Yields:
             Each eligible Python source path.
 
-        Raises:
-            OSError: If a ``OSError`` is caught.
-            RuntimeError: If ``directory`` is outside a Git checkout.
-
         """
 
         def on_error(error: OSError) -> None:
@@ -728,18 +719,7 @@ class FlextInfraUtilitiesProjectDiscovery(
             for artifact in config.Infra.codegen.artifacts
             if artifact.source_scan_ignore and not artifact.retired_typing_root
         ) | {c.Infra.GIT_DIR}
-        try:
-            source_paths = FlextInfraUtilitiesGit.git_source_scope_paths(directory)
-        except OSError as error:
-            error.add_note(f"Python source discovery scope: {directory}")
-            raise
-        if source_paths is None:
-            source_paths = FlextInfraUtilitiesProjectDiscovery._staged_preview_sources(
-                directory
-            )
-            if source_paths is None:
-                msg = f"Python source discovery requires a Git checkout: {directory}"
-                raise RuntimeError(msg)
+        source_paths = cls._source_scope_paths(directory)
         source_containers = frozenset(
             parent
             for path in source_paths
@@ -813,29 +793,37 @@ class FlextInfraUtilitiesProjectDiscovery(
                     yield parent / file_name
 
     @staticmethod
-    def _staged_preview_sources(directory: Path) -> tuple[Path, ...] | None:
-        """Return the staged preview's own files, or None outside a preview.
+    def _source_scope_paths(directory: Path) -> tuple[Path, ...]:
+        """Return the one source inventory every discovery of a scope shares.
 
-        The generator materializes a candidate workspace beside the mutation
-        lock, inside the repository Git directory, and validates it without a
-        checkout of its own; that complete copy is the source scope. The
-        validator reaches a project candidate nested in that preview, so the
-        preview is recognized on any ancestor of the queried directory.
+        Git owns the inventory of a checkout. The generator materializes a
+        candidate workspace beside the mutation lock, inside the repository Git
+        directory, and validates it without a checkout of its own; that
+        complete copy is the source scope of a staged preview.
 
         Returns:
-            The preview files under the queried directory, or no staged preview.
+            The Git inventory of the scope, or the staged preview's own files.
+
+        Raises:
+            OSError: If the Git inventory of the scope cannot be read.
+            RuntimeError: If ``directory`` is neither a Git checkout nor inside a
+                staged preview.
 
         """
-        preview = next(
-            (
-                path
-                for path in (directory, *directory.parents)
-                if path.name.startswith(c.Infra.SOURCE_PREVIEW_PREFIX)
-            ),
-            None,
-        )
-        if preview is None:
-            return None
+        try:
+            source_paths = FlextInfraUtilitiesGit.git_source_scope_paths(directory)
+        except OSError as error:
+            error.add_note(f"Python source discovery scope: {directory}")
+            raise
+        if source_paths is not None:
+            return source_paths
+        # A member is scoped by the staged preview that contains it.
+        if not any(
+            scope.name.startswith(c.Infra.SOURCE_PREVIEW_PREFIX)
+            for scope in (directory, *directory.parents)
+        ):
+            msg = f"Python source discovery requires a Git checkout: {directory}"
+            raise RuntimeError(msg)
         return tuple(path for path in directory.rglob("*") if path.is_file())
 
     @staticmethod

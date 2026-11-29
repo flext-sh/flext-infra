@@ -103,14 +103,16 @@ class FlextInfraWorkspaceChecker(
         """
         return r[bool].fail("Use execute_command() directly")
 
-    def execute_payload(self, params: p.Infra.RunCommand) -> p.Result[bool]:
+    def execute_payload(
+        self, params: p.Infra.RunCommand, *, source_checkout: Path | None = None
+    ) -> p.Result[bool]:
         """Execute quality gates from the canonical check command payload.
 
         Returns:
             The resulting ``p.Result[bool]``.
 
         """
-        return self._execute_payload(params)
+        return self._execute_payload(params, source_checkout=source_checkout)
 
     def execute_report(
         self, params: p.Infra.RunCommand
@@ -135,6 +137,8 @@ class FlextInfraWorkspaceChecker(
     def _execute_payload(
         self,
         params: p.Infra.RunCommand,
+        *,
+        source_checkout: Path | None = None,
     ) -> p.Result[bool]:
         """Judge the typed report produced by the one native execution.
 
@@ -142,7 +146,7 @@ class FlextInfraWorkspaceChecker(
             Success flag from the summarized project results.
 
         """
-        report = self._execute_report(params)
+        report = self._execute_report(params, source_checkout=source_checkout)
         if report.failure:
             return r[bool].from_failure(report)
         if not report.value.complete:
@@ -154,6 +158,8 @@ class FlextInfraWorkspaceChecker(
     def _execute_report(
         self,
         params: p.Infra.RunCommand,
+        *,
+        source_checkout: Path | None = None,
     ) -> p.Result[p.Infra.CheckReportSummary]:
         """Execute the native gates in the declared repository's owned runtime.
 
@@ -194,14 +200,17 @@ class FlextInfraWorkspaceChecker(
                 f"file-gate: source={selected_files[0]} gates={gates} "
                 "selection=CLI:check run --gates"
             )
-        # The runtime owner is elected from Git; a target outside a checkout
-        # is a typed failure the route reports, never a raised exception.
-        runtime = u.Infra.runtime_owner_root(params.repository_root)
+        # The declared RUNTIME_ROOT owns the runtime, else the Git-elected
+        # owner; a target outside a checkout is a typed failure, never raised.
+        runtime = u.Infra.invocation_runtime_root(
+            source_checkout or params.repository_root
+        )
         if runtime.failure:
             return r[p.Infra.CheckReportSummary].from_failure(runtime)
         runtime_root = runtime.value
         gate_ctx = m.Infra.GateContext(
             repository_root=params.repository_root,
+            source_checkout=source_checkout,
             runtime_root=runtime_root,
             reports_dir=params.reports_dir_path,
             apply_fixes=params.apply,
@@ -595,6 +604,7 @@ class FlextInfraWorkspaceChecker(
             scope_facts=u.Infra.ScopeFacts(),
         )
         unfiltered = not any((
+            effective_ctx.source_checkout is not None,
             effective_ctx.selected_files,
             effective_ctx.ruff_args,
             effective_ctx.apply_fixes,
@@ -718,7 +728,7 @@ class FlextInfraWorkspaceChecker(
         declared budget form a phase, phases run from the smallest budget up,
         so the long gates start only after every faster gate passed. A failed,
         incomplete or interrupted phase ends the verb before the next one,
-        and the gates it never reached stay pending.
+        and the applicable gates it never reached stay pending.
 
         Returns:
             The last outcome, the elected targets and the gates not executed.
@@ -730,12 +740,18 @@ class FlextInfraWorkspaceChecker(
             gate: self._registry.check_budget_seconds((gate,), projects)
             for gate in pending_gates
         }
+        if pending_gates:
+            targets = self._targets_for_gates(targets, gates, ctx)
+            applicable_gates = {
+                gate for target in targets for gate in target.applicable_gates
+            }
+            pending_gates = tuple(
+                gate for gate in pending_gates if gate in applicable_gates
+            )
         phases = tuple(
             tuple(gate for gate in pending_gates if budgets[gate] == budget)
-            for budget in sorted(set(budgets.values()))
+            for budget in sorted({budgets[gate] for gate in pending_gates})
         )
-        if phases:
-            targets = self._targets_for_gates(targets, gates, ctx)
         for phase_gates in phases:
             if (
                 outcome.failed

@@ -14,7 +14,7 @@
 
 <!-- AUTO-GENERATED — DO NOT EDIT MANUALLY -->
 
-**Version**: `0.12.1` | **Python**: see `pyproject.toml` `requires-python` | **Project
+**Version**: `0.12.3` | **Python**: see `pyproject.toml` `requires-python` | **Project
 class**: `infra`
 
 > **Alpha (0.12.0).** This package is alpha quality. Every package in the workspace must
@@ -58,14 +58,17 @@ required validation.
   classes listed under Module Map above.
 - Public extensions exposed by this project: `FlextInfra`, `FlextInfraCli`,
   `FlextInfraConfig`, `FlextInfraConstants`, `FlextInfraFlextInfraConfig`,
-  `FlextInfraFlextInfraConform` (+16 more).
+  `FlextInfraFlextInfraConform` (+15 more).
 - Library abstraction boundaries: see the project `AGENTS.md` and the referenced parent
   architecture rules.
 
 ## Quality Gates
 
-Consult `make help` for the current command surface. Each verb performs only its
-declared operation; `make check` validates without applying repairs. Environment setup
+Consult `make help` for the current command surface. Each verb performs its declared
+operation. Locally, `make check` converges generation, repairs and formatting before
+validating the selected phase. CI and commit hooks verify without repairs or
+publication. `make check` defaults to the primary phase; outside commit hooks,
+`CHECK_PHASE=complete` adds projection and documentation validation. Environment setup
 delegates tool provisioning to Mise and project/workspace installation to native uv
 declarations and locks. Python runs the installed project; no custom Python bootstrap or
 lock parser precedes installation.

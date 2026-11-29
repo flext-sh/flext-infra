@@ -203,9 +203,19 @@ class FlextInfraRefactorRoutes:
         preflight = infra.mod_selection(request)
         if preflight.failure:
             return r[t.Cli.ResultValue].from_failure(preflight)
+        progress = FlextInfraCliModProgress()
+        prepared = None
+        if request.rule_id is not None:
+            resolved = infra.prepare_mod(
+                request, progress, require_valid_selection=True
+            )
+            if resolved.failure:
+                return r[t.Cli.ResultValue].from_failure(resolved)
+            prepared = resolved.value
         writes = not (request.check or request.dry_run_mode)
         repeat = config.Infra.gate_admission.repeat
         if writes:
+            u.Infra.gate_health_refuse(request.repository_root)
             u.Infra.gate_repeat_refuse(
                 c.Infra.GATE_ADMISSION_MODIFICATION,
                 request.repository_root,
@@ -217,7 +227,11 @@ class FlextInfraRefactorRoutes:
             request.repository_root,
             config.Infra.gate_admission.modification,
         ) as ticket:
-            result = infra.mod(request, FlextInfraCliModProgress())
+            result = (
+                infra.mod(request, progress)
+                if prepared is None
+                else infra.mod(request, progress, prepared=prepared)
+            )
         if writes and result.success:
             u.Infra.gate_repeat_record(ticket, selection)
         return result

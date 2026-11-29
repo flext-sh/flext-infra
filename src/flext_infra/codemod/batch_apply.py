@@ -82,6 +82,11 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
         default=None,
         description="Exact catalog rules selected for this isolated transaction",
     )
+    expected_rule: t.Port[p.Infra.CodemodRule] | None = m.Field(
+        default=None,
+        exclude=True,
+        description="Authored rule declaration elected before admission",
+    )
     rule_ids: tuple[str, ...] | None = m.Field(
         default=None,
         description="Exact ast-grep catalog rules selected for this transaction",
@@ -169,6 +174,15 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
         """
         self._snapshot = snapshot
         planned = u.Infra.codemod_rule_plan(snapshot, rule_ids=selection)
+        if (
+            planned.success
+            and self.expected_rule is not None
+            and self.expected_rule not in planned.value.rules
+        ):
+            return r[p.Infra.CodemodRulePlan].fail(
+                f"selected ast-grep declaration changed after selection: "
+                f"{self.expected_rule.resource}"
+            )
         if planned.success:
             self._plan = planned.value
             self._plan_selection = selection
@@ -394,7 +408,7 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
         scope = frozenset(seed.updates) | {
             root / entry.file
             for entry in current.entries
-            if entry.rule_id in native_ids
+            if entry.rule_id in native_ids and entry.replacement_offsets is not None
         }
         plans = self._native_plans(root, rule_plan, inputs, seed, scope)
         start = (
@@ -404,7 +418,7 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
         )
         if start.failure:
             return r[p.Infra.StageSourcePlan].from_failure(start)
-        after_ast = FlextInfraModGateEngine.authored(start.value)
+        after_ast = self.syntax_findings(FlextInfraModGateEngine.authored(start.value))
         if self.focused:
             # A focused transaction must not compose unrelated catalog
             # findings: the wave loop would never settle on rules the
@@ -486,9 +500,35 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
             if previewed.failure:
                 return r[bool].from_failure(previewed)
             before_ast = after_ast
-            after_ast = FlextInfraModGateEngine.authored(previewed.value)
+            after_ast = self.syntax_findings(
+                FlextInfraModGateEngine.authored(previewed.value)
+            )
             FlextInfraCodemodBatchApply.validate_fix_match(before_ast, after_ast)
         return r[bool].ok(value=True)
+
+    @staticmethod
+    def syntax_findings(
+        report: p.Infra.ModOccurrenceReport[p.Infra.ModScanFinding],
+    ) -> p.Infra.ModOccurrenceReport[p.Infra.ModScanFinding]:
+        """Keep only findings the ast-grep syntax cascade can replace.
+
+        Engine and text rules own their own stage; a finding without native
+        replacement offsets can never converge through this wave.
+
+        Returns:
+            The report restricted to non-generator findings with offsets.
+
+        """
+        return report.model_copy(
+            update={
+                "entries": tuple(
+                    entry
+                    for entry in report.entries
+                    if entry.replacement_offsets is not None
+                    and entry.source_owner != "generator"
+                )
+            }
+        )
 
     @staticmethod
     def _require_wave_progress(

@@ -6,7 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from flext_infra import m, p, r, u
@@ -15,9 +15,11 @@ from flext_infra import m, p, r, u
 class FlextInfraCandidateBootstrapService:
     """Plan every declared target before one shared publication."""
 
-    def __init__(self, planner: p.Infra.CandidateBootstrapPlanner) -> None:
-        """Wire the declared-target planner."""
-        self._planner = planner
+    def __init__(
+        self, planner_factory: Callable[[Path], p.Infra.CandidateBootstrapPlanner]
+    ) -> None:
+        """Wire a fresh planner for each target and verification pass."""
+        self._planner_factory = planner_factory
 
     def execute(
         self,
@@ -116,14 +118,13 @@ class FlextInfraCandidateBootstrapService:
         captured = u.Infra.load_codegen_inputs(root)
         if captured.failure:
             return result_type.from_failure(captured)
-        contract = self._planner.surface_contract(
-            target.what, codegen=captured.value.spec
-        )
+        planner = self._planner_factory(root)
+        contract = planner.surface_contract(target.what, codegen=captured.value.spec)
         if contract.complete_governed:
             return result_type.fail(
                 f"candidate bootstrap requires one declared surface: {root}",
             )
-        planned = self._planner.plan_repositories(
+        planned = planner.plan_repositories(
             m.Infra.CodegenGenerateRequest(root=root, what=target.what),
             captured.value,
         )
@@ -185,8 +186,19 @@ class FlextInfraCandidateBootstrapService:
         planned = self.plan_candidates(roots, targets)
         if planned.failure:
             return r[bool].from_failure(planned)
+        normalized = u.Infra.normalized_codegen_changes(planned.value)
+        if normalized.failure:
+            return r[bool].from_failure(normalized)
         return u.Infra.codegen_fixed_point(
-            planned.value,
+            tuple(
+                m.Infra.CodegenFilePlan.model_validate(plan).model_copy(
+                    update={
+                        "desired_content": change.desired_content,
+                        "desired_mode": change.desired_mode,
+                    }
+                )
+                for plan, change in zip(planned.value, normalized.value, strict=True)
+            ),
             subject="candidate bootstrap",
         )
 

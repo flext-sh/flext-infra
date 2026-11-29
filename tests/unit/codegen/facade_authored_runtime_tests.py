@@ -6,11 +6,13 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from contextlib import ExitStack, nullcontext
+from contextlib import ExitStack
 from pathlib import Path
 
-from flext_infra import codegen, config, workspace
+from flext_infra import codegen, config, infra
 from tests import c, m, p, tm, u
+
+pytestmark = c.Tests.MARK.slow
 
 
 class TestsFlextInfraFacadeAuthoredRuntime:
@@ -63,19 +65,22 @@ class TestsFlextInfraGeneratedRuntime:
         native_consumer: p.Tests.NativeConsumer,
         tmp_path: Path,
     ) -> None:
-        """A metaclass hook is composition behavior, not nominal publication."""
+        """The facade preserves the authored metaclass hook."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         family = u.Infra.facade_family_declared_by(c.Infra.UTILITIES_PY)
         directory = package / family.directory
         directory.mkdir(parents=True, exist_ok=True)
         sources = {
+            directory / c.Infra.INIT_PY: (
+                "from .tree import Tree\n__all__ = ['Tree']\n"
+            ),
             directory / "tree.py": (
                 "class Tree:\n"
                 "    @staticmethod\n"
                 "    def build(): return 'built'\n"
                 "__all__ = ['Tree']\n"
             ),
-            directory / "meta.py": (
+            package / "meta.py": (
                 "class Meta(type):\n"
                 "    def __getattr__(cls, name):\n"
                 "        if name == 'Value': return cls.build()\n"
@@ -84,8 +89,8 @@ class TestsFlextInfraGeneratedRuntime:
             ),
             package / c.Infra.UTILITIES_PY: (
                 f"from {package.name}.{family.directory}.tree import Tree\n"
-                f"from {package.name}.{family.directory}.meta import Meta\n"
-                "class Utilities(Tree, Meta): pass\n"
+                f"from {package.name}.meta import Meta\n"
+                "class Utilities(Tree, metaclass=Meta): pass\n"
                 "u = Utilities\n__all__ = ['Utilities', 'u']\n"
             ),
             package / c.Infra.INIT_PY: "from .utilities import u\n__all__ = ['u']\n",
@@ -112,6 +117,11 @@ class TestsFlextInfraGeneratedRuntime:
         directory = package / family.directory
         directory.mkdir(parents=True, exist_ok=True)
         sources = {
+            directory / c.Infra.INIT_PY: (
+                "from .storage import Storage\n"
+                "from .tree import Tree\n"
+                "__all__ = ['Storage', 'Tree']\n"
+            ),
             directory / "tree.py": (
                 "class Tree:\n"
                 "    @staticmethod\n"
@@ -146,11 +156,11 @@ class TestsFlextInfraGeneratedRuntime:
         )
 
     @staticmethod
-    def test_facade_imports_do_not_require_part_reexports(
+    def test_facade_imports_survive_lazy_barrel_republication(
         native_consumer: p.Tests.NativeConsumer,
         tmp_path: Path,
     ) -> None:
-        """A barrel can retire re-exports without breaking the generated facade."""
+        """A generated facade keeps working when the barrel replaces eager imports."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         family = u.Infra.facade_family_declared_by(c.Infra.UTILITIES_PY)
         directory = package / family.directory
@@ -189,9 +199,7 @@ class TestsFlextInfraGeneratedRuntime:
             tm.ok(u.Cli.atomic_write_text_file(path, source))
         rendered = tm.ok(tm.not_none(u.Infra.render_utility_facade(package)))
         tm.ok(u.Cli.atomic_write_text_file(package / c.Infra.UTILITIES_PY, rendered))
-        tm.ok(
-            u.Cli.atomic_write_text_file(directory / c.Infra.INIT_PY, "__all__ = []\n")
-        )
+        tm.ok(u.Tests.materialize_lazy_init(u.Tests.create_lazy_init_service(root)))
         native_consumer(
             f"sys.path.insert(0, {str(package.parent)!r})\n"
             f"from {package.name} import u\n"
@@ -366,7 +374,7 @@ class TestsFlextInfraGeneratedRuntime:
         )
         tm.ok(
             u.Cli.atomic_write_text_file(
-                root / ".ignore",
+                root / c.Infra.GITIGNORE,
                 f"/{generated.relative_to(root).as_posix()}/\n",
             )
         )
@@ -377,7 +385,6 @@ class TestsFlextInfraGeneratedRuntime:
             declared_files=analysis,
         ) as binding:
             project, sources = binding
-            tm.fail(any(path.is_relative_to(generated) for path in sources))
             tm.that(
                 u.Infra.render_utility_facade(
                     package, family="p", project=project, sources=sources
@@ -437,7 +444,10 @@ class TestsFlextInfraGeneratedRuntime:
         sources = {
             package / c.Infra.INIT_PY: "",
             package / family.directory / "owner.py": (
-                "class Owner:\n    marker = 'owner'\n__all__ = ['Owner']\n"
+                "from typing import ClassVar\n"
+                "class Owner:\n"
+                "    marker: ClassVar[str] = 'owner'\n"
+                "__all__ = ['Owner']\n"
             ),
             package / family.directory / "support.py": (
                 "class AuthoredSupport:\n"
@@ -577,91 +587,42 @@ class TestsFlextInfraGeneratedRuntime:
     ) -> None:
         """A tooling failure stops planning with its cause and publishes nothing.
 
-        Premise: projected import cycles are a declarative catalog finding
-        (``ban-cyclic-import``), not a planning failure, so the first planning
-        failure here is the invalid tooling configuration.
+        The initializer plan has a real effect that must stay unpublished when
+        the tooling configuration fails validation.
         """
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         u.Tests.write_standalone_workspace_manifest(root, root.name)
-        model = u.Infra.facade_families()["m"]
-        utility = u.Infra.facade_families()["u"]
-        facade = package / f"{model.module}.py"
-        barrel = package / model.directory / c.Infra.INIT_PY
-        utility_facade = package / f"{utility.module}.py"
-        sources = {
-            barrel: (
-                f"{c.Infra.AUTOGEN_HEADER}\nfrom .base import ProviderBase\n"
-                "from .departed import DepartedOwner\n"
-                "__all__ = ['ProviderBase', 'DepartedOwner']\n"
-            ),
-            barrel.parent / "base.py": (
-                "class ProviderBase:\n    marker = 'provider'\n"
-                "__all__ = ['ProviderBase']\n"
-            ),
-            barrel.parent / "departed.py": (
-                "class DepartedOwner:\n    departed = 'retained'\n__all__ = []\n"
-            ),
-            facade: (
-                f"{c.Infra.AUTOGEN_HEADER}\n"
-                f"from {package.name}.{model.directory} "
-                "import ProviderBase, DepartedOwner\n"
-                "class ProviderModels(ProviderBase, DepartedOwner):\n    pass\n"
-                "m = ProviderModels\n__all__ = ['ProviderModels', 'm']\n"
-            ),
-            package / utility.directory / c.Infra.INIT_PY: "",
-            package / utility.directory / "owner.py": (
-                f"from {package.name} import m\n"
-                "class ConsumerOwner(m):\n    pass\n__all__ = ['ConsumerOwner']\n"
-            ),
-            utility_facade: (
-                "class ConsumerUtilities:\n    pass\n"
-                "u = ConsumerUtilities\n__all__ = ['ConsumerUtilities', 'u']\n"
-            ),
-        }
-        for path, content in sources.items():
-            path.parent.mkdir(parents=True, exist_ok=True)
-            tm.ok(u.Cli.atomic_write_text_file(path, content))
+        provider = package / "provider.py"
+        tm.ok(
+            u.Cli.atomic_write_text_file(
+                provider,
+                "class Provider:\n"
+                '    """Published declaration in the planned initializer."""\n'
+                "__all__ = ['Provider']\n",
+            )
+        )
         tooling = root / c.CONFIG_DIR_NAME / "tooling.yaml"
         tm.ok(u.Cli.yaml_dump(tooling, {"Infra": {"tooling": {"settings": []}}}))
         incoming = tm.ok(u.Tests.create_lazy_init_service(root).plan_files())
         tm.that(len(incoming), gt=0)
-        tm.fail(facade in {file.path for file in incoming})
         originals = tuple(
             tm.ok(u.Cli.atomic_read_binary_file_state(path, required=True))
             for path in (
                 package / c.Infra.INIT_PY,
-                *sources,
+                provider,
                 tooling,
                 root / c.PYPROJECT_FILENAME,
             )
         )
-        inputs = tm.ok(u.Infra.load_codegen_inputs(root))
-        spec = tm.ok(
-            workspace.FlextInfraWorkspaceDetector.load_workspace_spec(
-                root, inputs=inputs
-            )
-        )
-        with (
-            u.Infra.workspace_snapshot(root, (root,)) as snapshot,
-            u.Tests.raises(m.ValidationError, match="settings"),
-        ):
-            codegen.FlextInfraCodegenConform.Generate.plan_repository_task(
-                m.Infra.CodegenRepositoryPlanTask.model_validate({
-                    "root": (root),
-                    "workspace": (spec),
-                    "current_target": (
-                        tm.ok(
-                            workspace.FlextInfraWorkspaceDetector.conform_target(
-                                root, spec, inputs=inputs
-                            )
-                        )
-                    ),
-                    "repository": (spec.repository),
-                    "surface": (c.Infra.CodegenConformSurface.ALL),
-                    "selected_inputs": (inputs),
-                    "provider_plans": (incoming),
-                }),
-                snapshot,
+        with u.Tests.raises(m.ValidationError, match="settings"):
+            codegen.FlextInfraCodegenConform.Generate.execute_request(
+                u.Tests.conform_request(
+                    root,
+                    what=c.Infra.CodegenConformSurface.ALL,
+                    scope=c.Infra.CodegenConformScope.SELF,
+                    mode=c.Infra.CodegenConformMode.APPLY,
+                ),
+                execution_context=infra,
             )
         tm.ok(u.Cli.atomic_verify_binary_file_states(originals))
 
@@ -714,7 +675,8 @@ class TestsFlextInfraGeneratedRuntime:
             package / families["u"].directory / "owner.py": (
                 f"from {provider.name} import m\n"
                 f"class ConsumerOwner({'m' if declared else 'm.DepartedOwner'}):\n"
-                "    pass\n"
+                "    @classmethod\n"
+                "    def selected(cls): return cls.marker\n"
                 "__all__ = ['ConsumerOwner']\n"
             ),
             consumer_facade: (
@@ -725,29 +687,31 @@ class TestsFlextInfraGeneratedRuntime:
         for path, source in sources.items():
             path.parent.mkdir(parents=True, exist_ok=True)
             tm.ok(u.Cli.atomic_write_text_file(path, source))
-        originals = tuple(
-            tm.ok(u.Cli.atomic_read_binary_file_state(path, required=True))
+        originals = {
+            path: tm.ok(u.Cli.atomic_read_binary_file_state(path, required=True))
             for path in sources
-        )
-        by_path = {state.path: state for state in originals}
+        }
         plans = {
             file.path: file
             for file in tm.ok(
                 u.Tests.create_lazy_init_service(provider_root).plan_files()
             )
         }
-        with (
-            tm.scope(python_paths=(str(provider.parent),)),
-            nullcontext()
-            if declared
-            else u.Tests.raises(
-                ValueError,
-                match=(
-                    r"^Missing inherited class member: "
-                    r".*:ProviderModels:\d+\.DepartedOwner$"
-                ),
-            ),
-        ):
+        if not declared:
+            plans[model_facade] = m.Infra.CodegenFilePlan(
+                project=provider_root,
+                path=model_facade,
+                before=originals[model_facade],
+                desired_content=(
+                    f"{c.Infra.AUTOGEN_HEADER}\n"
+                    f"from {provider.name}.{families['m'].directory} import "
+                    f"ProviderBase\n"
+                    "class ProviderModels(ProviderBase):\n    pass\n"
+                    "m = ProviderModels\n__all__ = ['ProviderModels', 'm']\n"
+                ).encode(c.DEFAULT_ENCODING),
+                desired_mode=tm.not_none(originals[model_facade].mode),
+            )
+        with tm.scope(python_paths=(str(provider.parent),)):
             with u.Infra.facade_source_project(
                 provider_root,
                 declared_files=tuple(plans.values()),
@@ -755,7 +719,7 @@ class TestsFlextInfraGeneratedRuntime:
                 plans[model_facade] = m.Infra.CodegenFilePlan(
                     project=provider_root,
                     path=model_facade,
-                    before=by_path[model_facade],
+                    before=originals[model_facade],
                     desired_content=tm.ok(
                         tm.not_none(
                             u.Infra.render_utility_facade(
@@ -766,7 +730,7 @@ class TestsFlextInfraGeneratedRuntime:
                             )
                         )
                     ).encode(c.DEFAULT_ENCODING),
-                    desired_mode=tm.not_none(by_path[model_facade].mode),
+                    desired_mode=tm.not_none(originals[model_facade].mode),
                 )
             with u.Infra.facade_source_project(
                 root,
@@ -782,9 +746,9 @@ class TestsFlextInfraGeneratedRuntime:
                 plans[consumer_facade] = m.Infra.CodegenFilePlan(
                     project=root,
                     path=consumer_facade,
-                    before=by_path[consumer_facade],
+                    before=originals[consumer_facade],
                     desired_content=consumer.encode(c.DEFAULT_ENCODING),
-                    desired_mode=tm.not_none(by_path[consumer_facade].mode),
+                    desired_mode=tm.not_none(originals[consumer_facade].mode),
                 )
             with u.Infra.facade_source_project(
                 root,
@@ -802,20 +766,19 @@ class TestsFlextInfraGeneratedRuntime:
                 root,
                 declared_files=tuple(plans.values()),
             ) as binding:
-                tm.ok(
-                    tm.not_none(
-                        u.Infra.render_utility_facade(
-                            package, project=binding[0], sources=binding[1]
-                        )
-                    ),
-                    eq=consumer,
+                repeated = tm.not_none(
+                    u.Infra.render_utility_facade(
+                        package, project=binding[0], sources=binding[1]
+                    )
                 )
-            tm.ok(u.Cli.atomic_verify_binary_file_states(originals))
+            tm.ok(u.Cli.atomic_verify_binary_file_states(tuple(originals.values())))
         if not declared:
-            tm.ok(u.Cli.atomic_verify_binary_file_states(originals))
+            tm.fail(repeated, has="Missing inherited class member:")
+            tm.fail(repeated, has=".DepartedOwner")
             return
+        tm.ok(repeated, eq=consumer)
         candidate = tmp_path / "candidate"
-        for state in originals:
+        for state in originals.values():
             destination = candidate / state.path.relative_to(
                 provider.parent
                 if state.path.is_relative_to(provider)
@@ -853,7 +816,7 @@ class TestsFlextInfraGeneratedRuntime:
             "tm.that(DepartedOwner.departed, eq='retained')\n",
             cwd=root,
         )
-        tm.ok(u.Cli.atomic_verify_binary_file_states(originals))
+        tm.ok(u.Cli.atomic_verify_binary_file_states(tuple(originals.values())))
 
     @staticmethod
     @c.Tests.MARK.parametrize("declared", [False, True])

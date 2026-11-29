@@ -9,24 +9,26 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
-from flext_infra import (
-    FlextInfraGitService,
-    c,
-    check,
-    config,
-    docs,
-    infra,
-    m,
-    p,
-    r,
-    t,
-    u,
-    workspace,
-)
+from flext_infra import c, check, config, docs, infra, m, p, r, t, u, workspace
 
 
 class FlextInfraWorkspaceRoutes:
     """Own release and workspace command routes."""
+
+    @staticmethod
+    def _qualify_setup(
+        params: p.Infra.NativeSetupQualificationRequest,
+    ) -> p.Cli.ErasedCommandResult:
+        """Execute the elected native qualification within setup.
+
+        Returns:
+            The observation count or the original setup failure.
+
+        """
+        return workspace.FlextInfraNativeSetup.qualify_pending(
+            params.repository_root,
+            params.pending_report,
+        )
 
     @staticmethod
     def _editable_members(
@@ -46,20 +48,6 @@ class FlextInfraWorkspaceRoutes:
         for repository in selected.value:
             u.Cli.emit_raw(f"{repository.path}\n")
         return r[int].ok(len(selected.value))
-
-    @staticmethod
-    def _verify_lane(
-        request: p.Infra.GitLaneVerificationRequest,
-    ) -> p.Cli.ErasedCommandResult:
-        """Publish the live integration identity as its owning model.
-
-        Returns:
-            The live integration identity or the original admission failure.
-
-        """
-        return FlextInfraGitService.verify_lane(request).map(
-            m.Infra.GitOidReport.model_validate
-        )
 
     @staticmethod
     def _git_identity(
@@ -131,7 +119,10 @@ class FlextInfraWorkspaceRoutes:
 
         """
         full = execution_mode is c.Infra.PytestExecutionMode.FULL
-        gate = c.Infra.VERB_TEST_FULL if full else c.Infra.VERB_TEST
+        gate = {
+            c.Infra.PytestExecutionMode.FULL: c.Infra.VERB_TEST_FULL,
+            c.Infra.PytestExecutionMode.HARNESS: c.Infra.VERB_TEST_HARNESS,
+        }.get(execution_mode, c.Infra.VERB_TEST)
         if full:
             u.Infra.gate_repeat_refuse(
                 gate,
@@ -141,7 +132,9 @@ class FlextInfraWorkspaceRoutes:
         with u.Infra.gate_admitted(gate, params.repository_root, None) as ticket:
             completed = infra.workspace_tests(params, execution_mode=execution_mode)
         if completed.failure:
+            u.Infra.gate_health_record(params.repository_root, "tests", success=False)
             return r[int].from_failure(completed)
+        u.Infra.gate_health_record(params.repository_root, "tests", success=True)
         if completed.value:
             u.Cli.framework_exit(completed.value)
         if full:
@@ -152,13 +145,25 @@ class FlextInfraWorkspaceRoutes:
     def _tests_full(
         cls, params: p.Infra.WorkspaceTestsRequest
     ) -> p.Cli.ErasedCommandResult:
-        """Run one complete native suite without Testmon or an incremental pre-run.
+        """Run one complete native suite and record it in Testmon without selecting.
 
         Returns:
             The native result, preserving the first failing status.
 
         """
         return cls._tests(params, execution_mode=c.Infra.PytestExecutionMode.FULL)
+
+    @classmethod
+    def _tests_harness(
+        cls, params: p.Infra.WorkspaceTestsRequest
+    ) -> p.Cli.ErasedCommandResult:
+        """Run only the harness gate markers the other test scopes deselect.
+
+        Returns:
+            The native result, preserving the first failing status.
+
+        """
+        return cls._tests(params, execution_mode=c.Infra.PytestExecutionMode.HARNESS)
 
     @staticmethod
     def _detect_workspace(
@@ -214,9 +219,9 @@ class FlextInfraWorkspaceRoutes:
         """Run every read-only validation of the check verb in one process.
 
         The captured checker completes its declared global prerequisites before
-        other gates. The projection verdict, lane census (outside CI), and
-        documentation follow; a dirty or changing tree is never a check
-        condition. The commit hook token selects only commit-stage gates. The
+        other gates. The projection verdict and documentation follow; a dirty
+        or changing tree is never a check condition. The commit hook token
+        selects only commit-stage gates. The
         first failure stops the verb with its original status or cause. The
         verb joins the host queue first and arms the largest declared gate
         budget only once admitted; a complete check that succeeded in this
@@ -245,7 +250,7 @@ class FlextInfraWorkspaceRoutes:
             and u.Infra.env_value(make.ci.variable) != make.ci.pre_commit_value
         )
         # The gate registry bounds the captured gate phase, gate by gate. A
-        # complete run then composes conform, lane and documentation phases
+        # complete run then composes conform and documentation phases
         # whose owners carry their own native limits, so the route must not
         # inherit the largest single-gate budget as a total deadline: doing so
         # truncates a healthy complete run after the gates already passed.
@@ -271,6 +276,10 @@ class FlextInfraWorkspaceRoutes:
             result = cls._check_admitted(params, root, inputs)
         if complete and result.success:
             u.Infra.gate_repeat_record(ticket)
+        # A workspace check proves every repository it covered, so each one's
+        # heavy verbs (``make mod`` in a member) read this run's health.
+        for covered in (root, *(root / member.path for member in members)):
+            u.Infra.gate_health_record(covered, "check", success=result.success)
         return result
 
     @classmethod
@@ -287,34 +296,26 @@ class FlextInfraWorkspaceRoutes:
 
         """
         make = inputs.spec.make
-        token = u.Infra.env_value(make.ci.variable)
         complete = (
             params.phase == c.Infra.CheckPhase.COMPLETE
-            and token != make.ci.pre_commit_value
+            and u.Infra.env_value(make.ci.variable) != make.ci.pre_commit_value
         )
         status = cls._captured_gate_status(params, inputs)
         if status.failure:
             return r[bool].from_failure(status)
         if status.value:
             u.Cli.framework_exit(status.value)
-        if complete:
-            conformed = infra.codegen_conform(
-                m.Infra.CodegenConformRequest(
-                    root=root,
-                    scope=c.Infra.CodegenConformScope.SELF,
-                    mode=c.Infra.CodegenConformMode.CHECK,
-                )
-            )
-            if conformed.failure:
-                return r[bool].from_failure(conformed)
         if not complete:
             return r[bool].ok(value=True)
-        if token != make.ci.value:
-            lanes = FlextInfraGitService.verify_lanes(
-                m.Infra.GitLaneVerificationRequest(repo_root=root)
+        conformed = infra.codegen_conform(
+            m.Infra.CodegenConformRequest(
+                root=root,
+                scope=c.Infra.CodegenConformScope.SELF,
+                mode=c.Infra.CodegenConformMode.CHECK,
             )
-            if lanes.failure:
-                return r[bool].from_failure(lanes)
+        )
+        if conformed.failure:
+            return r[bool].from_failure(conformed)
         for service in (docs.FlextInfraDocValidator, docs.FlextInfraDocAuditor):
             documented = service(
                 repository_root=root,
@@ -455,24 +456,16 @@ class FlextInfraWorkspaceRoutes:
         """
         return (
             m.Cli.ResultCommandRoute(
+                name="qualify-setup",
+                help_text="Attach elected native process observations to this setup",
+                model_cls=m.Infra.NativeSetupQualificationRequest,
+                handler=cls._qualify_setup,
+            ),
+            m.Cli.ResultCommandRoute(
                 name="signing-identity",
                 help_text="Inspect native public signing references without key access",
                 model_cls=m.Infra.GitRepoRequest,
                 handler=u.Infra.git_signing_identity,
-                success_formatter=cls._payload_json_formatter,
-            ),
-            m.Cli.ResultCommandRoute(
-                name="verify-lanes",
-                help_text="Read-only lane inventory, ownership census, and refusals",
-                model_cls=m.Infra.GitLaneVerificationRequest,
-                handler=FlextInfraGitService.verify_lanes,
-                success_formatter=cls._payload_json_formatter,
-            ),
-            m.Cli.ResultCommandRoute(
-                name="lane-ownership",
-                help_text="Authenticate a retained and integrated Git checkpoint",
-                model_cls=m.Infra.GitLaneOwnershipRequest,
-                handler=FlextInfraGitService.lane_ownership,
                 success_formatter=cls._payload_json_formatter,
             ),
             m.Cli.ResultCommandRoute(
@@ -517,9 +510,16 @@ class FlextInfraWorkspaceRoutes:
                 ),
                 (
                     c.Infra.VERB_TEST_FULL,
-                    "Run the complete selected tests once without Testmon",
+                    "Run the complete selected tests once and record them in Testmon",
                     m.Infra.WorkspaceTestsRequest,
                     cls._tests_full,
+                    None,
+                ),
+                (
+                    c.Infra.VERB_TEST_HARNESS,
+                    "Run only the harness gate tests under their harness",
+                    m.Infra.WorkspaceTestsRequest,
+                    cls._tests_harness,
                     None,
                 ),
                 (
@@ -542,16 +542,6 @@ class FlextInfraWorkspaceRoutes:
                     m.Infra.GateCaptureRequest,
                     cls._check,
                     "check verb validations passed",
-                ),
-                (
-                    "verify-lane",
-                    (
-                        "Verify stash absence and declared live integration ancestry "
-                        "without effects"
-                    ),
-                    m.Infra.GitLaneVerificationRequest,
-                    cls._verify_lane,
-                    "lane stash and live integration ancestry verified",
                 ),
                 (
                     "identity",

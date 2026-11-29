@@ -16,6 +16,8 @@ from tests.unit.refactor.import_normalization_support import (
     TestsFlextInfraRefactorImportNormalizationSupport,
 )
 
+pytestmark = c.Tests.MARK.slow
+
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -48,13 +50,13 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
             )
         target = scripts / "run" / "media_source_stage.py"
         source = (
-            "from demo_pkg import c, m, p, u\n"
+            "from demo_pkg import c, m, u\n"
             "def stage(value: str) -> str:\n"
             "    return u.render(m.render(c.render(value)))\n"
         )
         target.write_text(source, encoding=c.DEFAULT_ENCODING)
         normalized = cls._normalize(project, target, source)
-        tm.that(normalized, has="from scripts import c, m, p, u")
+        tm.that(normalized, has="from scripts import c, m, u")
         target.write_text(normalized, encoding=c.DEFAULT_ENCODING)
         process = tm.ok(
             u.Cli.run(
@@ -129,7 +131,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
         module = tier / "consumer.py"
         source = (
             "from __future__ import annotations\n"
-            "from tests import c, m\n"
+            "from tests import m\n"
             f"from flext_tests import {imported_name} as {local_alias}\n\n"
             "local_models = m\n"
             "class ClassScope:\n    m = 'class-local'\n\n"
@@ -163,8 +165,8 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
                     "-c",
                     (
                         "from typing import get_type_hints; "
-                        "from flext_tests import m, p, tm; "
-                        "from tests import c, m as local_m; "
+                        "from flext_tests import m, tm; "
+                        "from tests import m as local_m; "
                         "from tests.consumer import "
                         "ClassScope, build, local, local_models, sibling; "
                         "user = m.Tests.User.model_validate("
@@ -197,12 +199,16 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
     def test_leaf_object_routes_through_lazy_package(cls, tmp_path: Path) -> None:
         """A leaf-module object binds through the package that publishes it."""
         project, package = cls._project(tmp_path)
+        (package / "_models" / "record.py").write_text(
+            "class DemoRecord:\n    pass\n\n__all__ = ['DemoRecord']\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
         normalized = cls._normalize(
             project,
             package / "services" / "worker.py",
             "from __future__ import annotations\n"
             "\n"
-            "from demo_pkg_models import DemoRecord\n"
+            "from demo_pkg._models.record import DemoRecord\n"
             "\n"
             "\n"
             "def run() -> object:\n"
@@ -262,7 +268,8 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
                     "-c",
                     (
                         "from demo_pkg._models import DemoRecord; "
-                        "from demo_pkg_models import DemoRecord as provider; "
+                        "from demo_pkg._models.parts.record import "
+                        "DemoRecord as provider; "
                         "assert DemoRecord is provider"
                     ),
                 ),
@@ -402,7 +409,13 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
             "    assert DemoApi(c, m, u, DemoApiTestDataHelper)\n",
         )
 
-        tm.that(normalized, has="from tests import c, m, u\n")
+        tier_imports = sorted(
+            alias.name
+            for node in ast.parse(normalized).body
+            if isinstance(node, ast.ImportFrom) and node.module == "tests"
+            for alias in node.names
+        )
+        tm.that(tier_imports, eq=["c", "m", "u"])
         tm.that(normalized, has="from demo_pkg import DemoApi\n")
         tm.that(
             normalized,
@@ -450,18 +463,16 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
             "constants.py",
             "domain_records.py",
         }
-        provider = (
-            relative[:-3].replace("/", ".")
-            if producer and relative != "domain_records.py"
-            else "facade"
-        )
+        provider = u.Infra.facade_families()["c"].module
+        if producer and relative != "domain_records.py":
+            provider = relative[:-3].replace("/", ".")
         cls._lazy_init(package, {"c": f".{provider}", "r": "ancestor_pkg"})
         if not producer:
-            (package / "facade.py").write_text(
+            (package / f"{provider}.py").write_text(
                 "from ancestor_pkg import c\n__all__ = ['c']\n", encoding="utf-8"
             )
         if relative == "domain_records.py":
-            (package / "facade.py").write_text(
+            (package / f"{provider}.py").write_text(
                 f"from {namespace}.domain_records import DomainConstants\n"
                 "class PublicConstants(DomainConstants):\n    pass\n"
                 "c = PublicConstants\n__all__ = ['c']\n",
@@ -677,41 +688,60 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
         tm.that(outcome.stderr, eq="")
 
     @classmethod
-    @c.Tests.MARK.parametrize("role", sorted(c.Infra.IMPORT_LAW_ROOT_SINGLETONS))
+    @c.Tests.MARK.parametrize("role", sorted(c.Infra.IMPORT_LAW_LAYER_ZERO_ROOTS))
     @c.Tests.MARK.parametrize(
         "statement",
         [
             "from demo_pkg import t",
             "from demo_pkg import settings",
             "from demo_pkg import settings as own",
-            "from demo_pkg_models import DemoModelsBase",
-            "from demo_pkg._settings import DemoSettings",
-            "from ._settings import DemoSettings",
             "import demo_pkg as own",
         ],
     )
-    @c.Tests.MARK.parametrize("guarded", [False, True])
-    def test_layer_zero_rejects_all_own_namespace_dependencies(
-        cls, tmp_path: Path, role: str, statement: str, *, guarded: bool
+    def test_layer_zero_rejects_own_root_namespace_imports(
+        cls, tmp_path: Path, role: str, statement: str
     ) -> None:
-        """Typing guards and private paths cannot authorize a layer-zero edge."""
+        """Layer zero runs before the facades exist: no own-root runtime import."""
         project, package = cls._project(tmp_path)
-        source = (
-            "from __future__ import annotations\n"
-            "from typing import TYPE_CHECKING\n"
-            + (f"if TYPE_CHECKING:\n    {statement}\n" if guarded else statement + "\n")
-        )
         tm.fail(
             u.Infra.normalize_import_source(
                 project_root=project,
                 file_path=package / f"_{role}.py",
-                source=source,
+                source=f"from __future__ import annotations\n{statement}\n",
             ),
             has="layer-zero module imports its own",
         )
 
     @classmethod
-    @c.Tests.MARK.parametrize("role", sorted(c.Infra.IMPORT_LAW_ROOT_SINGLETONS))
+    @c.Tests.MARK.parametrize("role", sorted(c.Infra.IMPORT_LAW_LAYER_ZERO_ROOTS))
+    @c.Tests.MARK.parametrize(
+        "source",
+        [
+            (
+                "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n"
+                "    from demo_pkg import t\n"
+            ),
+            "from demo_pkg._settings import DemoSettings\n",
+        ],
+    )
+    def test_layer_zero_admits_typing_and_direct_leaf_imports(
+        cls, tmp_path: Path, role: str, source: str
+    ) -> None:
+        """A type-checking import never executes; a direct leaf is the provider."""
+        project, package = cls._project(tmp_path)
+        (package / "_settings.py").write_text(
+            "class DemoSettings:\n    pass\n", encoding="utf-8"
+        )
+        tm.ok(
+            u.Infra.normalize_import_source(
+                project_root=project,
+                file_path=package / f"_{role}.py",
+                source=f"from __future__ import annotations\n{source}",
+            )
+        )
+
+    @classmethod
+    @c.Tests.MARK.parametrize("role", sorted(c.Infra.IMPORT_LAW_LAYER_ZERO_ROOTS))
     def test_layer_zero_role_uses_architecture_not_substring(cls, role: str) -> None:
         """A domain configuration name cannot override its enclosing family."""
         tm.that(u.Infra.import_module_role(f"demo_pkg._{role}"), eq="layer0")
@@ -781,6 +811,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
         """Every family retains private MRO sources and rejects its own facade."""
         project, package = cls._project(tmp_path)
         family = u.Infra.facade_families()[letter]
+        cls._lazy_init(package, {letter: f".{family.module}"})
         directory = package / family.directory
         directory.mkdir(exist_ok=True)
         module = directory / "declaration.py"
@@ -793,7 +824,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
             u.Infra.normalize_import_source(
                 project_root=project, file_path=module, source=source
             ),
-            has="family imports its own facade",
+            has=[str(module), f"demo_pkg.{letter}"],
         )
         native = f"from demo_pkg.{family.directory}.part import Declaration\n"
         tm.ok(
@@ -804,8 +835,8 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
         )
 
     @classmethod
-    def test_tier_root_local_reexport_is_a_fixed_point(cls, tmp_path: Path) -> None:
-        """A tier consumer keeps the root lazy route to a locally re-exported name."""
+    def test_nearest_tier_reexport_is_a_fixed_point(cls, tmp_path: Path) -> None:
+        """A concrete object uses its nearest package's lazy publication."""
         project, _ = cls._project(tmp_path)
         tier = project / "tests"
         fixtures = tier / "fixtures"
@@ -843,6 +874,6 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
                 source=first,
             )
         )
-        tm.that(first, has="from tests import DemoSettings")
-        tm.that(first, lacks="from tests.fixtures import DemoSettings")
+        tm.that(first, has="from tests.fixtures import DemoSettings")
+        tm.that(first, lacks="from tests.fixtures.settings import DemoSettings")
         tm.that(second, eq=first)

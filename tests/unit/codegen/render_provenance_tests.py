@@ -13,8 +13,9 @@ from pathlib import Path
 from shlex import quote
 
 from flext_infra import config
-from flext_infra.codegen import FlextInfraCodegenConform
-from tests import c, m, tm, u
+from tests import c, tm, u
+
+pytestmark = c.Tests.MARK.slow
 
 
 class TestsFlextInfraRenderProvenance:
@@ -32,20 +33,15 @@ class TestsFlextInfraRenderProvenance:
     ) -> None:
         """Real provisioned consumers reject both source-shadowing entry points."""
         project = resolved_make_templates[profile]
-        tm.ok(
-            FlextInfraCodegenConform.execute_request(
-                m.Infra.CodegenConformRequest(
-                    root=project,
-                    what=c.Infra.CodegenConformSurface.MAKEFILE,
-                    mode=c.Infra.CodegenConformMode.APPLY,
-                ),
-                execution_context=None,
-            )
+        makefile = (project / c.Infra.MAKEFILE_FILENAME).read_text(
+            encoding=c.DEFAULT_ENCODING,
         )
-        tm.that(
-            (project / c.Infra.MAKEFILE_FILENAME).read_text(),
-            has=f"{c.Infra.RENDERED_BY_MARKER}{importlib.metadata.version(config.Infra.name)}",
+        tm.ok(any(marker in makefile for marker in c.Infra.TEMPLATE_GENERATED_MARKERS))
+        pyproject = (project / c.PYPROJECT_FILENAME).read_text(
+            encoding=c.DEFAULT_ENCODING,
         )
+        version = importlib.metadata.version(config.Infra.name)
+        tm.ok(f"{c.Infra.RENDERED_BY_MARKER}{version}" in pyproject)
         override = tmp_path / "caller-source"
         marker = tmp_path / "undeclared-controller-executed"
         nested = project / "flext-infra"

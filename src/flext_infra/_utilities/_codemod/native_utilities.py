@@ -4,7 +4,7 @@ ast-grep matches one file's syntax; a rule whose meaning depends on the
 project it runs in (its own package, the standard library, the runtime
 dependency closure) reads that fact as a native utility rule the rule
 references through ``matches``. Each producer derives one family of those
-utilities from an existing source of truth; ``make gen`` writes them into the
+utilities from an existing source of truth; ``make check`` writes them into the
 project's catalog overlay, so a native ``ast-grep scan`` and the engine see
 the same rule semantics.
 
@@ -173,7 +173,7 @@ class FlextInfraUtilitiesCodemodNative:
                 "has": {
                     "kind": "comment",
                     "nthChild": 1,
-                    "regex": rf"^{re.escape(c.Infra.AUTOGEN_HEADER)}$",
+                    "regex": rf"^{re.escape(c.Infra.AUTOGEN_MARKER)}",
                 },
             },
         }
@@ -333,7 +333,7 @@ class FlextInfraUtilitiesCodemodNative:
             scopes: Mapping[str, t.StrTuple] = (
                 cls.codemod_native_scopes(snapshot, root, spec.scopes)
                 if rule_ids is None
-                or cls._selection_consumes_scopes(spec, rule_ids, catalog)
+                or cls._selection_consumes_scopes(snapshot, spec, rule_ids, catalog)
                 else MappingProxyType({})
             )
             rules = cls.codemod_native_rules(
@@ -378,11 +378,23 @@ class FlextInfraUtilitiesCodemodNative:
 
     @staticmethod
     def _store_rendering(path: Path, rendered: m.Infra.CodemodNativeGenerated) -> None:
-        """Publish one rendering to its cache without exposing a partial file."""
+        """Publish one rendering to its cache without exposing a partial file.
+
+        The cache is content-addressed, so concurrent writers of one digest
+        produce identical bytes; each stages its own temporary file and the
+        last atomic replace wins.
+        """
         path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = path.with_suffix(".tmp")
-        temporary.write_text(rendered.model_dump_json(), encoding=c.DEFAULT_ENCODING)
-        temporary.replace(path)
+        with tempfile.NamedTemporaryFile(
+            "w",
+            encoding=c.DEFAULT_ENCODING,
+            dir=path.parent,
+            prefix=f"{path.stem}.",
+            suffix=".tmp",
+            delete=False,
+        ) as staged:
+            staged.write(rendered.model_dump_json())
+        Path(staged.name).replace(path)
 
     @staticmethod
     def _selected_catalog_documents(
@@ -416,6 +428,7 @@ class FlextInfraUtilitiesCodemodNative:
     @classmethod
     def _selection_consumes_scopes(
         cls,
+        snapshot: p.Infra.WorkspaceSnapshot,
         spec: p.Infra.CodegenAstGrepSpec,
         rule_ids: Sequence[str],
         catalog: Sequence[t.JsonMapping],
@@ -435,7 +448,7 @@ class FlextInfraUtilitiesCodemodNative:
         selected = frozenset(rule_ids)
         if any(
             entry.facts == c.Infra.CODEMOD_SCOPE_FACTS
-            and cls._renderer_selects_rule_ids(entry, selected)
+            and cls._renderer_selects_rule_ids(snapshot, entry, selected)
             for entry in spec.renderers
         ):
             return True
@@ -522,6 +535,20 @@ class FlextInfraUtilitiesCodemodNative:
             .unwrap()
             .encode(c.DEFAULT_ENCODING)
         )
+        # An exact selection renders from its catalog documents (whether it
+        # consumes file scopes is read from them), so an edited catalog rule
+        # must never reuse the rendering of its previous text.
+        if rule_ids is not None:
+            selected = FlextInfraUtilitiesCodemodNative._selected_catalog_documents(
+                root, rule_ids
+            )
+            catalog: t.JsonValue = [dict(document) for document in selected]
+            digest.update(
+                u.Cli
+                .json_dumps(catalog, sort_keys=True)
+                .unwrap()
+                .encode(c.DEFAULT_ENCODING)
+            )
         workspace = (
             root.parent if (root.parent / c.Infra.GITMODULES).is_file() else root
         )
@@ -541,14 +568,14 @@ class FlextInfraUtilitiesCodemodNative:
             ),
         )
         # A rendering holds root-relative paths and names generated rules after
-        # the member directory, never its location: the key names each source
-        # from the member's parent, so identical content under the same member
-        # name shares one rendering across checkouts, and every byte still
-        # authenticates it.
+        # the project's package, never its checkout: the key names each source
+        # from the workspace (the project itself when standalone), so identical
+        # content shares one rendering across standalone checkouts of any
+        # directory name, and every byte still authenticates it.
         for member_root in members:
             for path in snapshots.workspace_python_files(snapshot, member_root):
                 digest.update(
-                    path.relative_to(root.parent).as_posix().encode(c.DEFAULT_ENCODING)
+                    path.relative_to(workspace).as_posix().encode(c.DEFAULT_ENCODING)
                 )
                 digest.update(b"\0")
                 digest.update(path.read_bytes())
@@ -677,7 +704,7 @@ class FlextInfraUtilitiesCodemodNative:
             snapshot, root, spec, rule_ids=rule_ids
         )
         return FlextInfraUtilitiesCodemodRules.codemod_compose_rule_plan(
-            root, {root: provider}, rule_ids=rule_ids
+            root, {root: provider}, rule_ids=rule_ids, snapshot=snapshot
         )
 
     @classmethod
@@ -723,7 +750,7 @@ class FlextInfraUtilitiesCodemodNative:
                     frozenset(entry.enforce).union(
                         *(
                             catalog.get(shape, ())
-                            for shape in cls._renderer_shapes(entry)
+                            for shape in cls._renderer_shapes(snapshot, entry)
                         )
                     )
                 )
@@ -942,7 +969,9 @@ class FlextInfraUtilitiesCodemodNative:
 
     @classmethod
     def _renderer_shapes(
-        cls, entry: p.Infra.CodegenAstGrepRendererSpec
+        cls,
+        snapshot: p.Infra.WorkspaceSnapshot,
+        entry: p.Infra.CodegenAstGrepRendererSpec,
     ) -> frozenset[str]:
         """Read a renderer's registered shapes, declared or derived.
 
@@ -961,7 +990,7 @@ class FlextInfraUtilitiesCodemodNative:
             raise TypeError(msg)
         return frozenset(
             u.type_adapter(TypeForm(Sequence[str])).validate_python(
-                producer(), strict=True
+                producer(snapshot), strict=True
             )
         )
 
@@ -994,8 +1023,9 @@ class FlextInfraUtilitiesCodemodNative:
                 entry
                 for entry in spec.renderers
                 if selected is None
-                or cls._renderer_selects_rule_ids(entry, selected)
-                or c.Infra.CODEMOD_IMPORT_HEADER_SHAPE in cls._renderer_shapes(entry)
+                or cls._renderer_selects_rule_ids(snapshot, entry, selected)
+                or c.Infra.CODEMOD_IMPORT_HEADER_SHAPE
+                in cls._renderer_shapes(snapshot, entry)
             ),
             facts,
             lambda rule_id, _claimed: (
@@ -1033,7 +1063,7 @@ class FlextInfraUtilitiesCodemodNative:
         for entry in entries:
             with cls._producer_progress(entry.name, project):
                 rendered = cls.codemod_native_render(snapshot, project, entry, computed)
-            shapes = cls._renderer_shapes(entry)
+            shapes = cls._renderer_shapes(snapshot, entry)
             for rule_id, document in rendered.items():
                 shape = rule_id.partition(c.Infra.CODEMOD_GENERATED_ID_SEPARATOR)[0]
                 if shape not in shapes:
@@ -1098,6 +1128,7 @@ class FlextInfraUtilitiesCodemodNative:
     @classmethod
     def _renderer_selects_rule_ids(
         cls,
+        snapshot: p.Infra.WorkspaceSnapshot,
         entry: p.Infra.CodegenAstGrepRendererSpec,
         rule_ids: frozenset[str],
     ) -> bool:
@@ -1117,7 +1148,7 @@ class FlextInfraUtilitiesCodemodNative:
             for rule_id in rule_ids
             if separator in rule_id
         }
-        return bool(shapes.intersection(cls._renderer_shapes(entry)))
+        return bool(shapes.intersection(cls._renderer_shapes(snapshot, entry)))
 
     @classmethod
     def native_utilities(

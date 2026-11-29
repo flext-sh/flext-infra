@@ -1,4 +1,4 @@
-# AUTO-GENERATED FILE — Regenerate with: make gen
+# AUTO-GENERATED FILE — Regenerate with: make check
 """Source-derived structural model contracts.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
@@ -365,11 +365,11 @@ class FlextInfraProtocolsConfigArtifact:
             ...
 
         @property
-        def evidence(self) -> t.NonEmptyStr:
+        def evidence(self) -> tuple[t.NonEmptyStr, ...]:
             """Structural member projected from the owning model.
 
-            Literal bytes the generated file carries; removal requires the match so
-            conform never deletes a hand-written file.
+            Literal evidence variants carried by generated files; removal requires
+            an exact match to preserve authored files.
             """
             ...
 
@@ -481,14 +481,19 @@ class FlextInfraProtocolsConfigArtifact:
 
             Repository-relative generated projections that no template renders any
             more; generation removes them from consumers. A plain string removes
-            files carrying the generated marker; a mapping adds the exact evidence
-            bytes required for removal.
+            files carrying the generated marker; a mapping requires one of its exact
+            evidence variants.
             """
             ...
 
         @property
         def fresh_import_workers(self) -> int:
             """Concurrent fresh-import subprocesses."""
+            ...
+
+        @property
+        def fresh_import_timeout_seconds(self) -> int:
+            """Deadline of one fresh-import subprocess, in seconds."""
             ...
 
         @property
@@ -587,6 +592,15 @@ class FlextInfraProtocolsConfigArtifact:
             Distributions whose generated CI gates resolve GitHub Packages (for
             example private GHCR OCI dependencies); only these grant the ci job
             packages: read, every other job and distribution stays contents-only.
+            """
+            ...
+
+        @property
+        def docs_site_unpublished(self) -> tuple[t.NonEmptyStr, ...]:
+            """Structural member projected from the owning model.
+
+            Distributions whose generated docs workflow never publishes the built
+            site to GitHub Pages; every other distribution deploys it from main.
             """
             ...
 

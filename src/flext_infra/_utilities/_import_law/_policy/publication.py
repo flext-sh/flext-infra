@@ -21,17 +21,15 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesProjectDiscovery,
     FlextInfraUtilitiesWorkspaceSnapshot,
 )
-from flext_infra._utilities._import_law._policy.namespace import (
+from flext_infra._utilities._import_law._policy import (
     FlextInfraUtilitiesImportLawPolicyNamespace,
 )
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeAnalysis,
     FlextInfraUtilitiesRopeCore,
     FlextInfraUtilitiesRopeRuntime,
-    FlextInfraUtilitiesRopeSourceBasesRuntime,
-)
-from flext_infra._utilities._rope.runtime_types import (
     FlextInfraUtilitiesRopeRuntimeTypes,
+    FlextInfraUtilitiesRopeSourceBasesRuntime,
 )
 
 
@@ -218,7 +216,7 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
                 )
             if name not in exports:
                 continue
-            declaration = cls._module_bindings(ast.parse(source)).get(name)
+            declaration = cls._module_bindings(native.get_ast()).get(name)
             if not isinstance(
                 declaration,
                 ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef | ast.ImportFrom,

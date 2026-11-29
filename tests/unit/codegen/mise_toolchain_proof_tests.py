@@ -21,6 +21,8 @@ from flext_infra.codegen import (
 )
 from tests import c, m, p, t, tm, u
 
+pytestmark = c.Tests.MARK.slow
+
 
 class TestsFlextInfraMiseToolchainProof:
     """Public behavior of the npm-free toolchain and its reality proof."""
@@ -376,11 +378,16 @@ class TestsFlextInfraMiseToolchainProof:
         }
         generated = tmp_path / "generated"
         hand_owned = tmp_path / "hand-owned"
-        for name in (".prettierrc", ".prettierignore"):
-            generated.mkdir(exist_ok=True)
-            hand_owned.mkdir(exist_ok=True)
-            (generated / name).write_text(f"{evidence[name]}\n", encoding="utf-8")
+        for root in (generated, hand_owned):
+            u.Tests.standalone_workspace(root, config.Infra.name)
+        for name, content in (
+            (".prettierrc", f'{{{evidence[".prettierrc"][0]}: "preserve"}}\n'),
+            (".prettierignore", f"{evidence['.prettierignore'][0]}\n.venv/\n"),
+        ):
+            (generated / name).write_text(content, encoding="utf-8")
             (hand_owned / name).write_text("{}\n", encoding="utf-8")
+        for checkout in (generated, hand_owned):
+            u.Tests.initialize_git_repo(checkout)
 
         retired = {
             plan.path.name

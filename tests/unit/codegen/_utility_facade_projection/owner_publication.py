@@ -96,6 +96,10 @@ class UtilityFacadeOwnerPublication:
             cwd=root,
         )
 
+    # Measured 2026-11-18: the native_consumer probe spawns a fresh interpreter
+    # (run_lazy_init_probe) by contract; 1.89 s call uncovered and 3.50 s under
+    # coverage at load 14.6, and the canonical gate timed out at the 2 s
+    # ordinary call budget while the child was still running.
     @c.Tests.MARK.slow
     def test_initializer_retires_exports_moved_into_class_owners(
         self,
@@ -166,7 +170,8 @@ class UtilityFacadeOwnerPublication:
         if publication[1] is not None:
             package = root / publication[1]
         u.Tests.copy_tracked_mise_seeds(root)
-        definition = u.Infra.facade_families()[family]
+        families = u.Infra.facade_families()
+        definition = families[family]
         self._write(package / "__init__.py", "")
         self._write(
             package / definition.directory / "__init__.py",
@@ -187,6 +192,16 @@ class UtilityFacadeOwnerPublication:
                 f"__all__ = [{name!r}]\n",
             )
         facade = package / f"{definition.module}.py"
+        facade_class = f"PublicFacade{definition.suffix}"
+        if family == c.Infra.FacadeFamily.M:
+            protocol_class = f"PublicFacade{families[c.Infra.FacadeFamily.P].suffix}"
+            self._write(
+                package / "protocols.py",
+                '"""Explicit public protocol facade."""\n'
+                f"class {protocol_class}:\n    pass\n"
+                f"p = {protocol_class}\n"
+                f"__all__ = [{protocol_class!r}, 'p']\n",
+            )
         indent = "        " if nested else "    "
         owner_module = f"{package.name}.{definition.directory}"
         imports = (
@@ -199,12 +214,12 @@ class UtilityFacadeOwnerPublication:
             facade,
             '"""Explicit public class facade."""\n'
             + imports
-            + "class PublicFacade:\n"
+            + f"class {facade_class}:\n"
             + ("    class Sample:\n" if nested else "")
             + f"{indent}Base = LocalBase\n"
             + f"{indent}Vocabulary = OwnerVocabulary\n"
-            + f"{family} = PublicFacade\n"
-            + f"__all__ = ['PublicFacade', {family!r}]\n",
+            + f"{family} = {facade_class}\n"
+            + f"__all__ = [{facade_class!r}, {family!r}]\n",
         )
         with u.Infra.facade_source_project(root) as (project, sources):
             rendered = tm.ok(
@@ -221,9 +236,10 @@ class UtilityFacadeOwnerPublication:
                 root,
                 u.Tests.conform_request(
                     root,
-                    what=c.Infra.CodegenConformSurface.ALL,
+                    what=c.Infra.CodegenConformSurface.FACADES,
                     scope=c.Infra.CodegenConformScope.SELF,
                     mode=c.Infra.CodegenConformMode.CHECK,
+                    module=f"{package.name}.{facade.stem}",
                 ),
             )
         )
@@ -252,7 +268,7 @@ class UtilityFacadeOwnerPublication:
                     "-c",
                     "from importlib import import_module\n"
                     f"facade = import_module('{package.name}.{definition.module}')"
-                    ".PublicFacade\n"
+                    f".{facade_class}\n"
                     + ("facade = facade.Sample\n" if nested else "")
                     + f"base = import_module('{package.name}."
                     f"{definition.directory}.base').OwnerBase\n"
@@ -361,6 +377,113 @@ class UtilityFacadeOwnerPublication:
             )
         )
         tm.that(u.Cli.process_succeeded(result.outcome), eq=True, msg=result.stderr)
+
+    @c.Tests.MARK.parametrize("family", ["c", "m", "p", "u"])
+    @c.Tests.MARK.parametrize("mode", ["explicit", "aggregate", "generated"])
+    def test_publication_selection_preserves_upstream_and_new_components(
+        self,
+        native_consumer: p.Tests.NativeConsumer,
+        tmp_path: Path,
+        family: Literal["c", "m", "p", "u"],
+        mode: Literal["explicit", "aggregate", "generated"],
+    ) -> None:
+        """Keep selected ancestry while open compositions admit new descendants."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        directory = u.Infra.facade_families()[family].directory
+        facade = package / f"{u.Infra.facade_families()[family].module}.py"
+        self._write(package / c.Infra.INIT_PY, "")
+        self._write(package / directory / c.Infra.INIT_PY, "")
+        for name in ("Published", "Selected"):
+            self._write(
+                package / directory / f"{name.lower()}.py",
+                "from typing import ClassVar\n"
+                f"class {name}Part:\n"
+                f"    {name.upper()}_VALUE: ClassVar[str] = {name.lower()!r}\n"
+                f"    class {name}Contract:\n        pass\n"
+                f"__all__ = ['{name}Part']\n",
+            )
+        self._write(
+            package / directory / "added.py",
+            "from typing import ClassVar\n"
+            "from .selected import SelectedPart\n"
+            "class AddedPart(SelectedPart):\n"
+            "    ADDED_VALUE: ClassVar[str] = 'added'\n"
+            "    class AddedContract:\n        pass\n"
+            "__all__ = ['AddedPart']\n",
+        )
+        self._write(
+            package.parent / "upstream.py",
+            "class Framework:\n"
+            "    class Sample:\n"
+            "        @classmethod\n"
+            "        def read_upstream(cls) -> str:\n"
+            "            return 'upstream'\n",
+        )
+        publication = (
+            "        class Registry:\n            Published = PublishedPart\n"
+            if mode == "aggregate"
+            else "        Published = PublishedPart\n"
+            "        Upstream = Framework.Sample\n"
+        )
+        self._write(
+            facade,
+            (c.Infra.AUTOGEN_HEADER + "\n" if mode == "generated" else "")
+            + f"from {package.name}.{directory} import (\n"
+            "    PublishedPart,\n"
+            "    SelectedPart,\n"
+            ")\n"
+            "from upstream import Framework\n"
+            "class Facade(Framework):\n"
+            "    class Sample(Framework.Sample, SelectedPart, PublishedPart):\n"
+            + publication
+            + f"{family} = Facade\n__all__ = ['Facade', '{family}']\n",
+        )
+        service = u.Tests.create_lazy_init_service(root)
+        service.module = f"{package.name}.{directory}"
+        tm.ok(u.Tests.materialize_lazy_init(service))
+        rendered = tm.ok(
+            tm.not_none(u.Infra.render_utility_facade(package, family=family))
+        )
+        self._write(facade, rendered)
+        tm.ok(
+            tm.not_none(u.Infra.render_utility_facade(package, family=family)),
+            eq=rendered,
+        )
+        tm.ok(u.Tests.materialize_lazy_init(u.Tests.create_lazy_init_service(root)))
+        native_consumer(
+            f"sys.path.insert(0, {str(package.parent)!r})\n"
+            f"from {package.name} import {family} as public\n"
+            f"from {package.name}.{directory} import (\n"
+            "    AddedPart, PublishedPart, SelectedPart,\n"
+            ")\n"
+            "from upstream import Framework\n"
+            "assert public.__bases__ == (Framework,)\n"
+            "assert public.Sample.__bases__[0] is Framework.Sample\n"
+            "assert public.Sample.read_upstream() == 'upstream'\n"
+            "assert SelectedPart in public.Sample.__mro__\n"
+            "assert public.Sample.SelectedContract is SelectedPart.SelectedContract\n"
+            "assert public.Sample.SELECTED_VALUE == 'selected'\n"
+            + (
+                "assert public.Sample.Registry.Published is PublishedPart\n"
+                "assert PublishedPart in public.Sample.__mro__\n"
+                "assert public.Sample.PUBLISHED_VALUE == 'published'\n"
+                if mode == "aggregate"
+                else "assert public.Sample.Published is PublishedPart\n"
+                "assert public.Sample.Upstream is Framework.Sample\n"
+                "assert PublishedPart not in public.Sample.__mro__\n"
+                "assert not hasattr(public.Sample, 'PUBLISHED_VALUE')\n"
+            )
+            + (
+                "assert AddedPart not in public.Sample.__mro__\n"
+                "assert not hasattr(public.Sample, 'ADDED_VALUE')\n"
+                "assert not hasattr(public.Sample, 'AddedContract')\n"
+                if mode == "explicit"
+                else "assert AddedPart in public.Sample.__mro__\n"
+                "assert public.Sample.ADDED_VALUE == 'added'\n"
+                "assert public.Sample.AddedContract is AddedPart.AddedContract\n"
+            ),
+            cwd=root,
+        )
 
     @c.Tests.MARK.parametrize("family", ["c", "t", "p", "m", "u"])
     @c.Tests.MARK.parametrize(
@@ -640,6 +763,7 @@ class UtilityFacadeOwnerPublication:
                     what=c.Infra.CodegenConformSurface.FACADES,
                     scope=c.Infra.CodegenConformScope.SELF,
                     mode=c.Infra.CodegenConformMode.CHECK,
+                    module=f"{package.name}.{facade.stem}",
                 )
             )
         )
@@ -723,6 +847,7 @@ class UtilityFacadeOwnerPublication:
             "tm.that(projected.read(), eq='owner')\n"
             "class ProjectedReceiver(projected):\n    marker = 'facade'\n"
             "tm.that(ProjectedReceiver.read(), eq='facade')\n"
+            "service = test_u.Tests.create_lazy_init_service(root)\n"
             "tm.ok(test_u.Tests.materialize_lazy_init(service))\n"
             "tm.ok(tm.not_none(u.Infra.render_utility_facade(package)), eq=rendered)\n"
             "initializer = package / '__init__.py'\n"

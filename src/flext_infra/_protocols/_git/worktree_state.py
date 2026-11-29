@@ -1,4 +1,4 @@
-# AUTO-GENERATED FILE — Regenerate with: make gen
+# AUTO-GENERATED FILE — Regenerate with: make check
 """Source-derived structural model contracts.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
@@ -72,6 +72,14 @@ class FlextInfraProtocolsGitWorktreeState:
         @property
         def paths(self) -> tuple[Path, ...]:
             """Literal owned relative paths; empty selects nothing."""
+            ...
+
+        @property
+        def base(self) -> str | None:
+            """Structural member projected from the owning model.
+
+            Declared commit a destination stands on; absent keeps the source HEAD.
+            """
             ...
 
     @runtime_checkable
@@ -222,6 +230,15 @@ class FlextInfraProtocolsGitWorktreeState:
             ...
 
         @property
+        def base(self) -> str | None:
+            """Structural member projected from the owning model.
+
+            Resolved declared commit a destination stands on; absent means the
+            original HEAD.
+            """
+            ...
+
+        @property
         def branch(self) -> str | None:
             """Original native branch; absent for detached HEAD."""
             ...
@@ -272,24 +289,6 @@ class FlextInfraProtocolsGitWorktreeState:
 
             Reachable commit retaining raw working bytes and snapshot metadata.
             """
-            ...
-
-    @runtime_checkable
-    class GitLaneOwnershipReceipt(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def checkpoint(
-            self,
-        ) -> FlextInfraProtocolsGitWorktreeState.GitWorktreeStateCheckpoint:
-            """Full-repository capture identifying the prior owned branch."""
-            ...
-
-        @property
-        def publication(
-            self,
-        ) -> FlextInfraProtocolsGitWorktreeState.GitWorktreeCheckpointPublication:
-            """Live independently retained checkpoint publication."""
             ...
 
 

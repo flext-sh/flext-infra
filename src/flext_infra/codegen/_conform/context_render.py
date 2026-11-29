@@ -10,11 +10,9 @@ from collections.abc import Mapping, Sequence
 from functools import partial
 from pathlib import Path
 
-from flext_infra import c, check as validation_services, config, m, p, r, t, u
+from flext_infra import c, check, config, m, p, r, t, u
 from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
-from flext_infra.codegen._conform.pyproject_policy import (
-    FlextInfraCodegenConformPyprojectPolicy,
-)
+from flext_infra.codegen._conform import FlextInfraCodegenConformPyprojectPolicy
 from flext_infra.deps.phases import FlextInfraEnsurePackagingPhase
 
 
@@ -145,6 +143,7 @@ class FlextInfraCodegenConformContextRender(FlextInfraCodegenConformPyprojectPol
             required_dev_dependencies=u.Infra.project_development_requirements(
                 codegen.scaffold.project,
                 distribution=target.repository.distribution,
+                standalone=target.make_profile is c.Infra.MakeProfile.STANDALONE,
             ),
             uv_resolution=m.Infra.UvResolutionSpec.model_validate({
                 "link_mode": (cls.link_mode(target.repository, toolchain)),
@@ -250,7 +249,7 @@ class FlextInfraCodegenConformContextRender(FlextInfraCodegenConformPyprojectPol
         self,
         render_inputs: p.Infra.CodegenRenderInputs,
     ) -> p.Result[p.Infra.MakeRenderContext]:
-        """Build the typed context consumed by the generated Makefile.
+        """Build the typed context consumed by the generated ``custom.mk``.
 
         Returns:
             The resulting ``p.Result[p.Infra.MakeRenderContext]``.
@@ -283,7 +282,7 @@ class FlextInfraCodegenConformContextRender(FlextInfraCodegenConformPyprojectPol
             codegen,
         )
         try:
-            gates = validation_services.FlextInfraGateRegistry.default()
+            gates = check.FlextInfraGateRegistry.default()
             delegated_rules = gates.delegated_lint_rules(
                 tooling.tools.ruff.lint.rule_owners,
                 check_gates=codegen.make.check_gates_default,
@@ -325,7 +324,6 @@ class FlextInfraCodegenConformContextRender(FlextInfraCodegenConformPyprojectPol
                 ),
                 "extra_verbs": (extra_verbs),
                 "script_dispatch": (repository.script_dispatch),
-                "verb_groups": (repository.verb_groups),
             }),
         )
 
@@ -380,7 +378,7 @@ class FlextInfraCodegenConformContextRender(FlextInfraCodegenConformPyprojectPol
             m.Infra.ProjectSpec(
                 package_name=package_name,
                 class_stem=class_stem,
-                namespace=class_stem.removeprefix("Flext") or class_stem,
+                namespace=u.Infra.domain_namespace(class_stem),
                 constant_name=repository.distribution,
                 namespace_attribute=alias,
                 alias=alias,
@@ -550,6 +548,8 @@ class FlextInfraCodegenConformContextRender(FlextInfraCodegenConformPyprojectPol
         repository: p.Infra.RepositoryRef,
         codegen: p.Infra.CodegenConfigSpec,
         project: p.Infra.ProjectSpec,
+        *,
+        standalone: bool,
     ) -> p.Result[tuple[tuple[t.NonEmptyStr, ...], tuple[t.NonEmptyStr, ...]]]:
         """Resolve declared and composed development dependencies of one render.
 
@@ -558,6 +558,7 @@ class FlextInfraCodegenConformContextRender(FlextInfraCodegenConformPyprojectPol
             repository: Declared immutable repository identity.
             codegen: Codegen contract the repository renders under.
             project: Validated scaffold project of the conform request.
+            standalone: Whether the checkout is its own workspace root.
 
         Returns:
             The declared project dependencies and the validated development
@@ -575,6 +576,7 @@ class FlextInfraCodegenConformContextRender(FlextInfraCodegenConformPyprojectPol
             codegen.scaffold.project,
             distribution=repository.distribution,
             declared=declared_dev,
+            standalone=standalone,
         )
         development_dependencies = r[tuple[t.NonEmptyStr, ...]].create_from_callable(
             partial(t.Infra.NON_EMPTY_STR_SEQ_ADAPTER.validate_python, composed_dev),
@@ -608,7 +610,11 @@ class FlextInfraCodegenConformContextRender(FlextInfraCodegenConformPyprojectPol
             return r[p.Infra.ProjectRenderContext].from_failure(project)
         project = project.value
         dependencies = self._development_dependencies(
-            repository_root, repository, codegen, project
+            repository_root,
+            repository,
+            codegen,
+            project,
+            standalone=target.make_profile is c.Infra.MakeProfile.STANDALONE,
         )
         if dependencies.failure:
             return r[p.Infra.ProjectRenderContext].from_failure(dependencies)

@@ -8,14 +8,20 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import sys
 from collections.abc import Mapping
 from pathlib import Path
 
 from flext_infra import config
-from tests import c, p, tm, u
+from tests import c, m, p, tm, u
 
 pytestmark = c.Tests.MARK.slow
+
+
+_STATUS_SHAPE = u.Tests.MakeEnvironmentShape(
+    extra_verbs=(m.Infra.MakeVerbSpec(name="status", description="Probe activation."),),
+)
 
 
 class TestsFlextInfraCodegenMakeEnvironment:
@@ -66,6 +72,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
         project_root, _ = u.Tests.render_make_environment(
             tmp_path,
             c.Infra.MakeProfile.STANDALONE,
+            shape=_STATUS_SHAPE,
         )
         tm.ok(u.Tests.create_python_environment(project_root))
         checkout_mise = Path(__file__).resolve().parents[3] / ".bin" / "mise"
@@ -99,19 +106,80 @@ class TestsFlextInfraCodegenMakeEnvironment:
         tm.that(resolved, has=f"{os.sep}installs{os.sep}uv{os.sep}")
 
     @staticmethod
+    def _lane_scope_over_host_gh(
+        tmp_path: Path,
+        project_root: Path,
+        credential: str,
+    ) -> dict[str, str]:
+        """Return a parent Make's runtime Mise scope over a host declaring gh.
+
+        The consumer's toolchain declares no gh (a generation before gh joined
+        it), so in that scope the host's gh shim has no version; only the host's
+        own Mise configuration selects the real gh, which reads the credential.
+        The shared shim on PATH is stale, bound to a release that cannot run gh
+        (as another checkout's reshim leaves it), so only the acquisition Mise
+        resolving the declared command reaches the real gh.
+        """
+        mise_toml = project_root / c.Infra.MISE_TOML_FILENAME
+        document = u.Tests.toml_doc(mise_toml.read_text(encoding="utf-8"))
+        del tm.not_none(u.Cli.toml_table_child(document, "tools"))["gh"]
+        tm.ok(u.Cli.atomic_write_text_file(mise_toml, u.Cli.toml_dumps(document)))
+        checkout = tm.not_none(u.Infra.project_root(Path(__file__)))
+        mise = tm.ok(u.Infra.managed_mise_self(checkout))
+        version = tm.ok(
+            u.Cli.capture(
+                [str(mise), "-C", str(checkout), "current", "gh"],
+                cwd=checkout,
+            ),
+        ).strip()
+        host_config = tmp_path / "host-config"
+        gh_config = tmp_path / "host-gh"
+        shims = tmp_path / "host-shims"
+        for directory in (host_config / "mise", gh_config, shims):
+            directory.mkdir(parents=True)
+        (host_config / "mise" / "config.toml").write_text(
+            f'[tools]\ngh = "{version}"\n',
+            encoding="utf-8",
+        )
+        (gh_config / "hosts.yml").write_text(
+            f"github.com:\n    oauth_token: {credential}\n    user: fixture\n",
+            encoding="utf-8",
+        )
+        (shims / "gh").symlink_to(tm.not_none(shutil.which("false")))
+        runtime = project_root / ".mise"
+        return {
+            config.Infra.codegen.make.ci.variable: "",
+            "XDG_CONFIG_HOME": str(host_config),
+            "GH_CONFIG_DIR": str(gh_config),
+            "PATH": os.pathsep.join((str(shims), os.environ["PATH"])),
+            "MISE_CONFIG_DIR": str(runtime),
+            "MISE_GLOBAL_CONFIG_FILE": str(runtime / "config.toml"),
+            "MISE_SYSTEM_CONFIG_DIR": str(runtime),
+            "MISE_OVERRIDE_CONFIG_FILENAMES": c.Infra.MISE_TOML_FILENAME,
+            "MISE_CEILING_PATHS": str(project_root.parent),
+            "MISE_AUTO_INSTALL": "0",
+        }
+
+    @staticmethod
+    @c.Tests.MARK.parametrize("host_command", [False, True])
     def test_make_hands_the_selected_credential_to_the_real_mise_child(
         tmp_path: Path,
+        *,
+        host_command: bool,
     ) -> None:
         """A public verb hands one selected GitHub credential to a real Mise child.
 
         The generated Makefile selects the first non-empty caller credential
         (``GITHUB_TOKEN``, ``GH_TOKEN``, ``MISE_GITHUB_TOKEN``) and exports that
         one value under every name gh, uv and mise read, so no inherited alias
-        can shadow it inside the Mise child.
+        can shadow it inside the Mise child. Without a caller credential the
+        declared command runs in the host Mise scope, so a parent Make's
+        runtime-scoped Mise variables never hide the host's gh from it.
         """
         project_root, _ = u.Tests.render_make_environment(
             tmp_path,
             c.Infra.MakeProfile.STANDALONE,
+            shape=_STATUS_SHAPE,
         )
         tm.ok(
             u.Cli.run_checked(
@@ -134,16 +202,21 @@ class TestsFlextInfraCodegenMakeEnvironment:
             encoding="utf-8",
         )
         credential = "caller-selected-test-credential"
-        unset = ""
         process = tm.ok(
             u.Tests.run_isolated_make(
                 ["--no-print-directory", "status"],
                 cwd=project_root,
                 env={
-                    "GITHUB_TOKEN": unset,
-                    "GH_TOKEN": unset,
-                    "MISE_GITHUB_TOKEN": credential,
                     "EXPECTED_CREDENTIAL": credential,
+                    **(
+                        TestsFlextInfraCodegenMakeEnvironment._lane_scope_over_host_gh(
+                            tmp_path,
+                            project_root,
+                            credential,
+                        )
+                        if host_command
+                        else {"MISE_GITHUB_TOKEN": credential}
+                    ),
                 },
             ),
         )
@@ -172,6 +245,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
         project_root, _ = u.Tests.render_make_environment(
             tmp_path,
             c.Infra.MakeProfile.STANDALONE,
+            shape=_STATUS_SHAPE,
         )
         empty_config = tmp_path / "empty-gh-config"
         empty_config.mkdir()
@@ -199,7 +273,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
             tm.that(process.outcome.raw_return_code, ne=0)
             tm.that(
                 process.stderr,
-                has=["missing environment interpreter", "make setup"],
+                has=["workspace interpreter is not provisioned", "make setup"],
             )
         tm.that(output, lacks="authentication is required")
         tm.fail((project_root / ".venv").exists())
@@ -215,6 +289,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
         project_root, _ = u.Tests.render_make_environment(
             tmp_path,
             c.Infra.MakeProfile.STANDALONE,
+            shape=_STATUS_SHAPE,
         )
         runtime_environment = u.Infra.runtime_environment_dir(project_root)
         tm.ok(u.Tests.create_python_environment(project_root))
@@ -270,7 +345,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
             )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("verb", ["setup", "check", "gen", "status"])
+    @c.Tests.MARK.parametrize("verb", ["setup", "check", "status"])
     @c.Tests.MARK.parametrize("broken", [False, True])
     @c.Tests.MARK.parametrize(
         "environment_part",
@@ -287,6 +362,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
         project_root, _ = u.Tests.render_make_environment(
             tmp_path,
             c.Infra.MakeProfile.STANDALONE,
+            shape=_STATUS_SHAPE,
         )
         foreign = tmp_path / "foreign" / ".venv"
         marker = foreign / "owner.txt"
@@ -809,34 +885,42 @@ class TestsFlextInfraCodegenMakeEnvironment:
         return {path.relative_to(root).as_posix(): path.read_bytes() for path in paths}
 
     @staticmethod
-    def test_dispatched_runner_preserves_provisioned_external_tools(
+    def test_public_dispatch_keeps_tools_outside_the_foreign_environment(
         tmp_path: Path,
     ) -> None:
-        """Keep managed tools reachable while removing the hostile active venv.
-
-        The runner is exercised through the generated shell contract:
-        the Makefile sanitizes PATH by removing the caller's active
-        venv bin while preserving provisioned tool directories.
-        uv queries the interpreter before dispatching, so a fake
-        executable causes EOF parsing errors — the contract is
-        exercised through the Makefile projection itself, which is
-        the owner's canonical view of the dispatch chain.
-        """
-        project_root, _repository_root = u.Tests.render_make_environment(
+        """Observe the selected tool and sanitized PATH inside the public verb."""
+        root, _ = u.Tests.render_make_environment(
             tmp_path,
             c.Infra.MakeProfile.STANDALONE,
+            shape=_STATUS_SHAPE,
         )
-        makefile = (project_root / "Makefile").read_text(encoding="utf-8")
-        # The test verb dispatches through _builtin_test_all which
-        # requires the managed environment.
-        tm.that(makefile, has="_builtin-test: _builtin_test_all")
-        tm.that(makefile, has="_builtin_test_all: _builtin_require_environment")
-        # The runner invocation uses $(UV_RUN) which strips
-        # VIRTUAL_ENV and prepends the profile runtime bin.
-        tm.that(makefile, has="$(UV_RUN) $(PROJECT_NAME)")
-        # Sanitization removes the caller venv bin from PATH.
-        tm.that(makefile, has="SANITIZED_CALLER_PATH")
-        tm.that(makefile, lacks="hostile")
+        tm.ok(u.Tests.create_python_environment(root))
+        _, hostile_bin, env = (
+            TestsFlextInfraCodegenMakeEnvironment._hostile_interpreter_probe(tmp_path)
+        )
+        tool_dir = tmp_path / "provisioned-tools"
+        tool_dir.mkdir()
+        (root / c.Infra.CUSTOM_MAKE_FILENAME).write_text(
+            "_custom-status:\n"
+            "\t@command -v uv\n"
+            '\t@printf "dispatch-path=%s\\n" "$$PATH"\n',
+            encoding=c.DEFAULT_ENCODING,
+        )
+        process = tm.ok(
+            u.Tests.run_isolated_make(
+                ["--no-print-directory", "status"],
+                cwd=root,
+                env={**env, "PATH": os.pathsep.join((str(tool_dir), env["PATH"]))},
+            ),
+        )
+        tm.that(u.Cli.process_succeeded(process.outcome), eq=True, msg=process.stderr)
+        paths = next(
+            line.removeprefix("dispatch-path=").split(os.pathsep)
+            for line in process.stdout.splitlines()
+            if line.startswith("dispatch-path=")
+        )
+        tm.that(paths, has=[str(tool_dir)])
+        tm.that(paths, lacks=[str(hostile_bin)])
 
     @staticmethod
     def test_generated_operations_bind_uv_to_runtime_root(tmp_path: Path) -> None:
@@ -881,30 +965,9 @@ class TestsFlextInfraCodegenMakeEnvironment:
             envrc,
             has=f'VENV_DIR="${{RUNTIME_ROOT}}/{c.Infra.ENVIRONMENT_DIRECTORY}"',
         )
-        # One testmon database per project (flext-3l1gk): every checkout and
-        # worktree of the project resolves the same file, so a new lane starts
-        # from the project's measured selection, never a cold inventory.
-        testmon = config.Infra.codegen.make.testmon_cache
-        database = (
-            f"{testmon.external_storage_directory}/$(PROJECT_NAME)/"
-            f"{testmon.database_filename}"
-        )
-        tm.that(
-            makefile,
-            has=[database, f'{testmon.database_environment_variable}="$$database"'],
-        )
+        # Testmon keeps its native in-checkout default: Make exports no path.
+        tm.that(makefile, lacks=c.Infra.PYTEST_ENV_TESTMON_DATAFILE)
         tm.that(makefile, lacks="$(subst /,_,$(PROJECT_ROOT))")
-        # The declarative cache policy (bead flext-j0u23) keeps an ascending
-        # quota ladder and bounded generations whatever values config declares.
-        policy = config.Infra.codegen.make.testmon_cache_policy
-        tm.that(
-            policy.warning_threshold_percent
-            < policy.maintenance_threshold_percent
-            < policy.block_threshold_percent,
-            eq=True,
-        )
-        tm.that(policy.max_bootstrap_generations, gt=0)
-        tm.that(policy.max_stable_generations, gt=0)
         for forced in ("PROJECT_STATE_ROOT", "PROJECT_SCRATCH", 'TMPDIR="$$test_tmp"'):
             tm.that(makefile, lacks=forced)
         # The Make layer names no gate: each repair verb asks the checker for
@@ -1021,7 +1084,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
 
         process = tm.ok(
             u.Tests.run_isolated_make(
-                ["--no-print-directory", "test"],
+                ["--no-print-directory", "tests"],
                 cwd=project_root,
             ),
         )
@@ -1029,7 +1092,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
         tm.that(process.outcome.raw_return_code, ne=0)
         tm.that(
             process.stdout + process.stderr,
-            has=["missing environment interpreter", "make setup creates it"],
+            has=["workspace interpreter is not provisioned", "make setup"],
         )
 
     @staticmethod
@@ -1054,3 +1117,68 @@ class TestsFlextInfraCodegenMakeEnvironment:
             url, ref = tm.ok(u.Infra.declared_git_source(requirement))
             tm.that(url.endswith(f"/{u.Infra.dep_name(requirement)}.git"), truth=True)
             tm.that(ref == u.Tests.provider_branch(), truth=True)
+
+    @staticmethod
+    def test_activated_environment_resolves_managed_host_tools_first(
+        tmp_path: Path,
+    ) -> None:
+        """The activated checkout resolves host tools to the managed shim farm."""
+        project_root, _repository_root = u.Tests.render_make_environment(
+            tmp_path,
+            c.Infra.MakeProfile.STANDALONE,
+        )
+        managed = ("gc", "bd", "rtk", "openmoat")
+        (project_root / "custom.mk").write_text(
+            ".PHONY: probe-host-tools\n"
+            "probe-host-tools:\n"
+            "\t@printf '%s\\n' \"$$PATH\" > resolved-path.txt\n"
+            + "".join(
+                f"\t@command -v {tool} > resolved-{tool}.txt\n" for tool in managed
+            ),
+            encoding="utf-8",
+        )
+        tm.ok(
+            u.Cli.run_checked(
+                (c.Infra.CLI_DIRENV, "allow", str(project_root)),
+                cwd=project_root,
+            ),
+        )
+        process = tm.ok(
+            u.Tests.run_isolated_make(
+                ["--no-print-directory", "probe-host-tools"],
+                cwd=project_root,
+            ),
+        )
+        tm.that(
+            u.Cli.process_succeeded(process.outcome),
+            eq=True,
+            msg=process.stdout + process.stderr,
+        )
+        entries = (
+            (project_root / "resolved-path.txt")
+            .read_text(
+                encoding="utf-8",
+            )
+            .split(os.pathsep)
+        )
+        resolved_gc = (
+            (project_root / "resolved-gc.txt")
+            .read_text(
+                encoding="utf-8",
+            )
+            .strip()
+        )
+        farm = entries.index(str(Path(resolved_gc).parent))
+        for system_root in ("/usr/sbin", "/usr/bin", "/bin"):
+            if system_root in entries:
+                tm.that(farm, lt=entries.index(system_root))
+        for tool in managed:
+            resolved = (
+                (project_root / f"resolved-{tool}.txt")
+                .read_text(
+                    encoding="utf-8",
+                )
+                .strip()
+            )
+            tm.that(Path(resolved).name, eq=tool)
+            tm.that(str(Path(resolved).parent.parent), has=["/mise/"], msg=resolved)

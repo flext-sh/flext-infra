@@ -15,8 +15,7 @@ from typing import TYPE_CHECKING, ClassVar
 
 from flext_cli import u
 
-from flext_infra import c, config, m
-from flext_infra._settings import FlextInfraSettings
+from flext_infra import FlextInfraSettings, c, config, m
 
 if TYPE_CHECKING:
     from flext_infra import p, t
@@ -84,7 +83,8 @@ class FlextInfraUtilitiesBase:
     ) -> tuple[str, ...]:
         """Resolve one gate inventory from the typed Make spec at runtime.
 
-        The CI token selects the check partition: its declared CI value runs
+        The primary phase selects only prerequisite gates. For complete checks,
+        the CI token selects the partition: its declared CI value runs
         the CI partition, its declared pre-commit value the commit-stage
         gates, its declared local value the local partition, and any other
         value the complete default set.

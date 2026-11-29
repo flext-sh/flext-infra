@@ -8,10 +8,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraConfig, config
-from flext_infra.codegen import FlextInfraCodegenLayout, FlextInfraCodegenMakeBootstrap
-from tests import c, m, t, tm, u
-from tests.unit.codegen.layout_support import TestsFlextInfraCodegenLayoutSupport
+from flext_infra import infra
+from flext_infra.codegen import FlextInfraCodegenLayout
+from tests import c, config, m, tm, u
+from tests.unit.codegen import TestsFlextInfraCodegenLayoutSupport
+
+pytestmark = c.Tests.MARK.slow
 
 
 class TestsFlextInfraCodegenLayoutGitignore:
@@ -22,29 +24,10 @@ class TestsFlextInfraCodegenLayoutGitignore:
         """Declare the fixture's own policy through the production YAML boundary."""
         artifact = f"{project_name}.local.json"
         override = m.Infra.LayoutProjectOverrideSpec(
-            archive_names=(artifact,),
+            retire_names=(artifact,),
             gitignore_additions=(artifact,),
         )
-        _, declaration, _ = FlextInfraConfig.config_layer_paths_for_repository(
-            root,
-            filename=c.Infra.CODEGEN_CONFIG_FILENAME,
-        )
-        declaration.parent.mkdir(parents=True, exist_ok=True)
-        payload: t.JsonMapping = {
-            "Infra": {
-                "codegen": {
-                    "layout": {
-                        "project_overrides": {
-                            project_name: override.model_dump(mode="json"),
-                        },
-                    },
-                    "repository": tm.ok(
-                        u.Infra.load_codegen_inputs(root)
-                    ).spec.repository.model_dump(mode="json", exclude_unset=True),
-                },
-            },
-        }
-        tm.ok(u.Cli.yaml_dump(declaration, payload))
+        TestsFlextInfraCodegenLayoutSupport.declare_layout_override(root, override)
 
     @classmethod
     def test_apply_adds_ignore_entries_exactly_once(
@@ -56,7 +39,7 @@ class TestsFlextInfraCodegenLayoutGitignore:
         cls._declare_layout_override(project, project.name)
         codegen = tm.ok(u.Infra.load_codegen_inputs(project)).spec
         override = codegen.layout.project_overrides[project.name]
-        artifact = project / override.archive_names[0]
+        artifact = project / override.retire_names[0]
         original = b'{"preserved": true}\n'
         artifact.write_bytes(original)
         tm.ok(
@@ -78,12 +61,10 @@ class TestsFlextInfraCodegenLayoutGitignore:
         entries = ignore.splitlines()
         for pattern in override.gitignore_additions:
             tm.that(entries.count(pattern), eq=1)
-        tm.that(entries.count(f"{codegen.layout.archive_root}/"), eq=1)
+        tm.fail(artifact.exists())
         tm.that(
-            (
-                project / codegen.layout.archive_root / project.name / artifact.name
-            ).read_bytes(),
-            eq=original,
+            u.Tests.git_capture(project, "show", f"HEAD:{artifact.name}"),
+            eq=original.decode(c.DEFAULT_ENCODING).strip(),
         )
 
     @staticmethod
@@ -102,11 +83,7 @@ class TestsFlextInfraCodegenLayoutGitignore:
         tracked_names = set(tracked.value.split())
         tm.ok("docs/guides/intro.md" in tracked_names)
         tm.fail("guides/intro.md" in tracked_names)
-        tm.that(
-            f"{TestsFlextInfraCodegenLayoutSupport.archive_root()}/{project.name}/output.log"
-            in tracked_names,
-            eq=False,
-        )
+        tm.fail("output.log" in tracked_names)
 
     @classmethod
     def test_managed_ignore_render_includes_layout_additions(
@@ -128,7 +105,6 @@ class TestsFlextInfraCodegenLayoutGitignore:
         entries = tm.ok(rendered).splitlines()
         for pattern in override.gitignore_additions:
             tm.that(entries.count(pattern), eq=1)
-        tm.that(entries.count(f"{codegen.layout.archive_root}/"), eq=1)
 
     @staticmethod
     def test_rendered_ignore_keeps_backup_named_python_sources(
@@ -141,7 +117,7 @@ class TestsFlextInfraCodegenLayoutGitignore:
             project_name="flext-cli",
         )
         tm.ok(rendered)
-        (tmp_path / ".ignore").write_text(rendered.value, encoding="utf-8")
+        (tmp_path / c.Infra.GITIGNORE).write_text(rendered.value, encoding="utf-8")
         tm.ok(u.Cli.capture([c.Infra.GIT, "init"], cwd=tmp_path))
         source = tmp_path / "src" / "demo_app" / "workspace_backup_request.py"
         source.parent.mkdir(parents=True)
@@ -163,7 +139,7 @@ class TestsFlextInfraCodegenLayoutGitignore:
         """The public ignore renderer satisfies the layout consumer.
 
         The planner used to render ``base/ignore.j2`` from its own section list
-        without the layout override, so ``make gen`` never satisfied the layout gate
+        without the layout override, so generation never satisfied the layout gate
         and a governed member ended up hand-editing the projection. One owner now
         derives the sections for every renderer: after conform, the layout engine
         finds no missing ignore pattern for a project declared in the SSOT.
@@ -185,6 +161,13 @@ class TestsFlextInfraCodegenLayoutGitignore:
         )
         u.Tests.copy_tracked_mise_seeds(root)
         u.Tests.write_project_beads_config(root, owner)
+        tm.ok(
+            u.Cli.atomic_write_text_file(
+                root / c.PYPROJECT_FILENAME,
+                f"[project]\nname = {owner!r}\nversion = '0.1.0'\n"
+                f"dependencies = [{u.Tests.flext_source()!r}]\n",
+            )
+        )
         declaration = m.Infra.RepositoryDeltaSpec.model_validate({
             "project": u.Tests.project_spec(owner).model_copy(
                 update={"upstream": "flext_cli"}
@@ -209,10 +192,13 @@ class TestsFlextInfraCodegenLayoutGitignore:
         codegen = tm.ok(u.Infra.load_codegen_inputs(root)).spec
         override = codegen.layout.project_overrides[owner]
         tm.ok(
-            FlextInfraCodegenMakeBootstrap(
-                repository_root=root,
-                apply_changes=True,
-            ).execute(),
+            infra.codegen_conform(
+                u.Tests.conform_request(
+                    root,
+                    what=c.Infra.CodegenConformSurface.GITIGNORE,
+                    mode=c.Infra.CodegenConformMode.APPLY,
+                )
+            ),
         )
         entries = (root / c.Infra.GITIGNORE).read_text(encoding="utf-8").splitlines()
         missing = tuple(

@@ -1,4 +1,4 @@
-# AUTO-GENERATED FILE — Regenerate with: make gen
+# AUTO-GENERATED FILE — Regenerate with: make check
 """Test utilities for flext-infra.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
@@ -15,22 +15,24 @@ from pathlib import Path
 
 from flext_tests import u as flext_tests_u
 
-from flext_infra import FlextInfraUtilities, config
+from flext_infra import FlextInfraConfig, FlextInfraUtilities, config
 from tests import c, m, p, r, t, tm
-from tests._utilities import TestsFlextInfraUtilitiesSemanticCutover
-from tests.utilities_codegen import TestsFlextInfraUtilitiesCodegen
-from tests.utilities_deps import TestsFlextInfraUtilitiesDeps
-from tests.utilities_fixture_docs import TestsFlextInfraUtilitiesDocsFixture
-from tests.utilities_fixture_project import TestsFlextInfraUtilitiesProjectFixture
-from tests.utilities_fixture_tooling import TestsFlextInfraUtilitiesToolingFixture
-from tests.utilities_fixture_workspace import TestsFlextInfraUtilitiesWorkspaceFixture
-from tests.utilities_gates import TestsFlextInfraUtilitiesGates
-from tests.utilities_git import TestsFlextInfraUtilitiesGit
-from tests.utilities_hermetic_git import TestsFlextInfraUtilitiesHermeticGit
-from tests.utilities_promoted import TestsFlextInfraUtilitiesPromoted
-from tests.utilities_release import TestsFlextInfraUtilitiesRelease
-from tests.utilities_toml import TestsFlextInfraUtilitiesToml
-from tests.utilities_workspace_env import TestsFlextInfraUtilitiesWorkspaceEnv
+from tests._utilities import (
+    TestsFlextInfraUtilitiesCodegen,
+    TestsFlextInfraUtilitiesDeps,
+    TestsFlextInfraUtilitiesDocsFixture,
+    TestsFlextInfraUtilitiesGates,
+    TestsFlextInfraUtilitiesGit,
+    TestsFlextInfraUtilitiesHermeticGit,
+    TestsFlextInfraUtilitiesProjectFixture,
+    TestsFlextInfraUtilitiesPromoted,
+    TestsFlextInfraUtilitiesRelease,
+    TestsFlextInfraUtilitiesSemanticCutover,
+    TestsFlextInfraUtilitiesToml,
+    TestsFlextInfraUtilitiesToolingFixture,
+    TestsFlextInfraUtilitiesWorkspaceEnv,
+    TestsFlextInfraUtilitiesWorkspaceFixture,
+)
 
 
 class TestsFlextInfraUtilities(FlextInfraUtilities):
@@ -38,20 +40,20 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
 
     class Tests(
         flext_tests_u.Tests,
-        TestsFlextInfraUtilitiesToml,
-        TestsFlextInfraUtilitiesProjectFixture,
-        TestsFlextInfraUtilitiesWorkspaceFixture,
-        TestsFlextInfraUtilitiesToolingFixture,
-        TestsFlextInfraUtilitiesDocsFixture,
-        TestsFlextInfraUtilitiesPromoted,
-        TestsFlextInfraUtilitiesRelease,
-        TestsFlextInfraUtilitiesGit,
-        TestsFlextInfraUtilitiesHermeticGit,
-        TestsFlextInfraUtilitiesGates,
         TestsFlextInfraUtilitiesCodegen,
         TestsFlextInfraUtilitiesDeps,
-        TestsFlextInfraUtilitiesWorkspaceEnv,
+        TestsFlextInfraUtilitiesDocsFixture,
+        TestsFlextInfraUtilitiesProjectFixture,
+        TestsFlextInfraUtilitiesToolingFixture,
+        TestsFlextInfraUtilitiesWorkspaceFixture,
+        TestsFlextInfraUtilitiesGates,
+        TestsFlextInfraUtilitiesGit,
+        TestsFlextInfraUtilitiesHermeticGit,
+        TestsFlextInfraUtilitiesPromoted,
+        TestsFlextInfraUtilitiesRelease,
         TestsFlextInfraUtilitiesSemanticCutover,
+        TestsFlextInfraUtilitiesToml,
+        TestsFlextInfraUtilitiesWorkspaceEnv,
     ):
         """Canonical test helper namespace."""
 
@@ -64,6 +66,7 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
 
                 system_packages: tuple[t.NonEmptyStr, ...] = ()
                 packages_read: bool = False
+                docs_site_publish: bool = True
                 custom_steps: str = ""
                 custom_post_steps: str = ""
                 has_devcontainer: bool = False
@@ -145,6 +148,7 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
                     "ci_trigger_branches": ci_trigger_branches,
                     "system_packages": overrides.system_packages,
                     "packages_read": overrides.packages_read,
+                    "docs_site_publish": overrides.docs_site_publish,
                     "python_version": codegen.toolchain.python_version,
                     "github_actions": codegen.github_actions,
                     "toolchain": codegen.toolchain,
@@ -252,6 +256,9 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
             # Repository-relative promoted command files and their header
             # tables, written before rendering because headers declare verbs.
             commands: tuple[tuple[str, t.JsonMapping], ...] = ()
+            # make.admission keys of the fixture's untracked local layer,
+            # merged over the fabric's host_load_gate: false.
+            local_admission: t.JsonMapping = dataclasses.field(default_factory=dict)
 
         @staticmethod
         def render_make_environment(
@@ -344,6 +351,28 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
             workspace = u.Tests.workspace_spec(
                 repository,
                 project=u.Tests.project_spec(shape.project_name),
+            )
+            # A fixture's verbs run inside the admitted test verb: its untracked
+            # local layer renders the Makefile without the host load gate
+            # (ADR-032; a tracked project layer cannot declare it).
+            tm.ok(
+                u.Cli.yaml_dump(
+                    FlextInfraConfig.config_layer_paths_for_repository(
+                        project_root, filename=c.Infra.CODEGEN_CONFIG_FILENAME
+                    )[-1],
+                    {
+                        "Infra": {
+                            "codegen": {
+                                "make": {
+                                    "admission": {
+                                        "host_load_gate": False,
+                                        **shape.local_admission,
+                                    },
+                                },
+                            },
+                        },
+                    },
+                )
             )
             plan = u.Tests.conform_plan(
                 project_root,

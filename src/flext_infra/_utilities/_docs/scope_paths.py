@@ -51,7 +51,7 @@ class FlextInfraUtilitiesDocsScopePaths:
         return not planned.value.directories
 
     @staticmethod
-    def _physical_file_exists(path: Path) -> bool:
+    def physical_file_exists(path: Path) -> bool:
         """Return file presence only after descriptor-authenticated inspection.
 
         Returns:
@@ -87,6 +87,22 @@ class FlextInfraUtilitiesDocsScopePaths:
                 f"docs workspace discovery failed: {exc}",
                 exception=exc,
             )
+
+    @staticmethod
+    def docs_mkdocs_config_paths(project_root: Path) -> tuple[Path, ...]:
+        """Return the physical primary and product site configurations.
+
+        Returns:
+            Existing configurations in the native builder's order.
+
+        """
+        return tuple(
+            path
+            for name in ("mkdocs.yml", "mkdocs.yaml")
+            if FlextInfraUtilitiesDocsScopePaths.physical_file_exists(
+                path := project_root / name,
+            )
+        )
 
     @staticmethod
     def _docs_repository_roots(

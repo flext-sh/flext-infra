@@ -285,8 +285,7 @@ class FlextInfraUtilitiesCodemodProjectFacts:
         module of every private family package it lives in. The letter
         vocabulary is the tooling import-layer order; no file name is mapped
         to a letter. ``private-family-<family>`` groups the modules of each
-        private family package and ``top-package-<package>`` the modules of
-        each top-level package.
+        private family package.
 
         Returns:
             Project-relative POSIX paths keyed by scope selector. Fixed selectors
@@ -797,12 +796,15 @@ class FlextInfraUtilitiesCodemodProjectFacts:
         model_path = c.Infra.CODEMOD_PROTOCOL_MODEL_PATH_UTILITY
         sdk_type = c.Infra.CODEMOD_MODEL_SDK_TYPE_UTILITY
         # Every request family shares one catalog read.
-        references = cls._catalog_references((
-            prefix,
-            specialization,
-            model_path,
-            sdk_type,
-        ))
+        references = cls._catalog_references(
+            snapshot,
+            (
+                prefix,
+                specialization,
+                model_path,
+                sdk_type,
+            ),
+        )
         requested: dict[str, list[str]] = {}
         selectors: list[tuple[str, str, str]] = []
         for identity in references:
@@ -811,15 +813,20 @@ class FlextInfraUtilitiesCodemodProjectFacts:
             library, _separator, letter = identity.removeprefix(prefix).rpartition("-")
             requested.setdefault(library, []).append(letter)
             selectors.append((identity, library, letter))
+        sources = FlextInfraUtilitiesWorkspaceSnapshot.workspace_python_files(
+            snapshot, project.resolve()
+        )
         members = {
             library: FlextInfraUtilitiesFacadeMembers.library_members_owned_by(
                 library, letters, source_project=snapshot.engine
             )
             for library, letters in requested.items()
+            if sources
         }
         for identity, library, letter in selectors:
+            classified = members[library][letter] if sources else ()
             utilities[identity] = cls._fact_exact_names(
-                cls._published_members(library, letter, members[library][letter])
+                cls._published_members(library, letter, classified)
             )
         if any(identity.startswith(specialization) for identity in references):
             utilities[specialization] = cls._fact_exact_names(
@@ -886,7 +893,7 @@ class FlextInfraUtilitiesCodemodProjectFacts:
         root = project.absolute()
         own = FlextInfraUtilitiesPyprojectConform.project_package_name(root)
         prefix = c.Infra.CODEMOD_IMPLEMENTATION_OWNER_SCOPE_PREFIX
-        requested = cls._catalog_references(prefix)
+        requested = cls._catalog_references(snapshot, prefix)
         scopes: dict[str, t.StrTuple] = {}
         owned = [
             selector
@@ -1169,8 +1176,10 @@ class FlextInfraUtilitiesCodemodProjectFacts:
             })
         )
 
-    @staticmethod
-    def _catalog_references(prefix: str | tuple[str, ...]) -> Sequence[str]:
+    @classmethod
+    def _catalog_references(
+        cls, snapshot: p.Infra.WorkspaceSnapshot, prefix: str | tuple[str, ...]
+    ) -> Sequence[str]:
         """Collect the parametrized identities the packaged catalog references.
 
         A ``matches`` utility identity or a ``metadata.scope`` selector that
@@ -1180,15 +1189,7 @@ class FlextInfraUtilitiesCodemodProjectFacts:
             The sorted distinct requested identities.
 
         """
-        catalog = (
-            FlextInfraConfig.ssot_config_dir().parent / c.Infra.CODEMOD_CONFIG_RELPATH
-        )
-        documents: dict[Path, Sequence[t.JsonMapping]] = {}
-        FlextInfraUtilitiesCodemodRules.codemod_catalog_rules(
-            canonicalize_name(c.Infra.PKG_INFRA_UNDERSCORE),
-            catalog,
-            documents=documents,
-        ).unwrap()
+        _, documents = cls._infra_catalog(snapshot)
         found: set[str] = set()
         pending: list[t.JsonValue | t.JsonMapping] = [
             document for loaded in documents.values() for document in loaded
@@ -1205,7 +1206,9 @@ class FlextInfraUtilitiesCodemodProjectFacts:
         return tuple(sorted(found))
 
     @classmethod
-    def codemod_partitioned_shapes(cls) -> t.StrTuple:
+    def codemod_partitioned_shapes(
+        cls, snapshot: p.Infra.WorkspaceSnapshot
+    ) -> t.StrTuple:
         """Name every catalog rule that declares ``metadata.scope.partition``.
 
         The partitioned renderer may emit exactly these shapes: the catalog's
@@ -1215,11 +1218,13 @@ class FlextInfraUtilitiesCodemodProjectFacts:
             The sorted ids of the partitioned catalog rules.
 
         """
-        rules, _documents = cls._infra_catalog()
+        rules, _documents = cls._infra_catalog(snapshot)
         return tuple(sorted(rule.id for rule in rules if rule.partitioned))
 
     @staticmethod
-    def _infra_catalog() -> tuple[
+    def _infra_catalog(
+        snapshot: p.Infra.WorkspaceSnapshot,
+    ) -> tuple[
         Sequence[p.Infra.CodemodRule],
         Mapping[Path, Sequence[t.JsonMapping]],
     ]:
@@ -1232,13 +1237,20 @@ class FlextInfraUtilitiesCodemodProjectFacts:
         catalog = (
             FlextInfraConfig.ssot_config_dir().parent / c.Infra.CODEMOD_CONFIG_RELPATH
         )
+        provider = canonicalize_name(c.Infra.PKG_INFRA_UNDERSCORE)
+        key = (provider, catalog.resolve())
+        observed = snapshot.codemod_catalogs.get(key)
+        if observed is not None:
+            return observed
         documents: dict[Path, Sequence[t.JsonMapping]] = {}
         rules = FlextInfraUtilitiesCodemodRules.codemod_catalog_rules(
-            canonicalize_name(c.Infra.PKG_INFRA_UNDERSCORE),
+            provider,
             catalog,
             documents=documents,
         ).unwrap()
-        return rules, documents
+        observed = (rules, documents)
+        snapshot.codemod_catalogs[key] = observed
+        return observed
 
     @classmethod
     def codemod_partitioned_rules(
@@ -1259,13 +1271,13 @@ class FlextInfraUtilitiesCodemodProjectFacts:
             The generated documents keyed by rule id.
 
         """
-        del snapshot
         root = project.absolute()
-        rules, documents = cls._infra_catalog()
+        rules, documents = cls._infra_catalog(snapshot)
         scopes = facts.scopes
         package = FlextInfraUtilitiesPyprojectConform.project_package_name(root)
         utilities = FlextInfraUtilitiesCodemodRules.codemod_provider_utility_rules(
-            FlextInfraConfig.ssot_config_dir().parent / c.Infra.CODEMOD_CONFIG_RELPATH
+            FlextInfraConfig.ssot_config_dir().parent / c.Infra.CODEMOD_CONFIG_RELPATH,
+            snapshot=snapshot,
         )
         rendered: dict[str, t.JsonMapping] = {}
         for rule in rules:
@@ -1292,17 +1304,15 @@ class FlextInfraUtilitiesCodemodProjectFacts:
     def _module_group_scopes(
         snapshot: p.Infra.WorkspaceSnapshot, root: Path
     ) -> Mapping[str, t.StrTuple]:
-        """Group the project's modules by private family and by top-level package.
+        """Group the project's modules by private family.
 
         A private family is a dotted module path up to its first
         ``_``-prefixed segment; its members are the modules inside that tree,
         the family package itself and its facade (the path with the
-        underscore removed). A top-level package groups every module whose
-        dotted name starts with it.
+        underscore removed).
 
         Returns:
-            Project-relative POSIX paths keyed by
-            ``private-family-<dotted family>`` and ``top-package-<package>``.
+            Project-relative POSIX paths keyed by ``private-family-<dotted family>``.
 
         """
         modules: dict[str, str] = {}
@@ -1315,10 +1325,8 @@ class FlextInfraUtilitiesCodemodProjectFacts:
             if located is not None:
                 modules[located[1]] = path.relative_to(root).as_posix()
         members: dict[str, set[str]] = {}
-        tops: dict[str, set[str]] = {}
         for module, relative in modules.items():
             parts = module.split(".")
-            tops.setdefault(parts[0], set()).add(relative)
             private = next(
                 (
                     index
@@ -1335,18 +1343,10 @@ class FlextInfraUtilitiesCodemodProjectFacts:
             if facade is not None:
                 members[family].add(facade)
         return {
-            **{
-                f"{c.Infra.CODEMOD_PRIVATE_FAMILY_SCOPE_PREFIX}{family}": tuple(
-                    sorted(found)
-                )
-                for family, found in sorted(members.items())
-            },
-            **{
-                f"{c.Infra.CODEMOD_TOP_PACKAGE_SCOPE_PREFIX}{package}": tuple(
-                    sorted(found)
-                )
-                for package, found in sorted(tops.items())
-            },
+            f"{c.Infra.CODEMOD_PRIVATE_FAMILY_SCOPE_PREFIX}{family}": tuple(
+                sorted(found)
+            )
+            for family, found in sorted(members.items())
         }
 
     @staticmethod

@@ -15,6 +15,7 @@ from types import (
     BuiltinFunctionType,
     ClassMethodDescriptorType,
     CodeType,
+    FrameType,
     FunctionType,
     GetSetDescriptorType,
     MemberDescriptorType,
@@ -31,12 +32,27 @@ from jinja2.environment import (
     Template as _JinjaTemplate,
 )
 
+from flext_infra import c
+
 
 class FlextInfraTypesBase:
     """Base typings for flext-infra project."""
 
     type DocumentationLanguage = t.DocumentationLanguage
     "Supported project-local documentation presentation languages."
+    type SignalHandler = Callable[[int, FrameType | None], object] | int | None
+    "The stdlib SIGTERM action: a callable, SIG_DFL/SIG_IGN, or None."
+    type ConfigLeafReads = tuple[Mapping[str, frozenset[str]], frozenset[str]]
+    "One config node's receipts per leaf field, and all receipts under it."
+    type ConfigLeafValue = (
+        t.JsonValue
+        | p.BaseModel
+        | Mapping[str, t.JsonValue]
+        | Sequence[t.JsonValue]
+        | frozenset[str]
+        | pathlib.Path
+    )
+    "One typed config leaf value as a model field holds it."
     type PythonMemberKind = Literal["alias", "attribute", "class", "function"]
     "How a module binds one top-level name: imported, assigned, or defined."
     type AstModule = _ast.Module
@@ -204,6 +220,14 @@ class FlextInfraTypesBase:
     "Stage handler contract for the flext-infra check/codegen DAG pipelines."
     type PipelineHandlerMap = Mapping[str, PipelineHandler]
     "Stage-id to handler mapping used to build DAG pipeline stage specs."
+    type ModOperation = Callable[[], p.Result[t.Cli.ResultValue]]
+    "One bound mod operation after the owning catalogue has been selected."
+    type ModPreparation[RequestT] = tuple[
+        RequestT,
+        pathlib.Path,
+        tuple[tuple[str | None, pathlib.Path, p.Result[ModOperation]], ...],
+    ]
+    "The validated request, its physical root, and its ordered repository selections."
     type StrSet = set[str]
     "Mutable string set (supports .update/.intersection/etc)."
     type CanonicalValue = t.Scalar | Sequence[str]
@@ -257,6 +281,18 @@ class FlextInfraTypesBase:
     type LintSnapshot[Receipt] = Mapping[str, Receipt]
     "Native gate receipts or diagnostic deltas, keyed by canonical tool name."
 
+    # ── Protocol projection types ───────────────────────────────────
+
+    type BootstrapProtocolPackage = tuple[
+        Path,
+        Mapping[Path, str],
+        Mapping[Path, str],
+        Mapping[Path, p.Cli.AtomicFileState],
+        Mapping[Path, p.Cli.AtomicFileState],
+        Sequence[tuple[str, str, tuple[str, ...]]],
+    ]
+    "One declared package's prepared bootstrap protocol sources and originals."
+
     # ── Lint policy types ────────────────────────────────────────────
 
     type RuffRule = Annotated[
@@ -285,7 +321,7 @@ class FlextInfraTypesBase:
 
     type DocsPhase = Literal["audit", "build", "fix", "generate", "validate"]
     "Closed string set selecting which docs orchestrator phase to execute."
-    type LayoutRule = Literal["move", "archive", "gitignore", "review"]
+    type LayoutRule = Literal["move", "retire", "prune", "gitignore", "review"]
     "Closed layout decision kinds produced by the layout engine."
     type LayoutStatus = Literal["planned", "applied", "skipped", "noop"]
     "Closed layout finding execution statuses."
@@ -314,6 +350,10 @@ class FlextInfraTypesBase:
     "Fully-qualified or short Git ref name."
     type GitPathSpec = str
     "Git pathspec string (e.g. ``:(exclude)dir``)."
+    type PydanticClassFacts = Mapping[str, tuple[str, int]]
+    "Class name to declared base name and logical line."
+    type PydanticLiteralFact = tuple[str, t.StrTuple, c.Infra.PydanticLiteralKind, int]
+    "Owner name, literal values, classification and line."
 
 
 __all__: list[str] = ["FlextInfraTypesBase"]

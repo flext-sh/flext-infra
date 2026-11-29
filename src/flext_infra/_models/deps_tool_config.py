@@ -7,6 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 from typing import Annotated, Literal, Self
 
 from flext_cli import m
@@ -16,6 +17,7 @@ from flext_infra._models import (
     FlextInfraModelsDepsToolConfigLinters,
     FlextInfraModelsDepsToolConfigTypeCheckers,
     FlextInfraModelsDuplication,
+    FlextInfraModelsMiseToolchainBase,
 )
 
 
@@ -225,6 +227,41 @@ class FlextInfraModelsDepsToolConfig(
                 raise ValueError(msg)
             return self
 
+    class PytestFixtureConfig(FlextInfraModelsMiseToolchainBase.SchemaRecord):
+        """Elect an existing prepared, setup-qualified pytest fixture."""
+
+        checkout_root: Path = m.Field(
+            alias="checkout-root",
+            description="Physical private checkout owning the native Testmon state",
+        )
+        setup_root: Path = m.Field(
+            alias="setup-root",
+            description="Repository that issued the current native tool setup receipt",
+        )
+        git_inputs: tuple[Path, ...] = m.Field(
+            alias="git-inputs",
+            min_length=1,
+            description=(
+                "Approved repository-relative Git metadata for native discovery"
+            ),
+        )
+        runtime_trees: tuple[Path, ...] = m.Field(
+            alias="runtime-trees",
+            min_length=1,
+            description="Disjoint physical executable runtime roots",
+        )
+        runtime_files: tuple[Path, ...] = m.Field(
+            alias="runtime-files",
+            default=(),
+            description="Individual qualified executable and loader inputs",
+        )
+        environment: Mapping[
+            Literal["PATH", "LD_LIBRARY_PATH", "TERM", "TERMINFO"], str
+        ] = m.Field(
+            default_factory=dict,
+            description="Explicit executable, loader and terminal environment",
+        )
+
     class PytestConfig(m.ArbitraryTypesModel):
         """Pytest baseline settings loaded from YAML."""
 
@@ -259,6 +296,19 @@ class FlextInfraModelsDepsToolConfig(
             gt=0,
             le=1800,
             description="Aggregate wall-clock maximum for one pytest operation.",
+        )
+        fixture: FlextInfraModelsDepsToolConfig.PytestFixtureConfig | None = m.Field(
+            default=None,
+            description="Prepared private fixture selected for this project's tests",
+        )
+        harness_run_timeout_seconds: int = m.Field(
+            alias="harness-run-timeout-seconds",
+            gt=0,
+            le=1800,
+            description=(
+                "Aggregate wall-clock maximum for one harness-gate pytest operation,"
+                " whose budget also pays for the harness provisioning its fixtures own."
+            ),
         )
         termination_grace_seconds: int = m.Field(
             alias="termination-grace-seconds",
@@ -386,7 +436,8 @@ class FlextInfraModelsDepsToolConfig(
             strict=False,
             description=(
                 "External gate markers whose suites run only under their own harness:"
-                " every incremental scope deselects them, local or CI."
+                " every other scope deselects them, local or CI; the harness scope"
+                " selects only them."
             ),
         )
 
@@ -462,16 +513,19 @@ class FlextInfraModelsDepsToolConfig(
                     progress arguments hide item names.
 
             """
-            if self.termination_grace_seconds >= self.run_timeout_seconds:
-                msg = "pytest termination grace must be less than run timeout"
-                raise ValueError(msg)
-            if self.slow_timeout_seconds >= self.run_timeout_seconds:
-                msg = "pytest slow timeout must be less than run timeout"
-                raise ValueError(msg)
-            reserve = self.slow_suite_stop_reserve_seconds
-            if self.run_timeout_seconds <= reserve:
-                msg = "pytest run timeout must exceed the suite stop reserve"
-                raise ValueError(msg)
+            for run_timeout in (
+                self.run_timeout_seconds,
+                self.harness_run_timeout_seconds,
+            ):
+                if self.termination_grace_seconds >= run_timeout:
+                    msg = "pytest termination grace must be less than run timeout"
+                    raise ValueError(msg)
+                if self.slow_timeout_seconds >= run_timeout:
+                    msg = "pytest slow timeout must be less than run timeout"
+                    raise ValueError(msg)
+                if run_timeout <= self.slow_suite_stop_reserve_seconds:
+                    msg = "pytest run timeout must exceed the suite stop reserve"
+                    raise ValueError(msg)
             if self.slow_marker in self.ci_excluded_markers:
                 msg = "pytest slow marker must not be excluded from CI"
                 raise ValueError(msg)

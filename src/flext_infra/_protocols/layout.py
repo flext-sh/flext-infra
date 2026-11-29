@@ -1,4 +1,4 @@
-# AUTO-GENERATED FILE — Regenerate with: make gen
+# AUTO-GENERATED FILE — Regenerate with: make check
 """Source-derived structural model contracts.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
@@ -14,6 +14,8 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
 from flext_infra._protocols import FlextInfraProtocolsMiseToolchainBase
 
 if TYPE_CHECKING:
+    from flext_cli import p
+
     from flext_infra import t
 
 
@@ -41,8 +43,8 @@ class FlextInfraProtocolsLayout:
         """Structural data contract projected from the owning model."""
 
         @property
-        def archive_names(self) -> tuple[t.NonEmptyStr, ...]:
-            """Extra project-specific archived root entries."""
+        def retire_names(self) -> tuple[t.NonEmptyStr, ...]:
+            """Extra root entries retired after Git preservation."""
             ...
 
         @property
@@ -56,8 +58,8 @@ class FlextInfraProtocolsLayout:
             ...
 
         @property
-        def archive_empty_dirs(self) -> tuple[t.NonEmptyStr, ...]:
-            """Directories archived once emptied by moves."""
+        def prune_empty_dirs(self) -> tuple[t.NonEmptyStr, ...]:
+            """Directories removed once emptied by moves."""
             ...
 
         @property
@@ -85,11 +87,6 @@ class FlextInfraProtocolsLayout:
         @property
         def version(self) -> int:
             """Config schema version."""
-            ...
-
-        @property
-        def archive_root(self) -> t.NonEmptyStr:
-            """Archive-not-delete root directory."""
             ...
 
         @property
@@ -158,13 +155,13 @@ class FlextInfraProtocolsLayout:
             ...
 
         @property
-        def archive_names(self) -> tuple[t.NonEmptyStr, ...]:
-            """Root entries archived into archive_root."""
+        def retire_names(self) -> tuple[t.NonEmptyStr, ...]:
+            """Root entries retired after Git preservation."""
             ...
 
         @property
-        def archive_globs(self) -> tuple[t.NonEmptyStr, ...]:
-            """Root entry globs archived into archive_root."""
+        def retire_globs(self) -> tuple[t.NonEmptyStr, ...]:
+            """Root entry globs retired after Git preservation."""
             ...
 
         @property
@@ -230,6 +227,11 @@ class FlextInfraProtocolsLayout:
         @property
         def project(self) -> t.NonEmptyStr:
             """Project name."""
+            ...
+
+        @property
+        def inputs(self) -> tuple[p.Cli.AtomicFileState, ...]:
+            """Configuration states selecting this plan."""
             ...
 
         @property

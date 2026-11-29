@@ -1,4 +1,4 @@
-# AUTO-GENERATED FILE — Regenerate with: make gen
+# AUTO-GENERATED FILE — Regenerate with: make check
 """Flext Infra. Protocols. Codegen package.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
@@ -46,53 +46,11 @@ install_lazy_exports(
         "FlextInfraProtocolsCodegenTransaction": ".transaction",
     },
     public_exports=__all__,
-    deferred_members={
-        "FlextInfraProtocolsCodegenFix": (
-            "AutoFixResult",
-            "ConsolidatorFileResult",
-            "ConsolidatorReport",
-            "FacadeFamily",
-            "NamespaceModulePolicy",
-            "FixContext",
-            "ViolationKey",
-        ),
-        "FlextInfraProtocolsCodegenLazyInit": (
-            "PythonModuleFacts",
-            "PythonModuleFactsDraft",
-            "PythonModelRun",
-            "LazyInitPackageContext",
-            "LazyInitPlan",
-            "RopeModuleIndexEntry",
-            "RopePackageIndexEntry",
-            "RopeWorkspaceIndex",
-            "LazyInitRun",
-            "RopeProjectLayout",
-            "LazyInitRootRender",
-            "QualityGateCheck",
-            "QualityGateProjectFinding",
-        ),
-        "FlextInfraProtocolsCodegenPipeline": (
-            "CodegenCommand",
-            "CodegenAutoFixCommand",
-            "CandidateBootstrapCommand",
-            "CodegenRootSelection",
-            "CodegenRepositoryPlanOutcome",
-            "CodegenPlan",
-            "CodegenResult",
-            "CodegenConformPorts",
-            "CodegenConformState",
-        ),
-        "FlextInfraProtocolsCodegenScaffold": (
-            "CensusViolation",
-            "CensusReport",
-            "ScaffoldResult",
-            "ScaffoldDirRequest",
-        ),
-        "FlextInfraProtocolsCodegenTransaction": (
-            "CodegenFilePlan",
-            "StageSourceOptions",
-            "StageSourcePlan",
-            "SemanticSourcePlan",
-        ),
-    },
+    deferred_members=(
+        "FlextInfraProtocolsCodegenFix",
+        "FlextInfraProtocolsCodegenLazyInit",
+        "FlextInfraProtocolsCodegenPipeline",
+        "FlextInfraProtocolsCodegenScaffold",
+        "FlextInfraProtocolsCodegenTransaction",
+    ),
 )

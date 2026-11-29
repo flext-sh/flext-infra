@@ -12,7 +12,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import ClassVar
 
-from flext_infra import c, config, p, t, u
+from flext_infra import c, p, t, u
 from flext_infra._pytest import FlextInfraPytestCollection
 from flext_infra.validate._pytest_runner import FlextInfraPytestRunnerBase
 from flext_infra.workspace import FlextInfraWorkspaceEnvironmentProvenance
@@ -22,7 +22,8 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
     """Build the single supported pytest command family.
 
     One suite builder owns every flag. Global incremental and explicit FULL
-    share the same inventory scope; only incremental execution uses Testmon.
+    share the same inventory scope; incremental execution selects through
+    Testmon, FULL only records into it.
     Local/slow callers retain their marker partitions. Coverage owns its
     separate measurement plugin. Every operation shares its entrypoint
     deadline across collection and execution.
@@ -41,16 +42,22 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
         (gate-budget law). A declared file runs its slow items. The coverage
         operation and both global modes include slow items. One predicate
         drives both the marker expression and the stop reserve, so an in-flight
-        slow item always has its slow drain.
+        slow item always has its slow drain. Under the Make CI token the global
+        incremental run is the fast tier (operator decision 2026-11-22): CI
+        runs the fast tests, so slow items stay out of it.
 
         Returns:
             The resulting ``bool``.
 
         """
+        fast_ci = (
+            self.ci_context
+            and execution_mode == c.Infra.PytestExecutionMode.GLOBAL_INCREMENTAL
+        )
         return (
             self.slow_phase
             or self.target_file is not None
-            or execution_mode.is_global
+            or (execution_mode.is_global and not fast_ci)
             or execution_mode == c.Infra.PytestExecutionMode.COVERAGE
         )
 
@@ -61,7 +68,7 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
         execution_mode: c.Infra.PytestExecutionMode = (
             c.Infra.PytestExecutionMode.INCREMENTAL
         ),
-    ) -> float:
+    ) -> float | None:
         """Derive the graceful suite stop instant from the entrypoint deadline.
 
         Selection and inventory consume the same clock, so the instant leaves
@@ -71,10 +78,13 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
         promising a synthetic unit completion window.
 
         Returns:
-            The resulting ``float``.
+            The stop instant, or None when the run owns no deadline.
 
         """
-        pytest = config.Infra.tooling.tools.pytest
+        deadline = self._deadline_monotonic(execution_mode=execution_mode)
+        if deadline is None:
+            return None
+        pytest = self.pytest_policy()
         if self.carries_slow_items(execution_mode):
             reserve = (
                 pytest.slow_serial_suite_stop_reserve_seconds
@@ -83,7 +93,7 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
             )
         else:
             reserve = self.termination_grace_seconds
-        return self.started_at_monotonic + self.run_timeout_seconds - reserve
+        return deadline - reserve
 
     def ci_excluded_markers(
         self,
@@ -99,7 +109,7 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
 
         """
         if self.ci_context and not execution_mode.is_global:
-            return config.Infra.tooling.tools.pytest.ci_excluded_markers
+            return self.pytest_policy().ci_excluded_markers
         return ()
 
     def not_executed_external_gates(
@@ -116,18 +126,51 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
         services, so those cases are reported as not executed instead of being
         skipped at setup. Local incremental and FULL runs execute the complete
         applicable population: both deselect the harness gates, whose suites
-        run only under the harness that provides their inputs.
+        run only under the harness that provides their inputs. The harness
+        scope deselects every external gate it does not select.
 
         Returns:
             The external gate markers deselected by this run.
 
         """
-        pytest = config.Infra.tooling.tools.pytest
+        pytest = self.pytest_policy()
+        if execution_mode == c.Infra.PytestExecutionMode.HARNESS:
+            selected = self.harness_markers()
+            return tuple(
+                marker
+                for marker in pytest.external_gate_markers
+                if marker not in selected
+            )
         if not execution_mode.is_global or (
             self.ci_context and execution_mode.is_incremental
         ):
             return pytest.external_gate_markers
         return pytest.harness_gate_markers
+
+    def harness_markers(self) -> t.StrTuple:
+        """Return the harness gate markers the harness scope selects.
+
+        Returns:
+            The narrowing marker, or every declared harness gate marker.
+
+        Raises:
+            ValueError: If the repository declares no harness gate marker, or
+                the narrowing marker is not one of them.
+
+        """
+        declared = self.pytest_policy().harness_gate_markers
+        if not declared:
+            msg = "pytest harness scope requires declared harness-gate-markers"
+            raise ValueError(msg)
+        if self.harness_marker is None:
+            return declared
+        if self.harness_marker not in declared:
+            msg = (
+                f"pytest harness marker {self.harness_marker!r} is not a declared"
+                f" harness-gate-marker: {', '.join(declared)}"
+            )
+            raise ValueError(msg)
+        return (self.harness_marker,)
 
     def testmon_environment(self, execution_mode: c.Infra.PytestExecutionMode) -> str:
         """Name the testmon environment of one marker scope on this toolchain.
@@ -140,6 +183,12 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
         without running it. testmon's environment is its declared separation
         between run configurations, so each marker scope owns one.
 
+        Config edits never name an environment: each test records the config
+        files it opens and the typed config leaves it reads as Testmon file
+        dependencies (``_config_receipt_args``), so an edited YAML selects
+        only its consumers. Only the elected pytest policy, which shapes the
+        run itself rather than any test's behavior, keys the environment.
+
         Returns:
             The resulting ``str``.
 
@@ -147,53 +196,31 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
         scope = hashlib.sha256(
             self._marker_expression(execution_mode).encode(),
         ).hexdigest()[:8]
-        toolchain, configuration = self.testmon_input_identity()
-        return f"toolchain-{toolchain[:12]}-{configuration}-{scope}"
-
-    def testmon_input_identity(self) -> tuple[str, str]:
-        """Read runtime and configuration identities independently of selection.
-
-        Returns:
-            The existing installed toolchain identity and declared-input digest.
-
-        """
-        return (
-            FlextInfraWorkspaceEnvironmentProvenance.installed_toolchain_identity(),
-            self._config_testmon_digest(),
+        policy = hashlib.sha256(
+            self.pytest_policy().model_dump_json().encode(),
+        ).hexdigest()[:8]
+        toolchain = (
+            FlextInfraWorkspaceEnvironmentProvenance.installed_toolchain_identity()
         )
+        return f"toolchain-{toolchain[:12]}-{policy}-{scope}"
 
-    def _config_testmon_digest(self) -> str:
-        """Fingerprint the project's current ``config/*.yaml`` behavior inputs.
-
-        testmon tracks Python sources only, while a FLEXT project's behavior
-        is declared in its config: an edited YAML must select a fresh
-        environment in the same external database instead of a cache hit.
-        Read on every command construction, never memoized.
+    def _config_receipt_args(self) -> t.StrTuple:
+        """Activate per-test config dependency recording for a Testmon process.
 
         Returns:
-            The digest of every config source path and content.
-
-        Raises:
-            ValueError: If a required config source disappears mid-read.
+            The plugin option naming the receipts directory, or nothing.
 
         """
-        digest = hashlib.sha256()
-        for state in u.Infra.snapshot_config_sources(self.repository_root).unwrap():
-            if state.content is None:
-                msg = f"required test configuration disappeared: {state.path}"
-                raise ValueError(msg)
-            digest.update(
-                state.path.relative_to(self.repository_root).as_posix().encode()
-            )
-            digest.update(b"\0")
-            digest.update(hashlib.sha256(state.content).digest())
-        return digest.hexdigest()[:8]
+        if self.config_receipts is None:
+            return ()
+        return (f"{c.Infra.PYTEST_CONFIG_RECEIPTS_OPTION}={self.config_receipts}",)
 
     def _marker_expression(self, execution_mode: c.Infra.PytestExecutionMode) -> str:
         """Return the native pytest marker expression of one execution scope.
 
         The phase split is a marker expression: the budgeted phase deselects
-        the slow marker, the slow phase selects only it.
+        the slow marker, the slow phase selects only it, and the harness
+        scope selects only its harness gate markers.
 
         Returns:
             The native pytest marker expression of one execution scope.
@@ -201,7 +228,7 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
         """
         if self.target_file is not None:
             return ""
-        pytest = config.Infra.tooling.tools.pytest
+        pytest = self.pytest_policy()
         excluded = tuple(
             dict.fromkeys((
                 *self.not_executed_external_gates(execution_mode=execution_mode),
@@ -213,13 +240,13 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
                 ),
             )),
         )
-        if self.slow_phase:
-            return (
-                f"{pytest.slow_marker} and not ({' or '.join(excluded)})"
-                if excluded
-                else pytest.slow_marker
-            )
-        return f"not ({' or '.join(excluded)})" if excluded else ""
+        if execution_mode == c.Infra.PytestExecutionMode.HARNESS:
+            selected = f"({' or '.join(self.harness_markers())})"
+        elif self.slow_phase:
+            selected = pytest.slow_marker
+        else:
+            return f"not ({' or '.join(excluded)})" if excluded else ""
+        return f"{selected} and not ({' or '.join(excluded)})" if excluded else selected
 
     def _plugin_policy_args(
         self,
@@ -233,10 +260,8 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
 
         """
         expression = self._marker_expression(execution_mode)
-        tool_config = (
-            u.Infra.load_tooling_inputs(self.repository_root).unwrap().document
-        )
-        pytest = tool_config.tools.pytest
+        tool_config = self.tooling
+        pytest = self.pytest_policy()
         fixture_scope = u.Infra.native_tool_setting(
             tool_config, "pytest.ini_options", "asyncio_default_fixture_loop_scope", str
         )
@@ -244,11 +269,6 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
             "-p",
             pytest.enforcement_plugin,
             f"--timeout={pytest.ordinary_timeout_seconds}",
-            *(
-                c.Infra.TEST_SELECTION_DISABLE_PLUGIN_ARGS
-                if execution_mode == c.Infra.PytestExecutionMode.FULL
-                else ()
-            ),
             "-p",
             "no:metadata",
             "-o",
@@ -295,8 +315,8 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
         workers reading the database while a third writes it collect different
         sets, which xdist aborts with "Different tests were collected". This
         pass runs no test and records its collection and warning evidence.
-        Unselected full and coverage inventories own no Testmon plugin, so
-        they never read or write the persistent database.
+        FULL collects in its suite and coverage owns no Testmon plugin, so
+        neither runs this pass.
 
         Returns:
             The resulting ``tuple[str, ...],``.
@@ -315,6 +335,7 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
                 *(("--testmon-noselect",) if complete else ("--testmon-forceselect",)),
                 "--testmon-env",
                 self.testmon_environment(execution_mode),
+                *self._config_receipt_args(),
             )
         )
         pytest_arguments = (
@@ -363,14 +384,15 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
         Workers record dependencies without selecting those IDs a second time.
         Their ``--testmon-noselect`` freezes only the accepted selection, never
         elects the global inventory for regular incremental execution.
-        FULL execution uses no Testmon plugin and publishes its inventory from
-        this suite's own collection, without an earlier selection process.
+        A qualified fixture publishes the inventory and native selection from
+        this suite's collection. FULL publishes its own inventory and records
+        every item without selecting.
 
         Returns:
             The resulting ``tuple[str, ...],``.
 
         """
-        pytest = config.Infra.tooling.tools.pytest
+        pytest = self.pytest_policy()
         selection = selection_plan.node_ids if selection_plan is not None else None
         # An empty selection needs no workers, and a selection smaller than the
         # worker budget never needs more workers than items: every extra worker
@@ -399,7 +421,9 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
                     f"{selection_plan.manifest_path}"
                 ),
             )
-        elif execution_mode == c.Infra.PytestExecutionMode.FULL:
+        elif execution_mode == c.Infra.PytestExecutionMode.FULL or (
+            self._native_fixture_dispatch and execution_mode.is_incremental
+        ):
             manifest_args = (
                 "-p",
                 FlextInfraPytestCollection.__module__,
@@ -429,13 +453,18 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
                         "--testmon",
                         *(
                             ("--testmon-noselect",)
-                            if selection_plan is not None and bool(selection)
+                            if bool(selection)
+                            or execution_mode == c.Infra.PytestExecutionMode.FULL
                             else ("--testmon-forceselect",)
                         ),
-                        "--testmon-env",
-                        self.testmon_environment(execution_mode),
+                        *(
+                            ("--testmon-env", self.testmon_environment(execution_mode))
+                            if not self._native_fixture_dispatch
+                            else ()
+                        ),
+                        *self._config_receipt_args(),
                     )
-                    if execution_mode.is_incremental
+                    if execution_mode.records_testmon
                     else ()
                 ),
                 *self._NO_COVERAGE,
@@ -458,7 +487,7 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
             The resulting ``tuple[str, ...],``.
 
         """
-        pytest = config.Infra.tooling.tools.pytest
+        pytest = self.pytest_policy()
         workers = (
             c.ParserBooleanToken.ZERO
             if serialize
@@ -491,14 +520,18 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
         """Return the aggregate graceful suite stop deadline.
 
         Returns:
-            The bounded suite's time-limit arguments.
+            The bounded suite's time-limit arguments; none for an unbounded run.
 
         """
         suite_stop = self.suite_stop_monotonic(
             serial=workers == c.ParserBooleanToken.ZERO,
             execution_mode=execution_mode,
         )
-        return (f"{c.Infra.PYTEST_SUITE_STOP_OPTION}={suite_stop!r}",)
+        return (
+            ()
+            if suite_stop is None
+            else (f"{c.Infra.PYTEST_SUITE_STOP_OPTION}={suite_stop!r}",)
+        )
 
     def _suite_argv(
         self,
@@ -517,8 +550,7 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
             The resulting ``tuple[str, ...],``.
 
         """
-        pytest = config.Infra.tooling.tools.pytest
-        tooling = u.Infra.load_tooling_inputs(self.repository_root).unwrap()
+        pytest = self.pytest_policy()
         return (
             sys.executable,
             *(
@@ -546,7 +578,7 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
             # pre-dispatched chunk, so the declared max-failures stop only took
             # effect after every worker drained its assigned items at fleet
             # scale. A one-item dispatch step makes that stop immediate.
-            *tooling.document.tools.pytest.parallel_arguments,
+            *pytest.parallel_arguments,
             "--benchmark-disable",
         )
 

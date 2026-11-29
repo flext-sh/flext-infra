@@ -14,6 +14,8 @@ from pathlib import Path
 from flext_infra import config
 from tests import c, p, r, tm, u
 
+pytestmark = c.Tests.MARK.slow
+
 
 class TestsFlextInfraCodegenMakeUpgrade:
     """Prove only ``upg`` resolves locks and setup preserves native lock inputs."""
@@ -35,70 +37,53 @@ class TestsFlextInfraCodegenMakeUpgrade:
         tm.fail(environment.exists())
 
     @staticmethod
-    def test_setup_installs_dependencies_before_importing_infra(
+    def test_setup_installs_dependencies_before_invoking_installed_infra(
         generated_make_template: tuple[c.Infra.MakeProfile, Path],
     ) -> None:
-        """Native lock and frozen sync run before any FLEXT Python import.
-
-        Premise (ruling "repair never deadlocks", solution form b0e8ab65b7,
-        restored after regression 0e913316a4 put ``deps upgrade-lock`` in place
-        of native ``uv lock --upgrade``): a broken environment or lock is
-        repaired by native uv alone, so no ``flext_infra`` import may precede
-        it. Setup first recreates an environment whose creator uv/Python
-        diverges from the declared toolchain, then installs the committed lock
-        frozen, and only then runs the Python half. ``upg`` writes the lock
-        natively, installs it through that same setup recipe, and only then
-        runs the Python verification.
-        """
+        """Floor admission uses a separate executor and setup uses its own venv."""
         _profile, project_root = generated_make_template
         makefile = (project_root / c.Infra.MAKEFILE_FILENAME).read_text(
-            encoding="utf-8",
+            encoding=c.DEFAULT_ENCODING,
         )
-        recipe = makefile.split("INSTALL_RUNTIME_RECIPE = ", 1)[1].split(
-            "\n\n",
-            1,
-        )[0]
-        recreated = recipe.index("$(RECREATE_DIVERGENT_RUNTIME)")
-        installed = recipe.index("$(UV) sync --frozen")
-        validated = recipe.index("$(FLEXT_EDITABLE_RECIPE)")
-        tm.ok(recreated < installed < validated)
-        tm.that(recipe[:installed], lacks="$(PROJECT_FLEXT_INFRA)")
-        lifecycle = makefile.split("\n_upg_lifecycle:\n", 1)[1].split(
-            "\n\n",
-            1,
-        )[0]
-        locked = lifecycle.index("$(UV) lock --upgrade")
-        synced = lifecycle.index("$(INSTALL_RUNTIME_RECIPE)")
-        verified = lifecycle.index("$(PROJECT_FLEXT_INFRA) deps upgrade-lock")
-        tm.ok(locked < synced < verified)
-        tm.that(lifecycle[:synced], lacks="$(PROJECT_FLEXT_INFRA)")
+        setup_steps = (
+            "$(call TARGET_ENVIRONMENT,$(RUNTIME_VENV))",
+            "$(UV) sync --frozen",
+            "$(INSTALL_FLEXT_INFRA) workspace flext-editable",
+            "$(VERIFY_ENVIRONMENT)",
+        )
+        upgrade_steps = (
+            '$(UV) lock --project "$(RUNTIME_ROOT)"',
+            "$(SYNC_UPGRADE_EXECUTOR_PRE_RESOLUTION_RECIPE)",
+            "$(EXECUTOR_FLEXT_INFRA) deps cooldown-admission",
+            "$(UV) lock $(UV_UPGRADE_ARGS)",
+            "$(INSTALL_RUNTIME_RECIPE)",
+            "$(EXECUTOR_FLEXT_INFRA) deps verify-pin-convergence",
+        )
+        for start, steps in (
+            ("INSTALL_RUNTIME_RECIPE = ", setup_steps),
+            ("\n_upg_lifecycle:\n", upgrade_steps),
+        ):
+            recipe = makefile.split(start, 1)[1].split("\n\n", 1)[0]
+            positions = [recipe.index(step) for step in steps]
+            tm.that(positions, eq=sorted(positions))
 
     @staticmethod
-    def test_lock_resolves_a_new_requirement_without_moving_pins(
+    def test_legacy_lock_target_cannot_dispatch(
         generated_make_template: tuple[c.Infra.MakeProfile, Path],
     ) -> None:
-        """``lock`` runs the upgrade's resolution without ``--upgrade``.
-
-        A newly declared requirement resolves into the locks while every pin the
-        locks hold stays; only ``upg`` moves a pin. Both lifecycles render the
-        one resolution recipe, and the frozen installation follows it.
-        """
+        """Only the project's declared upgrade verb can resolve locks."""
         _profile, project_root = generated_make_template
-        makefile = (project_root / c.Infra.MAKEFILE_FILENAME).read_text(
-            encoding="utf-8",
-        )
-        locking = makefile.split("\n_lock_lifecycle:\n", 1)[1].split("\n\n", 1)[0]
-        upgrading = makefile.split("\n_upg_lifecycle:\n", 1)[1].split("\n\n", 1)[0]
-        tm.that(locking, has='$(UV) lock --project "$(PROJECT_ROOT)"')
-        tm.that(locking, lacks="--upgrade")
-        tm.ok(locking.index("$(UV) lock") < locking.index("$(INSTALL_RUNTIME_RECIPE)"))
-        tm.that(upgrading, has='$(UV) lock --upgrade --project "$(PROJECT_ROOT)"')
-        tm.that(
-            locking.partition("$(INSTALL_RUNTIME_RECIPE)")[0],
-            eq=upgrading.partition("$(INSTALL_RUNTIME_RECIPE)")[0].replace(
-                "lock --upgrade", "lock"
+        lock = project_root / c.Infra.MISE_LOCK_FILENAME
+        before = lock.read_bytes()
+        result = tm.ok(
+            u.Tests.run_isolated_make(
+                ["--no-print-directory", "lock"], cwd=project_root
             ),
         )
+        tm.fail(u.Cli.process_succeeded(result.outcome))
+        tm.that(result.stderr, has="No rule to make target 'lock'")
+        tm.that(lock.read_bytes(), eq=before)
+        tm.fail((project_root / c.Infra.ENVIRONMENT_DIRECTORY).exists())
 
     @staticmethod
     def test_no_generated_verb_prunes_host_wide_mise_tools(
@@ -327,7 +312,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
         checkout = (
             parent / c.Tests.MAKE_TEMPLATE_CI_CHECKOUT / profile.value / root.name
         )
-        upgrade_source, setup_source = self._assert_cold_setup_receipts(parent)
+        upgrade_source, setup_source = self._assert_cold_setup_receipts(root)
         infra_url = u.Tests.repository_ref(
             config.Infra.codegen.infra_repository.distribution,
         ).url
@@ -351,13 +336,14 @@ class TestsFlextInfraCodegenMakeUpgrade:
         tm.that(tuple((foreign / "bin").iterdir()), eq=())
 
     @staticmethod
-    def _assert_cold_setup_receipts(parent: Path) -> tuple[Path, Path]:
+    def _assert_cold_setup_receipts(root: Path) -> tuple[Path, Path]:
         """Require every cold-setup receipt to succeed and the hook to run.
 
         Returns:
             The upgrade and setup candidate-source receipt names.
 
         """
+        parent = root.parent.parent
         upgrade_receipt = Path(c.Tests.MAKE_TEMPLATE_UPG_RECEIPT)
         setup_receipt = Path(c.Tests.MAKE_TEMPLATE_CI_RECEIPT)
         upgrade_source = upgrade_receipt.with_stem(f"{upgrade_receipt.stem}-source")
@@ -375,6 +361,8 @@ class TestsFlextInfraCodegenMakeUpgrade:
                 msg=receipt.stdout + receipt.stderr,
             )
         upgrade = u.Tests.command_receipt(parent / c.Tests.MAKE_TEMPLATE_UPG_RECEIPT)
+        environment = root / c.Infra.ENVIRONMENT_DIRECTORY
+        tm.that(upgrade.stdout, has=f"setup: {environment} synchronized with uv.lock")
         tm.that(upgrade.stdout, has="upg-hook-ran")
         return (upgrade_source, setup_source)
 

@@ -17,7 +17,7 @@ from typing import cast
 from flext_cli import u
 
 from flext_infra import c, m, p, r, t
-from flext_infra._models.transformers import FlextInfraModelsTransformers
+from flext_infra._models import FlextInfraModelsTransformers
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeRuntimeMatching,
     FlextInfraUtilitiesRopeRuntimeModuleQueries,
@@ -921,7 +921,7 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
 
         Raises:
             ValueError: The target is not a function or still reads its parameter.
-            TypeError: The SDK returns an invalid native change set.
+            TypeError: The SDK returns an invalid occurrence or native change set.
 
         """
         runtime = FlextInfraUtilitiesRopeRuntimeModules
@@ -943,8 +943,15 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
             imports=False,
             in_hierarchy=False,
         )
+        scope_start, scope_end = target.get_scope().get_region()
+        index = target.get_module().get_source_binding_index()
         if any(
-            occurrence.lineno >= target.get_scope().get_body_start()
+            scope_start <= occurrence.get_word_range()[0] < scope_end
+            and (context := index.context_at(occurrence.get_word_range()[0])).role
+            != "formal-token"
+            and (
+                context.access is not None or not cls._native_keyword_label(occurrence)
+            )
             for occurrence in finder.find_occurrences(resource=resource)
         ):
             message = f"{removal.id}: parameter still has native body references"
@@ -967,6 +974,22 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
             message = "Rope ChangeSignature returned an invalid change set"
             raise TypeError(message)
         return changes
+
+    @staticmethod
+    def _native_keyword_label(occurrence: p.Infra.RopeOccurrence) -> bool:
+        """Read the keyword-label fact after admitting the native occurrence.
+
+        Returns:
+            Whether Rope classifies this occurrence as a call keyword label.
+
+        Raises:
+            TypeError: The producer did not return a native Rope occurrence.
+
+        """
+        if not FlextInfraUtilitiesRopeRuntimeTypes.native_occurrence(occurrence):
+            message = "expected a native Rope occurrence"
+            raise TypeError(message)
+        return occurrence.is_function_keyword_parameter()
 
     @classmethod
     def _declaration_position(
