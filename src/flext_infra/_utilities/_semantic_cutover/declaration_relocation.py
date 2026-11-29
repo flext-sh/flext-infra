@@ -265,12 +265,11 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
         findings while the other safe semantic edits can proceed. Each source
         retains its elected checkout owner when the native project spans
         independent repositories; namespace queries use the planned source view.
+        Namespace discovery propagates ``ValueError`` for a source without an
+        elected project owner.
 
         Returns:
             Proposed sources and every dependency lacking a permitted owner.
-
-        Raises:
-            ValueError: If a source has no elected project owner.
 
         """
         layers = FlextInfraUtilitiesImportLaw
