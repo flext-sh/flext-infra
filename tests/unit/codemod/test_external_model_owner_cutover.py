@@ -636,7 +636,10 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 "install_lazy_exports(\n"
                 "    __name__, globals(), {'AiHubModelPipeline': '.model_pipeline'},\n"
                 ")\n",
-                "destination is occupied",
+                (
+                    r"^Star import has no explicit class binding in "
+                    r"ai_hub\.protocols(?:\n|$)"
+                ),
                 True,
                 id="wildcard-namespace-destination",
             ),
@@ -654,7 +657,10 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 "install_lazy_exports(\n"
                 "    __name__, globals(), {'AiHubModelPipeline': '.model_pipeline'},\n"
                 ")\n",
-                "preceding installer binding",
+                (
+                    r"^Star import has no explicit class binding in "
+                    r"ai_hub\.protocols(?:\n|$)"
+                ),
                 False,
                 id="wildcard-only-installer",
             ),
