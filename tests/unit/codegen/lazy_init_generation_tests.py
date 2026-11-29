@@ -263,9 +263,7 @@ class TestsFlextInfraLazyInitGeneration:
             eq=["True"],
         )
         init_path = package / c.Infra.INIT_PY
-        TestsFlextInfraLazyInitGeneration._ruff(
-            "format", "--check", str(init_path)
-        )
+        TestsFlextInfraLazyInitGeneration._ruff("format", "--check", str(init_path))
         TestsFlextInfraLazyInitGeneration._ruff(
             "check", "--no-fix", "--select", "COM812", str(init_path)
         )
