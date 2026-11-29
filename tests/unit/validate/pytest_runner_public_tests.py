@@ -325,13 +325,16 @@ class TestsFlextInfraPytestRunner:
         ],
         ids=["typed-leaf", "module-level-read", "comment-only", "opened-file"],
     )
+    @c.Tests.MARK.parametrize("publish_class", [False, True], ids=["instance", "class"])
     def test_config_edit_selects_only_its_consumers(
         cached_runner_project: Path,
         edited: str,
         content: str,
         consumers: tuple[str, ...],
+        *,
+        publish_class: bool,
     ) -> None:
-        """An edited YAML executes exactly the tests that consume it, once."""
+        """Class and instance config exports retain exact per-leaf selection."""
         root = cached_runner_project
         package = root / c.Infra.DEFAULT_SRC_DIR / "runner_sample"
         (package / c.CONFIG_DIR_NAME).mkdir()
@@ -343,25 +346,22 @@ class TestsFlextInfraPytestRunner:
         (root / c.CONFIG_DIR_NAME / "raw.yaml").write_text(
             "value: initial\n", encoding=c.DEFAULT_ENCODING
         )
-        # A typed singleton loaded from the packaged YAML, as FLEXT packages
-        # publish ``config``; each leaf is one ``Sample.<section>.value``.
+        # The native config owner loads packaged YAML for both public export forms;
+        # each leaf is one ``Sample.<section>.value``.
         (package / "__init__.py").write_text(
-            "from pathlib import Path\n"
-            "import yaml\n"
-            "from pydantic import BaseModel\n\n"
-            "class Leaf(BaseModel):\n    value: int\n\n"
-            "class Section(BaseModel):\n    alpha: Leaf\n    beta: Leaf\n\n"
-            "class Root(BaseModel):\n    Sample: Section\n\n"
-            "config = Root.model_validate(yaml.safe_load(\n"
-            "    (Path(__file__).parent / 'config' / 'sample.yaml').read_text()\n"
-            "))\n\n"
+            "from flext_core import FlextConfig, m\n\n"
+            "class Leaf(m.BaseModel):\n    value: int\n\n"
+            "class Section(m.BaseModel):\n    alpha: Leaf\n    beta: Leaf\n\n"
+            "class Root(FlextConfig):\n    Sample: Section\n\n"
+            f"config = {'Root' if publish_class else 'Root.fetch_global()'}\n\n"
             "def answer() -> int:\n    return 42\n",
             encoding=c.DEFAULT_ENCODING,
         )
         tests_root = root / config.Infra.codegen.make.testmon_cache.target_directory
         (tests_root / "test_runtime.py").write_text(
             "import subprocess\nimport sys\nfrom pathlib import Path\n"
-            "from runner_sample import answer, config\n\n"
+            "from runner_sample import answer, config as config_root\n\n"
+            "config = config_root.fetch_global()\n\n"
             "def test_alpha() -> None:\n"
             "    assert config.Sample.alpha.value > 0\n\n"
             "def test_beta() -> None:\n"
@@ -376,7 +376,8 @@ class TestsFlextInfraPytestRunner:
             encoding=c.DEFAULT_ENCODING,
         )
         (tests_root / "test_module_level.py").write_text(
-            "from runner_sample import config\n\n"
+            "from runner_sample import config as config_root\n\n"
+            "config = config_root.fetch_global()\n"
             "LIMIT = config.Sample.alpha.value\n\n"
             "def test_module_level() -> None:\n"
             "    assert LIMIT > 0\n",

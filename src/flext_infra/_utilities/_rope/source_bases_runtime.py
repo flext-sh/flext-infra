@@ -385,11 +385,16 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
         ) -> tuple[frozenset[str], ...]:
             """Report which anchors each declaration's source C3 ancestry holds.
 
+            Validate the captured source view even for an empty query; resolve
+            anchors only when at least one declaration is queried.
+
             Returns:
                 Per declaration, the anchor spellings its linearization holds.
 
             """
             self._prepare_ordering()
+            if not declarations:
+                return ()
             anchored = {self._resolve(item): item.qualified_base for item in anchors}
             return tuple(
                 frozenset(

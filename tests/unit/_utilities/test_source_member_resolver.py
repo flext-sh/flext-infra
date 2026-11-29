@@ -92,6 +92,11 @@ class TestsFlextInfraSourceMemberResolver:
             attributes=("Child",),
             qualified_base="resolver_port.Child",
         )
+        missing = m.Infra.SourceClassReference(
+            target="resolver_port",
+            attributes=("Missing",),
+            qualified_base="resolver_port.Missing",
+        )
         with (
             closing(u.Infra.init_rope_project(tmp_path)) as original,
             closing(u.Infra.snapshot_project(original, {source: content})) as project,
@@ -116,6 +121,15 @@ class TestsFlextInfraSourceMemberResolver:
                 ).get_name(),
                 eq="Child",
             )
+            tm.that(resolver.class_reaches((), (missing,)), eq=())
+            tm.that(
+                resolver.class_reaches((child,), (base,)),
+                eq=(frozenset({base.qualified_base}),),
+            )
+            with u.Tests.raises(
+                ValueError, match=r"Unresolved planned base: resolver_port\.Missing"
+            ):
+                resolver.class_reaches((child,), (missing,))
             published = m.Infra.SourceClassReference(
                 target=child.target,
                 attributes=("c",),
