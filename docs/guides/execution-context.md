@@ -1799,7 +1799,10 @@ executed result durable: under xdist through the shutdown marker, in a single
 process by making the next item the session's last, which Testmon flushes on its
 teardown. The next `make tests` selects only the unexecuted remainder, so repeated
 invocations converge to a complete run that exits 0. No budget grows, no test is
-deselected, and the stop never waits for a batch-size flush. The explicitly
+deselected, and the stop never waits for a batch-size flush. Infra inherits the
+catalog's native `load` scheduler and bounded dispatch so workers can reach
+their final teardown within the drain reserve. Checkout fixtures create private
+paths per worker and retain their declared pytest scopes. The explicitly
 requested `make tests-full` executes the complete
 applicable population once and records every item in Testmon without selecting,
 under the environment of its own marker scope. Locally that scope, and therefore
@@ -4086,7 +4089,9 @@ Typing-alias relocation plans the declaration, destination and consumer changes
 before one protected publication. Explicit imports retain their lexical scopes
 and local bindings. Unsupported references, ambiguous bindings and uncertain
 star exports reject the entire move before publication, including creation of a
-previously absent destination. Quoted type expressions participate in semantic
+previously absent destination. Wildcard imports from an enclosing package use
+the declaration in its package initializer and compare public export identities
+with the selected aliases. Quoted type expressions participate in semantic
 identity checks; ordinary strings, `Literal` values and `Annotated` metadata do not.
 
 Parent lookups share one canonical owner: the family-leaf `rope_ast`
