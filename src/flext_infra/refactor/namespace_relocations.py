@@ -161,8 +161,14 @@ class FlextInfraNamespaceRelocationCascade:
             ).execute_payload(
                 m.Infra.RunCommand(
                     repository_root=published_root,
+                    reports_dir=str(
+                        m.Infra.RunCommand(
+                            repository_root=project_root
+                        ).reports_dir_path
+                    ),
                     gates=tuple(gates or ()),
-                )
+                ),
+                source_checkout=project_root,
             )
 
         return (

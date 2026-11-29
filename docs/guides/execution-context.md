@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-11-29.17; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-11-29.18; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -1849,6 +1849,11 @@ The checker selects that repository and its governed members declared in
 `RunCommand.scope=self` default does not narrow the explicit capture request.
 Provisioning elects the containing runtime environment independently of this
 target selection.
+Semantic publication validates the staged source tree using the producer
+checkout's runtime. The staged gate run produces candidate verdicts, while
+Git identity and integration coverage receipts belong to the checkout gate run.
+Candidate gate artifacts remain in the producer checkout's report directory when
+the temporary staged tree is removed.
 The Make check handler does not forward `ALL` as a checking scope. Test and internal
 repair/format handlers use `GATE_SCOPE`, which selects governed members with `ALL=Y`
 in a workspace profile outside CI (ADR-038 decision 9, flext-bga5y).
@@ -3110,6 +3115,14 @@ target interpreter reads the fixture metadata through its site-packages; repeate
 paths, distinct duplicate installations and provider cycles retain their original
 identity and error expectations. An unrelated missing checkout or the reviewer's
 ambient environment must not replace the behavior each scenario measures.
+
+Retired projection mappings declare a nonempty tuple of exact evidence variants
+at the codegen owner. Publication removes a destination only when one complete
+variant occurs in its captured content; it never substitutes a generic generated
+marker for that mapping. Multiline evidence remains one variant, preserving its
+bytes and ownership boundary. Plain retired paths retain the generated-marker
+contract. Generated protocol declarations follow the model through native
+regeneration; a source-only change does not qualify stale projections or runtime.
 
 `toolchain.tools` in the packaged `config/codegen.yaml` owns its native declarations;
 the toolchain model rejects a Mise `npm:` selector (ADR-025). Every locked tool

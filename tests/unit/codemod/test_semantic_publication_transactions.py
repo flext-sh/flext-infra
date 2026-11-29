@@ -487,6 +487,9 @@ class TestsFlextInfraSemanticPublicationTransactions:
                 entries=(),
             )
         )
+        reports = m.Infra.RunCommand(repository_root=root).reports_dir_path
+        report_glob = f"*/{c.Infra.CHECK_REPORT_SARIF_FILENAME}"
+        before_reports = frozenset(reports.glob(report_glob))
         with infra.rope_workspace(root) as rope:
             result = codemod.FlextInfraCodemodSemanticApply.apply(
                 root,
@@ -521,6 +524,51 @@ class TestsFlextInfraSemanticPublicationTransactions:
         if rejected:
             tm.that(consumer.stderr, has="consumer rejected")
         tm.that(path.read_text(encoding="utf-8"), eq=source)
+        summaries = tuple(
+            tm.not_none(
+                m.Infra.SarifReport.model_validate_json(
+                    report_path.read_bytes()
+                ).properties
+            )
+            for report_path in sorted(
+                frozenset(reports.glob(report_glob)) - before_reports
+            )
+        )
+        candidates = tuple(
+            summary
+            for summary in summaries
+            if any(target.path != root for target in summary.targets)
+        )
+        tm.that(candidates, length_gte=1)
+        for summary in candidates:
+            tm.that(summary.global_targets, eq=None)
+            for target in summary.targets:
+                tm.fail(target.path.is_relative_to(root))
+                tm.fail(target.path.exists())
+                tm.that(target.source_identity, eq=None)
+            for project in summary.results:
+                for execution in project.gates.values():
+                    receipt = tm.not_none(execution.raw_receipt)
+                    tm.ok(receipt.is_file())
+                    tm.ok(receipt.is_relative_to(reports))
+        imports = tuple(
+            project.gates[c.Infra.FRESH_IMPORT]
+            for summary in candidates
+            for project in summary.results
+            if c.Infra.FRESH_IMPORT in project.gates
+        )
+        tm.that(imports, length_gte=1)
+        tm.that(all(execution.result.passed for execution in imports), eq=not rejected)
+        if rejected:
+            tm.ok(
+                any(
+                    "consumer rejected"
+                    in tm.not_none(execution.raw_receipt).read_text(
+                        encoding=c.DEFAULT_ENCODING
+                    )
+                    for execution in imports
+                )
+            )
 
     def test_publication_refreshes_warm_normalized_export_route(
         self,
