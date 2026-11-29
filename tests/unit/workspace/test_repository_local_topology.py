@@ -133,8 +133,8 @@ class TestsFlextInfraRepositoryLocalTopology:
             "without-beads",
         )
 
+    @staticmethod
     def test_declared_beads_free_repository_loads_without_ledger(
-        self,
         declared_beads_repository: Path,
     ) -> None:
         """An explicit standalone policy needs no Beads or Gas City identity."""
