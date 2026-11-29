@@ -301,14 +301,21 @@ class FlextInfraUtilitiesProjectDiscovery(
         nonparticipants = cls.repository_nonparticipant_paths(
             project_dir, source_project=source_project
         )
+
+        def planned_paths(project: p.Infra.RopeProject) -> Iterator[Path]:
+            """Yield planned files under admitted namespace directories."""
+            for parent, directories, files in project.source_walk(project_dir):
+                directories[:] = [
+                    name
+                    for name in directories
+                    if not name.startswith(".") and name not in effective_skip
+                ]
+                yield from (parent / name for name in files)
+
         source_paths = (
             iter(cls._source_scope_paths(project_dir))
             if source_project is None
-            else (
-                parent / name
-                for parent, _, files in source_project.source_walk(project_dir)
-                for name in files
-            )
+            else planned_paths(source_project)
         )
         source_containers = frozenset(
             project_dir / path.relative_to(project_dir).parts[0]

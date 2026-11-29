@@ -167,7 +167,17 @@ jobs:
       - name: Complete check qualification
         id: qualification-check
         if: ${{ !cancelled() && inputs.full_check == true && steps.approval-setup.outcome == 'success' }}
-        run: CI=N make check
+        run: CI=Y make check CHECK_PHASE=complete
+
+      # Project-owned steps after the approval verbs, injected verbatim from the
+      # project's own custom-post-steps file: failure diagnostics belong here,
+      # where `if: failure()` can observe the verb they diagnose.
+      # Copyright (c) 2026 Datacosmos. All rights reserved.
+      # SPDX-License-Identifier: MIT
+      # Revision 2026-11-29.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
+      - name: Full native test qualification
+        if: ${{ success() && github.event_name == 'workflow_dispatch' && inputs.full_check == true }}
+        run: CI=Y make tests-full
       # Reports exist once any approval row after setup executed, whichever
       # row failed first (a failed tests row skips every later check row);
       # uploading after a setup failure would only add a second, misleading error.
@@ -179,19 +189,19 @@ jobs:
           # Structured reports only — omit raw pytest/tool logs that may carry
           # connection strings or env-derived secrets from integration fixtures.
           path: |
-            flext-infra/.reports/**/audit-summary.json
-            flext-infra/.reports/**/audit-report.md
-            flext-infra/.reports/**/validate-summary.json
-            flext-infra/.reports/**/validate-report.md
-            flext-infra/.reports/check/**/*.sarif
-            flext-infra/.reports/check/**/*.md
-            flext-infra/.reports/gates/**/original-receipt.json
-            flext-infra/.reports/gates/**/check/**/*.sarif
-            flext-infra/.reports/gates/**/check/**/*.md
-            flext-infra/.reports/codegen-plan.json
-            flext-infra/.reports/codegen-publication.json
-            flext-infra/.reports/codegen-publication/**/*.json
-            flext-infra/.reports/setup-operations/*.json
+            .reports/**/audit-summary.json
+            .reports/**/audit-report.md
+            .reports/**/validate-summary.json
+            .reports/**/validate-report.md
+            .reports/check/**/*.sarif
+            .reports/check/**/*.md
+            .reports/gates/**/original-receipt.json
+            .reports/gates/**/check/**/*.sarif
+            .reports/gates/**/check/**/*.md
+            .reports/codegen-plan.json
+            .reports/codegen-publication.json
+            .reports/codegen-publication/**/*.json
+            .reports/setup-operations/*.json
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 7
@@ -204,7 +214,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: flext-gate-receipts-${{ github.job }}-${{ github.run_id }}
-          path: flext-infra/.reports/gates/**
+          path: .reports/gates/**
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 7

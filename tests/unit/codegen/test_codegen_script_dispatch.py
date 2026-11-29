@@ -252,7 +252,9 @@ class TestsFlextInfraScriptDispatchMakefile:
             script_dispatch=None,
         )
         public_line = next(
-            line for line in rendered.splitlines() if line.startswith("PUBLIC_VERBS :=")
+            line
+            for line in rendered.splitlines()
+            if line.startswith("override PUBLIC_VERBS :=")
         )
         public_verbs = set(public_line.split(":=", 1)[1].split())
         tm.ok(c.Infra.VERB_CHECK in public_verbs)
@@ -372,7 +374,9 @@ class TestsFlextInfraScriptDispatchMakefile:
             script_dispatch=None,
         )
         public_line = next(
-            line for line in rendered.splitlines() if line.startswith("PUBLIC_VERBS :=")
+            line
+            for line in rendered.splitlines()
+            if line.startswith("override PUBLIC_VERBS :=")
         )
         tm.fail(" work" in public_line)
         tm.that(rendered, lacks="_builtin_work_")
@@ -410,7 +414,9 @@ class TestsFlextInfraScriptDispatchMakefile:
         )
         make = config.Infra.codegen.make
         public_line = next(
-            line for line in rendered.splitlines() if line.startswith("PUBLIC_VERBS :=")
+            line
+            for line in rendered.splitlines()
+            if line.startswith("override PUBLIC_VERBS :=")
         )
         tm.that(
             public_line.split(":=", 1)[1].split(),

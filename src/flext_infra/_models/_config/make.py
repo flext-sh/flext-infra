@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Annotated, Literal, Self
@@ -233,6 +234,25 @@ class FlextInfraModelsConfigMake(
             ),
         ] = ()
 
+        @m.model_validator(mode="after")
+        def _validate_cli_argument_names(self) -> Self:
+            """Require Make identifiers for inputs transported as CLI options.
+
+            Returns:
+                The validated verb.
+
+            Raises:
+                ValueError: If a CLI input cannot be exported as a Make variable.
+
+            """
+            if self.cli and any(
+                re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", name) is None
+                for name in self.arguments
+            ):
+                msg = f"{self.name}: CLI arguments must use Make identifiers"
+                raise ValueError(msg)
+            return self
+
     class MakeVerbGroupSpec(FlextInfraModelsConfigContract.ConfigContract):
         """One ordered `make help` section of repository-owned verbs."""
 
@@ -254,12 +274,24 @@ class FlextInfraModelsConfigMake(
             m.Field(description="Checker evidence phase; other verbs are complete"),
         ] = c.Infra.CheckPhase.COMPLETE
 
+        @property
+        def make_verb(self) -> str:
+            """Public Make entry point for this typed workflow operation."""
+            if (
+                self.verb == c.Infra.VERB_CHECK
+                and self.phase == c.Infra.CheckPhase.COMPLETE
+            ):
+                return c.Infra.VERB_CHECK_FULL
+            return self.verb
+
         @m.computed_field
         @property
         def make_command(self) -> str:
             """Canonical Make transport for this typed workflow operation."""
-            return f"make {self.verb}" + (
-                f" CHECK_PHASE={self.phase}" if self.verb == c.Infra.VERB_CHECK else ""
+            return f"make {self.make_verb}" + (
+                f" CHECK_PHASE={self.phase}"
+                if self.make_verb == c.Infra.VERB_CHECK
+                else ""
             )
 
         @m.model_validator(mode="after")
@@ -1042,7 +1074,8 @@ class FlextInfraModelsConfigMake(
                     the pre-commit rows are not setup followed by check.
 
             """
-            workflow_verbs = tuple(step.verb for step in self.workflow)
+            workflow_verbs = tuple(step.make_verb for step in self.workflow)
+            lifecycle_verbs = tuple(step.make_verb for step in self.lifecycle_steps)
             identities = tuple(step.identity for step in self.workflow)
             if len(set(identities)) != len(identities):
                 msg = "make workflow phase identities must be unique"
@@ -1054,7 +1087,7 @@ class FlextInfraModelsConfigMake(
                     f"{', '.join(sorted(unknown_workflow))}"
                 )
                 raise ValueError(msg)
-            unknown_lifecycle = {step.verb for step in self.lifecycle_steps} - declared
+            unknown_lifecycle = set(lifecycle_verbs) - declared
             if unknown_lifecycle:
                 msg = (
                     "make lifecycle verbs are not declared public verbs: "
@@ -1066,14 +1099,16 @@ class FlextInfraModelsConfigMake(
                 f"{verb.name}(profiles="
                 f"{tuple(str(profile) for profile in verb.profiles)!r})"
                 for verb in self.verbs
-                if verb.name in workflow_verbs and verb.name not in admissible
+                if verb.name in {*workflow_verbs, *lifecycle_verbs}
+                and verb.name not in admissible
             )
             if partial_workflow:
                 required_profiles = tuple(
                     str(profile) for profile in FlextInfraConstantsConfig.MakeProfile
                 )
                 msg = (
-                    "make workflow verbs must be available in every profile: "
+                    "make workflow and lifecycle verbs must be available "
+                    "in every profile: "
                     f"{', '.join(partial_workflow)}; required_profiles="
                     f"{required_profiles!r}"
                 )
@@ -1089,7 +1124,12 @@ class FlextInfraModelsConfigMake(
                 or tuple(
                     (step.verb, step.phase)
                     for step in approval
-                    if step.verb in {c.Infra.VERB_CHECK, c.Infra.VERB_TEST}
+                    if step.verb
+                    in {
+                        c.Infra.VERB_CHECK,
+                        c.Infra.VERB_CHECK_FULL,
+                        c.Infra.VERB_TEST,
+                    }
                 )
                 != milestones
             ):
@@ -1184,7 +1224,7 @@ class FlextInfraModelsConfigMake(
             complete = next(
                 step
                 for step in self.workflow
-                if step.verb == c.Infra.VERB_CHECK
+                if step.verb in {c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL}
                 and step.phase == c.Infra.CheckPhase.COMPLETE
             )
             if not any(
@@ -1240,6 +1280,22 @@ class FlextInfraModelsConfigMake(
         def approval_verbs(self) -> tuple[str, ...]:
             """Ordered approval derived once from the validated workflow."""
             return tuple(step.verb for step in self.workflow if "ci" in step.contexts)
+
+        @m.computed_field
+        @property
+        def approval_wrapper_verbs(self) -> tuple[str, ...]:
+            """Every public form of an approval operation retains its native handler."""
+            return tuple(
+                dict.fromkeys(
+                    step.make_verb
+                    for step in self.workflow
+                    if step.verb in self.approval_verbs
+                    or (
+                        step.verb == c.Infra.VERB_CHECK_FULL
+                        and c.Infra.VERB_CHECK in self.approval_verbs
+                    )
+                )
+            )
 
         @m.computed_field
         @property

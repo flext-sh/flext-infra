@@ -1081,7 +1081,6 @@ class FlextInfraUtilitiesFacadeComponents:
             module,
             namespace,
             path,
-            directory=directory,
             declared_names=frozenset(
                 provider.get_name()
                 for _path, provider in cls._facade_protocol_bootstrap_declarations(
@@ -1782,7 +1781,6 @@ class FlextInfraUtilitiesFacadeComponents:
         namespace: p.Infra.RopeSourceClass,
         path: Path,
         *,
-        directory: Path,
         declared_names: frozenset[str],
     ) -> p.Result[
         tuple[
@@ -1832,18 +1830,8 @@ class FlextInfraUtilitiesFacadeComponents:
                         list[tuple[str, p.Infra.RopePyObject]],
                     ]
                 ].fail(message)
-            if rendered:
-                if not FlextInfraUtilitiesRopeRuntimeTypes.abstract_class(base):
-                    continue
-                base_module = base.get_module()
-                resource = None if base_module is None else base_module.get_resource()
-                if (
-                    resource is not None
-                    and Path(resource.real_path).is_relative_to(directory)
-                    and isinstance(base, p.Infra.RopeNamedObject)
-                    and base.get_name() in declared_names
-                ):
-                    continue
+            if rendered and not types.abstract_class(base):
+                continue
             bases.append((source[start:end], base))
         return FlextInfraUtilitiesFacadeComponents._facade_namespace_bindings(
             module, index, namespace, path
@@ -2246,7 +2234,7 @@ class FlextInfraUtilitiesFacadeComponents:
             # its MRO) is not appended again: a second listing beside that base
             # can contradict the inherited order (C3) on the next pass.
             if any(
-                base is provider
+                cls._same_facade_target(base, provider)
                 or (
                     FlextInfraUtilitiesRopeRuntimeTypes.py_class(base)
                     and provider in base.get_mro()[1:]

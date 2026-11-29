@@ -18,6 +18,12 @@ name: Docs
 {% endfor %}
       - ".github/workflows/docs.yml"
   workflow_dispatch:
+    inputs:
+      full_check:
+        description: Run the complete check after building documentation.
+        required: false
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -65,9 +71,17 @@ jobs:
         run: make build
 
       # One check per run, on the tree the site was built from.
-{%- for step in make.workflow if step.verb == "check" and step.phase == "complete" %}
+{%- for step in make.workflow if step.verb == "check" and step.phase == "primary" %}
+{%- if loop.first %}
+      - name: Check documentation sources
+        if: {% raw %}${{ !(github.event_name == 'workflow_dispatch' && inputs.full_check == true) }}{% endraw %}
+        run: {{ step.make_command }}
+{%- endif %}
+{%- endfor %}
+{%- for step in make.workflow if step.verb in ("check", "check-full") and step.phase == "complete" %}
 {%- if loop.first %}
       - name: Check documentation and projections
+        if: {% raw %}${{ github.event_name == 'workflow_dispatch' && inputs.full_check == true }}{% endraw %}
         run: {{ step.make_command }}
 {%- endif %}
 {%- endfor %}

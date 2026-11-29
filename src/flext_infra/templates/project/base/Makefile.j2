@@ -57,16 +57,18 @@ override SHELL := /bin/sh
 # scope, and PYTHON_CPU_COUNT sizes Python worker pools to the same CPUs. A
 # gated heavy form refuses to start while the 5-minute load average exceeds
 # its limit and every other verb always starts; a mod without RULES or LAWS is the full form,
-# named mod-full, and a check outside the commit stage without
-# CHECK_PHASE=primary is the full form, named check-full. Overrides apply when
+# named mod-full; check-full and a check without CHECK_PHASE=primary use the
+# full check form outside the commit stage. Overrides apply when
 # the invocation names exactly one verb.
 # The default phase is assigned before admission reads it, so a bare
 # `make check` is the primary form and never the gated check-full.
 CHECK_PHASE ?= primary
 ifeq ($(MAKELEVEL)$(filter {{ make.ci.value }},$({{ make.ci.variable }})),0)
-override ADMISSION_VERB := $(if $(word 2,$(MAKECMDGOALS)),,$(or $(MAKECMDGOALS),$(.DEFAULT_GOAL),help))
-override ADMISSION_VERB := $(if $(filter mod,$(ADMISSION_VERB)),$(if $(strip $(RULES)$(LAWS)),mod,mod-full),$(ADMISSION_VERB))
-override ADMISSION_VERB := $(if $(filter check,$(ADMISSION_VERB)),$(if $(filter primary,$(CHECK_PHASE))$(filter {{ make.ci.pre_commit_value }},$({{ make.ci.variable }})),check,check-full),$(ADMISSION_VERB))
+override ADMISSION_VERBS := $(or $(MAKECMDGOALS),$(.DEFAULT_GOAL),help)
+override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(filter mod,$(verb)),$(if $(strip $(RULES)$(LAWS)),mod,mod-full),$(verb)))
+override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(filter check,$(verb)),$(if $(filter primary,$(CHECK_PHASE))$(filter {{ make.ci.pre_commit_value }},$({{ make.ci.variable }})),check,check-full),$(verb)))
+override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(and $(filter check-full,$(verb)),$(filter {{ make.ci.pre_commit_value }},$({{ make.ci.variable }}))),check,$(verb)))
+override ADMISSION_VERB := $(if $(word 2,$(ADMISSION_VERBS)),,$(ADMISSION_VERBS))
 override ADMISSION_MAX_LOAD5 := {{ make.admission.max_load5 }}
 override ADMISSION_MEMORY_LIMIT_BYTES := {{ make.admission.memory_limit_bytes }}
 override ADMISSION_MAX_PROCESSES := {{ make.admission.max_processes }}
@@ -78,7 +80,7 @@ override ADMISSION_MAX_PROCESSES := {{ limits.max_processes }}
 endif
 {%- endfor %}
 {%- if make.admission.host_load_gate %}
-ifneq ($(filter $(ADMISSION_VERB),{{ make.admission.gated_verbs | join(" ") }}),)
+ifneq ($(filter $(ADMISSION_VERBS),{{ make.admission.gated_verbs | join(" ") }}),)
 override ADMISSION_LOAD5 := $(shell awk -v limit=$(ADMISSION_MAX_LOAD5) '$$2 > limit { print $$2 }' /proc/loadavg)
 ifneq ($(.SHELLSTATUS),0)
 $(error Cannot read the 5-minute load average from /proc/loadavg)
@@ -269,6 +271,7 @@ endif
 {% for verb in make.verbs if make_profile in verb.profiles %}{% set profile.verbs = profile.verbs + [verb] %}{% endfor -%}
 {% set release_names = release_verbs | map(attribute="name") | list -%}
 {% set script_verbs = extra_verbs | rejectattr("name", "in", release_names) | list -%}
+{% set cli_verbs = script_verbs | selectattr("cli") | list -%}
 override PUBLIC_VERBS :={% for verb in profile.verbs %} {{ verb.name }}{% endfor %}{% for verb in extra_verbs %} {{ verb.name }}{% endfor %}
 SCRIPT_VERBS :={% for verb in script_verbs %} {{ verb.name }}{% endfor %}
 {% if script_dispatch %}
@@ -285,10 +288,10 @@ ifneq ($(.SHELLSTATUS),0)
 $(error Failed to inspect custom Make targets in $(CUSTOM_MAKEFILE))
 endif
 ifeq ($(APPROVAL_CONTEXT),{{ make.ci.value }})
-ifneq ($(filter {{ make.approval_verbs | join(" ") }},$(CUSTOM_DECLARED_TARGETS)),)
+ifneq ($(filter {{ make.approval_wrapper_verbs | join(" ") }},$(CUSTOM_DECLARED_TARGETS)),)
 $(error Approval stages cannot be replaced by custom targets)
 endif
-{% for verb in make.approval_verbs %}
+{% for verb in make.approval_wrapper_verbs %}
 ifneq ($(filter _custom-{{ verb }},$(CUSTOM_DECLARED_TARGETS)),)
 override CUSTOM_WRAPPER_REFERENCE_COUNT := {{ custom_reference_count("_builtin-" ~ verb) }}
 ifneq ($(.SHELLSTATUS),0)
@@ -814,9 +817,9 @@ $(addprefix _activated-,$({{ group }}_ROUTED)): _activated-%:
 endif
 {% endif %}
 {%- endmacro -%}
-{% macro verb_description(verb) %}{{ verb.description | replace("\n", " ") | trim | replace("$", "$$") | replace("'", "'\"'\"'") }}{% endmacro -%}
+{% macro help_literal(value) %}{{ value | replace("\n", " ") | trim | replace("$", "$$") | replace("'", "'\"'\"'") }}{% endmacro -%}
 {% for verb in profile.verbs + (extra_verbs | list) %}
-VERB_DESCRIPTION_{{ verb.name }} := {{ verb_description(verb) }}
+VERB_DESCRIPTION_{{ verb.name }} := {{ help_literal(verb.description) }}
 VERB_ARGUMENTS_{{ verb.name }} :={% for argument in verb.arguments %} {{ argument }}{% endfor %}
 {% endfor %}
 VERB_HELP_LINE = printf '  %-16s %s\n' '$(1)' '$(VERB_DESCRIPTION_$(1))'$(if $(strip $(VERB_ARGUMENTS_$(1))),; printf '    Inputs: %s\n' '$(VERB_ARGUMENTS_$(1))')
@@ -909,7 +912,16 @@ endif
 
 _builtin-help:
 	@printf '%s\n' '{{ dist }} [{{ make_profile }}]' ''
+{%- if verb_groups %}
+{% for group in verb_groups %}
+	@printf '%s\n' '{{ help_literal(group.title) }}:'
+{% for verb in profile.verbs + (extra_verbs | list) if (verb.group or make.common_verb_group) == group.name %}
+	@$(call VERB_HELP_LINE,{{ verb.name }})
+{% endfor %}
+{% endfor %}
+{%- else %}
 	@$(foreach verb,$(PUBLIC_VERBS),$(call VERB_HELP_LINE,$(verb));)
+{%- endif %}
 
 # A project owns the sources declared by its manifest. Generated setup
 # initializes only uninitialized governed gitlinks and never touches an
@@ -1121,7 +1133,7 @@ _builtin_fix_all: _builtin_require_environment
 _builtin_clean_generated: _builtin_require_interpreter
 	@$(PROJECT_FLEXT_INFRA) maintenance clean --repository-root "$(PROJECT_ROOT)" --apply
 
-# Heavy verbs (check, tests, tests-full, tests-harness, mod)
+# Heavy verbs (check, check-full, tests, tests-full, tests-harness, mod)
 # admit themselves into the per-host FIFO queue and arm their wall-time budget only once
 # admitted (FLEXT ADR-032, config Infra.gate_admission): queue time never
 # counts against a budget. GEN_PROFILE=1 / MOD_PROFILE=1 capture cProfile.
@@ -1165,6 +1177,9 @@ _builtin-build: _builtin_build_artifacts
 
 _builtin-check: _builtin_check_all
 
+_builtin-check-full:
+	+@$(SELF_MAKE) _activated-check CHECK_PHASE=complete
+
 _builtin-tests: _builtin_tests_all
 _builtin-tests-full: _builtin_tests_full_all
 _builtin-tests-harness: _builtin_tests_harness_all
@@ -1190,11 +1205,22 @@ _builtin-{{ verb.name }}: _builtin_require_environment
 	$(PROJECT_FLEXT_INFRA) release run --repository-root "$(PROJECT_ROOT)" --phase {{ phase }}{% if phase != "plan" %} --apply{% endif %} "$$@"
 {%- endfor %}
 {%- endif %}
+{%- for verb in cli_verbs %}
+{% for argument in verb.arguments %}
+export FLEXT_VERB_{{ argument }} := $(value {{ argument }})
+{% endfor %}
+_builtin-{{ verb.name }}: _builtin_require_environment
+	@set -eu; set --; \
+{%- for argument in verb.arguments %}
+	if [ -n "$$FLEXT_VERB_{{ argument }}" ]; then set -- "$$@" --{{ argument | lower | replace('_', '-') }} "$$FLEXT_VERB_{{ argument }}"; fi; \
+{%- endfor %}
+	"$(RUNTIME_BIN)/{{ verb.cli[0] }}" {{ verb.cli[1:] | join(' ') }} "$$@"
+{%- endfor %}
 {%- if script_dispatch %}
 # Repository-owned script verbs route through the promoted command framework:
 # custom.mk handlers override via RUN_PUBLIC; otherwise the declared dispatcher
 # resolves the verb and its literal WHAT input through its own command registry.
-{%- for verb in script_verbs %}
+{%- for verb in script_verbs if not verb.cli %}
 _builtin-{{ verb.name }}: _builtin_require_environment
 	$(call _dispatch,{{ verb.name }})
 {%- endfor %}

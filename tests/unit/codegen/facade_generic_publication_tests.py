@@ -567,16 +567,21 @@ class TestsFacadeGenericPublication:
             "__all__: list[str]",
         )
         tm.ok(u.Cli.atomic_write_text_file(package / "_models/ledger.py", part))
-        model_source = tm.ok(u.Cli.files_read_text(facade)).replace(
-            "from flext_core import FlextModels\n",
-            "from builtins import bytes as _Bound\n"
-            "from flext_core import FlextModels\n",
-        ).replace(
-            '        """Ledger namespace."""\n',
-            '        """Ledger namespace."""\n\n'
-            "        @staticmethod\n"
-            "        def keep_bound(value: _Bound) -> _Bound:\n"
-            "            return value\n",
+        model_source = (
+            tm
+            .ok(u.Cli.files_read_text(facade))
+            .replace(
+                "from flext_core import FlextModels\n",
+                "from builtins import bytes as _Bound\n"
+                "from flext_core import FlextModels\n",
+            )
+            .replace(
+                '        """Ledger namespace."""\n',
+                '        """Ledger namespace."""\n\n'
+                "        @staticmethod\n"
+                "        def keep_bound(value: _Bound) -> _Bound:\n"
+                "            return value\n",
+            )
         )
         tm.ok(u.Cli.atomic_write_text_file(facade, model_source))
         protocol_facade = package / "protocols.py"

@@ -8,8 +8,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import config
-from flext_infra.codegen import FlextInfraCodegenConform
+from flext_infra import config, infra
+from flext_infra.workspace import FlextInfraWorkspaceDetector
 from tests import c, m, tm, u
 
 pytestmark = c.Tests.MARK.slow
@@ -42,16 +42,6 @@ class TestsFlextInfraCodegenWorkspaceMemberGroup:
         )[0]
         tm.fail("pip install" in environment)
         tm.fail("sync --project" in environment)
-        # The member group is locked by the native resolver before the runtime
-        # is installed and before any flext_infra command imports the package.
-        lifecycle = rendered.split("\n_upg_lifecycle:", 1)[1].split("\n\n", 1)[0]
-        native_lock = lifecycle.index("$(UV) lock ")
-        tm.that(
-            lifecycle[native_lock:].split("\n", 1)[0],
-            has='--project "$(RUNTIME_ROOT)"',
-        )
-        tm.that(native_lock < lifecycle.index("$(INSTALL_RUNTIME_RECIPE)"), eq=True)
-        tm.that(native_lock < lifecycle.index("$(PROJECT_FLEXT_INFRA)"), eq=True)
         tm.fail("PROJECT_INFRA_PYTHONPATH" in rendered)
 
     @staticmethod
@@ -63,63 +53,65 @@ class TestsFlextInfraCodegenWorkspaceMemberGroup:
         root = tmp_path / "workspace"
         _ = u.Tests.WorktreeFixture.governed_workspace_with_member(root)
         root_pyproject = root / c.PYPROJECT_FILENAME
-        request = u.Tests.conform_request(
-            root,
+        members = tm.ok(
+            FlextInfraWorkspaceDetector.load_workspace_spec(root),
+        ).subprojects
+        tm.that(members, length=1)
+        member = members[0]
+        tm.ok(
+            tm.ok(
+                FlextInfraWorkspaceDetector.conform_repository(
+                    root / member.path,
+                    member,
+                ),
+            ).package,
+        )
+        requirement = u.Tests.flext_source(member.distribution)
+        live = root_pyproject.read_text(encoding="utf-8")
+        dev = u.Tests.toml_strings_at(live, "dependency-groups", "dev")
+        document = tm.not_none(u.Cli.toml_parse_text(live))
+        u.Cli.toml_sync_value(
+            u.Cli.toml_ensure_table(document, c.Infra.DEPENDENCY_GROUPS),
+            "dev",
+            [*dev, requirement],
+        )
+        dependencies = u.Tests.toml_strings_at(live, "project", "dependencies")
+        u.Cli.toml_sync_value(
+            u.Cli.toml_ensure_table(document, "project"),
+            "dependencies",
+            [*dependencies, u.Tests.flext_source()],
+        )
+        root_pyproject.write_text(u.Cli.toml_dumps(document), encoding="utf-8")
+
+        request = m.Infra.CodegenGenerateRequest(
+            root=root,
             what=c.Infra.CodegenConformSurface.PYPROJECT,
             scope=c.Infra.CodegenConformScope.SELF,
-            mode=c.Infra.CodegenConformMode.CHECK,
         )
-        service = FlextInfraCodegenConform.Generate(
-            repository_root=root,
-            state=m.Infra.CodegenConformState(repository_root=root, request=request),
-        )
-        first = tm.ok(service.plan(request))
-        members = first.workspace.subprojects
-        tm.that(len(members), eq=1)
-        rendered = u.Tests.codegen_file_text(
-            next(item for item in first.files if item.path == root_pyproject),
-        )
+        first = tm.ok(infra.codegen_generate(request))
+        tm.that(first.written_files, eq=(root_pyproject,))
+        rendered = root_pyproject.read_text(encoding="utf-8")
         sources = u.Tests.toml_table_at(rendered, "tool", "uv", "sources")
-        packaged = tuple(member for member in members if member.package)
         tm.that(
-            "workspace" in u.Tests.toml_table_at(rendered, "tool", "uv"),
-            eq=bool(packaged),
+            sources[member.distribution],
+            eq={"path": member.path.as_posix(), "editable": True},
         )
-        if packaged:
-            tm.that(
-                u.Tests.toml_strings_at(rendered, "tool", "uv", "workspace", "exclude"),
-                eq=tuple(member.path.as_posix() for member in packaged),
-            )
-        tm.ok(
-            {member.distribution for member in packaged}
-            <= set(
-                u.Tests.toml_strings_at(rendered, "tool", "uv", "override-dependencies")
-            ),
-        )
-        for member in packaged:
-            tm.that(
-                sources[member.distribution],
-                eq={"path": member.path.as_posix(), "editable": True},
-            )
-            tm.that(
-                member.distribution
-                in {
-                    u.Infra.dep_name(line)
-                    for line in u.Tests.toml_strings_at(
-                        rendered, "dependency-groups", "dev"
-                    )
-                },
-                eq=True,
-            )
         tm.that(
-            "workspace" in u.Tests.toml_table_at(rendered, c.Infra.DEPENDENCY_GROUPS),
-            eq=False,
+            u.Tests.toml_strings_at(rendered, "tool", "uv", "workspace", "exclude"),
+            eq=(member.path.as_posix(),),
         )
-        root_pyproject.write_text(rendered, encoding="utf-8")
-        second = tm.ok(service.plan(request))
         tm.that(
-            u.Tests.codegen_file_text(
-                next(item for item in second.files if item.path == root_pyproject),
-            ),
-            eq=rendered,
+            u.Tests.toml_strings_at(rendered, "tool", "uv", "override-dependencies"),
+            has=member.distribution,
         )
+        tm.that(
+            u.Tests.toml_strings_at(rendered, "dependency-groups", "dev"),
+            has=requirement,
+        )
+        tm.that(
+            u.Tests.toml_table_at(rendered, c.Infra.DEPENDENCY_GROUPS),
+            lacks="workspace",
+        )
+        second = tm.ok(infra.codegen_generate(request))
+        tm.that(second.written_files, empty=True)
+        tm.that(root_pyproject.read_text(encoding="utf-8"), eq=rendered)

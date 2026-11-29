@@ -269,7 +269,7 @@ class FlextInfra(
         A selector-free run converges the complete active catalog (ADR-028
         Decision 18 item 2); a selection only narrows the focus. Laws must be
         claimed by an active owner; authored rule IDs must exist in a governed
-        repository's authored catalog. Generated rule IDs (``<shape>--...``)
+        repository's authored or text-rule catalog. Generated IDs (``<shape>--...``)
         are proved by the exact plan selection.
 
         Returns:
@@ -278,23 +278,7 @@ class FlextInfra(
         """
         if request.rule_ids is not None:
             root = u.Infra.resolve_repository_root_or_cwd(request.repository_root)
-            authored: set[str] = set()
-            for project in u.Infra.governed_project_roots(root):
-                planned = u.Infra.codemod_compose_rule_plan(project, {project: None})
-                if planned.failure:
-                    return r[bool].from_failure(planned)
-                authored.update(rule.id for rule in planned.value.rules)
-            unknown = sorted(
-                rule_id
-                for rule_id in request.rule_ids
-                if rule_id not in authored
-                and c.Infra.CODEMOD_GENERATED_ID_SEPARATOR not in rule_id
-            )
-            if unknown:
-                return r[bool].fail(
-                    "unknown codemod rule IDs: " + ", ".join(unknown),
-                    error_code=c.ErrorCode.NOT_FOUND,
-                )
+            return FlextInfra._mod_rule_selection(root, request.rule_ids)
         if request.laws is None:
             return r[bool].ok(value=True)
         catalog = u.Infra.enforcement_catalog()
@@ -307,6 +291,38 @@ class FlextInfra(
             return r[bool].fail(
                 "refactor mod --laws names laws no active owner claims: "
                 + ", ".join(sorted(unknown))
+            )
+        return r[bool].ok(value=True)
+
+    @staticmethod
+    def _mod_rule_selection(root: Path, rule_ids: Sequence[str]) -> p.Result[bool]:
+        """Authenticate a text-only selection or the IDs owned by the rule plans.
+
+        Returns:
+            Selection accepted or the first catalog or unknown-ID failure.
+
+        """
+        text_rules = codemod.FlextInfraModTextGateEngine.load_rules(root)
+        if text_rules.failure:
+            return r[bool].from_failure(text_rules)
+        if frozenset(rule_ids).issubset(rule.rule_id for rule in text_rules.value):
+            return r[bool].ok(value=True)
+        authored: set[str] = set()
+        for project in u.Infra.governed_project_roots(root):
+            planned = u.Infra.codemod_compose_rule_plan(project, {project: None})
+            if planned.failure:
+                return r[bool].from_failure(planned)
+            authored.update(rule.id for rule in planned.value.rules)
+        unknown = sorted(
+            rule_id
+            for rule_id in rule_ids
+            if rule_id not in authored
+            and c.Infra.CODEMOD_GENERATED_ID_SEPARATOR not in rule_id
+        )
+        if unknown:
+            return r[bool].fail(
+                "unknown codemod rule IDs: " + ", ".join(unknown),
+                error_code=c.ErrorCode.NOT_FOUND,
             )
         return r[bool].ok(value=True)
 

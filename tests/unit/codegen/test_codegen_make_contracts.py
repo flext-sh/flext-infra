@@ -154,10 +154,25 @@ class TestsFlextInfraCodegenMakeContracts:
 
     @staticmethod
     @c.Tests.MARK.slow
+    @c.Tests.MARK.parametrize(
+        ("goals", "exit_code"),
+        [
+            ((c.Infra.VERB_CHECK,), 0),
+            ((c.Infra.VERB_CHECK_FULL,), 0),
+            ((c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL), 0),
+            ((c.Infra.VERB_CHECK_FULL, c.Infra.VERB_CHECK), 0),
+            ((c.Infra.VERB_CHECK_FULL,), 17),
+        ],
+    )
+    @c.Tests.MARK.parametrize("from_environment", [None, False, True])
     def test_scaffold_make_runs_pre_and_post_verb_hooks_in_order(
         tmp_path: Path,
+        goals: tuple[str, ...],
+        exit_code: int,
+        *,
+        from_environment: bool | None,
     ) -> None:
-        """Generated dispatch runs pre-<verb>, custom handler, post-<verb> in order."""
+        """Public checks preserve their phase, hooks and first handler failure."""
         root, _ = u.Tests.render_make_environment(
             tmp_path,
             c.Infra.MakeProfile.STANDALONE,
@@ -167,26 +182,72 @@ class TestsFlextInfraCodegenMakeContracts:
             u.Cli.atomic_write_text_file(
                 root / "custom.mk",
                 ".PHONY: pre-check post-check _custom-check\n"
-                "pre-check:\n\t@echo HOOK_PRE\n"
-                "_custom-check:\n\t@echo HANDLER_BODY\n"
-                "post-check:\n\t@echo HOOK_POST\n",
+                "pre-check:\n"
+                '\t@printf "HOOK_PRE:%s\\n" "$$CHECK_PHASE"\n'
+                "_custom-check:\n"
+                '\t@printf "HANDLER_BODY:%s\\n" "$$CHECK_PHASE"\n'
+                f"\t@exit {exit_code}\n"
+                "post-check:\n"
+                '\t@printf "HOOK_POST:%s\\n" "$$CHECK_PHASE"\n',
             ),
         )
-        output = tm.ok(
-            u.Tests.run_isolated_make(["--no-print-directory", "check"], cwd=root),
+        approval_context = (
+            u.Infra.env_value(config.Infra.codegen.make.ci.variable).strip()
+            == config.Infra.codegen.make.ci.value
+            or u.Infra.env_value(config.Infra.codegen.make.ci.remote_variable)
+            == config.Infra.codegen.make.ci.remote_value
         )
+        selector = (
+            [f"CHECK_PHASE={c.Infra.CheckPhase.PRIMARY.value}"]
+            if from_environment is False
+            else []
+        )
+        environment = (
+            {"CHECK_PHASE": c.Infra.CheckPhase.PRIMARY.value}
+            if from_environment
+            else {}
+        )
+        with u.Tests.env_vars_context(vars_to_clear=("CHECK_PHASE",)):
+            output = tm.ok(
+                u.Tests.run_isolated_make(
+                    ["--no-print-directory", *goals, *selector],
+                    cwd=root,
+                    env=environment,
+                ),
+            )
+        if approval_context:
+            tm.fail(u.Cli.process_succeeded(output.outcome))
+            tm.that(output.stderr, has="_custom-check must chain _builtin-check")
+            tm.that(output.stdout, lacks=["HOOK_PRE", "HANDLER_BODY", "HOOK_POST"])
+            return
         tm.that(
             u.Cli.process_succeeded(output.outcome),
-            eq=True,
+            eq=exit_code == 0,
             msg=output.stdout + output.stderr,
         )
-        combined = output.stdout + output.stderr
-        pre_at = combined.find("HOOK_PRE")
-        body_at = combined.find("HANDLER_BODY")
-        post_at = combined.find("HOOK_POST")
-        tm.ok(pre_at >= 0 and body_at >= 0 and post_at >= 0)
-        tm.ok(pre_at < body_at)
-        tm.ok(body_at < post_at)
+        events = ("HOOK_PRE", "HANDLER_BODY", "HOOK_POST")
+        observed = [
+            line
+            for line in output.stdout.splitlines()
+            if line.partition(":")[0] in events
+        ]
+        expected: list[str] = []
+        for goal in goals:
+            phase = (
+                c.Infra.CheckPhase.COMPLETE
+                if goal == c.Infra.VERB_CHECK_FULL
+                else c.Infra.CheckPhase.PRIMARY
+            )
+            expected.extend(
+                f"{event}:{phase.value}"
+                for event in (events if exit_code == 0 else events[:2])
+            )
+            if exit_code:
+                break
+        if exit_code:
+            tm.that(output.stderr, has=f"Error {exit_code}")
+            tm.that(output.stdout, lacks="HOOK_POST:")
+        tm.that(observed, eq=expected)
 
     @staticmethod
     def test_custom_make_accepts_pre_post_verb_hooks(

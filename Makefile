@@ -434,7 +434,7 @@ endif
 endif
 ifneq ($(GITHUB_CREDENTIAL_EXECUTABLE),)
 override GITHUB_CREDENTIAL_SOURCE := command
-override GITHUB_TOKEN := $(shell $(HOST_MISE_SCOPE) "$(BOOTSTRAP_MISE)" exec -- gh auth token)
+override GITHUB_TOKEN := $(shell $(HOST_MISE_SCOPE) MISE_AUTO_INSTALL=0 "$(BOOTSTRAP_MISE)" -C "$$HOME" exec -- gh auth token)
 override GITHUB_CREDENTIAL_STATUS := $(.SHELLSTATUS)
 endif
 endif

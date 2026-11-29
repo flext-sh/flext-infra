@@ -19,6 +19,22 @@ from flext_infra.codegen import FlextInfraCodegenFixer
 from tests import c, p, tm, u
 
 
+def _write_import_fixture(
+    path: Path, package_name: str, partner: str | None = None
+) -> None:
+    """Write a lint-clean Python module with an optional real runtime import."""
+    notice = u.Infra.copyright_notice(path.parent, module=path)
+    source = f'"""Runtime import graph fixture.\n\n{notice}\n"""\n'
+    if partner is not None:
+        source += (
+            f"\nfrom {package_name} import {partner}\n\n\n"
+            "def partner_name() -> str:\n"
+            '    """Return the name of the imported module."""\n'
+            f"    return {partner}.__name__\n"
+        )
+    path.write_text(source, encoding="utf-8")
+
+
 def _reports_import_cycle(result: p.Infra.AutoFixResult) -> bool:
     """Return whether one auto-fix result reports an IMPORT-CYCLE skip."""
     return any(
@@ -78,15 +94,13 @@ class TestsFlextInfraCodegenFixerCycleProof:
         tmp_path: Path, session_runtime: p.Tests.SessionRuntime
     ) -> None:
         """Two modules importing each other are both flagged as cycle members."""
-        project = u.Tests.create_codegen_project(
-            tmp_path=tmp_path,
-            name="cycle-proj",
-            pkg_name="cycle_pkg",
-            files={
-                "alpha.py": "from cycle_pkg import beta\n",
-                "beta.py": "from cycle_pkg import alpha\n",
-            },
+        project, package = u.Tests.create_lazy_init_workspace(
+            tmp_path,
+            project_name="cycle-proj",
+            package_name="cycle_pkg",
         )
+        for current, partner in (("alpha", "beta"), ("beta", "alpha")):
+            _write_import_fixture(package / f"{current}.py", package.name, partner)
         results = _fix_workspace(
             tmp_path=tmp_path,
             project=project,
@@ -108,15 +122,13 @@ class TestsFlextInfraCodegenFixerCycleProof:
         tmp_path: Path, session_runtime: p.Tests.SessionRuntime
     ) -> None:
         """A tree without cycles records no IMPORT-CYCLE violation."""
-        project = u.Tests.create_codegen_project(
-            tmp_path=tmp_path,
-            name="clean-proj",
-            pkg_name="clean_pkg",
-            files={
-                "alpha.py": "from clean_pkg import beta\n",
-                "beta.py": "",
-            },
+        project, package = u.Tests.create_lazy_init_workspace(
+            tmp_path,
+            project_name="clean-proj",
+            package_name="clean_pkg",
         )
+        _write_import_fixture(package / "alpha.py", package.name, "beta")
+        _write_import_fixture(package / "beta.py", package.name)
         results = _fix_workspace(
             tmp_path=tmp_path,
             project=project,
