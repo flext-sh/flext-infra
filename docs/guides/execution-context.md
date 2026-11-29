@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-11-29.3; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-11-29.4; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -5500,13 +5500,15 @@ is shared across the requested letters; qualified publishers remain qualified
 (`infra.contracts` and `infra.pulumi.lib` are independent publication boundaries).
 Source ancestry and declaration kinds retain the configured owner precedence;
 direct protocol declarations are not confused with concrete protocol descendants.
-Facade namespace admission identifies a direct `Protocol` base through the native
-resolved superclass identities, including aliased imports and `Protocol[T]` after
-`__mro_entries__` expansion. An unresolved provider retained by a previous generated
-facade is not a protocol marker; its admission and re-derivation remain with the
-existing generated-provider owners. Authored unresolved bases still fail explicitly.
-A namespace that directly combines `Protocol` with a concrete part still fails
-before publication, including classes nested in that namespace. Generated facade
+Facade namespace admission identifies `Protocol` among the direct effective bases
+returned by the native source engine, including aliased imports and parameterized
+bases such as `Protocol[T]`. The engine owns their `__mro_entries__` expansion;
+this decision does not compare generic alias identities or discard their arguments.
+An unresolved provider retained by a previous generated facade is not a protocol
+marker; its admission and re-derivation remain with the existing generated-provider
+owners, while authored unresolved bases retain their explicit failure. A namespace
+that directly combines `Protocol` with a concrete part still fails before
+publication. The same rule applies to nested namespace classes. Generated facade
 header rewrites retain the source offsets of the enclosing owner until stale bases
 have been removed.
 Binding identity is proven by the same alias declaration or exact nominal binding,

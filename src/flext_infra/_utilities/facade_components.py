@@ -1759,24 +1759,28 @@ class FlextInfraUtilitiesFacadeComponents:
                 ).base_bindings
                 if binding is not None
             ]
-            if not any(
-                types.py_class(protocol) and cls._same_facade_target(base, protocol)
-                for base in klass.get_superclasses()
-            ):
-                continue
             # An aliased import (``Protocol as Interface``) is one class.
-            concrete = [
-                expression
-                for expression, base in bases
+            marked_bases = [
+                base
+                for _expression, base in bases
                 if types.py_class(base)
-                and base.get_name() != "object"
-                and not any(
+                and any(
                     types.py_class(marker) and cls._same_facade_target(ancestor, marker)
                     for ancestor in base.get_mro()
                     for marker in markers
                 )
             ]
-            if concrete:
+            concrete = [
+                expression
+                for expression, base in bases
+                if types.py_class(base)
+                and base.get_name() != "object"
+                and base not in marked_bases
+            ]
+            if concrete and any(
+                types.py_class(protocol) and cls._same_facade_target(base, protocol)
+                for base in klass.get_superclasses()
+            ):
                 message = (
                     f"Facade namespace {klass.get_name()} declares Protocol beside "
                     f"non-protocol parts {concrete}: {path}; fix: remove the "
