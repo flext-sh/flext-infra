@@ -282,12 +282,17 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
         for path, source in sources.items():
             if source.startswith(c.Infra.AUTOGEN_MARKER):
                 continue
-            located = layers.import_namespace(root, path)
+            owner = FlextInfraUtilitiesProjectDiscovery.nearest_project_root(
+                root, path, source_project=project
+            )
+            if owner is None:
+                continue
+            located = layers.import_namespace(owner, path, source_project=project)
             if located is None:
                 continue
             namespace, module = located
             package = FlextInfraUtilitiesProjectDiscovery.package_name_for_dir(
-                namespace, project_root=root, source_project=project
+                namespace, project_root=owner, source_project=project
             )
             if (
                 layers.import_module_role(

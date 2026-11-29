@@ -4898,7 +4898,9 @@ exporting the source plan. The same captured native closure feeds both census
 evidence and the optional artifact; exporting it does not start a second source
 scan or require a placeholder rename decision. The ordinary census contract is
 unchanged when neither option is supplied. External roots remain exact request
-inputs and never expand through an implicit host-wide inventory.
+inputs and never expand through an implicit host-wide inventory. Declaration
+relocation resolves each source namespace from its own manifest, including when
+the producer and its external consumer are sibling Git checkouts.
 Source-only capture returns that authenticated closure directly; it does not
 enter declaration-renaming analysis or recapture the same candidate. Explicit
 rename plans continue to require real, nonempty naming decisions.
@@ -5597,9 +5599,10 @@ The native project's identity remains stable across candidate bindings; identity
 alone therefore does not authenticate a derived memo. Derived facade census and
 resolver observations belong to the active source binding, rather than a
 process-global `id(project)` key. Reuse the native parsed facts and their own
-invalidation; do not add another versioned cache or counter merely to preserve
-that stale memo. Physical before-images remain authenticated separately and are
-never rebaselined by a candidate transition.
+invalidation. A new source epoch discards cached finder results. Rope elects
+a module against the current roots when a consumer next requests it. Physical
+before-images remain authenticated separately and retain their original baseline
+across candidate transitions.
 
 Source-base lazy declarations read the bound candidate through the injected
 project's authenticated source access. A captured module path identifies its

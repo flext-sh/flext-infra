@@ -29,6 +29,7 @@ class TestsFlextInfraDeclarationImportConsumers:
     ) -> None:
         """A normal static return chain is not a descriptor argument contract."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        tm.ok(u.Tests.create_python_environment(root))
         path = package / "service.py"
         source = (
             "class Service:\n"

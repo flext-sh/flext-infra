@@ -696,7 +696,7 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
             return
         files.rescan()
         FlextInfraUtilitiesRopeRuntime.invalidate_annotation_alias_indices()
-        self._refresh_source_finders()
+        self._invalidate_source_finders()
         FlextInfraUtilitiesRopeRuntime.project_core(self).module_cache.forget_all_data()
 
     @property
@@ -859,7 +859,7 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
             FlextInfraUtilitiesRopeRuntime.invalidate_annotation_alias_indices()
         self._notify_source_changes(changed, previous_directories)
         if changed_epoch:
-            self._refresh_source_finders()
+            self._invalidate_source_finders()
             # Roots and membership change this project's resolver epoch even
             # when no cached resource changed. Native imported-module and MRO
             # conclusions belong to that epoch; retaining their ASTs is safe,
@@ -948,32 +948,10 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
                 else:
                     observer.resource_changed(resource)
 
-    def _refresh_source_finders(self) -> None:
-        """Re-elect memoized native lookups after membership or root changes.
-
-        No parsed-module cache is cleared. Negative lookups are reconsidered
-        through Rope's own resolver, and unchanged resource elections remain.
-
-        Raises:
-            TypeError: The native resolver returns a non-resource.
-
-        """
-        memo = self._frozen_modules
-        if memo is None:
-            return
-        for name, folder_name in tuple(memo):
-            folder: Folder | None = None
-            if folder_name is not None:
-                path = Path(folder_name)
-                resource = self._source_resource(
-                    path if path.is_absolute() else Path(self.root.real_path) / path,
-                    folder=True,
-                )
-                if not isinstance(resource, Folder):
-                    msg = "module lookup context is not a native folder"
-                    raise TypeError(msg)
-                folder = resource
-            memo[name, folder_name] = self.find_module_native(name, folder)
+    def _invalidate_source_finders(self) -> None:
+        """Discard cached elections so the next native lookup uses the current view."""
+        if self._frozen_modules is not None:
+            self._frozen_modules.clear()
 
     def source_query(
         self, path: Path, predicate: Literal["exists", "isfile", "isdir"]
