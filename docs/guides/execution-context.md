@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-11-29.30; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-11-29.32; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -1928,11 +1928,18 @@ validation adds conformance observation with `scope=self` and documentation
 validation/audit for the invoked root after the captured gates. These additional
 root checks have their own target selection. A primary receipt does not include
 those additional checks.
-Full operations run when explicitly requested by the operator or a declared
-workflow step; invoking bare `make check` or `make tests` does not select them.
-The documentation workflow retains its declared complete check after `make build`
-and invokes it as `make check-full`. The CI workflow also exposes an optional
-`full_check` boolean on
+Full operations run when explicitly requested by the operator; invoking bare
+`make check` or `make tests` does not select them. The documentation workflow
+retains `make setup`, `make build` and one check of the tree used to build the site.
+Its `full_check` boolean on `workflow_dispatch` is optional and defaults to false.
+Automatic pushes and dispatches with that default select the typed primary check
+row. Only `workflow_dispatch` with `full_check=true` selects the complete row,
+rendered as `make check-full`; the primary step uses the exact complementary
+condition. Both checks inherit `make.ci.value` from the Docs job environment,
+preserve the original failure and scoped report uploads, and run only after a
+successful build. Docs retains its `push` and `workflow_dispatch` triggers and
+does not select `tests-full`. A primary Docs result proves only its declared phase.
+The CI workflow also exposes an optional `full_check` boolean on
 `workflow_dispatch` and `workflow_call`, defaulting to false. It runs
 `make check-full` with `make.ci.value`, in addition to the unchanged required CI
 operations. It preserves read-only CI execution and the CI gate partition while
@@ -4724,13 +4731,21 @@ key or cache record, including when a reserve collision was reported. The
 dispatch-only matrix groups runs by workflow, event and ref without accessing a PR
 number.
 
-CI uploads the reports that the original operations produced on every job outcome,
-including successful checks, completed failures and interrupted runs. The upload also
-runs when no test workflow row is selected, preserving the check reports independently.
-Its allowlist includes structured check summaries, original
-suite/selection/inventory process outcomes, selection manifests, run context and
-accounting, cache integrity decisions and Markdown reconciliation. Raw process and test
-logs remain outside that artifact. Generation publication receipts include the latest
+For a non-cancelled job, CI uploads the existing structured reports after at least
+one post-setup approval row has succeeded or failed. Its allowlist includes
+structured check summaries from successful checks, completed failures and interrupted
+operations. This upload also runs when no test workflow row is selected, preserving
+the check reports independently. Raw process and test logs remain outside that
+structured artifact.
+On failure, the existing failure artifact preserves the files produced under
+`make.gate_receipts_directory` and `make.testmon_cache.reports_directory`, provided
+a post-setup approval row has succeeded or failed. This includes the original suite,
+selection and inventory process outcomes, selection manifests, run context and
+accounting, cache integrity decisions, Markdown reconciliation and raw logs actually
+produced. A later complete-check or custom post-step failure, including FULL
+qualification, retains these diagnostics even when the approval rows succeeded.
+A setup failure alone does not trigger this upload.
+Generation publication receipts include the latest
 receipt and immutable transaction history, retaining written, retained, attempted and
 pending targets without source snapshots. Planning evidence records candidate HEAD
 and dirty state when the selected root owns a Git repository, otherwise an explicit
@@ -4817,9 +4832,10 @@ revalidation. Configuration or runtime drift still prevents receipt publication.
 native pytest runner captures its candidate immediately before the original suite
 process and publishes original receipts after accounting and diagnostics are written. It
 retains its existing deadline and testmon execution. Both producers share the same
-capture and report-binding owner. CI preserves the public original receipts and their
-required structured reports, while omitting private checkpoints, commands and capture
-errors. The Make policy and receipt directory come from the typed codegen specification.
+capture and report-binding owner. The regular structured CI artifact preserves the
+public original receipts and their required structured reports, while omitting private
+checkpoints, commands and capture errors. The Make policy and receipt directory come
+from the typed codegen specification.
 CI signing/restore wiring, zero-execution cache evidence and other stage adapters remain
 required integration work. Verifying a setup proof never provisions a fresh runner.
 

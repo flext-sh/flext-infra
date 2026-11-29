@@ -12,7 +12,7 @@ from flext_infra import config
 from tests import c, m, tm, u
 
 # Each scenario's candidate checkout is set up from its committed locks before
-# any item starts. Make tests-full owns the native installer and conform boundary.
+# any item starts. Make tests-harness owns the native installer and conform boundary.
 pytestmark = [c.Tests.MARK.slow, c.Tests.MARK.remote]
 
 

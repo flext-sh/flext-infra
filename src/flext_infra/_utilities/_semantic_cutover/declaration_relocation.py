@@ -288,7 +288,7 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
             if source.startswith(c.Infra.AUTOGEN_MARKER):
                 continue
             located = cls._declaration_import_namespace(
-                root, path, project_roots=project_roots, source_project=project
+                path, project_roots=project_roots, source_project=project
             )
             if located is None:
                 continue
@@ -327,7 +327,6 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
 
     @staticmethod
     def _declaration_import_namespace(
-        repository_root: Path,
         path: Path,
         *,
         project_roots: tuple[Path, ...],
@@ -342,8 +341,18 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
             ValueError: If a source has no elected project owner.
 
         """
-        owner = FlextInfraUtilitiesProjectDiscovery.nearest_project_root(
-            repository_root, path, source_project=source_project
+        resolved = path.resolve()
+        boundary = max(
+            (member for member in project_roots if resolved.is_relative_to(member)),
+            key=lambda member: len(member.parts),
+            default=None,
+        )
+        owner = (
+            FlextInfraUtilitiesProjectDiscovery.nearest_project_root(
+                boundary, resolved, source_project=source_project
+            )
+            if boundary is not None
+            else None
         )
         if owner is None or owner not in project_roots:
             msg = f"declaration source project owner is unresolved: {path}"
