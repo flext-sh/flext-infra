@@ -601,7 +601,10 @@ class FlextInfraCodegenConformExecute(FlextInfraCodegenConformPlan):
             )
         changes = self._admitted_plans(request, plan).flat_map(
             lambda files: u.Cli.atomic_verify_binary_file_states(
-                tuple(state for file in files for state in (file.before, *file.inputs))
+                tuple(file.before for file in files),
+                read_only_states=tuple(
+                    state for file in files for state in file.inputs
+                ),
             ).flat_map(lambda _: ports.file_publisher.normalized_codegen_changes(files))
         )
         if changes.failure:
