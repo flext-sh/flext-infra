@@ -29,7 +29,7 @@ class TestsFlextInfraToolchainGoBackend:
             f"      - name: go\n        version: {version}\n"
             "        version_probe:\n          binary: go\n"
             "          arguments: [version]\n"
-            '          pattern: "^go version go{version} "\n',
+            f'          pattern: "^go version go{{version}} "\n',
             encoding="utf-8",
         )
         u.Tests.initialize_git_repo(tmp_path)
