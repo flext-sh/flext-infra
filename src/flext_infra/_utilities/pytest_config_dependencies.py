@@ -39,6 +39,8 @@ from importlib import import_module
 from importlib.util import find_spec
 from pathlib import Path
 
+from flext_core import FlextConfig
+
 from flext_infra import FlextInfraConfig, c, p, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
@@ -125,12 +127,21 @@ class FlextInfraUtilitiesPytestConfigDependencies:
                     self.sources[os.path.realpath(source)] = self.relative(source)
             if package_dir is not None and find_spec(package_dir.name) is not None:
                 singleton = getattr(import_module(package_dir.name), "config", None)
-                if singleton is not None and not isinstance(singleton, p.BaseModel):
-                    # A FLEXT package publishes its root as a lazy stand-in;
-                    # the root's own fetch_global() publishes and returns it.
+                if isinstance(singleton, type) and issubclass(singleton, FlextConfig):
+                    # A config class also satisfies the structural model protocol;
+                    # its own fetch_global() publishes and returns the instance.
+                    singleton = singleton.fetch_global()
+                elif (
+                    singleton is not None
+                    and not isinstance(singleton, type)
+                    and not isinstance(singleton, p.BaseModel)
+                ):
+                    # Lazy stand-ins resolve through their existing public owner.
                     singleton = singleton.fetch_global()
                 if singleton is not None:
-                    if not isinstance(singleton, p.BaseModel):
+                    if isinstance(singleton, type) or not isinstance(
+                        singleton, p.BaseModel
+                    ):
                         msg = (
                             f"{package_dir.name}.config does not resolve to a "
                             f"model: {type(singleton).__qualname__}"

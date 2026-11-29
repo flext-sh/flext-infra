@@ -11,6 +11,8 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+import pytest
+
 from flext_infra import config, infra
 from flext_infra.codegen import FlextInfraCodegenConform
 from flext_infra.workspace import FlextInfraWorkspaceDetector
@@ -85,6 +87,67 @@ def _declared_candidate_campaign(
         ),
     )
     return source, candidate
+
+
+@pytest.fixture
+def pyproject_candidate_campaign(tmp_path: Path) -> tuple[Path, Path]:
+    """Render the provider and target for the pyproject recovery scenarios.
+
+    Returns:
+        The provider checkout and its declared target.
+
+    """
+    return _declared_candidate_campaign(
+        tmp_path, c.Infra.CodegenConformSurface.PYPROJECT
+    )
+
+
+@pytest.fixture
+def docs_candidate_campaign(tmp_path: Path) -> tuple[Path, Path]:
+    """Render the provider and target for docs configuration recovery.
+
+    Returns:
+        The provider checkout and its declared target.
+
+    """
+    return _declared_candidate_campaign(
+        tmp_path, c.Infra.CodegenConformSurface.DOCS_CONFIG
+    )
+
+
+@pytest.fixture
+def candidate_campaign(tmp_path: Path) -> tuple[Path, Path, Path]:
+    """Render the source and both target checkouts before exercising recovery.
+
+    Returns:
+        The declared source checkout followed by its two targets.
+
+    """
+    source, _ = u.Tests.render_make_environment(
+        tmp_path / "source",
+        c.Infra.MakeProfile.STANDALONE,
+    )
+    first, _ = u.Tests.render_make_environment(
+        tmp_path / "first",
+        c.Infra.MakeProfile.STANDALONE,
+    )
+    second, _ = u.Tests.render_make_environment(
+        tmp_path / "second",
+        c.Infra.MakeProfile.STANDALONE,
+    )
+    for root in (first, second):
+        _write_candidate_targets(root, ())
+    _write_candidate_targets(
+        source,
+        tuple(
+            m.Infra.CandidateBootstrapTargetSpec(
+                path=Path(os.path.relpath(root, source)),
+                what=c.Infra.CodegenConformSurface.MAKEFILE,
+            )
+            for root in (first, second)
+        ),
+    )
+    return source, first, second
 
 
 class TestsFlextInfraCodegenCandidateBootstrap:
@@ -290,34 +353,6 @@ class TestsFlextInfraCodegenCandidateBootstrap:
                 })
 
     @staticmethod
-    def _campaign(tmp_path: Path) -> tuple[Path, Path, Path]:
-        source, _ = u.Tests.render_make_environment(
-            tmp_path / "source",
-            c.Infra.MakeProfile.STANDALONE,
-        )
-        first, _ = u.Tests.render_make_environment(
-            tmp_path / "first",
-            c.Infra.MakeProfile.STANDALONE,
-        )
-        second, _ = u.Tests.render_make_environment(
-            tmp_path / "second",
-            c.Infra.MakeProfile.STANDALONE,
-        )
-        for root in (first, second):
-            _write_candidate_targets(root, ())
-        _write_candidate_targets(
-            source,
-            tuple(
-                m.Infra.CandidateBootstrapTargetSpec(
-                    path=Path(os.path.relpath(root, source)),
-                    what=c.Infra.CodegenConformSurface.MAKEFILE,
-                )
-                for root in (first, second)
-            ),
-        )
-        return source, first, second
-
-    @staticmethod
     def test_empty_campaign_fails_loud(tmp_path: Path) -> None:
         """An empty typed list cannot produce a green no-op bootstrap.
 
@@ -346,13 +381,10 @@ class TestsFlextInfraCodegenCandidateBootstrap:
     @staticmethod
     @c.Tests.MARK.slow
     def test_duplicate_target_worktree_is_rejected_without_publication(
-        tmp_path: Path,
+        pyproject_candidate_campaign: tuple[Path, Path],
     ) -> None:
         """One worktree cannot receive two competing recovery surfaces."""
-        source, candidate = _declared_candidate_campaign(
-            tmp_path,
-            c.Infra.CodegenConformSurface.PYPROJECT,
-        )
+        source, candidate = pyproject_candidate_campaign
         relative = Path(os.path.relpath(candidate, source))
         _write_candidate_targets(
             source,
@@ -434,10 +466,10 @@ class TestsFlextInfraCodegenCandidateBootstrap:
     @c.Tests.MARK.slow
     def test_initializer_surface_recovers_without_touching_module_source(
         self,
-        tmp_path: Path,
+        candidate_campaign: tuple[Path, Path, Path],
     ) -> None:
         """Dynamic destinations retain source and unchanged native publications."""
-        source, first, _ = self._campaign(tmp_path)
+        source, first, _ = candidate_campaign
         package = first / "src" / u.Infra.project_package_name(first)
         tm.ok(package.is_dir())
         exported = "BootstrapCase"
@@ -496,13 +528,13 @@ class TestsFlextInfraCodegenCandidateBootstrap:
             eq=generated,
         )
 
+    @staticmethod
     @c.Tests.MARK.slow
     def test_complete_generation_is_refused_before_publication(
-        self,
-        tmp_path: Path,
+        candidate_campaign: tuple[Path, Path, Path],
     ) -> None:
         """Bootstrap cannot broaden a recovery target into full generation."""
-        source, first, _ = self._campaign(tmp_path)
+        source, first, _ = candidate_campaign
         declaration = source / c.CONFIG_DIR_NAME / c.Infra.CODEGEN_CONFIG_FILENAME
         declaration.write_text(
             declaration.read_text(encoding="utf-8").replace(
@@ -528,13 +560,13 @@ class TestsFlextInfraCodegenCandidateBootstrap:
     # Real conform transactions over a fixture repository (several full plans
     # per case): integration-scale, so it runs in the slow phase under its
     # per-item bound (rules/workflow/gate-budget.md), never a raised limit.
+    @staticmethod
     @c.Tests.MARK.slow
     def test_invalid_second_target_preserves_first_and_allows_retry(
-        self,
-        tmp_path: Path,
+        candidate_campaign: tuple[Path, Path, Path],
     ) -> None:
         """Planning must finish for every target before any bytes are published."""
-        source, first, second = self._campaign(tmp_path)
+        source, first, second = candidate_campaign
         first_makefile = first / c.Infra.MAKEFILE_FILENAME
         first_makefile.write_text("stale candidate Makefile\n", encoding="utf-8")
         before = tm.ok(
@@ -561,10 +593,13 @@ class TestsFlextInfraCodegenCandidateBootstrap:
             ),
         )
 
+    @staticmethod
     @c.Tests.MARK.slow
-    def test_two_targets_reach_one_repeatable_fixed_point(self, tmp_path: Path) -> None:
+    def test_two_targets_reach_one_repeatable_fixed_point(
+        candidate_campaign: tuple[Path, Path, Path],
+    ) -> None:
         """A successful campaign publishes both and repeats without drift."""
-        source, first, second = self._campaign(tmp_path)
+        source, first, second = candidate_campaign
         for root in (first, second):
             (root / c.Infra.MAKEFILE_FILENAME).write_text(
                 "stale candidate Makefile\n",
@@ -598,13 +633,13 @@ class TestsFlextInfraCodegenCandidateBootstrap:
             eq=True,
         )
 
+    @staticmethod
     @c.Tests.MARK.slow
     def test_makefile_bootstrap_does_not_parse_corrupt_tooling(
-        self,
-        tmp_path: Path,
+        candidate_campaign: tuple[Path, Path, Path],
     ) -> None:
         """Declared topology repairs Make even when a tooling projection is corrupt."""
-        source, first, _ = self._campaign(tmp_path)
+        source, first, _ = candidate_campaign
         pyproject = first / c.PYPROJECT_FILENAME
         content = pyproject.read_text(encoding="utf-8")
         pyproject.write_text(
@@ -627,10 +662,13 @@ class TestsFlextInfraCodegenCandidateBootstrap:
             eq=before,
         )
 
+    @staticmethod
     @c.Tests.MARK.slow
-    def test_check_only_reports_drift_without_publication(self, tmp_path: Path) -> None:
+    def test_check_only_reports_drift_without_publication(
+        candidate_campaign: tuple[Path, Path, Path],
+    ) -> None:
         """A check does not enter the recoverable writer or change a target."""
-        source, first, _ = self._campaign(tmp_path)
+        source, first, _ = candidate_campaign
         first_makefile = first / c.Infra.MAKEFILE_FILENAME
         first_makefile.write_text("stale candidate Makefile\n", encoding="utf-8")
         before = tm.ok(
@@ -650,18 +688,10 @@ class TestsFlextInfraCodegenCandidateBootstrap:
     @staticmethod
     @c.Tests.MARK.slow
     def test_docs_config_conflict_recovers_from_declared_template(
-        tmp_path: Path,
+        docs_candidate_campaign: tuple[Path, Path],
     ) -> None:
-        """A conflicted docs projection is repaired before generation parses.
-
-        Renders two real Make environments and runs two real bootstraps,
-        like its slow-phase sibling below: alone it takes ~9s of the 10s
-        bounded-phase item budget, so it belongs to the declared slow phase.
-        """
-        source, candidate = _declared_candidate_campaign(
-            tmp_path,
-            c.Infra.CodegenConformSurface.DOCS_CONFIG,
-        )
+        """A conflicted docs projection is repaired before generation parses."""
+        source, candidate = docs_candidate_campaign
         projection = candidate / c.Infra.DIR_DOCS / c.Infra.DOCS_CONFIG_FILENAME
         tm.ok(u.Cli.ensure_dir(projection.parent))
         tm.ok(u.Cli.atomic_write_text_file(projection, "<<<<<<< HEAD\n"))
@@ -680,14 +710,11 @@ class TestsFlextInfraCodegenCandidateBootstrap:
     @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("conflict_section", ["tool", "dependency-groups"])
     def test_pyproject_bootstrap_uses_declared_candidate_surface(
-        tmp_path: Path,
+        pyproject_candidate_campaign: tuple[Path, Path],
         conflict_section: str,
     ) -> None:
         """A healthy provider restores a candidate before its own Make can import."""
-        source, candidate = _declared_candidate_campaign(
-            tmp_path,
-            c.Infra.CodegenConformSurface.PYPROJECT,
-        )
+        source, candidate = pyproject_candidate_campaign
         tm.fail(u.Infra.workspace_manifest_path(source).exists())
         projection = candidate / c.PYPROJECT_FILENAME
         # The candidate first reaches its canonical projection, which composes

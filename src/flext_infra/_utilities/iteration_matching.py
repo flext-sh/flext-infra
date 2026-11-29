@@ -118,13 +118,13 @@ class FlextInfraUtilitiesIterationMatching(FlextInfraUtilitiesGitScope):
 
         """
         root = root.resolve()
-        inputs = FlextInfraUtilitiesProjectManagedArtifacts.load_codegen_inputs(
+        policy = FlextInfraUtilitiesProjectManagedArtifacts.load_codegen_policy(
             root
         ).unwrap()
         return cls.scope_excluded_paths(
             root,
             cls.scope_matching_files(root, includes, scope_facts),
-            inputs.spec.analyzer_exclude_globs,
+            policy.analyzer_exclude_globs,
         )
 
     @staticmethod

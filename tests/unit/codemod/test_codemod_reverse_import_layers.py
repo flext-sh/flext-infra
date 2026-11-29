@@ -55,6 +55,7 @@ class TestsFlextInfraCodemodReverseImportLayers:
             "Infra:\n  codegen:\n    repository: {}\n",
             encoding="utf-8",
         )
+        u.Tests.initialize_git_repo(root)
         return module
 
     def test_src_layout_service_is_not_ranked_other(self, tmp_path: Path) -> None:

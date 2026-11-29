@@ -34,31 +34,26 @@ class TestsFlextInfraCodegenConformProgress:
             mode=c.Infra.CodegenConformMode.APPLY,
             what=c.Infra.CodegenConformSurface.MAKEFILE,
         )
-        tm.ok(TestsFlextInfraConformSupport.conform_in_workspace(request, workspace))
+        applied = tm.ok(
+            TestsFlextInfraConformSupport.conform_in_workspace(request, workspace)
+        )
+        tm.that(applied.written_files, eq=(root / c.Infra.MAKEFILE_FILENAME,))
         captured = capsys.readouterr().out
-        tm.that("Codegen Conform" in captured, where=bool, msg=captured[-3000:])
-        tm.that("stage=plan" in captured, where=bool, msg=captured[-3000:])
-        tm.that(
-            "stage=plan repositories=" in captured,
-            where=bool,
-            msg=captured[-3000:],
-        )
-        tm.that(
-            "[1/" in captured and "conform" in captured,
-            where=bool,
-            msg=captured[-3000:],
-        )
-        # The Makefile surface takes the bootstrap path: it renders and
-        # compares the Makefile after the per-repository topology stage.
-        tm.that(
-            "stage=topology repository=" in captured,
-            where=bool,
-            msg=captured[-3000:],
-        )
+        for stage in (
+            "stage=planning state=start",
+            "stage=plan repositories=",
+            (
+                f"stage=repository state=end repository={workspace.repository.name} "
+                f"surface={request.what.value}"
+            ),
+            "stage=admission state=end",
+            "stage=publication state=end",
+        ):
+            tm.that(captured, has=stage, msg=captured[-3000:])
         checked = tm.ok(
             infra.codegen_conform(
                 request.model_copy(update={"mode": c.Infra.CodegenConformMode.CHECK}),
             ),
         )
-        tm.that(checked.plan, eq=None)
+        tm.that(checked.plan.request.what, eq=request.what)
         tm.that(checked.written_files, eq=())

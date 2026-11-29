@@ -58,13 +58,13 @@ class TestsFlextInfraFreshImportGate:
         tm.fail(result.passed)
         tm.that(
             " | ".join(result.errors),
-            has="fresh-import target interpreter is missing",
+            has="fresh-import runtime must be physical",
         )
 
     def test_a_provisioned_checkout_imports_its_package(self, tmp_path: Path) -> None:
         """The package imports in a fresh process of the checkout's runtime."""
         project = self._project(tmp_path)
-        _ = u.Tests.provision_runtime_environment(project)
+        u.Tests.provision_checkout(project)
 
         result = self._execution(project).result
 
@@ -88,30 +88,18 @@ class TestsFlextInfraFreshImportGate:
         tm.fail(result.passed)
         tm.that(
             " | ".join(result.errors),
-            has="fresh-import target interpreter is missing",
+            has="fresh-import runtime must be physical",
         )
 
-    def test_a_declared_non_package_repository_is_not_selected(
-        self,
+    @staticmethod
+    def test_a_checkout_without_a_package_is_not_selected(
         tmp_path: Path,
     ) -> None:
-        """A ``package: false`` declaration deselects the gate, whatever the tree."""
-        project = self._project(tmp_path)
-        manifest = m.Infra.WorkspaceManifestSpec.model_validate({
-            "version": (c.Infra.WORKSPACE_MANIFEST_VERSION),
-            "name": (project.name),
-            "repository": (
-                u.Tests.repository_ref(project.name).model_copy(
-                    update={"package": False},
-                )
-            ),
-            "project": (u.Tests.project_spec(project.name)),
-        })
-        tm.ok(
-            u.Cli.yaml_dump(
-                u.Infra.workspace_manifest_path(project),
-                manifest.model_dump(mode="json"),
-            ),
+        """A real checkout without a published package needs no import proof."""
+        project = u.Tests.mk_project(
+            tmp_path,
+            "workspace-tools",
+            pyproject='[project]\nname = "workspace-tools"\nversion = "0.1.0"\n',
         )
 
         tm.that(

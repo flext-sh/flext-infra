@@ -115,6 +115,8 @@ class FlextInfraUtilitiesCodemodImportLawRules:
             )
         )
         ranks = cls._project_layer_ranks(snapshot, root)
+        if not ranks and not layer_zero:
+            return {}
         facts = (
             cls._runtime_letter_ranks(order),
             cls._reverse_import_targets(ranks),
@@ -123,6 +125,7 @@ class FlextInfraUtilitiesCodemodImportLawRules:
         guard = FlextInfraUtilitiesCodemodRules.codemod_provider_utility_rule(
             FlextInfraConfig.ssot_config_dir().parent / c.Infra.CODEMOD_CONFIG_RELPATH,
             c.Infra.CODEMOD_TYPE_CHECKING_GUARD_UTILITY,
+            snapshot=snapshot,
         )
         documents: dict[str, t.JsonMapping] = {}
         for rank, layer in enumerate(order):

@@ -496,6 +496,7 @@ class TestsFlextInfraCodegenCatalogExtensions:
         codegen = config.Infra.codegen
         root = tmp_path / "undeclared-checkout"
         root.mkdir()
+        u.Tests.initialize_git_repo(root)
         (root / c.PYPROJECT_FILENAME).write_text(
             '[project]\nname = "acme-platform"\nversion = "0.1.0"\ndependencies = []\n',
             encoding="utf-8",
@@ -515,45 +516,47 @@ class TestsFlextInfraCodegenCatalogExtensions:
     ) -> None:
         """The bootstrap recovers only the mise.lock pin and proves its receipt.
 
-        A missing pinned Mise is fetched once from the release asset that
-        mise.lock records (https GitHub release URL plus sha256), verified
-        against that checksum, and its ``--version`` receipt must equal the
-        pin. Nothing resolves a "latest" release and no failed fetch repeats.
+        The native bootstrap installs the declared selector in locked mode,
+        reads its active pin, and verifies the resolved reader's version.
         """
         makefile = u.Tests.scaffold_text(
             tmp_path / "fixture-project",
             c.Infra.MAKEFILE_FILENAME,
         )
-        tm.that(makefile, lacks=["latest_release_url", "--retry", "mise_install_path="])
-        tm.that(
-            makefile, has=["https://github.com/*/releases/download/*)", "sha256:*)"]
-        )
-        tm.that(makefile, has="curl --proto '=https' --tlsv1.2 -fsSL -o")
-        tm.that(makefile, has="| sha256sum -c -")
-        # Native bootstrap tests exercise receipt qualification; this projection
-        # contract checks its diagnostic without freezing shell expansion syntax.
+        toolchain = config.Infra.codegen.toolchain
+        locked_mise = 'MISE_LOCKED=1 "$(BOOTSTRAP_MISE)" -C "$(PROJECT_ROOT)"'
         tm.that(
             makefile,
-            has="ERROR: recovered Mise %s differs from the mise.lock pin %s",
+            has=[
+                f'{locked_mise} install --yes "{toolchain.mise_selector}"',
+                f'{locked_mise} tool "{toolchain.mise_selector}" --active',
+                f'{locked_mise} install --force --yes "{toolchain.mise_selector}"',
+                'MISE_LOCKFILE=0 "$$mise_reader" --version',
+                "does not report the locked %s after the locked reinstall",
+            ],
+            lacks=["latest_release_url", "--retry", "mise_install_path="],
         )
         mise_toml = u.Tests.scaffold_text(
             tmp_path / "fixture-project",
             c.Infra.MISE_TOML_FILENAME,
         )
-        toolchain = config.Infra.codegen.toolchain
         tools = u.Tests.toml_mapping(u.Tests.toml_payload(mise_toml)["tools"])
         tm.that(tools[toolchain.mise_selector], eq=toolchain.mise_version)
 
     @staticmethod
-    def test_setup_provisions_only_and_gen_owns_conformance(
+    def test_setup_provisions_only_and_check_owns_conformance(
         tmp_path: Path,
     ) -> None:
         """``make setup`` provisions tooling; ``make check`` owns conformance."""
         plan = u.Tests.scaffold_plan(tmp_path / "fixture-project")
         content = tm.not_none(u.Tests.planned_text(plan, c.Infra.MAKEFILE_FILENAME))
         tm.that(content, lacks="_builtin_setup_conform")
-        setup_env = content.split("_builtin_setup_environment:", 1)[1]
-        tm.that(setup_env.split("\n\n", 1)[0], lacks="codegen conform")
+        before, setup_target, setup_env = content.partition("_setup_lifecycle:")
+        tm.that(setup_target, empty=False)
+        tm.that(before, has="_setup_native_prepare:")
+        tm.that(
+            setup_env.split("\n\n", 1)[0], lacks=["codegen conform", "codegen generate"]
+        )
         toolchain = config.Infra.codegen.toolchain
         mise = tm.not_none(u.Tests.planned_text(plan, c.Infra.MISE_TOML_FILENAME))
         payload = u.Tests.toml_payload(mise)
@@ -589,8 +592,7 @@ class TestsFlextInfraCodegenCatalogExtensions:
         tm.that(content, lacks="self-update")
         tm.that(content, lacks="mise launcher version mismatch")
         verb_names = {verb.name for verb in config.Infra.codegen.make.verbs}
-        tm.that(verb_names, has="setup")
-        tm.that(verb_names, has="gen")
+        tm.that(verb_names, has=["setup", "check"])
 
     @staticmethod
     def test_codegen_composes_project_mise_tools_through_toml(

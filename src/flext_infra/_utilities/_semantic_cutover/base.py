@@ -261,6 +261,7 @@ class FlextInfraUtilitiesSemanticCutoverBase(
                 sources,
                 native_project=project,
                 source_project=rope_workspace.rope_project,
+                project_roots=rope_workspace.snapshot.members,
             )
         if consumers.failure:
             return consumers

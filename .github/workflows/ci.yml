@@ -80,31 +80,22 @@ jobs:
     env:
       CI: Y
       GITHUB_TOKEN: ${{ github.token }}
-    defaults:
-      run:
-        working-directory: flext-infra
     steps:
-      - name: Checkout workspace flext-sh/flext
+      - name: Checkout
         uses: actions/checkout@v7
         with:
-          repository: flext-sh/flext
-          ref: 0.12.0-dev
           submodules: recursive
+
           persist-credentials: false
+
           fetch-depth: 0
-      - name: Pin flext-infra at the tested commit
-        working-directory: .
-        run: |
-          set -eu
-          git -C "flext-infra" fetch --no-tags origin "${{ inputs.ref || github.sha }}"
-          git -C "flext-infra" checkout --detach FETCH_HEAD
+          ref: ${{ inputs.ref || github.sha }}
       # Why: GitHub runners expose umask 002, so git checkout materializes
       # group-writable modes (0664) for tracked files. Canonical Mise
       # artifacts demand exact modes (0o644) and the conform gate fails loud
       # on any drift, so checkout content is normalized to canonical modes
       # once, before any gate runs.
       - name: Normalize checkout modes
-        working-directory: .
         run: chmod -R go-w .
 
       # The runner's own temporary directory, emptied at every job boundary,

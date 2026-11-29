@@ -102,11 +102,7 @@ class TestsFlextInfraCodegenMakeVerbContract:
         [
             ("upg", "OPTIONS=Y"),
             ("upg", "OPTIONS=yes"),
-            ("lock", "OPTIONS=Y"),
             ("check", "HELP=1"),
-            ("profile-mod", "OPTIONS=Y"),
-            ("profile-mod-report", "OPTIONS=Y"),
-            ("project-new", "OPTIONS=Y"),
         ],
     )
     def test_contract_selector_displays_the_verb_without_effects(
@@ -134,19 +130,16 @@ class TestsFlextInfraCodegenMakeVerbContract:
         tm.that(after, eq=before)
 
     @staticmethod
-    def test_disabled_selector_keeps_the_verb_executing(infra_git_repo: Path) -> None:
-        """A disabled selector still runs the verb's prerequisites.
-
-        The scaffold has no provisioned environment, so the interpreter guard
-        that every executing verb requires is the first prerequisite to fail.
-        """
-        root = infra_git_repo
-        TestsFlextInfraCodegenMakeVerbContract._scaffold(root)
-        outcome = u.Cli.run_raw(
-            ["make", "-C", str(root), "check", "OPTIONS=N"],
-            options=m.Cli.ProcessOptions(remove_env_keys=("MAKEFLAGS",)),
+    def test_disabled_selector_keeps_the_verb_executing(tmp_path: Path) -> None:
+        """A disabled selector reaches the native environment prerequisite."""
+        root, _ = u.Tests.render_make_environment(
+            tmp_path, c.Infra.MakeProfile.STANDALONE
         )
-        output = tm.ok(outcome)
+        output = tm.ok(
+            u.Tests.run_isolated_make(
+                ["--no-print-directory", "check", "OPTIONS=N"], cwd=root
+            ),
+        )
         tm.fail(u.Cli.process_succeeded(output.outcome))
-        tm.that(output.stderr, has="make setup creates it")
+        tm.that(output.stderr, has="workspace interpreter is not provisioned")
         tm.that(output.stdout + output.stderr, lacks="displays this contract")

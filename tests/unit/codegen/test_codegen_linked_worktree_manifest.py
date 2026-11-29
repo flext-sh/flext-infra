@@ -155,10 +155,10 @@ class TestsFlextInfraCodegenLinkedWorktreeManifest:
         tm.that(u.Tests.WorktreeFixture.repository_snapshot(root), eq=before)
 
     @staticmethod
-    def test_workspace_members_inherit_identity_and_topology_inputs_are_never_rewritten(
+    def test_declared_members_keep_their_ledger_identity_and_root_topology(
         tmp_path: Path,
     ) -> None:
-        """Members declare the workspace identity; conform never rewrites inputs."""
+        """Conform members while preserving the root and each ledger identity."""
         root = tmp_path / "workspace"
         u.Tests.WorktreeFixture.initialize_governed_project(
             root,
@@ -186,20 +186,17 @@ class TestsFlextInfraCodegenLinkedWorktreeManifest:
             root,
             ("commit", "-m", "fixture: declare workspace subprojects"),
         )
-        protected_bytes = {gitmodules: gitmodules.read_bytes()}
+        protected_bytes = {
+            path: path.read_bytes()
+            for path in (gitmodules, u.Infra.workspace_manifest_path(root))
+        }
 
         workspace = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
         tm.that(
             tuple(project.path.as_posix() for project in workspace.subprojects),
             eq=project_names,
         )
-        for project_name in project_names:
-            beads = tm.ok(
-                FlextInfraWorkspaceDetector.load_beads_spec(root / project_name),
-            )
-            tm.that(beads.workspace, eq="root-workspace")
-            tm.that(beads.database, eq="root-database")
-            tm.that(beads.issue_prefix, eq="root-prefix")
+        ledger = tm.not_none(workspace.beads)
 
         applied = tm.ok(
             infra.codegen_conform(
@@ -215,24 +212,27 @@ class TestsFlextInfraCodegenLinkedWorktreeManifest:
         for path, content in protected_bytes.items():
             tm.that(path.read_bytes(), eq=content)
         tm.that(
-            tuple(
-                path
-                for path in applied.written_files
-                if path == gitmodules or path.name == "beads.yaml"
-            ),
-            empty=True,
+            {path.relative_to(root).parts[0] for path in applied.written_files},
+            eq=set(project_names),
         )
         # Every member owns a physical ledger route rendered by generation;
         # the retired cross-project symlink is never recreated.
         for project_name in project_names:
-            route = root / project_name / ".beads"
+            member = root / project_name
+            beads = tm.ok(FlextInfraWorkspaceDetector.load_beads_spec(member))
+            tm.that(beads.workspace, eq=ledger.workspace)
+            tm.that(beads.database, eq=ledger.database)
+            tm.that(beads.issue_prefix, eq=ledger.issue_prefix)
+            route = member / ".beads"
             tm.ok(route.is_dir())
             tm.fail(route.is_symlink())
             tm.ok((route / "config.yaml").is_file())
 
     @staticmethod
+    @c.Tests.MARK.parametrize("mode", tuple(c.Infra.CodegenConformMode))
     def test_declared_subproject_cannot_escape_through_a_linked_path(
         tmp_path: Path,
+        mode: c.Infra.CodegenConformMode,
     ) -> None:
         """Reject a declared subproject whose path resolves outside its owner."""
         root = tmp_path / "workspace"
@@ -262,9 +262,9 @@ class TestsFlextInfraCodegenLinkedWorktreeManifest:
         result = infra.codegen_conform(
             u.Tests.conform_request(
                 root,
-                what=c.Infra.CodegenConformSurface.MAKEFILE,
+                what=c.Infra.CodegenConformSurface.ALL,
                 scope=c.Infra.CodegenConformScope.DECLARED,
-                mode=c.Infra.CodegenConformMode.CHECK,
+                mode=mode,
             ),
         )
 

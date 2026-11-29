@@ -7,13 +7,25 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from flext_core.lazy import install_lazy_exports
 
-__all__: tuple[str, ...] = ()
+if TYPE_CHECKING:
+    from tests.unit.validate.pytest_runner_report_destination_tests import (
+        TestsFlextInfraPytestRunnerReportDestination,
+    )
+
+
+__all__: tuple[str, ...] = ("TestsFlextInfraPytestRunnerReportDestination",)
 
 install_lazy_exports(
     __name__,
     globals(),
-    {},
+    {
+        "TestsFlextInfraPytestRunnerReportDestination": (
+            ".pytest_runner_report_destination_tests"
+        ),
+    },
     public_exports=__all__,
 )

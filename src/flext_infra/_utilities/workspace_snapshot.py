@@ -148,6 +148,45 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
         project_roots: tuple[Path, ...] = (),
         source_project: p.Infra.RopeProject | None = None,
     ) -> Generator[tuple[p.Infra.RopeProject, MutableMapping[Path, str]]]:
+        """Bind and capture Python sources for callers that consume their bytes.
+
+        Yields:
+            The native project and its elected Python sources.
+
+        """
+        discover = FlextInfraUtilitiesProjectDiscovery.discover_python_files
+        with cls.workspace_candidate_project(
+            root,
+            declared_files=declared_files,
+            planned_sources=planned_sources,
+            project_roots=project_roots,
+            source_project=source_project,
+        ) as project:
+            yield (
+                project,
+                {
+                    path: project.source_text(path)
+                    for scope in sorted({path.resolve() for path in project_roots})
+                    or (root.resolve(),)
+                    for path in discover(
+                        scope,
+                        workspace_excluded_top_dirs=frozenset(),
+                        source_project=project,
+                    )
+                },
+            )
+
+    @classmethod
+    @contextmanager
+    def workspace_candidate_project(
+        cls,
+        root: Path,
+        *,
+        declared_files: tuple[p.Infra.CodegenFilePlan, ...] = (),
+        planned_sources: Mapping[Path, str | None] | None = None,
+        project_roots: tuple[Path, ...] = (),
+        source_project: p.Infra.RopeProject | None = None,
+    ) -> Generator[p.Infra.RopeProject]:
         """Bind authenticated planned overrides to the elected native project.
 
         A supplied invocation-owned project evolves only for this binding and
@@ -155,7 +194,7 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
         through the same existing overlay owner.
 
         Yields:
-            The native project and its elected captured Python sources.
+            The native project reading the authenticated candidate.
 
         Raises:
             ValueError: If a project root escapes its authority.
@@ -174,7 +213,7 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
             msg = "shared source project differs from the declared physical root"
             raise ValueError(msg)
         with ExitStack() as bindings:
-            if source_project is not None:
+            if source_project is not None and planned_sources is not None:
                 bindings.enter_context(
                     source_project.source_view(
                         declared_files=None, additional_source_folders=None
@@ -203,21 +242,7 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
                     additional_source_folders=folders,
                 )
             )
-            project = bindings.enter_context(project_context)
-            yield (
-                project,
-                {
-                    path: project.source_text(path)
-                    for scope in project_roots or (root,)
-                    for path in (
-                        FlextInfraUtilitiesProjectDiscovery.discover_python_files(
-                            scope,
-                            workspace_excluded_top_dirs=frozenset(),
-                            source_project=project,
-                        )
-                    )
-                },
-            )
+            yield bindings.enter_context(project_context)
 
     @staticmethod
     def _workspace_planned_folders(
@@ -407,6 +432,8 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
                 receiver_bindings={},
                 facade_paths={},
                 pyproject_texts={},
+                codemod_catalogs={},
+                codemod_utility_catalogs={},
                 codemod_renderings={},
             )
 

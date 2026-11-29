@@ -28,7 +28,7 @@ class TestsFlextInfraCliRepositoryRootContract:
             The resulting ``str``.
 
         """
-        repository = u.Tests.repository_ref("scope-contract-fixture")
+        workspace = u.Tests.standalone_workspace(tmp_path, "scope-contract-fixture")
         request = u.Tests.conform_request(
             tmp_path,
             what=c.Infra.CodegenConformSurface.MAKEFILE,
@@ -39,10 +39,7 @@ class TestsFlextInfraCliRepositoryRootContract:
                 state=m.Infra.CodegenConformState(
                     repository_root=tmp_path,
                     request=request,
-                    initial_workspace=u.Tests.workspace_spec(
-                        repository,
-                        project=u.Tests.project_spec(repository.name),
-                    ),
+                    initial_workspace=workspace,
                 ),
             ).plan(request),
         )
@@ -56,14 +53,43 @@ class TestsFlextInfraCliRepositoryRootContract:
 
     @staticmethod
     @c.Tests.MARK.parametrize(
-        ("group", c.HandlerMode.COMMAND, "generated_command"),
+        ("group", c.HandlerMode.COMMAND, "scope_field", "root_expression"),
         [
-            (c.Infra.CLI_GROUP_CHECK, c.Infra.VERB_RUN, c.Infra.VERB_RUN),
-            (c.Infra.CLI_GROUP_DEPS, "modernize", "modernize"),
-            (c.Infra.CLI_GROUP_CODEGEN, "init", "init"),
+            (
+                c.Infra.CLI_GROUP_CHECK,
+                c.Infra.VERB_RUN,
+                "repository_root",
+                "$(PROJECT_ROOT)",
+            ),
+            (
+                c.Infra.CLI_GROUP_WORKSPACE,
+                c.Infra.VERB_CHECK,
+                "repository_root",
+                "$(PROJECT_ROOT)",
+            ),
             *[
-                (c.Infra.CLI_GROUP_DOCS, action, '"$$action"')
-                for action in config.Infra.codegen.make.docs.mutable_actions
+                (
+                    c.Infra.CLI_GROUP_DEPS,
+                    command,
+                    "repository_root",
+                    "$(RUNTIME_ROOT)",
+                )
+                for command in (
+                    "cooldown-admission",
+                    "upg-bounds",
+                    "repair-mise-platforms",
+                    "verify-pin-convergence",
+                )
+            ],
+            (c.Infra.CLI_GROUP_CODEGEN, "generate", "root", "$$root"),
+            *[
+                (
+                    c.Infra.CLI_GROUP_DOCS,
+                    command,
+                    "repository_root",
+                    "$(PROJECT_ROOT)",
+                )
+                for command in ("fix", "build")
             ],
         ],
     )
@@ -71,23 +97,51 @@ class TestsFlextInfraCliRepositoryRootContract:
         rendered_makefile: str,
         group: str,
         command: str,
-        generated_command: str,
+        scope_field: str,
+        root_expression: str,
     ) -> None:
-        """Reject stale recipes and hidden service aliases as well as CLI drift."""
+        """Match each generated recipe to its public route's scope field."""
         route = next(
             route
             for route in FlextInfraCliRouteService.route_table_for(group)
             if route.name == command
         )
-        annotations = route.model_cls.__annotations__
-        field_names = tuple(annotations)
-        tm.that(field_names, has="repository_root")
+        field_names = tuple(route.resolved_model_cls.model_fields)
+        tm.that(field_names, has=scope_field)
         tm.that(field_names, lacks="workspace")
-        option = "--repository-root"
+        option = f"--{scope_field.replace('_', '-')}"
         tm.that(
             rendered_makefile,
-            has=f'{group} {generated_command} {option} "$(PROJECT_ROOT)"',
+            has=f'{group} {command} {option} "{root_expression}"',
         )
         # The route model field IS the CLI option (typed contract above); help must
         # render, and its styled text is presentation, never the contract.
+        tm.that(FlextInfraCli.infra_main([group, route.name, "--help"]), eq=0)
+
+    @staticmethod
+    @c.Tests.MARK.parametrize(
+        ("group", c.HandlerMode.COMMAND),
+        [
+            (c.Infra.CLI_GROUP_CHECK, c.Infra.VERB_RUN),
+            (c.Infra.CLI_GROUP_DEPS, "modernize"),
+            (c.Infra.CLI_GROUP_CODEGEN, "init"),
+            *[
+                (c.Infra.CLI_GROUP_DOCS, action)
+                for action in config.Infra.codegen.make.docs.mutable_actions
+            ],
+        ],
+    )
+    def test_repository_root_routes_keep_their_public_help(
+        group: str,
+        command: str,
+    ) -> None:
+        """Keep direct CLI contracts after Make retires their former recipes."""
+        route = next(
+            route
+            for route in FlextInfraCliRouteService.route_table_for(group)
+            if route.name == command
+        )
+        field_names = tuple(route.resolved_model_cls.model_fields)
+        tm.that(field_names, has="repository_root")
+        tm.that(field_names, lacks="workspace")
         tm.that(FlextInfraCli.infra_main([group, route.name, "--help"]), eq=0)

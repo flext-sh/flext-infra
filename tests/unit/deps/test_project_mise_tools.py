@@ -9,7 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from flext_infra import config
-from tests import m, tm, u
+from tests import tm, u
 
 
 class TestsFlextInfraProjectMiseTools:
@@ -60,5 +60,4 @@ class TestsFlextInfraProjectMiseTools:
             '      "github:example/tool": "1.2.3"\n',
         )
 
-        with u.Tests.raises(m.ValidationError):
-            u.Infra.load_project_managed_artifacts(root)
+        tm.fail(u.Infra.load_project_managed_artifacts(root), has="github:example/tool")

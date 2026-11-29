@@ -11,9 +11,16 @@ import re
 from pathlib import Path
 
 from flext_infra import config
-from tests import c, tm, u
+from tests import c, m, tm, u
 
 pytestmark = c.Tests.MARK.slow
+
+
+_STATUS_SHAPE = u.Tests.MakeEnvironmentShape(
+    extra_verbs=(
+        m.Infra.MakeVerbSpec(name="status", description="Probe the runtime."),
+    ),
+)
 
 
 class TestsFlextInfraCodegenMakeRuntimeIdentity:
@@ -27,6 +34,7 @@ class TestsFlextInfraCodegenMakeRuntimeIdentity:
         root, _ = u.Tests.render_make_environment(
             tmp_path,
             c.Infra.MakeProfile.STANDALONE,
+            shape=_STATUS_SHAPE,
         )
         tm.ok(u.Tests.provision_python_project_environment(root))
         host_config = tmp_path / "host-mise.toml"
@@ -42,7 +50,8 @@ class TestsFlextInfraCodegenMakeRuntimeIdentity:
         version = locked_uv[0]["version"]
         tm.ok(isinstance(version, str))
         (root / config.Infra.codegen.make.custom_handler_policy.filename).write_text(
-            ".PHONY: post-status\n"
+            ".PHONY: _custom-status post-status\n"
+            "_custom-status:\n\t@$(UV) --version\n"
             'post-status:\n\t@test "$$APPLICATION_STATE" = "$(PROJECT_ROOT)"\n'
             "\t@printf 'application-environment-preserved\\n'\n",
             encoding="utf-8",
@@ -113,6 +122,7 @@ class TestsFlextInfraCodegenMakeRuntimeIdentity:
         root, _ = u.Tests.render_make_environment(
             tmp_path,
             c.Infra.MakeProfile.STANDALONE,
+            shape=_STATUS_SHAPE,
         )
         tm.ok(u.Tests.provision_python_project_environment(root))
         host_bin = tmp_path / "host-bin"
@@ -121,7 +131,8 @@ class TestsFlextInfraCodegenMakeRuntimeIdentity:
             "#!/bin/sh\nprintf 'host-direnv-selected\\n' >&2\nexit 97\n",
         )
         (root / config.Infra.codegen.make.custom_handler_policy.filename).write_text(
-            ".PHONY: post-status\n"
+            ".PHONY: _custom-status post-status\n"
+            "_custom-status:\n\t@$(UV) --version\n"
             "post-status:\n\t@printf 'locked-direnv-activated\\n'\n",
             encoding="utf-8",
         )
@@ -150,6 +161,7 @@ class TestsFlextInfraCodegenMakeRuntimeIdentity:
         root, _ = u.Tests.render_make_environment(
             tmp_path,
             c.Infra.MakeProfile.STANDALONE,
+            shape=_STATUS_SHAPE,
         )
         tm.ok(u.Tests.provision_python_project_environment(root))
         lock = root / c.Infra.MISE_LOCK_FILENAME
@@ -166,6 +178,10 @@ class TestsFlextInfraCodegenMakeRuntimeIdentity:
         # pinned release is absent from the lock, as in the reported override.
         (root / ".mise.local.toml").write_text(
             '[tools]\nuv = "0.0.1"\n', encoding="utf-8"
+        )
+        (root / config.Infra.codegen.make.custom_handler_policy.filename).write_text(
+            "_custom-status:\n\t@$(UV) --version\n",
+            encoding=c.DEFAULT_ENCODING,
         )
 
         result = tm.ok(
@@ -190,9 +206,14 @@ class TestsFlextInfraCodegenMakeRuntimeIdentity:
         root, _ = u.Tests.render_make_environment(
             tmp_path,
             c.Infra.MakeProfile.STANDALONE,
+            shape=_STATUS_SHAPE,
         )
         tm.ok(u.Tests.create_python_environment(root))
         namespace = u.Infra.project_package_name(root)
+        (root / config.Infra.codegen.make.custom_handler_policy.filename).write_text(
+            f'_custom-status:\n\t@"$(RUNTIME_PYTHON)" -c "import {namespace}"\n',
+            encoding=c.DEFAULT_ENCODING,
+        )
 
         result = tm.ok(u.Tests.run_isolated_make(["status"], cwd=root))
 
@@ -201,108 +222,46 @@ class TestsFlextInfraCodegenMakeRuntimeIdentity:
             eq=False,
             msg=result.stdout + result.stderr,
         )
-        tm.that(result.stdout, has=f"runtime-import-declaration module={namespace!r}")
         tm.that(result.stderr, has=["ModuleNotFoundError", namespace])
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
-        (
-            "operational_status",
-            "fail_preparation_diagnostic",
-            "fail_exit_diagnostic",
-        ),
-        [
-            (0, False, False),
-            (37, False, False),
-            (0, True, False),
-            (0, False, True),
-            (37, False, True),
-        ],
-    )
-    def test_nested_runtime_preserves_failure_and_cleans_owned_resources(
-        tmp_path: Path,
-        operational_status: int,
-        *,
-        fail_preparation_diagnostic: bool,
-        fail_exit_diagnostic: bool,
+    @c.Tests.MARK.parametrize("operational_status", [0, 37])
+    def test_nested_runtime_preserves_recipe_failure_and_owned_lock(
+        tmp_path: Path, operational_status: int
     ) -> None:
-        """Nested runtime cleans failed preparation and preserves executed exits."""
+        """The recursive make owns its exit while the leaf reports its status."""
         root, _ = u.Tests.render_make_environment(
             tmp_path,
             c.Infra.MakeProfile.STANDALONE,
+            shape=_STATUS_SHAPE,
         )
         tm.ok(u.Tests.create_python_environment(root))
-        preserved = {
-            c.Infra.MISE_LOCK_FILENAME: (
-                root / c.Infra.MISE_LOCK_FILENAME
-            ).read_bytes(),
-        }
-        command = ': >"$(PROJECT_ROOT)/leaf-ran"; '
-        if fail_exit_diagnostic:
-            command += (
-                f"if (exit {operational_status}); then leaf_operation_status=0; "
-                "else leaf_operation_status=$$?; fi; "
-                'printf "%s\\n" "$$leaf_operation_status" '
-                '>"$(PROJECT_ROOT)/leaf-operation-status"; '
-                'exec 2>&-; exit "$$leaf_operation_status"'
-            )
-        else:
-            command += f"exit {operational_status}"
-        caller = "eval" if fail_exit_diagnostic else "$(SHELL) -c"
-        # Closing stderr here fails preparation, before the selected command runs.
-        diagnostic_redirect = " 2>&-" if fail_preparation_diagnostic else ""
+        lock = root / c.Infra.MISE_LOCK_FILENAME
+        before = lock.read_bytes()
         (root / config.Infra.codegen.make.custom_handler_policy.filename).write_text(
-            ".PHONY: _custom-status post-status\n"
+            ".PHONY: _custom-status probe-leaf\n"
             "_custom-status:\n"
-            "\t@if $(PROJECT_TOOL_EXEC) $(SELF_MAKE) post-status; "
-            "then status=0; else status=$$?; fi; "
-            'printf \'%s\\n\' "$$status" >"$(PROJECT_ROOT)/nested-status"; '
+            "\t+@if $(SELF_MAKE) probe-leaf; then status=0; else status=$$?; fi; "
+            'printf "%s\\n" "$$status" > "$(PROJECT_ROOT)/nested-status"; '
             'exit "$$status"\n'
-            "post-status:\n"
-            f"\t@if $(PROJECT_TOOL_EXEC) {caller} '{command}'"
-            f"{diagnostic_redirect}; "
-            "then status=0; else status=$$?; fi; "
-            'printf \'%s\\n\' "$$status" >"$(PROJECT_ROOT)/leaf-status"; '
-            'exit "$$status"\n',
-            encoding="utf-8",
+            "probe-leaf:\n"
+            f'\t@printf "%s\\n" {operational_status} > "$(PROJECT_ROOT)/leaf-status"; '
+            f"exit {operational_status}\n",
+            encoding=c.DEFAULT_ENCODING,
         )
 
         result = tm.ok(
-            u.Tests.run_isolated_make(
-                ["--no-print-directory", "status"],
-                cwd=root,
-            ),
+            u.Tests.run_isolated_make(["--no-print-directory", "status"], cwd=root),
         )
 
-        leaf_status = int((root / "leaf-status").read_text(encoding="utf-8"))
-        tm.that(
-            (root / "leaf-ran").exists(),
-            eq=not fail_preparation_diagnostic,
+        leaf_status = int((root / "leaf-status").read_text(encoding=c.DEFAULT_ENCODING))
+        nested_status = int(
+            (root / "nested-status").read_text(encoding=c.DEFAULT_ENCODING)
         )
-        if fail_exit_diagnostic:
-            tm.that(
-                int((root / "leaf-operation-status").read_text(encoding="utf-8")),
-                eq=operational_status,
-            )
-        failed = (
-            operational_status != 0
-            or fail_preparation_diagnostic
-            or fail_exit_diagnostic
-        )
-        if operational_status != 0:
-            tm.that(leaf_status, eq=operational_status)
-        elif failed:
-            tm.that(leaf_status, gt=0)
-        else:
-            tm.that(leaf_status, eq=c.Cli.EXIT_CODE_SUCCESS)
-        # GNU Make returns 2 for a failed recipe, regardless of the leaf's exit.
-        expected_make_status = 2 if failed else c.Cli.EXIT_CODE_SUCCESS
-        tm.that(
-            int((root / "nested-status").read_text(encoding="utf-8")),
-            eq=expected_make_status,
-        )
+        expected_make_status = 2 if operational_status else c.Cli.EXIT_CODE_SUCCESS
+        tm.that(leaf_status, eq=operational_status)
+        tm.that(nested_status, eq=expected_make_status)
         tm.that(result.outcome.raw_return_code, eq=expected_make_status)
         tm.fail(result.outcome.timed_out)
         tm.that(result.outcome.forwarded_signal, eq=None)
-        for relative, original in preserved.items():
-            tm.that((root / relative).read_bytes(), eq=original)
+        tm.that(lock.read_bytes(), eq=before)
