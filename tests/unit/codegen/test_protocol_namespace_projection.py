@@ -23,18 +23,21 @@ class TestsFlextInfraProtocolNamespaceProjection:
     @staticmethod
     @c.Tests.MARK.parametrize("nested", [False, True])
     @c.Tests.MARK.parametrize("aliased", [False, True])
+    @c.Tests.MARK.parametrize("parameterized", [False, True])
     def test_protocol_marker_beside_concrete_parts_is_refused(
         native_consumer: p.Tests.NativeConsumer,
         tmp_path: Path,
         *,
         nested: bool,
         aliased: bool,
+        parameterized: bool,
     ) -> None:
         """Refuse a Protocol-marked namespace composed from concrete parts."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         family = u.Infra.facade_family_declared_by(c.Infra.PROTOCOLS_PY)
         facade = package / c.Infra.PROTOCOLS_PY
         marker = "Interface" if aliased else "Protocol"
+        parameters = "[ItemT]" if parameterized else ""
         checked = "checked" if aliased else "runtime_checkable"
         imports = (
             "from typing import Protocol as Interface, runtime_checkable as checked\n"
@@ -43,8 +46,8 @@ class TestsFlextInfraProtocolNamespaceProjection:
         )
         declaration = (
             f"@{checked}\n"
-            f"class {'Namespace' if nested else 'Facade'}"
-            f"(FirstPart, SecondPart, {marker}):\n"
+            f"class {'Namespace' if nested else 'Facade'}{parameters}"
+            f"(FirstPart, SecondPart, {marker}{parameters}):\n"
             f"    @{checked}\n"
             f"    class Local({marker}):\n"
             "        local: str\n"

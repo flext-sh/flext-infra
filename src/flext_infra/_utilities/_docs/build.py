@@ -11,8 +11,11 @@ from pathlib import Path
 
 from flext_cli import u
 
-from flext_infra import c, m, p
-from flext_infra._utilities._docs import FlextInfraUtilitiesDocsBase
+from flext_infra import c, config, m, p
+from flext_infra._utilities._docs import (
+    FlextInfraUtilitiesDocsBase,
+    FlextInfraUtilitiesDocsScopePaths,
+)
 
 
 class FlextInfraUtilitiesDocsBuild:
@@ -26,14 +29,7 @@ class FlextInfraUtilitiesDocsBuild:
             Primary mkdocs.yml then optional product mkdocs.yaml.
 
         """
-        configs: list[Path] = []
-        primary = scope.path / "mkdocs.yml"
-        secondary = scope.path / "mkdocs.yaml"
-        if primary.is_file():
-            configs.append(primary)
-        if secondary.is_file() and secondary.resolve() != primary.resolve():
-            configs.append(secondary)
-        return tuple(configs)
+        return FlextInfraUtilitiesDocsScopePaths.docs_mkdocs_config_paths(scope.path)
 
     @staticmethod
     def docs_run_mkdocs(scope: p.Infra.DocScope) -> p.Infra.DocsPhaseReport:
@@ -103,7 +99,7 @@ class FlextInfraUtilitiesDocsBuild:
             scope.path
             / c.Infra.DEFAULT_DOCS_OUTPUT_DIR
             / f"{c.Infra.DIR_SITE}{site_suffix}"
-        ).resolve()
+        )
         FlextInfraUtilitiesDocsBuild._run_mkapi(settings, site_dir)
         return m.Infra.DocsPhaseReport(
             phase="build",
@@ -118,22 +114,33 @@ class FlextInfraUtilitiesDocsBuild:
     @staticmethod
     def _run_mkapi(settings: Path, site_dir: Path) -> None:
         """Run the docs engine's native strict build as a child process."""
-        site_dir.parent.mkdir(parents=True, exist_ok=True)
-        u.Cli.run_checked(
-            (
-                sys.executable,
-                "-m",
-                c.Infra.DOCS_ENGINE_MODULE,
-                "build",
-                "--strict",
-                "--clean",
-                "--config-file",
-                str(settings.resolve()),
-                "--site-dir",
-                str(site_dir),
-            ),
-            cwd=settings.resolve().parent,
-        ).unwrap()
+        with u.Cli.file_changes_lock(
+            FlextInfraUtilitiesDocsBase.docs_output_lock_path(settings.parent),
+        ):
+            plan = u.Cli.atomic_plan_directory_chain(site_dir).unwrap()
+            created: list[p.Cli.AtomicDirectoryState] = []
+            _ = u.Cli.atomic_create_directory_chain_guarded(
+                plan,
+                permission_mode=config.Infra.codegen.modes.directory_generated,
+                created=created,
+            ).unwrap()
+            u.Cli.verify_guarded_directory_chain(plan, created)
+            u.Cli.run_checked(
+                (
+                    sys.executable,
+                    "-m",
+                    c.Infra.DOCS_ENGINE_MODULE,
+                    "build",
+                    "--strict",
+                    "--clean",
+                    "--config-file",
+                    str(settings),
+                    "--site-dir",
+                    str(site_dir),
+                ),
+                cwd=settings.parent,
+            ).unwrap()
+            u.Cli.verify_guarded_directory_chain(plan, created)
 
     @staticmethod
     def docs_serve_mkdocs(

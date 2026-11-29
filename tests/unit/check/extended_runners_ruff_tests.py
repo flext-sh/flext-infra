@@ -118,6 +118,7 @@ class TestsFlextInfraRealGateRunners:
             pyproject=u.Tests.scaffold_text(
                 tmp_path / "fixture-project",
                 c.PYPROJECT_FILENAME,
+                what=c.Infra.CodegenConformSurface.PYPROJECT,
             ),
         )
         script = project_dir / "scripts" / "report_failure.py"
@@ -165,6 +166,7 @@ class TestsFlextInfraRealGateRunners:
             pyproject=u.Tests.scaffold_text(
                 tmp_path / "fixture-project",
                 c.PYPROJECT_FILENAME,
+                what=c.Infra.CodegenConformSurface.PYPROJECT,
             ),
             with_src=True,
         )

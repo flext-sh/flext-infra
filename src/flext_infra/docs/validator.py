@@ -88,6 +88,8 @@ class FlextInfraDocValidator(FlextInfraDocServiceBase):
             The resulting ``m.Infra.DocsPhaseReport``.
 
         """
+        if u.Infra.is_curated_docs_scope(scope):
+            return self._validate_curated_scope(scope)
         status = c.Infra.ResultStatus.OK
         messages: list[str] = []
         missing_adr_skills: Sequence[str] = []
@@ -133,6 +135,30 @@ class FlextInfraDocValidator(FlextInfraDocServiceBase):
             phase=c.Infra.VERB_VALIDATE,
             result=status,
             reason=message,
+        )
+        return report
+
+    def _validate_curated_scope(
+        self,
+        scope: p.Infra.DocScope,
+    ) -> p.Infra.DocsPhaseReport:
+        """Verify the native site contract without publishing source content.
+
+        Returns:
+            The strict engine result, with derived output in the docs reports.
+
+        """
+        built = u.Infra.docs_run_mkdocs(scope)
+        report = built.model_copy(
+            update={"phase": "validate", "message": built.reason},
+        )
+        u.Infra.docs_write_validate_reports(scope, report)
+        self.logger.info(
+            "validate_scope_completed",
+            project=scope.name,
+            phase=c.Infra.VERB_VALIDATE,
+            result=report.result,
+            reason=report.reason,
         )
         return report
 

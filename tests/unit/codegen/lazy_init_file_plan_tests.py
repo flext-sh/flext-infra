@@ -6,11 +6,12 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import ast
 import sys
 from contextlib import ExitStack
 from pathlib import Path
 
-from flext_infra.codegen import FlextInfraCodegenConform, FlextInfraCodegenLazyInit
+from flext_infra.codegen import FlextInfraCodegenLazyInit
 from flext_infra.workspace import FlextInfraWorkspaceDetector
 from tests import c, m, p, tm, u
 from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
@@ -98,7 +99,9 @@ class TestsFlextInfraCodegenLazyInitFilePlans:
         tm.ok(
             u.Tests.create_python_environment(
                 root,
-                dependency_projects=u.Tests.python_dependency_projects(root),
+                dependency_projects=u.Tests.python_dependency_projects(
+                    root, session_runtime=session_runtime
+                ),
                 session_runtime=session_runtime,
             )
         )
@@ -189,24 +192,41 @@ class TestsFlextInfraCodegenLazyInitFilePlans:
             module=f"{package.name}.{destination.stem}",
         )
 
-        plan = tm.ok(
-            FlextInfraCodegenConform.Generate(
-                repository_root=root,
-                state=m.Infra.CodegenConformState(
-                    repository_root=root,
-                    initial_workspace=workspace,
-                    request=request,
-                ),
-            ).plan(request),
-        )
+        # The public conform boundary binds its collaborators (law 9).
+        plan = tm.ok(u.Tests.conform_plan_result(root, request, workspace=workspace))
 
-        tm.that(tuple(file.path for file in plan.files), eq=(destination,))
+        family_initializer = (
+            package / u.Infra.facade_families()[family].directory / c.Infra.INIT_PY
+        )
+        files = {file.path: file for file in plan.files}
+        tm.that(set(files), eq={destination, family_initializer})
+        tm.that(
+            tm.not_none(files[family_initializer].desired_content).decode(
+                c.DEFAULT_ENCODING
+            ),
+            has="PayloadOwner",
+        )
         tm.that(plan.uv_environments, eq=())
-        file = plan.files[0]
-        source = tm.not_none(file.desired_content).decode(c.DEFAULT_ENCODING)
-        tm.that(source, has="PayloadOwner")
-        tm.that(source, has="class Sample(ExistingOwner, PayloadOwner)")
-        tm.that(source, has="retained = 'unchanged'")
+        source = tm.not_none(files[destination].desired_content).decode(
+            c.DEFAULT_ENCODING
+        )
+        sample = next(
+            node
+            for node in ast.walk(ast.parse(source))
+            if isinstance(node, ast.ClassDef) and node.name == "Sample"
+        )
+        tm.that(
+            tuple(map(ast.unparse, sample.bases)), eq=("ExistingOwner", "PayloadOwner")
+        )
+        tm.ok(
+            any(
+                isinstance(node, ast.Assign)
+                and tuple(map(ast.unparse, node.targets)) == ("retained",)
+                and isinstance(node.value, ast.Constant)
+                and node.value.value == "unchanged"
+                for node in sample.body
+            )
+        )
         tm.that({path: path.read_bytes() for path in before}, eq=before)
 
     @u.Tests.fixture
@@ -262,7 +282,9 @@ class TestsFlextInfraCodegenLazyInitFilePlans:
         tm.ok(
             u.Tests.create_python_environment(
                 root,
-                dependency_projects=u.Tests.python_dependency_projects(root),
+                dependency_projects=u.Tests.python_dependency_projects(
+                    root, session_runtime=session_runtime
+                ),
                 session_runtime=session_runtime,
             )
         )
@@ -322,16 +344,8 @@ class TestsFlextInfraCodegenLazyInitFilePlans:
             package / c.Infra.INIT_PY: (package / c.Infra.INIT_PY).read_bytes()
             for package in packages
         }
-        plan = tm.ok(
-            FlextInfraCodegenConform.Generate(
-                repository_root=root,
-                state=m.Infra.CodegenConformState(
-                    repository_root=root,
-                    request=request,
-                    initial_workspace=workspace,
-                ),
-            ).plan(request),
-        )
+        # The public conform boundary binds its collaborators (law 9).
+        plan = tm.ok(u.Tests.conform_plan_result(root, request, workspace=workspace))
         selected = tuple(
             (root / repository.path).resolve() for repository in plan.repositories
         )

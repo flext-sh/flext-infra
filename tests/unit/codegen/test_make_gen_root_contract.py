@@ -69,7 +69,7 @@ class TestsFlextInfraMakeGenRootContract:
         tm.not_none(
             shutil.which(config.Infra.codegen.make.github_credential_command[0])
         )
-        for verb in ("setup", "upg", "lock"):
+        for verb in (c.Infra.VERB_SETUP, "upg"):
             process = tm.ok(
                 u.Tests.run_isolated_make(
                     ["--no-print-directory", verb], cwd=root, env={"HOME": str(home)}
@@ -106,10 +106,13 @@ class TestsFlextInfraMakeGenRootContract:
             encoding=c.Infra.ENCODING_DEFAULT,
         )
         tm.that(rendered, lacks="REFUSE_MEMBER_RUNTIME")
+        tm.that(rendered, has="_setup_provision: _bootstrap_setup_tools\n")
         tm.that(
             rendered,
-            has="_setup_provision: _builtin_require_github_credential "
-            "_bootstrap_setup_tools",
+            has=(
+                "_bootstrap_setup_tools: _builtin_require_workspace "
+                "_builtin_require_github_credential\n"
+            ),
         )
 
     @staticmethod

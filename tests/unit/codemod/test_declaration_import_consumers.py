@@ -105,16 +105,37 @@ class TestsFlextInfraDeclarationImportConsumers:
         tm.that((package / c.Infra.CONSTANTS_PY).exists(), eq=False)
 
     @staticmethod
+    @c.Tests.MARK.parametrize("bootstrap_receiver", [False, True])
     def test_explicit_external_source_owner_keeps_consumer_intact(
         tmp_path: Path,
+        *,
+        bootstrap_receiver: bool,
     ) -> None:
-        """A sibling consumer retains its manifest owner without becoming a producer."""
+        """A sibling consumer retains its declared owner without becoming a producer."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         receiver, receiver_package = u.Tests.create_lazy_init_workspace(
             tmp_path,
             project_name="explicit-receiver",
             package_name="explicit_receiver",
         )
+        if bootstrap_receiver:
+            (receiver / c.PYPROJECT_FILENAME).unlink()
+            tm.ok(
+                u.Cli.yaml_dump(
+                    receiver / "config" / c.Infra.CODEGEN_CONFIG_FILENAME,
+                    {
+                        "Infra": {
+                            "codegen": {
+                                "repository": {
+                                    "project": u.Tests.project_spec(
+                                        receiver.name
+                                    ).model_dump(mode="json"),
+                                }
+                            }
+                        }
+                    },
+                )
+            )
         source = package / "service.py"
         consumer = receiver_package / "consumer.py"
         source.write_text("class Service:\n    pass\n", encoding=c.DEFAULT_ENCODING)
@@ -142,6 +163,7 @@ class TestsFlextInfraDeclarationImportConsumers:
             )
             tm.that(edits, empty=True)
         tm.that(consumer.read_text(encoding=c.DEFAULT_ENCODING), eq=sources[consumer])
+        tm.that((receiver / c.PYPROJECT_FILENAME).exists(), eq=not bootstrap_receiver)
 
     @staticmethod
     @c.Tests.MARK.parametrize(

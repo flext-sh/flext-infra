@@ -26,7 +26,7 @@ class TestsFlextInfraAutogenMarker:
     @staticmethod
     def test_earlier_header_stays_a_generated_projection(tmp_path: Path) -> None:
         """A file still carrying the pre-ADR-037 header is generated, not authored."""
-        anterior = f"{c.Infra.AUTOGEN_MARKER}Regenerate with: make check\n"
+        anterior = f"{c.Infra.AUTOGEN_MARKER}Regenerate with: make gen\n"
         arquivo = tmp_path / "__init__.py"
         arquivo.write_text(anterior + "x = 1\n", encoding=c.DEFAULT_ENCODING)
         tm.that(u.Infra.generated_source(arquivo), eq=True)

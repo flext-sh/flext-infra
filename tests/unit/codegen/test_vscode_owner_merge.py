@@ -104,6 +104,7 @@ class TestsFlextInfraVscodeOwnerMerge:
                 },
             ),
         )
+        u.Tests.initialize_git_repo(root)
         captured = tm.ok(u.Infra.load_codegen_inputs(root))
         tm.that(captured.spec.make.gate_acceptance_policy, eq=chosen)
         tm.that(
@@ -133,6 +134,7 @@ class TestsFlextInfraVscodeOwnerMerge:
         """Topology validates its policy while editor rejection retains its cause."""
         directory = tmp_path / c.CONFIG_DIR_NAME
         directory.mkdir()
+        u.Tests.initialize_git_repo(tmp_path)
         path = directory / c.Infra.CODEGEN_CONFIG_FILENAME
         tm.ok(
             u.Cli.yaml_dump(
@@ -164,6 +166,46 @@ class TestsFlextInfraVscodeOwnerMerge:
         invalid = u.Infra.load_repository_declaration_inputs(tmp_path)
         tm.ok(invalid.failure)
         tm.ok(invalid.exception is not None)
+
+    @staticmethod
+    def test_invalid_policy_precedes_native_project_classification(
+        tmp_path: Path,
+    ) -> None:
+        """Invalid captured policy retains its cause before native source parsing."""
+        u.Tests.write_native_resolution_project(tmp_path, "policy-project")
+        u.Tests.initialize_git_repo(tmp_path)
+        path = tmp_path / c.CONFIG_DIR_NAME / c.Infra.CODEGEN_CONFIG_FILENAME
+        path.parent.mkdir()
+        tm.ok(
+            u.Cli.yaml_dump(
+                path,
+                {
+                    "Infra": {
+                        "codegen": {
+                            "vscode": {"settings": [["", {"invalid": "empty key"}]]},
+                        },
+                    },
+                },
+            ),
+        )
+        manifest = tmp_path / c.PYPROJECT_FILENAME
+        malformed = "[project]\nname =\n"
+        manifest.write_text(malformed, encoding=c.DEFAULT_ENCODING)
+
+        loaded = u.Infra.load_codegen_inputs(tmp_path)
+
+        tm.fail(loaded, has="vscode.settings")
+        error = tm.not_none(loaded.exception)
+        tm.ok(isinstance(error, ValueError))
+        tm.that(str(error), has=str(tmp_path))
+        tm.ok(isinstance(error.__cause__, c.ValidationError))
+        path.unlink()
+        native = u.Infra.load_codegen_inputs(tmp_path)
+        tm.fail(native)
+        cause = tm.not_none(native.exception)
+        tm.that(type(cause).__name__, eq="TOMLDecodeError")
+        tm.that(native.error, has=str(cause))
+        tm.that(manifest.read_text(encoding=c.DEFAULT_ENCODING), eq=malformed)
 
     @staticmethod
     def test_captured_yaml_values_are_isolated_and_new_bytes_revalidated() -> None:
@@ -242,6 +284,7 @@ class TestsFlextInfraVscodeOwnerMerge:
         for root, chosen in ((first, project_choice), (second, other_choice)):
             directory = root / c.CONFIG_DIR_NAME
             directory.mkdir(parents=True)
+            u.Tests.initialize_git_repo(root)
             tm.ok(
                 u.Cli.yaml_dump(
                     directory / c.Infra.CODEGEN_CONFIG_FILENAME,
@@ -461,29 +504,10 @@ class TestsFlextInfraVscodeOwnerMergePublication:
 
     @staticmethod
     def test_invalid_member_config_keeps_versioned_workspace_settings(
-        tmp_path: Path,
+        attached_workspace_member: tuple[Path, Path],
     ) -> None:
         """An invalid member never changes the workspace's committed editor file."""
-        root = tmp_path / "parent"
-        member = u.Tests.WorktreeFixture.copied_member(
-            root,
-            "fixture-parent",
-            workspace="fixture-workspace",
-            database="fixture-database",
-            issue_prefix="fixture-prefix",
-        )
-        u.Tests.WorktreeFixture.attach_submodule(
-            root,
-            member,
-            distribution="fixture-member",
-            relative_path=member.relative_to(root).as_posix(),
-        )
-        u.Tests.WorktreeFixture.write_beads_project(
-            member,
-            workspace="fixture-workspace",
-            database="fixture-database",
-            issue_prefix="fixture-prefix",
-        )
+        root, member = attached_workspace_member
         settings_path = root / c.Infra.VSCODE_DIRNAME / c.Infra.VSCODE_SETTINGS_FILENAME
         settings_path.parent.mkdir(parents=True, exist_ok=True)
         rendered = tm.ok(FlextInfraCodegenConform.Generate.render_vscode_settings(root))

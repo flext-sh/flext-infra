@@ -10,7 +10,7 @@ from pathlib import Path
 
 from flext_infra import config
 from flext_infra.codegen import FlextInfraCodegenConform
-from tests import c, m, p, t, tm, u
+from tests import c, e, m, p, t, tm, u
 from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
 
 pytestmark = [c.Tests.MARK.slow]
@@ -109,7 +109,7 @@ class TestsFlextInfraCodegenMakeContracts:
 
     @staticmethod
     @c.Tests.MARK.slow
-    def test_scaffold_make_help_documents_and_lists_custom_hooks(
+    def test_scaffold_make_help_lists_only_declared_public_verbs(
         infra_git_repo: Path,
     ) -> None:
         """Scaffold help lists the selector-free interface; hooks are lifecycle-only."""
@@ -136,51 +136,118 @@ class TestsFlextInfraCodegenMakeContracts:
         output = tm.ok(outcome)
         tm.that(output.stderr, eq="")
         tm.ok(u.Cli.process_succeeded(output.outcome))
-        tm.that(output.stdout, has=["help", "setup", "check", "test", "fmt", "docs"])
+        advertised = tuple(
+            line.split(maxsplit=1)[0]
+            for line in output.stdout.splitlines()
+            if line.startswith("  ") and not line.startswith("   ")
+        )
+        tm.that(
+            advertised,
+            eq=tuple(
+                verb.name
+                for verb in config.Infra.codegen.make.verbs
+                if c.Infra.MakeProfile.STANDALONE in verb.profiles
+            ),
+        )
         tm.that(output.stdout, lacks="Custom hooks (custom.mk):")
         tm.that(output.stdout, lacks="WHAT")
 
     @staticmethod
     @c.Tests.MARK.slow
+    @c.Tests.MARK.parametrize(
+        ("goals", "exit_code"),
+        [
+            ((c.Infra.VERB_CHECK,), 0),
+            ((c.Infra.VERB_CHECK_FULL,), 0),
+            ((c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL), 0),
+            ((c.Infra.VERB_CHECK_FULL, c.Infra.VERB_CHECK), 0),
+            ((c.Infra.VERB_CHECK_FULL,), 17),
+        ],
+    )
+    @c.Tests.MARK.parametrize("from_environment", [None, False, True])
     def test_scaffold_make_runs_pre_and_post_verb_hooks_in_order(
-        infra_git_repo: Path,
+        tmp_path: Path,
+        goals: tuple[str, ...],
+        exit_code: int,
+        *,
+        from_environment: bool | None,
     ) -> None:
-        """Generated dispatch runs pre-<verb>, custom handler, post-<verb> in order."""
-        root = infra_git_repo
-        workspace = TestsFlextInfraConformSupport.standalone_workspace(root)
-        TestsFlextInfraConformSupport.apply_conform_surface(
-            root,
-            workspace,
-            c.Infra.CodegenConformSurface.MAKEFILE,
+        """Public checks preserve their phase, hooks and first handler failure."""
+        root, _ = u.Tests.render_make_environment(
+            tmp_path,
+            c.Infra.MakeProfile.STANDALONE,
         )
+        tm.ok(u.Tests.create_python_environment(root))
         tm.ok(
             u.Cli.atomic_write_text_file(
                 root / "custom.mk",
                 ".PHONY: pre-check post-check _custom-check\n"
-                "pre-check:\n\t@echo HOOK_PRE\n"
-                "_custom-check:\n\t@echo HANDLER_BODY\n"
-                "post-check:\n\t@echo HOOK_POST\n",
+                "pre-check:\n"
+                '\t@printf "HOOK_PRE:%s\\n" "$$CHECK_PHASE"\n'
+                "_custom-check:\n"
+                '\t@printf "HANDLER_BODY:%s\\n" "$$CHECK_PHASE"\n'
+                f"\t@exit {exit_code}\n"
+                "post-check:\n"
+                '\t@printf "HOOK_POST:%s\\n" "$$CHECK_PHASE"\n',
             ),
         )
-        # `check` requires a provisioned interpreter, which `make setup` would
-        # build. Stub it so this test stays about hook ordering.
-        u.Tests.write_executable(u.Infra.runtime_python(root), "#!/bin/sh\nexit 0\n")
-        # `check` also requires the Mise pin (db516968e).
-        u.Tests.copy_tracked_mise_seeds(root)
-        outcome = u.Cli.run_raw(["make", "-C", str(root), "check", ""])
-        output = tm.ok(outcome)
+        approval_context = (
+            u.Infra.env_value(config.Infra.codegen.make.ci.variable).strip()
+            == config.Infra.codegen.make.ci.value
+            or u.Infra.env_value(config.Infra.codegen.make.ci.remote_variable)
+            == config.Infra.codegen.make.ci.remote_value
+        )
+        selector = (
+            [f"CHECK_PHASE={c.Infra.CheckPhase.PRIMARY.value}"]
+            if from_environment is False
+            else []
+        )
+        environment = (
+            {"CHECK_PHASE": c.Infra.CheckPhase.PRIMARY.value}
+            if from_environment
+            else {}
+        )
+        with u.Tests.env_vars_context(vars_to_clear=("CHECK_PHASE",)):
+            output = tm.ok(
+                u.Tests.run_isolated_make(
+                    ["--no-print-directory", *goals, *selector],
+                    cwd=root,
+                    env=environment,
+                ),
+            )
+        if approval_context:
+            tm.fail(u.Cli.process_succeeded(output.outcome))
+            tm.that(output.stderr, has="_custom-check must chain _builtin-check")
+            tm.that(output.stdout, lacks=["HOOK_PRE", "HANDLER_BODY", "HOOK_POST"])
+            return
         tm.that(
             u.Cli.process_succeeded(output.outcome),
-            eq=True,
+            eq=exit_code == 0,
             msg=output.stdout + output.stderr,
         )
-        combined = output.stdout + output.stderr
-        pre_at = combined.find("HOOK_PRE")
-        body_at = combined.find("HANDLER_BODY")
-        post_at = combined.find("HOOK_POST")
-        tm.ok(pre_at >= 0 and body_at >= 0 and post_at >= 0)
-        tm.ok(pre_at < body_at)
-        tm.ok(body_at < post_at)
+        events = ("HOOK_PRE", "HANDLER_BODY", "HOOK_POST")
+        observed = [
+            line
+            for line in output.stdout.splitlines()
+            if line.partition(":")[0] in events
+        ]
+        expected: list[str] = []
+        for goal in goals:
+            phase = (
+                c.Infra.CheckPhase.COMPLETE
+                if goal == c.Infra.VERB_CHECK_FULL
+                else c.Infra.CheckPhase.PRIMARY
+            )
+            expected.extend(
+                f"{event}:{phase.value}"
+                for event in (events if exit_code == 0 else events[:2])
+            )
+            if exit_code:
+                break
+        if exit_code:
+            tm.that(output.stderr, has=f"Error {exit_code}")
+            tm.that(output.stdout, lacks="HOOK_POST:")
+        tm.that(observed, eq=expected)
 
     @staticmethod
     def test_custom_make_accepts_pre_post_verb_hooks(
@@ -214,14 +281,13 @@ class TestsFlextInfraCodegenMakeContracts:
         )
         tm.ok(u.Cli.files_delete(root / "custom.mk"))
         (root / "custom.mk").mkdir()
-        result = TestsFlextInfraConformSupport.conform_in_workspace(
-            u.Tests.conform_request(
-                root,
-                scope=c.Infra.CodegenConformScope.SELF,
-                mode=c.Infra.CodegenConformMode.CHECK,
-            ),
-            workspace,
-        )
-        tm.fail(result)
-        tm.that(result.error, has="not a regular file")
-        tm.that(result.error, has=str(root / "custom.mk"))
+        with u.Tests.raises(e.OperationError, match="not a regular file") as raised:
+            TestsFlextInfraConformSupport.conform_in_workspace(
+                u.Tests.conform_request(
+                    root,
+                    scope=c.Infra.CodegenConformScope.SELF,
+                    mode=c.Infra.CodegenConformMode.CHECK,
+                ),
+                workspace,
+            )
+        tm.that(str(raised.value), has=str(root / "custom.mk"))

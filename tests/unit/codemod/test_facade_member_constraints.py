@@ -585,3 +585,14 @@ class TestsFlextInfraFacadeMemberConstraints:
                 ),
                 eq=census,
             )
+            unreferenced = u.Infra.facade_member_census(
+                project,
+                source_project=snapshot.engine,
+                resolver_factory=u.Infra.source_member_resolver_factory(
+                    snapshot.engine, sources=sources
+                ),
+                referenced=frozenset(),
+            )
+            tm.that(unreferenced[0], eq=census[0])
+            tm.that(unreferenced[1], empty=True)
+            tm.that(unreferenced[2], eq=census[2])

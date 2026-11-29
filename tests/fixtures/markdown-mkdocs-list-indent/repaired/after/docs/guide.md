@@ -4,6 +4,7 @@
     - item aninhado a;
     - item aninhado b
       com continuação;
+
 2. Segundo passo com parágrafo solto.
 
     Continuação depois da linha em branco.
@@ -15,11 +16,14 @@
 
     > Nota em citação
     > na mesma citação.
+
 3. Terceiro passo com lista aninhada:
     - nível um
 
         parágrafo do nível um
+
     - segundo do nível um
+
 4. Lista ordenada aninhada:
    1. sub-passo
        - bullet sob o sub-passo
@@ -40,6 +44,7 @@
     ```
 
     > Citação no bullet.
+
 - Bullet com filho
   - filho já em dois
 

@@ -134,7 +134,7 @@ Bare `make check` runs the primary phase. Complete acceptance remains a separate
 requirement: when required, run its declared phase explicitly.
 
 ```bash
-make check CHECK_PHASE=complete
+make check
 ```
 
 If that phase or an integration merge changes inputs, return to the owning cycle
@@ -244,18 +244,18 @@ Each verb enters its existing domain owner. Generation and conformance share the
 same projection planner and transaction publisher; they do not share permission
 to repair authored declarations.
 
-| Verb            | Owned operation                                                                                                                                                                                                                         | Inputs          |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-| `setup`         | Install the declared frozen locks, synchronize the physical environment and configure local integrations; FLEXT=<path> reinstalls the FLEXT distributions that workspace provides as editable (local only).                             | FLEXT, RECREATE |
-| `upg`           | Resolve declared dependency and tool updates and publish their resolution metadata and locks.                                                                                                                                           | —               |
-| `mod`           | Refactor declared source structure through the shared pipeline and publish the complete coherent change; LAWS (ENFORCE ids) or RULES (rule ids) diagnose or repair one law (ADR-028 Decision 18 item 2).                                | LAWS, RULES     |
-| `check`         | Validate declarations, projections, environment, documentation and configured gates without repairs or publication.                                                                                                                     | CHECK_PHASE     |
-| `tests`         | Run native incremental tests through the persistent Testmon selection; in a workspace root ALL=Y includes every governed member.                                                                                                        | ALL             |
-| `tests-full`    | Run the complete selected inventory once and record it in Testmon; in a workspace root ALL=Y includes every governed member.                                                                                                            | ALL             |
-| `tests-harness` | Run only the harness gate tests, through the persistent Testmon selection, under the harness that provides their inputs; MARKER=<harness gate marker> narrows the run to one; in a workspace root ALL=Y includes every governed member. | ALL, MARKER     |
-| `help`          | Discover the declared public interface without effects.                                                                                                                                                                                 | —               |
-| `build`         | Build local distribution and documentation artifacts without publishing them.                                                                                                                                                           | —               |
-| `clean`         | Remove only declared disposable resources owned by the selected target.                                                                                                                                                                 | —               |
+| Verb            | Owned operation                                                                                                                                                                                                                                               | Inputs          |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| `setup`         | Install the declared frozen locks, synchronize the physical environment and configure local integrations; FLEXT=<path> reinstalls the FLEXT distributions that workspace provides as editable (local only).                                                   | FLEXT, RECREATE |
+| `upg`           | Resolve declared dependency and tool updates and publish their resolution metadata and locks.                                                                                                                                                                 | —               |
+| `mod`           | Refactor declared source structure through the shared pipeline and publish the complete coherent change; LAWS (ENFORCE ids) or RULES (rule ids) diagnose or repair one law (ADR-028 Decision 18 item 2).                                                      | LAWS, RULES     |
+| `check`         | Outside CI, converge generation, repairs and formatting to a fixed point and publish them; then validate declarations, projections, environment, documentation and configured gates. In CI it changes nothing and fails when any byte would change (ADR-037). | CHECK_PHASE     |
+| `tests`         | Run native incremental tests through the persistent Testmon selection; in a workspace root ALL=Y includes every governed member.                                                                                                                              | ALL             |
+| `tests-full`    | Run the complete selected inventory once and record it in Testmon; in a workspace root ALL=Y includes every governed member.                                                                                                                                  | ALL             |
+| `tests-harness` | Run only the harness gate tests, through the persistent Testmon selection, under the harness that provides their inputs; MARKER=<harness gate marker> narrows the run to one; in a workspace root ALL=Y includes every governed member.                       | ALL, MARKER     |
+| `help`          | Discover the declared public interface without effects.                                                                                                                                                                                                       | —               |
+| `build`         | Build local distribution and documentation artifacts without publishing them.                                                                                                                                                                                 | —               |
+| `clean`         | Remove only declared disposable resources owned by the selected target.                                                                                                                                                                                       | —               |
 
 ### Profiling and Semantic Publication Boundaries
 
@@ -327,6 +327,9 @@ The generated dispatcher invokes conformance checking through
 `make check CHECK_PHASE=complete` outside the commit-hook context, and conformance
 repair through local check convergence. Installing, generating, upgrading, rewriting
 or formatting does not implicitly run a global conformance
+The generated dispatcher invokes conformance checking only through `make check`
+and conformance repair only through its local convergence. Installing, generating,
+upgrading, rewriting or formatting does not implicitly run a global conformance
 check. Each operation still proves the prerequisites and effects it actually
 consumes. Native environment verification, input authentication and publication
 receipt verification remain required; they are not global conformance scans.
@@ -723,10 +726,9 @@ observations do not cover every generated artifact. Repeated `mod` and the inter
 repair and formatting phases of local `check` also require zero relevant effects.
 Generated projections are gate-clean by construction (ADR-028
 Decision 8):
-one `make check CHECK_PHASE=complete` is green and a second
-`make check CHECK_PHASE=complete` changes no byte, with zero post-adjustment, manual
-or automated — the engine never runs a fixer or formatter over its own output.
-A later effective change invalidates the
+one `make check` is green and a second `make check`
+changes no byte, with zero post-adjustment, manual or automated — the engine never
+runs a fixer or formatter over its own output. A later effective change invalidates the
 affected runtime and gate receipts and requires their renewed validation, never a hidden
 retry or a whole-workspace quiet window.
 

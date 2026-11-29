@@ -6,10 +6,9 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import tomllib
 from pathlib import Path
 
-from tests import c, m, tm, u
+from tests import c, infra, m, tm, u
 from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
 
 pytestmark = [c.Tests.MARK.slow]
@@ -20,27 +19,30 @@ class TestsFlextInfraCodegenConsoleScripts:
 
     @staticmethod
     def test_declared_console_scripts_render_beside_the_default_script(
-        infra_git_repo: Path,
+        tmp_path: Path,
     ) -> None:
-        """A declared script is published, and a second apply is a no-op."""
-        root = infra_git_repo
-        workspace = m.Infra.WorkspaceSpec.model_validate(
-            TestsFlextInfraConformSupport.standalone_workspace(root),
-            from_attributes=True,
-        )
-        project = workspace.project
-        tm.that(project, none=False)
-        if project is None:
-            return
+        """A scaffold declares two entry points and conform preserves both."""
+        name = "flext-demo"
+        root = tmp_path / name
+        project = u.Tests.project_spec(name)
         package = tm.not_none(project.package_name)
         script = m.Infra.ConsoleScriptSpec(
-            name=f"{package.replace('_', '-')}-hook",
-            target=f"{package}.hook_client:HookClient.main",
+            name=f"{name}-hook",
+            target=f"{package}.__main__:{project.class_stem}Main.main",
         )
-        declared = workspace.model_copy(
-            update={
-                "project": project.model_copy(update={"console_scripts": (script,)}),
-            },
+        TestsFlextInfraConformSupport.declare_new_project(
+            root,
+            name,
+            project.model_copy(update={"console_scripts": (script,)}),
+        )
+        tm.ok(
+            infra.codegen_conform(
+                u.Tests.conform_request(
+                    root,
+                    scope=c.Infra.CodegenConformScope.SELF,
+                    mode=c.Infra.CodegenConformMode.APPLY,
+                ),
+            ),
         )
         request = u.Tests.conform_request(
             root,
@@ -48,14 +50,25 @@ class TestsFlextInfraCodegenConsoleScripts:
             scope=c.Infra.CodegenConformScope.SELF,
             mode=c.Infra.CodegenConformMode.APPLY,
         )
-        tm.ok(TestsFlextInfraConformSupport.conform_in_workspace(request, declared))
-        published = (root / c.PYPROJECT_FILENAME).read_bytes()
-        scripts = u.Tests.toml_mapping(
-            tomllib.loads(published.decode(c.DEFAULT_ENCODING))["project"]["scripts"],
+        pyproject = root / c.PYPROJECT_FILENAME
+        scripts = u.Tests.toml_table_at(
+            pyproject.read_text(encoding=c.DEFAULT_ENCODING), "project", "scripts"
+        )
+        tm.that(
+            scripts.get(name),
+            eq=f"{package}.cli:{project.class_stem}Cli.main",
         )
         tm.that(scripts.get(script.name), eq=script.target)
-        tm.ok(TestsFlextInfraConformSupport.conform_in_workspace(request, declared))
-        tm.that((root / c.PYPROJECT_FILENAME).read_bytes(), eq=published)
+        tm.ok(infra.codegen_conform(request))
+        tm.that(
+            u.Tests.toml_table_at(
+                pyproject.read_text(encoding=c.DEFAULT_ENCODING), "project", "scripts"
+            ),
+            eq=scripts,
+        )
+        conformed = pyproject.read_bytes()
+        tm.ok(infra.codegen_conform(request))
+        tm.that(pyproject.read_bytes(), eq=conformed)
 
     @staticmethod
     def test_console_script_target_rejects_a_non_entry_point_reference() -> None:

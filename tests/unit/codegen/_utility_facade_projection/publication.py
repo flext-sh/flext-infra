@@ -820,7 +820,10 @@ class UtilityFacadePublication(UtilityFacadeOwnerPublication):
 
     @c.Tests.MARK.parametrize("family", ["p", "m"])
     @c.Tests.MARK.parametrize("compact", [False, True])
-    @c.Tests.MARK.parametrize("generated", [False, True])
+    @c.Tests.MARK.parametrize(
+        "header_and_shadow",
+        [(False, False), (False, True), (True, False), (True, True)],
+    )
     def test_class_alias_removal_obeys_effective_diamond_owner(
         self,
         native_consumer: p.Tests.NativeConsumer,
@@ -828,13 +831,16 @@ class UtilityFacadePublication(UtilityFacadeOwnerPublication):
         family: Literal["p", "m"],
         *,
         compact: bool,
-        generated: bool,
+        header_and_shadow: tuple[bool, bool],
     ) -> None:
-        """C3 beats the left base's inherited alias and keeps adjacent statements."""
+        """C3 retires redundant aliases and keeps explicit shadows and neighbors."""
+        generated, shadow = header_and_shadow
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         module = c.Infra.PROTOCOLS_PY if family == "p" else c.Infra.MODELS_PY
         directory = u.Infra.facade_family_declared_by(module).directory
         facade = package / module
+        alias_owner = "LeftPart" if shadow else "RightPart"
+        other_owner = "RightPart" if shadow else "RootPart"
         self._write(package / c.Infra.INIT_PY, "")
         self._write(
             package / directory / "owners.py",
@@ -849,9 +855,9 @@ class UtilityFacadePublication(UtilityFacadeOwnerPublication):
             + f"from {package.name}.{directory}.owners import LeftPart, RightPart\n"
             "class Facade(LeftPart, RightPart):"
             + (
-                " Payload = RightPart.Payload; marker = 'retained'\n"
+                f" Payload = {alias_owner}.Payload; marker = 'retained'\n"
                 if compact
-                else "\n    Payload = RightPart.Payload\n"
+                else f"\n    Payload = {alias_owner}.Payload\n"
             )
             + f"{family} = Facade\n__all__ = ['Facade', '{family}']\n",
         )
@@ -872,9 +878,9 @@ class UtilityFacadePublication(UtilityFacadeOwnerPublication):
             f"from {package.name} import {family} as public\n"
             f"from {package.name}.{directory} import RootPart, LeftPart, RightPart\n"
             "assert LeftPart.Payload is RootPart.Payload\n"
-            "assert public.Payload is RightPart.Payload\n"
-            "assert public.Payload is not RootPart.Payload\n"
-            "assert 'Payload' not in vars(public)\n"
+            f"assert public.Payload is {alias_owner}.Payload\n"
+            f"assert public.Payload is not {other_owner}.Payload\n"
+            f"assert ('Payload' in vars(public)) is {shadow!r}\n"
             + ("assert public.marker == 'retained'\n" if compact else ""),
             cwd=root,
         )

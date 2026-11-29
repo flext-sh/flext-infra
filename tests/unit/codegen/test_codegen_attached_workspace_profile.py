@@ -30,7 +30,9 @@ class TestsFlextInfraCodegenAttachedWorkspaceProfile:
     )
 
     @staticmethod
-    def _attached_workspace(tmp_path: Path) -> tuple[Path, Path]:
+    def _attached_workspace(
+        tmp_path: Path, *, member_workspace: bool = False
+    ) -> tuple[Path, Path]:
         """Initialize a governed superproject with one attached member.
 
         Returns:
@@ -47,6 +49,12 @@ class TestsFlextInfraCodegenAttachedWorkspaceProfile:
         )
         fixture.initialize_governed_project(root, "sample-workspace", beads=beads)
         fixture.initialize_governed_project(member, "sample-member", beads=beads)
+        if member_workspace:
+            child = member / "sample-child"
+            fixture.initialize_governed_project(child, "sample-child", beads=beads)
+            fixture.attach_submodule(
+                member, child, distribution="sample-child", relative_path=child.name
+            )
         fixture.attach_submodule(
             root,
             member,
@@ -198,8 +206,8 @@ class TestsFlextInfraCodegenAttachedWorkspaceProfile:
     def test_workspace_runtime_provides_attached_member_tools(
         self, tmp_path: Path
     ) -> None:
-        """A tool declared only by the member reaches the workspace runtime."""
-        root, member = self._attached_workspace(tmp_path)
+        """A tool declared by the attached workspace reaches the root runtime."""
+        root, member = self._attached_workspace(tmp_path, member_workspace=True)
         self._declare_tool(member, "terraform", "1.9.8")
         plan = tm.ok(
             self._plan(
@@ -213,7 +221,7 @@ class TestsFlextInfraCodegenAttachedWorkspaceProfile:
 
     def test_conflicting_member_tool_version_fails_loud(self, tmp_path: Path) -> None:
         """Two effective versions of one tool name both declarations."""
-        root, member = self._attached_workspace(tmp_path)
+        root, member = self._attached_workspace(tmp_path, member_workspace=True)
         self._declare_tool(root, "terraform", "1.9.7")
         self._declare_tool(member, "terraform", "1.9.8")
         with u.Tests.raises(

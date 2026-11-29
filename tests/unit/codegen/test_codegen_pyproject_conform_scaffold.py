@@ -238,10 +238,10 @@ python = ".venv/bin/python"
         tm.that(u.Tests.toml_table_at(conformed, "project")["version"], eq="0.0.1")
 
     @c.Tests.MARK.parametrize("floor", [">=1", ">=3"])
-    def test_required_dev_floor_preserves_authored_constraints(
+    def test_required_dev_floor_replaces_only_the_owned_variant(
         self, floor: str
     ) -> None:
-        """Generated floors retain stronger and weaker authored requirements."""
+        """The generated floor owns its variant regardless of the prior constraint."""
         workspace = self._workspace()
         toolchain = config.Infra.codegen.toolchain
         required = f"example-managed-tool{floor}"
@@ -250,7 +250,11 @@ name = "external-consumer"
 dependencies = []
 
 [dependency-groups]
-dev = ["example-managed-tool>=2", "custom-tool>=1"]
+dev = [
+    "example-managed-tool>=2",
+    "example-managed-tool[optional]>=2",
+    "custom-tool>=1",
+]
 """
         conformed = tm.ok(
             u.Infra.pyproject_conform(
@@ -263,7 +267,11 @@ dev = ["example-managed-tool>=2", "custom-tool>=1"]
         dev_group = u.Tests.toml_strings_at(conformed, "dependency-groups", "dev")
         tm.that(
             frozenset(dev_group),
-            eq=frozenset({required, "example-managed-tool>=2", "custom-tool>=1"}),
+            eq=frozenset({
+                required,
+                "example-managed-tool[optional]>=2",
+                "custom-tool>=1",
+            }),
         )
 
     def test_conform_retires_dependency_edge_suppression(self) -> None:
@@ -355,7 +363,7 @@ exclude-dependencies = [{exclusion}]
         )
         tm.that(
             u.Tests.toml_table_at(first, "tool", "pyrefly", "errors"),
-            eq=u.Infra.native_tool_settings(config.Infra.tooling, "pyrefly.errors"),
+            eq=u.Tests.declared_pyrefly_errors(root),
         )
         tm.that(
             u.Tests.scaffold_text(
@@ -525,7 +533,7 @@ skips = ["B101"]
         dev = u.Tests.toml_strings_at(conformed, "dependency-groups", "dev")
         tm.ok("custom-audit>=1" in dev)
         tm.ok("rumdl>=0.2.45" in dev)
-        tm.ok("rumdl>=0.2.40" in dev)
+        tm.that(dev, lacks="rumdl>=0.2.40")
         tm.that(
             tuple(u.Tests.toml_strings_at(first, "dependency-groups", "codegen")),
             eq=(

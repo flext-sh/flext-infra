@@ -42,7 +42,10 @@ class TestsFlextInfraWorkflowDocumentContract:
         )
         expected = {root / path for path in tm.not_none(contract.destinations)}
         workflow_root = root / c.Infra.GITHUB_WORKFLOWS_RELATIVE_PATH
-        tm.that(expected, empty=False)
+        workflows = {path for path in expected if path.is_relative_to(workflow_root)}
+        hook = root / c.Infra.PRE_COMMIT_CONFIG_FILENAME
+        tm.that(workflows, empty=False)
+        tm.that(expected, eq=workflows | {hook})
         arguments = [
             "codegen",
             "generate",
@@ -55,11 +58,11 @@ class TestsFlextInfraWorkflowDocumentContract:
         ]
         tm.that(FlextInfraCli.infra_main(arguments), eq=0)
         tm.that(
-            {path for path in expected if path.is_relative_to(workflow_root)},
-            eq={path for path in expected if path.is_file()},
+            {path for path in expected if path.is_file()},
+            eq=expected,
         )
         published = {path: path.read_bytes() for path in expected}
-        for path in expected:
+        for path in workflows:
             document = u.Cli.yaml_load_mapping(path)
             jobs = u.Cli.JSON_MAPPING_ADAPTER.validate_python(document["jobs"])
             tm.ok(bool(jobs))

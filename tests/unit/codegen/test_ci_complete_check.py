@@ -9,7 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from flext_infra import config
-from tests import c, tm, u
+from tests import c, p, t, tm, u
 
 
 class TestsFlextInfraCiCompleteCheck:
@@ -23,6 +23,7 @@ class TestsFlextInfraCiCompleteCheck:
         profile: c.Infra.MakeProfile,
     ) -> None:
         """Render both profiles without changing required CI or gate selection."""
+        root = Path(__file__).resolve().parents[3]
         spec = u.CodegenTestSupport.Ci.workflow_spec(
             dist=config.Infra.name,
             make_profile=profile,
@@ -30,8 +31,12 @@ class TestsFlextInfraCiCompleteCheck:
             ci_trigger_branches=tuple(
                 config.Infra.codegen.branch_policy.ci_trigger_branches
             ),
+            overrides=u.CodegenTestSupport.Ci.WorkflowRenderOverrides(
+                custom_post_steps=(
+                    root / c.Infra.CUSTOM_CI_POST_STEPS_FILENAME
+                ).read_text(encoding="utf-8"),
+            ),
         )
-        root = Path(__file__).resolve().parents[3]
         template = (
             root / "src/flext_infra/templates/project/base/.github/workflows/ci.yml.j2"
         )
@@ -56,7 +61,8 @@ class TestsFlextInfraCiCompleteCheck:
             tm.that(full_check["type"], eq="boolean")
             tm.that(full_check["required"], eq=False)
         steps = u.CodegenTestSupport.Ci.ci_job_steps(rendered)
-        for step in (item for item in spec.make.workflow if "ci" in item.contexts):
+        approvals = tuple(step for step in spec.make.workflow if "ci" in step.contexts)
+        for step in approvals:
             actual = next(
                 item for item in steps if item.get("id") == f"approval-{step.identity}"
             )
@@ -67,22 +73,66 @@ class TestsFlextInfraCiCompleteCheck:
         complete = next(
             step
             for step in spec.make.workflow
-            if step.verb == "check" and step.phase != "primary"
+            if step.verb in {c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL}
+            and step.phase == c.Infra.CheckPhase.COMPLETE
         )
         optional = next(
             step for step in steps if step.get("id") == "qualification-check"
         )
         tm.that(
             optional["run"],
+            eq=f"{spec.make.ci.variable}={spec.make.ci.value} {complete.make_command}",
+        )
+        tm.that(complete.make_command, eq=f"make {c.Infra.VERB_CHECK_FULL}")
+        tm.that(optional["if"], has="inputs.full_check == true")
+        TestsFlextInfraCiCompleteCheck._assert_full_failure_receipts(
+            spec, steps, approvals, optional
+        )
+
+    @staticmethod
+    def _assert_full_failure_receipts(
+        spec: p.Infra.GithubWorkflowRenderSpec,
+        steps: tuple[t.JsonMapping, ...],
+        approvals: tuple[p.Infra.MakeWorkflowStepSpec, ...],
+        optional: t.JsonMapping,
+    ) -> None:
+        """FULL failures retain declared receipts after the optional qualification."""
+        full = next(
+            step
+            for step in steps
+            if step.get("name") == "Full native test qualification"
+        )
+        tm.that(
+            full["run"],
+            eq=f"{spec.make.ci.variable}={spec.make.ci.value} make tests-full",
+        )
+        tm.that(
+            full["if"],
             eq=(
-                f"{spec.make.ci.variable}={spec.make.ci.local_value} "
-                f"{complete.make_command}"
+                "${{ success() && github.event_name == 'workflow_dispatch' "
+                "&& inputs.full_check == true }}"
             ),
         )
-        tm.that(optional["if"], has="inputs.full_check == true")
+        tm.that(steps.index(optional), lt=steps.index(full))
         receipts = next(
             step
             for step in steps
             if step.get("name") == "Upload gate receipts on failure"
         )
-        tm.that(receipts["if"], has="steps.qualification-check.outcome == 'failure'")
+        tm.that(steps.index(full), lt=steps.index(receipts))
+        ran = " || ".join(
+            f"steps.approval-{step.identity}.outcome == '{outcome}'"
+            for step in approvals[1:]
+            for outcome in ("success", "failure")
+        )
+        tm.that(receipts["if"], eq=f"${{{{ failure() && ({ran}) }}}}")
+        upload = u.json_mapping_adapter().validate_python(receipts["with"])
+        tm.that(
+            str(upload["path"]).splitlines(),
+            eq=[
+                f"{spec.make.gate_receipts_directory}/**",
+                f"{spec.make.testmon_cache.reports_directory}/**",
+            ],
+        )
+        tm.that(upload["include-hidden-files"], eq=True)
+        tm.that(upload["if-no-files-found"], eq="error")

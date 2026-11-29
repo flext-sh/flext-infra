@@ -97,8 +97,14 @@ class FlextInfraUtilitiesDocsScopeBuild(
         Returns:
             The resulting ``Sequence[p.Infra.DocScope]``.
 
+        Raises:
+            ValueError: If the physical repository root is missing.
+
         """
-        resolved_root = repository_root.resolve()
+        resolved_root = FlextInfraUtilitiesDocsScope.absolute_lexical(repository_root)
+        if not FlextInfraUtilitiesDocsScope.physical_directory_exists(resolved_root):
+            msg = f"docs repository root is missing: {resolved_root}"
+            raise ValueError(msg)
         project_state = FlextInfraUtilitiesDocsScope.project_state(
             resolved_root, metadata_projection=root_projection
         )
@@ -181,7 +187,9 @@ class FlextInfraUtilitiesDocsScopeBuild(
                 m.Infra.DocScope(
                     name=c.Infra.RK_ROOT,
                     path=repository_root,
-                    report_dir=(repository_root / output_dir).resolve(),
+                    report_dir=FlextInfraUtilitiesDocsScopeBuild._report_directory(
+                        repository_root, output_dir
+                    ),
                     project_class="root",
                     package_name="",
                 ),
@@ -194,14 +202,19 @@ class FlextInfraUtilitiesDocsScopeBuild(
             projects,
         )
         if selected_names:
-            scopes.extend(
-                FlextInfraUtilitiesDocsScopeBuild._selected_project_scopes(
-                    repository_root,
-                    discovered,
-                    selected_names,
-                    output_dir,
-                ),
+            selected = FlextInfraUtilitiesDocsScopeBuild._selected_project_scopes(
+                repository_root,
+                discovered,
+                selected_names,
+                output_dir,
             )
+            if any(
+                scope.path == repository_root
+                and FlextInfraUtilitiesDocsScope.is_curated_docs_scope(scope)
+                for scope in selected
+            ):
+                scopes.clear()
+            scopes.extend(selected)
             return tuple(scopes)
         scopes.extend(
             FlextInfraUtilitiesDocsScopeBuild._doc_scope(

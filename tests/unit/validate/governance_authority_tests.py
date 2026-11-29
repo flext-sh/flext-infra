@@ -8,7 +8,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
 from flext_infra import config
 from tests import c, tm, u
 
@@ -16,7 +15,7 @@ from tests import c, tm, u
 class TestsFlextInfraGovernanceAuthority:
     """Test suite for governance skill-path and authority-sequence integrity."""
 
-    ROOT = Path(flext_infra.__file__).resolve().parents[2]
+    ROOT = tm.not_none(u.Infra.project_root(Path(__file__)))
 
     def _common_dir(self) -> Path:
         return Path(

@@ -18,6 +18,12 @@ name: Docs
 {% endfor %}
       - ".github/workflows/docs.yml"
   workflow_dispatch:
+    inputs:
+      full_check:
+        description: Run the complete check after building documentation.
+        required: false
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -65,8 +71,20 @@ jobs:
         run: make build
 
       # One check per run, on the tree the site was built from.
+{%- for step in make.workflow if step.verb == "check" and step.phase == "primary" %}
+{%- if loop.first %}
+      - name: Check documentation sources
+        if: {% raw %}${{ !(github.event_name == 'workflow_dispatch' && inputs.full_check == true) }}{% endraw %}
+        run: {{ step.make_command }}
+{%- endif %}
+{%- endfor %}
+{%- for step in make.workflow if step.verb in ("check", "check-full") and step.phase == "complete" %}
+{%- if loop.first %}
       - name: Check documentation and projections
-        run: make check
+        if: {% raw %}${{ github.event_name == 'workflow_dispatch' && inputs.full_check == true }}{% endraw %}
+        run: {{ step.make_command }}
+{%- endif %}
+{%- endfor %}
 
 {%- if docs_site_publish %}
 
@@ -104,10 +122,12 @@ jobs:
         uses: {{ github_actions["upload-artifact"].repository }}@{{ github_actions["upload-artifact"].version }}
         with:
           name: docs-reports
-          # Structured docs reports only — omit raw docs log trees that may carry
+          # Structured docs and check reports only — omit raw log trees that may carry
           # env-derived secrets from lifecycle commands.
           path: |{% for prefix in (".reports/**", "apps/*/.reports/**") %}{% for name in docs_report_filenames %}
             {{ report_root }}{{ prefix }}/{{ name }}{% endfor %}{% endfor %}
+            {{ report_root }}{{ make.gate_receipts_directory }}/**/check/**/*.sarif
+            {{ report_root }}{{ make.gate_receipts_directory }}/**/check/**/*.md
           if-no-files-found: error
           # The allowlisted reports live under hidden .reports directories.
           # upload-artifact excludes hidden paths unless this is explicit.

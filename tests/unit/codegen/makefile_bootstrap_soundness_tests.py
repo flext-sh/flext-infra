@@ -88,7 +88,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
     def test_upg_pre_resolution_executor_follows_declared_sources(
         tmp_path: Path,
     ) -> None:
-        """The pre-resolution executor is not frozen; the final repair executor is."""
+        """The pre-resolution executor and lock honor the same scope."""
         root, _ = u.Tests.render_make_environment(
             tmp_path / "upg-executor", c.Infra.MakeProfile.STANDALONE
         )
@@ -97,7 +97,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
             rendered,
             has=(
                 "SYNC_UPGRADE_EXECUTOR_PRE_RESOLUTION_RECIPE = "
-                "$(call SYNC_UPGRADE_EXECUTOR_WITH,--no-frozen --upgrade)"
+                "$(call SYNC_UPGRADE_EXECUTOR_WITH,--no-frozen $(UV_UPGRADE_ARGS))"
             ),
         )
         tm.that(
@@ -108,6 +108,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
             ),
         )
         lifecycle = rendered.split("_upg_lifecycle:", 1)[1].split("\n\n", 1)[0]
+        tm.that(lifecycle, has="$(UV) lock $(UV_UPGRADE_ARGS)")
         tm.ok(
             lifecycle.index("SYNC_UPGRADE_EXECUTOR_PRE_RESOLUTION_RECIPE")
             < lifecycle.index("$(SYNC_UPGRADE_EXECUTOR_RECIPE)")
@@ -177,7 +178,14 @@ class TestsFlextInfraMakefileBootstrapSoundness:
                 c.GIT_DIR_NAME, c.Infra.ENVIRONMENT_DIRECTORY
             ),
         )
+        u.Tests.initialize_git_repo(member)
         relative = member.relative_to(root).as_posix()
+        if associated:
+            u.Tests.commit_git_changes(member, "Seed bootstrap member")
+            u.Tests.WorktreeFixture.attach_submodule(
+                root, member, distribution=member.name, relative_path=relative
+            )
+            tm.ok(u.Tests.git_run(root, "submodule", "absorbgitdirs", relative))
         document = u.Tests.toml_doc(
             (root / c.PYPROJECT_FILENAME).read_text(encoding=c.DEFAULT_ENCODING),
         )
@@ -197,31 +205,48 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         elected = root if associated else member
         return root, member, elected, elected / c.Infra.ENVIRONMENT_DIRECTORY
 
+    @u.Tests.fixture
+    @staticmethod
+    def bootstrap_checkout(
+        tmp_path: Path, *, associated: bool
+    ) -> tuple[Path, Path, Path, Path, Path]:
+        """Prepare the Git checkout and a native PATH without Mise.
+
+        Returns:
+            The root, member, elected owner, environment and tool directory.
+
+        """
+        checkout = TestsFlextInfraMakefileBootstrapSoundness._reader_workspace_checkout(
+            tmp_path, associated=associated
+        )
+        isolation = tmp_path / "native-tools"
+        (isolation / "home").mkdir(parents=True)
+        system_tools = u.Tests.system_path_without_mise(isolation)
+        optional_credential_provider = system_tools / "gh"
+        if optional_credential_provider.is_symlink():
+            optional_credential_provider.unlink()
+        tm.that(shutil.which("gh", path=str(system_tools)), eq=None)
+        return (*checkout, system_tools)
+
+    @staticmethod
     @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("verb", ["setup", "upg"])
     @c.Tests.MARK.parametrize("associated", [False, True])
-    def test_cold_reader_elects_before_runtime_admission_without_resolving_locks(
-        self,
+    def test_bootstrap_elects_git_owner_before_provisioning(
+        bootstrap_checkout: tuple[Path, Path, Path, Path, Path],
         tmp_path: Path,
         verb: str,
-        *,
-        associated: bool,
     ) -> None:
-        """Frozen UV establishes membership before the real environment guard."""
-        root, member, elected, environment = self._reader_workspace_checkout(
-            tmp_path,
-            associated=associated,
-        )
+        """The physical Git owner is elected before any tool or lock provisioning."""
+        root, member, elected, environment, system_tools = bootstrap_checkout
         foreign = tmp_path / "foreign-environment"
         foreign.mkdir()
-        environment = elected / c.Infra.ENVIRONMENT_DIRECTORY
         environment.symlink_to(foreign, target_is_directory=True)
         (member / c.Infra.CUSTOM_MAKE_FILENAME).write_text(
             "$(info reader-elected-root=$(RUNTIME_ROOT))\n",
             encoding=c.DEFAULT_ENCODING,
         )
         isolation = tmp_path / "native-tools"
-        (isolation / "home").mkdir(parents=True)
         native_env = (
             test_mise_pin_bootstrap.TestsFlextInfraMisePinBootstrap.environment(
                 isolation
@@ -245,13 +270,6 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         locks = tuple(
             tm.ok(u.Cli.atomic_read_binary_file_state(path)) for path in lock_paths
         )
-        system_tools = (
-            test_mise_pin_bootstrap.TestsFlextInfraMisePinBootstrap
-        ).system_path_without_mise(isolation)
-        optional_credential_provider = system_tools / "gh"
-        if optional_credential_provider.is_symlink():
-            optional_credential_provider.unlink()
-        tm.that(shutil.which("gh", path=str(system_tools)), eq=None)
         process = tm.ok(
             u.Tests.run_isolated_make(
                 ["-f", str(member / c.Infra.MAKEFILE_FILENAME), verb],
@@ -274,7 +292,10 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         )
         tm.that(
             process.stderr,
-            has="github-auth source=none extraction-exit=not-selected",
+            has=(
+                "github-auth source=none extraction-exit=not-selected "
+                "present=no ci=local"
+            ),
             msg=process.stdout + process.stderr,
         )
         tm.that(
@@ -295,13 +316,8 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         )
         tm.ok(environment.is_symlink())
         tm.that(tuple(foreign.iterdir()), eq=())
-        reader = tm.ok(
-            u.Cli.capture(
-                ["mise", "-C", str(root), "which", c.Infra.UV],
-                options=m.Cli.ProcessOptions(env=native_env),
-            ),
-        )
-        tm.ok(Path(reader).is_relative_to(isolation))
+        tool_home = Path(native_env["MISE_INSTALLS_DIR"])
+        tm.fail((tool_home / c.Infra.UV).exists())
 
     @c.Tests.MARK.parametrize(
         "entry",
@@ -474,21 +490,15 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         )
         return m.Infra.WorkspaceRuntimeContext.model_validate_json(observed.stdout)
 
-    @c.Tests.MARK.parametrize("invocation", ["root", "member"])
-    @c.Tests.MARK.parametrize("excluded", [False, True])
-    @c.Tests.MARK.parametrize("hosted", [False, True])
-    def test_hosted_runtime_is_independent_of_local_ci_partition(
-        self,
-        tmp_path: Path,
-        invocation: str,
-        *,
-        excluded: bool,
-        hosted: bool,
-    ) -> None:
-        """Make and the runtime API distinguish hosted isolation from local CI.
+    @u.Tests.fixture
+    def hosted_runtime_checkout(
+        self, tmp_path: Path, *, excluded: bool
+    ) -> tuple[Path, Path]:
+        """Prepare a real workspace and member for hosted and local election.
 
-        This observes election before provisioning. The workspace owns a real
-        environment; the associated member has no environment to borrow.
+        Returns:
+            The provisioned workspace root and the member checkout.
+
         """
         root, _ = u.Tests.render_make_environment(
             tmp_path / "hosted-container",
@@ -534,6 +544,20 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         )
         tm.fail(environment.is_symlink())
         tm.ok((environment / "pyvenv.cfg").is_file())
+        return root, member
+
+    @c.Tests.MARK.parametrize("invocation", ["root", "member"])
+    @c.Tests.MARK.parametrize("excluded", [False, True])
+    @c.Tests.MARK.parametrize("hosted", [False, True])
+    def test_hosted_runtime_is_independent_of_local_ci_partition(
+        self,
+        hosted_runtime_checkout: tuple[Path, Path],
+        invocation: str,
+        *,
+        hosted: bool,
+    ) -> None:
+        """Make and the runtime API distinguish hosted isolation from local CI."""
+        root, member = hosted_runtime_checkout
         member_environment = member / c.Infra.ENVIRONMENT_DIRECTORY
         tm.fail(member_environment.exists())
         project = root if invocation == "root" else member
@@ -1013,7 +1037,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         )
         if scenario == "link-cycle":
             tm.that(process.outcome.raw_return_code, eq=2)
-            tm.that(process.stderr, has="physical file link cycle")
+            tm.that(process.stderr, has="Cannot resolve physical GNU Make executable")
             tm.that(process.stdout, lacks="physical-invoker=")
         else:
             tm.that(
