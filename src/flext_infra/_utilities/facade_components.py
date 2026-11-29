@@ -1110,7 +1110,6 @@ class FlextInfraUtilitiesFacadeComponents:
             and provider.get_attributes()[namespace.get_name()].get_object()
             in namespace.get_mro()[1:]
         )
-        direct_aliases = tuple(cls._facade_namespace_aliases(index, namespace).values())
         bases = [
             (expression, base)
             for expression, base in bases
@@ -1118,7 +1117,10 @@ class FlextInfraUtilitiesFacadeComponents:
             and not cls._facade_foreign_class(project, module, directory, base)
             and not any(
                 cls._same_facade_target(base, provider)
-                and cls._facade_alias_reaches(direct_aliases, provider)
+                and cls._facade_alias_reaches(
+                    tuple(cls._facade_namespace_aliases(index, namespace).values()),
+                    provider,
+                )
                 for _origin, provider in resolved.value[2]
             )
         ]
