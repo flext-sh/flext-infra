@@ -13,12 +13,16 @@ import sys
 from collections.abc import Sequence
 from difflib import unified_diff
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from typing_extensions import TypeForm
 
 from flext_infra import FlextInfraCli, config
 from flext_infra.services import FlextInfraCliRouteService
 from tests import c, m, tm, u
+
+if TYPE_CHECKING:
+    import pytest
 
 
 class TestsFlextInfraCodegenMain:
@@ -120,7 +124,10 @@ class TestsFlextInfraCodegenMain:
         """Tests for direct init command dispatch."""
 
         @staticmethod
-        def test_check_mode(real_git_repo: Path) -> None:
+        @c.Tests.MARK.slow
+        def test_check_mode(
+            real_git_repo: Path, capsys: pytest.CaptureFixture[str]
+        ) -> None:
             """Init check reports managed drift without mutating the repository."""
             repository = TestsFlextInfraCodegenMain.seed_pep621_identity(real_git_repo)
             pyproject = repository / c.PYPROJECT_FILENAME
@@ -129,11 +136,13 @@ class TestsFlextInfraCodegenMain:
             result = FlextInfraCli.infra_main([
                 "codegen",
                 "init",
-                "--check",
+                "--check-only",
                 "--repository-root",
                 str(repository),
             ])
             tm.that(result, ne=0)
+            output = capsys.readouterr()
+            tm.that(output.out + output.err, has="generated projections are stale")
             tm.fail(makefile.exists())
             tm.that(pyproject.read_bytes(), eq=before)
 
