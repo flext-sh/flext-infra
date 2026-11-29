@@ -203,7 +203,7 @@ class TestsFlextInfraCodegenProjectVerbAdmission:
         commit: bool,
         refused: bool,
     ) -> None:
-        """Complete local checks retain full admission; commits retain light admission."""
+        """Complete checks use full admission; commits retain light admission."""
         root, _ = u.Tests.render_make_environment(
             tmp_path,
             c.Infra.MakeProfile.STANDALONE,
