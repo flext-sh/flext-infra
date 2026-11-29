@@ -263,9 +263,9 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
         with self._source_view(
             root,
             declared_files=tuple(lazy_sources.value),
-        ) as binding:
+        ) as source_project:
             tooling_result = modernizer.resolve_tooling_context(
-                tooling_request, source_project=binding[0]
+                tooling_request, source_project=source_project
             )
             if tooling_result.failure:
                 return r[Sequence[p.Infra.CodegenFilePlan]].from_failure(tooling_result)
@@ -486,10 +486,10 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
         with self._source_view(
             root,
             declared_files=tuple(projected.values()),
-        ) as binding:
+        ) as source_project:
             exports = FlextInfraCodegenLazyInit(
                 repository_root=root, project_scope_roots=(root,)
-            ).plan_files(source_project=binding[0])
+            ).plan_files(source_project=source_project)
         if exports.failure:
             return result_type.from_failure(exports)
         projected.update((plan.path, plan) for plan in exports.value)
@@ -503,10 +503,10 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
         planned = tuple(projected.values())
         if pyproject_entry is None:
             return result_type.ok(planned)
-        with self._source_view(root, declared_files=planned) as binding:
+        with self._source_view(root, declared_files=planned) as source_project:
             tooling = render_inputs.tooling_runtime
             render_inputs.tooling_runtime = self.planned_source_tooling(
-                render_inputs, planned, source_project=binding[0]
+                render_inputs, planned, source_project=source_project
             )
             if render_inputs.tooling_runtime is tooling:
                 return result_type.ok(planned)

@@ -292,6 +292,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
                 Mapping[str, p.Infra.SourceClassReference | None],
             ] = {}
             self._providers: MutableMapping[str, t.Infra.RopePyModule] = {}
+            self._provider_names: dict[int, tuple[t.Infra.RopeSemanticModule, str]] = {}
             self._namespaces: set[str] = set()
             self._module_aliases: MutableMapping[str, p.Infra.SourceClassReference] = {}
             self._external: MutableMapping[str, t.Infra.RopePyObject] = {}
@@ -1392,17 +1393,22 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
                     no declared module identity.
 
             """
+            identity = id(module)
+            known = self._provider_names.get(identity)
+            if known is not None:
+                return known[1]
             owners = self._captured_provider_modules(module)
-            resource = module.get_resource()
             if len(owners) > 1:
+                resource = module.get_resource()
                 origin = (
                     resource.real_path if resource is not None else module.get_name()
                 )
                 message = f"Ambiguous captured source owner: {origin}"
                 raise ValueError(message)
-            if owners:
-                return owners[0]
-            return module.get_name()
+            name = owners[0] if owners else module.get_name()
+            # Retain the exact provider for the identity key's lifetime.
+            self._provider_names[identity] = (module, name)
+            return name
 
         def _captured_provider_modules(
             self,

@@ -951,11 +951,14 @@ class FlextInfraUtilitiesFacadeComponents:
             ordered = cls._facade_class_bases(
                 project,
                 (path, directory, module, rendered),
-                {
-                    FlextInfraUtilitiesProjectDiscovery.module_name_for_provider(
-                        module, source_project=project
-                    ): (path, text)
-                },
+                FlextInfraUtilitiesRopeSourceBasesRuntime.source_member_resolver_factory(
+                    project,
+                    sources={
+                        FlextInfraUtilitiesProjectDiscovery.module_name_for_provider(
+                            module, source_project=project
+                        ): (path, text)
+                    },
+                ),
             )
             if ordered.success and recomposed:
                 ordered = cls._facade_consumer_orders(project, (path, text), rendered)
@@ -1374,18 +1377,18 @@ class FlextInfraUtilitiesFacadeComponents:
             for origin, declaration in ((path, owner), *declarations)
         }
         sources.update(cls._facade_owner_domain_sources(project, sources))
-        proven = cls._facade_class_bases(
-            project,
-            (path, directory, module, owner),
-            sources,
-        )
-        if proven.failure:
-            return result_type.from_failure(proven)
         resolver_factory = (
             FlextInfraUtilitiesRopeSourceBasesRuntime.source_member_resolver_factory(
                 project, sources=sources
             )
         )
+        proven = cls._facade_class_bases(
+            project,
+            (path, directory, module, owner),
+            resolver_factory,
+        )
+        if proven.failure:
+            return result_type.from_failure(proven)
         namespaces = cls._facade_inherited_namespaces(
             owner, directory, resolver_factory=resolver_factory, project=project
         )
@@ -1485,7 +1488,7 @@ class FlextInfraUtilitiesFacadeComponents:
         cls,
         project: p.Infra.RopeProject,
         facade: tuple[Path, Path, p.Infra.RopeSourceModule, p.Infra.RopeSourceClass],
-        sources: Mapping[str, tuple[Path, str]],
+        resolver_factory: t.Infra.RopeSourceMemberResolverFactory,
     ) -> p.Result[tuple[t.StrTuple, ...]]:
         """Prove every facade class base before any source is rendered.
 
@@ -1550,12 +1553,7 @@ class FlextInfraUtilitiesFacadeComponents:
             else:
                 proven.append((reference,))
         return result_type.create_from_callable(
-            partial(
-                FlextInfraUtilitiesRopeSourceBasesRuntime.source_class_orders,
-                project,
-                sources,
-                tuple(proven),
-            )
+            lambda: tuple(resolver_factory().class_order(group) for group in proven)
         )
 
     @staticmethod

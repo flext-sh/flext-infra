@@ -842,6 +842,12 @@ Facade export readers receive the elected native source module. Unpublished
 rendered source enters the same invocation project's candidate binding before
 module lookup and export reading; that binding restores its entry candidate on
 exit. A detached string module or a second project cannot supply this identity.
+The conform planner consumes the bound native project directly. It skips
+materializing a second workspace-wide source map for consumers that query the
+project, while the shared binding still authenticates every candidate.
+Base ordering and member lookup reuse one resolver per capture. Provider names
+stay in that resolver. The native model contract is reused only within the
+elected project's module-cache epoch.
 
 Semantic rules use the existing native contract catalog and its typed models,
 protocols and constants vocabulary. The unconnected second Rope DSL interpreter,
