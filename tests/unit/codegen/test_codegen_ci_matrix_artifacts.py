@@ -535,7 +535,8 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
         check_steps = [
             step
             for step in steps
-            if str(step.get("run", "")).split()[:2] == ["make", c.Infra.VERB_CHECK]
+            if str(step.get("run", "")).split()[:2]
+            in (["make", c.Infra.VERB_CHECK], ["make", c.Infra.VERB_CHECK_FULL])
         ]
         tm.that(len(check_steps), eq=1)
         check_step = check_steps[0]

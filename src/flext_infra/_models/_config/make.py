@@ -1124,7 +1124,12 @@ class FlextInfraModelsConfigMake(
                 or tuple(
                     (step.verb, step.phase)
                     for step in approval
-                    if step.verb in {c.Infra.VERB_CHECK, c.Infra.VERB_TEST}
+                    if step.verb
+                    in {
+                        c.Infra.VERB_CHECK,
+                        c.Infra.VERB_CHECK_FULL,
+                        c.Infra.VERB_TEST,
+                    }
                 )
                 != milestones
             ):

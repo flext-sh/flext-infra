@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-11-29.28; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-11-29.29; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -2546,15 +2546,22 @@ manifest and writes its lock. Installing the recorded release belongs to setup.
 Generation projects the declared Mise configuration without resolving a lock or
 regenerating unrelated project files.
 
-When Beads tracking is configured, the generated `.envrc.local` carries its environment:
-`AGENTS_GAS_CITY_ROOT` selects the Gas City root, the Gas City runtime publication
-provides the port, and the rig metadata provides its database in `server` mode. The
-`.envrc` loads that file last. The environment source declared in
-`BeadsWorkspaceEnvironmentSpec.environment_sources` provides the city identity; the
-template fixes neither its location nor a port. JSON reads must succeed before any
-variable is exported. If generation drops the server selection, fix the model or
-template and regenerate; never initialize an embedded database or write host and port
-by hand.
+When Beads tracking is configured, `config/beads.yaml` owns the repository's ledger
+identity and declared wrapper for ownership reads. The generated `.beads/metadata.json`
+and `.beads/config.yaml` carry that identity and the catalog's storage contract.
+For a Gas City participant, the projection declares an inherited city endpoint,
+keeps `dolt.mode: server` and disables repository auto-start. Gas City owns the
+endpoint mirror and server lifecycle; the client uses native discovery. The
+declared identity and endpoint mirror do not prove a live connection.
+
+Project `.envrc` activation is storage-neutral: it does not export
+`AGENTS_GAS_CITY_ROOT`, `BEADS_DIR` or `BEADS_DOLT_*`. It preserves operator host
+shims before project tool activation. `.envrc.local` contains custom overrides;
+Conform removes historical generated activation sections while preserving authored
+content. Do not restore those sections, initialize an embedded database or set a
+host, port or database manually. Ownership reads use the declared wrapper and the
+host's native tools and discovery; a missing managed runtime leaves connectivity
+unproven.
 
 ## Dependency locks
 
