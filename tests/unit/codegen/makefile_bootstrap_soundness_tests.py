@@ -88,7 +88,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
     def test_upg_pre_resolution_executor_follows_declared_sources(
         tmp_path: Path,
     ) -> None:
-        """The pre-resolution executor is not frozen; the final repair executor is."""
+        """The pre-resolution executor and lock honor the same scope."""
         root, _ = u.Tests.render_make_environment(
             tmp_path / "upg-executor", c.Infra.MakeProfile.STANDALONE
         )
@@ -97,7 +97,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
             rendered,
             has=(
                 "SYNC_UPGRADE_EXECUTOR_PRE_RESOLUTION_RECIPE = "
-                "$(call SYNC_UPGRADE_EXECUTOR_WITH,--no-frozen --upgrade)"
+                "$(call SYNC_UPGRADE_EXECUTOR_WITH,--no-frozen $(UV_UPGRADE_ARGS))"
             ),
         )
         tm.that(
@@ -108,6 +108,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
             ),
         )
         lifecycle = rendered.split("_upg_lifecycle:", 1)[1].split("\n\n", 1)[0]
+        tm.that(lifecycle, has="$(UV) lock $(UV_UPGRADE_ARGS)")
         tm.ok(
             lifecycle.index("SYNC_UPGRADE_EXECUTOR_PRE_RESOLUTION_RECIPE")
             < lifecycle.index("$(SYNC_UPGRADE_EXECUTOR_RECIPE)")
