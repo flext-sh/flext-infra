@@ -8,8 +8,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import config
-from tests import c, p, r, tm, u
+from flext_infra import config, infra
+from tests import c, tm, u
 
 pytestmark = c.Tests.MARK.slow
 
@@ -22,10 +22,17 @@ class TestsFlextInfraCodegenMakeLockContract:
         tmp_path: Path,
     ) -> None:
         """Test conform publication preserves committed lock graph."""
-        root, _ = u.Tests.render_make_environment(
-            tmp_path,
-            c.Infra.MakeProfile.STANDALONE,
+        root = tmp_path / "fixture-project"
+        u.Tests.WorktreeFixture.initialize_governed_project(
+            root,
+            root.name,
+            beads=u.Tests.BeadsIdentity(
+                workspace=root.name,
+                database=root.name,
+                issue_prefix="fixture",
+            ),
         )
+        u.Tests.provision_checkout(root)
         lock = root / c.Infra.UV_LOCK_FILENAME
         lock.write_bytes((Path(__file__).resolve().parents[3] / lock.name).read_bytes())
         paths = (
@@ -38,20 +45,18 @@ class TestsFlextInfraCodegenMakeLockContract:
             ),
         )
         before = {path: path.read_bytes() for path in paths}
-        repository = u.Tests.repository_ref(
-            root.name,
-            role=c.Infra.MakeProfile.STANDALONE,
-        )
-        workspace = u.Tests.workspace_spec(
-            repository,
-            project=u.Tests.project_spec(repository.name),
-        )
-        plan = u.Tests.conform_plan(root, workspace)
-        tm.ok(
-            u.Tests.materialize_codegen_plans(
-                r[tuple[p.Infra.CodegenFilePlan, ...]].ok(tuple(plan.files)),
+        u.Tests.commit_git_changes(root, "fixture: record the native lock inputs")
+        applied = tm.ok(
+            infra.codegen_conform(
+                u.Tests.conform_request(
+                    root,
+                    scope=c.Infra.CodegenConformScope.SELF,
+                    mode=c.Infra.CodegenConformMode.APPLY,
+                ),
             ),
         )
+        tm.ok(bool(applied.written_files))
+        tm.that(set(applied.written_files).intersection(paths), empty=True)
 
         tm.that({path: path.read_bytes() for path in paths}, eq=before)
         tm.that(

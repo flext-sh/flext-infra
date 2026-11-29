@@ -3389,7 +3389,8 @@ level, the divergence remains a failure.
 The generated Makefile selects the first non-empty caller credential from
 `GITHUB_TOKEN`, `GH_TOKEN` and `MISE_GITHUB_TOKEN`. A local invocation without a
 caller credential can select the configured command in the host Mise scope when
-its executable is available. The first `setup` invocation establishes trust
+its executable is available. The command runs from the host home with Mise
+tool auto-install disabled. The first `setup` invocation establishes trust
 before its provisioning rerun selects a credential. Make exports the selected
 value under all three names and unexports `GITHUB_API_TOKEN`. Native Mise
 inherits those exports alongside the remaining caller environment.
