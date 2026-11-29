@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-11-29.12; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-11-29.13; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -3368,23 +3368,29 @@ level, the divergence remains a failure.
 
 ## Bootstrap credentials
 
-The GitHub credential is selected in the generated Makefile preamble, for every
-Make entry: the first non-empty of the caller's `GITHUB_TOKEN`, `GH_TOKEN`,
-`MISE_GITHUB_TOKEN`, then the existing `gh auth token` producer in the declared
-local or unset CI context. Make exports that one value as `GITHUB_TOKEN`, `GH_TOKEN`,
-and `MISE_GITHUB_TOKEN`, so gh, uv, and mise read the same credential and no inherited
-alias can shadow it; `GITHUB_API_TOKEN` is unexported. Native Mise inherits those
-exports. The generated Make and direnv owners isolate global/system configuration
-discovery, not all process variables; other caller environment values remain
-inherited. `status` reports the selected source, extraction exit status, credential
-presence, and CI classification without printing the value or credential-command
-stderr. Its initial entry reports the producer; a recursive entry can report the
-normalized inherited `GITHUB_TOKEN` instead. Caller credentials report extraction
-as `not-selected`, not as a successful credential-command invocation.
+The GitHub credential is selected once per public Make operation: the first
+non-empty of the caller's exported `GITHUB_TOKEN`, `GH_TOKEN`, `MISE_GITHUB_TOKEN`,
+then the installed `gh auth token` producer in the declared local or unset CI
+context. Internal recursive entries retain that selection and its extraction
+status. A producer absent at election leaves the operation anonymous even when
+tool provisioning or activation later exposes it. A new public entry elects again
+and ignores caller-supplied internal selection state. `setup` first trusts the
+checkout and elects in `_setup_provision`; attached members delegate `setup` and
+`upg` before the physical workspace owner elects.
+
+Make exports the selected value as `GITHUB_TOKEN`, `GH_TOKEN`, and
+`MISE_GITHUB_TOKEN`, so gh, uv, and mise read the same credential and no inherited
+alias can shadow it; `GITHUB_API_TOKEN` is unexported. Credentials remain in the
+environment, never recursive Make arguments. Only the non-secret source and
+extraction status travel with internal Make dispatch. Native Mise inherits the
+credential exports. The generated Make and direnv owners isolate global/system
+configuration discovery; other caller environment values remain inherited.
 
 Optional credentials do not block offline verbs. In `setup` and `upg`, a selected
-gh producer's failure is reported and its exit status propagated before the first
-Mise lock or install; success with an empty credential also fails before provisioning.
+gh producer's failure retains its native diagnostic and exit status before the
+first Mise lock or install; success with an empty credential also fails before
+provisioning. This refusal precedes the bootstrap operation report and creates no
+successful provisioning receipt.
 CI classification and caller precedence are unchanged. An invalid supplied token
 preserves the backend's native error, without an
 anonymous retry or source switch. CI jobs inject `GITHUB_TOKEN`; containers receive

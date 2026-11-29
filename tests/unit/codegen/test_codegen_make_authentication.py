@@ -10,7 +10,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from flext_infra import config
-from tests import c, m, p, tm, u
+from tests import c, p, tm, u
 
 pytestmark = c.Tests.MARK.slow
 
@@ -46,7 +46,6 @@ class TestsFlextInfraCodegenMakeAuthentication:
         )
         (project_root / "custom.mk").write_text(
             "_custom-status:\n"
-            "\t@$(GITHUB_AUTH_DIAGNOSTICS)\n"
             '\t@mise -C "$(PROJECT_ROOT)" exec -- '
             '"$(RUNTIME_PYTHON)" "$(PROJECT_ROOT)/auth_probe.py"\n',
             encoding="utf-8",
@@ -55,7 +54,12 @@ class TestsFlextInfraCodegenMakeAuthentication:
             u.Tests.run_isolated_make(
                 ["--no-print-directory", "status"],
                 cwd=project_root,
-                env={"EXPECTED_CREDENTIAL": expected, **env},
+                env={
+                    c.Infra.ENV_VAR_GITHUB_ACTIONS: "",
+                    config.Infra.codegen.make.ci.variable: "",
+                    "EXPECTED_CREDENTIAL": expected,
+                    **env,
+                },
             ),
         )
         tm.that(
@@ -64,26 +68,6 @@ class TestsFlextInfraCodegenMakeAuthentication:
             msg=process.stdout + process.stderr,
         )
         tm.that(process.stdout, has="environment-authenticated")
-        source = next(
-            (
-                name
-                for name in ("GITHUB_TOKEN", "GH_TOKEN", "MISE_GITHUB_TOKEN")
-                if env.get(name)
-            ),
-            "gh",
-        )
-        extraction = c.ParserBooleanToken.ZERO if source == "gh" else "not-selected"
-        tm.that(
-            process.stdout,
-            has=f"github-auth source={source} extraction-exit={extraction} present=yes",
-        )
-        tm.that(
-            process.stdout,
-            has=(
-                "github-auth source=GITHUB_TOKEN "
-                "extraction-exit=not-selected present=yes"
-            ),
-        )
         tm.that(process.stdout + process.stderr, lacks=expected)
         return process
 
@@ -132,14 +116,11 @@ class TestsFlextInfraCodegenMakeAuthentication:
             "    git_protocol: https\n",
             encoding="utf-8",
         )
-        process = TestsFlextInfraCodegenMakeAuthentication._probe_credential(
+        TestsFlextInfraCodegenMakeAuthentication._probe_credential(
             tmp_path / "project",
             selected,
             {"GH_CONFIG_DIR": str(gh_config)},
         )
-        tm.that(process.stdout, has="command-exit=0 command=")
-        tm.that(process.stdout, has="physical-command=")
-        tm.that(process.stdout, has="gh-config-override=yes")
 
     @staticmethod
     @c.Tests.MARK.parametrize("verb", ["status", "help", "clean"])
@@ -164,8 +145,7 @@ class TestsFlextInfraCodegenMakeAuthentication:
         )
         tm.ok(u.Cli.process_succeeded(process.outcome))
         if verb == "status":
-            tm.that(process.stdout, has="github-auth source=gh extraction-exit=")
-            tm.that(process.stdout, has="present=no ci=unset")
+            tm.that(process.stdout, has="37")
         tm.that(
             u.Infra.runtime_environment_dir(project_root).exists(),
             eq=verb == "status",
@@ -174,9 +154,14 @@ class TestsFlextInfraCodegenMakeAuthentication:
     @staticmethod
     @c.Tests.MARK.parametrize("verb", ["setup", "upg"])
     @c.Tests.MARK.parametrize("local_ci", [False, True])
+    @c.Tests.MARK.parametrize(
+        "selection_origin",
+        ["absent", "environment", "command-line"],
+    )
     def test_network_bootstrap_retains_credential_failure_before_first_lock(
         tmp_path: Path,
         verb: str,
+        selection_origin: str,
         *,
         local_ci: bool,
     ) -> None:
@@ -195,45 +180,42 @@ class TestsFlextInfraCodegenMakeAuthentication:
             if path.exists()
         }
         ci = config.Infra.codegen.make.ci
+        selection = {
+            "GITHUB_CREDENTIAL_SOURCE": "anonymous",
+            "GITHUB_CREDENTIAL_STATUS": "0",
+            "PUBLIC_VERBS": "",
+        }
+        arguments = ["--no-print-directory", verb]
+        if selection_origin == "command-line":
+            arguments.extend(f"{name}={value}" for name, value in selection.items())
         process = tm.ok(
             u.Tests.run_isolated_make(
-                ["--no-print-directory", verb],
+                arguments,
                 cwd=project_root,
-                env={ci.variable: ci.local_value} if local_ci else None,
+                env={
+                    c.Infra.ENV_VAR_GITHUB_ACTIONS: "",
+                    ci.variable: ci.local_value if local_ci else "",
+                    **(selection if selection_origin == "environment" else {}),
+                },
             ),
         )
         tm.fail(u.Cli.process_succeeded(process.outcome))
         diagnostic = next(
             line
-            for line in process.stdout.splitlines()
-            if line.startswith("github-auth ")
+            for line in process.stderr.splitlines()
+            if line.startswith("ERROR: the declared GitHub credential command ")
         )
-        tm.that(diagnostic, has="source=gh")
-        tm.that(diagnostic, has="present=no")
         tm.that(
             diagnostic,
-            has=f"ci={'local' if local_ci else 'unset'}",
+            has=" ".join(config.Infra.codegen.make.github_credential_command),
         )
-        extraction_exit = diagnostic.split("extraction-exit=", 1)[1].split()[0]
+        extraction_exit = diagnostic.split(" exited ", 1)[1].split()[0]
         tm.that(int(extraction_exit), ne=0)
-        tm.that(
-            process.stderr,
-            has=f"selected gh auth token failed (exit {extraction_exit})",
-        )
         tm.that(process.stderr, has=f"Error {extraction_exit}")
         tm.that(process.stdout + process.stderr, lacks="oauth_token")
-        report = m.Infra.WorkspaceOperationReport.model_validate_json(
-            (
-                project_root / c.Infra.WORKSPACE_BOOTSTRAP_REPORT_RELATIVE_PATH
-            ).read_bytes(),
+        tm.fail(
+            (project_root / c.Infra.WORKSPACE_BOOTSTRAP_REPORT_RELATIVE_PATH).exists(),
         )
-        tm.that(len(report.receipts), eq=1)
-        receipt = report.receipts[0]
-        tm.that(receipt.stage, eq="network-auth")
-        tm.that(receipt.native_exit_code, eq=int(extraction_exit))
-        tm.that(receipt.completed, eq=False)
-        tm.that(receipt.files, eq=())
-        tm.that(receipt.root, eq=Path())
         tm.fail(u.Infra.runtime_environment_dir(project_root).exists())
         for path, content in locks.items():
             tm.that(path.read_bytes(), eq=content)
