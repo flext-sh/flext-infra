@@ -712,7 +712,9 @@ class TestsFlextInfraUtilitiesToolingFixture:
         """
         destination = root / "system-bin"
         destination.mkdir()
-        directories = os.defpath.split(os.pathsep) if search_path is None else search_path
+        directories = (
+            os.defpath.split(os.pathsep) if search_path is None else search_path
+        )
         for directory in dict.fromkeys(directories):
             bin_directory = Path(directory)
             if not bin_directory.is_dir():

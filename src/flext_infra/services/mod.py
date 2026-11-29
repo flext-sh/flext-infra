@@ -452,7 +452,6 @@ class FlextInfraModHandlers:
             The callback's original failure or converged native effects.
 
         """
-
         root = rope.repository_root
 
         def plan() -> p.Result[tuple[p.Infra.CodegenFilePlan, ...]]:
@@ -499,7 +498,6 @@ class FlextInfraModHandlers:
             The semantic owner's original failure or converged native effects.
 
         """
-
         root = rope.repository_root
 
         def plan() -> p.Result[tuple[p.Infra.CodegenFilePlan, ...]]:
@@ -1071,10 +1069,9 @@ class FlextInfraModHandlers:
         if request.laws is not None or request.rule_ids is not None:
             return FlextInfraModHandlers._execute_exact(self, root, request, progress)
         if request.rule_id is not None:
-            prepared = FlextInfraModHandlers.prepare_mod_rule(self, request, progress)
-            if prepared.failure:
-                return r[t.Cli.ResultValue].from_failure(prepared)
-            return prepared.value()
+            return FlextInfraModHandlers.prepare_mod_rule(
+                self, request, progress
+            ).flat_map(lambda operation: operation())
         selected = u.Infra.load_refactor_csv_campaigns(root)
         if selected.failure:
             return r[t.Cli.ResultValue].from_failure(selected)
