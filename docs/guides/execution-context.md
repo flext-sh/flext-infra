@@ -1799,7 +1799,10 @@ executed result durable: under xdist through the shutdown marker, in a single
 process by making the next item the session's last, which Testmon flushes on its
 teardown. The next `make tests` selects only the unexecuted remainder, so repeated
 invocations converge to a complete run that exits 0. No budget grows, no test is
-deselected, and the stop never waits for a batch-size flush. The explicitly
+deselected, and the stop never waits for a batch-size flush. Infra inherits the
+catalog's native `load` scheduler and bounded dispatch so workers can reach
+their final teardown within the drain reserve. Checkout fixtures create private
+paths per worker and retain their declared pytest scopes. The explicitly
 requested `make tests-full` executes the complete
 applicable population once and records every item in Testmon without selecting,
 under the environment of its own marker scope. Locally that scope, and therefore
