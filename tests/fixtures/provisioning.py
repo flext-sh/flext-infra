@@ -437,7 +437,6 @@ def _provision_make_template(
     enclosing = parent / profile.value
     u.Tests.WorktreeFixture.write_python_project(enclosing, "upgrade-container")
     u.Tests.copy_tracked_mise_seeds(enclosing)
-    u.Tests.initialize_git_repo(enclosing)
     root, _ = u.Tests.render_make_environment(
         parent, profile, bootstrap=True, shape=_make_template_shape(profile)
     )
