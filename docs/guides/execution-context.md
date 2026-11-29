@@ -3542,7 +3542,9 @@ duplicate language behavior. Explicit matcher calls remain available for observa
 The text catalog composes Infra's shared rules with each project's local
 `config/rules/mod/sed.yaml`. A domain-specific rule belongs to that project's
 catalog; copying it into the shared catalog creates an ambiguous owner and blocks
-the scan. Rule IDs remain unique across the composed catalogs.
+the scan. Rule IDs remain unique across the composed catalogs. Before
+queueing, a text-only selection authenticates its IDs in the same text
+catalog the modification handler consumes.
 
 AST planning elects rules separately for each governed project's declared
 distribution and runtime dependencies. The workspace scans the union of shared
