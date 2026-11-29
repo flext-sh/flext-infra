@@ -8,9 +8,10 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from typing import override
 
 from flext_infra import FlextInfraCli, FlextInfraConfig, infra, services
-from tests import c, m, t, tm, u
+from tests import c, m, p, t, tm, u
 
 
 class TestsFlextInfraRenameCampaignMod:
@@ -97,6 +98,40 @@ class TestsFlextInfraRenameCampaignMod:
             ),
         )
         tm.that(consumer.stdout, eq="campaign_token\n")
+
+    @c.Tests.MARK.slow
+    def test_selected_csv_service_propagates_progress_exception(
+        self, mod_workspace: Path
+    ) -> None:
+        """The selected CSV service leaves unexpected output failures intact."""
+        self._declare(mod_workspace / c.CONFIG_DIR_NAME)
+        guide = mod_workspace / "guide.md"
+        original = "A campaign_token paragraph.\n"
+        guide.write_text(original, encoding=c.DEFAULT_ENCODING)
+        failure = RuntimeError("rename progress output is unavailable")
+        reports: list[p.Infra.ApplyRenamesReport] = []
+
+        class UnavailableProgress(services.FlextInfraCliModProgress):
+            """Reject output after the native campaign produces its report."""
+
+            @staticmethod
+            @override
+            def emit_rename(report: p.Infra.ApplyRenamesReport) -> None:
+                reports.append(report)
+                raise failure
+
+        request = m.Infra.ModCommand(
+            repository_root=mod_workspace,
+            rule_id="csv:campaign",
+            dry_run_mode=True,
+        )
+        with u.Tests.raises(RuntimeError) as caught:
+            services.FlextInfraModHandlers.mod(infra, request, UnavailableProgress())
+
+        tm.ok(caught.value is failure)
+        (report,) = reports
+        tm.that(report.preview_diff, has="campaign_renamed_token")
+        tm.that(guide.read_text(encoding=c.DEFAULT_ENCODING), eq=original)
 
     @staticmethod
     @c.Tests.MARK.slow
