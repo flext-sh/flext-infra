@@ -432,11 +432,11 @@ def _provision_make_template(
     # Git inputs remain immutable file-only mirrors. Native registry wheels,
     # build requirements and cold Mise artifacts still require provisioning.
     git_environment = {**git_environment, "UV_OFFLINE": c.ParserBooleanToken.ZERO}
-    credential = {"GITHUB_TOKEN": t.SecretStr(os.environ["GITHUB_TOKEN"])}
     enclosing = parent / profile.value
     u.Tests.WorktreeFixture.write_python_project(enclosing, "upgrade-container")
     u.Tests.copy_tracked_mise_seeds(enclosing)
     u.Tests.initialize_git_repo(enclosing)
+    credential = {"GITHUB_TOKEN": t.SecretStr(os.environ["GITHUB_TOKEN"])}
     root, _ = u.Tests.render_make_environment(
         parent, profile, bootstrap=True, shape=_make_template_shape(profile)
     )
