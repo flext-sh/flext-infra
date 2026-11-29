@@ -2898,6 +2898,13 @@ executor methods do not establish that behavioral contract; the original public
 generation command validates admission integration.
 Reusable real-file cohort construction belongs to the existing pytest fixture
 owner; the public-behavior tests receive those validated declarations directly.
+Candidate bootstrap tests provision the source and target repositories in fixture
+setup. Their timed calls exercise recovery, publication, and replay on those repos.
+Each target and each post-publication proof receives a fresh conform planner
+for its elected checkout. The campaign combines their plans before publication;
+prior target identities and pre-publication witnesses stay in their own plan.
+The verification pass compares the same normalized Python bytes the publisher
+would write, preserving the plan's destination and tracking witnesses.
 Repository-wide and initializer generation retain those same passive read states
 and import edges in their invocation state before closing each native snapshot.
 Candidate staging consumes the original objects after closure; it does not keep
