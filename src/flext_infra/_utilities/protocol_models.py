@@ -1124,6 +1124,8 @@ class FlextInfraUtilitiesModelsProtocol:
 
         def source_model_inventory(
             self,
+            *,
+            index_inherited_only: bool = True,
         ) -> (
             tuple[
                 Path,
@@ -1136,7 +1138,8 @@ class FlextInfraUtilitiesModelsProtocol:
 
             Both the protocol projection and its consumer route table read this
             one index, so a model identity resolves to the same public Protocol
-            route wherever it is projected or received.
+            route wherever it is projected or received. A consumer of routes
+            also needs inherited routes when the package declares no models.
 
             Returns:
                 The package directory, its name and the grouped declarations, or
@@ -1196,7 +1199,8 @@ class FlextInfraUtilitiesModelsProtocol:
                         / source_path.relative_to(models_root)
                     )
                     grouped[destination] = classes
-            self._source_index_model_protocols(package_dir, package_name, grouped)
+            if grouped or index_inherited_only:
+                self._source_index_model_protocols(package_dir, package_name, grouped)
             return package_dir, package_name, grouped
 
         def _source_composed_model_classes(
@@ -1254,7 +1258,7 @@ class FlextInfraUtilitiesModelsProtocol:
 
             """
             result_type = r[Mapping[Path, str]]
-            inventory = self.source_model_inventory()
+            inventory = self.source_model_inventory(index_inherited_only=False)
             if inventory is None:
                 return result_type.ok({})
             package_dir, package_name, grouped = inventory

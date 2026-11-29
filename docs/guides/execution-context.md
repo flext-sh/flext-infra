@@ -2959,7 +2959,9 @@ planner once, then passes the same typed target, workspace, configuration and
 surface contract through that owner's common call boundary.
 Metadata-only scaffold planning obeys that contract's disabled custom source
 phase. Complete generation owns family stems, facade composition and analyzer
-settings derived from the resulting source cohort.
+settings derived from the resulting source cohort. When an existing repository
+lacks family files, the scaffold supplies their template and stem seeds. The
+existing-repository planner composes those seeds with authored sources in one pass.
 Focal facade generation retains its original workspace snapshot through candidate
 admission and publication. Normalized plans carry those original source witnesses,
 and staging reuses the same captured states and parsed import facts. Closing that
