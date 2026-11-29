@@ -44,9 +44,11 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 "class AiHubModelPipeline:\n    pass\n"
             ),
             package / "models.py": (
+                "from flext_infra import FlextInfraModels\n"
+                "class AiHubModels(FlextInfraModels):\n    pass\n"
                 "class AiHubModelPipeline:\n    pass\n"
-                "m = AiHubModelPipeline\n"
-                "__all__ = ['AiHubModelPipeline', 'm']\n"
+                "m = AiHubModels\n"
+                "__all__ = ('AiHubModels', 'm')\n"
             ),
             package / "collision.py": (
                 "class AiHubModelCollision:\n    pass\n"
@@ -111,6 +113,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
         tm.that(updated[module], has="class AiHubProtocolsModelPipeline:")
         tm.that(updated[consumer], has="AiHubProtocolsModelPipeline")
         tm.that(updated[initializer], has="AiHubProtocolsModelPipeline")
+        tm.that(updated[initializer], lacks="AiHubModelPipeline")
         for path, source in invalid.items():
             tm.that(updated[path], eq=source)
         tm.that(fixed, empty=True)
