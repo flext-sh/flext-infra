@@ -169,6 +169,7 @@ class TestsFlextInfraCodegenMakeContracts:
         tmp_path: Path,
         goals: tuple[str, ...],
         exit_code: int,
+        *,
         from_environment: bool | None,
     ) -> None:
         """Public checks preserve their phase, hooks and first handler failure."""
