@@ -68,7 +68,7 @@ class TestsFlextInfraRuleCatalogCache:
             f"message: '{message}'\nrule:\n  pattern: only($VALUE)\n",
             encoding="utf-8",
         )
-        u.Tests.initialize_git_repo(project)
+        u.Tests.provision_checkout(project)
         return project, rule
 
     @u.Tests.fixture
