@@ -799,6 +799,34 @@ class TestsFlextInfraCodegenMakeEnvironment:
         tm.that(self._locks(drifted), eq=drifted_locks)
 
     @staticmethod
+    def test_cold_mise_keeps_native_state_inside_the_fixture(tmp_path: Path) -> None:
+        """Mise records trust inside the same fixture that owns installs and cache."""
+        environment = u.Tests.cold_mise_environment(tmp_path)
+        directories = {key: Path(value) for key, value in environment.items()}
+        tm.that(
+            set(directories), eq={"MISE_DATA_DIR", "MISE_STATE_DIR", "MISE_CACHE_DIR"},
+        )
+        tm.that(len(set(directories.values())), eq=len(directories))
+        tm.that(
+            {path.parent for path in directories.values()},
+            eq={tmp_path / c.Tests.COLD_MISE_STORAGE},
+        )
+        external = tmp_path / "external-state"
+        manifest = tmp_path / c.Infra.MISE_TOML_FILENAME
+        manifest.write_text("[env]\n", encoding=c.DEFAULT_ENCODING)
+        tm.ok(
+            u.Cli.run_checked(
+                [c.Infra.MISE, "trust", str(manifest)],
+                cwd=tmp_path,
+                options=m.Cli.ProcessOptions(
+                    env={"XDG_STATE_HOME": str(external), **environment},
+                ),
+            ),
+        )
+        tm.that(any(directories["MISE_STATE_DIR"].iterdir()), eq=True)
+        tm.fail((external / "mise").exists())
+
+    @staticmethod
     def _setup_with_cold_storage(
         checkout: Path,
         *,
@@ -811,7 +839,6 @@ class TestsFlextInfraCodegenMakeEnvironment:
             The recorded provisioning command outcome.
 
         """
-        cold_storage = receipts / c.Tests.COLD_MISE_STORAGE
         make = config.Infra.codegen.make
         return tm.ok(
             u.Tests.run_isolated_make(
@@ -820,7 +847,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
                 env={
                     **active_env,
                     make.ci.variable: make.ci.value,
-                    c.Tests.MISE_DATA_DIR_ENV: str(cold_storage),
+                    **u.Tests.cold_mise_environment(receipts),
                 },
             ),
         )

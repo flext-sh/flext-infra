@@ -732,6 +732,21 @@ class TestsFlextInfraUtilitiesToolingFixture:
         return destination
 
     @staticmethod
+    def cold_mise_environment(receipts: Path) -> Mapping[str, str]:
+        """Give the cold checkout its own Mise installs, state and cache.
+
+        Returns:
+            The native storage variables shared by setup and later probes.
+
+        """
+        storage = receipts / c.Tests.COLD_MISE_STORAGE
+        return {
+            c.Infra.MISE_BOOTSTRAP_STORAGE_ROOT_VARIABLE: str(storage / "data"),
+            "MISE_STATE_DIR": str(storage / "state"),
+            "MISE_CACHE_DIR": str(storage / "cache"),
+        }
+
+    @staticmethod
     def run_isolated_make(
         args: Sequence[str],
         *,

@@ -534,16 +534,19 @@ def _provision_make_template(
         f"post-status:\n\t@$(PROJECT_INFRA_RUN) -I -c {quote(source_probe)}\n",
         encoding="utf-8",
     )
+    cold_environment = {
+        **git_environment,
+        **u.Tests.cold_mise_environment(parent),
+        make.ci.variable: make.ci.value,
+    }
     setup = tm.ok(
         u.Tests.run_isolated_make(
             ["--no-print-directory", "setup"],
             cwd=checkout,
             private_env=credential,
             env={
-                **git_environment,
                 **u.Tests.hostile_uv_environment(hostile_venv),
-                make.ci.variable: make.ci.value,
-                c.Tests.MISE_DATA_DIR_ENV: str(parent / c.Tests.COLD_MISE_STORAGE),
+                **cold_environment,
             },
         ),
     )
@@ -554,11 +557,7 @@ def _provision_make_template(
         u.Tests.run_isolated_make(
             ["--no-print-directory", "status"],
             cwd=checkout,
-            env={
-                **git_environment,
-                make.ci.variable: make.ci.value,
-                c.Tests.MISE_DATA_DIR_ENV: str(parent / c.Tests.COLD_MISE_STORAGE),
-            },
+            env=cold_environment,
         ),
     )
     _write_receipt(
