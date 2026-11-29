@@ -378,9 +378,9 @@ class TestsFlextInfraCodegenMakeVerbs:
             makefile = (project_root / "Makefile").read_text(encoding="utf-8")
             lines = makefile.splitlines()
             public_tokens = next(
-                line[len("PUBLIC_VERBS :=") :].split()
+                line[len("override PUBLIC_VERBS :=") :].split()
                 for line in lines
-                if line.startswith("PUBLIC_VERBS :=")
+                if line.startswith("override PUBLIC_VERBS :=")
             )
             expected = [verb.name for verb in declared if profile in verb.profiles]
             tm.that(public_tokens, eq=expected)
