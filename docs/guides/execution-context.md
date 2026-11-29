@@ -4142,6 +4142,11 @@ it does not authorize reexports. Explicit facade letters and inherited serving
 contracts continue through the existing letter election. Authored initializers
 retain their declared publications and content.
 
+Import normalization reads the planned initializer when deciding which
+publication survives. The retired route identifies the original owner, and
+the native resolver proves that the destination exposes the same binding.
+The initializer and its consumer rewrites publish in one transaction.
+
 When facade composition needs to add a nested domain class, it expands an
 inline class body into an indented suite before appending the domain class.
 The original statements retain their order and remain in the outer class.
