@@ -24,8 +24,8 @@ class TestsFlextInfraCodegenMain:
     """Test suite for the centralized codegen CLI group."""
 
     @staticmethod
-    def _with_pep621_identity(repo: Path) -> Path:
-        """Give the bare fixture repository the PEP 621 identity ``init`` derives from.
+    def seed_pep621_identity(repo: Path) -> Path:
+        """Declare the fixture source package and PEP 621 identity for ``init``.
 
         The bootstrap projection reads declarations only: ``config/workspace.yaml``
         when present, otherwise the project name and its provider-matched
@@ -36,18 +36,22 @@ class TestsFlextInfraCodegenMain:
 
         """
         repository = u.Tests.repository_ref(repo.name)
+        spec = u.Tests.project_spec(repository.distribution)
         infra = u.Tests.repository_ref("flext-infra")
         integration = config.Infra.codegen.branch_policy.integration_branch
-        (repo / c.PYPROJECT_FILENAME).write_text(
-            f'[project]\nname = "{repository.distribution}"\nversion = "0.1.0"\n'
-            'requires-python = "'
-            f'{config.Infra.codegen.toolchain.python_required_version}"\n'
-            'authors = [{name = "FLEXT Team", email = "team@flext.dev"}]\n'
-            f'license = "{u.Tests.project_spec(repository.distribution).license}"\n'
-            f'dependencies = ["flext-core>=0.1.0", '
-            f'"flext-infra @ git+{infra.url}@{integration}"]\n\n'
-            f'[project.urls]\nRepository = "{repository.url}"\n',
-            encoding="utf-8",
+        _ = u.Tests.src_package(
+            repo,
+            tm.not_none(spec.package_name),
+            pyproject=(
+                f'[project]\nname = "{repository.distribution}"\nversion = "0.1.0"\n'
+                'requires-python = "'
+                f'{config.Infra.codegen.toolchain.python_required_version}"\n'
+                'authors = [{name = "FLEXT Team", email = "team@flext.dev"}]\n'
+                f'license = "{spec.license}"\n'
+                f'dependencies = ["flext-core>=0.1.0", '
+                f'"flext-infra @ git+{infra.url}@{integration}"]\n\n'
+                f'[project.urls]\nRepository = "{repository.url}"\n'
+            ),
         )
         # Identity is not only PEP 621: a governed checkout also declares its own
         # ledger, and conform refuses to render without it.
@@ -113,20 +117,9 @@ class TestsFlextInfraCodegenMain:
         """Tests for direct init command dispatch."""
 
         @staticmethod
-        def test_success(real_git_repo: Path) -> None:
-            """Init returns 0 on empty workspace."""
-            result = FlextInfraCli.infra_main([
-                "codegen",
-                "init",
-                "--repository-root",
-                str(TestsFlextInfraCodegenMain._with_pep621_identity(real_git_repo)),
-            ])
-            tm.that(result, eq=0)
-
-        @staticmethod
         def test_check_mode(real_git_repo: Path) -> None:
             """Init check reports managed drift without mutating the repository."""
-            repository = TestsFlextInfraCodegenMain._with_pep621_identity(real_git_repo)
+            repository = TestsFlextInfraCodegenMain.seed_pep621_identity(real_git_repo)
             pyproject = repository / c.PYPROJECT_FILENAME
             before = pyproject.read_bytes()
             makefile = repository / c.Infra.MAKEFILE_FILENAME
@@ -141,28 +134,17 @@ class TestsFlextInfraCodegenMain:
             tm.fail(makefile.exists())
             tm.that(pyproject.read_bytes(), eq=before)
 
-        @staticmethod
-        def test_enforce_mode(real_git_repo: Path) -> None:
-            """Init in enforce mode (not check)."""
-            result = FlextInfraCli.infra_main([
-                "codegen",
-                "init",
-                "--repository-root",
-                str(TestsFlextInfraCodegenMain._with_pep621_identity(real_git_repo)),
-            ])
-            tm.that(result, eq=0)
-
     class TestsMainCommandDispatch:
         """Tests for main() command routing."""
 
         @staticmethod
-        def test_init_command(real_git_repo: Path) -> None:
+        def test_init_command(declared_codegen_repo: Path) -> None:
             """main() with init command returns 0."""
             result = FlextInfraCli.infra_main([
                 "codegen",
                 "init",
                 "--repository-root",
-                str(TestsFlextInfraCodegenMain._with_pep621_identity(real_git_repo)),
+                str(declared_codegen_repo),
             ])
             tm.that(result, eq=0)
 
@@ -189,7 +171,7 @@ class TestsFlextInfraCodegenMain:
                 "codegen",
                 "init",
                 "--repository-root",
-                str(TestsFlextInfraCodegenMain._with_pep621_identity(custom_root)),
+                str(TestsFlextInfraCodegenMain.seed_pep621_identity(custom_root)),
             ])
             tm.that(result, ne=0)
 
@@ -207,7 +189,7 @@ class TestsFlextInfraCodegenMain:
                 "codegen",
                 "init",
                 "--repository-root",
-                str(TestsFlextInfraCodegenMain._with_pep621_identity(real_git_repo)),
+                str(TestsFlextInfraCodegenMain.seed_pep621_identity(real_git_repo)),
             ])
             tm.that(type(result).__name__, eq="int")
 
@@ -359,3 +341,14 @@ class TestsFlextInfraCodegenMain:
                 result.value.stdout + result.value.stderr,
                 contains="No such command 'unknown-command'",
             )
+
+
+@u.Tests.fixture
+def declared_codegen_repo(real_git_repo: Path) -> Path:
+    """Prepare the source and identity before running the public init command.
+
+    Returns:
+        The fixture repository with its declared package.
+
+    """
+    return TestsFlextInfraCodegenMain.seed_pep621_identity(real_git_repo)

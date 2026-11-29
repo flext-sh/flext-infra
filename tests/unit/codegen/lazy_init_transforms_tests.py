@@ -98,7 +98,8 @@ class TestsFlextInfraLazyInitTransforms:
             models_content,
             has=[f'"{class_name}"' for _filename, class_name in test_modules],
         )
-        tm.that(parent_content, has='"FlextDemoModel": "._models.model"')
+        tm.that(models_content, has='"FlextDemoModel": ".model"')
+        tm.that(parent_content, lacks="FlextDemoModel")
         for _filename, class_name in test_modules:
             tm.that(parent_content, lacks=class_name)
 

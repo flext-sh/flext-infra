@@ -1799,7 +1799,10 @@ executed result durable: under xdist through the shutdown marker, in a single
 process by making the next item the session's last, which Testmon flushes on its
 teardown. The next `make tests` selects only the unexecuted remainder, so repeated
 invocations converge to a complete run that exits 0. No budget grows, no test is
-deselected, and the stop never waits for a batch-size flush. The explicitly
+deselected, and the stop never waits for a batch-size flush. Infra inherits the
+catalog's native `load` scheduler and bounded dispatch so workers can reach
+their final teardown within the drain reserve. Checkout fixtures create private
+paths per worker and retain their declared pytest scopes. The explicitly
 requested `make tests-full` executes the complete
 applicable population once and records every item in Testmon without selecting,
 under the environment of its own marker scope. Locally that scope, and therefore
@@ -3039,6 +3042,10 @@ the recursive Make lifecycle. The `_setup_lifecycle`, `_setup_activated` and
 recipe prefix so the native jobserver descriptors reach child Make processes.
 Preserve those descriptors and `MAKEFLAGS` through native Mise execution, without
 another wrapper or clearing the inherited jobserver contract.
+The generated Makefile verifies the physical GNU Make executable before using
+it for recursion. A bare invocation name selects the first physical GNU Make
+on the caller's `PATH`. An explicit invocation path identifies the candidate
+directly.
 A complete self-pin does not require a host Mise.
 Without that pin, setup stops before provisioning; `make upg` can establish it
 using an available native Mise. Setup qualifies the final self-pin before
@@ -4086,7 +4093,9 @@ Typing-alias relocation plans the declaration, destination and consumer changes
 before one protected publication. Explicit imports retain their lexical scopes
 and local bindings. Unsupported references, ambiguous bindings and uncertain
 star exports reject the entire move before publication, including creation of a
-previously absent destination. Quoted type expressions participate in semantic
+previously absent destination. Wildcard imports from an enclosing package use
+the declaration in its package initializer and compare public export identities
+with the selected aliases. Quoted type expressions participate in semantic
 identity checks; ordinary strings, `Literal` values and `Annotated` metadata do not.
 
 Parent lookups share one canonical owner: the family-leaf `rope_ast`
@@ -5675,6 +5684,10 @@ belongs to that source view and is never retained across candidate transitions.
 Owned-member reference election also
 captures each facade's member names once per census, rather than enumerating
 the facade again for every owner/member/receiver combination.
+An explicitly empty reference selection retains the authenticated lineage and
+native hierarchy validation, but does not enumerate foreign member bindings
+that cannot contribute. The project's own member declarations remain census
+inputs, including inherited bindings, even without consumer references.
 Protocol-member consumption resolves every receiver through Rope's lexical
 scope and original imported identity. It does not infer a module-wide binding
 from a FLEXT AST census: repeated imports, shadowing and nested scopes remain

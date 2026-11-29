@@ -64,7 +64,7 @@ class TestsFlextInfraCheckReportProgress:
         execution = summary.results[0].gates[c.Infra.LINT]
         tm.fail(execution.result.passed)
         tm.that(execution.outcome, eq=c.Infra.ToolOutcome.FINDINGS)
-        tm.ok(any(issue.code == "F401" for issue in execution.issues))
+        tm.ok(any(issue.code == "unused-import" for issue in execution.issues))
         tm.ok(tm.not_none(execution.raw_receipt).is_file())
         (report_path,) = reports.glob(f"*/{c.Infra.CHECK_REPORT_SARIF_FILENAME}")
         persisted = m.Infra.SarifReport.model_validate_json(report_path.read_bytes())

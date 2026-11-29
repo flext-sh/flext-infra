@@ -12,19 +12,13 @@ from tests import c, tm, u
 
 
 class TestsFlextInfraCodegenLazyInitPrivateFacade:
-    """Private facade directories publish into their importing package."""
+    """Private declarations are published by their immediate initializer."""
 
     @staticmethod
-    def test_nested_private_facade_directory_publishes_into_its_parent(
+    def test_nested_private_facade_publishes_its_immediate_module(
         tmp_path: Path,
     ) -> None:
-        """A ``_<facade>/`` owner is re-exported by its importing package.
-
-        Consumers declare ``from <pkg>.services import Owner`` for an owner
-        declared under ``services/_acl/``. The services initializer must carry
-        that re-export so planned base resolution follows it to the declaring
-        module instead of failing as an unresolved planned base.
-        """
+        """The private initializer publishes its owner at the nearest boundary."""
         repository_root, package_root = u.Tests.create_lazy_init_workspace(tmp_path)
         services_root = package_root / "services"
         facade_dir = services_root / "_acl"
@@ -42,29 +36,18 @@ class TestsFlextInfraCodegenLazyInitPrivateFacade:
             '__all__ = ["FlextTestsAclConvertService"]\n',
             encoding=c.DEFAULT_ENCODING,
         )
-        service = u.Tests.create_lazy_init_service(repository_root)
-        service.apply_changes = True
-
-        result = u.Tests.materialize_lazy_init(service)
-        generated_services = services_root.joinpath(c.Infra.INIT_PY).read_text(
-            encoding=c.DEFAULT_ENCODING,
+        tm.that(u.Tests.run_lazy_init(repository_root), eq=0)
+        tm.that(
+            u.Tests.generated_init(facade_dir),
+            has='"FlextTestsAclConvertService": ".convert"',
+        )
+        tm.that(
+            u.Tests.generated_init(services_root), lacks="FlextTestsAclConvertService"
         )
 
-        tm.ok(result.success)
-        tm.that(generated_services, contains='"FlextTestsAclConvertService"')
-        tm.that(generated_services, contains="._acl.convert")
-
     @staticmethod
-    def test_nested_package_with_own_modules_still_propagates_private_children(
-        tmp_path: Path,
-    ) -> None:
-        """Direct exports never make a nested package drop ``_x`` child exports.
-
-        Regression for the defect where a nested package with its own exporting
-        modules dropped every private child (``owns_export_surface``). Only the
-        public facade root withholds private children; no package publishes a
-        child package object itself.
-        """
+    def test_nested_package_publishes_only_its_direct_exports(tmp_path: Path) -> None:
+        """Direct service and private planner owners keep separate export surfaces."""
         repository_root, package_root = u.Tests.create_lazy_init_workspace(tmp_path)
         services_root = package_root / "services"
         facade_dir = services_root / "_codegen"
@@ -84,14 +67,12 @@ class TestsFlextInfraCodegenLazyInitPrivateFacade:
         generated_services = u.Tests.generated_init(services_root)
         generated_root = u.Tests.generated_init(package_root)
 
+        tm.that(generated_services, has='"FlextTestsRunner": ".runner"')
+        tm.that(generated_services, lacks=["FlextTestsPlanner", '"_codegen"'])
         tm.that(
-            generated_services,
-            has=[
-                '"FlextTestsRunner": ".runner"',
-                '"FlextTestsPlanner": "._codegen.planner"',
-            ],
+            u.Tests.generated_init(facade_dir),
+            has='"FlextTestsPlanner": ".planner"',
         )
-        tm.that(generated_services, lacks='"_codegen": "._codegen"')
         tm.that(
             generated_root,
             lacks=['"services"', "FlextTestsPlanner", "FlextTestsRunner"],
@@ -99,7 +80,7 @@ class TestsFlextInfraCodegenLazyInitPrivateFacade:
         tm.that(u.Tests.run_lazy_init(repository_root, check_only=True), eq=0)
         tm.that(
             u.Tests.run_lazy_init_probe(
-                f"from {package_root.name}.services import FlextTestsPlanner\n"
+                f"from {package_root.name}.services._codegen import FlextTestsPlanner\n"
                 f"from {package_root.name}.services._codegen.planner import "
                 "FlextTestsPlanner as declared\n"
                 "print(FlextTestsPlanner is declared)\n",

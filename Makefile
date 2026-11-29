@@ -59,18 +59,20 @@ endif
 ifneq ($(strip $(MAKEFILES)),)
 $(error MAKEFILES makes the selected project Makefile ambiguous; invoke one project Makefile directly)
 endif
-# GNU MAKE_COMMAND may be a bare name. Resolve it before changing PATH so
-# recursive lifecycle calls keep this invoker instead of selecting a Mise shim.
-ifneq ($(filter /%,$(MAKE_COMMAND)),)
-override SELF_MAKE_EXECUTABLE := $(MAKE_COMMAND)
-else
-override SELF_MAKE_EXECUTABLE := $(shell command -v "$(MAKE_COMMAND)")
-ifneq ($(.SHELLSTATUS),0)
-$(error Cannot resolve current Make executable: $(MAKE_COMMAND))
-endif
-endif
-override SELF_MAKE_EXECUTABLE := $(shell set -eu; \
-physical_file="$(SELF_MAKE_EXECUTABLE)"; \
+# Freeze the physical GNU Make before activating the toolchain. A bare name
+# can resolve through a Mise shim that is not the GNU Make running this file.
+override SELF_MAKE_EXECUTABLE := $(shell \
+	invoker="$(MAKE_COMMAND)"; \
+	case "$$invoker" in (*/*) search= ;; (*) search="$$PATH:" ;; esac; \
+	while :; do \
+		candidate="$$invoker"; \
+		if [ -n "$$search" ]; then \
+			directory="$${search%%:*}"; search="$${search#*:}"; \
+			candidate="$${directory:-.}/$$invoker"; \
+		fi; \
+		if [ -f "$$candidate" ] && [ -x "$$candidate" ]; then \
+		physical="$$( set -eu; \
+physical_file="$$candidate"; \
 if [ -z "$${physical_file}" ]; then printf 'ERROR: physical file discovery requires one nonempty path\n' >&2; exit 2; fi; \
 set --; \
 while :; do \
@@ -89,9 +91,15 @@ while :; do \
 	set -- "$$@" "$${physical_file}"; \
 	link_target="$$(readlink "$${physical_file}")"; \
 	case "$${link_target}" in (/*) physical_file="$${link_target}" ;; (*) physical_file="$${physical_parent}/$${link_target}" ;; esac; \
-done)
+done )" || exit; \
+		case "$$(LC_ALL=C "$$physical" --version 2>/dev/null)" in \
+			('GNU Make '*) printf '%s\n' "$$physical"; exit 0 ;; \
+		esac; \
+		fi; \
+		[ -n "$$search" ] || exit 1; \
+	done)
 ifneq ($(.SHELLSTATUS),0)
-$(error Cannot resolve physical Make executable: $(MAKE_COMMAND))
+$(error Cannot resolve physical GNU Make executable: $(MAKE_COMMAND))
 endif
 ifeq ($(strip $(SELF_MAKE_EXECUTABLE)),)
 $(error Current Make executable has no physical path: $(MAKE_COMMAND))
