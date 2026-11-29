@@ -57,7 +57,7 @@ class TestsFlextInfraDepsDiagnosticPathExceptions:
 
         """
         payload = tool_config_document.model_dump(
-            by_alias=True, exclude_computed_fields=True
+            mode="json", by_alias=True, exclude_computed_fields=True
         )
         tools = u.Tests.toml_mapping(payload["tools"])
         pyrefly = u.Tests.toml_mapping(tools[c.Infra.PYREFLY])
