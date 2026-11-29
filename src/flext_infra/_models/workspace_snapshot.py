@@ -165,7 +165,7 @@ class FlextInfraModelsWorkspaceSnapshot:
         )
         codemod_catalogs: t.Port[
             dict[
-                Path,
+                tuple[str, Path],
                 tuple[
                     Sequence[p.Infra.CodemodRule],
                     Mapping[Path, Sequence[t.JsonMapping]],

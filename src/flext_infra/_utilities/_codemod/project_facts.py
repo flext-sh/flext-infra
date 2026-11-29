@@ -1237,17 +1237,19 @@ class FlextInfraUtilitiesCodemodProjectFacts:
         catalog = (
             FlextInfraConfig.ssot_config_dir().parent / c.Infra.CODEMOD_CONFIG_RELPATH
         )
-        observed = snapshot.codemod_catalogs.get(catalog)
+        provider = canonicalize_name(c.Infra.PKG_INFRA_UNDERSCORE)
+        key = (provider, catalog.resolve())
+        observed = snapshot.codemod_catalogs.get(key)
         if observed is not None:
             return observed
         documents: dict[Path, Sequence[t.JsonMapping]] = {}
         rules = FlextInfraUtilitiesCodemodRules.codemod_catalog_rules(
-            canonicalize_name(c.Infra.PKG_INFRA_UNDERSCORE),
+            provider,
             catalog,
             documents=documents,
         ).unwrap()
         observed = (rules, documents)
-        snapshot.codemod_catalogs[catalog] = observed
+        snapshot.codemod_catalogs[key] = observed
         return observed
 
     @classmethod

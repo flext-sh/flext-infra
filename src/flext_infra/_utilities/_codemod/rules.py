@@ -867,12 +867,12 @@ class FlextInfraUtilitiesCodemodRules(
         generated: Mapping[Path, tuple[str, Path] | None],
         *,
         rule_ids: Sequence[str] | None = None,
+        snapshot: p.Infra.WorkspaceSnapshot | None = None,
     ) -> p.Result[p.Infra.CodemodRulePlan]:
         """Compose one repository's catalogs and generated provider.
 
-        Every call reads the current rule files; parsing is reused only for
-        byte-identical catalogs (``_cached_rules``), so an edited rule is never
-        served stale, within one process or across processes. ``generated``
+        An independent plan reads current rule files. A plan with an injected
+        snapshot can reuse its already authenticated catalogs. ``generated``
         contains only the selected repository and its materialized provider,
         elected after the catalogs. Workspace orchestration visits each
         repository separately as required by ADR-028 Decision 17.
@@ -886,14 +886,19 @@ class FlextInfraUtilitiesCodemodRules(
             return r[p.Infra.CodemodRulePlan].fail(
                 "rule plan requires exactly the selected repository root"
             )
-        composed = cls._project_rule_plan(resolved_root, generated[resolved_root])
+        composed = cls._project_rule_plan(
+            resolved_root, generated[resolved_root], snapshot
+        )
         if composed.failure or rule_ids is None:
             return composed
         return cls._select_rule_ids(composed.value, rule_ids)
 
     @classmethod
     def _project_rule_plan(
-        cls, root: Path, generated: tuple[str, Path] | None
+        cls,
+        root: Path,
+        generated: tuple[str, Path] | None,
+        snapshot: p.Infra.WorkspaceSnapshot | None,
     ) -> p.Result[p.Infra.CodemodRulePlan]:
         """Elect providers against one project's declared runtime dependencies.
 
@@ -955,7 +960,9 @@ class FlextInfraUtilitiesCodemodRules(
                 providers.append((root_name, local_config))
         if generated is not None:
             providers.append(generated)
-        return cls._compose(tuple(providers), root_name, runtime_closure, root)
+        return cls._compose(
+            tuple(providers), root_name, runtime_closure, root, snapshot
+        )
 
     @staticmethod
     def codemod_rule_filter(rule_ids: Sequence[str]) -> str:
@@ -1029,11 +1036,11 @@ class FlextInfraUtilitiesCodemodRules(
     @classmethod
     def _provider_ruleset(
         cls,
-        provider: str,
-        provider_config: Path,
+        source: tuple[str, Path],
         selected: MutableMapping[str, p.Infra.CodemodRule],
         root_name: str,
         runtime_closure: frozenset[str],
+        snapshot: p.Infra.WorkspaceSnapshot | None,
     ) -> p.Result[Sequence[p.Infra.CodemodRuleset]]:
         """Elect one provider's rules into its zero-or-one ruleset sequence.
 
@@ -1041,7 +1048,17 @@ class FlextInfraUtilitiesCodemodRules(
             The resulting ``p.Result[Sequence[p.Infra.CodemodRuleset]]``.
 
         """
-        parsed = cls.codemod_catalog_rules(provider, provider_config)
+        provider, provider_config = source
+        observed = (
+            snapshot.codemod_catalogs.get((provider, provider_config.resolve()))
+            if snapshot is not None
+            else None
+        )
+        parsed = (
+            cls.codemod_catalog_rules(provider, provider_config)
+            if observed is None
+            else r[Sequence[p.Infra.CodemodRule]].ok(observed[0])
+        )
         if parsed.failure:
             return r[Sequence[p.Infra.CodemodRuleset]].from_failure(parsed)
         elected: list[str] = []
@@ -1079,6 +1096,7 @@ class FlextInfraUtilitiesCodemodRules(
         root_name: str,
         runtime_closure: frozenset[str],
         root: Path,
+        snapshot: p.Infra.WorkspaceSnapshot | None,
     ) -> p.Result[p.Infra.CodemodRulePlan]:
         """Elect every provider rule once, honouring each rule's declared scope.
 
@@ -1096,11 +1114,11 @@ class FlextInfraUtilitiesCodemodRules(
                 )
             provider_order.append(provider)
             ruleset = cls._provider_ruleset(
-                provider,
-                provider_config,
+                (provider, provider_config),
                 selected,
                 root_name,
                 runtime_closure,
+                snapshot,
             )
             if ruleset.failure:
                 return r[p.Infra.CodemodRulePlan].from_failure(ruleset)

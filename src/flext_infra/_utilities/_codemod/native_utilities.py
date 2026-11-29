@@ -704,7 +704,7 @@ class FlextInfraUtilitiesCodemodNative:
             snapshot, root, spec, rule_ids=rule_ids
         )
         return FlextInfraUtilitiesCodemodRules.codemod_compose_rule_plan(
-            root, {root: provider}, rule_ids=rule_ids
+            root, {root: provider}, rule_ids=rule_ids, snapshot=snapshot
         )
 
     @classmethod

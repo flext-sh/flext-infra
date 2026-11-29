@@ -448,7 +448,7 @@ class FlextInfraProtocolsWorkspaceSnapshot:
         def codemod_catalogs(
             self,
         ) -> dict[
-            Path,
+            tuple[str, Path],
             tuple[
                 Sequence[FlextInfraProtocolsRefactorAstGrep.CodemodRule],
                 Mapping[Path, Sequence[t.JsonMapping]],
