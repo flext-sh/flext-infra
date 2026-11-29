@@ -696,12 +696,12 @@ class FlextInfraProtocolsConfigWorkspace:
 
         @property
         def fix_namespace(self) -> bool:
-            """Run the consumer's make fix-namespace verb."""
+            """Run the consumer's make check-namespace verb."""
             ...
 
         @property
         def fix_accessors(self) -> bool:
-            """Run the consumer's make fix-accessors verb."""
+            """Run the consumer's make check-accessors verb."""
             ...
 
     @runtime_checkable

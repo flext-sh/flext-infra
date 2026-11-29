@@ -857,11 +857,11 @@ class FlextInfraModelsConfigWorkspace:
         ] = None
         fix_namespace: Annotated[
             bool,
-            m.Field(description="Run the consumer's make fix-namespace verb"),
+            m.Field(description="Run the consumer's make check-namespace verb"),
         ] = True
         fix_accessors: Annotated[
             bool,
-            m.Field(description="Run the consumer's make fix-accessors verb"),
+            m.Field(description="Run the consumer's make check-accessors verb"),
         ] = True
 
     class WorkspaceSpec(CandidateDependenciesSpec):
