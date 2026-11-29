@@ -147,7 +147,10 @@ for port, namespace, singleton in (
 ):
     assert get_type_hints(port.Demo.fget, localns={"p": p})["return"] is namespace
     assert is_protocol(namespace)
-    assert get_protocol_members(namespace) == set(type(singleton.Demo).model_fields)
+    expected_members = get_protocol_members(p.BaseModel) | set(
+        type(singleton.Demo).model_fields
+    )
+    assert get_protocol_members(namespace) == expected_members
     assert isinstance(singleton.Demo, namespace)
 assert Path(str(files("flext_demo"))).resolve().is_relative_to(
     Path(sys.prefix).resolve(),
@@ -249,7 +252,8 @@ assert native.success, native.error
 assert u.Cli.process_succeeded(native.value.outcome), native.value.stderr
 runtime_root = Path.cwd() / "settings-runtime"
 runtime_root.mkdir()
-(runtime_root / c.ENV_FILE_DEFAULT).write_text(
+scoped_env_file = Path(type(settings).model_config["env_file"]).name
+(runtime_root / scoped_env_file).write_text(
     f"{environment_key}={str(enabled).lower()}\\n", encoding="utf-8",
 )
 selected_env_file = Path.cwd() / f"{c.ENV_FILE_DEFAULT}.selected"
@@ -299,6 +303,7 @@ print(
             u.Cli.run_raw(
                 [str(u.Infra.runtime_python(root)), "-c", script],
                 cwd=root,
+                options=m.Cli.ProcessOptions(remove_env_keys=(c.ENV_FILE_ENV_VAR,)),
             ),
         )
         tm.that(

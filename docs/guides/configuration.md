@@ -71,7 +71,9 @@ source precedence and declared defaults; an invalid supplied value is an error,
 not a request to try a default or another source. A validated settings snapshot
 may be immutable while its owner supports runtime reconfiguration: runtime
 adjustability does not authorize direct field assignment or singleton replacement
-by a consumer. Do not copy the source precedence into services or tests.
+by a consumer. The generated settings select their scoped dotenv filename
+through the base settings resolver. Set `FLEXT_ENV_FILE` to load a private
+copy of the environment example. Do not copy source precedence into tests.
 
 The composition root reads validated policy and settings and passes the required
 values or typed collaborators into the domain. Domain model declarations do not
