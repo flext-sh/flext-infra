@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import os
 import stat
-from collections.abc import Callable, Mapping, MutableMapping, Sequence
+from collections.abc import Callable, Mapping, MutableMapping, MutableSequence, Sequence
 from copy import deepcopy
 from functools import lru_cache, partial
 from pathlib import Path
@@ -373,6 +373,8 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
     def load_refactor_csv_campaigns(
         cls,
         repository_root: Path,
+        *,
+        catalogue_inputs: MutableSequence[p.Cli.AtomicFileState] | None = None,
     ) -> p.Result[p.Infra.RefactorCsvCampaignsSpec]:
         """Elect only this target's declared campaigns through its F.yaml layers.
 
@@ -386,6 +388,8 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         )
         if document.failure:
             return r[p.Infra.RefactorCsvCampaignsSpec].from_failure(document)
+        if catalogue_inputs is not None:
+            catalogue_inputs.extend(document.value.sources)
         return u.validate_value(
             m.Infra.RefactorCsvCampaignsSpec,
             u.Cli.json_walk_path(

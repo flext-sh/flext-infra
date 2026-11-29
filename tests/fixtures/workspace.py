@@ -21,6 +21,37 @@ from tests import c, m, p, t, tm, u
 
 
 @pytest.fixture
+def attached_workspace_member(tmp_path: Path) -> tuple[Path, Path]:
+    """Prepare a real governed parent and its attached member before the test call.
+
+    Returns:
+        The parent root and member with their declared repository identities.
+
+    """
+    root = tmp_path / "parent"
+    member = u.Tests.WorktreeFixture.copied_member(
+        root,
+        "fixture-parent",
+        workspace="fixture-workspace",
+        database="fixture-database",
+        issue_prefix="fixture-prefix",
+    )
+    u.Tests.WorktreeFixture.attach_submodule(
+        root,
+        member,
+        distribution="fixture-member",
+        relative_path=member.relative_to(root).as_posix(),
+    )
+    u.Tests.WorktreeFixture.write_beads_project(
+        member,
+        workspace="fixture-workspace",
+        database="fixture-database",
+        issue_prefix="fixture-prefix",
+    )
+    return root, member
+
+
+@pytest.fixture
 def rope_sibling_scopes(
     tmp_path: Path,
 ) -> tuple[tuple[Path, Path], tuple[Path, Path]]:

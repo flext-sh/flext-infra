@@ -84,29 +84,6 @@ class TestsFlextInfraMisePinBootstrap:
         }
 
     @staticmethod
-    def system_path_without_mise(root: Path) -> Path:
-        """Expose real system executables with the host Mise deliberately absent.
-
-        Returns:
-            The resulting ``Path``.
-
-        """
-        destination = root / "system-bin"
-        destination.mkdir()
-        for directory in dict.fromkeys(os.defpath.split(os.pathsep)):
-            for source in Path(directory).iterdir():
-                target = destination / source.name
-                if (
-                    source.name != "mise"
-                    and not target.exists()
-                    and source.is_file()
-                    and os.access(source, os.X_OK)
-                ):
-                    target.symlink_to(source.resolve())
-        tm.that(shutil.which("mise", path=str(destination)), eq=None)
-        return destination
-
-    @staticmethod
     def _project(
         tmp_path: Path,
         *,
@@ -434,7 +411,7 @@ class TestsFlextInfraMisePinBootstrap:
         bootstrap_mise.symlink_to(tm.not_none(shutil.which("mise")))
         environment = {
             **self.environment(tmp_path),
-            "PATH": str(self.system_path_without_mise(tmp_path)),
+            "PATH": str(u.Tests.system_path_without_mise(tmp_path)),
             config.Infra.codegen.make.ci.variable: config.Infra.codegen.make.ci.value,
             "MISE_OFFLINE": "1",
         }
@@ -801,7 +778,7 @@ class TestsFlextInfraMisePinBootstrap:
         )
         environment = {
             **self.environment(tmp_path),
-            "PATH": str(self.system_path_without_mise(tmp_path)),
+            "PATH": str(u.Tests.system_path_without_mise(tmp_path)),
         }
         cold = tm.ok(
             u.Tests.run_isolated_make(["setup"], cwd=tmp_path, env=environment)
@@ -854,7 +831,7 @@ class TestsFlextInfraMisePinBootstrap:
         github_path.touch()
         environment = {
             **self.environment(tmp_path),
-            "PATH": str(self.system_path_without_mise(tmp_path)),
+            "PATH": str(u.Tests.system_path_without_mise(tmp_path)),
             "GITHUB_PATH": str(github_path),
         }
 
@@ -979,7 +956,7 @@ class TestsFlextInfraMisePinBootstrap:
                 cwd=current,
                 env={
                     **self.environment(current),
-                    "PATH": str(self.system_path_without_mise(current)),
+                    "PATH": str(u.Tests.system_path_without_mise(current)),
                 },
             ),
         )
@@ -1029,3 +1006,102 @@ class TestsFlextInfraMisePinBootstrap:
                 ),
             ).strip()
             tm.that(resolved, eq=commit)
+
+    @staticmethod
+    def test_recursive_entries_keep_anonymous_until_the_next_public_operation(
+        tmp_path: Path,
+    ) -> None:
+        """Real Mise exposes gh after election; only a new public entry selects it."""
+        project_root, _ = u.Tests.render_make_environment(
+            tmp_path,
+            c.Infra.MakeProfile.STANDALONE,
+            shape=u.Tests.MakeEnvironmentShape(package=False),
+        )
+        tm.ok(u.Tests.create_python_environment(project_root))
+        gh_config = tmp_path / "gh-config"
+        gh_config.mkdir()
+        command = config.Infra.codegen.make.github_credential_command
+        gh = tm.ok(u.Infra.managed_mise_binary(command[0], project_root))
+        failure = tm.ok(
+            u.Cli.run_raw(
+                [str(gh), *command[1:]],
+                cwd=project_root,
+                options=m.Cli.ProcessOptions(
+                    env={
+                        "GH_CONFIG_DIR": str(gh_config),
+                        "DBUS_SESSION_BUS_ADDRESS": "disabled:",
+                    },
+                    remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
+                ),
+            ),
+        )
+        tm.fail(u.Cli.process_succeeded(failure.outcome))
+        tm.ok(bool(failure.stderr.strip()))
+        system_tools = u.Tests.system_path_without_mise(tmp_path)
+        provider = system_tools / command[0]
+        if provider.is_symlink():
+            provider.unlink()
+        tm.that(shutil.which(command[0], path=str(system_tools)), eq=None)
+        (project_root / "custom.mk").write_text(
+            "_custom-status:\n"
+            f'\t@command -v {command[0]} > "$(PROJECT_ROOT)/activated-provider"\n'
+            '\t@printf "%s\\n" "$$PATH" > "$(PROJECT_ROOT)/activated-path"\n'
+            "\t+@$(SELF_MAKE) _credential_child\n"
+            "_credential_child:\n"
+            "\t@printf 'anonymous-operation-complete\\n'\n",
+            encoding="utf-8",
+        )
+        environment = {
+            c.Infra.ENV_VAR_GITHUB_ACTIONS: "",
+            config.Infra.codegen.make.ci.variable: "",
+            "GH_CONFIG_DIR": str(gh_config),
+            "PATH": str(system_tools),
+        }
+        process = tm.ok(
+            u.Tests.run_isolated_make(
+                ["--no-print-directory", "status"],
+                cwd=project_root,
+                env=environment,
+            ),
+        )
+        tm.that(
+            u.Cli.process_succeeded(process.outcome),
+            eq=True,
+            msg=process.stdout + process.stderr,
+        )
+        tm.that(process.stdout, has="anonymous-operation-complete")
+        tm.that(process.stderr, lacks=failure.stderr.strip())
+        provider_path = Path(
+            (project_root / "activated-provider").read_text(encoding="utf-8").strip(),
+        )
+        tm.that(provider_path.resolve(), eq=gh.resolve())
+        locks = {
+            path: path.read_bytes()
+            for path in (
+                project_root / c.Infra.MISE_LOCK_FILENAME,
+                project_root / "uv.lock",
+            )
+            if path.exists()
+        }
+        restarted = tm.ok(
+            u.Tests.run_isolated_make(
+                ["--no-print-directory", "upg"],
+                cwd=project_root,
+                env={
+                    **environment,
+                    "PATH": (project_root / "activated-path")
+                    .read_text(encoding="utf-8")
+                    .strip(),
+                    "GITHUB_CREDENTIAL_SOURCE": "anonymous",
+                    "GITHUB_CREDENTIAL_STATUS": "0",
+                },
+            ),
+        )
+        tm.fail(u.Cli.process_succeeded(restarted.outcome))
+        tm.that(restarted.stderr, has=failure.stderr.strip())
+        tm.that(
+            restarted.stderr,
+            has=f"Error {failure.outcome.raw_return_code}",
+        )
+        for path, content in locks.items():
+            tm.that(path.read_bytes(), eq=content)
