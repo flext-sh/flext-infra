@@ -83,12 +83,12 @@ class FlextInfraMarkdownGateBase(FlextInfraGates):
             The resulting ``list[Path]``.
 
         """
-        inputs = u.Infra.load_codegen_inputs(project_dir).unwrap()
+        policy = u.Infra.load_codegen_policy(project_dir).unwrap()
         return list(
             u.Infra.scope_excluded_paths(
                 project_dir.resolve(),
                 u.Infra.governed_scope_files(project_dir, ["*.md"], scope_facts),
-                inputs.spec.markdown_exclude_globs,
+                policy.markdown_exclude_globs,
             )
         )
 
@@ -128,7 +128,7 @@ class FlextInfraMarkdownGateBase(FlextInfraGates):
                 and not path.is_symlink()
                 and path not in tracked
             ),
-            u.Infra.load_codegen_inputs(root).unwrap().spec.markdown_exclude_globs,
+            u.Infra.load_codegen_policy(root).unwrap().markdown_exclude_globs,
         )
 
     @staticmethod
