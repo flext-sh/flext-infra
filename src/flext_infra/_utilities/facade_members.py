@@ -1153,6 +1153,35 @@ class FlextInfraUtilitiesFacadeMembers:
         return frozenset(references), frozenset(paths)
 
     @classmethod
+    def _census_facades(
+        cls,
+        root: str,
+        package: str,
+        letters: Sequence[str],
+        *,
+        source_project: p.Infra.RopeProject,
+        referenced: frozenset[tuple[str, str]] | None,
+    ) -> Mapping[str, p.Infra.RopeClassObject]:
+        """Elect bindings that can contribute to the authenticated census.
+
+        An empty reference selection cannot use foreign members. Their native
+        hierarchy still validates before member enumeration is omitted; the
+        project's own declarations remain inputs even without references.
+
+        Returns:
+            The published facades whose member bindings the census consumes.
+
+        """
+        facades = cls.facade_source_classes(
+            root, letters, source_project=source_project
+        )
+        if root != package and referenced == frozenset():
+            for facade in facades.values():
+                FlextInfraUtilitiesDeclarationPayload.class_ancestry(facade)
+            return {}
+        return facades
+
+    @classmethod
     def facade_member_census(
         cls,
         project: Path,
@@ -1203,8 +1232,12 @@ class FlextInfraUtilitiesFacadeMembers:
         references: dict[str, set[str]] = {}
         names: dict[str, set[str]] = {}
         for root in lineage:
-            facades = cls.facade_source_classes(
-                root, letters, source_project=source_project
+            facades = cls._census_facades(
+                root,
+                package,
+                letters,
+                source_project=source_project,
+                referenced=referenced,
             )
             bindings = {
                 letter: cls.facade_source_members(facade, source_project=source_project)
