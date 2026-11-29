@@ -2394,12 +2394,11 @@ class FlextInfraUtilitiesFacadeComponents:
     ) -> dict[str, str]:
         """Publish the PEP 695 generic member classes a namespace inherits.
 
-        mypy binds ``C.attr`` only from C's own names (python/mypy#22457), so
-        an inherited generic member class is not subscriptable through the
-        namespace; ``Name: TypeAlias = Part.Name`` keeps the class itself and
-        makes it subscriptable. It is emitted under ``if TYPE_CHECKING:``, so
-        the runtime still reaches the class through MRO and importing the
-        facade loads no part. Non-generic and private members stay pure MRO.
+        ``Name = Part.Name`` publishes the class with its native type parameters,
+        without specializing it as a bare type alias. The binding is emitted
+        under ``if TYPE_CHECKING:``, so runtime access follows the original MRO
+        and importing the facade loads no part. Non-generic and private members
+        stay pure MRO.
 
         Returns:
             Each published name with its ``Part.Name`` expression.
@@ -2449,10 +2448,10 @@ class FlextInfraUtilitiesFacadeComponents:
     def _facade_publication_guards(
         cls, namespace: p.Infra.RopeSourceClass
     ) -> tuple[tuple[ast.If, dict[str, str]], ...]:
-        """Read the generated type-only aliases belonging to this facade body.
+        """Read type-only bindings that repeat the effective inherited member.
 
         Returns:
-            The owning guards and each guard's aliases of direct family bases.
+            Guards whose every binding is proven redundant by native identity.
 
         """
         module = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
@@ -2464,6 +2463,8 @@ class FlextInfraUtilitiesFacadeComponents:
         ):
             return ()
         bases = {base.id for base in definition.bases if isinstance(base, ast.Name)}
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        index = module.get_source_binding_index()
         guards: list[tuple[ast.If, dict[str, str]]] = []
         for guard in definition.body:
             if (
@@ -2475,11 +2476,30 @@ class FlextInfraUtilitiesFacadeComponents:
             aliases: dict[str, str] = {}
             for statement in guard.body:
                 match statement:
-                    case ast.AnnAssign(
-                        target=ast.Name(id=name),
-                        annotation=ast.Name(id="TypeAlias"),
-                        value=ast.Attribute(value=ast.Name(id=base), attr=member),
+                    case (
+                        ast.Assign(
+                            targets=[ast.Name(id=name)],
+                            value=ast.Attribute(value=ast.Name(id=base), attr=member)
+                            as value,
+                        )
+                        | ast.AnnAssign(
+                            target=ast.Name(id=name),
+                            annotation=ast.Name(id="TypeAlias"),
+                            value=ast.Attribute(value=ast.Name(id=base), attr=member)
+                            as value,
+                        )
                     ) if name == member and base in bases:
+                        offset = runtime.source_offset(module.source_code, value)
+                        binding = runtime.resolve_symbol(
+                            index.context_at(offset).environment, value
+                        )
+                        if (
+                            binding is None
+                            or not cls._facade_binding_repeats_inheritance(
+                                namespace, name, binding.get_object()
+                            )
+                        ):
+                            break
                         aliases[name] = f"{base}.{member}"
                     case _:
                         break
@@ -2593,8 +2613,8 @@ class FlextInfraUtilitiesFacadeComponents:
         Bindings of one package share one import statement.
 
         Returns:
-            One import per importing package, then ``TYPE_CHECKING`` and
-            ``TypeAlias`` when a generic member publication needs them.
+            One import per importing package, then ``TYPE_CHECKING`` when a
+            generic member publication needs a guard.
 
         """
         runtime = FlextInfraUtilitiesRopeRuntimeModules
@@ -2610,9 +2630,7 @@ class FlextInfraUtilitiesFacadeComponents:
             ),
             *(
                 (
-                    runtime.from_import(
-                        "typing", 0, (("TYPE_CHECKING", None), ("TypeAlias", None))
-                    ),
+                    runtime.from_import("typing", 0, (("TYPE_CHECKING", None),)),
                 )
                 if type_alias
                 else ()
@@ -3083,6 +3101,37 @@ class FlextInfraUtilitiesFacadeComponents:
         return frozenset(retired)
 
     @classmethod
+    def _facade_binding_repeats_inheritance(
+        cls,
+        namespace: p.Infra.RopeSourceClass,
+        name: str,
+        target: p.Infra.RopePyObject,
+    ) -> bool:
+        """Prove a binding names the effective member of the native C3 order.
+
+        Returns:
+            Whether the same-named inherited member is the bound class.
+
+        """
+        types = FlextInfraUtilitiesRopeRuntimeTypes
+        # The namespace's own native MRO is Python's C3 order: concatenated
+        # base MROs would let an earlier ancestor hide a later override.
+        reached = next(
+            (
+                ancestor.get_attributes()[name].get_object()
+                for ancestor in namespace.get_mro()[1:]
+                if types.py_class(ancestor)
+                and name in ancestor.get_scope().get_defined_names()
+            ),
+            None,
+        )
+        return (
+            reached is not None
+            and types.py_class(target)
+            and (reached is target or cls._same_facade_target(reached, target))
+        )
+
+    @classmethod
     def _facade_retired_bindings(
         cls,
         index: p.Infra.RopeSourceBindingIndex,
@@ -3102,10 +3151,6 @@ class FlextInfraUtilitiesFacadeComponents:
             The statement regions of every redundant binding.
 
         """
-        types = FlextInfraUtilitiesRopeRuntimeTypes
-        # The namespace's own native MRO is Python's C3 order: concatenated
-        # base MROs would let an earlier ancestor hide a later override.
-        ancestors = namespace.get_mro()[1:] if retained else []
         retired: set[tuple[int, int]] = set()
         for assignment in cls._facade_resolved_assignments(index, namespace):
             if (
@@ -3120,21 +3165,10 @@ class FlextInfraUtilitiesFacadeComponents:
                 != f"type[{value}]"
             ):
                 continue
-            name = assignment.targets[0][0]
-            reached = next(
-                (
-                    ancestor.get_attributes()[name].get_object()
-                    for ancestor in ancestors
-                    if types.py_class(ancestor)
-                    and name in ancestor.get_scope().get_defined_names()
-                ),
-                None,
-            )
-            target = assignment.value_binding.get_object()
-            if (
-                reached is not None
-                and types.py_class(target)
-                and (reached is target or cls._same_facade_target(reached, target))
+            if retained and cls._facade_binding_repeats_inheritance(
+                namespace,
+                assignment.targets[0][0],
+                assignment.value_binding.get_object(),
             ):
                 retired.add(assignment.region)
         return frozenset(retired)

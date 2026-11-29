@@ -170,37 +170,21 @@ class TestsFlextInfraExternalModelOwnerCutover:
             tm.that(updated[path], eq=source)
         tm.that(fixed, empty=True)
 
+    @u.Tests.fixture
     @staticmethod
-    @c.Tests.MARK.parametrize("deferred", [False, True], ids=["eager", "deferred"])
-    @c.Tests.MARK.parametrize(
-        ("installer_import", "installer_qualifier"),
-        [
-            u.Tests.param(
-                "import flext_core.lazy as lazy",
-                "lazy",
-                id="import-module",
-            ),
-            u.Tests.param(
-                "from flext_core import lazy",
-                "lazy",
-                id="from-module",
-            ),
-            u.Tests.param(
-                "from flext_core import lazy as publication",
-                "publication",
-                id="from-module-alias",
-            ),
-        ],
-    )
-    def test_external_model_rename_preserves_independent_lazy_publications(
+    def independent_publication_checkout(
         tmp_path: Path,
-        native_consumer: p.Tests.NativeConsumer,
         installer_import: str,
         installer_qualifier: str,
         *,
         deferred: bool,
-    ) -> None:
-        """Native consumers retain explicit aliases, homonyms and literal payloads."""
+    ) -> tuple[Path, Path]:
+        """Publish the verified cutover to a fresh native consumer checkout.
+
+        Returns:
+            The repository and package roots for the cold-import proof.
+
+        """
         root, package = u.Tests.create_lazy_init_workspace(
             tmp_path, project_name="ai-hub", package_name="ai_hub"
         )
@@ -297,6 +281,38 @@ class TestsFlextInfraExternalModelOwnerCutover:
         tm.that(updated[foreign_initializer], eq=sources[foreign_initializer])
         for edit in planned:
             tm.ok(u.Cli.atomic_write_text_file(edit.file_path, edit.updated_source))
+        return root, package
+
+    @staticmethod
+    @c.Tests.MARK.parametrize("deferred", [False, True], ids=["eager", "deferred"])
+    @c.Tests.MARK.parametrize(
+        ("installer_import", "installer_qualifier"),
+        [
+            u.Tests.param(
+                "import flext_core.lazy as lazy",
+                "lazy",
+                id="import-module",
+            ),
+            u.Tests.param(
+                "from flext_core import lazy",
+                "lazy",
+                id="from-module",
+            ),
+            u.Tests.param(
+                "from flext_core import lazy as publication",
+                "publication",
+                id="from-module-alias",
+            ),
+        ],
+    )
+    def test_external_model_rename_preserves_independent_lazy_publications(
+        independent_publication_checkout: tuple[Path, Path],
+        native_consumer: p.Tests.NativeConsumer,
+        *,
+        deferred: bool,
+    ) -> None:
+        """Native consumers retain explicit aliases, homonyms and literal payloads."""
+        root, package = independent_publication_checkout
         deferred_evidence = (
             "provider = 'ai_hub.protocols.model_pipeline'\n"
             "assert provider not in sys.modules\n"

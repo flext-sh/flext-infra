@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-11-29.20; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-11-29.21; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -142,12 +142,12 @@ protocols only in the protocol family. A module-level family class (a model
 declared beside its part class) fails generation with the part class it must
 move into: facades publish classes through MRO composition. A PEP 695 generic
 member class a namespace inherits from its family part is also published as
-`Name: TypeAlias = Part.Name`, the one form the compatibility type surface can
-subscript there (global axiom in `config/tooling.yaml`). It is emitted
-under `if TYPE_CHECKING:` in the namespace, so the runtime reaches the class
+`Name = Part.Name` under `if TYPE_CHECKING:`. The binding preserves the class
+and its native type parameters without creating a separate type alias or
+reconstructing its signature. At runtime the namespace reaches the class
 through MRO and importing the facade loads no part (ADR-018, every facade part
-is deferred). Each render replaces the generated guard for inherited aliases
-with the aliases still required by the current declaration. This retires the
+is deferred). Each render replaces the generated guard for inherited bindings
+with the bindings still required by the current declaration. This retires the
 publication and any now-unused typing imports when the member stops being
 generic or moves. A stale
 generated `Name = Name` publication retires with its import once the name is
@@ -1354,8 +1354,9 @@ Before accepting a phase, retain evidence of complete consumer rewiring and
 superseded-path removal, domain-correct reuse and net-negative simplification
 without functional reduction. Global make-check/verification-loop own runtime,
 native gates and receipt requirements. A successful publication is not proof of
-lint/type/test success or idempotence: run the applicable gates and repeated
-gen/fix/fmt on the unchanged candidate, and report failed or unexecuted scopes.
+lint/type/test success or idempotence: run `make check` twice on the unchanged
+candidate, then validate runtime and run `make tests`; report failed or unexecuted
+scopes. After a source change, restart with `make setup` before `make check`.
 
 Security gates reuse the gate-base source discovery (`source_scan.roots`) and
 native runner. Explicit file targets and generated Python remain auditable;
@@ -3553,12 +3554,13 @@ checkpoint, not another architecture SSOT:
 3. Reuse the existing correct-domain helpers under SSOT/YAGNI/DRY/SOLID/DI/CA.
    Rewire every producer/export/consumer and remove superseded routes together,
    without losing functionality or weakening runtime contracts.
-4. Repair canonical sources, not projections; regenerate and prove repeated gen/fix/fmt
-   idempotent. Generalize recurring causes at the existing rule/semantic owner.
+4. Repair canonical sources, not projections; run `make setup` and `make check`,
+   repeating after changes until two consecutive checks publish no changes.
+   Generalize recurring causes at the existing rule/semantic owner.
 5. Use the existing custom `refactor ast` and `refactor violations-sweep` CLI owners,
    verifying their current help. Record per-rule before/after and full-catalog
-collateral
-   evidence for the root and every declared member (currently 32 projects), including
+   collateral evidence for the root and every declared member (currently 32 projects),
+   including
    zero, applicability, failed and unexecuted rows. Changed detectors require a new
    baseline; lower totals never excuse introduced findings.
 6. Prove global lint/type/test/coverage/docs/build and real public runtime over the
