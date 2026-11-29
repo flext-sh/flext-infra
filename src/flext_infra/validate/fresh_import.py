@@ -322,8 +322,6 @@ class FlextInfraValidateFreshImport(s[bool]):
 
         # Each source travels on stdin because the workspace export probe may
         # exceed the kernel's single-argument limit. map preserves report order.
-        # ``-B``: a validator never writes into the checkout it validates, so
-        # the probed sources leave no bytecode cache behind.
         def run_probe(
             indexed: tuple[int, p.Infra.FreshImportProbe],
         ) -> p.Result[p.Cli.CommandOutput]:
@@ -685,7 +683,6 @@ class FlextInfraValidateFreshImport(s[bool]):
             [
                 str(interpreter),
                 *("-O",) * sys.flags.optimize,
-                "-B",
                 "-W",
                 "error",
                 "-",
