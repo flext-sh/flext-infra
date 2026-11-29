@@ -4142,6 +4142,10 @@ it does not authorize reexports. Explicit facade letters and inherited serving
 contracts continue through the existing letter election. Authored initializers
 retain their declared publications and content.
 
+When facade composition needs to add a nested domain class, it expands an
+inline class body into an indented suite before appending the domain class.
+The original statements retain their order and remain in the outer class.
+
 Generated family initializers publish through `flext_core.lazy.install_lazy_exports`,
 declare their part modules in `deferred_members`, and call `defer_lazy_bases`
 (`flext_core.lazy.defer_bases`) for the composed facade parts. Those names are the

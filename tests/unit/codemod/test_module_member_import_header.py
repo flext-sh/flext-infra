@@ -48,8 +48,13 @@ class TestsFlextInfraCodemodModuleMemberImportHeader:
         return repository, package
 
     @staticmethod
-    def _apply(repository: Path, sources: Path) -> None:
-        """Stage the project's generated rules and utilities as make mod does."""
+    def _catalog(repository: Path) -> Path:
+        """Stage the project's generated rules and utilities as make mod does.
+
+        Returns:
+            The catalog configuration path for the native scanner.
+
+        """
         with u.Infra.codemod_workspace_snapshot(repository) as snapshot:
             documents = {
                 **u.Infra.codemod_module_member_rules(
@@ -85,23 +90,39 @@ class TestsFlextInfraCodemodModuleMemberImportHeader:
             )
         for identity, document in documents.items():
             tm.ok(u.Cli.yaml_dump(catalog / "rules" / f"{identity}.yml", document))
+        return catalog / "sgconfig.yml"
+
+    @staticmethod
+    def _scan(catalog: Path, sources: Path) -> None:
+        """Apply the staged catalog twice through the native scanner."""
         for _pass in range(2):
             tm.ok(
                 u.Cli.capture([
                     c.Infra.SG,
                     "scan",
                     "-c",
-                    str(catalog / "sgconfig.yml"),
+                    str(catalog),
                     "--update-all",
                     str(sources),
                 ])
             )
 
+    @classmethod
+    def _apply(cls, repository: Path, sources: Path) -> None:
+        """Stage and apply the generated catalog for a project."""
+        cls._scan(cls._catalog(repository), sources)
+
+    @u.Tests.fixture
     @staticmethod
-    def test_member_and_header_rewrite_a_child_package_object(
+    def child_package_catalog(
         project_tree: tuple[Path, Path],
-    ) -> None:
-        """``gates.DemoGate`` becomes ``DemoGate`` imported from the child package."""
+    ) -> tuple[Path, Path]:
+        """Stage the authored consumer and its generated catalog.
+
+        Returns:
+            The consumer path and native catalog configuration.
+
+        """
         repository, package = project_tree
         consumer = package / "consumer.py"
         consumer.write_text(
@@ -112,7 +133,17 @@ class TestsFlextInfraCodemodModuleMemberImportHeader:
             "    other: gates.DemoGate | None = None\n",
             encoding=c.DEFAULT_ENCODING,
         )
-        TestsFlextInfraCodemodModuleMemberImportHeader._apply(repository, package)
+        catalog = TestsFlextInfraCodemodModuleMemberImportHeader._catalog(repository)
+        return consumer, catalog
+
+    @staticmethod
+    def test_member_and_header_rewrite_a_child_package_object(
+        child_package_catalog: tuple[Path, Path],
+    ) -> None:
+        """``gates.DemoGate`` becomes ``DemoGate`` imported from the child package."""
+        consumer, catalog = child_package_catalog
+        package = consumer.parent
+        TestsFlextInfraCodemodModuleMemberImportHeader._scan(catalog, package)
         rewritten = consumer.read_text(encoding=c.DEFAULT_ENCODING)
         tm.that(
             rewritten,
