@@ -21,6 +21,7 @@ class TestsFlextInfraDistributionIdentity:
             '[project]\nname = "metadata-consumer"\ndependencies = []\n',
             encoding="utf-8",
         )
+        u.Tests.initialize_git_repo(root)
 
     @staticmethod
     def distribution(root: Path) -> None:
