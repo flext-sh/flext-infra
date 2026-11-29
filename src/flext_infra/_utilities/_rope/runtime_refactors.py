@@ -949,10 +949,17 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
         if not callable(keyword_filter):
             message = "Rope NoKeywordsFilter exposes no callable occurrence policy"
             raise TypeError(message)
-        index = target.get_module().get_source_binding_index()
+        region = target.get_scope().get_region()
         if any(
-            index.context_at(occurrence.offset).role != "formal-token"
-            and keyword_filter(occurrence) is not False
+            region[0] <= occurrence.offset < region[1]
+            and (
+                context := target.get_module()
+                .get_source_binding_index()
+                .context_at(occurrence.offset)
+            ).role != "formal-token"
+            and (
+                context.access is not None or keyword_filter(occurrence) is not False
+            )
             for occurrence in finder.find_occurrences(resource=resource)
         ):
             message = f"{removal.id}: parameter still has native body references"

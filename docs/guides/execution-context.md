@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-11-29.11; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-11-29.12; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -94,12 +94,14 @@ For an explicit replacement, the existing native Restructure request authenticat
 the exact parameter identity before rewriting its body references. The current
 Contracts owner stages those changes into its captured source view before native
 ChangeSignature removes the parameter and updates the complete caller population.
-Native occurrence selection distinguishes parameter references from keyword-argument
-labels through the SDK's native keyword filter. The body-reference refusal excludes only
-its native formal-token declaration after that selection; direct reads, writes,
-deletes, captured closure bindings and quoted annotation references continue to
-block removal. Positional and named callers remain in ChangeSignature's complete
-consumer population.
+Native occurrence selection retains the parameter identity within the function's
+native source region and excludes its formal-token declaration. Native read, write
+and delete access takes precedence over the SDK's keyword-argument heuristic, which
+also recognizes the token before an unpacking assignment. Only occurrences without
+native access use the keyword filter; its non-refusal preserves captured closure
+bindings and quoted annotation references. Every retained body binding blocks
+removal. Positional and named callers remain in ChangeSignature's complete consumer
+population.
 
 Audit report publication accepts the JSON writer's Result before writing
 Markdown. A failed JSON destination must escape through the current Result
@@ -3090,10 +3092,20 @@ not alter the independent Beads declaration, and tests obtain version expectatio
 from the same consumer input instead of requiring a global `go` entry or a literal
 moving selector.
 
-Rule-planning fixtures that exercise installed distribution identity establish their
-real Git checkout before discovery. Repeated-path, duplicate-installation and
-provider-cycle scenarios keep their original metadata and error expectations; an
-unrelated missing checkout must not replace the behavior each scenario measures.
+Rule-planning fixtures that exercise installed distribution identity provision their
+real Git checkout and the declared physical Python runtime before discovery. The
+target interpreter reads the fixture metadata through its site-packages; repeated
+paths, distinct duplicate installations and provider cycles retain their original
+identity and error expectations. An unrelated missing checkout or the reviewer's
+ambient environment must not replace the behavior each scenario measures.
+
+Retired projection mappings declare a nonempty tuple of exact evidence variants
+at the codegen owner. Publication removes a destination only when one complete
+variant occurs in its captured content; it never substitutes a generic generated
+marker for that mapping. Multiline evidence remains one variant, preserving its
+bytes and ownership boundary. Plain retired paths retain the generated-marker
+contract. Generated protocol declarations follow the model through native
+regeneration; a source-only change does not qualify stale projections or runtime.
 
 `toolchain.tools` in the packaged `config/codegen.yaml` owns its native declarations;
 the toolchain model rejects a Mise `npm:` selector (ADR-025). Every locked tool
@@ -3891,9 +3903,12 @@ Render a recorded pytest run through the public `validate cprofile-report` comma
 passing a captured profile and its paired `.pstats.json` as `--run-receipt`. The
 report owner authenticates the run context, selection and profile digests and elects
 all captured workers from that run; an anchor profile does not select tests or omit
-workers. Report ordering and row limits come from the pytest policy projected into
-Make. Render after the original operation has retained its native outcome, and keep
-that first failure if diagnostics also fail. A missing or corrupt capture is a
+workers. Ordinary report ordering and row limits come from the pytest policy
+projected into Make. An explicit diagnostic invocation may expand the public
+report limit to expose installed-provider call chains; it changes only the printed
+rows, never the capture, test selection or deadlines. Render after the original
+operation has retained its native outcome, and keep that first failure if
+diagnostics also fail. A missing or corrupt capture is a
 reporting failure, never a successful measurement. Diagnostic rendering does not
 select another capture or rerun the workload.
 
@@ -5538,11 +5553,14 @@ An unresolved provider retained by a previous generated facade is not a protocol
 marker; its admission and re-derivation remain with the existing generated-provider
 owners, while authored unresolved bases retain their explicit failure. A namespace
 that directly combines `Protocol` with a concrete part still fails before
-publication. The same rule applies to nested namespace classes. Generated facade
-header rewrites retain the source offsets of the enclosing owner until stale bases
-have been removed.
+publication. The same rule applies to nested namespace classes.
+Generated facade header rewrites retain the source offsets of the enclosing owner
+until stale bases have been removed.
 Binding identity is proven by the same alias declaration or exact nominal binding,
 never by equal expression text or generic origins with their arguments erased.
+Facade class targets use the existing native object identity, including the module
+and the complete enclosing scope path. Equal short names in different nested
+scopes do not make an authored shadow redundant under C3.
 Unknown kinds and unsupported dynamic identity proofs fail explicitly. No metadata
 producer imports the target to bootstrap its own migration, and no runtime API
 compatibility branch or second classifier is retained.
