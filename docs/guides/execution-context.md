@@ -1341,6 +1341,12 @@ configuration snapshots alongside the destination snapshot, including for a
 no-op. Workspace rendering also receives the local topology so its member
 whitelist agrees with conform; the initial `.gitmodules` snapshot authenticates
 that input even when absent. Packaged defaults do not enumerate consumers.
+Gas City skill symlinks and ownership manifests are machine-local output for
+`.agents`, `.claude`, `.codex` and `.opencode`. The shared ignore sections exclude
+those projections while keeping authored skill directories trackable. Consumers
+regenerate their policy from this owner. An ignore change does not remove an
+already tracked file: retire only identified runtime projections and qualify the
+existing merge boundary against their reintroduction.
 The configured `.trigger-tree/` pattern keeps the agent's local session history,
 session state and lock outside versioned project content; it does not remove those
 files or exclude product changes from capture.
