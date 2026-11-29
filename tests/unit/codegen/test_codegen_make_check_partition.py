@@ -553,7 +553,8 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
         payload["lifecycle_steps"] = [
             *u.Tests.json_rows(payload, "lifecycle_steps"),
             m.Infra.MakeLifecycleStepSpec(
-                verb=operation.name, contexts=("local",)
+                verb=operation.name,
+                contexts=("local",),
             ).model_dump(mode="json", exclude_computed_fields=True),
         ]
         with u.Tests.raises(
