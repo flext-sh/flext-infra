@@ -5532,8 +5532,9 @@ Protocol-consumer discovery likewise reads the native module's tree and lexical
 scope together. It must not construct a string module after separately parsing
 the same source to find receiver references.
 Tooling derived from planned Python sources uses that same injected view for
-first-party namespace discovery as well as runtime bases. It must not reopen
-physical workspace metadata while deriving the planned artifact.
+first-party namespace discovery as well as runtime bases. Its source walk
+includes directories such as a planned `src/` before they exist on disk.
+Physical checkout discovery continues to use Git's inventory.
 The lazy-initializer orchestrator binds its existing planning, rendering, source-view
 and snapshot owners directly. Its first-party namespace phase likewise binds the
 consumed utilities directly and loads runtime detector and dependency services only

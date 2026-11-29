@@ -39,11 +39,15 @@ class TestsFlextInfraExternalModelOwnerCutover:
             ),
             initializer: (
                 "from types import MappingProxyType\n"
+                "from typing import TYPE_CHECKING\n"
                 "from flext_core.lazy import install_lazy_exports\n"
+                "if TYPE_CHECKING:\n"
+                "    from .model_pipeline import AiHubModelPipeline\n"
+                "__all__ = ('AiHubModelPipeline',)\n"
                 "install_lazy_exports(\n"
                 "    __name__, globals(),\n"
                 "    MappingProxyType({'AiHubModelPipeline': '.model_pipeline'}),\n"
-                "    public_exports=('AiHubModelPipeline',),\n"
+                "    public_exports=__all__,\n"
                 ")\n"
             ),
         }
@@ -51,7 +55,13 @@ class TestsFlextInfraExternalModelOwnerCutover:
             package / "_models" / "model_pipeline.py": (
                 "class AiHubModelPipeline:\n    pass\n"
             ),
-            package / "models.py": "class AiHubModelPipeline:\n    pass\n",
+            package / "models.py": (
+                "from flext_infra import FlextInfraModels\n"
+                "class AiHubModels(FlextInfraModels):\n    pass\n"
+                "class AiHubModelPipeline:\n    pass\n"
+                "m = AiHubModels\n"
+                "__all__ = ('AiHubModels', 'm')\n"
+            ),
             package / "collision.py": (
                 "class AiHubModelCollision:\n    pass\n"
                 "class AiHubCollision:\n    pass\n"
@@ -85,6 +95,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
         tm.that(updated[module], has="class AiHubProtocolsModelPipeline:")
         tm.that(updated[consumer], has="AiHubProtocolsModelPipeline")
         tm.that(updated[initializer], has="AiHubProtocolsModelPipeline")
+        tm.that(updated[initializer], lacks="AiHubModelPipeline")
         for path, source in invalid.items():
             tm.that(updated[path], eq=source)
         tm.that(fixed, empty=True)

@@ -820,8 +820,10 @@ class UtilityFacadePublication(UtilityFacadeOwnerPublication):
 
     @c.Tests.MARK.parametrize("family", ["p", "m"])
     @c.Tests.MARK.parametrize("compact", [False, True])
-    @c.Tests.MARK.parametrize("generated", [False, True])
-    @c.Tests.MARK.parametrize("shadow", [False, True])
+    @c.Tests.MARK.parametrize(
+        "header_and_shadow",
+        [(False, False), (False, True), (True, False), (True, True)],
+    )
     def test_class_alias_removal_obeys_effective_diamond_owner(
         self,
         native_consumer: p.Tests.NativeConsumer,
@@ -829,10 +831,10 @@ class UtilityFacadePublication(UtilityFacadeOwnerPublication):
         family: Literal["p", "m"],
         *,
         compact: bool,
-        generated: bool,
-        shadow: bool,
+        header_and_shadow: tuple[bool, bool],
     ) -> None:
         """C3 retires redundant aliases and keeps explicit shadows and neighbors."""
+        generated, shadow = header_and_shadow
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         module = c.Infra.PROTOCOLS_PY if family == "p" else c.Infra.MODELS_PY
         directory = u.Infra.facade_family_declared_by(module).directory
