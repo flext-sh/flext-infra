@@ -10,6 +10,8 @@
 {%- set base_import = base_import_line if base_import_line | length <= tooling_runtime.tool_options["ruff"]["line-length"] else "from " ~ config_base_module ~ " import (\n    " ~ config_base_class ~ ",\n)" -%}
 {%- set config_class_line = "class " ~ class_stem ~ "Config(" ~ config_base_class ~ "):" -%}
 {%- set config_class_declaration = config_class_line if config_class_line | length <= tooling_runtime.tool_options["ruff"]["line-length"] else "class " ~ class_stem ~ "Config(\n    " ~ config_base_class ~ "\n):" -%}
+{%- set config_type = class_stem ~ "Config" -%}
+{%- set singleton = "config: " ~ config_type ~ " = " ~ config_type ~ ".fetch_global()" -%}
 {%- set namespace_field_line = "    " ~ ns ~ ": Annotated[" -%}
 {%- set namespace_field = namespace_field_line if namespace_field_line | length <= tooling_runtime.tool_options["ruff"]["line-length"] else "    " ~ ns ~ ": Annotated[" -%}
 """Frozen config singleton (ADR-005 §7).
@@ -64,7 +66,13 @@ from {{ package_name }}.config_models import (
     ]
 
 
-config = {{ class_stem }}Config.fetch_global()
+{% if singleton | length <= tooling_runtime.tool_options["ruff"]["line-length"] -%}
+{{ singleton }}
+{%- else -%}
+config: {{ config_type }} = (
+    {{ config_type }}.fetch_global()
+)
+{%- endif %}
 """Pre-instantiated frozen config singleton.
 
 Import: ``from {{ package_name }} import config``.
