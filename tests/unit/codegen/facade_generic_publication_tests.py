@@ -568,7 +568,8 @@ class TestsFacadeGenericPublication:
         )
         tm.ok(u.Cli.atomic_write_text_file(package / "_models/ledger.py", part))
         model_source = (
-            tm.ok(u.Cli.files_read_text(facade))
+            tm
+            .ok(u.Cli.files_read_text(facade))
             .replace(
                 "from flext_core import FlextModels\n",
                 "from builtins import bytes as _Bound\n"
