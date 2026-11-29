@@ -178,7 +178,14 @@ class TestsFlextInfraMakefileBootstrapSoundness:
                 c.GIT_DIR_NAME, c.Infra.ENVIRONMENT_DIRECTORY
             ),
         )
+        u.Tests.initialize_git_repo(member)
         relative = member.relative_to(root).as_posix()
+        if associated:
+            u.Tests.commit_git_changes(member, "Seed bootstrap member")
+            u.Tests.WorktreeFixture.attach_submodule(
+                root, member, distribution=member.name, relative_path=relative
+            )
+            tm.ok(u.Tests.git_run(root, "submodule", "absorbgitdirs", relative))
         document = u.Tests.toml_doc(
             (root / c.PYPROJECT_FILENAME).read_text(encoding=c.DEFAULT_ENCODING),
         )
@@ -201,14 +208,14 @@ class TestsFlextInfraMakefileBootstrapSoundness:
     @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("verb", ["setup", "upg"])
     @c.Tests.MARK.parametrize("associated", [False, True])
-    def test_cold_reader_elects_before_runtime_admission_without_resolving_locks(
+    def test_bootstrap_elects_git_owner_before_provisioning(
         self,
         tmp_path: Path,
         verb: str,
         *,
         associated: bool,
     ) -> None:
-        """Frozen UV establishes membership before the real environment guard."""
+        """The physical Git owner is elected before any tool or lock provisioning."""
         root, member, elected, environment = self._reader_workspace_checkout(
             tmp_path,
             associated=associated,
@@ -295,13 +302,8 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         )
         tm.ok(environment.is_symlink())
         tm.that(tuple(foreign.iterdir()), eq=())
-        reader = tm.ok(
-            u.Cli.capture(
-                ["mise", "-C", str(root), "which", c.Infra.UV],
-                options=m.Cli.ProcessOptions(env=native_env),
-            ),
-        )
-        tm.ok(Path(reader).is_relative_to(isolation))
+        tool_home = Path(native_env["MISE_INSTALLS_DIR"])
+        tm.fail((tool_home / c.Infra.UV).exists())
 
     @c.Tests.MARK.parametrize(
         "entry",
