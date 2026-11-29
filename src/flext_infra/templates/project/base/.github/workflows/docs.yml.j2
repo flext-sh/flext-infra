@@ -65,7 +65,7 @@ jobs:
         run: make build
 
       # One check per run, on the tree the site was built from.
-{%- for step in make.workflow if step.verb == "check" and step.phase == "complete" %}
+{%- for step in make.workflow if step.verb in ("check", "check-full") and step.phase == "complete" %}
 {%- if loop.first %}
       - name: Check documentation and projections
         run: {{ step.make_command }}

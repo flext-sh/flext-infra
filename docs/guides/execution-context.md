@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-11-29.26; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-11-29.27; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -1869,11 +1869,16 @@ cold lane (a fresh worktree, or a lock or toolchain change) and the next
 `make tests` is incremental. It is a distinct operation, not an alias for
 incremental execution. Checks and tests are independent native operations.
 `flext-infra workspace tests --repository-root <root> --scope all` runs without
-requiring a prior check receipt. Generated Make consumers use `make tests`; bare
-`make check` selects primary admission. Request `make check CHECK_PHASE=complete`
-for complete validation. `MakeOperationSpec.make_command` carries the phase
-explicitly for each check workflow row, so a complete row does not inherit the
-Makefile's primary default. In both phases, locally and in CI, gate capture
+requiring a prior check receipt. The public development commands are `make setup`,
+`make upg`, `make check`, `make tests`, `make check-full` and `make tests-full`;
+`make help` also lists the other declared operations and their inputs. Bare
+`make check` selects primary admission. Request `make check-full` for complete
+validation through the same check owner. Its handler fixes the complete phase,
+including when a caller supplies `CHECK_PHASE=primary`; it does not select gates
+or maintain another checking engine. `make check CHECK_PHASE=complete` remains
+supported. The typed complete workflow row declares `check-full`, so its canonical
+Make command does not inherit the primary default. In both phases, locally and
+in CI, gate capture
 invokes `check run` with `scope=all` explicitly from the selected `PROJECT_ROOT`.
 The checker selects that repository and its governed members declared in
 `.gitmodules`; primary admission requires this unfiltered scope. The lower-level
@@ -1905,9 +1910,13 @@ validation adds conformance observation with `scope=self` and documentation
 validation/audit for the invoked root after the captured gates. These additional
 root checks have their own target selection. A primary receipt does not include
 those additional checks.
-The CI workflow also exposes an optional `full_check` boolean on
+Full operations run when explicitly requested by the operator or a declared
+workflow step; invoking bare `make check` or `make tests` does not select them.
+The documentation workflow retains its declared complete check after `make build`
+and invokes it as `make check-full`. The CI workflow also exposes an optional
+`full_check` boolean on
 `workflow_dispatch` and `workflow_call`, defaulting to false. It runs the
-complete phase with `make.ci.value`, in addition to the unchanged required CI
+`make check-full` with `make.ci.value`, in addition to the unchanged required CI
 operations. It preserves read-only CI execution and the CI gate partition while
 adding conformance and documentation validation; it does not attest the complete
 local gate inventory. The workflow records the candidate SHA and uploads that
@@ -2045,6 +2054,13 @@ activates once, runs its pre hook, handler and post hook once, and a failure
 prevents later effects. Initial provisioning remains the responsibility of
 `make setup`. Public Make commands own the activation boundary and can be
 invoked directly.
+The builtin for `make check-full` reuses this same `check` dispatch family and
+passes `CHECK_PHASE=complete` explicitly to each private submake, including
+`pre-check`, `_custom-check` and `post-check`. A whole-verb custom handler remains
+the sole handler; no builtin is appended after it. If it delegates to
+`_builtin-check`, that native checker inherits the complete phase. This transport
+preserves the full operation against an original `CHECK_PHASE=primary` argument
+without invoking the public `check` target or activating the environment again.
 
 <!-- Contract revision 2026-11-28.1; Marlon Costa <marlon.costa@datacosmos.com.br>. -->
 The generation CLI reports repository, planned-file and written-file counts from
@@ -3010,7 +3026,8 @@ prefix for these verbs.
   is diagnostic, never ownership. A renewal that fails expires the route's own
   deadline, and a vanished ticket fails the admission.
 - A full-weight run that succeeded in a checkout is refused before it queues while
-  its repeat window in `Infra.gate_admission.repeat` is open: a complete `make check`,
+  its repeat window in `Infra.gate_admission.repeat` is open: `make check-full`
+  (or `make check CHECK_PHASE=complete`),
   `make tests-full`, `make mod` without `LAWS`/`RULES`, and `make mod` repeating the
   same selection. `u.Infra.gate_repeat_refuse` exits 75 and names the earlier run,
   the time left and the declared lighter form. `u.Infra.gate_repeat_record` keeps the
@@ -4454,7 +4471,7 @@ configuration or provisioned toolchain capability. Removing that ownerless
 best-effort advertisement removes no supported acceptance capability: it never
 contributed a truthful verdict. Registered rule diagnostics remain unchanged;
 no dictionary, installation, provider or suppression replaces the hook.
-The file check remains bounded; `make check CHECK_PHASE=complete` is still
+The file check remains bounded; `make check-full` is still
 required for complete acceptance.
 
 Trailing comma layout has one owner: Ruff's formatter. The tooling SSOT records
@@ -4482,7 +4499,7 @@ Local runs, CI, and hooks derive their gates from the same active set and from
 each gate's declared stage (`c.Infra.GateStage` in the registry row, or `stage` on a
 `make.project_check_gates` entry); no hand-kept gate list exists. Phase selection
 comes first: primary uses `make.check_prerequisite_gates` in every context.
-For `CHECK_PHASE=complete`, the local or unset CI context selects the complete
+For `make check-full`, the local or unset CI context selects the complete
 active set, the CI context selects `make.check_gates_ci`, and the commit context
 selects `make.pre_commit_check_gates`. Ruff and
 Pyrefly are the only Python analyzers: Ruff owns formatting and lint, Pyrefly
@@ -5166,7 +5183,7 @@ selects normalization before sealing and adds every native default check inside
 the guarded candidate consumer. Reusing a sealed receipt never removes that
 operation's selected preparation or admission policy. Both operations retain
 source, membership, inode, candidate-tree, lease and journal verification. The
-independent `make check CHECK_PHASE=complete` surface owns complete validation
+independent `make check-full` surface owns complete validation
 within the selected context's gate partition.
 
 ### Journal Footprint, Child Profiling, and CLI Route Selection

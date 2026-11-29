@@ -67,7 +67,8 @@ class TestsFlextInfraCiCompleteCheck:
         complete = next(
             step
             for step in spec.make.workflow
-            if step.verb == "check" and step.phase != "primary"
+            if step.verb == c.Infra.VERB_CHECK_FULL
+            and step.phase == c.Infra.CheckPhase.COMPLETE
         )
         optional = next(
             step for step in steps if step.get("id") == "qualification-check"
@@ -76,7 +77,7 @@ class TestsFlextInfraCiCompleteCheck:
             optional["run"],
             eq=f"{spec.make.ci.variable}={spec.make.ci.value} {complete.make_command}",
         )
-        tm.that(optional["run"], has=f"CHECK_PHASE={c.Infra.CheckPhase.COMPLETE}")
+        tm.that(optional["run"], eq=f"CI=Y make {c.Infra.VERB_CHECK_FULL}")
         tm.that(optional["if"], has="inputs.full_check == true")
         receipts = next(
             step

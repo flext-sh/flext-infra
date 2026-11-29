@@ -9,7 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from flext_infra import config
-from tests import c, tm, u
+from tests import c, m, tm, u
 
 # Each scenario's candidate checkout is set up from its committed locks before
 # any item starts. Make tests-full owns the native installer and conform boundary.
@@ -119,3 +119,110 @@ class TestsFlextInfraCodegenCheckActivation:
         expected.append("post")
         tm.that(process.stderr, lacks="mise WARN")
         tm.that(receipt.read_text().splitlines(), eq=expected)
+
+    @staticmethod
+    @c.Tests.MARK.parametrize(
+        "provisioned_infra_checkout",
+        ["check-full-native", "check-full-custom"],
+        indirect=True,
+    )
+    def test_full_check_keeps_complete_phase_and_native_failure(
+        provisioned_infra_checkout: tuple[str, Path],
+    ) -> None:
+        """Full dispatch preserves custom ownership and its native complete phase."""
+        scenario, root = provisioned_infra_checkout
+        make = tm.ok(u.Infra.load_codegen_policy(root)).make
+        invalid = (
+            root
+            / c.Infra.DEFAULT_SRC_DIR
+            / config.Infra.name.replace("-", "_")
+            / "_check_full_contract.py"
+        )
+        invalid.write_text("import os\n", encoding=c.DEFAULT_ENCODING)
+        (root / c.Infra.CUSTOM_MAKE_FILENAME).write_text(
+            (root / c.Infra.CUSTOM_MAKE_FILENAME).read_text(
+                encoding=c.DEFAULT_ENCODING
+            )
+            + "\n.PHONY: pre-check _custom-check post-check\n"
+            "pre-check:\n"
+            "\t@printf 'pre:%s\\n' \"$$CHECK_PHASE\" >> check-full.log\n"
+            "_custom-check:\n"
+            "\t@printf 'custom:%s\\n' \"$$CHECK_PHASE\" >> check-full.log\n"
+            + (
+                "\t+@$(SELF_MAKE) _builtin-check\n"
+                if scenario == "check-full-native"
+                else ""
+            )
+            + "post-check:\n"
+            "\t@printf 'post:%s\\n' \"$$CHECK_PHASE\" >> check-full.log\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        u.Tests.commit_git_changes(root, "fixture: native full-check lint finding")
+        before = {
+            path: path.read_bytes()
+            for path in (
+                invalid,
+                root / c.Infra.CUSTOM_MAKE_FILENAME,
+                root / c.Infra.UV_LOCK_FILENAME,
+                root / c.Infra.MISE_LOCK_FILENAME,
+            )
+        }
+        reports = root / make.gate_receipts_directory
+        report_pattern = (
+            f"*/{c.Infra.VERB_CHECK}/*/{c.Infra.CHECK_REPORT_SARIF_FILENAME}"
+        )
+        previous_reports = set(reports.glob(report_pattern))
+
+        process = tm.ok(
+            u.Tests.run_isolated_make(
+                [
+                    "--no-print-directory",
+                    c.Infra.VERB_CHECK_FULL,
+                    f"CHECK_PHASE={c.Infra.CheckPhase.PRIMARY}",
+                ],
+                cwd=root,
+                env={make.ci.variable: make.ci.value},
+            )
+        )
+
+        tm.that(process.outcome.timed_out, eq=False)
+        tm.that(process.outcome.forwarded_signal, eq=None)
+        tm.that({path: path.read_bytes() for path in before}, eq=before)
+        fresh_reports = set(reports.glob(report_pattern)) - previous_reports
+        if scenario == "check-full-custom":
+            tm.ok(u.Cli.process_succeeded(process.outcome))
+            tm.that(fresh_reports, empty=True)
+            tm.that(
+                (root / "check-full.log").read_text().splitlines(),
+                eq=["pre:complete", "custom:complete", "post:complete"],
+            )
+            return
+        tm.fail(u.Cli.process_succeeded(process.outcome))
+        tm.that(process.outcome.raw_return_code, eq=2)
+        tm.that(
+            (root / "check-full.log").read_text().splitlines(),
+            eq=["pre:complete", "custom:complete"],
+        )
+        tm.that(fresh_reports, length=1, msg=process.stdout + process.stderr)
+        (report_path,) = fresh_reports
+        summary = tm.not_none(
+            m.Infra.SarifReport.model_validate_json(report_path.read_bytes()).properties
+        )
+        tm.that(summary.phase, eq=c.Infra.CheckPhase.COMPLETE)
+        tm.that(tuple(summary.requested_gates), eq=make.check_gates_ci)
+        executions = [
+            result.gates[c.Infra.LINT]
+            for result in summary.results
+            if c.Infra.LINT in result.gates
+        ]
+        tm.that(executions, length=1)
+        tm.fail(executions[0].result.passed)
+        tm.that(executions[0].outcome, eq=c.Infra.ToolOutcome.FINDINGS)
+        tm.ok(
+            any(
+                issue.code == "unused-import"
+                and Path(issue.file).name == invalid.name
+                for issue in executions[0].issues
+            )
+        )
+        tm.ok(tm.not_none(executions[0].raw_receipt).is_file())

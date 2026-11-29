@@ -1109,7 +1109,11 @@ class FlextInfraModelsConfigMake(
                 or tuple(
                     (step.verb, step.phase)
                     for step in approval
-                    if step.verb in {c.Infra.VERB_CHECK, c.Infra.VERB_TEST}
+                    if step.verb in {
+                        c.Infra.VERB_CHECK,
+                        c.Infra.VERB_CHECK_FULL,
+                        c.Infra.VERB_TEST,
+                    }
                 )
                 != milestones
             ):
@@ -1204,7 +1208,7 @@ class FlextInfraModelsConfigMake(
             complete = next(
                 step
                 for step in self.workflow
-                if step.verb == c.Infra.VERB_CHECK
+                if step.verb in {c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL}
                 and step.phase == c.Infra.CheckPhase.COMPLETE
             )
             if not any(

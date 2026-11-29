@@ -184,20 +184,24 @@ class TestsFlextInfraCodegenProjectVerbAdmission:
 
     @staticmethod
     @c.Tests.MARK.parametrize(
-        ("phase", "refused"),
+        ("verb", "phase", "refused"),
         [
-            (None, False),
-            (c.Infra.CheckPhase.PRIMARY, False),
-            (c.Infra.CheckPhase.COMPLETE, True),
+            (c.Infra.VERB_CHECK, None, False),
+            (c.Infra.VERB_CHECK, c.Infra.CheckPhase.PRIMARY, False),
+            (c.Infra.VERB_CHECK, c.Infra.CheckPhase.COMPLETE, True),
+            (c.Infra.VERB_CHECK_FULL, None, True),
+            (c.Infra.VERB_CHECK_FULL, c.Infra.CheckPhase.PRIMARY, True),
+            (c.Infra.VERB_CHECK_FULL, c.Infra.CheckPhase.COMPLETE, True),
         ],
     )
     def test_gated_check_full_refuses_only_the_complete_phase(
         tmp_path: Path,
         *,
+        verb: str,
         phase: c.Infra.CheckPhase | None,
         refused: bool,
     ) -> None:
-        """A bare check is the primary form; only the complete phase is check-full."""
+        """The explicit full verb and legacy complete phase share host admission."""
         root, _ = u.Tests.render_make_environment(
             tmp_path,
             c.Infra.MakeProfile.STANDALONE,
@@ -212,7 +216,7 @@ class TestsFlextInfraCodegenProjectVerbAdmission:
         selector = [] if phase is None else [f"CHECK_PHASE={phase.value}"]
         process = tm.ok(
             u.Tests.run_isolated_make(
-                ["--no-print-directory", c.Infra.VERB_CHECK, *selector], cwd=root
+                ["--no-print-directory", verb, *selector], cwd=root
             )
         )
         tm.that("of 'check-full'" in process.stderr, eq=refused)

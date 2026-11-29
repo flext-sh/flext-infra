@@ -37,6 +37,36 @@ class TestsFlextInfraCodegenMakeCheckPartition:
         )
 
     @staticmethod
+    def test_full_check_command_is_complete_without_a_phase_selector() -> None:
+        """The public full verb cannot be narrowed to primary evidence."""
+        operation = m.Infra.MakeOperationSpec(verb=c.Infra.VERB_CHECK_FULL)
+        tm.that(operation.phase, eq=c.Infra.CheckPhase.COMPLETE)
+        tm.that(operation.make_command, eq=f"make {c.Infra.VERB_CHECK_FULL}")
+        with u.Tests.raises(
+            e.PydanticValidationError, match="only check declares primary"
+        ):
+            m.Infra.MakeOperationSpec(
+                verb=c.Infra.VERB_CHECK_FULL,
+                phase=c.Infra.CheckPhase.PRIMARY,
+            )
+
+    @staticmethod
+    @c.Tests.MARK.parametrize("verb", (c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL))
+    def test_complete_check_is_not_a_required_ci_milestone(verb: str) -> None:
+        """Complete checking keeps its explicit qualification demand in CI."""
+        payload = config.Infra.codegen.make.model_dump(
+            mode="json", exclude_computed_fields=True
+        )
+        payload["workflow"] = [
+            {**row, "verb": verb, "contexts": ["local", "ci"]}
+            if row["verb"] == c.Infra.VERB_CHECK_FULL
+            else row
+            for row in u.Tests.json_rows(payload, "workflow")
+        ]
+        with u.Tests.raises(e.PydanticValidationError, match="CI requires setup"):
+            m.Infra.MakeSpec.model_validate(payload)
+
+    @staticmethod
     def test_sonarcloud_render_contract_round_trips_typed_configuration() -> None:
         """Round-trip owned inputs and reject fields belonging to artifact policy."""
         codegen = config.Infra.codegen

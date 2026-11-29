@@ -734,20 +734,22 @@ endif
 override SELF_MAKE := "$(SELF_MAKE_EXECUTABLE)" --no-print-directory -f "$(SELF_MAKEFILE)" "GITHUB_CREDENTIAL_SOURCE=$(GITHUB_CREDENTIAL_SOURCE)" "GITHUB_CREDENTIAL_STATUS=$(GITHUB_CREDENTIAL_STATUS)"
 
 define RUN_PUBLIC_POST
-	$(if $(filter post-$(1),$(CUSTOM_DECLARED_TARGETS)),+@$(SELF_MAKE) post-$(1))
+	$(if $(filter post-$(1),$(CUSTOM_DECLARED_TARGETS)),+@$(SELF_MAKE) post-$(1)$(if $(2), CHECK_PHASE=$(2)))
 endef
 
 # Every public operation invokes its declared hooks and handler once.
 # Environment activation is an input prerequisite, never a second operation
 # after a generator has published a new .envrc.
+# An explicit checker phase reaches every private handler as a command-line
+# assignment, so an inherited primary override cannot narrow check-full.
 define RUN_PUBLIC_PRODUCE
-	$(if $(filter pre-$(1),$(CUSTOM_DECLARED_TARGETS)),+@$(SELF_MAKE) pre-$(1))
-	$(if $(filter _custom-$(1),$(CUSTOM_DECLARED_TARGETS)),+@$(SELF_MAKE) _custom-$(1),+@$(SELF_MAKE) _builtin-$(1))
+	$(if $(filter pre-$(1),$(CUSTOM_DECLARED_TARGETS)),+@$(SELF_MAKE) pre-$(1)$(if $(2), CHECK_PHASE=$(2)))
+	$(if $(filter _custom-$(1),$(CUSTOM_DECLARED_TARGETS)),+@$(SELF_MAKE) _custom-$(1)$(if $(2), CHECK_PHASE=$(2)),+@$(SELF_MAKE) _builtin-$(1)$(if $(2), CHECK_PHASE=$(2)))
 endef
 
 define RUN_PUBLIC
-$(call RUN_PUBLIC_PRODUCE,$(1))
-$(call RUN_PUBLIC_POST,$(1))
+$(call RUN_PUBLIC_PRODUCE,$(1),$(2))
+$(call RUN_PUBLIC_POST,$(1),$(2))
 endef
 
 {% if script_dispatch %}
@@ -1131,7 +1133,7 @@ _builtin_fix_all: _builtin_require_environment
 _builtin_clean_generated: _builtin_require_interpreter
 	@$(PROJECT_FLEXT_INFRA) maintenance clean --repository-root "$(PROJECT_ROOT)" --apply
 
-# Heavy verbs (check, tests, tests-full, tests-harness, mod)
+# Heavy verbs (check, check-full, tests, tests-full, tests-harness, mod)
 # admit themselves into the per-host FIFO queue and arm their wall-time budget only once
 # admitted (FLEXT ADR-032, config Infra.gate_admission): queue time never
 # counts against a budget. GEN_PROFILE=1 / MOD_PROFILE=1 capture cProfile.
@@ -1174,6 +1176,9 @@ _builtin-build: _builtin_build_artifacts
 	@$(PROJECT_FLEXT_INFRA) docs build --repository-root "$(PROJECT_ROOT)" --output-dir "{{ make.docs.reports_dir }}" --projects .
 
 _builtin-check: _builtin_check_all
+_builtin-check-full: override CHECK_PHASE := complete
+_builtin-check-full: _builtin_require_environment
+	$(call RUN_PUBLIC,check,complete)
 
 _builtin-tests: _builtin_tests_all
 _builtin-tests-full: _builtin_tests_full_all

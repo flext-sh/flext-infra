@@ -80,9 +80,10 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
     VERB_SONARCLOUD_ISSUES: ClassVar[str] = "sonarcloud-issues"
     VERB_SETUP: ClassVar[str] = "setup"
     VERB_CHECK: ClassVar[str] = "check"
+    VERB_CHECK_FULL: ClassVar[str] = "check-full"
     VERB_TEST: ClassVar[str] = "tests"
     VERB_TEST_FULL: ClassVar[str] = "tests-full"
-    ADMISSION_FULL_FORMS: ClassVar[tuple[str, ...]] = ("check-full", "mod-full")
+    ADMISSION_FULL_FORMS: ClassVar[tuple[str, ...]] = (VERB_CHECK_FULL, "mod-full")
     "Admission names of the full check and mod forms (rendered by the Makefile)."
     VERB_TEST_HARNESS: ClassVar[str] = "tests-harness"
     VERB_NATIVE_GATE: ClassVar[str] = "native-gate"
