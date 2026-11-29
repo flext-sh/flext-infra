@@ -26,7 +26,7 @@ class TestsFlextInfraToolchainGoBackend:
         directory.mkdir()
         (directory / "codegen.yaml").write_text(
             "Infra:\n  codegen:\n    toolchain:\n      tools:\n"
-            f"      - name: go\n        version: {version}\n"
+            f'      - name: go\n        version: "{version}"\n'
             "        version_probe:\n          binary: go\n"
             "          arguments: [version]\n"
             f'          pattern: "^go version go{{version}} "\n',
