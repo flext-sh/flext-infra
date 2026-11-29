@@ -235,7 +235,8 @@ class TestsFlextInfraCodegenMakeAuthentication:
         extraction_exit = diagnostic.split(" exited ", 1)[1].split()[0]
         tm.that(int(extraction_exit), ne=0)
         auth = (
-            f"github-auth source={config.Infra.codegen.make.github_credential_command[0]} "
+            "github-auth source="
+            f"{config.Infra.codegen.make.github_credential_command[0]} "
             f"extraction-exit={extraction_exit} present=no "
             f"ci={'local' if local_ci else 'unset'}"
         )
@@ -243,7 +244,9 @@ class TestsFlextInfraCodegenMakeAuthentication:
         tm.that(process.stderr, has=f"Error {extraction_exit}")
         tm.that(process.stdout + process.stderr, lacks="oauth_token")
         report = m.Infra.WorkspaceOperationReport.model_validate_json(
-            (project_root / c.Infra.WORKSPACE_BOOTSTRAP_REPORT_RELATIVE_PATH).read_bytes(),
+            (
+                project_root / c.Infra.WORKSPACE_BOOTSTRAP_REPORT_RELATIVE_PATH
+            ).read_bytes(),
         )
         candidate = tm.ok(
             u.Cli.run_raw(["git", "rev-parse", "--verify", "HEAD"], cwd=project_root),
