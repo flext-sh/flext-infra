@@ -571,7 +571,7 @@ class FlextInfraUtilitiesSemanticCutoverOwnMro:
                     if not runtime.semantic_regions(
                         module,
                         "${own_classmethod}",
-                        arguments={"own_classmethod": "name=__builtin__.classmethod"},
+                        arguments={"own_classmethod": "object=builtins.classmethod"},
                         start=scope.get_region()[0],
                         end=module.lines.get_line_start(scope.get_start()),
                     ):
