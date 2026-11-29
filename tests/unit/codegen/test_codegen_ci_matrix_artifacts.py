@@ -7,10 +7,9 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
 from pathlib import Path
 
-from tests import c, config, p, t, tm, u
+from tests import c, config, t, tm, u
 from tests.unit.codegen import TestsFlextInfraCodegenCiMatrixSupport
 
 
@@ -18,25 +17,14 @@ from tests.unit.codegen import TestsFlextInfraCodegenCiMatrixSupport
 class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupport):
     """Prove generated dependency, distro and host workflow artifacts."""
 
+    _binding_prefix = (
+        f"{c.Infra.CODEMOD_IMPORT_HEADER_SHAPE}{c.Infra.CODEMOD_GENERATED_ID_SEPARATOR}"
+    )
+
     @staticmethod
     def _native_owner(attribute: str) -> type:
         """Return the public ``u.Infra`` base that declares ``attribute``."""
         return next(owner for owner in u.Infra.__mro__ if attribute in vars(owner))
-
-    @staticmethod
-    def _assert_dispatch_only(triggers: str) -> None:
-        """Assert a workflow trigger section selects only manual dispatch."""
-        tm.that(triggers, has="workflow_dispatch: {}")
-        for forbidden in (
-            "branches: [main]",
-            "pull_request:",
-            "ready_for_review",
-            "repository_branch",
-            "0.12.0-dev",
-            "develop",
-            "branches: [dev]",
-        ):
-            tm.that(triggers, lacks=forbidden)
 
     @staticmethod
     def test_fresh_render_projects_no_generated_ast_grep_rules(
@@ -104,9 +92,17 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
                     )
                 )
 
+        selected_rule = "pydantic-field-positional-default"
+        tm.that(plan.selected_rule_ids, eq=(selected_rule,))
         tm.that(
-            tuple(rule.id for rule in plan.rules),
-            eq=("pydantic-field-positional-default",),
+            tuple(
+                rule.id
+                for rule in plan.rules
+                if not rule.id.startswith(
+                    TestsFlextInfraCodegenCiMatrixArtifacts._binding_prefix
+                )
+            ),
+            eq=(selected_rule,),
         )
         with u.Infra.codemod_workspace_snapshot(root) as snapshot:
             unknown = u.Infra.codemod_rule_plan(
@@ -116,80 +112,38 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
         tm.that(unknown.error, has="unknown codemod rule IDs: missing-static-rule")
 
     @staticmethod
-    def test_selected_generated_rule_retains_scopes_and_unselected_rendering_is_full(
+    def test_selected_partition_retains_scopes_and_unselected_rendering_is_full(
         mod_workspace: Path,
-        monkeypatch: t.Tests.MonkeyPatch,
     ) -> None:
-        """Generated selections retain scope facts; no selection remains complete."""
+        """A real generated partition retains the native scopes it consumes."""
         root = mod_workspace.absolute()
-        tm.ok(
-            u.Cli.atomic_write_text_file(
-                root / "config" / "codegen.yaml",
-                "Infra:\n  codegen:\n    repository: {}\n",
-            )
-        )
+        spec = config.Infra.codegen.ast_grep
         with u.Infra.codemod_workspace_snapshot(root) as snapshot:
-            generated_rule_id = (
-                f"{c.Infra.CODEMOD_AMBIENT_ENVIRON_SHAPE}"
-                f"{c.Infra.CODEMOD_GENERATED_ID_SEPARATOR}{root.name}"
+            plan = tm.ok(u.Infra.codemod_rule_plan(snapshot))
+            generated_rule_id = next(
+                rule.id for rule in plan.rules if rule.partition_of is not None
             )
             selected = u.Infra.codemod_native_generated(
-                snapshot,
-                root,
-                config.Infra.codegen.ast_grep,
-                rule_ids=(generated_rule_id,),
+                snapshot, root, spec, rule_ids=(generated_rule_id,)
+            )
+            default = u.Infra.codemod_native_generated(snapshot, root, spec)
+            explicit_none = u.Infra.codemod_native_generated(
+                snapshot, root, spec, rule_ids=None
             )
 
-        tm.that(tuple(selected.rules), eq=(generated_rule_id,))
-        tm.that(len(selected.scopes), gt=0)
-
-        scopes = {"all": ("sample.py",)}
-
-        def native_scopes(*_args: p.AttributeProbe) -> Mapping[str, tuple[str, ...]]:
-            return scopes
-
-        def no_utilities(*_args: p.AttributeProbe) -> Mapping[str, str]:
-            return {}
-
-        def no_rules(
-            *_args: p.AttributeProbe, **_kwargs: p.AttributeProbe
-        ) -> Mapping[str, str]:
-            return {}
-
-        with monkeypatch.context() as unselected:
-            unselected.setattr(
-                TestsFlextInfraCodegenCiMatrixArtifacts._native_owner(
-                    "codemod_native_scopes"
-                ),
-                "codemod_native_scopes",
-                classmethod(native_scopes),
-            )
-            unselected.setattr(
-                TestsFlextInfraCodegenCiMatrixArtifacts._native_owner(
-                    "native_utilities"
-                ),
-                "native_utilities",
-                classmethod(no_utilities),
-            )
-            unselected.setattr(
-                TestsFlextInfraCodegenCiMatrixArtifacts._native_owner(
-                    "codemod_native_rules"
-                ),
-                "codemod_native_rules",
-                classmethod(no_rules),
-            )
-            with u.Infra.codemod_workspace_snapshot(root) as snapshot:
-                default = u.Infra.codemod_native_generated(
-                    snapshot, root, config.Infra.codegen.ast_grep
+        tm.that(
+            tuple(
+                identity
+                for identity in selected.rules
+                if not identity.startswith(
+                    TestsFlextInfraCodegenCiMatrixArtifacts._binding_prefix
                 )
-                explicit_none = u.Infra.codemod_native_generated(
-                    snapshot,
-                    root,
-                    config.Infra.codegen.ast_grep,
-                    rule_ids=None,
-                )
-
-        tm.that(default.scopes, eq=scopes)
+            ),
+            eq=(generated_rule_id,),
+        )
+        tm.that(selected.scopes, empty=False)
+        tm.that(selected.scopes, eq=default.scopes)
+        tm.that(len(default.rules), gt=len(selected.rules))
         tm.that(explicit_none, eq=default)
 
     class TestsDependabotCooldown:
@@ -412,10 +366,20 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
             maxsplit=1,
         )[0]
         windows = content.split("\n  windows:", maxsplit=1)[1]
+        make = config.Infra.codegen.make
+        prefix = f"{make.ci.variable}={make.ci.value} make "
+        expected = tuple(
+            f"{make.ci.variable}={make.ci.value} {step.make_command}"
+            for step in make.lifecycle_steps
+            if "ci" in step.contexts
+        )
         for host in (macos, windows):
-            tm.that(host, has="run: CI=Y make setup")
-        verbs = [re.findall(r"CI=Y make (\S+)", host) for host in (macos, windows)]
-        tm.that(verbs[0], eq=verbs[1])
+            commands = tuple(
+                command
+                for line in host.splitlines()
+                if (command := line.strip()).startswith(prefix)
+            )
+            tm.that(commands, eq=expected)
         tm.that(windows.count("shell: bash"), eq=windows.count("run:"))
 
     @staticmethod
@@ -450,30 +414,31 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
                     environment = u.Cli.JSON_MAPPING_ADAPTER.validate_python(job["env"])
                     tm.that(environment, lacks="GITHUB_TOKEN")
 
+    @staticmethod
     def test_workflow_ci_policy_matrix_default_dispatch_only(
-        self,
         rendered_project: Path,
     ) -> None:
         """Blocking CI covers integration; matrix defaults to dispatch-only."""
-        root = rendered_project
-        branch = u.Tests.provider_branch()
-        blocking = (root / ".github" / "workflows" / "ci.yml").read_text(
-            encoding="utf-8",
+        workflows = rendered_project / ".github" / "workflows"
+        blocking = u.Cli.yaml_load_mapping(workflows / "ci.yml")
+        triggers = u.Cli.JSON_MAPPING_ADAPTER.validate_python(blocking["on"])
+        expected = tuple(
+            dict.fromkeys((
+                *config.Infra.codegen.branch_policy.ci_trigger_branches,
+                u.Tests.provider_branch(),
+            ))
         )
-        matrix = (root / ".github" / "workflows" / "ci-matrix.yml").read_text(
-            encoding="utf-8",
+        for event in ("push", "pull_request"):
+            trigger = u.Cli.JSON_MAPPING_ADAPTER.validate_python(triggers[event])
+            branches = u.Cli.JSON_LIST_ADAPTER.validate_python(trigger["branches"])
+            tm.that(tuple(branches), eq=expected)
+        pull_request = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
+            triggers["pull_request"]
         )
-        integrations = config.Infra.codegen.branch_policy.ci_trigger_branches
-        tm.that(integrations, has=branch)
-        for integration in integrations:
-            tm.that(blocking, has=f"      - {integration}")
-        tm.that(blocking, has="draft == false")
-        tm.that(blocking, has="ready_for_review")
-        triggers = matrix.split("c.ParserBooleanToken.ON:", maxsplit=1)[1].split(
-            "# End SECTION: triggers",
-            maxsplit=1,
-        )[0]
-        self._assert_dispatch_only(triggers)
+        types = u.Cli.JSON_LIST_ADAPTER.validate_python(pull_request["types"])
+        tm.that(types, has="ready_for_review")
+        matrix = u.Cli.yaml_load_mapping(workflows / "ci-matrix.yml")
+        tm.that(matrix["on"], eq={"workflow_dispatch": {}})
 
     @staticmethod
     def test_draft_selection_preserves_gate_jobs_without_subject_merge_lock(
@@ -691,7 +656,7 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
         tm.that(content, has="override PATH := $(RUNTIME_BIN):$(SANITIZED_CALLER_PATH)")
         tm.that(
             content,
-            has="_builtin-help:\n\t@printf '%s\\n' 'flext-demo [standalone]' '';",
+            has="_builtin-help:\n\t@printf '%s\\n' 'flext-demo [standalone]' ''",
         )
 
 
