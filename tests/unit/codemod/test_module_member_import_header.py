@@ -155,11 +155,17 @@ class TestsFlextInfraCodemodModuleMemberImportHeader:
         )
         tm.that(rewritten, lacks="gates.DemoGate")
 
+    @u.Tests.fixture
     @staticmethod
-    def test_provider_root_object_read_imports_the_name(
+    def provider_root_catalog(
         project_tree: tuple[Path, Path],
-    ) -> None:
-        """``flext_core.FlextLazyMember`` becomes ``FlextLazyMember`` from its root."""
+    ) -> tuple[Path, Path]:
+        """Stage a consumer using a member through the actual provider root.
+
+        Returns:
+            The consumer path and native catalog configuration.
+
+        """
         repository, package = project_tree
         consumer = package / "provider.py"
         consumer.write_text(
@@ -170,7 +176,16 @@ class TestsFlextInfraCodemodModuleMemberImportHeader:
             "    member: flext_core.FlextLazyMember | None = None\n",
             encoding=c.DEFAULT_ENCODING,
         )
-        TestsFlextInfraCodemodModuleMemberImportHeader._apply(repository, package)
+        catalog = TestsFlextInfraCodemodModuleMemberImportHeader._catalog(repository)
+        return consumer, catalog
+
+    @staticmethod
+    def test_provider_root_object_read_imports_the_name(
+        provider_root_catalog: tuple[Path, Path],
+    ) -> None:
+        """``flext_core.FlextLazyMember`` becomes ``FlextLazyMember`` from its root."""
+        consumer, catalog = provider_root_catalog
+        TestsFlextInfraCodemodModuleMemberImportHeader._scan(catalog, consumer)
         rewritten = consumer.read_text(encoding=c.DEFAULT_ENCODING)
         tm.that(
             rewritten,

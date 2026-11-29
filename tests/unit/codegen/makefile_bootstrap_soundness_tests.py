@@ -205,21 +205,42 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         elected = root if associated else member
         return root, member, elected, elected / c.Infra.ENVIRONMENT_DIRECTORY
 
+    @u.Tests.fixture
+    @staticmethod
+    def bootstrap_checkout(
+        tmp_path: Path, *, associated: bool
+    ) -> tuple[Path, Path, Path, Path, Path]:
+        """Prepare the Git checkout and a native PATH without Mise.
+
+        Returns:
+            The root, member, elected owner, environment and tool directory.
+
+        """
+        checkout = TestsFlextInfraMakefileBootstrapSoundness._reader_workspace_checkout(
+            tmp_path, associated=associated
+        )
+        isolation = tmp_path / "native-tools"
+        (isolation / "home").mkdir(parents=True)
+        system_tools = (
+            test_mise_pin_bootstrap.TestsFlextInfraMisePinBootstrap
+        ).system_path_without_mise(isolation)
+        optional_credential_provider = system_tools / "gh"
+        if optional_credential_provider.is_symlink():
+            optional_credential_provider.unlink()
+        tm.that(shutil.which("gh", path=str(system_tools)), eq=None)
+        return (*checkout, system_tools)
+
+    @staticmethod
     @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("verb", ["setup", "upg"])
     @c.Tests.MARK.parametrize("associated", [False, True])
     def test_bootstrap_elects_git_owner_before_provisioning(
-        self,
+        bootstrap_checkout: tuple[Path, Path, Path, Path, Path],
         tmp_path: Path,
         verb: str,
-        *,
-        associated: bool,
     ) -> None:
         """The physical Git owner is elected before any tool or lock provisioning."""
-        root, member, elected, environment = self._reader_workspace_checkout(
-            tmp_path,
-            associated=associated,
-        )
+        root, member, elected, environment, system_tools = bootstrap_checkout
         foreign = tmp_path / "foreign-environment"
         foreign.mkdir()
         environment.symlink_to(foreign, target_is_directory=True)
@@ -228,7 +249,6 @@ class TestsFlextInfraMakefileBootstrapSoundness:
             encoding=c.DEFAULT_ENCODING,
         )
         isolation = tmp_path / "native-tools"
-        (isolation / "home").mkdir(parents=True)
         native_env = (
             test_mise_pin_bootstrap.TestsFlextInfraMisePinBootstrap.environment(
                 isolation
@@ -252,13 +272,6 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         locks = tuple(
             tm.ok(u.Cli.atomic_read_binary_file_state(path)) for path in lock_paths
         )
-        system_tools = (
-            test_mise_pin_bootstrap.TestsFlextInfraMisePinBootstrap
-        ).system_path_without_mise(isolation)
-        optional_credential_provider = system_tools / "gh"
-        if optional_credential_provider.is_symlink():
-            optional_credential_provider.unlink()
-        tm.that(shutil.which("gh", path=str(system_tools)), eq=None)
         process = tm.ok(
             u.Tests.run_isolated_make(
                 ["-f", str(member / c.Infra.MAKEFILE_FILENAME), verb],
