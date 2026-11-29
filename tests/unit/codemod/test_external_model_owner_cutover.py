@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from flext_infra import infra
-from tests import c, tm, u
+from tests import c, m, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -37,21 +37,17 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 "from ai_hub.protocols.model_pipeline import AiHubModelPipeline\n"
                 "value = AiHubModelPipeline()\n"
             ),
-            initializer: (
-                "from types import MappingProxyType\n"
-                "from flext_core.lazy import install_lazy_exports\n"
-                "install_lazy_exports(\n"
-                "    __name__, globals(),\n"
-                "    MappingProxyType({'AiHubModelPipeline': '.model_pipeline'}),\n"
-                "    public_exports=('AiHubModelPipeline',),\n"
-                ")\n"
-            ),
+            initializer: "",
         }
         invalid = {
             package / "_models" / "model_pipeline.py": (
                 "class AiHubModelPipeline:\n    pass\n"
             ),
-            package / "models.py": "class AiHubModelPipeline:\n    pass\n",
+            package / "models.py": (
+                "class AiHubModelPipeline:\n    pass\n"
+                "m = AiHubModelPipeline\n"
+                "__all__ = ['AiHubModelPipeline', 'm']\n"
+            ),
             package / "collision.py": (
                 "class AiHubModelCollision:\n    pass\n"
                 "class AiHubCollision:\n    pass\n"
@@ -60,6 +56,36 @@ class TestsFlextInfraExternalModelOwnerCutover:
         for path, source in {**sources, **invalid}.items():
             tm.ok(u.Cli.ensure_dir(path.parent))
             tm.ok(u.Cli.atomic_write_text_file(path, source))
+
+        plan = m.Infra.LazyInitPlan(
+            context=m.Infra.LazyInitPackageContext(
+                pkg_dir=protocols,
+                init_path=initializer,
+                current_pkg=f"{package.name}.{protocols.name}",
+                surface=package.name,
+                importable=True,
+            ),
+            action=c.Infra.LazyInitAction.WRITE,
+            exports=("AiHubModelPipeline",),
+            lazy_map={
+                "AiHubModelPipeline": (
+                    f"{package.name}.{protocols.name}.{module.stem}",
+                    "AiHubModelPipeline",
+                ),
+            },
+            eager_dunders={},
+        )
+        with u.Infra.codemod_workspace_snapshot(root) as snapshot:
+            model = u.Infra.lazy_init_run(
+                snapshot.engine,
+                u.Infra.index_rope_workspace(snapshot, root),
+                root=root,
+                scoped=True,
+            ).model
+            sources[initializer] = u.Infra.lazy_init_render(
+                plan, model=model, first_party=frozenset({package.name})
+            )
+        tm.ok(u.Cli.atomic_write_text_file(initializer, sources[initializer]))
 
         phase = c.Infra.SemanticCutoverPhase.EXTERNAL_MODEL_OWNER
         with infra.rope_workspace(root) as rope:
