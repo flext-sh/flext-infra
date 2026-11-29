@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-11-29.2; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-11-29.3; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -124,14 +124,18 @@ protocols only in the protocol family. A module-level family class (a model
 declared beside its part class) fails generation with the part class it must
 move into: facades publish classes through MRO composition. A PEP 695 generic
 member class a namespace inherits from its family part is also published as
-`Name: TypeAlias = Part.Name`, the one form the compatibility type surface can
-subscript there (global axiom in `config/tooling.yaml`). It is emitted
-under `if TYPE_CHECKING:` in the namespace, so the runtime reaches the class
-through MRO and importing the facade loads no part (ADR-018, every facade part
-is deferred). Each render replaces the generated guard for inherited aliases
-with the aliases still required by the current declaration. This retires the
-publication and any now-unused typing imports when the member stops being
-generic or moves. A stale
+`Name = Part.Name` under `if TYPE_CHECKING:`. This direct class alias preserves
+the own-name publication introduced for python/mypy#22457 and the original
+class's parameters, bounds, defaults, variance and constructor. An explicit
+`Name: TypeAlias = Part.Name` instead specializes the bare class without its
+parameters; a PEP 695 `type` declaration creates a non-callable `TypeAliasType`.
+The runtime still reaches the class through MRO and importing the facade loads
+no part (ADR-018, every facade part is deferred). Each render replaces only a
+generated guard made entirely of exact inherited member aliases, recognizing
+both the former annotated form and the direct form. Authored specializations
+and unrelated guarded declarations remain intact. This retires the publication
+and any now-unused typing imports when the member stops being generic or moves.
+A stale
 generated `Name = Name` publication retires with its import once the name is
 reached through a retained base or no longer binds a class.
 Metaclass ancestry uses the SDK's native `BuiltinType` identity instead of

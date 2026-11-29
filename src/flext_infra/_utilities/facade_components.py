@@ -2396,12 +2396,13 @@ class FlextInfraUtilitiesFacadeComponents:
     ) -> dict[str, str]:
         """Publish the PEP 695 generic member classes a namespace inherits.
 
-        mypy binds ``C.attr`` only from C's own names (python/mypy#22457), so
-        an inherited generic member class is not subscriptable through the
-        namespace; ``Name: TypeAlias = Part.Name`` keeps the class itself and
-        makes it subscriptable. It is emitted under ``if TYPE_CHECKING:``, so
-        the runtime still reaches the class through MRO and importing the
-        facade loads no part. Non-generic and private members stay pure MRO.
+        The own-name publication introduced for python/mypy#22457 must retain
+        the inherited class. ``Name = Part.Name`` keeps that class, its generic
+        parameters and its constructor. A bare explicit ``TypeAlias`` would
+        specialize those parameters. The alias is emitted under
+        ``if TYPE_CHECKING:``, so the runtime still reaches the class through
+        MRO and importing the facade loads no part. Non-generic and private
+        members stay pure MRO.
 
         Returns:
             Each published name with its ``Part.Name`` expression.
@@ -2477,6 +2478,11 @@ class FlextInfraUtilitiesFacadeComponents:
             aliases: dict[str, str] = {}
             for statement in guard.body:
                 match statement:
+                    case ast.Assign(
+                        targets=[ast.Name(id=name)],
+                        value=ast.Attribute(value=ast.Name(id=base), attr=member),
+                    ) if name == member and base in bases:
+                        aliases[name] = f"{base}.{member}"
                     case ast.AnnAssign(
                         target=ast.Name(id=name),
                         annotation=ast.Name(id="TypeAlias"),
@@ -2595,8 +2601,8 @@ class FlextInfraUtilitiesFacadeComponents:
         Bindings of one package share one import statement.
 
         Returns:
-            One import per importing package, then ``TYPE_CHECKING`` and
-            ``TypeAlias`` when a generic member publication needs them.
+            One import per importing package, then ``TYPE_CHECKING`` when a
+            generic member publication needs its type-only guard.
 
         """
         runtime = FlextInfraUtilitiesRopeRuntimeModules
@@ -2612,9 +2618,7 @@ class FlextInfraUtilitiesFacadeComponents:
             ),
             *(
                 (
-                    runtime.from_import(
-                        "typing", 0, (("TYPE_CHECKING", None), ("TypeAlias", None))
-                    ),
+                    runtime.from_import("typing", 0, (("TYPE_CHECKING", None),)),
                 )
                 if type_alias
                 else ()
