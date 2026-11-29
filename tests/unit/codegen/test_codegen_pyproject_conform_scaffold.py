@@ -361,12 +361,10 @@ exclude-dependencies = [{exclusion}]
             members=members,
             what=surface,
         )
-        tooling = tm.ok(u.Infra.load_tooling_inputs(root)).document
-        expected = u.Infra.native_tool_settings(tooling, "pyrefly.errors")
-        expected.update(
-            dict.fromkeys(tooling.tools.pyrefly.ruling_disabled_rules, "ignore"),
+        tm.that(
+            u.Tests.toml_table_at(first, "tool", "pyrefly", "errors"),
+            eq=u.Tests.declared_pyrefly_errors(root),
         )
-        tm.that(u.Tests.toml_table_at(first, "tool", "pyrefly", "errors"), eq=expected)
         tm.that(
             u.Tests.scaffold_text(
                 root,

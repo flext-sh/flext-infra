@@ -12,8 +12,7 @@ from pathlib import Path
 
 from packaging.requirements import Requirement
 
-from flext_infra import config
-from flext_infra.codegen import FlextInfraCodegenConform
+from flext_infra import config, infra
 from flext_infra.workspace import FlextInfraWorkspaceDetector
 from tests import c, m, p, tm, u
 
@@ -149,6 +148,7 @@ class TestsFlextInfraCodegenRuntimeProfiles:
     def _assert_render_retains_requirements(
         rendered: str,
         declared: tuple[str, ...],
+        member: Path,
     ) -> str:
         """Public generation retains requirement variants, injecting only dev policy.
 
@@ -165,7 +165,7 @@ class TestsFlextInfraCodegenRuntimeProfiles:
         )
         tm.that(
             u.Tests.toml_table_at(rendered, "tool", "pyrefly", "errors"),
-            eq=dict(config.Infra.tooling.settings["pyrefly.errors"]),
+            eq=u.Tests.declared_pyrefly_errors(member),
         )
         development = u.Tests.toml_strings_at(rendered, "dependency-groups", "dev")
         dev_names = [
@@ -226,32 +226,24 @@ class TestsFlextInfraCodegenRuntimeProfiles:
             ),
             mode=c.Infra.CodegenConformMode.CHECK,
         )
-        service = FlextInfraCodegenConform.Generate(
-            repository_root=request_root,
-            state=m.Infra.CodegenConformState(
-                repository_root=request_root,
-                request=request,
-            ),
-        )
-        first = tm.ok(service.plan(request))
+        first = tm.ok(u.Tests.conform_plan_result(request_root, request))
         rendered = self._assert_render_retains_requirements(
             u.Tests.codegen_file_text(
                 next(item for item in first.files if item.path == pyproject),
             ),
             declared,
+            member,
         )
         tm.that(first.workspace.repository, eq=before.repository)
         tm.that(first.workspace.subprojects, eq=before.subprojects)
         tm.that(first.workspace.beads, eq=before.beads)
         tm.that({item.path for item in first.files}, eq={pyproject})
-        pyproject.write_text(rendered, encoding="utf-8")
-        second = tm.ok(service.plan(request))
-        tm.that(
-            u.Tests.codegen_file_text(
-                next(item for item in second.files if item.path == pyproject),
-            ),
-            eq=rendered,
-        )
+        generated = tm.ok(infra.codegen_generate(request))
+        tm.that(generated.written_files, eq=(pyproject,))
+        tm.that(pyproject.read_text(encoding="utf-8"), eq=rendered)
+        second = tm.ok(infra.codegen_generate(request))
+        tm.that(second.written_files, empty=True)
+        tm.that(pyproject.read_text(encoding="utf-8"), eq=rendered)
         for path, content in protected.items():
             tm.that(path.read_bytes(), eq=content)
 

@@ -12,7 +12,7 @@ from pathlib import Path
 from typing_extensions import TypeForm
 
 from flext_infra import check, codegen, infra, u
-from tests import c, config, m, p
+from tests import c, config, m, p, t
 from tests._utilities import TestsFlextInfraUtilitiesToml
 
 
@@ -72,6 +72,21 @@ class TestsFlextInfraUtilitiesConform:
         return u.Cli.toml_dumps(
             u.Cli.toml_document_from_mapping({"tool": {"ruff": options}})
         )
+
+    @staticmethod
+    def declared_pyrefly_errors(root: Path) -> t.JsonMapping:
+        """Read the checkout's diagnostic policy and its declared global axioms.
+
+        Returns:
+            The expected native Pyrefly diagnostics table for this checkout.
+
+        """
+        tooling = u.Infra.load_tooling_inputs(root).unwrap().document
+        errors = u.Infra.native_tool_settings(tooling, "pyrefly.errors")
+        errors.update(
+            dict.fromkeys(tooling.tools.pyrefly.ruling_disabled_rules, "ignore"),
+        )
+        return errors
 
     @staticmethod
     def conform_request(
