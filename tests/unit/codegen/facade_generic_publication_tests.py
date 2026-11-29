@@ -111,13 +111,14 @@ class TestsFacadeGenericPublication:
         root, package, facade = cls._workspace(tmp_path)
         rendered = cls._rendered(package, facade)
         tm.that(rendered, has="        Summary: TypeAlias = ModelsLedger.Summary\n")
-        tm.that(rendered, has="from typing import TypeAlias\n")
+        tm.that(rendered, has="from typing import TYPE_CHECKING, TypeAlias\n")
         tm.that(rendered, lacks="Entry: TypeAlias")
         native_consumer(
             f"sys.path.insert(0, {str(package.parent)!r})\n"
             f"from {package.name}.models import m\n"
             f"from {package.name}._models.ledger import ModelsLedger\n"
             "assert m.Ledger.Summary is ModelsLedger.Summary\n"
+            "assert 'Summary' not in vars(m.Ledger)\n"
             "assert m.Ledger.Entry is ModelsLedger.Entry\n"
             "assert m.Ledger.Summary[int]({'a.csv': 1}).root == {'a.csv': 1}\n",
             cwd=root,

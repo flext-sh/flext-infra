@@ -386,6 +386,8 @@ class TestsFlextInfraMiseToolchainProof:
         ):
             (generated / name).write_text(content, encoding="utf-8")
             (hand_owned / name).write_text("{}\n", encoding="utf-8")
+        for checkout in (generated, hand_owned):
+            u.Tests.initialize_git_repo(checkout)
 
         retired = {
             plan.path.name

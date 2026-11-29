@@ -219,7 +219,7 @@ if [ "$$("{{ mise }}" -C {{ lock_root }} lock --bump --dry-run --json)" = "[]" ]
 	{% if toolchain.native_isolation -%}
 	bootstrap_pending=; \
 	{% endif %}bootstrap_publish_report() { \
-		if [ -d "$$(dirname "$${bootstrap_report}")" ]; then :; else mkdir -p "$$(dirname "$${bootstrap_report}")" 2>/dev/null || true; fi; \
+		mkdir -p "$$(dirname "$${bootstrap_report}")" || return $$?; \
 		{% if toolchain.native_isolation -%}
 		if [ -z "$${bootstrap_pending}" ]; then bootstrap_pending="$$(mktemp "$${bootstrap_report}.XXXXXXXX")" || return $$?; fi; \
 		{% endif %}if printf '%s\n' {{ report_literal }} | sed \

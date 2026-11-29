@@ -38,14 +38,27 @@ class TestsFlextInfraModSelectionPreflight:
 
         tm.fail(result, has="unknown codemod rule IDs: no-such-rule-id")
 
-    @classmethod
-    def test_authored_rule_id_is_accepted(cls, tmp_path: Path) -> None:
-        """A rule ID from the repository's authored catalog passes the preflight."""
-        root = cls._project(tmp_path)
-        authored = tm.ok(u.Infra.codemod_compose_rule_plan(root, {root: None}))
+    @u.Tests.fixture
+    @staticmethod
+    def authored_selection(tmp_path: Path) -> tuple[Path, str]:
+        """Prepare a real repository and an authored rule ID from its catalog.
 
+        Returns:
+            The checkout and the selected catalog rule ID.
+
+        """
+        root = TestsFlextInfraModSelectionPreflight._project(tmp_path)
+        authored = tm.ok(u.Infra.codemod_compose_rule_plan(root, {root: None}))
+        return root, authored.rules[0].id
+
+    @staticmethod
+    def test_authored_rule_id_is_accepted(
+        authored_selection: tuple[Path, str],
+    ) -> None:
+        """A rule ID from the repository's authored catalog passes the preflight."""
+        root, rule_id = authored_selection
         result = infra.mod_selection(
-            m.Infra.ModCommand(repository_root=root, rule_ids=(authored.rules[0].id,))
+            m.Infra.ModCommand(repository_root=root, rule_ids=(rule_id,))
         )
 
         tm.ok(result)

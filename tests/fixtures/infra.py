@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Iterator
+from importlib.metadata import version
 from pathlib import Path
 
 import pytest
@@ -602,6 +603,21 @@ def mod_workspace(
         u.Tests.provision_scan_workspace(
             workspace,
             session_runtime=session_runtime,
+        )
+    )
+    tm.ok(
+        u.Cli.run_checked(
+            (
+                u.Tests.managed_uv(),
+                "pip",
+                "install",
+                "--offline",
+                "--no-deps",
+                "--python",
+                str(u.Infra.runtime_environment_dir(workspace)),
+                f"{c.Infra.PYREFLY}=={version(c.Infra.PYREFLY)}",
+            ),
+            cwd=workspace,
         )
     )
     return workspace

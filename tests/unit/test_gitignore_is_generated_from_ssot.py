@@ -13,7 +13,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
 from flext_infra import config
 from tests import c, tm, u
 
@@ -29,7 +28,7 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
             The workspace root that owns this checkout.
 
         """
-        return Path(flext_infra.__file__).resolve().parents[2]
+        return Path(__file__).resolve().parents[2]
 
     @staticmethod
     def _is_allowed_by_policy(rendered: str, relative_path: str) -> bool:

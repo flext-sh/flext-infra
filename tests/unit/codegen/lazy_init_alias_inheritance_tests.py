@@ -75,7 +75,9 @@ class TestsFlextInfraLazyInitAliasInheritance:
             '"""Infrastructure namespace."""\n', encoding=c.DEFAULT_ENCODING
         )
         authored = '"""Authored contracts boundary."""\n' + (
-            "from flext_core import r\n__all__ = ['r']\n" if publishes_result else ""
+            "from flext_core import r\n__all__ = ['r']\n"
+            if publishes_result
+            else "__all__: tuple[str, ...] = ()\n"
         )
         (parent / "__init__.py").write_text(authored, encoding=c.DEFAULT_ENCODING)
         (parent / "constants.py").write_text(
@@ -204,7 +206,7 @@ class TestsFlextInfraLazyInitAliasInheritance:
         tm.that(u.Tests.run_lazy_init(repository), eq=0)
         tm.that((child / c.Infra.INIT_PY).read_bytes(), eq=first)
         probe = (
-            "from flext_bootstra_child import execute\n"
+            "from flext_bootstrap_child import execute\n"
             "import flext_bootstrap_child as generated\n"
             "from flext_core import r\n"
             "print(generated.r is r)\n"
@@ -408,7 +410,7 @@ class TestsFlextInfraLazyInitAliasInheritance:
             ValueError,
             match=(
                 "lazy-init: declared facade parent 'flext_ghost_parent_zzz'"
-                " resolves nowhere in the active environment"
+                " resolves nowhere in this run's indexed or native source view"
             ),
         ):
             u.Tests.create_lazy_init_service(repository_root).plan_files()

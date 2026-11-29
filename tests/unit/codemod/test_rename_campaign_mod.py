@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 from typing import override
 
-from flext_infra import FlextInfraCli, FlextInfraConfig, infra, services
+from flext_infra import FlextInfraCli, infra, services
 from tests import c, m, p, t, tm, u
 
 
@@ -34,9 +34,11 @@ class TestsFlextInfraRenameCampaignMod:
         )
 
     @staticmethod
-    def test_packaged_owner_declares_the_compat_alias_cutover() -> None:
+    def test_repository_owner_declares_the_compat_alias_cutover(
+        infra_project_root: Path,
+    ) -> None:
         """The shape-based alias rule has one declared semantic owner."""
-        owners = FlextInfraConfig.fetch_global().Infra.refactor_csv_campaigns.owners
+        owners = tm.ok(u.Infra.load_refactor_csv_campaigns(infra_project_root)).owners
         compat = next(owner for owner in owners if owner.id == "semantic:compat-alias")
         tm.that(compat.phase, eq="compat-alias")
 
@@ -71,7 +73,9 @@ class TestsFlextInfraRenameCampaignMod:
                     "mod",
                     "--repository-root",
                     str(mod_workspace),
-                    *(("--apply",) if apply else ()),
+                    "--rule",
+                    "csv:campaign",
+                    *(() if apply else ("--check",)),
                 ),
             ),
         )
@@ -192,7 +196,8 @@ class TestsFlextInfraRenameCampaignMod:
                     "mod",
                     "--repository-root",
                     str(mod_workspace),
-                    "--apply",
+                    "--rule",
+                    "csv:campaign",
                 ),
             ),
         )
@@ -217,15 +222,16 @@ class TestsFlextInfraRenameCampaignMod:
         tm.that(consumer.stdout, eq="('configured', 'service')\n")
 
     @staticmethod
-    def test_packaged_campaigns_preserve_prose_and_converge(
+    def test_repository_campaigns_preserve_prose_and_converge(
         tmp_path: Path,
+        infra_project_root: Path,
     ) -> None:
-        """Test packaged campaigns preserve prose and converge."""
+        """Repository campaigns preserve prose and converge."""
         mod_workspace, _package = u.Tests.create_lazy_init_workspace(tmp_path)
-        config_dir = FlextInfraConfig.ssot_config_dir()
-        campaigns = (
-            FlextInfraConfig.fetch_global().Infra.refactor_csv_campaigns.campaigns
-        )
+        config_dir = infra_project_root / c.CONFIG_DIR_NAME
+        campaigns = tm.ok(
+            u.Infra.load_refactor_csv_campaigns(infra_project_root)
+        ).campaigns
         tm.that(campaigns, empty=False)
         for index, campaign in enumerate(campaigns):
             rows = tm.ok(
@@ -246,7 +252,6 @@ class TestsFlextInfraRenameCampaignMod:
                 csv=str(config_dir / campaign.csv),
                 roots=(str(mod_workspace),),
                 apply=True,
-                bindings=campaign.bindings,
                 text_globs=campaign.text_globs,
                 python_documentation=campaign.python_documentation,
                 exclude_globs=campaign.exclude_globs,
@@ -299,7 +304,6 @@ class TestsFlextInfraRenameCampaignMod:
                     "mod",
                     "--repository-root",
                     str(mod_workspace),
-                    "--apply",
                 ),
             ),
         )
@@ -352,7 +356,6 @@ class TestsFlextInfraRenameCampaignMod:
                     "mod",
                     "--repository-root",
                     str(mod_workspace),
-                    "--apply",
                 ),
             ),
         )
@@ -401,7 +404,6 @@ class TestsFlextInfraRenameCampaignMod:
             str(mod_workspace),
             "--rule",
             selector,
-            "--apply",
         ])
         capture = capsys.readouterr()
         tm.that(code, ne=0)

@@ -60,7 +60,4 @@ class TestsFlextInfraProjectMiseTools:
             '      "github:example/tool": "1.2.3"\n',
         )
 
-        tm.fail(
-            u.Infra.load_project_managed_artifacts(root),
-            has="github:example/tool",
-        )
+        tm.fail(u.Infra.load_project_managed_artifacts(root), has="github:example/tool")

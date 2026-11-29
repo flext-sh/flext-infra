@@ -52,7 +52,8 @@ class TestsFlextInfraSingleClassExportRuntime:
             {
                 (root / entry.file).resolve()
                 for entry in report.entries
-                if entry.rule_id == "declare-single-class-export"
+                if entry.rule_id.partition(c.Infra.CODEMOD_GENERATED_ID_SEPARATOR)[0]
+                == "declare-single-class-export"
             },
             eq={source.resolve()},
         )
@@ -80,7 +81,8 @@ class TestsFlextInfraSingleClassExportRuntime:
             tuple(
                 entry
                 for entry in repeated.entries
-                if entry.rule_id == "declare-single-class-export"
+                if entry.rule_id.partition(c.Infra.CODEMOD_GENERATED_ID_SEPARATOR)[0]
+                == "declare-single-class-export"
             ),
             empty=True,
         )
@@ -123,18 +125,18 @@ class TestsFlextInfraSingleClassExportRuntime:
         )
         u.Tests.write_workspace_manifest(root, project_name)
         if workspace is not None:
-            u.Tests.declare_workspace_projects(
-                workspace,
-                (root.relative_to(workspace).as_posix(),),
+            relative = root.relative_to(workspace).as_posix()
+            u.Tests.WorktreeFixture.attach_submodule(
+                workspace, root, distribution=project_name, relative_path=relative
             )
-        scan_root = workspace if workspace is not None else root
-        # Each scanned checkout's rule plan reads that checkout's own runtime.
-        for checkout in dict.fromkeys((scan_root, root)):
-            tm.ok(
-                u.Tests.provision_scan_workspace(
-                    checkout, session_runtime=session_runtime
-                )
+            u.Tests.git_run(workspace, "submodule", "absorbgitdirs", relative)
+        tm.that(tm.ok(u.Infra.runtime_owner_root(root)), eq=workspace or root)
+        tm.ok(
+            u.Tests.provision_scan_workspace(
+                workspace or root,
+                session_runtime=session_runtime,
             )
+        )
         family = u.Infra.facade_families()["u"]
         class_name = f"{u.derive_class_stem(project_name)}{family.suffix}Publication"
         source = package / family.directory / "binding_inventory.py"
@@ -155,11 +157,10 @@ class TestsFlextInfraSingleClassExportRuntime:
             encoding=c.DEFAULT_ENCODING,
         )
         elected = {
-            (scan_root / entry.file).resolve()
-            for entry in tm.ok(
-                FlextInfraModGateEngine.scan(scan_root, fix=True)
-            ).entries
-            if entry.rule_id == "declare-single-class-export"
+            (root / entry.file).resolve()
+            for entry in tm.ok(FlextInfraModGateEngine.scan(root, fix=True)).entries
+            if entry.rule_id.partition(c.Infra.CODEMOD_GENERATED_ID_SEPARATOR)[0]
+            == "declare-single-class-export"
         }
         tm.that(elected, eq={source.resolve()})
         tm.that(u.Tests.run_lazy_init(root), eq=0)
@@ -191,12 +192,13 @@ class TestsFlextInfraSingleClassExportRuntime:
         )
         tm.that(consumer.stdout.splitlines(), eq=["False", "consumer-ready", "False"])
         before = source.read_bytes(), unrelated.read_bytes()
-        repeated = tm.ok(FlextInfraModGateEngine.scan(scan_root, fix=True))
+        repeated = tm.ok(FlextInfraModGateEngine.scan(root, fix=True))
         tm.that(
             tuple(
                 entry
                 for entry in repeated.entries
-                if entry.rule_id == "declare-single-class-export"
+                if entry.rule_id.partition(c.Infra.CODEMOD_GENERATED_ID_SEPARATOR)[0]
+                == "declare-single-class-export"
             ),
             empty=True,
         )

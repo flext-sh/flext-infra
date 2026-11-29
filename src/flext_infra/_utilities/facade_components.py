@@ -39,6 +39,7 @@ from flext_infra._utilities._codemod import (
     FlextInfraUtilitiesCodemodNative,
     FlextInfraUtilitiesCodemodNativePackage,
 )
+from flext_infra._utilities._git import FlextInfraUtilitiesGitScope
 from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeModulePatch,
@@ -629,7 +630,12 @@ class FlextInfraUtilitiesFacadeComponents:
         """
         if project is None or sources is not None:
             with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
-                Path(project.root.real_path) if project is not None else pkg_dir.parent,
+                Path(project.root.real_path)
+                if project is not None
+                else Path(
+                    FlextInfraUtilitiesGitScope.git_repo_root(str(pkg_dir))
+                    or pkg_dir.parent
+                ),
                 planned_sources=sources,
                 source_project=project,
             ) as (captured, _contents):
@@ -1747,11 +1753,15 @@ class FlextInfraUtilitiesFacadeComponents:
         while pending:
             klass = pending.pop()
             pending.extend(
-                child
-                for name in klass.get_scope().get_defined_names()
-                if types.py_class(child := klass.get_attribute(name).get_object())
-                and child.get_module() is module
+                child.pyobject
+                for child in klass.get_scope().get_scopes()
+                if types.py_class(child.pyobject)
             )
+            if not any(
+                types.py_class(protocol) and cls._same_facade_target(base, protocol)
+                for base in klass.get_superclasses()
+            ):
+                continue
             bases = [
                 (source[start:end], binding.get_object())
                 for (start, end), binding in index.class_layout(
@@ -1777,10 +1787,7 @@ class FlextInfraUtilitiesFacadeComponents:
                 and base.get_name() != "object"
                 and base not in marked_bases
             ]
-            if concrete and any(
-                types.py_class(protocol) and cls._same_facade_target(base, protocol)
-                for base in klass.get_superclasses()
-            ):
+            if concrete:
                 message = (
                     f"Facade namespace {klass.get_name()} declares Protocol beside "
                     f"non-protocol parts {concrete}: {path}; fix: remove the "
@@ -2411,6 +2418,8 @@ class FlextInfraUtilitiesFacadeComponents:
             )
             if declaration.value is not None and len(declaration.targets) == 1
         }
+        for _, aliases in cls._facade_publication_guards(namespace):
+            bound.update(aliases)
         defined = namespace.get_scope().get_defined_names()
         publications: dict[str, str] = {}
         for expression, base in retained:
@@ -2435,6 +2444,48 @@ class FlextInfraUtilitiesFacadeComponents:
                 ):
                     publications.setdefault(name, published)
         return publications
+
+    @classmethod
+    def _facade_publication_guards(
+        cls, namespace: p.Infra.RopeSourceClass
+    ) -> tuple[tuple[ast.If, dict[str, str]], ...]:
+        """Read the generated type-only aliases belonging to this facade body.
+
+        Returns:
+            The owning guards and each guard's aliases of direct family bases.
+
+        """
+        module = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
+            namespace.get_module()
+        )
+        definition = namespace.get_ast()
+        if not module.source_code.startswith(c.Infra.AUTOGEN_MARKER) or not isinstance(
+            definition, ast.ClassDef
+        ):
+            return ()
+        bases = {base.id for base in definition.bases if isinstance(base, ast.Name)}
+        guards: list[tuple[ast.If, dict[str, str]]] = []
+        for guard in definition.body:
+            if (
+                not isinstance(guard, ast.If)
+                or guard.orelse
+                or not cls._facade_type_checking_guard(module, guard.test)
+            ):
+                continue
+            aliases: dict[str, str] = {}
+            for statement in guard.body:
+                match statement:
+                    case ast.AnnAssign(
+                        target=ast.Name(id=name),
+                        annotation=ast.Name(id="TypeAlias"),
+                        value=ast.Attribute(value=ast.Name(id=base), attr=member),
+                    ) if name == member and base in bases:
+                        aliases[name] = f"{base}.{member}"
+                    case _:
+                        break
+            if len(aliases) == len(guard.body):
+                guards.append((guard, aliases))
+        return tuple(guards)
 
     @classmethod
     def _facade_loose_declarations(
@@ -2946,8 +2997,17 @@ class FlextInfraUtilitiesFacadeComponents:
             if source.startswith(c.Infra.AUTOGEN_MARKER)
             else frozenset[tuple[int, int]]()
         ) | cls._facade_retired_bindings(index, actual, source, retained)
+        retired |= frozenset(
+            (
+                current.lines.get_line_start(guard.lineno),
+                current.lines.get_line_end(guard.body[-1].end_lineno or guard.lineno),
+            )
+            for guard, _aliases in cls._facade_publication_guards(actual)
+        )
         body_source = cls._facade_retained_body(
-            index, scope, source, (layout.header_end, end), retired
+            source,
+            (layout.header_end, end),
+            retired,
         )
         if retired and not published and not body_source.strip():
             class_indent = source[
@@ -3098,8 +3158,6 @@ class FlextInfraUtilitiesFacadeComponents:
 
     @staticmethod
     def _facade_retained_body(
-        index: p.Infra.RopeSourceBindingIndex,
-        scope: p.Infra.RopeScope,
         source: str,
         span: tuple[int, int],
         retired: frozenset[tuple[int, int]],
@@ -3112,11 +3170,9 @@ class FlextInfraUtilitiesFacadeComponents:
         """
         cursor, end = span
         parts: list[str] = []
-        for declaration in index.assignment_layouts(scope):
-            if declaration.region not in retired:
-                continue
-            line_start = source.rfind("\n", 0, declaration.region[0]) + 1
-            line_end = source.find("\n", declaration.region[1])
+        for start, finish in sorted(retired):
+            line_start = source.rfind("\n", 0, start) + 1
+            line_end = source.find("\n", finish)
             parts.append(source[cursor:line_start])
             cursor = len(source) if line_end < 0 else line_end + 1
         parts.append(source[cursor:end])

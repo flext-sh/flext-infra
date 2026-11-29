@@ -146,8 +146,10 @@ member class a namespace inherits from its family part is also published as
 subscript there (global axiom in `config/tooling.yaml`). It is emitted
 under `if TYPE_CHECKING:` in the namespace, so the runtime reaches the class
 through MRO and importing the facade loads no part (ADR-018, every facade part
-is deferred). That publication retires when the member stops being generic or
-moves. A stale
+is deferred). Each render replaces the generated guard for inherited aliases
+with the aliases still required by the current declaration. This retires the
+publication and any now-unused typing imports when the member stops being
+generic or moves. A stale
 generated `Name = Name` publication retires with its import once the name is
 reached through a retained base or no longer binds a class.
 Metaclass ancestry uses the SDK's native `BuiltinType` identity instead of
@@ -1670,6 +1672,10 @@ must not introduce a new import root during the recursive projection pass.
 Rendering a facade returns source only. Package-form imports require publishing
 the owning family's initializer through the existing lazy-init planner before a
 fresh consumer loads the generated facade.
+A standalone render opens its checkout's native source view, so the declared
+source directory remains relative to the checkout. Protocol marker inspection
+visits native class scopes without evaluating class attributes that a later
+publication pass may retire.
 
 ### Recursive Component Composition and Holder Election
 
@@ -4235,6 +4241,15 @@ it does not authorize reexports. Explicit facade letters and inherited serving
 contracts continue through the existing letter election. Authored initializers
 retain their declared publications and content.
 
+Import normalization reads the planned initializer when deciding which
+publication survives. The retired route identifies the original owner, and
+the native resolver proves that the destination exposes the same binding.
+The initializer and its consumer rewrites publish in one transaction.
+
+When facade composition needs to add a nested domain class, it expands an
+inline class body into an indented suite before appending the domain class.
+The original statements retain their order and remain in the outer class.
+
 Generated family initializers publish through `flext_core.lazy.install_lazy_exports`,
 declare their part modules in `deferred_members`, and call `defer_lazy_bases`
 (`flext_core.lazy.defer_bases`) for the composed facade parts. Those names are the
@@ -4299,6 +4314,10 @@ The lazy planning report records `ownership=authored`, `disposition=retained` an
 existing RETAIN action. Publication reelects ownership from the current target before
 its single write, so a later authored replacement is retained and is not counted as
 a generated file. No directory-name exemption list selects this behavior.
+Initializer planning honors same-run facade parents before their inheriting
+packages. A parent initializer being generated in the same run supplies its planned
+export set on the first render, including when its checkout path sorts after the
+child's. Unrelated packages retain the existing bottom-up planning preference.
 Shared input snapshots document the planner's inputs; later source edits do not
 invalidate an entire generation. Directed validation checks the actual generated
 targets rather than comparing every source with an earlier workspace snapshot.
@@ -5884,7 +5903,7 @@ the project subclass does not override SDK methods merely to replace their infer
 return annotations.
 Own-method MRO promotion authenticates builtin decorators by native identity,
 including imported aliases. The emitted classmethod decorator must retain the
-builtin identity in its actual lexical scope; a shadowed same-spelled name does
+builtin object identity in its actual lexical scope; a shadowed same-spelled name does
 not satisfy the publication contract.
 Post-promotion reads the selected scope's indexed decorator bindings and uses
 the shared native binding comparison. SDK module wrappers for the same Python
