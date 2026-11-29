@@ -921,7 +921,7 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
 
         Raises:
             ValueError: The target is not a function or still references its parameter.
-            TypeError: The SDK returns an invalid native change set.
+            TypeError: The SDK returns an invalid native filter or change set.
 
         """
         runtime = FlextInfraUtilitiesRopeRuntimeModules
@@ -942,11 +942,17 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
             target.get_parameters()[removal.parameter],
             imports=False,
             in_hierarchy=False,
-            keywords=False,
         )
+        keyword_filter = cls.runtime_callable(
+            "rope.refactor.occurrences", "NoKeywordsFilter"
+        )()
+        if not callable(keyword_filter):
+            message = "Rope NoKeywordsFilter exposes no callable occurrence policy"
+            raise TypeError(message)
         index = target.get_module().get_source_binding_index()
         if any(
             index.context_at(occurrence.offset).role != "formal-token"
+            and keyword_filter(occurrence) is not False
             for occurrence in finder.find_occurrences(resource=resource)
         ):
             message = f"{removal.id}: parameter still has native body references"
