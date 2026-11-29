@@ -5506,8 +5506,9 @@ bases such as `Protocol[T]`. The engine owns their `__mro_entries__` expansion;
 this decision does not compare generic alias identities or discard their arguments.
 An unresolved provider retained by a previous generated facade is not a protocol
 marker; its admission and re-derivation remain with the existing generated-provider
-owners. A namespace that directly combines `Protocol` with a concrete part still
-fails before publication. The same rule applies to nested namespace classes.
+owners, while authored unresolved bases retain their explicit failure. A namespace
+that directly combines `Protocol` with a concrete part still fails before
+publication. The same rule applies to nested namespace classes.
 Binding identity is proven by the same alias declaration or exact nominal binding,
 never by equal expression text or generic origins with their arguments erased.
 Unknown kinds and unsupported dynamic identity proofs fail explicitly. No metadata
