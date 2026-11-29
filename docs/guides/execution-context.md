@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-11-29.6; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-11-29.7; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -5553,6 +5553,12 @@ directory facts keyed by physical path and module facts keyed by native parsed-m
 identity. Resource invalidation cannot reuse facts from the replaced parse. An explicit
 planned source view derives its own facts and cannot populate the original snapshot's
 facts.
+Semantic campaigns with explicit consumer roots carry the snapshot's elected
+member roots into behavior-consumer ownership and source-view discovery. Their
+shared native project may be anchored at the common parent of independent
+checkouts. Each source belongs to its deepest elected repository; an unselected
+source fails ownership admission. The physical source inventory remains Git-owned
+within each elected checkout.
 Facade-letter election consumes the parsed module from that same source
 project, including candidate overlays. It must not parse the module's text
 again or keep a separate source-text cache to identify its exported letters.
