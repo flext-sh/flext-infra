@@ -524,15 +524,29 @@ class TestsFlextInfraSemanticPublicationTransactions:
         if rejected:
             tm.that(consumer.stderr, has="consumer rejected")
         tm.that(path.read_text(encoding="utf-8"), eq=source)
+        TestsFlextInfraSemanticPublicationTransactions._assert_staged_gate_receipts(
+            root,
+            reports,
+            sorted(frozenset(reports.glob(report_glob)) - before_reports),
+            rejected=rejected,
+        )
+
+    @staticmethod
+    def _assert_staged_gate_receipts(
+        root: Path,
+        reports: Path,
+        report_paths: Sequence[Path],
+        *,
+        rejected: bool,
+    ) -> None:
+        """Staged gates retain producer receipts after candidate cleanup."""
         summaries = tuple(
             tm.not_none(
                 m.Infra.SarifReport.model_validate_json(
                     report_path.read_bytes()
                 ).properties
             )
-            for report_path in sorted(
-                frozenset(reports.glob(report_glob)) - before_reports
-            )
+            for report_path in report_paths
         )
         candidates = tuple(
             summary

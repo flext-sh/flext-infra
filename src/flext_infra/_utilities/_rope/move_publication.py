@@ -291,19 +291,18 @@ class FlextInfraUtilitiesRopeMovePublication:
                 and binding.imported_module.level == 0
             ):
                 return binding
-        elif (
-            mapping.callee_member == "install_lazy_exports"
-            and types.imported_module(binding)
-            and binding.module_name in modules
-            and binding.level == 0
-        ):
-            return binding
-        elif (
-            mapping.callee_member == "install_lazy_exports"
-            and types.imported_name(binding)
-            and binding.imported_module.level == 0
-            and f"{binding.imported_module.module_name}.{binding.imported_name}"
-            == c.Infra.LAZY_BOOTSTRAP_MODULE
+        elif mapping.callee_member == "install_lazy_exports" and (
+            (
+                types.imported_module(binding)
+                and binding.module_name in modules
+                and binding.level == 0
+            )
+            or (
+                types.imported_name(binding)
+                and binding.imported_module.level == 0
+                and f"{binding.imported_module.module_name}.{binding.imported_name}"
+                == c.Infra.LAZY_BOOTSTRAP_MODULE
+            )
         ):
             return binding
         return None
