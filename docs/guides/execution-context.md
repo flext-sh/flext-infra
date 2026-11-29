@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-11-29.11; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-11-29.12; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -5813,6 +5813,9 @@ Own-method MRO promotion authenticates builtin decorators by native identity,
 including imported aliases. The emitted classmethod decorator must retain the
 builtin identity in its actual lexical scope; a shadowed same-spelled name does
 not satisfy the publication contract.
+Post-promotion reads the selected scope's indexed decorator bindings and uses
+the shared native binding comparison. SDK module wrappers for the same Python
+builtin retain that identity; a source declaration that shadows it is refused.
 The existing native import owner elects a deterministic capability-derived alias
 only when the canonical member binding is shadowed in a participating lexical
 scope. It checks native bindings for each candidate spelling, publishes the
