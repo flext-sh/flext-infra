@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-11-28.12; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-11-29.2; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -717,6 +717,15 @@ their declared hook contract; they are not a second selector registry. Generatio
 renders the script verbs from that same registry: every verb and alias a command
 header declares in a declared root gets one public target, without an `all.sh`
 entrypoint or a mirroring `extra_verbs` entry.
+
+The facade-base phase keeps its header selection, declared-parent resolution,
+source rewrite and combined edit receipt in the existing facade-base rewrite part.
+The same declaration and composition owners remain in the same MRO order.
+Behavior-reference rewriting retains its own lazy member path; selecting the
+base phase does not load the unused behavior import-management capability.
+This uses the existing generated exports and source-derived lazy members, without
+another import mechanism. Runtime qualification still exercises the complete
+phase and its unchanged-source second pass.
 
 Facade planning preserves the complete import identity elected by the project
 discovery owner, including nested and namespace packages. A directory basename is
@@ -4345,9 +4354,12 @@ Missing required roots remain failed inventory entries. Explicit Git management,
 repository code-generation and read-only policies determine applicability; inapplicable
 entries retain their reason and receive no successful native outcome. Independent roots
 continue after a returned failure, and the original first failure remains the command
-result. The batch utility publishes typed receipts under the exact worktree Git
-directory's `.reports/setup-operations/`. Each receipt records actual roots,
-execution, native outcomes, returned paths and central issues.
+result. The batch utility publishes typed receipts in the invoking root's
+`.reports/setup-operations/`, including a valid standalone scaffold before Git
+initialization. Each receipt records actual roots, execution, native outcomes,
+returned paths and central issues. Publication uses the native atomic file owners
+and verifies the observed bytes and mode. Refactor evidence keeps its separate,
+Git-owned journal; batch validation does not acquire that prerequisite.
 
 The original tool bootstrap also publishes the elected operation report before
 Python or the installed Infra CLI is available. Its shell EXIT handler records
@@ -5486,10 +5498,13 @@ source project, including external-library classification. Their canonical APIs
 accept native bindings, not arbitrary runtime objects. Published facade selection
 is shared across the requested letters; qualified publishers remain qualified
 (`infra.contracts` and `infra.pulumi.lib` are independent publication boundaries).
-Source ancestry and declaration kinds retain the configured owner precedence;
-a namespace is a protocol when its direct bases include the native `Protocol`
-marker, including an import alias. Generated facade header rewrites retain the
-source offsets of the enclosing owner until stale bases have been removed.
+Source ancestry and declaration kinds retain the configured owner precedence.
+A namespace is a protocol when its direct bases include the native `Protocol`
+marker, including an import alias. The validator checks concrete parts through
+their bound source ancestry. The generated-base reconciliation removes retired
+providers while authored unresolved bases retain their explicit failure.
+Facade header rewrites retain the source offsets of the enclosing owner until
+stale bases have been removed.
 Binding identity is proven by the same alias declaration or exact nominal binding,
 never by equal expression text or generic origins with their arguments erased.
 Unknown kinds and unsupported dynamic identity proofs fail explicitly. No metadata

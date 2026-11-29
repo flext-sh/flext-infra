@@ -1767,16 +1767,22 @@ class FlextInfraUtilitiesFacadeComponents:
             ):
                 continue
             # An aliased import (``Protocol as Interface``) is one class.
+            marked_bases = [
+                base
+                for _expression, base in bases
+                if types.py_class(base)
+                and any(
+                    types.py_class(marker) and cls._same_facade_target(ancestor, marker)
+                    for ancestor in base.get_mro()
+                    for marker in markers
+                )
+            ]
             concrete = [
                 expression
                 for expression, base in bases
                 if types.py_class(base)
                 and base.get_name() != "object"
-                and not any(
-                    types.py_class(marker) and cls._same_facade_target(ancestor, marker)
-                    for ancestor in base.get_mro()
-                    for marker in markers
-                )
+                and base not in marked_bases
             ]
             if concrete:
                 message = (
