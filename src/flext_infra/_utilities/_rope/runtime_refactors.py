@@ -951,7 +951,9 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
             != "formal-token"
             and (
                 context.access is not None
-                or not occurrence.is_function_keyword_parameter()
+                or not FlextInfraUtilitiesRopeRuntimeTypes.require_native_occurrence(
+                    occurrence
+                ).is_function_keyword_parameter()
             )
             for occurrence in finder.find_occurrences(resource=resource)
         ):

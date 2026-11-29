@@ -31,6 +31,52 @@ class FlextInfraUtilitiesRopeRuntimeTypes(FlextInfraUtilitiesRopeRuntimeScopes):
     """Expose typed predicates for Rope runtime objects."""
 
     @classmethod
+    def native_occurrence(
+        cls, value: p.AttributeProbe
+    ) -> TypeGuard[p.Infra.RopeOccurrence]:
+        """Admit occurrences through their native SDK identity.
+
+        Returns:
+            Whether the value belongs to Rope's occurrence implementation.
+
+        """
+        return isinstance(
+            value, cls.runtime_type("rope.refactor.occurrences", "Occurrence")
+        )
+
+    @classmethod
+    def require_native_occurrence(
+        cls, value: p.AttributeProbe
+    ) -> p.Infra.RopeOccurrence:
+        """Authenticate the occurrence before consuming its native source facts.
+
+        Returns:
+            The original native occurrence.
+
+        Raises:
+            TypeError: The producer did not return a native Rope occurrence.
+
+        """
+        if not cls.native_occurrence(value):
+            message = "expected a native Rope occurrence"
+            raise TypeError(message)
+        return value
+
+    @classmethod
+    def source_binding_index(
+        cls, value: p.AttributeProbe
+    ) -> TypeGuard[t.Infra.RopeNativeBindingIndex]:
+        """Check the installed Rope class before using its native index queries.
+
+        Returns:
+            Whether the value is Rope's source binding index.
+
+        """
+        return isinstance(
+            value, cls.runtime_type("rope.base.sourcebindings", "SourceBindingIndex")
+        )
+
+    @classmethod
     def file_resource(cls, value: p.AttributeProbe) -> TypeGuard[t.Infra.RopeFile]:
         return isinstance(value, cls.runtime_type("rope.base.resources", "File"))
 

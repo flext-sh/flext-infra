@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-11-29.14; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-11-29.15; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -98,6 +98,12 @@ excludes formal tokens and caller keyword labels while retaining body reads,
 writes, deletions, and any remaining occurrence without an identified keyword
 role. Native ChangeSignature then removes the parameter and updates positional and
 named callers.
+The keyword-label query authenticates the SDK's real `Occurrence` at the existing
+runtime-type boundary, after the region, formal-token and access checks. This
+retains the SDK's treatment of quoted references and supplies its native origin
+to the protocol-organization phase. That phase owns relocation of the legacy
+capability to its external protocol owner and verifies the public binding in the
+same candidate; the legacy generated holder is not an authored update target.
 
 Audit report publication accepts the JSON writer's Result before writing
 Markdown. A failed JSON destination must escape through the current Result
@@ -3636,6 +3642,26 @@ unsupported or ambiguous publications return a typed refusal before file plans
 are published. Executable imports remain native Rope move effects. Existing
 initializer templates own generated structure; these edits preserve the authored
 body, comments and all unrelated literals.
+Class renames compose publication edits into that same native source transaction.
+Rope supplies the mapping, call argument, sequence-token, import and occurrence
+facts; the consumer keeps the shared context type in the Rope typings owner.
+The selected installer must have one preceding source import and receive the
+current module name and authenticated builtin globals. A lexical binding elected
+only by a later import cannot establish ownership at the call. Qualified calls
+refuse a competing member write unless Rope proves a distinct receiver with a
+stable preceding import or a single alias of such an import. A nested write
+cannot establish execution order from its source position. Destinations already
+occupied by explicit or wildcard exports and masked foreign bindings remain
+refusals before publication.
+Literal aliases must have one consuming use across all elected project snapshots.
+Unrelated aliases and metadata remain intact. Opaque mapping keys, shared literals
+and later competing writes or deletions of `__all__` cannot authorize a partial
+rename. A nested write is also refused when Rope cannot prove a local binding.
+Its position in a helper's definition does not establish when it will execute.
+Qualification covers the existing renderer, eager and deferred public access,
+independent homonyms,
+cross-project sharing and atomic refusal; static compilation alone does not
+qualify this transaction.
 Scoped alias relocation stays in the existing Rope imports owner. It consumes
 native import layouts and original scope identities, uses native ImportInfo for
 new import declarations and ChangeCollector for indexed alias/provider spans.
