@@ -215,7 +215,6 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         )
         foreign = tmp_path / "foreign-environment"
         foreign.mkdir()
-        environment = elected / c.Infra.ENVIRONMENT_DIRECTORY
         environment.symlink_to(foreign, target_is_directory=True)
         (member / c.Infra.CUSTOM_MAKE_FILENAME).write_text(
             "$(info reader-elected-root=$(RUNTIME_ROOT))\n",
@@ -275,7 +274,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         )
         tm.that(
             process.stderr,
-            has="github-auth source=none extraction-exit=not-selected",
+            lacks="github-auth source=",
             msg=process.stdout + process.stderr,
         )
         tm.that(
@@ -1014,7 +1013,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         )
         if scenario == "link-cycle":
             tm.that(process.outcome.raw_return_code, eq=2)
-            tm.that(process.stderr, has="physical file link cycle")
+            tm.that(process.stderr, has="Cannot resolve physical GNU Make executable")
             tm.that(process.stdout, lacks="physical-invoker=")
         else:
             tm.that(

@@ -981,7 +981,7 @@ ifeq ($(PROJECT_ROOT),$(RUNTIME_ROOT))
 .PHONY: _setup_trust _setup_provision
 setup: _setup_trust
 	+@$(HOST_MISE_SCOPE) $(SELF_MAKE) _setup_provision
-_setup_trust:
+_setup_trust: _builtin_require_workspace
 	+@set -eu; \
 	mise_stage=; bootstrap_status=0; \
 	trap 'bootstrap_status=$$?; trap - EXIT; \
@@ -1011,7 +1011,7 @@ _setup_trust:
 	fi; \
 	bootstrap_stage=trust; \
 	"$(BOOTSTRAP_MISE)" trust "$(PROJECT_ROOT)/.mise.toml";
-_setup_provision: _builtin_require_github_credential _bootstrap_setup_tools
+_setup_provision: _builtin_require_workspace _builtin_require_github_credential _bootstrap_setup_tools
 
 else
 setup: _builtin_require_workspace
