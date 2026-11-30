@@ -762,7 +762,7 @@ class FlextInfraUtilitiesFacadeComponents:
             f"stage=facade-normalization state=start path={path} "
             f"input_success={rendered.success}"
         )
-        normalized = rendered.flat_map(
+        rendered = rendered.flat_map(
             lambda text: FlextInfraUtilitiesProtectedEditLinting.normalize_source(
                 Path(project.root.real_path),
                 path,
@@ -776,23 +776,23 @@ class FlextInfraUtilitiesFacadeComponents:
         )
         u.Cli.info(
             f"stage=facade-normalization state=end path={path} "
-            f"elapsed={time.monotonic() - started:.3f}s success={normalized.success}"
+            f"elapsed={time.monotonic() - started:.3f}s success={rendered.success}"
         )
         started = time.monotonic()
         u.Cli.info(
             f"stage=facade-order state=start path={path} "
-            f"input_success={normalized.success}"
+            f"input_success={rendered.success}"
         )
-        ordered = normalized.flat_map(
+        rendered = rendered.flat_map(
             lambda text: cls._facade_rendered_order(
                 project, (path, directory), owner, (text, owner_name is not None)
             )
         )
         u.Cli.info(
             f"stage=facade-order state=end path={path} "
-            f"elapsed={time.monotonic() - started:.3f}s success={ordered.success}"
+            f"elapsed={time.monotonic() - started:.3f}s success={rendered.success}"
         )
-        return ordered
+        return rendered
 
     @classmethod
     def _facade_source_rewrites(
