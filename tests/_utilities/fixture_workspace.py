@@ -885,7 +885,12 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
             return root
 
         @classmethod
-        def write_python_project(cls, root: Path, distribution: str) -> Path:
+        def write_python_project(
+            cls,
+            root: Path,
+            distribution: str,
+            runtime_requirements: tuple[str, ...] = (),
+        ) -> Path:
             """Write the minimum typed project used by real Git fixtures.
 
             The internal dependency declares its own direct Git source: the
@@ -920,6 +925,10 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
             spec = TestsFlextInfraUtilitiesProjectFixture.project_spec(
                 distribution,
             )
+            dependencies = ", ".join(
+                f'"{item}"'
+                for item in (f"flext-core @ {internal_source}", *runtime_requirements)
+            )
             pyproject.write_text(
                 f'[project]\nname = "{distribution}"\n'
                 f'version = "{config.Infra.initial_project_version}"\n'
@@ -927,7 +936,7 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
                 f'requires-python = "{python_required}"\n'
                 'authors = [{name = "FLEXT Team", email = "team@flext.dev"}]\n'
                 f'license = "{spec.license}"\n'
-                f'dependencies = ["flext-core @ {internal_source}"]\n'
+                f"dependencies = [{dependencies}]\n"
                 f'[project.urls]\nRepository = "{repository_url}"\n{tooling}',
                 encoding="utf-8",
             )

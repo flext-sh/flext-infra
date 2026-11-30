@@ -1136,6 +1136,16 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
             if workspace_profile
             else ()
         )
+        # A runtime that installs the project's own declared requirements
+        # supplies every distribution they name (cosmos-main declares the infra
+        # CLI as a runtime dependency); a repository without a manifest
+        # declares none.
+        declared_runtime: tuple[str, ...] = ()
+        if target.project is not None:
+            metadata = u.Infra.read_project_metadata_result(target.root)
+            if metadata.failure:
+                return r[p.Infra.MakefileRenderSpec].from_failure(metadata)
+            declared_runtime = tuple(metadata.value.project.dependencies)
         return r[p.Infra.MakefileRenderSpec].ok(
             m.Infra.MakefileRenderSpec.model_validate({
                 "bootstrap_requirements": (
@@ -1198,6 +1208,7 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
                         u.Infra.dep_name(requirement)
                         for requirement in (
                             target.repository.distribution,
+                            *declared_runtime,
                             *u.Infra.project_development_requirements(
                                 codegen.scaffold.project,
                                 distribution=target.repository.distribution,
