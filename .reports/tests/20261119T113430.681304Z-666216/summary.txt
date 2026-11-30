@@ -1,0 +1,12 @@
+outcome=collection_failed
+phase=selection
+suite=not_executed
+executed=0
+inventory_complete=false
+collection_errors=747
+collection_skips=0
+warnings=0
+exit=2
+timed_out=False
+forwarded_signal=None
+raw_log=/home/marlonsc/flext-wip-flext-xow5k/flext-infra/.reports/tests/20261119T113430.681304Z-666216/testmon-selection.log

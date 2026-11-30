@@ -1,0 +1,10 @@
+Do not wait for the load to drop; run the lighter form now, it runs at idle priority.
+Prefer make tests (incremental Testmon) over make tests-full; run tests-full only occasionally.
+Prefer a narrow make mod RULES=<rule ids> over a full make mod, and make check CHECK_PHASE=primary over the full check.
+Use at most 2 workers and never run heavy verbs in parallel across lanes.
+A verb exception is a declared make.admission.overrides entry in the config SSOT, never a local edit or an environment bypass.
+Makefile:95: *** Refused: 5-minute load average 45.72 exceeds the admission limit 20.0 of 'tests-full'; run its lighter form now, or declare make.admission.overrides.<verb>.max_load5 in config/codegen.yaml (flext-infra for canonical verbs, the project for its own extra_verbs).  Stop.
+
+real	0m0,232s
+user	0m0,039s
+sys	0m0,036s

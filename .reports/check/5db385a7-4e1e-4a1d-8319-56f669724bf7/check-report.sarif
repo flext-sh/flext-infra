@@ -1,0 +1,84 @@
+{
+  "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/main/Schemata/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "flext-infra-check",
+          "informationUri": "https://github.com/flext-sh/flext-infra",
+          "rules": []
+        }
+      },
+      "results": []
+    }
+  ],
+  "properties": {
+    "phase": "complete",
+    "requested_gates": [
+      "lint",
+      "format"
+    ],
+    "pending_gates": [],
+    "targets": [
+      {
+        "name": "flext-infra",
+        "path": "/home/marlonsc/flext-wip-flext-xow5k/flext-infra",
+        "applicable_gates": [
+          "lint",
+          "format"
+        ],
+        "source_identity": null
+      }
+    ],
+    "results": [
+      {
+        "project": "flext-infra",
+        "gates": {
+          "lint": {
+            "result": {
+              "project": "flext-infra",
+              "gate": "lint",
+              "passed": true,
+              "errors": [],
+              "duration": 0.117
+            },
+            "issues": [],
+            "raw_receipt": "/home/marlonsc/flext-wip-flext-xow5k/flext-infra/.reports/check/5db385a7-4e1e-4a1d-8319-56f669724bf7/flext-infra/lint.raw.log",
+            "outcome": "clean",
+            "process": {
+              "raw_return_code": 0,
+              "timed_out": false,
+              "forwarded_signal": null
+            },
+            "components": {},
+            "requested_components": []
+          },
+          "format": {
+            "result": {
+              "project": "flext-infra",
+              "gate": "format",
+              "passed": true,
+              "errors": [],
+              "duration": 0.045
+            },
+            "issues": [],
+            "raw_receipt": "/home/marlonsc/flext-wip-flext-xow5k/flext-infra/.reports/check/5db385a7-4e1e-4a1d-8319-56f669724bf7/flext-infra/format.raw.log",
+            "outcome": "clean",
+            "process": {
+              "raw_return_code": 0,
+              "timed_out": false,
+              "forwarded_signal": null
+            },
+            "components": {},
+            "requested_components": []
+          }
+        }
+      }
+    ],
+    "selected_files": [
+      "/home/marlonsc/flext-wip-flext-xow5k/flext-infra/src/flext_infra/_utilities/_codemod/native_cascade.py"
+    ],
+    "global_targets": null
+  }
+}

@@ -1,0 +1,90 @@
+=== FAILURE: tests.unit.refactor.test_infra_refactor_import_normalization_families.TestsFlextInfraRefactorImportNormalizationFamilies::test_script_stage_uses_its_inherited_facades_at_runtime ===
+RuntimeError: Python source discovery requires a Git checkout: /home/marlonsc/tmp/pytest-of-marlonsc/pytest-14291/popen-gw1/test_script_stage_uses_its_inh0/project
+tests/unit/refactor/test_infra_refactor_import_normalization_families.py:56: in test_script_stage_uses_its_inherited_facades_at_runtime
+    normalized = cls._normalize(project, target, source)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/unit/refactor/import_normalization_support.py:92: in _normalize
+    u.Infra.normalize_import_source(
+src/flext_infra/_utilities/_import_law/normalization.py:369: in normalize_import_source
+    observed_graph, modules = cls.snapshot_import_graph(project)
+                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/flext_infra/_utilities/_import_law/graph.py:153: in snapshot_import_graph
+    FlextInfraUtilitiesRopeCore.python_resources(project)
+src/flext_infra/_utilities/_rope/core_resources.py:123: in python_resources
+    for resource in rope_project.get_python_files()
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/flext_infra/_utilities/_rope/native_project.py:283: in get_python_files
+    for path in FlextInfraUtilitiesProjectDiscovery.discover_python_files(
+src/flext_infra/_utilities/project_discovery.py:645: in discover_python_files
+    for path in cls._walk_python_files(
+src/flext_infra/_utilities/project_discovery.py:713: in _walk_python_files
+    source_paths = cls._source_scope_paths(directory)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/flext_infra/_utilities/project_discovery.py:817: in _source_scope_paths
+    raise RuntimeError(msg)
+E   RuntimeError: Python source discovery requires a Git checkout: /home/marlonsc/tmp/pytest-of-marlonsc/pytest-14291/popen-gw1/test_script_stage_uses_its_inh0/project
+
+=== FAILURE: tests.unit.codegen.test_utility_facade_projection.TestsFlextInfraUtilityFacadeProjection::test_explicit_owner_classes_preserve_publication_identity[publication0-False-m] ===
+ValueError: public facade source is absent: /home/marlonsc/tmp/pytest-of-marlonsc/pytest-14291/popen-gw0/test_explicit_owner_classes_pr3/flext-test-project/src/flext_test_project/protocols.py
+tests/unit/codegen/_utility_facade_projection/owner_publication.py:223: in test_explicit_owner_classes_preserve_publication_identity
+    u.Tests.conform_plan_result(
+tests/_utilities/conform.py:143: in conform_plan_result
+    ).plan(request)
+      ^^^^^^^^^^^^^
+src/flext_infra/codegen/_conform/plan.py:48: in plan
+    return self._plan_request(request)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/flext_infra/codegen/_conform/plan.py:65: in _plan_request
+    return self._plan_repositories(request, inputs.value)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/flext_infra/codegen/_conform/plan.py:126: in _plan_repositories
+    return self._plan_selected_repositories(
+src/flext_infra/codegen/_conform/plan.py:148: in _plan_selected_repositories
+    gathered = self._gathered_repository_plans(
+src/flext_infra/codegen/_conform/plan.py:991: in _gathered_repository_plans
+    outcomes = self._repository_plan_outcomes(tasks, surface, inputs, snapshots)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/flext_infra/codegen/_conform/plan.py:678: in _repository_plan_outcomes
+    return self._governed_plan_outcomes(
+src/flext_infra/codegen/_conform/plan.py:739: in _governed_plan_outcomes
+    planned = self._managed_plan_outcomes(
+src/flext_infra/codegen/_conform/plan.py:865: in _managed_plan_outcomes
+    outcome = type(self).plan_repository_task(
+src/flext_infra/codegen/_conform/plan.py:1169: in plan_repository_task
+    outcome = cls._plan_repository_task(task, snapshot)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/flext_infra/codegen/_conform/plan.py:1240: in _plan_repository_task
+    return planner._governed_repository_outcome(
+src/flext_infra/codegen/_conform/plan.py:1307: in _governed_repository_outcome
+    planned = self._governed_repository_plans(
+src/flext_infra/codegen/_conform/plan.py:1542: in _governed_repository_plans
+    repository_plan = planner(
+src/flext_infra/codegen/_conform/scaffold_plan.py:40: in _plan_existing_repository
+    existing = super()._plan_existing_repository(
+src/flext_infra/codegen/_conform/existing_plan.py:131: in _plan_existing_repository
+    return self._plan_existing_managed(
+src/flext_infra/codegen/_conform/existing_plan.py:252: in _plan_existing_managed
+    sources = self._existing_managed_sources(target, codegen, contract)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/flext_infra/codegen/_conform/existing_plan.py:375: in _existing_managed_sources
+    return self._projected_custom_sources(
+src/flext_infra/codegen/_conform/existing_plan.py:414: in _projected_custom_sources
+    self._model_protocol_sources(root, cohort)
+src/flext_infra/codegen/_conform/existing_plan.py:478: in _model_protocol_sources
+    for package_name in u.Infra.protocol_model_package_names(root, binding[0]):
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/flext_infra/_utilities/protocol_models.py:249: in protocol_model_package_names
+    primary = projection.source_layout()
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/flext_infra/_utilities/protocol_models.py:3372: in source_layout
+    primary = self._primarysource_layout()
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/flext_infra/_utilities/protocol_models.py:3518: in _primarysource_layout
+    self._source_facade_class_stem(package_dir),
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/flext_infra/_utilities/protocol_models.py:3555: in _source_facade_class_stem
+    alias: self._source_facade_class_name(package_dir / module, alias)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/flext_infra/_utilities/protocol_models.py:3584: in _source_facade_class_name
+    raise ValueError(msg)
+E   ValueError: public facade source is absent: /home/marlonsc/tmp/pytest-of-marlonsc/pytest-14291/popen-gw0/test_explicit_owner_classes_pr3/flext-test-project/src/flext_test_project/protocols.py

@@ -1,0 +1,108 @@
+=== FAILURE: tests.unit.refactor.test_infra_refactor_import_normalization_families.TestsFlextInfraRefactorImportNormalizationFamilies::test_script_stage_uses_its_inherited_facades_at_runtime ===
+RuntimeError: Python source discovery requires a Git checkout: /home/marlonsc/tmp/pytest-of-marlonsc/pytest-14336/popen-gw0/test_script_stage_uses_its_inh0/project
+tests/unit/refactor/test_infra_refactor_import_normalization_families.py:56: in test_script_stage_uses_its_inherited_facades_at_runtime
+    normalized = cls._normalize(project, target, source)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/unit/refactor/import_normalization_support.py:92: in _normalize
+    u.Infra.normalize_import_source(
+src/flext_infra/_utilities/_import_law/normalization.py:369: in normalize_import_source
+    observed_graph, modules = cls.snapshot_import_graph(project)
+                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/flext_infra/_utilities/_import_law/graph.py:153: in snapshot_import_graph
+    FlextInfraUtilitiesRopeCore.python_resources(project)
+src/flext_infra/_utilities/_rope/core_resources.py:123: in python_resources
+    for resource in rope_project.get_python_files()
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/flext_infra/_utilities/_rope/native_project.py:283: in get_python_files
+    for path in FlextInfraUtilitiesProjectDiscovery.discover_python_files(
+src/flext_infra/_utilities/project_discovery.py:645: in discover_python_files
+    for path in cls._walk_python_files(
+src/flext_infra/_utilities/project_discovery.py:713: in _walk_python_files
+    source_paths = cls._source_scope_paths(directory)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/flext_infra/_utilities/project_discovery.py:817: in _source_scope_paths
+    raise RuntimeError(msg)
+E   RuntimeError: Python source discovery requires a Git checkout: /home/marlonsc/tmp/pytest-of-marlonsc/pytest-14336/popen-gw0/test_script_stage_uses_its_inh0/project
+
+=== FAILURE: tests.unit.codegen.test_utility_facade_projection.TestsFlextInfraUtilityFacadeProjection::test_explicit_owner_classes_preserve_publication_identity[publication0-False-t] ===
+Failed: Timeout (>20.0s) from pytest-timeout.
+tests/unit/codegen/_utility_facade_projection/owner_publication.py:223: in test_explicit_owner_classes_preserve_publication_identity
+    u.Tests.conform_plan_result(
+tests/_utilities/conform.py:143: in conform_plan_result
+    ).plan(request)
+      ^^^^^^^^^^^^^
+src/flext_infra/codegen/_conform/plan.py:48: in plan
+    return self._plan_request(request)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/flext_infra/codegen/_conform/plan.py:65: in _plan_request
+    return self._plan_repositories(request, inputs.value)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/flext_infra/codegen/_conform/plan.py:126: in _plan_repositories
+    return self._plan_selected_repositories(
+src/flext_infra/codegen/_conform/plan.py:148: in _plan_selected_repositories
+    gathered = self._gathered_repository_plans(
+src/flext_infra/codegen/_conform/plan.py:991: in _gathered_repository_plans
+    outcomes = self._repository_plan_outcomes(tasks, surface, inputs, snapshots)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/flext_infra/codegen/_conform/plan.py:678: in _repository_plan_outcomes
+    return self._governed_plan_outcomes(
+src/flext_infra/codegen/_conform/plan.py:739: in _governed_plan_outcomes
+    planned = self._managed_plan_outcomes(
+src/flext_infra/codegen/_conform/plan.py:865: in _managed_plan_outcomes
+    outcome = type(self).plan_repository_task(
+src/flext_infra/codegen/_conform/plan.py:1169: in plan_repository_task
+    outcome = cls._plan_repository_task(task, snapshot)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/flext_infra/codegen/_conform/plan.py:1240: in _plan_repository_task
+    return planner._governed_repository_outcome(
+src/flext_infra/codegen/_conform/plan.py:1307: in _governed_repository_outcome
+    planned = self._governed_repository_plans(
+src/flext_infra/codegen/_conform/plan.py:1542: in _governed_repository_plans
+    repository_plan = planner(
+src/flext_infra/codegen/_conform/scaffold_plan.py:40: in _plan_existing_repository
+    existing = super()._plan_existing_repository(
+src/flext_infra/codegen/_conform/existing_plan.py:131: in _plan_existing_repository
+    return self._plan_existing_managed(
+src/flext_infra/codegen/_conform/existing_plan.py:262: in _plan_existing_managed
+    tooling_context = self._existing_tooling_context(
+src/flext_infra/codegen/_conform/existing_plan.py:831: in _existing_tooling_context
+    return modernizer.resolve_tooling_context(
+src/flext_infra/deps/_modernizer/tooling.py:107: in resolve_tooling_context
+    conformed = self._conformed_seed_payload(
+src/flext_infra/deps/_modernizer/tooling.py:276: in _conformed_seed_payload
+    conformed = self._conformed_document_state(
+src/flext_infra/deps/_modernizer/tooling.py:77: in _conformed_document_state
+    changes = self._apply_document_phases(
+src/flext_infra/deps/_modernizer/document.py:375: in _apply_document_phases
+    ).apply_payload(
+src/flext_infra/deps/phases/ensure_ruff.py:217: in apply_payload
+    self._phase(
+src/flext_infra/deps/phases/ensure_ruff.py:123: in _phase
+    tracked_roots = u.Infra.git_tracked_top_level_dir_names(path.parent)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/flext_infra/_utilities/_git/scope.py:374: in git_tracked_top_level_dir_names
+    relative_paths = cls._git_tracked_scope_relative_paths(
+src/flext_infra/_utilities/_git/scope.py:306: in _git_tracked_scope_relative_paths
+    cls.git_tracked_repo_relative_paths(repo_root),
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/flext_infra/_utilities/_git/scope.py:238: in git_tracked_repo_relative_paths
+    status_output = repo.git.status(
+../.venv/lib/python3.13/site-packages/git/cmd.py:1175: in <lambda>
+    return lambda *args, **kwargs: self._call_process(name, *args, **kwargs)
+                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../.venv/lib/python3.13/site-packages/git/cmd.py:1900: in _call_process
+    return self.execute(call, **exec_kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../.venv/lib/python3.13/site-packages/git/cmd.py:1624: in execute
+    stdout_value, stderr_value = communicate()
+                                 ^^^^^^^^^^^^^
+../../.local/share/mise/installs/python/3.13.17/lib/python3.13/subprocess.py:1223: in communicate
+    stdout, stderr = self._communicate(input, endtime, timeout)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../../.local/share/mise/installs/python/3.13.17/lib/python3.13/subprocess.py:2155: in _communicate
+    ready = selector.select(timeout)
+            ^^^^^^^^^^^^^^^^^^^^^^^^
+../../.local/share/mise/installs/python/3.13.17/lib/python3.13/selectors.py:398: in select
+    fd_event_list = self._selector.poll(timeout)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: Timeout (>20.0s) from pytest-timeout.

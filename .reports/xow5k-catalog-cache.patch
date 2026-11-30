@@ -1,0 +1,87 @@
+diff --git a/tests/unit/codemod/test_rule_catalog_cache.py b/tests/unit/codemod/test_rule_catalog_cache.py
+index 473854a4ed..6316843fa0 100644
+--- a/tests/unit/codemod/test_rule_catalog_cache.py
++++ b/tests/unit/codemod/test_rule_catalog_cache.py
+@@ -48,7 +48,9 @@ class TestsFlextInfraRuleCatalogCache:
+         )
+ 
+     @staticmethod
+-    def _project(tmp_path: Path, message: str) -> tuple[Path, Path]:
++    def _project(
++        tmp_path: Path, message: str, session_runtime: p.Tests.SessionRuntime
++    ) -> tuple[Path, Path]:
+         project = tmp_path / "catalog-cache"
+         config_path = project / c.Infra.CODEMOD_CONFIG_RELPATH
+         rules = config_path.parent / c.Cli.RULES_DIR_NAME
+@@ -68,14 +70,21 @@ class TestsFlextInfraRuleCatalogCache:
+             f"message: '{message}'\nrule:\n  pattern: only($VALUE)\n",
+             encoding="utf-8",
+         )
++        # The rule plan reads the target repository's own runtime, so the
++        # fixture is a Git checkout that owns a provisioned environment.
++        u.Tests.initialize_git_repo(project)
++        tm.ok(
++            u.Tests.provision_scan_workspace(project, session_runtime=session_runtime)
++        )
+         return project, rule
+ 
+     def test_unchanged_catalog_preserves_the_public_plan(
+         self,
+         tmp_path: Path,
++        session_runtime: p.Tests.SessionRuntime,
+     ) -> None:
+         """Repeated planning preserves every rule's authenticated identity."""
+-        project, _ = self._project(tmp_path, "first")
++        project, _ = self._project(tmp_path, "first", session_runtime)
+ 
+         with u.Infra.codemod_workspace_snapshot(project) as snapshot:
+             first = tm.ok(u.Infra.codemod_rule_plan(snapshot))
+@@ -90,9 +99,10 @@ class TestsFlextInfraRuleCatalogCache:
+     def test_an_edited_rule_is_a_new_key_never_the_stale_rule(
+         self,
+         tmp_path: Path,
++        session_runtime: p.Tests.SessionRuntime,
+     ) -> None:
+         """Changing a rule's text re-parses it under a new content key."""
+-        project, rule = self._project(tmp_path, "before")
++        project, rule = self._project(tmp_path, "before", session_runtime)
+         with u.Infra.codemod_workspace_snapshot(project) as snapshot:
+             first = tm.ok(u.Infra.codemod_rule_plan(snapshot))
+         rule.write_text(
+@@ -107,10 +117,10 @@ class TestsFlextInfraRuleCatalogCache:
+         tm.that(edited["cache-only"], ne=local["cache-only"])
+ 
+     def test_utility_only_generated_provider_drives_catalog_scope(
+-        self, tmp_path: Path
++        self, tmp_path: Path, session_runtime: p.Tests.SessionRuntime
+     ) -> None:
+         """A catalog rewrite consumes generated utilities and the declared scope."""
+-        project, rule = self._project(tmp_path, "generated facts")
++        project, rule = self._project(tmp_path, "generated facts", session_runtime)
+         selected = project / "src" / "selected.py"
+         excluded = project / "src" / "excluded.py"
+         for source in (selected, excluded):
+@@ -163,10 +173,12 @@ class TestsFlextInfraRuleCatalogCache:
+         tm.that(excluded.read_text(encoding=c.DEFAULT_ENCODING), eq="only(7)\n")
+ 
+     def test_parameterized_utility_keeps_argument_captures_and_formal_shadow(
+-        self, tmp_path: Path
++        self, tmp_path: Path, session_runtime: p.Tests.SessionRuntime
+     ) -> None:
+         """Native arguments export their capture instead of a homonymous utility."""
+-        project, rule = self._project(tmp_path, "parameterized utility")
++        project, rule = self._project(
++            tmp_path, "parameterized utility", session_runtime
++        )
+         consumer = project / "src" / "consumer.py"
+         consumer.write_text("only(7)\nwrong(8)\n", encoding=c.DEFAULT_ENCODING)
+         catalog = rule.parent.parent
+@@ -229,7 +241,7 @@ class TestsFlextInfraRuleCatalogCache:
+         native_consumer: p.Tests.NativeConsumer,
+     ) -> None:
+         """A fresh process derives the same public plan from authored sources."""
+-        project, rule_path = self._project(tmp_path, "native")
++        project, rule_path = self._project(tmp_path, "native", session_runtime)
+         with u.Infra.codemod_workspace_snapshot(project) as snapshot:
+             plan = tm.ok(u.Infra.codemod_rule_plan(snapshot))
+         expected = next(rule for rule in plan.rules if rule.resource == rule_path)

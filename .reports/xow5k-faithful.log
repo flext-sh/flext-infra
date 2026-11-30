@@ -1,0 +1,754 @@
+bringing up nodes...
+bringing up nodes...
+
+..F...FF.FFFFF.FFF....FFFFFFF...F..FE...FF.FFFF.FFEEEEE                                                          [100%]
+======================================================== ERRORS ========================================================
+_ ERROR at teardown of TestsFlextInfraPortableBindingRewire.test_native_binding_replay_after_supplier_retirement[binding2] _
+[gw0] linux -- Python 3.13.17 /home/marlonsc/flext-wip-flext-xow5k/.venv/bin/python
+E   ResourceWarning: subprocess 244559 is still running
+
+The above exception was the direct cause of the following exception:
+E   pytest.PytestUnraisableExceptionWarning: Exception ignored in: <function Popen.__del__ at 0x7f5ddcda4400>
+    Enable tracemalloc to get traceback where the object was allocated.
+    See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+------------------------------------------------- Captured stdout call -------------------------------------------------
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ Stack of <unknown> (140041128421056) ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 411, in _perform_spawn
+    reply.run()
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 341, in run
+    self._result = func(*args, **kwargs)
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 1160, in _thread_receiver
+    msg = Message.from_io(io)
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 567, in from_io
+    header = io.read(9)  # type 1, channel 4, payload 4
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 534, in read
+    data = self._read(numbytes - len(buf))
+_ ERROR at setup of TestsFlextInfraCodemodScanCacheContentKey.test_unchanged_rescan_hits_and_one_change_rescans_one_source _
+[gw0] linux -- Python 3.13.17 /home/marlonsc/flext-wip-flext-xow5k/.venv/bin/python
+E   KeyError: 'GITHUB_TOKEN'
+------------------------------------------------ Captured stdout setup -------------------------------------------------
+INFO: operation=generate root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo scope=self surface=makefile pid=232962 profile=False profile_output=None
+INFO: operation=generate root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo barrier=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo/.git/flext-infra.lock
+INFO: stage=planning state=start root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo
+INFO: stage=plan repositories=1
+INFO: stage=repository state=start repository=flext-demo root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo source_root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo surface=makefile role=standalone
+INFO: stage=repository state=end repository=flext-demo surface=makefile elapsed=1.677s files=1
+[1/1] flext-demo plan ...
+  [OK] plan     flext-demo               1.68s
+INFO: stage=planning state=end root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo elapsed=2.803s files=1 failed=False
+INFO: stage=admission state=start root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo files=1
+INFO: stage=admission-docs state=start
+INFO: stage=admission-docs state=end files=1
+INFO: stage=admission-normalization state=start files=1
+INFO: stage=admission-normalization state=end
+INFO: stage=admission state=end root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo elapsed=0.017s failed=False
+INFO: stage=publication state=start root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo files=1
+DEBUG: file_changes: verify pid=232962 observed=1 lock=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo/.git/flext-infra.lock
+DEBUG: file_changes: publish pid=232962 path=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo/Makefile before_inode=None before_bytes=None desired_bytes=82822
+INFO: stage=publication state=end root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo elapsed=0.033s written=1 failed=False
+INFO: operation=generate root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo scope=self surface=envrc pid=232962 profile=False profile_output=None
+INFO: operation=generate root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo barrier=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo/.git/flext-infra.lock
+INFO: stage=planning state=start root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo
+INFO: stage=plan repositories=1
+INFO: stage=repository state=start repository=flext-demo root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo source_root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo surface=envrc role=standalone
+INFO: stage=repository state=end repository=flext-demo surface=envrc elapsed=0.306s files=1
+[1/1] flext-demo plan ...
+  [OK] plan     flext-demo               0.31s
+INFO: stage=planning state=end root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo elapsed=1.387s files=1 failed=False
+INFO: stage=admission state=start root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo files=1
+INFO: stage=admission-docs state=start
+INFO: stage=admission-docs state=end files=1
+INFO: stage=admission-normalization state=start files=1
+INFO: stage=admission-normalization state=end
+INFO: stage=admission state=end root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo elapsed=0.001s failed=False
+INFO: stage=publication state=start root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo files=1
+DEBUG: file_changes: verify pid=232962 observed=1 lock=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo/.git/flext-infra.lock
+DEBUG: file_changes: publish pid=232962 path=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo/.envrc before_inode=None before_bytes=None desired_bytes=11129
+INFO: stage=publication state=end root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo elapsed=0.048s written=1 failed=False
+INFO: operation=generate root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo scope=self surface=pyproject pid=232962 profile=False profile_output=None
+INFO: operation=generate root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo barrier=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo/.git/flext-infra.lock
+INFO: stage=planning state=start root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo
+INFO: stage=plan repositories=1
+INFO: stage=repository state=start repository=flext-demo root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo source_root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo surface=pyproject role=standalone
+INFO:   stage=pyproject repository=flext-demo
+INFO:   stage=templates repository=flext-demo
+INFO: stage=repository state=end repository=flext-demo surface=pyproject elapsed=2.286s files=1
+[1/1] flext-demo plan ...
+  [OK] plan     flext-demo               2.29s
+INFO: stage=planning state=end root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo elapsed=2.648s files=1 failed=False
+INFO: stage=admission state=start root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo files=1
+INFO: stage=admission-docs state=start
+INFO: stage=admission-docs state=end files=1
+INFO: stage=admission-normalization state=start files=1
+INFO: stage=admission-normalization state=end
+INFO: stage=admission state=end root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo elapsed=0.009s failed=False
+INFO: stage=publication state=start root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo files=1
+DEBUG: file_changes: verify pid=232962 observed=1 lock=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo/.git/flext-infra.lock
+DEBUG: file_changes: publish pid=232962 path=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo/pyproject.toml before_inode=1383835222 before_bytes=1796 desired_bytes=14220
+INFO: stage=publication state=end root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo elapsed=0.859s written=1 failed=False
+------------------------------------------------ Captured stderr setup -------------------------------------------------
+gate admission: gen waiting, position 13, capacity 2, holders: gen pid 2559209 /home/marlonsc/flext/worktrees/flext-9xjw0, tests pid 3082007 /home/marlonsc/ai-hub-wip-aihub-kyzlu
+gate admission: gen waiting, position 12, capacity 2, holders: gen pid 2559209 /home/marlonsc/flext/worktrees/flext-9xjw0, check pid 3088019 /home/marlonsc/ai-hub-wip-aihub-kyzlu
+gate admission: gen waiting, position 12, capacity 2, holders: gen pid 2559209 /home/marlonsc/flext/worktrees/flext-9xjw0
+gate admission: gen waiting, position 11, capacity 2, holders: gen pid 2559209 /home/marlonsc/flext/worktrees/flext-9xjw0, tests pid 3148375 /home/marlonsc/algar-oud-mig-wip-algar-hg3a
+gate admission: gen waiting, position 10, capacity 2, holders: gen pid 2559209 /home/marlonsc/flext/worktrees/flext-9xjw0, tests pid 3145271 /home/marlonsc/worktrees/algar-oud-mig/u6zd-lb-single-write-20261117
+gate admission: gen waiting, position 9, capacity 2, holders: gen pid 2559209 /home/marlonsc/flext/worktrees/flext-9xjw0, tests pid 3145271 /home/marlonsc/worktrees/algar-oud-mig/u6zd-lb-single-write-20261117
+gate admission: gen waiting, position 8, capacity 2, holders: gen pid 2559209 /home/marlonsc/flext/worktrees/flext-9xjw0, gen pid 3264013 /home/marlonsc/worktrees/flext-infra/facade-upstream-first-20261119
+gate admission: gen waiting, position 7, capacity 2, holders: gen pid 2559209 /home/marlonsc/flext/worktrees/flext-9xjw0, check pid 3278263 /home/marlonsc/flext/worktrees/flext-3p8fq
+gate admission: gen waiting, position 7, capacity 2, holders: gen pid 2559209 /home/marlonsc/flext/worktrees/flext-9xjw0
+gate admission: gen waiting, position 6, capacity 2, holders: gen pid 2559209 /home/marlonsc/flext/worktrees/flext-9xjw0, gen pid 3460688 /home/marlonsc/ai-hub-wip-aihub-kdrjg.27
+gate admission: gen waiting, position 6, capacity 2, holders: gen pid 3460688 /home/marlonsc/ai-hub-wip-aihub-kdrjg.27
+gate admission: gen waiting, position 5, capacity 2, holders: gen pid 3460688 /home/marlonsc/ai-hub-wip-aihub-kdrjg.27, gen pid 3569680 /home/marlonsc/datacosmos/worktrees/dcos-7k3
+gate admission: gen waiting, position 4, capacity 2, holders: gen pid 3569680 /home/marlonsc/datacosmos/worktrees/dcos-7k3, check pid 3992494 /home/marlonsc/ai-hub-wip-aihub-kdrjg.23
+gate admission: gen waiting, position 3, capacity 2, holders: check pid 3992494 /home/marlonsc/ai-hub-wip-aihub-kdrjg.23, tests pid 3992285 /home/marlonsc/ai-hub-wip-aihub-kh42o
+gate admission: gen waiting, position 3, capacity 2, holders: tests pid 3992285 /home/marlonsc/ai-hub-wip-aihub-kh42o
+gate admission: gen waiting, position 2, capacity 2, holders: tests pid 3992285 /home/marlonsc/ai-hub-wip-aihub-kh42o, check pid 70388 /home/marlonsc/worktrees/flext-infra/flext-jiu3v
+gate admission: gen waiting, position 1, capacity 2, holders: tests pid 3992285 /home/marlonsc/ai-hub-wip-aihub-kh42o, check pid 161741 /home/marlonsc/flext/.claude/worktrees/beautiful-sammet-15904c/worktrees/flext-infra-b4gw3.6
+gate admission: gen admitted
+_ ERROR at teardown of TestsFlextInfraCodemodScanCacheContentKey.test_unchanged_rescan_hits_and_one_change_rescans_one_source _
+[gw0] linux -- Python 3.13.17 /home/marlonsc/flext-wip-flext-xow5k/.venv/bin/python
+E   ResourceWarning: subprocess 249349 is still running
+
+The above exception was the direct cause of the following exception:
+E   pytest.PytestUnraisableExceptionWarning: Exception ignored in: <function Popen.__del__ at 0x7f5ddcda4400>
+    Enable tracemalloc to get traceback where the object was allocated.
+    See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+------------------------------------------------ Captured stdout setup -------------------------------------------------
+INFO: operation=generate root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo scope=self surface=makefile pid=232962 profile=False profile_output=None
+INFO: operation=generate root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo barrier=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo/.git/flext-infra.lock
+INFO: stage=planning state=start root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo
+INFO: stage=plan repositories=1
+INFO: stage=repository state=start repository=flext-demo root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo source_root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo surface=makefile role=standalone
+INFO: stage=repository state=end repository=flext-demo surface=makefile elapsed=1.677s files=1
+[1/1] flext-demo plan ...
+  [OK] plan     flext-demo               1.68s
+INFO: stage=planning state=end root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo elapsed=2.803s files=1 failed=False
+INFO: stage=admission state=start root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo files=1
+INFO: stage=admission-docs state=start
+INFO: stage=admission-docs state=end files=1
+INFO: stage=admission-normalization state=start files=1
+INFO: stage=admission-normalization state=end
+INFO: stage=admission state=end root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo elapsed=0.017s failed=False
+INFO: stage=publication state=start root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo files=1
+DEBUG: file_changes: verify pid=232962 observed=1 lock=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo/.git/flext-infra.lock
+DEBUG: file_changes: publish pid=232962 path=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo/Makefile before_inode=None before_bytes=None desired_bytes=82822
+INFO: stage=publication state=end root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo elapsed=0.033s written=1 failed=False
+INFO: operation=generate root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo scope=self surface=envrc pid=232962 profile=False profile_output=None
+INFO: operation=generate root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo barrier=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo/.git/flext-infra.lock
+INFO: stage=planning state=start root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo
+INFO: stage=plan repositories=1
+INFO: stage=repository state=start repository=flext-demo root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo source_root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo surface=envrc role=standalone
+INFO: stage=repository state=end repository=flext-demo surface=envrc elapsed=0.306s files=1
+[1/1] flext-demo plan ...
+  [OK] plan     flext-demo               0.31s
+INFO: stage=planning state=end root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo elapsed=1.387s files=1 failed=False
+INFO: stage=admission state=start root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo files=1
+INFO: stage=admission-docs state=start
+INFO: stage=admission-docs state=end files=1
+INFO: stage=admission-normalization state=start files=1
+INFO: stage=admission-normalization state=end
+INFO: stage=admission state=end root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo elapsed=0.001s failed=False
+INFO: stage=publication state=start root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo files=1
+DEBUG: file_changes: verify pid=232962 observed=1 lock=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo/.git/flext-infra.lock
+DEBUG: file_changes: publish pid=232962 path=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo/.envrc before_inode=None before_bytes=None desired_bytes=11129
+INFO: stage=publication state=end root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo elapsed=0.048s written=1 failed=False
+INFO: operation=generate root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo scope=self surface=pyproject pid=232962 profile=False profile_output=None
+INFO: operation=generate root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo barrier=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo/.git/flext-infra.lock
+INFO: stage=planning state=start root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo
+INFO: stage=plan repositories=1
+INFO: stage=repository state=start repository=flext-demo root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo source_root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo surface=pyproject role=standalone
+INFO:   stage=pyproject repository=flext-demo
+INFO:   stage=templates repository=flext-demo
+INFO: stage=repository state=end repository=flext-demo surface=pyproject elapsed=2.286s files=1
+[1/1] flext-demo plan ...
+  [OK] plan     flext-demo               2.29s
+INFO: stage=planning state=end root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo elapsed=2.648s files=1 failed=False
+INFO: stage=admission state=start root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo files=1
+INFO: stage=admission-docs state=start
+INFO: stage=admission-docs state=end files=1
+INFO: stage=admission-normalization state=start files=1
+INFO: stage=admission-normalization state=end
+INFO: stage=admission state=end root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo elapsed=0.009s failed=False
+INFO: stage=publication state=start root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo files=1
+DEBUG: file_changes: verify pid=232962 observed=1 lock=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo/.git/flext-infra.lock
+DEBUG: file_changes: publish pid=232962 path=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo/pyproject.toml before_inode=1383835222 before_bytes=1796 desired_bytes=14220
+INFO: stage=publication state=end root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo elapsed=0.859s written=1 failed=False
+------------------------------------------------ Captured stderr setup -------------------------------------------------
+gate admission: gen waiting, position 13, capacity 2, holders: gen pid 2559209 /home/marlonsc/flext/worktrees/flext-9xjw0, tests pid 3082007 /home/marlonsc/ai-hub-wip-aihub-kyzlu
+gate admission: gen waiting, position 12, capacity 2, holders: gen pid 2559209 /home/marlonsc/flext/worktrees/flext-9xjw0, check pid 3088019 /home/marlonsc/ai-hub-wip-aihub-kyzlu
+gate admission: gen waiting, position 12, capacity 2, holders: gen pid 2559209 /home/marlonsc/flext/worktrees/flext-9xjw0
+gate admission: gen waiting, position 11, capacity 2, holders: gen pid 2559209 /home/marlonsc/flext/worktrees/flext-9xjw0, tests pid 3148375 /home/marlonsc/algar-oud-mig-wip-algar-hg3a
+gate admission: gen waiting, position 10, capacity 2, holders: gen pid 2559209 /home/marlonsc/flext/worktrees/flext-9xjw0, tests pid 3145271 /home/marlonsc/worktrees/algar-oud-mig/u6zd-lb-single-write-20261117
+gate admission: gen waiting, position 9, capacity 2, holders: gen pid 2559209 /home/marlonsc/flext/worktrees/flext-9xjw0, tests pid 3145271 /home/marlonsc/worktrees/algar-oud-mig/u6zd-lb-single-write-20261117
+gate admission: gen waiting, position 8, capacity 2, holders: gen pid 2559209 /home/marlonsc/flext/worktrees/flext-9xjw0, gen pid 3264013 /home/marlonsc/worktrees/flext-infra/facade-upstream-first-20261119
+gate admission: gen waiting, position 7, capacity 2, holders: gen pid 2559209 /home/marlonsc/flext/worktrees/flext-9xjw0, check pid 3278263 /home/marlonsc/flext/worktrees/flext-3p8fq
+gate admission: gen waiting, position 7, capacity 2, holders: gen pid 2559209 /home/marlonsc/flext/worktrees/flext-9xjw0
+gate admission: gen waiting, position 6, capacity 2, holders: gen pid 2559209 /home/marlonsc/flext/worktrees/flext-9xjw0, gen pid 3460688 /home/marlonsc/ai-hub-wip-aihub-kdrjg.27
+gate admission: gen waiting, position 6, capacity 2, holders: gen pid 3460688 /home/marlonsc/ai-hub-wip-aihub-kdrjg.27
+gate admission: gen waiting, position 5, capacity 2, holders: gen pid 3460688 /home/marlonsc/ai-hub-wip-aihub-kdrjg.27, gen pid 3569680 /home/marlonsc/datacosmos/worktrees/dcos-7k3
+gate admission: gen waiting, position 4, capacity 2, holders: gen pid 3569680 /home/marlonsc/datacosmos/worktrees/dcos-7k3, check pid 3992494 /home/marlonsc/ai-hub-wip-aihub-kdrjg.23
+gate admission: gen waiting, position 3, capacity 2, holders: check pid 3992494 /home/marlonsc/ai-hub-wip-aihub-kdrjg.23, tests pid 3992285 /home/marlonsc/ai-hub-wip-aihub-kh42o
+gate admission: gen waiting, position 3, capacity 2, holders: tests pid 3992285 /home/marlonsc/ai-hub-wip-aihub-kh42o
+gate admission: gen waiting, position 2, capacity 2, holders: tests pid 3992285 /home/marlonsc/ai-hub-wip-aihub-kh42o, check pid 70388 /home/marlonsc/worktrees/flext-infra/flext-jiu3v
+gate admission: gen waiting, position 1, capacity 2, holders: tests pid 3992285 /home/marlonsc/ai-hub-wip-aihub-kh42o, check pid 161741 /home/marlonsc/flext/.claude/worktrees/beautiful-sammet-15904c/worktrees/flext-infra-b4gw3.6
+gate admission: gen admitted
+_ ERROR at setup of TestsFlextInfraCodemodScanCacheContentKey.test_scan_resolves_tools_from_the_invocation_not_the_scanned_root _
+[gw0] linux -- Python 3.13.17 /home/marlonsc/flext-wip-flext-xow5k/.venv/bin/python
+E   KeyError: 'GITHUB_TOKEN'
+____ ERROR at setup of TestsFlextInfraCodemodScanCacheContentKey.test_rescan_after_repair_reports_no_stale_finding _____
+[gw0] linux -- Python 3.13.17 /home/marlonsc/flext-wip-flext-xow5k/.venv/bin/python
+E   KeyError: 'GITHUB_TOKEN'
+_______ ERROR at setup of TestsFlextInfraCodemodScanCacheBatchProgress.test_stopped_scan_keeps_completed_batches _______
+[gw1] linux -- Python 3.13.17 /home/marlonsc/flext-wip-flext-xow5k/.venv/bin/python
+E   KeyError: 'GITHUB_TOKEN'
+------------------------------------------------ Captured stdout setup -------------------------------------------------
+INFO: operation=generate root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/mwnpe2f76166bed6ji1twm40/project/flext-demo scope=self surface=makefile pid=233003 profile=False profile_output=None
+INFO: operation=generate root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/mwnpe2f76166bed6ji1twm40/project/flext-demo barrier=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/mwnpe2f76166bed6ji1twm40/project/flext-demo/.git/flext-infra.lock
+INFO: stage=planning state=start root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/mwnpe2f76166bed6ji1twm40/project/flext-demo
+INFO: stage=plan repositories=1
+INFO: stage=repository state=start repository=flext-demo root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/mwnpe2f76166bed6ji1twm40/project/flext-demo source_root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/mwnpe2f76166bed6ji1twm40/project/flext-demo surface=makefile role=standalone
+INFO: stage=repository state=end repository=flext-demo surface=makefile elapsed=1.247s files=1
+[1/1] flext-demo plan ...
+  [OK] plan     flext-demo               1.25s
+INFO: stage=planning state=end root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/mwnpe2f76166bed6ji1twm40/project/flext-demo elapsed=1.943s files=1 failed=False
+INFO: stage=admission state=start root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/mwnpe2f76166bed6ji1twm40/project/flext-demo files=1
+INFO: stage=admission-docs state=start
+INFO: stage=admission-docs state=end files=1
+INFO: stage=admission-normalization state=start files=1
+INFO: stage=admission-normalization state=end
+INFO: stage=admission state=end root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/mwnpe2f76166bed6ji1twm40/project/flext-demo elapsed=0.010s failed=False
+INFO: stage=publication state=start root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/mwnpe2f76166bed6ji1twm40/project/flext-demo files=1
+DEBUG: file_changes: verify pid=233003 observed=1 lock=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/mwnpe2f76166bed6ji1twm40/project/flext-demo/.git/flext-infra.lock
+DEBUG: file_changes: publish pid=233003 path=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/mwnpe2f76166bed6ji1twm40/project/flext-demo/Makefile before_inode=None before_bytes=None desired_bytes=82822
+INFO: stage=publication state=end root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/mwnpe2f76166bed6ji1twm40/project/flext-demo elapsed=0.427s written=1 failed=False
+INFO: operation=generate root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/mwnpe2f76166bed6ji1twm40/project/flext-demo scope=self surface=envrc pid=233003 profile=False profile_output=None
+INFO: operation=generate root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/mwnpe2f76166bed6ji1twm40/project/flext-demo barrier=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/mwnpe2f76166bed6ji1twm40/project/flext-demo/.git/flext-infra.lock
+INFO: stage=planning state=start root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/mwnpe2f76166bed6ji1twm40/project/flext-demo
+INFO: stage=plan repositories=1
+INFO: stage=repository state=start repository=flext-demo root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/mwnpe2f76166bed6ji1twm40/project/flext-demo source_root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/mwnpe2f76166bed6ji1twm40/project/flext-demo surface=envrc role=standalone
+INFO: stage=repository state=end repository=flext-demo surface=envrc elapsed=0.178s files=1
+[1/1] flext-demo plan ...
+  [OK] plan     flext-demo               0.18s
+INFO: stage=planning state=end root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/mwnpe2f76166bed6ji1twm40/project/flext-demo elapsed=1.158s files=1 failed=False
+INFO: stage=admission state=start root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/mwnpe2f76166bed6ji1twm40/project/flext-demo files=1
+INFO: stage=admission-docs state=start
+INFO: stage=admission-docs state=end files=1
+INFO: stage=admission-normalization state=start files=1
+INFO: stage=admission-normalization state=end
+INFO: stage=admission state=end root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/mwnpe2f76166bed6ji1twm40/project/flext-demo elapsed=0.001s failed=False
+INFO: stage=publication state=start root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/mwnpe2f76166bed6ji1twm40/project/flext-demo files=1
+DEBUG: file_changes: verify pid=233003 observed=1 lock=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/mwnpe2f76166bed6ji1twm40/project/flext-demo/.git/flext-infra.lock
+DEBUG: file_changes: publish pid=233003 path=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/mwnpe2f76166bed6ji1twm40/project/flext-demo/.envrc before_inode=None before_bytes=None desired_bytes=11129
+INFO: stage=publication state=end root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/mwnpe2f76166bed6ji1twm40/project/flext-demo elapsed=0.032s written=1 failed=False
+INFO: operation=generate root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/mwnpe2f76166bed6ji1twm40/project/flext-demo scope=self surface=pyproject pid=233003 profile=False profile_output=None
+INFO: operation=generate root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/mwnpe2f76166bed6ji1twm40/project/flext-demo barrier=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/mwnpe2f76166bed6ji1twm40/project/flext-demo/.git/flext-infra.lock
+INFO: stage=planning state=start root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/mwnpe2f76166bed6ji1twm40/project/flext-demo
+INFO: stage=plan repositories=1
+INFO: stage=repository state=start repository=flext-demo root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/mwnpe2f76166bed6ji1twm40/project/flext-demo source_root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/mwnpe2f76166bed6ji1twm40/project/flext-demo surface=pyproject role=standalone
+INFO:   stage=pyproject repository=flext-demo
+INFO:   stage=templates repository=flext-demo
+INFO: stage=repository state=end repository=flext-demo surface=pyproject elapsed=1.439s files=1
+[1/1] flext-demo plan ...
+  [OK] plan     flext-demo               1.44s
+INFO: stage=planning state=end root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/mwnpe2f76166bed6ji1twm40/project/flext-demo elapsed=1.762s files=1 failed=False
+INFO: stage=admission state=start root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/mwnpe2f76166bed6ji1twm40/project/flext-demo files=1
+INFO: stage=admission-docs state=start
+INFO: stage=admission-docs state=end files=1
+INFO: stage=admission-normalization state=start files=1
+INFO: stage=admission-normalization state=end
+INFO: stage=admission state=end root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/mwnpe2f76166bed6ji1twm40/project/flext-demo elapsed=0.010s failed=False
+INFO: stage=publication state=start root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/mwnpe2f76166bed6ji1twm40/project/flext-demo files=1
+DEBUG: file_changes: verify pid=233003 observed=1 lock=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/mwnpe2f76166bed6ji1twm40/project/flext-demo/.git/flext-infra.lock
+DEBUG: file_changes: publish pid=233003 path=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/mwnpe2f76166bed6ji1twm40/project/flext-demo/pyproject.toml before_inode=1383835779 before_bytes=1796 desired_bytes=14220
+INFO: stage=publication state=end root=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/mwnpe2f76166bed6ji1twm40/project/flext-demo elapsed=0.036s written=1 failed=False
+------------------------------------------------ Captured stderr setup -------------------------------------------------
+gate admission: gen waiting, position 14, capacity 2, holders: gen pid 2559209 /home/marlonsc/flext/worktrees/flext-9xjw0, tests pid 3082007 /home/marlonsc/ai-hub-wip-aihub-kyzlu
+gate admission: gen waiting, position 13, capacity 2, holders: gen pid 2559209 /home/marlonsc/flext/worktrees/flext-9xjw0, check pid 3088019 /home/marlonsc/ai-hub-wip-aihub-kyzlu
+gate admission: gen waiting, position 13, capacity 2, holders: gen pid 2559209 /home/marlonsc/flext/worktrees/flext-9xjw0
+gate admission: gen waiting, position 12, capacity 2, holders: gen pid 2559209 /home/marlonsc/flext/worktrees/flext-9xjw0, tests pid 3148375 /home/marlonsc/algar-oud-mig-wip-algar-hg3a
+gate admission: gen waiting, position 11, capacity 2, holders: gen pid 2559209 /home/marlonsc/flext/worktrees/flext-9xjw0, tests pid 3145271 /home/marlonsc/worktrees/algar-oud-mig/u6zd-lb-single-write-20261117
+gate admission: gen waiting, position 10, capacity 2, holders: gen pid 2559209 /home/marlonsc/flext/worktrees/flext-9xjw0, tests pid 3145271 /home/marlonsc/worktrees/algar-oud-mig/u6zd-lb-single-write-20261117
+gate admission: gen waiting, position 10, capacity 2, holders: gen pid 2559209 /home/marlonsc/flext/worktrees/flext-9xjw0
+gate admission: gen waiting, position 9, capacity 2, holders: gen pid 2559209 /home/marlonsc/flext/worktrees/flext-9xjw0, gen pid 3264013 /home/marlonsc/worktrees/flext-infra/facade-upstream-first-20261119
+gate admission: gen waiting, position 8, capacity 2, holders: gen pid 2559209 /home/marlonsc/flext/worktrees/flext-9xjw0, check pid 3278263 /home/marlonsc/flext/worktrees/flext-3p8fq
+gate admission: gen waiting, position 8, capacity 2, holders: gen pid 2559209 /home/marlonsc/flext/worktrees/flext-9xjw0
+gate admission: gen waiting, position 7, capacity 2, holders: gen pid 2559209 /home/marlonsc/flext/worktrees/flext-9xjw0, gen pid 3460688 /home/marlonsc/ai-hub-wip-aihub-kdrjg.27
+gate admission: gen waiting, position 7, capacity 2, holders: gen pid 3460688 /home/marlonsc/ai-hub-wip-aihub-kdrjg.27
+gate admission: gen waiting, position 6, capacity 2, holders: gen pid 3460688 /home/marlonsc/ai-hub-wip-aihub-kdrjg.27, gen pid 3569680 /home/marlonsc/datacosmos/worktrees/dcos-7k3
+gate admission: gen waiting, position 5, capacity 2, holders: gen pid 3569680 /home/marlonsc/datacosmos/worktrees/dcos-7k3, check pid 3992494 /home/marlonsc/ai-hub-wip-aihub-kdrjg.23
+gate admission: gen waiting, position 5, capacity 2, holders: check pid 3992494 /home/marlonsc/ai-hub-wip-aihub-kdrjg.23
+gate admission: gen waiting, position 4, capacity 2, holders: check pid 3992494 /home/marlonsc/ai-hub-wip-aihub-kdrjg.23, tests pid 3992285 /home/marlonsc/ai-hub-wip-aihub-kh42o
+gate admission: gen waiting, position 4, capacity 2, holders: tests pid 3992285 /home/marlonsc/ai-hub-wip-aihub-kh42o
+gate admission: gen waiting, position 3, capacity 2, holders: tests pid 3992285 /home/marlonsc/ai-hub-wip-aihub-kh42o, check pid 70388 /home/marlonsc/worktrees/flext-infra/flext-jiu3v
+gate admission: gen waiting, position 2, capacity 2, holders: tests pid 3992285 /home/marlonsc/ai-hub-wip-aihub-kh42o, check pid 161741 /home/marlonsc/flext/.claude/worktrees/beautiful-sammet-15904c/worktrees/flext-infra-b4gw3.6
+gate admission: gen waiting, position 2, capacity 2, holders: tests pid 3992285 /home/marlonsc/ai-hub-wip-aihub-kh42o
+gate admission: gen waiting, position 1, capacity 2, holders: tests pid 3992285 /home/marlonsc/ai-hub-wip-aihub-kh42o, gen pid 232962 /home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/mwnpe05r6166bed6pt2nk090/project/flext-demo
+gate admission: gen admitted
+======================================================= FAILURES =======================================================
+[gw0] linux -- Python 3.13.17 /home/marlonsc/flext-wip-flext-xow5k/.venv/bin/python
+E   Failed: Timeout (>2.0s) from pytest-timeout.
+------------------------------------------------- Captured stdout call -------------------------------------------------
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ Stack of <unknown> (140041128421056) ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 411, in _perform_spawn
+    reply.run()
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 341, in run
+    self._result = func(*args, **kwargs)
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 1160, in _thread_receiver
+    msg = Message.from_io(io)
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 567, in from_io
+    header = io.read(9)  # type 1, channel 4, payload 4
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 534, in read
+    data = self._read(numbytes - len(buf))
+/home/marlonsc/flext-wip-flext-xow5k/flext-cli/src/flext_cli/_utilities/atomic_file_temporary.py:114: Failed: Timeout (>2.0s) from pytest-timeout.
+[gw0] linux -- Python 3.13.17 /home/marlonsc/flext-wip-flext-xow5k/.venv/bin/python
+E   Failed: Timeout (>2.0s) from pytest-timeout.
+------------------------------------------------- Captured stdout call -------------------------------------------------
++++++++++++++++++++++++++++++++++++++++++++++++++++++++ Timeout ++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ Stack of flext-cli-process-stderr (140040935044800) ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  File "/home/marlonsc/.local/share/mise/installs/python/3.13.17/lib/python3.13/threading.py", line 1015, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/marlonsc/.local/share/mise/installs/python/3.13.17/lib/python3.13/threading.py", line 1044, in _bootstrap_inner
+    self.run()
+  File "/home/marlonsc/.local/share/mise/installs/python/3.13.17/lib/python3.13/threading.py", line 995, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/marlonsc/flext-wip-flext-xow5k/flext-cli/src/flext_cli/_utilities/_runtime/process_stream.py", line 72, in _pump_process_output
+    chunk = cls._read_process_chunk(source, state.failures)
+  File "/home/marlonsc/flext-wip-flext-xow5k/flext-cli/src/flext_cli/_utilities/_runtime/process_stream.py", line 99, in _read_process_chunk
+    chunk = source.read(cls._STREAM_CHUNK_BYTES)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ Stack of flext-cli-process-stdout (140040926652096) ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  File "/home/marlonsc/.local/share/mise/installs/python/3.13.17/lib/python3.13/threading.py", line 1015, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/marlonsc/.local/share/mise/installs/python/3.13.17/lib/python3.13/threading.py", line 1044, in _bootstrap_inner
+    self.run()
+  File "/home/marlonsc/.local/share/mise/installs/python/3.13.17/lib/python3.13/threading.py", line 995, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/marlonsc/flext-wip-flext-xow5k/flext-cli/src/flext_cli/_utilities/_runtime/process_stream.py", line 72, in _pump_process_output
+    chunk = cls._read_process_chunk(source, state.failures)
+  File "/home/marlonsc/flext-wip-flext-xow5k/flext-cli/src/flext_cli/_utilities/_runtime/process_stream.py", line 99, in _read_process_chunk
+    chunk = source.read(cls._STREAM_CHUNK_BYTES)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ Stack of flext-cli-process-waiter (140040918259392) ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  File "/home/marlonsc/.local/share/mise/installs/python/3.13.17/lib/python3.13/threading.py", line 1015, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/marlonsc/.local/share/mise/installs/python/3.13.17/lib/python3.13/threading.py", line 1044, in _bootstrap_inner
+    self.run()
+  File "/home/marlonsc/.local/share/mise/installs/python/3.13.17/lib/python3.13/threading.py", line 995, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/marlonsc/flext-wip-flext-xow5k/flext-cli/src/flext_cli/_utilities/_runtime/process_wait.py", line 21, in _wait_for_root_process
+    state.return_codes.append(process.wait())
+  File "/home/marlonsc/.local/share/mise/installs/python/3.13.17/lib/python3.13/subprocess.py", line 1281, in wait
+    return self._wait(timeout=timeout)
+  File "/home/marlonsc/.local/share/mise/installs/python/3.13.17/lib/python3.13/subprocess.py", line 2086, in _wait
+    (pid, sts) = self._try_wait(0)
+  File "/home/marlonsc/.local/share/mise/installs/python/3.13.17/lib/python3.13/subprocess.py", line 2044, in _try_wait
+    (pid, sts) = os.waitpid(self.pid, wait_flags)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ Stack of <unknown> (140041128421056) ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 411, in _perform_spawn
+    reply.run()
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 341, in run
+    self._result = func(*args, **kwargs)
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 1160, in _thread_receiver
+    msg = Message.from_io(io)
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 567, in from_io
+    header = io.read(9)  # type 1, channel 4, payload 4
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 534, in read
+    data = self._read(numbytes - len(buf))
++++++++++++++++++++++++++++++++++++++++++++++++++++++++ Timeout ++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+/home/marlonsc/.local/share/mise/installs/python/3.13.17/lib/python3.13/threading.py:359: Failed: Timeout (>2.0s) from pytest-timeout.
+[gw1] linux -- Python 3.13.17 /home/marlonsc/flext-wip-flext-xow5k/.venv/bin/python
+E   Failed: Timeout (>2.0s) from pytest-timeout.
+------------------------------------------------- Captured stdout call -------------------------------------------------
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ Stack of <unknown> (140021535340224) ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 411, in _perform_spawn
+    reply.run()
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 341, in run
+    self._result = func(*args, **kwargs)
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 1160, in _thread_receiver
+    msg = Message.from_io(io)
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 567, in from_io
+    header = io.read(9)  # type 1, channel 4, payload 4
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 534, in read
+    data = self._read(numbytes - len(buf))
+/home/marlonsc/flext-wip-flext-xow5k/flext-cli/src/flext_cli/_utilities/atomic_file_descriptor.py:155: Failed: Timeout (>2.0s) from pytest-timeout.
+[gw0] linux -- Python 3.13.17 /home/marlonsc/flext-wip-flext-xow5k/.venv/bin/python
+E   Failed: Timeout (>2.0s) from pytest-timeout.
+------------------------------------------------- Captured stdout call -------------------------------------------------
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ Stack of <unknown> (140041128421056) ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 411, in _perform_spawn
+    reply.run()
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 341, in run
+    self._result = func(*args, **kwargs)
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 1160, in _thread_receiver
+    msg = Message.from_io(io)
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 567, in from_io
+    header = io.read(9)  # type 1, channel 4, payload 4
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 534, in read
+    data = self._read(numbytes - len(buf))
+/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/_pytest/assertion/rewrite.py:358: Failed: Timeout (>2.0s) from pytest-timeout.
+[gw1] linux -- Python 3.13.17 /home/marlonsc/flext-wip-flext-xow5k/.venv/bin/python
+E   Failed: Timeout (>2.0s) from pytest-timeout.
+------------------------------------------------- Captured stdout call -------------------------------------------------
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ Stack of <unknown> (140021535340224) ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 411, in _perform_spawn
+    reply.run()
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 341, in run
+    self._result = func(*args, **kwargs)
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 1160, in _thread_receiver
+    msg = Message.from_io(io)
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 567, in from_io
+    header = io.read(9)  # type 1, channel 4, payload 4
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 534, in read
+    data = self._read(numbytes - len(buf))
+/home/marlonsc/.local/share/mise/installs/python/3.13.17/lib/python3.13/pathlib/_local.py:289: Failed: Timeout (>2.0s) from pytest-timeout.
+[gw0] linux -- Python 3.13.17 /home/marlonsc/flext-wip-flext-xow5k/.venv/bin/python
+E   AttributeError: 'pathlib._local.PosixPath' object has no attribute '_str_normcase_cached'. Did you mean: '_parts_normcase_cached'?
+
+During handling of the above exception, another exception occurred:
+E   Failed: Timeout (>2.0s) from pytest-timeout.
+------------------------------------------------- Captured stdout call -------------------------------------------------
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ Stack of <unknown> (140041128421056) ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 411, in _perform_spawn
+    reply.run()
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 341, in run
+    self._result = func(*args, **kwargs)
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 1160, in _thread_receiver
+    msg = Message.from_io(io)
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 567, in from_io
+    header = io.read(9)  # type 1, channel 4, payload 4
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 534, in read
+    data = self._read(numbytes - len(buf))
+/home/marlonsc/.local/share/mise/installs/python/3.13.17/lib/python3.13/pathlib/_local.py:181: Failed: Timeout (>2.0s) from pytest-timeout.
+[gw1] linux -- Python 3.13.17 /home/marlonsc/flext-wip-flext-xow5k/.venv/bin/python
+E   AttributeError: 'pathlib._local.PosixPath' object has no attribute '_str_normcase_cached'. Did you mean: '_parts_normcase_cached'?
+
+During handling of the above exception, another exception occurred:
+E   Failed: Timeout (>2.0s) from pytest-timeout.
+------------------------------------------------- Captured stdout call -------------------------------------------------
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ Stack of <unknown> (140021535340224) ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 411, in _perform_spawn
+    reply.run()
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 341, in run
+    self._result = func(*args, **kwargs)
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 1160, in _thread_receiver
+    msg = Message.from_io(io)
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 567, in from_io
+    header = io.read(9)  # type 1, channel 4, payload 4
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 534, in read
+    data = self._read(numbytes - len(buf))
+/home/marlonsc/.local/share/mise/installs/python/3.13.17/lib/python3.13/pathlib/_local.py:181: Failed: Timeout (>2.0s) from pytest-timeout.
+[gw0] linux -- Python 3.13.17 /home/marlonsc/flext-wip-flext-xow5k/.venv/bin/python
+E   Failed: Timeout (>2.0s) from pytest-timeout.
+------------------------------------------------- Captured stdout call -------------------------------------------------
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ Stack of <unknown> (140041128421056) ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 411, in _perform_spawn
+    reply.run()
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 341, in run
+    self._result = func(*args, **kwargs)
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 1160, in _thread_receiver
+    msg = Message.from_io(io)
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 567, in from_io
+    header = io.read(9)  # type 1, channel 4, payload 4
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 534, in read
+    data = self._read(numbytes - len(buf))
+/home/marlonsc/flext-wip-flext-xow5k/flext-cli/src/flext_cli/_utilities/atomic_file_durability.py:26: Failed: Timeout (>2.0s) from pytest-timeout.
+[gw0] linux -- Python 3.13.17 /home/marlonsc/flext-wip-flext-xow5k/.venv/bin/python
+E   Failed: Timeout (>2.0s) from pytest-timeout.
+------------------------------------------------- Captured stdout call -------------------------------------------------
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ Stack of <unknown> (140041128421056) ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 411, in _perform_spawn
+    reply.run()
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 341, in run
+    self._result = func(*args, **kwargs)
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 1160, in _thread_receiver
+    msg = Message.from_io(io)
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 567, in from_io
+    header = io.read(9)  # type 1, channel 4, payload 4
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 534, in read
+    data = self._read(numbytes - len(buf))
+/home/marlonsc/flext-wip-flext-xow5k/flext-cli/src/flext_cli/_utilities/atomic_file_temporary.py:114: Failed: Timeout (>2.0s) from pytest-timeout.
+[gw1] linux -- Python 3.13.17 /home/marlonsc/flext-wip-flext-xow5k/.venv/bin/python
+E   Failed: Timeout (>2.0s) from pytest-timeout.
+------------------------------------------------- Captured stdout call -------------------------------------------------
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ Stack of <unknown> (140021535340224) ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 411, in _perform_spawn
+    reply.run()
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 341, in run
+    self._result = func(*args, **kwargs)
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 1160, in _thread_receiver
+    msg = Message.from_io(io)
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 567, in from_io
+    header = io.read(9)  # type 1, channel 4, payload 4
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 534, in read
+    data = self._read(numbytes - len(buf))
+/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/rope/base/fscommands.py:268: Failed: Timeout (>2.0s) from pytest-timeout.
+[gw0] linux -- Python 3.13.17 /home/marlonsc/flext-wip-flext-xow5k/.venv/bin/python
+E   Failed: Timeout (>2.0s) from pytest-timeout.
+------------------------------------------------- Captured stdout call -------------------------------------------------
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ Stack of <unknown> (140041128421056) ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 411, in _perform_spawn
+    reply.run()
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 341, in run
+    self._result = func(*args, **kwargs)
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 1160, in _thread_receiver
+    msg = Message.from_io(io)
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 567, in from_io
+    header = io.read(9)  # type 1, channel 4, payload 4
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 534, in read
+    data = self._read(numbytes - len(buf))
+<frozen codecs>:322: Failed: Timeout (>2.0s) from pytest-timeout.
+[gw0] linux -- Python 3.13.17 /home/marlonsc/flext-wip-flext-xow5k/.venv/bin/python
+E   Failed: Timeout (>2.0s) from pytest-timeout.
+------------------------------------------------- Captured stdout call -------------------------------------------------
++++++++++++++++++++++++++++++++++++++++++++++++++++++++ Timeout ++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ Stack of flext-cli-process-stderr (140040935044800) ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  File "/home/marlonsc/.local/share/mise/installs/python/3.13.17/lib/python3.13/threading.py", line 1015, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/marlonsc/.local/share/mise/installs/python/3.13.17/lib/python3.13/threading.py", line 1044, in _bootstrap_inner
+    self.run()
+  File "/home/marlonsc/.local/share/mise/installs/python/3.13.17/lib/python3.13/threading.py", line 995, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/marlonsc/flext-wip-flext-xow5k/flext-cli/src/flext_cli/_utilities/_runtime/process_stream.py", line 72, in _pump_process_output
+    chunk = cls._read_process_chunk(source, state.failures)
+  File "/home/marlonsc/flext-wip-flext-xow5k/flext-cli/src/flext_cli/_utilities/_runtime/process_stream.py", line 99, in _read_process_chunk
+    chunk = source.read(cls._STREAM_CHUNK_BYTES)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ Stack of flext-cli-process-stdout (140040926652096) ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  File "/home/marlonsc/.local/share/mise/installs/python/3.13.17/lib/python3.13/threading.py", line 1015, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/marlonsc/.local/share/mise/installs/python/3.13.17/lib/python3.13/threading.py", line 1044, in _bootstrap_inner
+    self.run()
+  File "/home/marlonsc/.local/share/mise/installs/python/3.13.17/lib/python3.13/threading.py", line 995, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/marlonsc/flext-wip-flext-xow5k/flext-cli/src/flext_cli/_utilities/_runtime/process_stream.py", line 72, in _pump_process_output
+    chunk = cls._read_process_chunk(source, state.failures)
+  File "/home/marlonsc/flext-wip-flext-xow5k/flext-cli/src/flext_cli/_utilities/_runtime/process_stream.py", line 99, in _read_process_chunk
+    chunk = source.read(cls._STREAM_CHUNK_BYTES)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ Stack of flext-cli-process-waiter (140040918259392) ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  File "/home/marlonsc/.local/share/mise/installs/python/3.13.17/lib/python3.13/threading.py", line 1015, in _bootstrap
+    self._bootstrap_inner()
+  File "/home/marlonsc/.local/share/mise/installs/python/3.13.17/lib/python3.13/threading.py", line 1044, in _bootstrap_inner
+    self.run()
+  File "/home/marlonsc/.local/share/mise/installs/python/3.13.17/lib/python3.13/threading.py", line 995, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/marlonsc/flext-wip-flext-xow5k/flext-cli/src/flext_cli/_utilities/_runtime/process_wait.py", line 21, in _wait_for_root_process
+    state.return_codes.append(process.wait())
+  File "/home/marlonsc/.local/share/mise/installs/python/3.13.17/lib/python3.13/subprocess.py", line 1281, in wait
+    return self._wait(timeout=timeout)
+  File "/home/marlonsc/.local/share/mise/installs/python/3.13.17/lib/python3.13/subprocess.py", line 2086, in _wait
+    (pid, sts) = self._try_wait(0)
+  File "/home/marlonsc/.local/share/mise/installs/python/3.13.17/lib/python3.13/subprocess.py", line 2044, in _try_wait
+    (pid, sts) = os.waitpid(self.pid, wait_flags)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ Stack of <unknown> (140041128421056) ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 411, in _perform_spawn
+    reply.run()
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 341, in run
+    self._result = func(*args, **kwargs)
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 1160, in _thread_receiver
+    msg = Message.from_io(io)
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 567, in from_io
+    header = io.read(9)  # type 1, channel 4, payload 4
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 534, in read
+    data = self._read(numbytes - len(buf))
++++++++++++++++++++++++++++++++++++++++++++++++++++++++ Timeout ++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+/home/marlonsc/.local/share/mise/installs/python/3.13.17/lib/python3.13/threading.py:359: Failed: Timeout (>2.0s) from pytest-timeout.
+[gw0] linux -- Python 3.13.17 /home/marlonsc/flext-wip-flext-xow5k/.venv/bin/python
+E   RuntimeError: Cannot unwrap failed result: cannot open git repository at /home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/test_utility_only_generated_pr0/catalog-cache: /home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/test_utility_only_generated_pr0/catalog-cache
+    {"error":"cannot open git repository at /home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/test_utility_only_generated_pr0/catalog-cache: /home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/test_utility_only_generated_pr0/catalog-cache"}
+/home/marlonsc/flext-wip-flext-xow5k/flext-core/src/flext_core/_result/behavior.py:73: RuntimeError: Cannot unwrap failed result: cannot open git repository at /home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/test_utility_only_generated_pr0/catalog-cache: /home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/test_utility_only_generated_pr0/catalog-cache
+[gw0] linux -- Python 3.13.17 /home/marlonsc/flext-wip-flext-xow5k/.venv/bin/python
+E   RuntimeError: Python source discovery requires a Git checkout: /home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/test_a_fresh_consumer_builds_t0/catalog-cache
+/home/marlonsc/flext-wip-flext-xow5k/flext-infra/src/flext_infra/_utilities/project_discovery.py:817: RuntimeError: Python source discovery requires a Git checkout: /home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/test_a_fresh_consumer_builds_t0/catalog-cache
+[gw0] linux -- Python 3.13.17 /home/marlonsc/flext-wip-flext-xow5k/.venv/bin/python
+E   RuntimeError: Python source discovery requires a Git checkout: /home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/test_unchanged_catalog_preserv0/catalog-cache
+/home/marlonsc/flext-wip-flext-xow5k/flext-infra/src/flext_infra/_utilities/project_discovery.py:817: RuntimeError: Python source discovery requires a Git checkout: /home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/test_unchanged_catalog_preserv0/catalog-cache
+[gw0] linux -- Python 3.13.17 /home/marlonsc/flext-wip-flext-xow5k/.venv/bin/python
+E   RuntimeError: Cannot unwrap failed result: cannot open git repository at /home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/test_parameterized_utility_kee0/catalog-cache: /home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/test_parameterized_utility_kee0/catalog-cache
+    {"error":"cannot open git repository at /home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/test_parameterized_utility_kee0/catalog-cache: /home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/test_parameterized_utility_kee0/catalog-cache"}
+/home/marlonsc/flext-wip-flext-xow5k/flext-core/src/flext_core/_result/behavior.py:73: RuntimeError: Cannot unwrap failed result: cannot open git repository at /home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/test_parameterized_utility_kee0/catalog-cache: /home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/test_parameterized_utility_kee0/catalog-cache
+[gw0] linux -- Python 3.13.17 /home/marlonsc/flext-wip-flext-xow5k/.venv/bin/python
+E   RuntimeError: Python source discovery requires a Git checkout: /home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/test_an_edited_rule_is_a_new_k0/catalog-cache
+/home/marlonsc/flext-wip-flext-xow5k/flext-infra/src/flext_infra/_utilities/project_discovery.py:817: RuntimeError: Python source discovery requires a Git checkout: /home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/test_an_edited_rule_is_a_new_k0/catalog-cache
+[gw1] linux -- Python 3.13.17 /home/marlonsc/flext-wip-flext-xow5k/.venv/bin/python
+E   Failed: Timeout (>2.0s) from pytest-timeout.
+------------------------------------------------- Captured stdout call -------------------------------------------------
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ Stack of <unknown> (140021535340224) ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 411, in _perform_spawn
+    reply.run()
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 341, in run
+    self._result = func(*args, **kwargs)
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 1160, in _thread_receiver
+    msg = Message.from_io(io)
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 567, in from_io
+    header = io.read(9)  # type 1, channel 4, payload 4
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 534, in read
+    data = self._read(numbytes - len(buf))
+/home/marlonsc/flext-wip-flext-xow5k/flext-infra/src/flext_infra/_utilities/facade_members.py:1064: Failed: Timeout (>2.0s) from pytest-timeout.
+[gw0] linux -- Python 3.13.17 /home/marlonsc/flext-wip-flext-xow5k/.venv/bin/python
+E   Failed: Timeout (>2.0s) from pytest-timeout.
+------------------------------------------------- Captured stdout call -------------------------------------------------
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ Stack of <unknown> (140041128421056) ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 411, in _perform_spawn
+    reply.run()
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 341, in run
+    self._result = func(*args, **kwargs)
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 1160, in _thread_receiver
+    msg = Message.from_io(io)
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 567, in from_io
+    header = io.read(9)  # type 1, channel 4, payload 4
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 534, in read
+    data = self._read(numbytes - len(buf))
+/home/marlonsc/.local/share/mise/installs/python/3.13.17/lib/python3.13/selectors.py:398: Failed: Timeout (>2.0s) from pytest-timeout.
+[gw0] linux -- Python 3.13.17 /home/marlonsc/flext-wip-flext-xow5k/.venv/bin/python
+E   Failed: Timeout (>2.0s) from pytest-timeout.
+------------------------------------------------- Captured stdout call -------------------------------------------------
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ Stack of <unknown> (140041128421056) ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 411, in _perform_spawn
+    reply.run()
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 341, in run
+    self._result = func(*args, **kwargs)
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 1160, in _thread_receiver
+    msg = Message.from_io(io)
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 567, in from_io
+    header = io.read(9)  # type 1, channel 4, payload 4
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 534, in read
+    data = self._read(numbytes - len(buf))
+/home/marlonsc/flext-wip-flext-xow5k/flext-cli/src/flext_cli/_utilities/atomic_parent_descriptor.py:273: Failed: Timeout (>2.0s) from pytest-timeout.
+[gw1] linux -- Python 3.13.17 /home/marlonsc/flext-wip-flext-xow5k/.venv/bin/python
+E   RuntimeError: Cannot unwrap failed result: target repository environment is not provisioned: /home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/test_marked_read_is_reported_a0/compat-test-marked-read-is-reported-a0/.venv; run make setup in /home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/test_marked_read_is_reported_a0/compat-test-marked-read-is-reported-a0
+    {"error":"target repository environment is not provisioned: /home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/test_marked_read_is_reported_a0/compat-test-marked-read-is-reported-a0/.venv; run make setup in /home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/test_marked_read_is_reported_a0/compat-test-marked-read-is-reported-a0"}
+/home/marlonsc/flext-wip-flext-xow5k/flext-core/src/flext_core/_result/behavior.py:73: RuntimeError: Cannot unwrap failed result: target repository environment is not provisioned: /home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/test_marked_read_is_reported_a0/compat-test-marked-read-is-reported-a0/.venv; run make setup in /home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/test_marked_read_is_reported_a0/compat-test-marked-read-is-reported-a0
+[gw0] linux -- Python 3.13.17 /home/marlonsc/flext-wip-flext-xow5k/.venv/bin/python
+E   Failed: Timeout (>2.0s) from pytest-timeout.
+------------------------------------------------- Captured stdout call -------------------------------------------------
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ Stack of <unknown> (140041128421056) ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 411, in _perform_spawn
+    reply.run()
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 341, in run
+    self._result = func(*args, **kwargs)
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 1160, in _thread_receiver
+    msg = Message.from_io(io)
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 567, in from_io
+    header = io.read(9)  # type 1, channel 4, payload 4
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 534, in read
+    data = self._read(numbytes - len(buf))
+/home/marlonsc/.local/share/mise/installs/python/3.13.17/lib/python3.13/typing.py:2153: Failed: Timeout (>2.0s) from pytest-timeout.
+[gw0] linux -- Python 3.13.17 /home/marlonsc/flext-wip-flext-xow5k/.venv/bin/python
+E   Failed: Timeout (>2.0s) from pytest-timeout.
+------------------------------------------------- Captured stdout call -------------------------------------------------
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ Stack of <unknown> (140041128421056) ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 411, in _perform_spawn
+    reply.run()
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 341, in run
+    self._result = func(*args, **kwargs)
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 1160, in _thread_receiver
+    msg = Message.from_io(io)
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 567, in from_io
+    header = io.read(9)  # type 1, channel 4, payload 4
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 534, in read
+    data = self._read(numbytes - len(buf))
+/home/marlonsc/.local/share/mise/installs/python/3.13.17/lib/python3.13/email/feedparser.py:489: Failed: Timeout (>2.0s) from pytest-timeout.
+[gw1] linux -- Python 3.13.17 /home/marlonsc/flext-wip-flext-xow5k/.venv/bin/python
+E   Failed: Timeout (>2.0s) from pytest-timeout.
+------------------------------------------------- Captured stdout call -------------------------------------------------
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ Stack of <unknown> (140021535340224) ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 411, in _perform_spawn
+    reply.run()
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 341, in run
+    self._result = func(*args, **kwargs)
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 1160, in _thread_receiver
+    msg = Message.from_io(io)
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 567, in from_io
+    header = io.read(9)  # type 1, channel 4, payload 4
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 534, in read
+    data = self._read(numbytes - len(buf))
+/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/rope/base/fscommands.py:268: Failed: Timeout (>2.0s) from pytest-timeout.
+[gw0] linux -- Python 3.13.17 /home/marlonsc/flext-wip-flext-xow5k/.venv/bin/python
+E   Failed: Timeout (>2.0s) from pytest-timeout.
+------------------------------------------------- Captured stdout call -------------------------------------------------
+INFO: quoted-move candidate digest divergence path=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/test_native_binding_replay_aft4/flext-test-project/src/flext_test_project/legacy.py candidate=e3b0c44298fc physical=747e62dc35bb
+INFO: quoted-move candidate digest divergence path=/home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw0/test_native_binding_replay_aft4/flext-test-project/src/flext_test_project/current.py candidate=747e62dc35bb physical=e3b0c44298fc
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ Stack of <unknown> (140041128421056) ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 411, in _perform_spawn
+    reply.run()
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 341, in run
+    self._result = func(*args, **kwargs)
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 1160, in _thread_receiver
+    msg = Message.from_io(io)
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 567, in from_io
+    header = io.read(9)  # type 1, channel 4, payload 4
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 534, in read
+    data = self._read(numbytes - len(buf))
+/home/marlonsc/.local/share/mise/installs/python/3.13.17/lib/python3.13/selectors.py:398: Failed: Timeout (>2.0s) from pytest-timeout.
+[gw1] linux -- Python 3.13.17 /home/marlonsc/flext-wip-flext-xow5k/.venv/bin/python
+E   Failed: Timeout (>2.0s) from pytest-timeout.
+------------------------------------------------- Captured stdout call -------------------------------------------------
+INFO: mod: import graph start
+INFO: mod: import graph modules=0 file=src/flext_test_project/__init__.py
+INFO: mod: import graph finish modules=5
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ Stack of <unknown> (140021535340224) ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 411, in _perform_spawn
+    reply.run()
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 341, in run
+    self._result = func(*args, **kwargs)
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 1160, in _thread_receiver
+    msg = Message.from_io(io)
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 567, in from_io
+    header = io.read(9)  # type 1, channel 4, payload 4
+  File "/home/marlonsc/flext-wip-flext-xow5k/.venv/lib/python3.13/site-packages/execnet/gateway_base.py", line 534, in read
+    data = self._read(numbytes - len(buf))
+<frozen importlib._bootstrap_external>:1219: Failed: Timeout (>2.0s) from pytest-timeout.
+[gw1] linux -- Python 3.13.17 /home/marlonsc/flext-wip-flext-xow5k/.venv/bin/python
+E   AssertionError: Expected 'target repository environment is not provisioned: /home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/test_unknown_rule_id_fails_bef0/preflight/.venv; run make setup in /home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/test_unknown_rule_id_fails_bef0/preflight' to contain 'unknown codemod rule IDs: no-such-rule-id'
+/home/marlonsc/flext-wip-flext-xow5k/flext-tests/src/flext_tests/_utilities/_matchers/assertions.py:45: AssertionError: Expected 'target repository environment is not provisioned: /home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/test_unknown_rule_id_fails_bef0/preflight/.venv; run make setup in /home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/test_unknown_rule_id_fails_bef0/preflight' to contain 'unknown codemod rule IDs: no-such-rule-id'
+[gw1] linux -- Python 3.13.17 /home/marlonsc/flext-wip-flext-xow5k/.venv/bin/python
+E   AssertionError: Expected success but got failure: target repository environment is not provisioned: /home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/test_authored_rule_id_is_accep0/preflight/.venv; run make setup in /home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/test_authored_rule_id_is_accep0/preflight
+/home/marlonsc/flext-wip-flext-xow5k/flext-tests/src/flext_tests/_utilities/result.py:62: AssertionError: Expected success but got failure: target repository environment is not provisioned: /home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/test_authored_rule_id_is_accep0/preflight/.venv; run make setup in /home/marlonsc/tmp/pytest-of-marlonsc/pytest-14354/popen-gw1/test_authored_rule_id_is_accep0/preflight
+--------------------------------------------------- flext slow tests ---------------------------------------------------
+2 near the ordinary limit; 0 near the slow limit
+  87% of the 2.00s ordinary limit (1.74s): tests/unit/codemod/test_family_letter_upstream_election.py::TestsFlextInfraCodemodFamilyLetterUpstreamElection::test_a_read_of_the_own_namespace_fails_loud
+  85% of the 2.00s ordinary limit (1.70s): tests/unit/codemod/test_facade_member_constraints.py::TestsFlextInfraFacadeMemberConstraints::test_unproven_annotated_assignments_keep_the_unknown_failure[nonclass]
+================================================= slowest 10 durations =================================================
+1221.76s setup    tests/unit/codemod/test_scan_cache_content_key.py::TestsFlextInfraCodemodScanCacheContentKey::test_unchanged_rescan_hits_and_one_change_rescans_one_source
+1221.15s setup    tests/unit/codemod/test_scan_cache_batch_progress.py::TestsFlextInfraCodemodScanCacheBatchProgress::test_stopped_scan_keeps_completed_batches
+3.11s call     tests/unit/codemod/test_portable_rewire_cohorts.py::TestsFlextInfraPortableRewireCohorts::test_reexported_diamond_cohort_replays_after_supplier_retirement[True-False-0]
+2.76s call     tests/unit/codemod/test_facade_member_constraints.py::TestsFlextInfraFacadeMemberConstraints::test_retirements_match_their_relocations
+2.59s call     tests/unit/codemod/test_portable_rewire_cohorts.py::TestsFlextInfraPortableRewireCohorts::test_reexported_diamond_cohort_replays_after_supplier_retirement[False-False-2]
+2.25s call     tests/unit/codemod/test_family_letter_upstream_election.py::TestsFlextInfraCodemodFamilyLetterUpstreamElection::test_an_own_root_binding_is_rebound_upstream_under_each_law
+2.21s call     tests/unit/codemod/test_portable_rewire_bindings.py::TestsFlextInfraPortableBindingRewire::test_native_binding_replay_after_supplier_retirement[binding2]
+2.16s call     tests/unit/codemod/test_facade_member_constraints.py::TestsFlextInfraFacadeMemberConstraints::test_wrong_layer_names_are_unbound_by_their_owner
+2.01s call     tests/unit/codemod/test_portable_rewire_cohorts.py::TestsFlextInfraPortableRewireCohorts::test_reexported_diamond_cohort_replays_after_supplier_retirement[False-False-0]
+2.01s call     tests/unit/codemod/test_portable_rewire_bindings.py::TestsFlextInfraPortableBindingRewire::test_native_binding_replay_after_supplier_retirement[binding4]
+=============================================== short test summary info ================================================
+ERROR tests/unit/codemod/test_portable_rewire_bindings.py::TestsFlextInfraPortableBindingRewire::test_native_binding_replay_after_supplier_retirement[binding2]
+ERROR tests/unit/codemod/test_scan_cache_content_key.py::TestsFlextInfraCodemodScanCacheContentKey::test_unchanged_rescan_hits_and_one_change_rescans_one_source
+ERROR tests/unit/codemod/test_scan_cache_content_key.py::TestsFlextInfraCodemodScanCacheContentKey::test_unchanged_rescan_hits_and_one_change_rescans_one_source
+ERROR tests/unit/codemod/test_scan_cache_content_key.py::TestsFlextInfraCodemodScanCacheContentKey::test_scan_resolves_tools_from_the_invocation_not_the_scanned_root
+ERROR tests/unit/codemod/test_scan_cache_content_key.py::TestsFlextInfraCodemodScanCacheContentKey::test_rescan_after_repair_reports_no_stale_finding
+ERROR tests/unit/codemod/test_scan_cache_batch_progress.py::TestsFlextInfraCodemodScanCacheBatchProgress::test_stopped_scan_keeps_completed_batches
+FAILED tests/unit/codemod/test_portable_rewire_cohorts.py::TestsFlextInfraPortableRewireCohorts::test_reexported_diamond_cohort_replays_after_supplier_retirement[True-False-0]
+FAILED tests/unit/codemod/test_portable_rewire_cohorts.py::TestsFlextInfraPortableRewireCohorts::test_reexported_diamond_cohort_replays_after_supplier_retirement[False-False-0]
+FAILED tests/unit/codemod/test_facade_member_constraints.py::TestsFlextInfraFacadeMemberConstraints::test_documents_scope_their_letter_family
+FAILED tests/unit/codemod/test_portable_rewire_cohorts.py::TestsFlextInfraPortableRewireCohorts::test_reexported_diamond_cohort_replays_after_supplier_retirement[True-True-2]
+FAILED tests/unit/codemod/test_facade_member_constraints.py::TestsFlextInfraFacadeMemberConstraints::test_relocations_name_only_foreign_references
+FAILED tests/unit/codemod/test_portable_rewire_cohorts.py::TestsFlextInfraPortableRewireCohorts::test_reexported_diamond_cohort_replays_after_supplier_retirement[True-True-0]
+FAILED tests/unit/codemod/test_facade_member_constraints.py::TestsFlextInfraFacadeMemberConstraints::test_derivation_is_a_fixed_point
+FAILED tests/unit/codemod/test_portable_rewire_cohorts.py::TestsFlextInfraPortableRewireCohorts::test_reexported_diamond_cohort_replays_after_supplier_retirement[True-False-2]
+FAILED tests/unit/codemod/test_portable_rewire_cohorts.py::TestsFlextInfraPortableRewireCohorts::test_reexported_diamond_cohort_replays_after_supplier_retirement[False-False-2]
+FAILED tests/unit/codemod/test_facade_member_constraints.py::TestsFlextInfraFacadeMemberConstraints::test_retirements_match_their_relocations
+FAILED tests/unit/codemod/test_portable_rewire_cohorts.py::TestsFlextInfraPortableRewireCohorts::test_reexported_diamond_cohort_replays_after_supplier_retirement[False-True-2]
+FAILED tests/unit/codemod/test_portable_rewire_cohorts.py::TestsFlextInfraPortableRewireCohorts::test_reexported_diamond_cohort_replays_after_supplier_retirement[False-True-0]
+FAILED tests/unit/codemod/test_rule_catalog_cache.py::TestsFlextInfraRuleCatalogCache::test_utility_only_generated_provider_drives_catalog_scope
+FAILED tests/unit/codemod/test_rule_catalog_cache.py::TestsFlextInfraRuleCatalogCache::test_a_fresh_consumer_builds_the_same_typed_rules
+FAILED tests/unit/codemod/test_rule_catalog_cache.py::TestsFlextInfraRuleCatalogCache::test_unchanged_catalog_preserves_the_public_plan
+FAILED tests/unit/codemod/test_rule_catalog_cache.py::TestsFlextInfraRuleCatalogCache::test_parameterized_utility_keeps_argument_captures_and_formal_shadow
+FAILED tests/unit/codemod/test_rule_catalog_cache.py::TestsFlextInfraRuleCatalogCache::test_an_edited_rule_is_a_new_key_never_the_stale_rule
+FAILED tests/unit/codemod/test_facade_member_constraints.py::TestsFlextInfraFacadeMemberConstraints::test_wrong_layer_names_are_unbound_by_their_owner
+FAILED tests/unit/codemod/test_portable_rewire_bindings.py::TestsFlextInfraPortableBindingRewire::test_native_binding_replay_after_supplier_retirement[binding3]
+FAILED tests/unit/codemod/test_portable_rewire_bindings.py::TestsFlextInfraPortableBindingRewire::test_native_binding_replay_after_supplier_retirement[binding2]
+FAILED tests/unit/codemod/test_compat_read_all_letters.py::TestsFlextInfraCodemodCompatReadAllLetters::test_marked_read_is_reported_and_rewired_to_its_owner
+FAILED tests/unit/codemod/test_portable_rewire_bindings.py::TestsFlextInfraPortableBindingRewire::test_native_binding_replay_after_supplier_retirement[binding0]
+FAILED tests/unit/codemod/test_portable_rewire_bindings.py::TestsFlextInfraPortableBindingRewire::test_native_binding_replay_after_supplier_retirement[binding1]
+FAILED tests/unit/codemod/test_family_letter_upstream_election.py::TestsFlextInfraCodemodFamilyLetterUpstreamElection::test_an_own_root_binding_is_rebound_upstream_under_each_law
+FAILED tests/unit/codemod/test_portable_rewire_bindings.py::TestsFlextInfraPortableBindingRewire::test_native_binding_replay_after_supplier_retirement[binding4]
+FAILED tests/unit/codemod/test_family_letter_upstream_election.py::TestsFlextInfraCodemodFamilyLetterUpstreamElection::test_each_family_module_binds_the_upstream_exposing_its_reads
+FAILED tests/unit/codemod/test_mod_selection_preflight.py::TestsFlextInfraModSelectionPreflight::test_unknown_rule_id_fails_before_any_run
+FAILED tests/unit/codemod/test_mod_selection_preflight.py::TestsFlextInfraModSelectionPreflight::test_authored_rule_id_is_accepted
+28 failed, 21 passed, 6 errors in 1269.82s (0:21:09)
