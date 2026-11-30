@@ -41,6 +41,21 @@ class FlextInfraCodegenLayoutFiles:
                 applied_status,
                 f"moved {source.name} -> {target.name}",
             ))
+        return self._retire_duplicate(project_dir, source, target, inputs)
+
+    def _retire_duplicate(
+        self,
+        project_dir: Path,
+        source: Path,
+        target: Path,
+        inputs: Sequence[p.Cli.AtomicFileState],
+    ) -> p.Result[tuple[t.Infra.LayoutStatus, str]]:
+        """Retire a duplicate only when the target has identical bytes and mode.
+
+        Returns:
+            The retirement outcome or the original read or collision failure.
+
+        """
         before = u.Cli.atomic_read_binary_file_state(source, required=True)
         if before.failure:
             return r[tuple[t.Infra.LayoutStatus, str]].from_failure(before)
@@ -103,46 +118,29 @@ class FlextInfraCodegenLayoutFiles:
         if captured.failure:
             return result_type.from_failure(captured)
         snapshot = captured.value
-        committed = {
-            entry.path: (entry.oid, entry.mode) for entry in snapshot.head_entries
-        }
-        observed = {entry.path: (entry.oid, entry.mode) for entry in snapshot.files}
-        if (
-            snapshot.index_entries != snapshot.head_entries
-            or observed != committed
-            or set(committed) != {path.relative_to(project_dir) for path in paths}
-        ):
-            return result_type.fail(
-                f"layout retirement requires unchanged content committed in Git: "
-                f"{source.relative_to(project_dir)}",
-            )
-        plans: list[p.Infra.CodegenFilePlan] = []
-        for path in paths:
-            before = u.Cli.atomic_read_binary_file_state(path, required=True)
-            if before.failure:
-                return result_type.from_failure(before)
-            plans.append(
-                m.Infra.CodegenFilePlan(
-                    project=project_dir,
-                    path=path,
-                    before=before.value,
-                    desired_content=None,
-                    desired_mode=None,
-                    inputs=tuple(inputs),
-                    owner="codegen",
-                ),
-            )
-        verified = u.Infra.git_verify_worktree_state(snapshot, project_dir)
-        if verified.failure:
-            return result_type.from_failure(verified)
-        if not verified.value:
-            return result_type.fail(
-                "layout source changed before Git-preserved retirement"
-            )
+        planned = self._plan_retirement(project_dir, source, paths, inputs, snapshot)
+        if planned.failure:
+            return result_type.from_failure(planned)
+        return self._publish_retirement(project_dir, source, snapshot, planned.value)
+
+    @staticmethod
+    def _publish_retirement(
+        project_dir: Path,
+        source: Path,
+        snapshot: p.Infra.GitWorktreeStateSnapshot,
+        plans: tuple[p.Infra.CodegenFilePlan, ...],
+    ) -> p.Result[tuple[t.Infra.LayoutStatus, str]]:
+        """Publish the verified deletion plans and retire their index entries.
+
+        Returns:
+            The retirement outcome or the original publication failure.
+
+        """
+        result_type = r[tuple[t.Infra.LayoutStatus, str]]
         published = u.Infra.publish_codegen_plans(project_dir, plans)
         if published.failure:
             return result_type.from_failure(published)
-        finalized = self._finalize_retirement(
+        finalized = FlextInfraCodegenLayoutFiles._finalize_retirement(
             project_dir, source, snapshot.index_entries
         )
         if finalized.failure:
@@ -161,8 +159,60 @@ class FlextInfraCodegenLayoutFiles:
             f"retired {source.name}; preserved in Git {snapshot.head}",
         ))
 
+    @staticmethod
+    def _plan_retirement(
+        project_dir: Path,
+        source: Path,
+        paths: tuple[Path, ...],
+        inputs: Sequence[p.Cli.AtomicFileState],
+        snapshot: p.Infra.GitWorktreeStateSnapshot,
+    ) -> p.Result[tuple[p.Infra.CodegenFilePlan, ...]]:
+        """Plan deletion only after proving exact committed content.
+
+        Returns:
+            Verified deletion plans or the original failure.
+
+        """
+        committed = {
+            entry.path: (entry.oid, entry.mode) for entry in snapshot.head_entries
+        }
+        observed = {entry.path: (entry.oid, entry.mode) for entry in snapshot.files}
+        if (
+            snapshot.index_entries != snapshot.head_entries
+            or observed != committed
+            or set(committed) != {path.relative_to(project_dir) for path in paths}
+        ):
+            return r[tuple[p.Infra.CodegenFilePlan, ...]].fail(
+                f"layout retirement requires unchanged content committed in Git: "
+                f"{source.relative_to(project_dir)}",
+            )
+        plans: list[p.Infra.CodegenFilePlan] = []
+        for path in paths:
+            before = u.Cli.atomic_read_binary_file_state(path, required=True)
+            if before.failure:
+                return r[tuple[p.Infra.CodegenFilePlan, ...]].from_failure(before)
+            plans.append(
+                m.Infra.CodegenFilePlan(
+                    project=project_dir,
+                    path=path,
+                    before=before.value,
+                    desired_content=None,
+                    desired_mode=None,
+                    inputs=tuple(inputs),
+                    owner="codegen",
+                ),
+            )
+        verified = u.Infra.git_verify_worktree_state(snapshot, project_dir)
+        if verified.failure:
+            return r[tuple[p.Infra.CodegenFilePlan, ...]].from_failure(verified)
+        if not verified.value:
+            return r[tuple[p.Infra.CodegenFilePlan, ...]].fail(
+                "layout source changed before Git-preserved retirement"
+            )
+        return r[tuple[p.Infra.CodegenFilePlan, ...]].ok(tuple(plans))
+
+    @staticmethod
     def _finalize_retirement(
-        self,
         project_dir: Path,
         source: Path,
         entries: Sequence[p.Infra.GitWorktreeIndexEntry],
@@ -183,11 +233,11 @@ class FlextInfraCodegenLayoutFiles:
             if retired.failure:
                 return r[bool].from_failure(retired)
         if source.is_dir():
-            return self._prune_empty_dirs(source)
+            return FlextInfraCodegenLayoutFiles._prune_empty_dirs(source)
         return r[bool].ok(value=True)
 
+    @staticmethod
     def _move_path(
-        self,
         project_dir: Path,
         source: Path,
         target: Path,
