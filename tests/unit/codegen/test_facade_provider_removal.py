@@ -9,6 +9,8 @@ from __future__ import annotations
 import ast
 from typing import TYPE_CHECKING
 
+from flext_infra import settings, validate
+from flext_infra._pytest import FlextInfraPytestClock
 from flext_infra.workspace import FlextInfraRopeWorkspace
 from tests import c, p, tm, u
 
@@ -36,8 +38,13 @@ class TestsFlextInfraFacadeProviderRemoval:
         """
         project, directory, facade = stale_facade_checkout
         rendered = tm.ok(
-            u.Infra.facade_component_source(
-                project, facade, directory, family=c.Infra.FacadeFamily.U
+            FlextInfraPytestClock.profile_operation(
+                lambda: u.Infra.facade_component_source(
+                    project, facade, directory, family=c.Infra.FacadeFamily.U
+                ),
+                tm.not_none(settings.Infra.profile_output),
+                is_failure=lambda result: result.failure,
+                after_profile=validate.FlextInfraCProfileReport.report_capture,
             )
         )
         ast.parse(rendered)
