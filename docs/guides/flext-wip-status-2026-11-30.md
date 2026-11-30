@@ -1,18 +1,36 @@
+# Documentation
+
+<!-- TOC START -->
+
+- [FLEXT WIP status and continuation handoff](#flext-wip-status-and-continuation-handoff)
+  - [Document control](#document-control)
+  - [1. Operator mandate and execution boundary](#1-operator-mandate-and-execution-boundary)
+  - [2. Current source identities](#2-current-source-identities)
+  - [3. Evidence that is actually proven](#3-evidence-that-is-actually-proven)
+  - [4. First causal boundary still open: facade regeneration](#4-first-causal-boundary-still-open-facade-regeneration)
+  - [5. Supplier repair and exact adoption boundary](#5-supplier-repair-and-exact-adoption-boundary)
+  - [6. COMPLETE, FULL, harness and Sonar](#6-complete-full-harness-and-sonar)
+  - [7. Other preserved WIP and parent adoption](#7-other-preserved-wip-and-parent-adoption)
+  - [2010/#2011/#2012 are mentioned in the preserved checkpoint but were](#201020112012-are-mentioned-in-the-preserved-checkpoint-but-were)
+
+<!-- TOC END -->
+
 <!--
 Copyright (c) 2026 Datacosmos. All rights reserved.
 SPDX-License-Identifier: MIT
 -->
 
-# FLEXT WIP status and continuation handoff
+## FLEXT WIP status and continuation handoff
 
-## Document control
+### Document control
 
 - Version: **1.0**.
 - Date: **2026-11-30**, America/Sao_Paulo.
 - Author: **Marlon Costa <marlon.costa@datacosmos.com.br>**, Datacosmos.
 - Delivery status: **IN PROGRESS**.
 - Repository: `flext-sh/flext-infra`.
-- Owning continuation: [PR #2948][infra-pr], branch `fix/facade-normalization-timeout`, targeting `0.12.0-dev`.
+- Owning continuation: [PR #2948][infra-pr], targeting `0.12.0-dev` from
+  `fix/facade-normalization-timeout`.
 - Publication scope: this requested Markdown handoff, on the existing continuation PR.
 
 This is a revision-bound handoff requested by the operator. It records observed
@@ -22,7 +40,7 @@ refs, the complete current PR description, checks and reviews before resuming.
 The revisions below are the measured baseline before this documentation commit;
 the PR records the resulting documentation commit and its own CI.
 
-## 1. Operator mandate and execution boundary
+### 1. Operator mandate and execution boundary
 
 The approved goal remains to finish and integrate all relevant FLEXT WIP, one
 delivery at a time, against each repository's integration tip. Preserve concurrent
@@ -40,7 +58,7 @@ the connector. `session-preflight.md:59-72` permits separately authorized Git, P
 and CI evidence when the selected tracker is unavailable, with closure left
 open. This permission does not prove tracker identity or waive runtime acceptance.
 
-### Preflight reconciliation
+#### Preflight reconciliation
 
 | Surface                                                     | Observed state                          | Consequence                                                                           |
 | ----------------------------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------- |
@@ -55,7 +73,7 @@ Earlier local-environment and authentication probes are historical context in
 [PR #2942][old-pr]. The current authorized route is connector/CI; do not repeat
 those probes or request host access as an automatic prerequisite for remote work.
 
-## 2. Current source identities
+### 2. Current source identities
 
 | Scope                                      | Revision or branch                         | State at this snapshot                                              |
 | ------------------------------------------ | ------------------------------------------ | ------------------------------------------------------------------- |
@@ -85,7 +103,7 @@ The regression test remains byte-identical to integration, blob
 `07ad2b8df8f181e1a033b940765ee8069a1c0869`. This document adds no runtime repair.
 [Candidate comparison][infra-compare].
 
-## 3. Evidence that is actually proven
+### 3. Evidence that is actually proven
 
 | Receipt                                                                | Actual revision and population                                            | Result and limit                                                                                                       |
 | ---------------------------------------------------------------------- | ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
@@ -115,7 +133,7 @@ Semgrep succeeded; Cubic was neutral because its monthly review quota
 was exhausted. A neutral check is not a new independent review. Any
 changed HEAD requires evidence and review to be reconciled again.
 
-## 4. First causal boundary still open: facade regeneration
+### 4. First causal boundary still open: facade regeneration
 
 The first red ordinary integration gate is:
 
@@ -157,7 +175,7 @@ history. A later pass does not establish why an earlier timeout occurred.
 Do not increase budgets, omit work, alter workers or markers, replace
 strict C3, or use a private provider to make this case pass.
 
-## 5. Supplier repair and exact adoption boundary
+### 5. Supplier repair and exact adoption boundary
 
 [Rope #70][rope-pr70] integrated the supplier correction, and
 [Rope #71][rope-pr71] corrected the invalid profile attribution and
@@ -191,7 +209,7 @@ writers on the existing PR. [Declaration][pin-owner];
 [supplier-consumer contract][supplier-contract];
 [native writer authority][infra-agents].
 
-### Execution capability still missing
+#### Execution capability still missing
 
 The authored Make template selects approval context in GitHub Actions and
 explicitly rejects `upg` and internal upgrade goals. Ordinary CI consumes
@@ -208,7 +226,7 @@ Adding a maintenance execution/publication route would change the admitted
 execution contract and requires an explicit operator decision. This
 documentation request does not approve that architecture change.
 
-## 6. COMPLETE, FULL, harness and Sonar
+### 6. COMPLETE, FULL, harness and Sonar
 
 | Open gate                         | Current evidence and required continuation                                                                                      |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
@@ -241,9 +259,9 @@ revision. Obtain actual findings through an authorized feedback surface
 before selecting a causal source repair; do not introduce exclusions or
 claim a fix from a changed rating alone.
 
-## 7. Other preserved WIP and parent adoption
+### 7. Other preserved WIP and parent adoption
 
-### Infra PR #2949
+#### Infra PR #2949
 
 [PR #2949][beads-pr] adds the missing `op` type to the authored Gas City
 custom-type catalogue. Its single-line candidate is `2924e686`, based on
@@ -259,7 +277,7 @@ installed-consumer adoption, two-pass convergence and native store checks
 remain open. Preserve this independent WIP and resolve its integration
 serially after the active delivery reaches its required acceptance.
 
-### Parent FLEXT PR #769
+#### Parent FLEXT PR #769
 
 The parent candidate advanced independently with Core adoption. Preserve
 that work; do not overwrite it with the earlier `e43bdb18` snapshot.
@@ -297,7 +315,7 @@ installs the older pin. The parent history also records #772 with
 is a preserved report, **not independently revalidated** here, and
 does not authorize deleting those refs.
 
-### Core and CLI supplier status
+#### Core and CLI supplier status
 
 - [Core #838][core-pr] is integrated at
   `da123f2d0b87cdca92bd06afc0c1c9a25be59c89`, still the observed
@@ -315,7 +333,7 @@ does not authorize deleting those refs.
   not sum their populations without independent evidence. The parent
   candidate still pins `546f3467`, so this is supplier evidence only.
 
-### Meltano #210: integrated source, Docs still red
+#### Meltano #210: integrated source, Docs still red
 
 [Meltano #210][meltano-pr] is **closed and merged**, despite a stale
 opening paragraph in its body saying it remains open. Its preserved
@@ -338,7 +356,7 @@ Repair the actual workflow/template/Make contract through its owners
 when that serial delivery is reached; no manual generated adaptation
 or completed Meltano delivery is claimed here.
 
-### AI Hub #2001: integrated, newer integration still has a failing test
+#### AI Hub #2001: integrated, newer integration still has a failing test
 
 [AI Hub #2001][aihub-pr] is **closed and merged** into `dev` at
 `7e740849f87dd54165f05b30d113ddba9f3bb7ac`, preserving head
@@ -360,12 +378,12 @@ AssertionError: Makefile:124: *** Cannot resolve physical GNU Make executable: m
 This is the observed failure, not an isolated environmental diagnosis.
 [Release 46349312013][aihub-release] also failed. Later lanes
 
-## 2010/#2011/#2012 are mentioned in the preserved checkpoint but were
+### 2010/#2011/#2012 are mentioned in the preserved checkpoint but were
 
 not reconciled in this bounded handoff audit; their current state is
 **unverified**.
 
-### Remaining fleet visibility
+#### Remaining fleet visibility
 
 The original mandate still includes the wider FLEXT WIP census, Beads
 revalidation, unsaved/untracked changes and tracked-artifact cleanup.
@@ -374,7 +392,7 @@ or local buffers are clean. Preserve unknown work and reconcile each
 remaining lane when its dependency-ordered delivery is reached. No
 omitted repository or local buffer is implicitly complete or deletable.
 
-### 8. Historical receipts that must not become current proof
+#### 8. Historical receipts that must not become current proof
 
 | Historical milestone          | Evidence retained                                                                                 | Present limitation                                                                                        |
 | ----------------------------- | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
@@ -391,7 +409,7 @@ scope and consumer they actually cover. The earlier
 [#2942 connector checkpoint][old-pr] remains useful history but is not
 the current integration baseline.
 
-### 9. Ordered continuation and acceptance
+#### 9. Ordered continuation and acceptance
 
 The lifecycle remains `make setup`, planned `make upg` for dependency/lock
 advancement, `make check`, `make build` and `make tests`, with
@@ -436,7 +454,7 @@ documentation and CI must continue to follow their existing owners.
     meets its integrated runtime acceptance. A handoff publication or a
     green diagnostic run is not that closure.
 
-### 10. Traceability ledger
+#### 10. Traceability ledger
 
 ```text
 item | command | directory | exit | decisive output | receipt/SHA | file:line
@@ -448,10 +466,10 @@ supplier | native Make + installed-wheel contracts | Rope dc-use/isolated wheel 
 adoption | catalogue/generation/upg/setup | existing Infra PR2948 | not executed | proposal prepared;writer route unavailable;installed supplier unchanged | 0a345aa8/5cc941b0 | Makefile.j2:135-150;execution-context.md:4069-4075
 full | GitHub dispatch inventory and workflow read | flext-sh/flext-infra remote | API success | latest dispatch historical;no current COMPLETE/FULL/harness proof | 46296681511/bd898497 | .github/workflows/ci.yml:167-180
 sonar | GitHub check-runs read | Infra integration043a52a0 | failure | ReliabilityE;SecurityC;causal findings unverified | check141631165263/043a52a0 | .sonarcloud.properties:6
-handoff | publish this requested Markdown via connector | existing Infra PR2948 | recorded in PR | one documentation path;runtime/source/locks preserved | documentation commit and CI linked in PR | operator request;AGENTS.md:121-126
+handoff | publish Markdown | Infra PR2948 | recorded in PR | documentation only; runtime, source and locks preserved | PR commit and CI | operator request;AGENTS.md:121-126
 ```
 
-### 11. Continuation prompt
+#### 11. Continuation prompt
 
 Copy the following prompt with the current PR and document links. Reconcile
 new remote facts before applying this snapshot.
@@ -502,7 +520,7 @@ documento quando houver mudança material, preservando a história.
 Declare DONE apenas após todo o aceite integrado; até lá, IN PROGRESS.
 ```
 
-### 12. Revision history
+#### 12. Revision history
 
 | Version | Date       | Author                   | Change                                                                                                                                    |
 | ------- | ---------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |

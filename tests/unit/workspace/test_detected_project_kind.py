@@ -36,6 +36,10 @@ class TestsFlextInfraDetectedProjectKind:
         u.Tests.write_native_resolution_project(tmp_path, "import-consumer")
         source = tmp_path / "src" / "import_consumer" / "__init__.py"
         source.write_text("from flext_core import m\n", encoding=c.DEFAULT_ENCODING)
+        source.with_name("AGENTS.md").write_text(
+            "Instructions", encoding=c.DEFAULT_ENCODING
+        )
+        source.with_name("CLAUDE.md").symlink_to("AGENTS.md")
         u.Tests.initialize_git_repo(tmp_path)
         tm.that(
             tm.ok(u.Infra.load_codegen_inputs(tmp_path)).kind,
