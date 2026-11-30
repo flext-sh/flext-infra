@@ -670,7 +670,6 @@ Declare DONE apenas após todo o aceite integrado; até lá, IN PROGRESS.
 | 1.0 | 2026-11-30 | Marlon Costa, Datacosmos | Consolidated current integration, diagnostic, supplier and parent evidence; preserved historical scope and executable continuation cursor |
 | 1.1 | 2026-11-30 | Marlon Costa, Datacosmos | Reconciled concurrent #2949/#2948 integration and normal base merge; preserved Rope #72 and parent #772; recorded the unapproved cProfile substitution and exact new CI boundaries |
 | 1.2 | 2026-11-30 | Marlon Costa, Datacosmos | Qualified two historical references; recorded terminal integration CI/Sonar and the documentation revision 1.1 timeout without transferring results to a new HEAD |
-
 | 1.3 | 2026-11-30 | Marlon Costa, Datacosmos | Preserved concurrent documentation; added parent #773 and auto-merge risks, historical preservation and cleanup evidence, native document convergence and the refreshed continuation prompt |
 
 [infra-pr]: https://github.com/flext-sh/flext-infra/pull/2948
