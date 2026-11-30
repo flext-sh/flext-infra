@@ -35,8 +35,8 @@ The current implementation supersedes the divergent ADR text on these points:
 
 - `APPLY` is removed from every producer and consumer.
 - Configuration declares `latest`. Only `make upg` resolves newer releases and writes
-  the committed `uv.lock` and `mise.lock`; `make setup` and `make check`
-  install frozen from those locks.
+  the committed `uv.lock` and `mise.lock`; `make setup` installs frozen from those
+  locks. `make check` requires the provisioned environment.
 - Mise manages itself through the `[tools]` entry `mise.lock` pins. The fleet toolchain
   has no npm-backed tool; `make setup` installs only the declared tools and proves each
   one is the self-contained locked release (platform ADR-025).
