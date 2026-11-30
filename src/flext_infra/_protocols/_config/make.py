@@ -230,6 +230,11 @@ class FlextInfraProtocolsConfigMake:
             """Canonical Make transport for this typed workflow operation."""
             ...
 
+        @property
+        def make_verb(self) -> str:
+            """Public Make entry point for this typed workflow operation."""
+            ...
+
     @runtime_checkable
     class MakeLifecycleStepSpec(MakeOperationSpec, Protocol):
         """Structural data contract projected from the owning model."""
@@ -753,6 +758,14 @@ class FlextInfraProtocolsConfigMake:
         @property
         def approval_verbs(self) -> tuple[str, ...]:
             """Ordered approval derived once from the validated workflow."""
+            ...
+
+        @property
+        def approval_wrapper_verbs(self) -> tuple[str, ...]:
+            """Structural member projected from the owning model.
+
+            Every public form of an approval operation retains its native handler.
+            """
             ...
 
         @property

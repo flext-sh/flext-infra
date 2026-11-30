@@ -6,13 +6,14 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import ast
 import importlib.util
-from collections.abc import Mapping, Sequence, Set as AbstractSet
+from collections.abc import Mapping, Set as AbstractSet
 from pathlib import Path
 
 from flext_cli import u
 
-from flext_infra import c, m, p, r, t
+from flext_infra import c, p, r
 from flext_infra._models import FlextInfraModelsTransformers
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeRuntimeModules,
@@ -23,7 +24,7 @@ from flext_infra._utilities._rope import (
 
 
 class FlextInfraUtilitiesRopeMovePublication:
-    """Keep lazy publication providers inside the native source transaction."""
+    """Keep lazy publications inside the native source transaction."""
 
     @classmethod
     def rewrite_module_move_publications(
@@ -79,837 +80,393 @@ class FlextInfraUtilitiesRopeMovePublication:
         *,
         identity: str,
         replacement: str,
-        projects: Sequence[p.Infra.RopeProject],
     ) -> p.Result[tuple[p.Infra.SourceRewrite, ...]]:
-        """Plan one owner-proven lazy publication without changing live source.
+        """Rename class publication tokens proven against the native snapshot.
 
         Returns:
-            Exact literal edits, or refusal before the rename is published.
+            Exact literal edits, or a refusal before any source is published.
 
         """
         result_type = r[tuple[p.Infra.SourceRewrite, ...]]
-        if module.get_resource() is None or "::" not in identity:
+        original = identity.rsplit("::", maxsplit=1)[-1].rsplit(".", maxsplit=1)[-1]
+        selected = cls._class_publication_bindings(module, identity)
+        if selected.failure:
+            return result_type.from_failure(selected)
+        if not selected.value:
+            return result_type.ok(())
+        edits: dict[tuple[int, int], p.Infra.SourceRewrite] = {}
+        covered: set[str] = set()
+        metadata: list[ast.expr] = []
+        for mapping, linked_calls in cls._class_publication_mappings(
+            module, selected.value
+        ):
+            planned = cls._class_publication_mapping_edits(
+                module, mapping, selected.value, original, replacement
+            )
+            if planned.failure:
+                return result_type.from_failure(planned)
+            covered.update(planned.value)
+            edits.update(
+                ((edit.start, edit.end), edit)
+                for changes in planned.value.values()
+                for edit in changes
+            )
+            if original in planned.value:
+                metadata.extend(
+                    keyword.value
+                    for call in linked_calls
+                    for keyword in call.keywords
+                    if keyword.arg in {"public_exports", "deferred_members"}
+                )
+        if covered != set(selected.value):
+            return result_type.fail(
+                "Selected class publication has no supported native mapping edits"
+            )
+        if original in selected.value:
+            metadata.extend(
+                node.value
+                for node in module.get_ast().body
+                if isinstance(node, ast.Assign | ast.AnnAssign)
+                and node.value is not None
+                and any(
+                    isinstance(target, ast.Name) and target.id == "__all__"
+                    for target in (
+                        node.targets if isinstance(node, ast.Assign) else (node.target,)
+                    )
+                )
+            )
+            published = cls._class_publication_metadata_edits(
+                module, metadata, original, replacement
+            )
+            if published.failure:
+                return result_type.from_failure(published)
+            edits.update(((edit.start, edit.end), edit) for edit in published.value)
+        return result_type.ok(tuple(edits.values()))
+
+    @staticmethod
+    def _class_publication_bindings(
+        module: p.Infra.RopeSourceModule,
+        identity: str,
+    ) -> p.Result[Mapping[str, p.Infra.SourceClassReference]]:
+        """Select class exports by complete native identity without eager imports.
+
+        Returns:
+            Proven publication routes, or refusal of an incomplete source identity.
+
+        """
+        result_type = r[Mapping[str, p.Infra.SourceClassReference]]
+        resource = module.get_resource()
+        if resource is None or not identity or "::" not in identity:
             return result_type.fail(
                 "Class publication requires a native source identity"
             )
-        index = module.get_source_binding_index()
-        if not FlextInfraUtilitiesRopeRuntimeTypes.source_binding_index(index):
-            return result_type.fail(
-                "Class publication requires the native binding index"
-            )
-        mappings = cls._class_publication_mappings(module, index)
-        if any(mapping.entries is None for mapping in mappings):
-            return result_type.fail("Class publication has an ambiguous native mapping")
-
-        selected = next(
-            (
-                (mapping, keys)
-                for mapping in mappings
-                if (keys := cls._class_publication_keys(module, mapping, identity))
-            ),
-            None,
-        )
-        if selected is None:
-            return result_type.ok(())
-        if len(mappings) != 1:
-            return result_type.fail("Class publication requires one owned installer")
-        return cls._plan_owned_publication(
-            (module, index, projects), *selected, identity, replacement
-        )
-
-    @classmethod
-    def _plan_owned_publication(
-        cls,
-        context: t.Infra.RopePublicationContext,
-        mapping: t.Infra.RopeNativeStringMapping,
-        keys: frozenset[str],
-        identity: str,
-        replacement: str,
-    ) -> p.Result[tuple[p.Infra.SourceRewrite, ...]]:
-        """Admit one identified publication before preparing all literal edits.
-
-        Returns:
-            The complete edits or a refusal for the selected publication.
-
-        """
-        module, index, projects = context
-        result_type = r[tuple[p.Infra.SourceRewrite, ...]]
-        original = identity.rpartition("::")[2].rsplit(".", maxsplit=1)[-1]
-        if original in keys:
-            attributes = module.get_attributes()
-            if replacement in attributes or any(
-                key == replacement for key, _values, _spans in mapping.entries or ()
-            ):
-                return result_type.fail("Class publication destination is occupied")
-            masked = attributes.get(original)
-            if (
-                masked is not None
-                and FlextInfraUtilitiesRopeRuntimeModules.native_object_identity(
-                    masked.get_object()
-                )
-                != identity
-            ):
-                return result_type.fail("Class publication masks a different binding")
-        if not cls._owns_class_publication_installer(module, index, mapping):
-            return result_type.fail(
-                "Class publication requires one preceding installer binding"
-            )
-        if not cls._owns_class_publication_namespace(module, index, mapping):
-            return result_type.fail(
-                "Class publication requires the current module namespace"
-            )
-        entries = cls._mapping_entries(mapping)
-        if entries.failure:
-            return result_type.from_failure(entries)
-        cls._require_exclusive_literal(
-            module, index, projects, mapping.region, mapping.argument_region
-        )
-        return result_type.ok(
-            cls._class_publication_edits(
-                context, mapping, keys, (original, replacement)
-            )
-        )
-
-    @classmethod
-    def _class_publication_mappings(
-        cls, module: p.Infra.RopeSourceModule, index: t.Infra.RopeNativeBindingIndex
-    ) -> tuple[t.Infra.RopeNativeStringMapping, ...]:
-        """Select module-scope calls declared by the native import layouts.
-
-        Returns:
-            Candidate mapping facts whose binding is admitted by the owner.
-
-        """
-        scope = module.get_scope()
-        installer = "install_lazy_exports"
-        direct, qualified = cls._publication_installer_aliases(index, scope)
-        word = cls._publication_word_finder(module)
-        selected: dict[tuple[int, int], t.Infra.RopeNativeStringMapping] = {}
-        for name in sorted({installer, *direct}):
-            for mapping in index.string_mapping_arguments(
-                name,
-                c.Infra.LAZY_EXPORT_MAPPING_ARGUMENT_INDEX,
-                keyword="lazy_imports",
-                sequence_keywords=("public_exports", "deferred_members"),
-                argument_selectors=(0, 1, "module_name", "module_globals"),
-            ):
-                region = mapping.call_region
-                if region is None or mapping.structural_scope is not scope:
-                    continue
-                local = word.get_word_at(region[0])
-                if (mapping.callee_member is None and local in direct) or (
-                    mapping.callee_member == installer and local in qualified
-                ):
-                    selected[region] = mapping
-        return tuple(selected.values())
-
-    @staticmethod
-    def _publication_installer_aliases(
-        index: t.Infra.RopeNativeBindingIndex, scope: p.Infra.RopeScope
-    ) -> tuple[frozenset[str], frozenset[str]]:
-        """Read installer names that can remain after a competing binding.
-
-        Returns:
-            The declared direct names and module qualifiers from native imports.
-
-        """
-        providers = (
-            c.Infra.LAZY_BOOTSTRAP_ROOT_PACKAGE,
-            c.Infra.LAZY_BOOTSTRAP_MODULE,
-        )
-        installer = "install_lazy_exports"
-        layouts = tuple(
-            layout
-            for layout in index.import_layouts()
-            if index.context_at(layout.region[0]).structural_scope is scope
-        )
-        return (
-            frozenset(
-                installer if imported == "*" else alias or imported
-                for layout in layouts
-                if layout.level == 0 and layout.module_name in providers
-                for imported, alias, _region in layout.aliases
-                if imported in {installer, "*"}
-            ),
-            frozenset(
-                alias or imported.partition(".")[0]
-                for layout in layouts
-                if layout.module_region is None
-                for imported, alias, _region in layout.aliases
-                if imported in providers
-            )
-            | frozenset(
-                alias or imported
-                for layout in layouts
-                if layout.level == 0 and layout.module_name is not None
-                for imported, alias, _region in layout.aliases
-                if f"{layout.module_name}.{imported}" == c.Infra.LAZY_BOOTSTRAP_MODULE
-            ),
-        )
-
-    @staticmethod
-    def _publication_word_finder(
-        module: p.Infra.RopeSourceModule,
-    ) -> p.Infra.RopeWorder:
-        """Read the selected native operand without parsing the source again.
-
-        Returns:
-            The existing Rope word query for this snapshot.
-
-        Raises:
-            TypeError: The SDK did not supply its word query contract.
-
-        """
-        word = FlextInfraUtilitiesRopeRuntimeModules.runtime_callable(
-            "rope.base.worder", "Worder"
-        )(module.source_code)
-        if not isinstance(word, p.Infra.RopeWorder):
-            message = "Class publication requires the native word finder"
-            raise TypeError(message)
-        return word
-
-    @staticmethod
-    def _class_publication_installer(
-        mapping: t.Infra.RopeNativeStringMapping,
-    ) -> p.Infra.RopeImportedName | p.Infra.RopeImportedModule | None:
-        """Authenticate direct installer imports and qualified root-namespace calls.
-
-        Returns:
-            The import binding for the declared absolute installer, if proven.
-
-        """
-        types = FlextInfraUtilitiesRopeRuntimeTypes
-        binding = mapping.callee_binding
-        modules = (
-            c.Infra.LAZY_BOOTSTRAP_ROOT_PACKAGE,
-            c.Infra.LAZY_BOOTSTRAP_MODULE,
-        )
-        if mapping.callee_member is None:
-            if (
-                types.imported_name(binding)
-                and binding.imported_name == "install_lazy_exports"
-                and binding.imported_module.module_name in modules
-                and binding.imported_module.level == 0
-            ):
-                return binding
-            return None
-        if mapping.callee_member != "install_lazy_exports":
-            return None
-        if types.imported_module(binding):
-            return (
-                binding
-                if binding.module_name == c.Infra.LAZY_BOOTSTRAP_ROOT_PACKAGE
-                and binding.level == 0
-                else None
-            )
-        return None
-
-    @classmethod
-    def _owns_class_publication_installer(
-        cls,
-        module: p.Infra.RopeSourceModule,
-        index: t.Infra.RopeNativeBindingIndex,
-        mapping: t.Infra.RopeNativeStringMapping,
-    ) -> bool:
-        """Require a unique import already in effect at the selected call.
-
-        Returns:
-            Whether the installer was imported unconditionally before its use.
-
-        """
-        region = mapping.call_region
-        if (
-            region is None
-            or (supplier := cls._class_publication_installer(mapping)) is None
-        ):
-            return False
-        local = cls._publication_word_finder(module).get_word_at(region[0])
-        if not cls._preceding_publication_import(module, index, local, region[0]):
-            return False
-        if mapping.callee_member is None:
-            return True
         runtime = FlextInfraUtilitiesRopeRuntimeModules
-        installed_module = supplier.get_object()
-        unknown = runtime.runtime_callable("rope.base.pyobjects", "get_unknown")()
-        finder = FlextInfraUtilitiesRopeRuntimeRefactors.lexical_occurrence_finder(
-            module.pycore.project, mapping.callee_member
-        )
-        for item in finder.find_occurrences(pymodule=module):
-            context = index.context_at(item.offset)
-            if (
-                context.access not in {"write", "delete"}
-                or item.get_primary_range() == item.get_word_range()
-                or (
-                    item.offset >= region[0]
-                    and context.structural_scope is module.get_scope()
-                )
-            ):
-                continue
-            if not cls._is_independent_installer_write(
-                module, index, item, installed_module, unknown
-            ):
-                return False
-        return True
-
-    @classmethod
-    def _is_independent_installer_write(
-        cls,
-        module: p.Infra.RopeSourceModule,
-        index: t.Infra.RopeNativeBindingIndex,
-        occurrence: p.Infra.RopeOccurrence,
-        installed_module: p.Infra.RopePyObject,
-        unknown: p.AttributeProbe,
-    ) -> bool:
-        """Prove a preceding, stable binding to an unrelated receiver.
-
-        Returns:
-            Whether the write has a distinct receiver with established provenance.
-
-        """
-        primary = occurrence.get_primary_and_pyname()
-        if primary is None or (binding := primary[0]) is None:
-            return False
-        receiver = binding.get_object()
-        if (
-            receiver is installed_module
-            or receiver is unknown
-            or installed_module is unknown
-            or index.context_at(occurrence.offset).structural_scope
-            is not module.get_scope()
-        ):
-            return False
-        word = cls._publication_word_finder(module)
-        name = word.get_splitted_primary_before(occurrence.get_word_range()[1])[0]
-        if not name.isidentifier():
-            return False
-        types = FlextInfraUtilitiesRopeRuntimeTypes
-        if types.imported_module(binding) or types.imported_name(binding):
-            return cls._preceding_publication_import(
-                module, index, name, occurrence.offset
-            )
-        match index.assignment_layouts(name=name, resolve_values=True):
-            case (layout,):
-                pass
-            case _:
-                return False
-        return (
-            layout.kind in {"Assign", "AnnAssign"}
-            and len(layout.targets) == 1
-            and layout.region[1] <= occurrence.offset
-            and cls._publication_binding_writes(
-                module, index, name, region=(0, len(module.source_code))
-            )
-            == (layout.targets[0][1][0],)
-            and (value := layout.value) is not None
-            and word.get_word_range(value[0]) == value
-            and (provider := layout.value_binding) is not None
-            and (types.imported_module(provider) or types.imported_name(provider))
-            and provider.get_object() is receiver
-            and cls._preceding_publication_import(
-                module, index, word.get_word_at(value[0]), value[0]
-            )
-        )
-
-    @classmethod
-    def _preceding_publication_import(
-        cls,
-        module: p.Infra.RopeSourceModule,
-        index: t.Infra.RopeNativeBindingIndex,
-        name: str,
-        before: int,
-    ) -> bool:
-        """Prove one source import and no competing module binding at the call.
-
-        Returns:
-            Whether the import uniquely supplies the selected local name.
-
-        """
-        scope = module.get_scope()
-        layouts = tuple(
-            layout
-            for layout in index.import_layouts()
-            if index.context_at(layout.region[0]).structural_scope is scope
-        )
-        imports = tuple(
-            layout.region
-            for layout in layouts
-            for imported, alias, _region in layout.aliases
-            if (
-                alias
-                or (
-                    imported.partition(".")[0]
-                    if layout.module_region is None
-                    else imported
-                )
-            )
-            == name
-        )
-        return (
-            len(imports) == 1
-            and imports[0][1] <= before
-            and any(
-                fragment.depth == 1 and (fragment.start, fragment.end) == imports[0]
-                for fragment in index.fragments
-            )
-            and not any(
-                imports[0][1] <= layout.region[0] < before
-                and any(imported == "*" for imported, _alias, _region in layout.aliases)
-                for layout in layouts
-            )
-            and not cls._publication_binding_writes(
-                module, index, name, region=(0, before)
-            )
-        )
-
-    @staticmethod
-    def _publication_binding_writes(
-        module: p.Infra.RopeSourceModule,
-        index: t.Infra.RopeNativeBindingIndex,
-        name: str,
-        *,
-        region: tuple[int, int],
-    ) -> tuple[int, ...]:
-        """Read module writes in the interval and unresolved nested writes.
-
-        A helper can run on either side of the installer regardless of its
-        definition's position. Exclude its writes only when Rope proves a local
-        declaration in this source, distinct from the module binding.
-
-        Returns:
-            The lexical writes or declarations that can change the module binding.
-
-        """
-        scope = module.get_scope()
-        binding = scope.get_defined_names().get(name)
-        finder = FlextInfraUtilitiesRopeRuntimeRefactors.lexical_occurrence_finder(
-            module.pycore.project, name
-        )
-        offsets: list[int] = []
-        for occurrence in finder.find_occurrences(pymodule=module):
-            if occurrence.get_primary_range() != occurrence.get_word_range():
-                continue
-            context = index.context_at(occurrence.offset)
-            module_definition = (
-                occurrence.is_defined() and context.structural_scope.parent is scope
-            )
-            if context.access not in {"write", "delete"} and not module_definition:
-                continue
-            if context.structural_scope is scope or module_definition:
-                if not region[0] <= occurrence.offset < region[1]:
-                    continue
-            elif (target := context.environment.lookup(name)) is not None and (
-                target is not binding
-            ):
-                owner, line = target.get_definition_location()
-                if (
-                    owner is module
-                    and line is not None
-                    and scope.get_inner_scope_for_line(line) is not scope
-                ):
-                    continue
-            offsets.append(occurrence.offset)
-        return tuple(offsets)
-
-    @classmethod
-    def _owns_class_publication_namespace(
-        cls,
-        module: p.Infra.RopeSourceModule,
-        index: t.Infra.RopeNativeBindingIndex,
-        mapping: t.Infra.RopeNativeStringMapping,
-    ) -> bool:
-        """Prove the installer receives this module's name and builtin globals.
-
-        Returns:
-            Whether both namespace arguments identify the edited source module.
-
-        """
-        module_names = tuple(
-            argument
-            for argument in mapping.arguments
-            if argument.selector in {0, "module_name"}
-        )
-        namespaces = tuple(
-            argument
-            for argument in mapping.arguments
-            if argument.selector in {1, "module_globals"}
-        )
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
-        region = mapping.call_region
-        scope = module.get_scope()
-        return (
-            region is not None
-            and len(module_names) == len(namespaces) == 1
-            and module_names[0].name == "__name__"
-            and module_names[0].call_arity is None
-            and "__name__" not in module.get_attributes()
-            and not any(
-                layout.region[0] < region[0]
-                and index.context_at(layout.region[0]).structural_scope is scope
-                and any(imported == "*" for imported, _alias, _span in layout.aliases)
-                for layout in index.import_layouts()
-            )
-            and not cls._publication_binding_writes(
-                module, index, "__name__", region=(0, region[0])
-            )
-            and (namespace_name := (namespace := namespaces[0]).name) is not None
-            and namespace.call_arity == (0, 0)
-            and namespace.binding is not None
-            and namespace.binding.get_object()
-            is runtime.qualified_name(
-                module.pycore.project, "globals", module_name="builtins"
-            ).get_object()
-            and (
-                (
-                    namespace_name == "globals"
-                    and "globals" not in module.get_attributes()
-                    and not cls._publication_binding_writes(
-                        module, index, "globals", region=(0, region[0])
-                    )
-                )
-                or cls._preceding_publication_import(
-                    module, index, namespace_name, region[0]
-                )
-            )
-        )
-
-    @classmethod
-    def _class_publication_keys(
-        cls,
-        module: p.Infra.RopeSourceModule,
-        mapping: t.Infra.RopeNativeStringMapping,
-        identity: str,
-    ) -> frozenset[str]:
-        """Select entries whose object and direct provider binding both match.
-
-        Returns:
-            Names owned by the class, excluding stable aliases at other edges.
-
-        Raises:
-            ValueError: The source resource has no owning package.
-
-        """
-        original = identity.rpartition("::")[2].rsplit(".", maxsplit=1)[-1]
         package = module.get_name().removesuffix(".__init__")
-        candidates = tuple(
-            (key, cls._class_publication_reference(package, key, values))
-            for key, values, _regions in mapping.entries or ()
-            if key == original or values[1:] == (original,)
+        references = runtime.resolve_lazy_export_bindings(
+            package,
+            Path(resource.real_path),
+            module.source_code,
+            project=module.pycore.project,
+            pymodule=module,
         )
+        original = identity.rsplit("::", maxsplit=1)[-1].rsplit(".", maxsplit=1)[-1]
+        candidates = {
+            key: reference
+            for key, reference in references.items()
+            if reference.attributes
+            and (key == original or reference.attributes == (original,))
+        }
         if not candidates:
-            return frozenset()
-        resource = module.get_resource()
-        if resource is None:
-            message = "Class publication requires a native source resource"
-            raise ValueError(message)
-        project = module.pycore.project
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
+            return result_type.ok({})
+        resolver = (
+            FlextInfraUtilitiesRopeSourceBasesRuntime.source_member_resolver_factory(
+                module.pycore.project,
+                sources={package: (Path(resource.real_path), module.source_code)},
+            )()
+        )
         declaration = runtime.qualified_name(
-            project,
-            identity.rpartition("::")[2],
+            module.pycore.project,
+            identity.partition("::")[2],
             module_name=identity.partition("::")[0],
         )
-        resolve = FlextInfraUtilitiesRopeSourceBasesRuntime.source_member_resolver(
-            project, sources={package: (Path(resource.real_path), module.source_code)}
-        )
-        return frozenset(
-            key
-            for key, reference in candidates
-            if reference.attributes
-            and runtime.native_object_identity(resolve(reference).get_object())
+        return result_type.ok({
+            key: reference
+            for key, reference in candidates.items()
+            if runtime.native_object_identity(resolver(reference).get_object())
             == identity
             and runtime.same_name(
                 declaration,
                 runtime.qualified_name(
-                    project, reference.attributes[0], module_name=reference.target
+                    module.pycore.project,
+                    ".".join(reference.attributes),
+                    module_name=reference.target,
                 ),
             )
-        )
-
-    @staticmethod
-    def _class_publication_reference(
-        package: str, key: str, values: tuple[str, ...]
-    ) -> p.Infra.SourceClassReference:
-        """Read the provider and optional attribute of an indexed export.
-
-        Returns:
-            An absolute reference for the existing member resolver.
-
-        Raises:
-            ValueError: The entry has no provider or provider/attribute pair.
-
-        """
-        match values:
-            case (provider,):
-                attribute = key
-            case (provider, attribute):
-                pass
-            case _:
-                message = (
-                    "Class publication requires a provider or provider/attribute pair"
-                )
-                raise ValueError(message)
-        return m.Infra.SourceClassReference(
-            target=importlib.util.resolve_name(provider, package),
-            attributes=(attribute,) if attribute else (),
-            qualified_base=f"{package}.{key}",
-        )
+        })
 
     @classmethod
-    def _class_publication_edits(
-        cls,
-        context: t.Infra.RopePublicationContext,
-        mapping: t.Infra.RopeNativeStringMapping,
-        keys: frozenset[str],
-        rename: tuple[str, str],
-    ) -> tuple[p.Infra.SourceRewrite, ...]:
-        """Plan key, attribute and call-owned metadata tokens in one snapshot.
-
-        Returns:
-            Non-overlapping edits to the selected publication.
-
-        Raises:
-            ValueError: A publication token is ambiguous or the destination is occupied.
-
-        """
-        original, replacement = rename
-        names = tuple(key for key, _values, _regions in mapping.entries or ())
-        if any(names.count(key) != 1 for key in keys):
-            message = "Selected class publication key is ambiguous"
-            raise ValueError(message)
-        tokens: set[tuple[int, int]] = set()
-        for (key, values, regions), key_region in zip(
-            mapping.entries or (), mapping.key_regions, strict=True
-        ):
-            if key not in keys:
-                continue
-            if key == original:
-                tokens.add(key_region)
-            if values[1:] == (original,):
-                tokens.add(regions[1])
-        if original in keys:
-            tokens.update(cls._class_publication_metadata(context, mapping, rename))
-        return tuple(
-            cls._class_publication_literal_edit(
-                context[0].source_code, span, original, replacement
-            )
-            for span in sorted(tokens)
-        )
-
-    @classmethod
-    def _class_publication_metadata(
-        cls,
-        context: t.Infra.RopePublicationContext,
-        mapping: t.Infra.RopeNativeStringMapping,
-        rename: tuple[str, str],
-    ) -> tuple[tuple[int, int], ...]:
-        """Preserve metadata outside the selected installer and refuse shared literals.
-
-        Returns:
-            The original identifier tokens belonging to the selected call.
-
-        Raises:
-            ValueError: Metadata ownership, literal shape, or destination is ambiguous.
-
-        """
-        module, index, projects = context
-        original, replacement = rename
-        regions: list[tuple[int, int]] = []
-        for argument in mapping.sequence_arguments:
-            tokens = argument.tokens
-            if tokens is None:
-                message = "Class publication metadata is not a literal sequence"
-                raise ValueError(message)
-            selected = tuple(span for value, span in tokens if value == original)
-            if not selected:
-                continue
-            if any(value == replacement for value, _span in tokens):
-                message = "Class publication destination is occupied in metadata"
-                raise ValueError(message)
-            cls._require_exclusive_literal(
-                module, index, projects, argument.region, argument.argument_region
-            )
-            regions.extend(selected)
-
-        call_region = mapping.call_region
-        if call_region is None:
-            message = "Class publication requires an owned installer region"
-            raise ValueError(message)
-        cls._require_publication_metadata_owner(module, index, rename, call_region[1])
-        return tuple(regions)
-
-    @classmethod
-    def _require_publication_metadata_owner(
+    def _class_publication_mappings(
         cls,
         module: p.Infra.RopeSourceModule,
-        index: t.Infra.RopeNativeBindingIndex,
-        rename: tuple[str, str],
-        after: int,
-    ) -> None:
-        """Refuse any later __all__ owner that may still publish the old name.
-
-        Raises:
-            ValueError: A later module binding could override the installed exports.
-
-        """
-        later_writes = frozenset(
-            cls._publication_binding_writes(
-                module,
-                index,
-                c.Infra.DUNDER_ALL,
-                region=(after, len(module.source_code)),
-            )
-        )
-        harmless = frozenset(
-            target[0]
-            for assignment in index.assignment_layouts(
-                name=c.Infra.DUNDER_ALL, include_string_tokens=True
-            )
-            if assignment.value is None
-            or (
-                assignment.string_tokens is not None
-                and all(name not in rename for name, _span in assignment.string_tokens)
-            )
-            for name, target in assignment.targets
-            if name == c.Infra.DUNDER_ALL
-        )
-        scope = module.get_scope()
-        if later_writes - harmless or any(
-            layout.region[0] >= after
-            and index.context_at(layout.region[0]).structural_scope is scope
-            and any(
-                (alias or imported) in {c.Infra.DUNDER_ALL, "*"}
-                for imported, alias, _region in layout.aliases
-            )
-            for layout in index.import_layouts()
-        ):
-            message = "Class publication __all__ has a separate later owner"
-            raise ValueError(message)
-
-    @classmethod
-    def _require_exclusive_literal(
-        cls,
-        module: p.Infra.RopeSourceModule,
-        index: t.Infra.RopeNativeBindingIndex,
-        projects: Sequence[p.Infra.RopeProject],
-        literal: tuple[int, int],
-        argument: tuple[int, int] | None,
-    ) -> None:
-        """Prove a literal use or a single-use chain of native local bindings.
-
-        Raises:
-            ValueError: A source literal has shared, ambiguous, or untracked uses.
-
-        """
-        message = "Class publication literal is shared or has no unique source owner"
-        resource = module.get_resource()
-        if argument is None or resource is None:
-            raise ValueError(message)
-        if argument[0] <= literal[0] < literal[1] <= argument[1]:
-            return
-        assignments = index.assignment_layouts()
-        lower, upper = literal
-        while upper <= argument[1]:
-            elected = tuple(
-                assignment
-                for assignment in assignments
-                if assignment.kind in {"Assign", "AnnAssign"}
-                and len(assignment.targets) == 1
-                and assignment.value is not None
-                and assignment.value[0] <= lower < upper <= assignment.value[1]
-            )
-            if len(elected) != 1:
-                break
-            uses = cls._publication_literal_uses(
-                module, projects, elected[0].targets[0][1]
-            )
-            if len(uses) != 1:
-                break
-            ((path, offset),) = uses
-            if path != resource.real_path:
-                break
-            if offset <= lower:
-                break
-            if argument[0] <= offset < argument[1]:
-                return
-            lower, upper = offset, offset + 1
-        raise ValueError(message)
-
-    @classmethod
-    def _publication_literal_uses(
-        cls,
-        module: p.Infra.RopeSourceModule,
-        projects: Sequence[p.Infra.RopeProject],
-        definition: tuple[int, int],
-    ) -> frozenset[tuple[str, int]]:
-        """Check the elected declaration in every consuming project snapshot.
+        selected: Mapping[str, p.Infra.SourceClassReference],
+    ) -> tuple[tuple[p.Infra.RopeSourceStringMapping, tuple[ast.Call, ...]], ...]:
+        """Associate native mappings only with elected module-scope installer calls.
 
         Returns:
-            Distinct native source uses, excluding the declaration itself.
-
-        Raises:
-            ValueError: A resource, source snapshot or use cannot be authenticated.
+            Mapping declarations with their authenticated publication calls.
 
         """
-        resource = module.get_resource()
-        if resource is None:
-            message = "Class publication literal has no native source resource"
-            raise ValueError(message)
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
-        package = module.get_name().removesuffix(".__init__")
-        uses: set[tuple[str, int]] = set()
-        for project in dict.fromkeys((module.pycore.project, *projects)):
-            candidate = cls._publication_resource(module, project, resource, package)
-            if candidate is None:
-                continue
-            for location in runtime.runtime_find_occurrences(
-                project, candidate, definition[0], resources=None, in_hierarchy=False
+        index = module.get_source_binding_index()
+        calls = tuple(
+            (node, node.func)
+            for node in ast.walk(module.get_ast())
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and module.get_scope().get_inner_scope_for_line(node.lineno).get_kind()
+            == c.Infra.RopeScopeKind.MODULE
+        )
+        admitted: list[
+            tuple[p.Infra.RopeSourceStringMapping, tuple[ast.Call, ...]]
+        ] = []
+        for callee in {function.id for _call, function in calls}:
+            for mapping in index.string_mapping_arguments(
+                callee, c.Infra.LAZY_EXPORT_MAPPING_ARGUMENT_INDEX
             ):
-                if location.resource is None:
-                    message = "Class publication literal has an unlocated native use"
-                    raise ValueError(message)
                 if (
-                    location.resource.real_path != resource.real_path
-                    or not definition[0] <= location.offset < definition[1]
+                    not cls._canonical_installer(mapping)
+                    or mapping.entries is None
+                    or not any(
+                        key in selected for key, _values, _regions in mapping.entries
+                    )
                 ):
-                    uses.add((location.resource.real_path, location.offset))
-        return frozenset(uses)
+                    continue
+                linked_calls = tuple(
+                    call
+                    for call, function in calls
+                    if function.id == callee
+                    and len(call.args) > c.Infra.LAZY_EXPORT_MAPPING_ARGUMENT_INDEX
+                    and cls._publication_installer_binding(
+                        FlextInfraUtilitiesRopeRuntimeModules.resolve_symbol(
+                            module.get_scope(), function
+                        )
+                    )
+                    and (
+                        argument := cls._class_publication_expression(
+                            module,
+                            call.args[c.Infra.LAZY_EXPORT_MAPPING_ARGUMENT_INDEX],
+                            unwrap=True,
+                        )
+                    )
+                    is not None
+                    and index.lines[argument] == mapping.region
+                )
+                if linked_calls:
+                    admitted.append((mapping, linked_calls))
+        return tuple(admitted)
 
-    @staticmethod
-    def _publication_resource(
+    @classmethod
+    def _class_publication_mapping_edits(
+        cls,
         module: p.Infra.RopeSourceModule,
-        project: p.Infra.RopeProject,
-        resource: p.Infra.RopeFile,
-        package: str,
-    ) -> p.Infra.RopeFile | None:
-        """Elect the same publication source in a consuming Rope project.
+        mapping: p.Infra.RopeSourceStringMapping,
+        selected: Mapping[str, p.Infra.SourceClassReference],
+        original: str,
+        replacement: str,
+    ) -> p.Result[Mapping[str, tuple[p.Infra.SourceRewrite, ...]]]:
+        """Plan key-owned token changes from one admitted native mapping.
 
         Returns:
-            The authenticated resource when this project can bind the publication.
-
-        Raises:
-            ValueError: The elected source differs from the publisher snapshot.
+            Exact edits by covered publication, or an admission/collision refusal.
 
         """
-        if project is module.pycore.project:
-            return resource
-        package_resource = project.find_module(package)
-        if package_resource is None:
-            return None
-        path = Path(package_resource.real_path)
-        if package_resource.is_folder():
-            path /= c.Infra.INIT_PY
-        if path != Path(resource.real_path):
-            return None
-        candidate = FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(
-            project, path
+        result_type = r[Mapping[str, tuple[p.Infra.SourceRewrite, ...]]]
+        entries = cls._mapping_entries(mapping)
+        if entries.failure:
+            return result_type.from_failure(entries)
+        literal = next(
+            (
+                node
+                for node in ast.walk(module.get_ast())
+                if isinstance(node, ast.Dict)
+                and module.get_source_binding_index().lines[node] == mapping.region
+            ),
+            None,
         )
-        snapshot = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
-            project.get_pymodule(candidate)
+        if literal is None:
+            return result_type.fail("Class publication lacks native key spans")
+        keys = [key for key, _values, _regions in entries.value]
+        planned: dict[str, tuple[p.Infra.SourceRewrite, ...]] = {}
+        for entry in entries.value:
+            if entry[0] not in selected or not cls._class_publication_entry_matches(
+                module, entry, selected[entry[0]]
+            ):
+                continue
+            if keys.count(entry[0]) != 1:
+                return result_type.fail("Selected class publication key is ambiguous")
+            if entry[0] == original and replacement in keys:
+                return result_type.fail("Class publication destination is occupied")
+            changed = cls._class_publication_entry_edits(
+                module, literal, entry, original, replacement
+            )
+            if changed.failure:
+                return result_type.from_failure(changed)
+            planned[entry[0]] = changed.value
+        return result_type.ok(planned)
+
+    @staticmethod
+    def _class_publication_entry_matches(
+        module: p.Infra.RopeSourceModule,
+        entry: tuple[str, tuple[str, ...], tuple[tuple[int, int], ...]],
+        reference: p.Infra.SourceClassReference,
+    ) -> bool:
+        """Require this entry to retain the route whose identity was proven.
+
+        Returns:
+            Whether the provider and explicit attribute match the selected route.
+
+        """
+        if len(entry[1]) not in {1, 2}:
+            return False
+        provider = entry[1][0]
+        absolute = (
+            importlib.util.resolve_name(
+                provider, module.get_name().removesuffix(".__init__")
+            )
+            if provider.startswith(".")
+            else provider
         )
-        if snapshot.source_code != module.source_code:
-            message = "Class publication binding differs across source snapshots"
-            raise ValueError(message)
-        return candidate
+        attribute = entry[1][1] if len(entry[1]) > 1 else entry[0]
+        return absolute == reference.target and (attribute,) == reference.attributes
+
+    @classmethod
+    def _class_publication_entry_edits(
+        cls,
+        module: p.Infra.RopeSourceModule,
+        literal: ast.Dict,
+        entry: tuple[str, tuple[str, ...], tuple[tuple[int, int], ...]],
+        original: str,
+        replacement: str,
+    ) -> p.Result[tuple[p.Infra.SourceRewrite, ...]]:
+        """Plan a proven key and attribute without changing an explicit alias.
+
+        Returns:
+            The native identifier edits, or refusal of a missing key region.
+
+        """
+        result_type = r[tuple[p.Infra.SourceRewrite, ...]]
+        tokens: list[tuple[int, int]] = []
+        if entry[0] == original:
+            key_node = next(
+                (
+                    node
+                    for node in literal.keys
+                    if isinstance(node, ast.Constant) and node.value == original
+                ),
+                None,
+            )
+            if key_node is None:
+                return result_type.fail("Class publication key has no native span")
+            start, end = module.get_source_binding_index().lines[key_node]
+            if start is None or end is None:
+                return result_type.fail("Class publication key has no native span")
+            tokens.append((start, end))
+        if len(entry[1]) > 1 and entry[1][1] == original:
+            tokens.append(entry[2][1])
+        return result_type.ok(
+            tuple(
+                cls._class_publication_literal_edit(
+                    module.source_code, region, original, replacement
+                )
+                for region in tokens
+            )
+        )
+
+    @classmethod
+    def _class_publication_metadata_edits(
+        cls,
+        module: p.Infra.RopeSourceModule,
+        expressions: list[ast.expr],
+        original: str,
+        replacement: str,
+    ) -> p.Result[tuple[p.Infra.SourceRewrite, ...]]:
+        """Retarget the selected name in authenticated publication sequences.
+
+        Returns:
+            Native metadata edits, or refusal of unsupported literal ownership.
+
+        """
+        result_type = r[tuple[p.Infra.SourceRewrite, ...]]
+        edits: dict[tuple[int, int], p.Infra.SourceRewrite] = {}
+        index = module.get_source_binding_index()
+        for expression in expressions:
+            value = cls._class_publication_expression(module, expression)
+            if isinstance(value, ast.Constant) and value.value is None:
+                continue
+            if not isinstance(value, ast.List | ast.Tuple | ast.Set) or not all(
+                isinstance(item, ast.Constant) and isinstance(item.value, str)
+                for item in value.elts
+            ):
+                return result_type.fail(
+                    "Class publication metadata is not a literal sequence"
+                )
+            for item in value.elts:
+                if (
+                    not isinstance(item, ast.Constant)
+                    or not isinstance(item.value, str)
+                    or item.value != original
+                ):
+                    continue
+                start, end = index.lines[item]
+                if start is None or end is None:
+                    return result_type.fail(
+                        "Class publication metadata has no native span"
+                    )
+                edit = cls._class_publication_literal_edit(
+                    module.source_code, (start, end), item.value, replacement
+                )
+                edits[edit.start, edit.end] = edit
+        return result_type.ok(tuple(edits.values()))
+
+    @staticmethod
+    def _class_publication_expression(
+        module: p.Infra.RopeSourceModule,
+        expression: ast.expr,
+        *,
+        unwrap: bool = False,
+    ) -> ast.expr | None:
+        """Follow single local assignments using the already parsed native nodes.
+
+        Returns:
+            The original expression node, or no unique local source ownership.
+
+        """
+        visited: set[int] = set()
+        while id(expression) not in visited:
+            visited.add(id(expression))
+            if isinstance(expression, ast.Name):
+                binding = FlextInfraUtilitiesRopeRuntimeModules.resolve_symbol(
+                    module.get_scope(), expression
+                )
+                if (
+                    not FlextInfraUtilitiesRopeRuntimeTypes.assigned_name(binding)
+                    or len(binding.assignments) != 1
+                    or binding.get_definition_location()[0] is not module
+                ):
+                    return None
+                assigned = binding.assignments[0].ast_node
+                if not isinstance(assigned, ast.expr):
+                    return None
+                expression = assigned
+            elif (
+                unwrap
+                and isinstance(expression, ast.Call)
+                and len(expression.args) == 1
+                and not expression.keywords
+            ):
+                expression = expression.args[0]
+            else:
+                return expression
+        return None
 
     @staticmethod
     def _class_publication_literal_edit(
@@ -977,15 +534,26 @@ class FlextInfraUtilitiesRopeMovePublication:
                 )
         return r[bool].ok(value=True)
 
-    @staticmethod
-    def _canonical_installer(mapping: p.Infra.RopeSourceStringMapping) -> bool:
+    @classmethod
+    def _canonical_installer(cls, mapping: p.Infra.RopeSourceStringMapping) -> bool:
         """Return whether the mapping feeds the canonical lazy-export installer.
 
         Returns:
             True only for the bootstrap module's absolute installer binding.
 
         """
-        installer = mapping.callee_binding
+        return cls._publication_installer_binding(mapping.callee_binding)
+
+    @staticmethod
+    def _publication_installer_binding(
+        installer: p.Infra.RopePyName | None,
+    ) -> bool:
+        """Authenticate the canonical installer without evaluating its module.
+
+        Returns:
+            Whether native import metadata names the bootstrap installer.
+
+        """
         return (
             FlextInfraUtilitiesRopeRuntimeTypes.imported_name(installer)
             and installer.imported_name == "install_lazy_exports"
@@ -995,7 +563,7 @@ class FlextInfraUtilitiesRopeMovePublication:
 
     @staticmethod
     def _mapping_entries(
-        mapping: p.Infra.RopeSourceStringMapping | t.Infra.RopeNativeStringMapping,
+        mapping: p.Infra.RopeSourceStringMapping,
     ) -> p.Result[tuple[tuple[str, tuple[str, ...], tuple[tuple[int, int], ...]], ...]]:
         """Read literals, optionally enclosed by the native MappingProxyType.
 

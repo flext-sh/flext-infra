@@ -437,7 +437,7 @@ class FlextInfraCodemodRenameSymbols:
                 msg = f"native publication differs from its source snapshot: {path}"
                 raise ValueError(msg)
             publication = u.Infra.class_rename_publication_edits(
-                module, identity=identity, replacement=replacement, projects=projects
+                module, identity=identity, replacement=replacement
             )
             if publication.failure:
                 raise ValueError(publication.error)
