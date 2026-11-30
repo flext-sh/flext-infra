@@ -31,26 +31,29 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
 
         An existing ``internal_flext`` repository receives each absent facade
         family file from the same scaffold templates ``codegen new`` renders;
-        a file already present is never planned here.
+        a file already present is never seeded here. Conformance derives package
+        tooling from the same candidate that supplies its authored sources.
 
         Returns:
             The existing plans followed by the absent family scaffold plans.
 
         """
-        existing = super()._plan_existing_repository(
-            target=target, workspace=workspace, codegen=codegen, contract=contract
+        absent = (
+            self._absent_family_destinations(target, workspace, codegen)
+            if contract.templates and contract.custom
+            else {}
         )
-        if existing.failure or not (contract.templates and contract.custom):
-            return existing
-        absent = self._absent_family_destinations(target, workspace, codegen)
         if not absent:
-            return existing
+            return super()._plan_existing_repository(
+                target=target, workspace=workspace, codegen=codegen, contract=contract
+            )
         # The artifact graph is keyed by template destinations; the checkout
         # paths they render to only filter the resulting plans.
         scaffold = self._plan_scaffold_repository(
             target=target,
             workspace=workspace,
             codegen=codegen,
+            seeds_only=True,
             contract=contract.model_copy(
                 update={"destinations": frozenset(absent), "pyproject": False}
             ),
@@ -58,20 +61,33 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
         rendered = frozenset(absent.values())
         if scaffold.failure:
             return scaffold
-        planned = {plan.path for plan in existing.value}
         root = target.root
-        return r[Sequence[p.Infra.CodegenFilePlan]].ok((
-            *existing.value,
-            *(
-                plan
-                for plan in scaffold.value
-                if plan.path not in planned
-                and (
-                    plan.path.relative_to(root).as_posix() in rendered
-                    or not plan.path.exists()
+        seeds = tuple(
+            plan
+            for plan in scaffold.value
+            if plan.path.relative_to(root).as_posix() in rendered
+            or not plan.path.exists()
+        )
+        previous = self.state.provider_plans
+        self.state.provider_plans = tuple(
+            m.Infra.CodegenFilePlan.model_validate(plan)
+            for plan in u.Infra.codegen_compose_file_plans(
+                (*(previous or ()), *seeds), ordered=True
+            )
+        )
+        try:
+            with self._source_view(root, declared_files=seeds):
+                existing = super()._plan_existing_repository(
+                    target=target,
+                    workspace=workspace,
+                    codegen=codegen,
+                    contract=contract,
                 )
-            ),
-        ))
+        finally:
+            self.state.provider_plans = previous
+        return existing.map(
+            lambda plans: tuple({plan.path: plan for plan in (*seeds, *plans)}.values())
+        )
 
     @staticmethod
     def _absent_family_destinations(
@@ -97,13 +113,11 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
         # Adopting an existing checkout also needs the family components and
         # layer-zero seeds. Existing authored destinations are never replaced.
         bootstrap_package = not (target.root / package / c.Infra.INIT_PY).is_file()
-        family_roots = tuple(
-            package / f"{family.module}.py"
-            for family in u.Infra.facade_families().values()
-        )
+        family_roots = FlextInfraCodegenConformScaffoldPlan._family_facades(package)
         destinations = (
             (
                 entry.destination,
+                entry.requires_package,
                 Path(
                     entry.destination.format(
                         package_name=project.package_name,
@@ -122,17 +136,58 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
         )
         return {
             template: destination.as_posix()
-            for template, destination in destinations
+            for template, requires_package, destination in destinations
             if (
                 any(
                     destination == family_root
                     or destination.is_relative_to(family_root)
                     for family_root in family_roots
                 )
-                or (bootstrap_package and destination.is_relative_to(package))
+                or (bootstrap_package and requires_package)
             )
             and not (target.root / destination).exists()
         }
+
+    @staticmethod
+    def _family_facades(package: Path) -> frozenset[Path]:
+        """Locate the public facades declared by the family catalog.
+
+        Returns:
+            The elected facade paths within the supplied package.
+
+        """
+        return frozenset(
+            package / f"{family.module}.py"
+            for family in u.Infra.facade_families().values()
+        )
+
+    @classmethod
+    def _mark_facade_seeds(
+        cls, package: Path, sources: tuple[p.Infra.CodegenFilePlan, ...]
+    ) -> tuple[p.Infra.CodegenFilePlan, ...]:
+        """Identify new template facades before Rope elects their namespace bases.
+
+        Returns:
+            The same source cohort with generated ownership on its absent facades.
+
+        """
+        facades = cls._family_facades(package)
+        header = f"{c.Infra.AUTOGEN_HEADER}\n".encode(c.DEFAULT_ENCODING)
+        marked: list[p.Infra.CodegenFilePlan] = []
+        for plan in sources:
+            content = plan.desired_content
+            if (
+                plan.path in facades
+                and plan.before.content is None
+                and content is not None
+                and not content.startswith(c.Infra.AUTOGEN_MARKER.encode())
+            ):
+                marked.append(
+                    plan.model_copy(update={"desired_content": header + content})
+                )
+            else:
+                marked.append(plan)
+        return tuple(marked)
 
     def _plan_scaffold_repository(
         self,
@@ -141,8 +196,9 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
         workspace: p.Infra.WorkspaceSpec,
         codegen: p.Infra.CodegenConfigSpec,
         contract: p.Infra.CodegenConformSurfaceContract,
+        seeds_only: bool = False,
     ) -> p.Result[Sequence[p.Infra.CodegenFilePlan]]:
-        """Render the complete scaffold for ``codegen new`` only.
+        """Render template and stem seeds, composing them for a new repository.
 
         Returns:
             The resulting ``p.Result[Sequence[p.Infra.CodegenFilePlan]]``.
@@ -263,9 +319,9 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
         with self._source_view(
             root,
             declared_files=tuple(lazy_sources.value),
-        ) as binding:
+        ) as source_project:
             tooling_result = modernizer.resolve_tooling_context(
-                tooling_request, source_project=binding[0]
+                tooling_request, source_project=source_project
             )
             if tooling_result.failure:
                 return r[Sequence[p.Infra.CodegenFilePlan]].from_failure(tooling_result)
@@ -292,8 +348,21 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
             )
             if planned.failure or not contract.custom:
                 return planned
+            stems = (
+                FlextInfraCodegenScaffolder.plan_stems(
+                    root, project, codegen.scaffold, planned.value
+                )
+                if target.repository.package and project.package_name is not None
+                else ()
+            )
+            sources = (*planned.value, *stems)
+            if seeds_only and project.package_name is not None:
+                sources = self._mark_facade_seeds(
+                    root / c.Infra.DEFAULT_SRC_DIR / project.package_name, sources
+                )
             return self._with_planned_facade_rebinds(
-                planned=tuple(planned.value),
+                planned=sources,
+                compose_stems=bool(stems) and not seeds_only,
                 scaffold_entries=scaffold_entries,
                 render_inputs=render_inputs,
             )
@@ -444,6 +513,7 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
         self,
         *,
         planned: tuple[p.Infra.CodegenFilePlan, ...],
+        compose_stems: bool,
         scaffold_entries: tuple[tuple[p.Infra.TemplateEntrySpec, str], ...],
         render_inputs: m.Infra.CodegenRenderInputs,
     ) -> p.Result[Sequence[p.Infra.CodegenFilePlan]]:
@@ -461,18 +531,6 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
 
         """
         result_type = r[Sequence[p.Infra.CodegenFilePlan]]
-        project = render_inputs.workspace.project
-        missing_stems: tuple[p.Infra.CodegenFilePlan, ...] = ()
-        # A consumer's facades compose its consumed distribution, which is not
-        # installed before ``make setup``; ``codegen scaffold`` seeds them after.
-        if project is not None and project.package_name is not None:
-            missing_stems = FlextInfraCodegenScaffolder.plan_stems(
-                render_inputs.target.root,
-                project,
-                render_inputs.codegen.scaffold,
-                planned,
-            )
-            planned = (*planned, *missing_stems)
         pyproject_entry = next(
             (
                 entry
@@ -486,14 +544,14 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
         with self._source_view(
             root,
             declared_files=tuple(projected.values()),
-        ) as binding:
+        ) as source_project:
             exports = FlextInfraCodegenLazyInit(
                 repository_root=root, project_scope_roots=(root,)
-            ).plan_files(source_project=binding[0])
+            ).plan_files(source_project=source_project)
         if exports.failure:
             return result_type.from_failure(exports)
         projected.update((plan.path, plan) for plan in exports.value)
-        if missing_stems:
+        if compose_stems:
             components = self._stem_components_with_exports(
                 root, tuple(projected.values())
             )
@@ -503,10 +561,10 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
         planned = tuple(projected.values())
         if pyproject_entry is None:
             return result_type.ok(planned)
-        with self._source_view(root, declared_files=planned) as binding:
+        with self._source_view(root, declared_files=planned) as source_project:
             tooling = render_inputs.tooling_runtime
             render_inputs.tooling_runtime = self.planned_source_tooling(
-                render_inputs, planned, source_project=binding[0]
+                render_inputs, planned, source_project=source_project
             )
             if render_inputs.tooling_runtime is tooling:
                 return result_type.ok(planned)

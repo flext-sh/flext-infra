@@ -6,8 +6,10 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from flext_infra import config
-from tests import tm
+from tests import tm, u
 
 
 class TestsFlextInfraWorkflowOrphanGuard:
@@ -21,13 +23,6 @@ class TestsFlextInfraWorkflowOrphanGuard:
     """
 
     _WORKFLOW_PREFIX = ".github/workflows/"
-
-    _ALLOWED_WORKFLOWS: tuple[str, ...] = (
-        "ci-matrix.yml",
-        "ci.yml",
-        "docs.yml",
-        "release.yml",
-    )
 
     def _declared_workflows(self) -> set[str]:
         """Return every workflow filename the SSOT owns.
@@ -48,8 +43,15 @@ class TestsFlextInfraWorkflowOrphanGuard:
         return declared
 
     def test_the_declared_workflow_surface_is_explicit(self) -> None:
-        """The SSOT declares the exact workflow set it governs."""
-        tm.that(sorted(self._declared_workflows()), eq=sorted(self._ALLOWED_WORKFLOWS))
+        """Every workflow in this checkout has a declaration in the catalog."""
+        root = tm.not_none(u.Infra.project_root(Path(__file__)))
+        workflow_dir = root / self._WORKFLOW_PREFIX
+        projected = {
+            path.name
+            for path in workflow_dir.iterdir()
+            if path.is_file() and path.suffix in {".yaml", ".yml"}
+        }
+        tm.that(projected, eq=self._declared_workflows())
 
     def test_code_scanning_is_not_projected_to_private_repositories(self) -> None:
         """No workflow requires a paid Code Security entitlement.

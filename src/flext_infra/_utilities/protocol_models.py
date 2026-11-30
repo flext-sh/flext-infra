@@ -365,7 +365,9 @@ class FlextInfraUtilitiesModelsProtocol:
 
         """
         bootstrap_init = package_dir / "_protocols" / "__init__.py"
-        return bootstrap_init.is_file() and is_source_bootstrap_owned(bootstrap_init)
+        return bootstrap_init.is_file() and is_source_bootstrap_owned(
+            bootstrap_init.read_text(encoding=c.DEFAULT_ENCODING)
+        )
 
     @classmethod
     def _bootstrap_prepared_packages(
@@ -1122,6 +1124,8 @@ class FlextInfraUtilitiesModelsProtocol:
 
         def source_model_inventory(
             self,
+            *,
+            index_inherited_only: bool = True,
         ) -> (
             tuple[
                 Path,
@@ -1134,7 +1138,8 @@ class FlextInfraUtilitiesModelsProtocol:
 
             Both the protocol projection and its consumer route table read this
             one index, so a model identity resolves to the same public Protocol
-            route wherever it is projected or received.
+            route wherever it is projected or received. A consumer of routes
+            also needs inherited routes when the package declares no models.
 
             Returns:
                 The package directory, its name and the grouped declarations, or
@@ -1177,7 +1182,15 @@ class FlextInfraUtilitiesModelsProtocol:
                         self.project.source_text(source_path), filename=str(source_path)
                     )
                     self.source_module_names[id(tree)] = model_module
-                    classes = self._source_model_classes(tree, model_module)
+                    classes = [
+                        (*entry, tree)
+                        for entry in self._source_model_classes(tree, model_module)
+                    ]
+                    classes.extend(
+                        self._source_composed_model_classes(
+                            package_dir, models_root, model_module, tree
+                        )
+                    )
                     if not classes:
                         continue
                     destination = (
@@ -1185,9 +1198,51 @@ class FlextInfraUtilitiesModelsProtocol:
                         / "_protocols"
                         / source_path.relative_to(models_root)
                     )
-                    grouped[destination] = [(*entry, tree) for entry in classes]
-            self._source_index_model_protocols(package_dir, package_name, grouped)
+                    grouped[destination] = classes
+            if grouped or index_inherited_only:
+                self._source_index_model_protocols(package_dir, package_name, grouped)
             return package_dir, package_name, grouped
+
+        def _source_composed_model_classes(
+            self,
+            package_dir: Path,
+            models_root: Path,
+            family_module: str,
+            family_source: ast.Module,
+        ) -> Iterator[tuple[ast.ClassDef, tuple[str, ...], ast.Module]]:
+            """Elect layer-zero models composed by the authored family module.
+
+            Yields:
+                The native declarations from same-package superclass owners.
+
+            """
+            module = self.project.get_module(family_module)
+            owners: dict[str, tuple[Path, set[tuple[str, ...]]]] = {}
+            for statement in family_source.body:
+                if not isinstance(statement, ast.ClassDef) or not statement.bases:
+                    continue
+                family = self._source_class(module.get_attribute(statement.name))
+                for base in family.get_superclasses():
+                    if not self.py_class(base):
+                        continue
+                    resource = base.get_module().get_resource()
+                    if resource is None:
+                        continue
+                    path = Path(resource.real_path)
+                    if not path.is_relative_to(package_dir) or path.is_relative_to(
+                        models_root
+                    ):
+                        continue
+                    name, owner = self._source_class_identity(base)
+                    owners.setdefault(name, (path, set()))[1].add(
+                        tuple(owner.split("."))
+                    )
+            for name, (source, scopes) in owners.items():
+                tree = ast.parse(self.project.source_text(source), filename=str(source))
+                self.source_module_names[id(tree)] = name
+                for model, path in self._source_model_classes(tree, name):
+                    if any(path[: len(scope)] == scope for scope in scopes):
+                        yield model, path, tree
 
         def _source_model_sources(self) -> p.Result[Mapping[Path, str]]:
             """Project local Pydantic declarations using only the source view.
@@ -1203,7 +1258,7 @@ class FlextInfraUtilitiesModelsProtocol:
 
             """
             result_type = r[Mapping[Path, str]]
-            inventory = self.source_model_inventory()
+            inventory = self.source_model_inventory(index_inherited_only=False)
             if inventory is None:
                 return result_type.ok({})
             package_dir, package_name, grouped = inventory
@@ -2264,7 +2319,7 @@ class FlextInfraUtilitiesModelsProtocol:
             if not self.project.source_query(destination, "isfile"):
                 return None
             source = self.project.source_text(destination)
-            if is_source_bootstrap_owned(destination):
+            if is_source_bootstrap_owned(source):
                 source = c.Infra.AUTOGEN_HEADER + "\n" + source.partition("\n")[2]
             module = self.project.get_module(f"{self.package_name}.protocols")
             source, facade, namespace = self._source_aggregate_namespace(
@@ -2606,23 +2661,26 @@ class FlextInfraUtilitiesModelsProtocol:
             model namespaces and constructors remain unchanged; competing public
             or module identities fail before rendering.
 
+            Raises:
+                ValueError: If model.
+
             """
             self.source_model_package_exports = self._source_model_package_exports(
                 package_dir, package_name
             )
             for destination, classes in grouped.items():
-                relative = destination.relative_to(
-                    package_dir / "_protocols"
-                ).with_suffix("")
-                module = ".".join((
-                    package_name,
-                    "_models",
-                    *relative.parts,
-                ))
                 self.source_model_protocol_classes[destination] = classes
                 for node, path, tree in classes:
-                    route = f"{module}.{'.'.join(path)}"
-                    self.source_model_protocol_destinations[route] = destination
+                    route = ".".join((self.source_module_names[id(tree)], *path))
+                    owner = self.source_model_protocol_destinations.setdefault(
+                        route, destination
+                    )
+                    if owner != destination:
+                        msg = (
+                            f"model {route} has competing protocol mirrors: "
+                            f"{owner}, {destination}"
+                        )
+                        raise ValueError(msg)
                     self.source_model_protocols[route] = "".join(
                         ancestor.name
                         for ancestor, ancestor_path, _source in classes
@@ -3085,7 +3143,7 @@ class FlextInfraUtilitiesModelsProtocol:
                 # Generated holders are stale projections, never
                 # competing owners: they retire with no member check.
                 stale = is_source_bootstrap_owned(
-                    source_path,
+                    self.project.source_text(source_path),
                     candidate,
                     contract_docstrings=(
                         c.Infra.DocumentationText.MODEL_PROTOCOL_CONTRACT.value
@@ -6982,20 +7040,8 @@ class FlextInfraUtilitiesModelsProtocol:
                 )
             if len(routes) != 1:
                 return None
-            module = max(
-                (
-                    name
-                    for name in self.source_module_names.values()
-                    if routes[0].startswith(f"{name}.")
-                ),
-                key=len,
-            )
-            relative = module.removeprefix(f"{self.source_package_name}._models.")
-            destination = (
-                self.package
-                / "_protocols"
-                / Path(*relative.split(".")).with_suffix(".py")
-            )
+            destination = self.source_model_protocol_destinations[routes[0]]
+            relative = destination.relative_to(self.package / "_protocols")
             authored = self.project.source_query(
                 destination, "isfile"
             ) and not self.project.source_text(destination).startswith(
@@ -7008,7 +7054,11 @@ class FlextInfraUtilitiesModelsProtocol:
                 )
                 if authored
                 else self._source_generated_holder(destination),
-                f"{self.source_package_name}._protocols.{relative}",
+                ".".join((
+                    self.source_package_name,
+                    "_protocols",
+                    *relative.with_suffix("").parts,
+                )),
             )
 
         def _source_family_references(

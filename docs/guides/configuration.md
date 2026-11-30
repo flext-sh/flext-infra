@@ -5,6 +5,8 @@
 
 > Project profile: `flext-infra`
 
+<!-- Revision 2026-11-28.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+
 <!-- TOC START -->
 
 - [Ownership order](#ownership-order)
@@ -38,7 +40,11 @@ Core model facade remains the Pydantic SDK owner for other FLEXT packages; it is
 not that package's unfinished facade. Preserve the schema's fields, validation,
 frozen/extra policy and defaults when moving its owner. A public model identity
 with consumers retains its route through an authored family holder composing the
-single layer-zero declaration by MRO. Helpers are admitted only by native identity
+single layer-zero declaration by MRO. The same native ancestry supplies the model
+inventory for structural protocols, whose destination is the authored family
+holder's mirror. Config and settings ports describe their frozen namespace values
+as read-only. Their implementations retain the concrete Pydantic fields.
+Helpers are admitted only by native identity
 and a complete acyclic candidate graph without facade dependencies, never by their
 filename. Generated facades and lazy exports follow the source owners through their
 existing publisher; schemas are never copied or replaced with re-export shims.
@@ -67,7 +73,9 @@ source precedence and declared defaults; an invalid supplied value is an error,
 not a request to try a default or another source. A validated settings snapshot
 may be immutable while its owner supports runtime reconfiguration: runtime
 adjustability does not authorize direct field assignment or singleton replacement
-by a consumer. Do not copy the source precedence into services or tests.
+by a consumer. The generated settings select their scoped dotenv filename
+through the base settings resolver. Set `FLEXT_ENV_FILE` to load a private
+copy of the environment example. Do not copy source precedence into tests.
 
 The composition root reads validated policy and settings and passes the required
 values or typed collaborators into the domain. Domain model declarations do not
@@ -196,33 +204,24 @@ assertion that acquisition or publication is already active. CRG creates its own
 wiki; AI Hub authenticates its publication and Infra consumes that artifact in
 the same documentation inventory. Do not copy the graph storage into `docs/`.
 
-Run each public command separately with the operator's timeout and the project's
-environment. For example:
+Run each declared public verb from the active worktree root in its owned runtime.
+Execution deadlines and admission remain owned by the typed Make/tooling policy
+and the [canonical commands rule](https://github.com/datacosmos-br/agents/blob/dev/rules/workflow/canonical-commands.md);
+this guide does not maintain another timeout wrapper or copy their configured limits.
 
-```bash
-rtk proxy timeout --signal=TERM --kill-after=5s 60s direnv exec . make setup
-rtk proxy timeout --signal=TERM --kill-after=5s 60s direnv exec . make check
-rtk proxy timeout --signal=TERM --kill-after=5s 60s direnv exec . make build
-```
-
-Generation/build do not replace the required format, fix, mod, check and test
-cycle. Verify rendered API signatures, docstrings, cross-references and local
+Generation and build do not replace the
+[workspace validation cycle](https://github.com/flext-sh/flext/blob/0.12.0-dev/AGENTS.md#build--test).
+Verify rendered API signatures, docstrings, cross-references and local
 llms artifacts with the real site consumer before claiming documentation delivery.
 
 ## Apply and validate
 
-Run configuration propagation and validation from the workspace root:
-
-```bash
-make mod
-make mod
-make check
-make tests
-```
-
-The second generation run must be a fixed point. Test validation retains the canonical
-Testmon cache. Do not invoke underlying tools or add project, file, pattern, phase, fix,
-or changed-only selectors.
+Follow that validation cycle from the active worktree root after configuration
+changes. Setup precedes local `make check`, which owns projection convergence;
+`make mod` applies only to admitted semantic refactoring. Prove unchanged inputs
+before public runtime and final tests. Test validation retains the canonical
+Testmon cache. Do not invoke underlying tools or add undeclared project, file,
+pattern, phase, fix, or changed-only selectors.
 
 Warnings, missing tools, stale projections, and empty output are failures. Fix their
 canonical owner and rerun the same root verb.

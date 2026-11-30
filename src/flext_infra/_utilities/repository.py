@@ -12,7 +12,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import re
-from collections.abc import MutableMapping, Sequence
+from collections.abc import Mapping, MutableMapping, Sequence
 from pathlib import Path
 
 from flext_cli import u
@@ -729,10 +729,10 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
         """Return the exact distribution source declared by the pyproject.
 
         Internal dependencies share a provider, not necessarily a ref.
-        uv.lock alone records the commit each line resolves to, so a
-        commit ref left in the projection declares no line. A plain
-        (source-less) requirement names a workspace dependency whose URL the
-        workspace manifest owns. Other distributions never supply its ref.
+        An explicit commit remains dependency provenance but does not name an
+        integration branch. A plain (source-less) requirement names a workspace
+        dependency whose URL the workspace manifest owns. Other distributions
+        never supply its ref.
 
         Returns:
             The exact distribution's source, or its declared workspace source.
@@ -938,30 +938,36 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
             )
         return r[str].ok(f"{provider.value.base_url.rstrip('/')}/{name}")
 
-    @classmethod
-    def _captured_codegen_inputs(
-        cls,
+    @staticmethod
+    def _captured_branch_declarations(
         repository_root: Path,
-        inputs: p.Infra.CodegenInputs | None,
-    ) -> p.Result[p.Infra.CodegenInputs]:
-        """Load the repository codegen inputs when the caller passed none.
-
-        Args:
-            repository_root: Repository whose strict policy is loaded.
-            inputs: Caller-supplied inputs, or ``None`` to load from disk.
+    ) -> p.Result[tuple[p.Infra.RepositoryDeltaSpec, t.JsonValue]]:
+        """Read one configuration snapshot for branch election.
 
         Returns:
-            The effective codegen inputs, or the load failure.
+            The typed repository declaration and the unevaluated branch policy.
 
         """
-        if inputs is not None:
-            return r[p.Infra.CodegenInputs].ok(inputs)
-        captured = FlextInfraUtilitiesProjectManagedArtifacts.load_codegen_inputs(
-            repository_root,
+        result_type = r[tuple[p.Infra.RepositoryDeltaSpec, t.JsonValue]]
+        captured = (
+            FlextInfraUtilitiesProjectManagedArtifacts.load_config_document_inputs(
+                repository_root, filename=c.Infra.CODEGEN_CONFIG_FILENAME
+            )
         )
         if captured.failure:
-            return r[p.Infra.CodegenInputs].from_failure(captured)
-        return r[p.Infra.CodegenInputs].ok(captured.value)
+            return result_type.from_failure(captured)
+        infra = captured.value.values.get("Infra")
+        codegen = infra.get("codegen") if isinstance(infra, Mapping) else None
+        if not isinstance(codegen, Mapping):
+            return result_type.fail(
+                f"{repository_root}: expected an Infra.codegen mapping"
+            )
+        repository = u.validate_value(
+            m.Infra.RepositoryDeltaSpec, codegen.get("repository", {})
+        )
+        if repository.failure:
+            return result_type.from_failure(repository)
+        return result_type.ok((repository.value, codegen.get("branch_policy")))
 
     @classmethod
     def _submodule_integration_branch(
@@ -1007,34 +1013,32 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
             return r[str].fail(str(error), exception=error)
         if branch != c.Infra.FOLLOW_SUPERPROJECT_BRANCH:
             return r[str].ok(branch)
-        parent_inputs = FlextInfraUtilitiesProjectManagedArtifacts.load_codegen_inputs(
-            superproject_root,
-        )
-        if parent_inputs.failure:
-            return r[str].from_failure(parent_inputs)
-        return cls.resolve_integration_branch(
-            superproject_root,
-            policy_branch=(parent_inputs.value.spec.branch_policy.integration_branch),
-            inputs=parent_inputs.value,
-        )
+        return cls.resolve_integration_branch(superproject_root)
 
     @classmethod
     def _published_integration_baseline(
         cls,
         repository_root: Path,
-        policy_branch: str,
+        policy_branch: str | None,
+        policy_section: t.JsonValue,
     ) -> p.Result[str]:
         """Return the declared policy line once published Git carries it.
 
         Args:
             repository_root: Repository whose remote-tracking refs are probed.
-            policy_branch: Workspace-declared policy integration line.
+            policy_branch: Caller-supplied or previously validated integration line.
+            policy_section: Branch policy from the captured repository document.
 
         Returns:
             The published integration baseline, or the loud publication
             failure.
 
         """
+        if policy_branch is None:
+            policy = u.validate_value(m.Infra.BranchPolicySpec, policy_section)
+            if policy.failure:
+                return r[str].from_failure(policy)
+            policy_branch = policy.value.integration_branch
         baseline = cls.repository_baseline_branch(
             repository_root,
             declared_branch=policy_branch,
@@ -1051,30 +1055,32 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
         cls,
         repository_root: Path,
         *,
-        policy_branch: str,
+        policy_branch: str | None = None,
         declared: str | None = None,
         inputs: p.Infra.CodegenInputs | None = None,
     ) -> p.Result[str]:
         """Return the integration branch one repository integrates on.
 
-        Precedence, every declaration before any Git probe: the repository's
-        own manifest (``config/workspace.yaml`` ``integration.branch``); then
-        ``declared`` — the declaration that governs this checkout when it
-        carries none of its own (its in-memory spec before the manifest is
-        written, or the workspace a governed member follows); then the
-        workspace's declared policy line (``policy_branch``) checked against
-        published Git — one line, one fact, no name list to guess from. When
-        none exists the failure is loud and no default is invented.
+        The repository's own integration declaration takes precedence over the
+        caller's in-memory declaration. A member then follows its governing
+        submodule branch. Other repositories must publish the policy line.
+        Captured codegen inputs retain their original in-memory view; a direct
+        branch query consults only the sections that determine its answer.
 
         Returns:
             The integration branch one repository integrates on.
 
         """
-        captured_inputs = cls._captured_codegen_inputs(repository_root, inputs)
-        if captured_inputs.failure:
-            return r[str].from_failure(captured_inputs)
-        inputs = captured_inputs.value
-        repository = inputs.spec.repository
+        policy_section: t.JsonValue = None
+        if inputs is None:
+            captured = cls._captured_branch_declarations(repository_root)
+            if captured.failure:
+                return r[str].from_failure(captured)
+            repository, policy_section = captured.value
+        else:
+            repository = inputs.spec.repository
+            if policy_branch is None:
+                policy_branch = inputs.spec.branch_policy.integration_branch
         if repository.integration is not None:
             return r[str].ok(repository.integration.branch)
         if declared and declared.strip():
@@ -1095,7 +1101,9 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
         # rendering its own name into the CI trigger list can never reach a
         # generation fixed point (ADR-018 p.10 — derive from the declaration
         # and from published Git facts, never from the environment).
-        return cls._published_integration_baseline(repository_root, policy_branch)
+        return cls._published_integration_baseline(
+            repository_root, policy_branch, policy_section
+        )
 
     @staticmethod
     def gitmodule_branch_is_governed(

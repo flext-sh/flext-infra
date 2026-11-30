@@ -13,7 +13,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
 from flext_infra import config
 from tests import c, tm, u
 
@@ -29,7 +28,7 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
             The workspace root that owns this checkout.
 
         """
-        return Path(flext_infra.__file__).resolve().parents[2]
+        return Path(__file__).resolve().parents[2]
 
     @staticmethod
     def _is_allowed_by_policy(rendered: str, relative_path: str) -> bool:
@@ -60,6 +59,63 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
         )
 
         tm.that(blocked, eq=())
+
+    @staticmethod
+    def test_openmoat_host_policy_is_ignored_in_infra_and_consumers(
+        infra_project_root: Path,
+    ) -> None:
+        """Keep host policy projections untracked in Infra and its consumers."""
+        source = tm.ok(
+            u.Infra.render_project_gitignore(
+                config.Infra.codegen,
+                profile=c.Infra.MakeProfile.STANDALONE,
+                project_name=config.Infra.name,
+                project_dir=infra_project_root,
+            ),
+        )
+        consumer = tm.ok(
+            u.Infra.render_project_gitignore(
+                config.Infra.codegen,
+                profile=c.Infra.MakeProfile.STANDALONE,
+                project_name="probe-project",
+            ),
+        )
+        policy = ".moat/policy.yaml"
+        tm.that(u.Tests.is_tracked_under(source, policy), eq=False)
+        tm.that(u.Tests.is_tracked_under(consumer, policy), eq=False)
+
+    @staticmethod
+    def test_gascity_projections_leave_authored_skills_trackable() -> None:
+        """Keep OpenCode install artifacts separate from authored skills."""
+        workspace = u.Tests.workspace_spec(u.Tests.repository_ref("probe-root"))
+        for profile in (
+            c.Infra.MakeProfile.STANDALONE,
+            c.Infra.MakeProfile.WORKSPACE,
+        ):
+            rendered = tm.ok(
+                u.Infra.render_project_gitignore(
+                    config.Infra.codegen,
+                    profile=profile,
+                    project_name="probe-root",
+                    workspace=workspace,
+                ),
+            )
+            for name in (
+                ".gc-skill-ownership.json",
+                "core.gc-agents",
+                "gascity.mayor",
+                "gc.mayor",
+            ):
+                tm.fail(
+                    u.Tests.is_tracked_under(rendered, f".opencode/skills/{name}"),
+                )
+            tm.that(
+                u.Tests.is_tracked_under(
+                    rendered,
+                    ".opencode/skills/project-review/SKILL.md",
+                ),
+                eq=True,
+            )
 
     @staticmethod
     def test_vendored_package_directory_is_trackable() -> None:

@@ -150,7 +150,7 @@ class FlextInfraUtilitiesDocsScopeProjects(
         ):
             return None
         if source_project is None:
-            has_manifest = FlextInfraUtilitiesDocsScopeProjects._physical_file_exists(
+            has_manifest = FlextInfraUtilitiesDocsScopeProjects.physical_file_exists(
                 entry / c.Infra.GITMODULES,
             )
         else:

@@ -1,10 +1,4 @@
-"""Contract tests for the portable Make toolchain provider.
-
-Root cause (R1): ``make`` was not declared in generated ``.mise.toml``, so
-``direnv exec .`` resolved ``make`` from a stale host shim (a conda-carried
-installation) instead of a Mise-managed binary, causing ``make setup`` to
-exit 1. The fleet toolchain now owns ``make`` as a moving ``latest``
-selector rendered through the canonical ``.mise.toml`` projection.
+"""Runtime contract for recursive GNU Make in generated projects.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -12,16 +6,63 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from flext_infra import config
-from tests import tm
+import os
+import shutil
+import sys
+from pathlib import Path
+
+from tests import c, m, tm, u
 
 
 class TestsFlextInfraToolchainMake:
-    """The Make provider is a managed Mise tool, never a host shim."""
+    """The generated Makefile recurses through the system-owned GNU Make."""
 
     @staticmethod
-    def test_make_version_tracks_latest() -> None:
-        """Keep Make policy explicit while Mise resolves its newest release."""
-        toolchain = config.Infra.codegen.toolchain
+    @c.Tests.MARK.slow
+    @c.Tests.MARK.parametrize("database_inspection", [False, True])
+    def test_public_make_keeps_native_recursion_when_path_shadows_bare_invoker(
+        tmp_path: Path,
+        *,
+        database_inspection: bool,
+    ) -> None:
+        """A bare MAKE_COMMAND must not recurse into a tool-manager shim."""
+        project = tmp_path / "shadowed project"
+        workspace = u.Tests.standalone_workspace(project)
+        u.Tests.copy_tracked_mise_seeds(project)
+        (project / c.Infra.MAKEFILE_FILENAME).write_text(
+            u.Tests.conform_makefile_text(project, workspace),
+            encoding=c.DEFAULT_ENCODING,
+        )
+        native_make = Path(
+            tm.not_none(shutil.which(c.Infra.MAKE, path=os.defpath))
+        ).resolve()
+        shim_dir = tmp_path / "shims"
+        shim_dir.mkdir()
+        shim = shim_dir / c.Infra.MAKE
+        shim.symlink_to(Path(sys.executable).resolve())
+        environment = {"PATH": os.pathsep.join((str(shim_dir), os.defpath))}
+        flags = ["-pn"] if database_inspection else []
+        if database_inspection:
+            environment.update({"CI": "true", "GITHUB_ACTIONS": "true"})
+        process = tm.ok(
+            u.Cli.run_raw(
+                [str(native_make), *flags, "help", f"MAKE_COMMAND={c.Infra.MAKE}"],
+                cwd=project,
+                options=m.Cli.ProcessOptions(
+                    env=environment,
+                    remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
+                ),
+            )
+        )
 
-        tm.that(toolchain.tool_versions["make"], eq="latest")
+        tm.that(
+            u.Cli.process_succeeded(process.outcome),
+            eq=True,
+            msg=process.stdout + process.stderr,
+        )
+        profile = c.Infra.MakeProfile.STANDALONE.value
+        tm.that(process.stdout, has=f"[{profile}]")
+        if database_inspection:
+            tm.that(process.stdout, has=f"SELF_MAKE_EXECUTABLE := {native_make}")
+            tm.that(process.stdout, lacks="ADMISSION_SYSTEMD_RUN :=")
+        tm.that(shim.resolve(), eq=Path(sys.executable).resolve())

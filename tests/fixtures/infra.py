@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Iterator
+from importlib.metadata import version
 from pathlib import Path
 
 import pytest
@@ -144,7 +145,9 @@ def source_preview_workspace(
     tm.ok(
         u.Tests.create_python_environment(
             root,
-            dependency_projects=u.Tests.python_dependency_projects(root),
+            dependency_projects=u.Tests.python_dependency_projects(
+                root, session_runtime=session_runtime
+            ),
             session_runtime=session_runtime,
         ),
     )
@@ -602,6 +605,21 @@ def mod_workspace(
             session_runtime=session_runtime,
         )
     )
+    tm.ok(
+        u.Cli.run_checked(
+            (
+                u.Tests.managed_uv(),
+                "pip",
+                "install",
+                "--offline",
+                "--no-deps",
+                "--python",
+                str(u.Infra.runtime_environment_dir(workspace)),
+                f"{c.Infra.PYREFLY}=={version(c.Infra.PYREFLY)}",
+            ),
+            cwd=workspace,
+        )
+    )
     return workspace
 
 
@@ -657,6 +675,7 @@ def modernizer_workspace(tmp_path: Path) -> Path:
         issue_prefix="workspace",
     )
     _write_modernizer_codegen_config(workspace)
+    u.Tests.initialize_git_repo(workspace)
     return workspace
 
 

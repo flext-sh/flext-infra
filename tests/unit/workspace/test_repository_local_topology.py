@@ -119,12 +119,26 @@ class TestsFlextInfraRepositoryLocalTopology:
         )
         tm.that(workspace.repository.uv_link_mode, eq="clone")
 
+    @u.Tests.fixture
+    @staticmethod
+    def declared_beads_repository(tmp_path: Path) -> Path:
+        """Construct the real checkout before timing repository-policy behavior.
+
+        Returns:
+            The governed repository with its native Git and Beads declarations.
+
+        """
+        return TestsFlextInfraRepositoryLocalTopology._self_named_governed_root(
+            tmp_path,
+            "without-beads",
+        )
+
+    @staticmethod
     def test_declared_beads_free_repository_loads_without_ledger(
-        self,
-        tmp_path: Path,
+        declared_beads_repository: Path,
     ) -> None:
         """An explicit standalone policy needs no Beads or Gas City identity."""
-        root = self._self_named_governed_root(tmp_path, "without-beads")
+        root = declared_beads_repository
         observed = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
         u.Tests.override_repository_declaration(
             root,

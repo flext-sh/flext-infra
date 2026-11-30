@@ -1,0 +1,564 @@
+# Documentation
+
+<!-- TOC START -->
+
+- [FLEXT WIP status and continuation handoff](#flext-wip-status-and-continuation-handoff)
+  - [Document control](#document-control)
+  - [1. Operator mandate and execution boundary](#1-operator-mandate-and-execution-boundary)
+  - [2. Current source identities](#2-current-source-identities)
+  - [3. Evidence that is actually proven](#3-evidence-that-is-actually-proven)
+  - [4. First causal boundary still open: facade regeneration](#4-first-causal-boundary-still-open-facade-regeneration)
+  - [5. Supplier repair and exact adoption boundary](#5-supplier-repair-and-exact-adoption-boundary)
+  - [6. COMPLETE, FULL, harness and Sonar](#6-complete-full-harness-and-sonar)
+  - [7. Other preserved WIP and parent adoption](#7-other-preserved-wip-and-parent-adoption)
+  - [2010/#2011/#2012 are mentioned in the preserved checkpoint but were](#201020112012-are-mentioned-in-the-preserved-checkpoint-but-were)
+
+<!-- TOC END -->
+
+<!--
+Copyright (c) 2026 Datacosmos. All rights reserved.
+SPDX-License-Identifier: MIT
+-->
+
+## FLEXT WIP status and continuation handoff
+
+### Document control
+
+- Version: **1.0**.
+- Date: **2026-11-30**, America/Sao_Paulo.
+- Author: **Marlon Costa <marlon.costa@datacosmos.com.br>**, Datacosmos.
+- Delivery status: **IN PROGRESS**.
+- Repository: `flext-sh/flext-infra`.
+- Owning continuation: [PR #2948][infra-pr], targeting `0.12.0-dev` from
+  `fix/facade-normalization-timeout`.
+- Publication scope: this requested Markdown handoff, on the existing continuation PR.
+
+This is a revision-bound handoff requested by the operator. It records observed
+source and CI evidence and identifies the next unproven acceptance. It does not
+replace Beads, OpenViking, an accepted ADR, or a runtime receipt. Re-read remote
+refs, the complete current PR description, checks and reviews before resuming.
+The revisions below are the measured baseline before this documentation commit;
+the PR records the resulting documentation commit and its own CI.
+
+### 1. Operator mandate and execution boundary
+
+The approved goal remains to finish and integrate all relevant FLEXT WIP, one
+delivery at a time, against each repository's integration tip. Preserve concurrent
+work and the approved architecture; fix causal owners, migrate affected consumers,
+and remove obsolete tracked artifacts only after verifying their consumers.
+Integrate a subproject first and update the parent gitlink in a separate commit.
+
+The operator's latest execution choice is **GitHub connector and CI feedback
+only**. This handoff was prepared through that route. No local shell, browser
+session, alternative runtime, manual lock generation, or generated-file repair
+is part of this documentation delivery.
+
+The canonical [13 laws][laws] and [session-preflight][preflight] were read through
+the connector. `session-preflight.md:59-72` permits separately authorized Git, PR
+and CI evidence when the selected tracker is unavailable, with closure left
+open. This permission does not prove tracker identity or waive runtime acceptance.
+
+#### Preflight reconciliation
+
+| Surface                                                     | Observed state                          | Consequence                                                                           |
+| ----------------------------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------- |
+| Remote Git and GitHub PR/CI                                 | Available and queried at the SHAs below | Evidence is revision and scope specific                                               |
+| OpenViking `FLEXT SOP DONE` and checkpoint                  | **unverified** through this connector   | Do not claim the preference or checkpoint was updated                                 |
+| Beads project, approved plan, active owner and dependencies | **unverified**                          | `flext-qryev` is a recorded historical scope reference, not a fresh claim or closure  |
+| Codex coordination inbox and local worktree ownership       | **unverified**                          | Do not infer abandonment, adopt unseen local WIP, or create a competing delivery lane |
+| code-review-graph checkout freshness                        | **unverified**                          | Remote Git identity does not substitute for a graph snapshot                          |
+| Unsaved, untracked and unpublished local WIP                | **unverified**                          | Remote visibility does not prove local cleanliness or preservation                    |
+
+Earlier local-environment and authentication probes are historical context in
+[PR #2942][old-pr]. The current authorized route is connector/CI; do not repeat
+those probes or request host access as an automatic prerequisite for remote work.
+
+### 2. Current source identities
+
+| Scope                                      | Revision or branch                         | State at this snapshot                                              |
+| ------------------------------------------ | ------------------------------------------ | ------------------------------------------------------------------- |
+| Infra integration                          | `043a52a034b65986df7bfffee4ead26cee8b33a3` | Integrated; ordinary CI and branch Sonar are red                    |
+| Infra #2948 candidate before this document | `0a345aa88c47a5ac6d4850421203632cf188eeab` | Open; diagnostic only; 10 commits ahead and zero behind integration |
+| Infra #2948 tree                           | `9a37f950d6224a1e9297643fa9f7f7f487cd0f37` | Five changed content paths before this document                     |
+| Infra #2949                                | `2924e6866341f9015d40a396022c7a5f6d6d8bdc` | Separate open WIP for the Gas City `op` type; preserve it           |
+| Rope supplier integration `dc-use`         | `9b7bba95d2cc45e89521c7bf688617a866bb4f55` | Supplier repair integrated and tested as `1.15.2+dc.10`             |
+| Rope still installed by Infra #2948 CI     | `5cc941b033d49ad710115dd4b2faa352c50b2b7d` | `1.15.2+dc.9`; supplier adoption remains pending                    |
+| FLEXT parent integration                   | `764b13f735af4fa968956ff15bbe606301db09b6` | Parent integration unchanged in this audit                          |
+| FLEXT parent [PR #769][parent-pr]          | `58ce3f1b98ba6fc3ecb78fcd744ab92e1d09c10c` | Existing open continuation; preserve its concurrent Core adoption   |
+
+The Infra integration is the merge of `2c83f6a40f1797698eefcb2fbafbe9b989e6955c`
+and `f3b4068be9e9d55505c986a7358295573206d31c`, with tree
+`0e87b70a797b00ea26ef14bc60e4a2793d3e7f0f`. It supersedes the older
+`38acbeb2` snapshot. [Current integration commit][infra-integration].
+
+Before this document, #2948 changes only:
+
+- `docs/guides/execution-context.md`;
+- `src/flext_infra/_utilities/_rope/source_bases_runtime.py`;
+- `src/flext_infra/_utilities/facade_components.py`;
+- `src/flext_infra/_utilities/facade_members.py`;
+- `src/flext_infra/config/tooling.yaml`.
+
+The regression test remains byte-identical to integration, blob
+`07ad2b8df8f181e1a033b940765ee8069a1c0869`. This document adds no runtime repair.
+[Candidate comparison][infra-compare].
+
+### 3. Evidence that is actually proven
+
+| Receipt                                                                | Actual revision and population                                            | Result and limit                                                                                                       |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| [Infra integration CI 46352939432][integration-ci], job `141630352351` | Integrated `043a52a0`; ordinary CI                                        | Setup and PRIMARY passed; tests failed: **1 failed, 885 passed in 50.39 s**, exit 2                                    |
+| [Infra candidate CI 46361958505][candidate-ci], job `141658898679`     | Head `0a345aa8`; merge preview `c9ef8211534523f2e56d1eb2e5d6f5caeb8a4bb9` | Setup, PRIMARY and **2,655 tests in 154.20 s** passed; zero runtime warnings; COMPLETE/FULL skipped                    |
+| [Rope merge CI 46361578798][rope-ci], job `141657708667`               | Integrated `9b7bba95`; built wheel installed outside checkout             | **53 installed-package contracts**, then **3,520 passed, 55 skipped, 267 subtests**; supplier proof only               |
+| [Infra Release 46352939384][integration-release]                       | Triggered by `043a52a0`                                                   | Success in its own validation jobs; COMPLETE/FULL and tag/build/publish skipped; does not erase the separate failed CI |
+| [Infra Docs 46352939360][integration-docs]                             | Integrated `043a52a0`                                                     | Docs quality succeeded; deployment skipped; no transfer to a COMPLETE/FULL or consumer receipt                         |
+
+The candidate preview has parents `043a52a0 + 0a345aa8` and the same tree as
+the candidate. The nominal test count above comes from the job log.
+Artifact `15350442672` was enumerated, not downloaded or inspected in this
+handoff audit: 3,098 bytes, API-declared SHA-256
+`d33a6610a639f84adf8958e15e64dd29d2d0a421cefb42fc620b070768af7286`.
+Do not describe its internal files as independently verified.
+
+The Rope log proves the installed `1.15.2+dc.10` identity, 53 contracts in
+0.39 s and the full native test result in 60.16 s. Eleven merge checks
+succeeded; the mirror job was skipped. Two upstream pre-commit hook-stage
+deprecation notices were emitted. No claim of a wholly warning-free supplier
+toolchain or measured Infra speedup follows from that receipt.
+
+The pre-documentation #2948 review state has six `COMMENTED` reviews,
+including [review 6107628559][candidate-review] on `0a345aa8`, and
+no `APPROVED` review or unresolved inline thread. Release-plan and
+Semgrep succeeded; Cubic was neutral because its monthly review quota
+was exhausted. A neutral check is not a new independent review. Any
+changed HEAD requires evidence and review to be reconciled again.
+
+### 4. First causal boundary still open: facade regeneration
+
+The first red ordinary integration gate is:
+
+```text
+tests/unit/codegen/test_facade_provider_removal.py
+::TestsFlextInfraFacadeProviderRemoval
+::test_removed_provider_leaves_the_regenerated_facade
+Failed: Timeout (>2.0s) from pytest-timeout
+```
+
+The test calls the public `u.Infra.facade_component_source` entry point.
+In the integrated failing run, the interruption reached
+`protected_edit_linting.py:580/893` during a Ruff pass and thread startup in
+the CLI consumer. The interrupted stack is not proof of the dominant
+cumulative cost. The original two-second call budget, assertions, selection
+and failure propagation remain binding. [Public regression][facade-test].
+
+Current #2948 diagnostics expose inclusive wall intervals:
+
+| Measured operation                                                       |                        Interval |
+| ------------------------------------------------------------------------ | ------------------------------: |
+| Rewrites                                                                 |                         0.348 s |
+| Initializers                                                             |                         0.002 s |
+| Planning                                                                 |                         1.130 s |
+| First TypedDict query, inside planning                                   |                         0.681 s |
+| Public `flext_core.p.ModelType` binding, inside planning                 |                         0.341 s |
+| Preparation / receiver / strict C3 / declaration election inside binding | 0.004 / 0.029 / 0.273 / 0.035 s |
+| Normalization                                                            |                         0.036 s |
+| Final ordering                                                           |                         0.014 s |
+
+These spans include instrumentation and scheduling costs. Nested spans must
+not be added to their parents, and variation across runs is not a controlled
+speedup. The older cProfile caller graph crossed unrelated threads and did
+not qualify a cumulative hotspot ranking. Its capture and failed attribution
+are retained in the PR history; do not reuse that ranking as causal proof.
+
+Earlier `test_init_command` timeouts also remain part of the regression
+history. A later pass does not establish why an earlier timeout occurred.
+Do not increase budgets, omit work, alter workers or markers, replace
+strict C3, or use a private provider to make this case pass.
+
+### 5. Supplier repair and exact adoption boundary
+
+[Rope #70][rope-pr70] integrated the supplier correction, and
+[Rope #71][rope-pr71] corrected the invalid profile attribution and
+integrated at `9b7bba95`. The public index still completes all bodies;
+header bindings, function-scope preparation and assignment-expression
+ordering remain preserved according to the reviewed supplier delivery.
+
+The Infra setup log still installs `1.15.2+dc.9` at `5cc941b0`.
+Consequently, the current green diagnostic CI cannot prove the effect of
+the new supplier in the real Infra consumer.
+
+| Responsibility                         | Existing owner                                                    |
+| -------------------------------------- | ----------------------------------------------------------------- |
+| Supplier revision declaration          | `src/flext_infra/config/codegen.yaml:327-337`                     |
+| Projection into distribution metadata  | Existing native generation/check                                  |
+| Resolution and native lock publication | `make upg`                                                        |
+| Installation from committed locks      | `make setup`                                                      |
+| Installed-source and consumer proof    | Original public facade operation and existing CI/runtime receipts |
+
+The prepared catalogue proposal remains **unapplied**:
+
+```diff
+- rope @ git+https://github.com/marlon-costa-dc/rope.git@5cc941b033d49ad710115dd4b2faa352c50b2b7d
++ rope @ git+https://github.com/marlon-costa-dc/rope.git@9b7bba95d2cc45e89521c7bf688617a866bb4f55
+```
+
+A standalone pin edit would leave generated distribution metadata and
+`uv.lock` selecting the old supplier. The required output is a coherent
+catalogue, generated metadata and native lock, produced by their declared
+writers on the existing PR. [Declaration][pin-owner];
+[supplier-consumer contract][supplier-contract];
+[native writer authority][infra-agents].
+
+#### Execution capability still missing
+
+The authored Make template selects approval context in GitHub Actions and
+explicitly rejects `upg` and internal upgrade goals. Ordinary CI consumes
+committed frozen locks and does not publish generation-and-upgrade changes.
+[Make admission contract][make-admission].
+
+The exposed GitHub connector has repository mutations, reads and reruns,
+but no native command execution, workflow dispatch or branch-ref deletion.
+A rerun does not accept a new revision or inputs. Do not manufacture
+projections/locks, clear CI indicators, or alter generated workflows to
+evade this boundary.
+
+Adding a maintenance execution/publication route would change the admitted
+execution contract and requires an explicit operator decision. This
+documentation request does not approve that architecture change.
+
+### 6. COMPLETE, FULL, harness and Sonar
+
+| Open gate                         | Current evidence and required continuation                                                                                      |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| COMPLETE/format                   | Not proved on the current candidate or integration; `workflow_dispatch(full_check=true)` selects the existing `make check-full` |
+| FULL                              | Same dispatch selects `make tests-full` after prior success; not part of ordinary push/PR CI                                    |
+| Harness                           | Public `make tests-harness` remains separate; current workflows do not invoke it                                                |
+| Local generation convergence      | CI verify-only success does not prove two native local generation passes with no changes                                        |
+| Integrated SonarCloud             | Check `141631165263` on `043a52a0` failed: Reliability E, Security C, both requiring A                                          |
+| Final published/installed runtime | No current receipt proves the whole delivery in the agreed real consumer                                                        |
+
+The latest recorded FULL dispatch is still
+[run 46296681511][historical-full], at
+`bd898497b64a55dad06f20cbda75c31f875525db`, with failure. It is
+historical evidence, not qualification of `043a52a0` or `0a345aa8`.
+The older nested-protocol/external-owner corrections and formatting repairs
+remain subject to their actual applicable populations and consumer proof.
+
+Workflow authority is `.github/workflows/ci.yml:15-21,167-180`; the
+authored FULL condition is `.github/ci-custom-post-steps.yml:4-6`.
+COMPLETE in CI covers the declared CI partition. FULL does not include
+every remote harness case. The nominal `check-full-native` scenario belongs
+to the slow/remote harness module, so a green aggregate without its actual
+execution is insufficient. [Current workflow][ci-contract].
+
+The current PR's green Sonar result covers the PR scope. The integrated
+branch still has a separate failure. The GitHub result exposes ratings
+without individual findings; an earlier check also had zero file
+annotations. There is no corresponding Sonar Actions job in the inspected
+revision. Obtain actual findings through an authorized feedback surface
+before selecting a causal source repair; do not introduce exclusions or
+claim a fix from a changed rating alone.
+
+### 7. Other preserved WIP and parent adoption
+
+#### Infra PR #2949
+
+[PR #2949][beads-pr] adds the missing `op` type to the authored Gas City
+custom-type catalogue. Its single-line candidate is `2924e686`, based on
+`043a52a0`. The existing renderer combines and deduplicates project and
+required types; no second renderer is needed.
+
+[CI 46358646220][beads-ci], job `141648521640`, passed setup, PRIMARY
+and **2,655 tests in 124.89 s**, with zero runtime warnings, on preview
+`e7556167138ce5d60fd1f50eca54d650aaf8e3c6`. COMPLETE/FULL were skipped.
+The entire `test_codegen_beads_projection.py` module is slow; zero cases
+from that module executed in the ordinary run. Projection qualification,
+installed-consumer adoption, two-pass convergence and native store checks
+remain open. Preserve this independent WIP and resolve its integration
+serially after the active delivery reaches its required acceptance.
+
+#### Parent FLEXT PR #769
+
+The parent candidate advanced independently with Core adoption. Preserve
+that work; do not overwrite it with the earlier `e43bdb18` snapshot.
+
+| Parent pin    | Integration `764b13f7`                     | Candidate `58ce3f1b`                       |
+| ------------- | ------------------------------------------ | ------------------------------------------ |
+| `flext-infra` | `54bc8c42a91fc5089d3643be9b1ab32f0f3a819d` | `86a6956e9e449912b0fd8259204ebe3f1bf0fc48` |
+| `flext-core`  | `778ec9d91119c01c20ae426fdb302ed0406252c2` | `da123f2d0b87cdca92bd06afc0c1c9a25be59c89` |
+| `flext-cli`   | `bc939aba4ea2a328d635f5d00f5caea71e2e4898` | `546f3467cdb41de479ac26a21b50d4d736f07bb6` |
+
+Neither parent Infra pin names the current Infra integration. Update that
+gitlink in a separate parent commit only after child qualification and
+integration. Reconcile parent source, locks and exact-head CI through
+their existing owners; changing a gitlink alone does not prove the new
+distribution is installed. [Parent PR][parent-pr].
+
+The current parent [CI 46398554056 / job 141778730487][parent-ci]
+failed on preview `c86e5ea944add777724e646e8762f42a0456935f`, whose
+parents are `764b13f7 + 58ce3f1b` and whose tree equals the candidate's
+`bc75a86678cb8bb93cfa5f7683996248e4ce1647`. Setup and check passed;
+test selection failed before the cases with `outcome=collection_failed`.
+
+```text
+_utilities/pytest_config_dependencies.py:73 -> :139 -> :177
+for name in type(node).model_fields
+AttributeError: type object 'ModelMetaclass' has no attribute 'model_fields'
+make tests: exit 2
+```
+
+The log authenticates Core `da123f2d` and Infra `86a6956e`. The PR
+reports an observer correction in newer integrated Infra; this handoff
+does not establish that correction in the parent consumer while it still
+installs the older pin. The parent history also records #772 with
+13 gitlinks and seven divergent histories not yet absorbed. That census
+is a preserved report, **not independently revalidated** here, and
+does not authorize deleting those refs.
+
+#### Core and CLI supplier status
+
+- [Core #838][core-pr] is integrated at
+  `da123f2d0b87cdca92bd06afc0c1c9a25be59c89`, still the observed
+  Core integration tip. [CI 46396608414 / job 141772119360][core-ci]
+  passed setup, PRIMARY and **2,460 tests / 11 deselected / 32.94 s**.
+  [Docs 46396608383 / job 141772118850][core-docs] built wheel and
+  sdist `0.12.1`, built MkDocs, and passed PRIMARY. FULL and actual
+  release/Pages publication are not proved by those build jobs. The
+  new Core pin is present in the parent candidate, not its integration.
+- [CLI #477][cli-pr] is integrated at
+  `dc096f6248662dc33efcccda2cd3e906342e5a3b`, still the observed
+  CLI integration tip. [CI 46293697662 / job 141442799203][cli-ci]
+  passed setup/check and the nominal run of **1,329 tests /
+  65 deselected / 30.43 s**. Two `make tests` steps succeeded; do
+  not sum their populations without independent evidence. The parent
+  candidate still pins `546f3467`, so this is supplier evidence only.
+
+#### Meltano #210: integrated source, Docs still red
+
+[Meltano #210][meltano-pr] is **closed and merged**, despite a stale
+opening paragraph in its body saying it remains open. Its preserved
+head is `cb604577792e1d191eb0f8ad5678425ec7f601c7`; merge and observed
+`0.12.0-dev` tip are `01535310ace11a1cd9d9c51090afab667293ade6`.
+
+[CI 46336426094 / job 141577701912][meltano-ci] passed setup,
+PRIMARY and **167 tests / 15 deselected / 3.09 s** after the merge.
+[Docs 46336426004 / job 141577701809][meltano-docs] failed first at:
+
+```text
+Run make gen
+make: *** No rule to make target 'gen'. Stop.
+Process completed with exit code 2.
+```
+
+Subsequent build/check steps were skipped. The later missing
+`audit-summary.json` upload is a secondary error, not the first cause.
+Repair the actual workflow/template/Make contract through its owners
+when that serial delivery is reached; no manual generated adaptation
+or completed Meltano delivery is claimed here.
+
+#### AI Hub #2001: integrated, newer integration still has a failing test
+
+[AI Hub #2001][aihub-pr] is **closed and merged** into `dev` at
+`7e740849f87dd54165f05b30d113ddba9f3bb7ac`, preserving head
+`5d89205bfa46c58a7b1c734d0714d66f290a3924`. The observed integration
+has since advanced to `b171428226bec459e070922ee945fac5d959c43e`.
+Do not report the old #2001 Pyrefly findings as the current verdict.
+
+[Current CI 46349311906 / job 141618898845][aihub-ci] passed setup
+and PRIMARY, then reported **1 failed / 228 passed / 674 deselected /
+23.32 s**, zero runtime warnings, exit 2. The failing case is:
+
+```text
+tests/unit/test_aihub_dependency_provenance_policy.py
+::TestsAiHubDependencyProvenancePolicy
+::test_make_runtime_excludes_flext_checkout_pythonpaths
+AssertionError: Makefile:124: *** Cannot resolve physical GNU Make executable: make. Stop.
+```
+
+This is the observed failure, not an isolated environmental diagnosis.
+[Release 46349312013][aihub-release] also failed. Later lanes
+
+### 2010/#2011/#2012 are mentioned in the preserved checkpoint but were
+
+not reconciled in this bounded handoff audit; their current state is
+**unverified**.
+
+#### Remaining fleet visibility
+
+The original mandate still includes the wider FLEXT WIP census, Beads
+revalidation, unsaved/untracked changes and tracked-artifact cleanup.
+This connector audit does not establish that all repositories, worktrees
+or local buffers are clean. Preserve unknown work and reconcile each
+remaining lane when its dependency-ordered delivery is reached. No
+omitted repository or local buffer is implicitly complete or deletable.
+
+#### 8. Historical receipts that must not become current proof
+
+| Historical milestone          | Evidence retained                                                                                 | Present limitation                                                                                        |
+| ----------------------------- | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Infra #2939                   | Merge `ef4af4c67eab5181c508536f29615e7b6a58ffdf`; head `1160986dae78945f4fbe943918c87ed72d8c48f7` | Source integrated; later revisions and acceptance still need their own receipts                           |
+| Infra #2944                   | Merge `d686ae63577fe34644afaf4d1e2bfdb2469f2e89`; CI `46339366300`, 2,655 tests passed            | COMPLETE/FULL skipped; not current integration                                                            |
+| Infra #2942                   | Merge `38acbeb23316ddcf9e26a6a162bbcdefacca7be3`; CI `46341120142`, 2,655 tests passed            | Current source advanced beyond this merge; branch Sonar was red                                           |
+| Infra #2945/#2947/#2946       | History advances from `38acbeb2` to `043a52a0`; final merge #2946                                 | Current ordinary gate is the facade timeout described above                                               |
+| FULL dispatch                 | `46296681511` at `bd898497`; three failures in the recorded full population                       | No later current FULL receipt found                                                                       |
+| Historical atomic read ESTALE | Failure at `dde63836`, followed by a green retry and later passes                                 | A green repeat alone did not establish the original writer or cause; do not claim a causal repair from it |
+| Earlier cleanup census        | Removal/adoption receipts are retained in the prior PR histories                                  | No fresh fleet-wide/local-WIP cleanup census was executed for this handoff                                |
+
+Current receipts supersede old status assertions only for the revision,
+scope and consumer they actually cover. The earlier
+[#2942 connector checkpoint][old-pr] remains useful history but is not
+the current integration baseline.
+
+#### 9. Ordered continuation and acceptance
+
+The lifecycle remains `make setup`, planned `make upg` for dependency/lock
+advancement, `make check`, `make build` and `make tests`, with
+`make check-full` / `make tests-full` on explicit demand and the separate
+harness when its acceptance is selected. Use `make mod` only for an
+explicitly planned structural rewrite. Configuration, generated outputs,
+documentation and CI must continue to follow their existing owners.
+
+1. Reconcile the current Infra tip, #2948 head, #2949, parent #769 and
+   supplier `dc-use`, including concurrent changes, reviews and CI. Restore
+   the selected tracker/memory context when that capability is available;
+   otherwise keep its state explicitly unverified.
+2. Continue the original facade-timeout repair in #2948. The supplier
+   change is already integrated; the missing consumer output is the
+   coherent catalogue, generated metadata and native lock, produced by
+   admitted writers. If the existing execution contract cannot produce
+   it through the selected connector, report the exact missing capability
+   or operator decision without inventing an alternate execution path.
+3. Install through `make setup`, authenticate the actual Rope Git SHA and
+   version, and run the original public consumer under unchanged
+   semantics and timing budgets. If it still fails, diagnose that measured
+   owner; do not presume the supplier change is sufficient.
+4. Remove all temporary wall spans and temporary `-raP` in a forward
+   commit, preserving compatible concurrent work and the original test.
+   Revalidate the uninstrumented operation and exact-head required CI.
+5. Execute the applicable COMPLETE, FULL and separate harness acceptance
+   through their canonical entries. Preserve nominal case execution and
+   revision-bound receipts; do not count skipped populations as green.
+6. Resolve the integrated Sonar findings from their actual diagnostics.
+   Finish required review/conversation handling on the final head, merge
+   with a merge commit, then validate the resulting integration SHA and
+   real installed consumer.
+7. Reconcile and complete #2949 serially, including slow projection
+   cases, generated publication and consumer/store acceptance.
+8. Adopt qualified child SHAs in parent #769 through separate gitlink
+   commits and the parent's native lock/installation lifecycle. Preserve
+   the existing Core adoption and repair the parent's own first red gate.
+9. Reconcile all remaining scoped WIP and Beads. Remove obsolete tracked
+   files only after consumer verification, fix ignore owners, and retire
+   branches/worktrees only after publication and ancestry checks.
+10. Close Beads and declare DONE only when the complete agreed scope
+    meets its integrated runtime acceptance. A handoff publication or a
+    green diagnostic run is not that closure.
+
+#### 10. Traceability ledger
+
+```text
+item | command | directory | exit | decisive output | receipt/SHA | file:line
+authority | GitHub fetch canonical law/preflight | datacosmos-br/agents remote | API success | 13 laws read; connector evidence allowed; tracker closure open | b196c66c | commands/governance/session-preflight.md:59-72
+identity | GitHub refs/PR/compare/tree reads | flext-sh/flext-infra remote | API success | integration043a52a0; candidate0a345aa8;10ahead0behind5paths | #2948/043a52a0/0a345aa8 | AGENTS.md:121-126
+integration | make setup/check PRIMARY/tests via CI | Infra runner /043a52a0 | 2 | setup/PRIMARY green;facade timeout>2s;1failed885passed | 46352939432/141630352351 | tests/unit/codegen/test_facade_provider_removal.py:39
+diagnostic | make setup/check PRIMARY/tests via CI | Infra PR2948 previewc9ef8211 | 0 | 2655passed;oldRopedc.9;COMPLETE/FULLskipped | 46361958505/141658898679 | src/flext_infra/_utilities/_rope/source_bases_runtime.py:192-231
+supplier | native Make + installed-wheel contracts | Rope dc-use/isolated wheel | 0 | 53contracts;3520passed55skipped267subtests;2hookwarnings | 46361578798/141657708667/9b7bba95 | supplier CI job log
+adoption | catalogue/generation/upg/setup | existing Infra PR2948 | not executed | proposal prepared;writer route unavailable;installed supplier unchanged | 0a345aa8/5cc941b0 | Makefile.j2:135-150;execution-context.md:4069-4075
+full | GitHub dispatch inventory and workflow read | flext-sh/flext-infra remote | API success | latest dispatch historical;no current COMPLETE/FULL/harness proof | 46296681511/bd898497 | .github/workflows/ci.yml:167-180
+sonar | GitHub check-runs read | Infra integration043a52a0 | failure | ReliabilityE;SecurityC;causal findings unverified | check141631165263/043a52a0 | .sonarcloud.properties:6
+handoff | publish Markdown | Infra PR2948 | recorded in PR | documentation only; runtime, source and locks preserved | PR commit and CI | operator request;AGENTS.md:121-126
+```
+
+#### 11. Continuation prompt
+
+Copy the following prompt with the current PR and document links. Reconcile
+new remote facts before applying this snapshot.
+
+```text
+Atue como Lead Architect da entrega FLEXT já autorizada.
+
+Use exclusivamente o conector GitHub e o feedback do CI.
+Leia primeiro o Markdown docs/guides/flext-wip-status-2026-11-30.md
+na PR https://github.com/flext-sh/flext-infra/pull/2948 e a descrição
+completa e atual dessa PR. Preserve o escopo, as decisões e todo WIP.
+
+Revalide as tips e os HEADs antes de alterar qualquer coisa.
+Baseline do documento: Infra 043a52a0; candidato diagnóstico 0a345aa8;
+Rope dc-use 9b7bba95/dc.10 já integrado, mas Infra ainda instala 5cc941b0/dc.9.
+A publicação do Markdown acrescenta um commit documental; consulte seu SHA e CI na PR.
+
+Retome pelo primeiro aceite não comprovado: corrigir o timeout do caso
+test_removed_provider_leaves_the_regenerated_facade pelo proprietário causal,
+adotar o fornecedor através do catálogo/geração/make upg/make setup e
+comprovar o SHA realmente instalado no consumidor.
+
+Não faça merge do diagnóstico como correção. Preserve o limite de dois
+segundos, o teste original, os contratos públicos, a direção c→t→p→m→u,
+C3 estrito e propagação dos erros. Retire os spans temporários e -raP
+antes da validação final. Não altere locks ou projeções manualmente.
+
+O CI ordinário é aprovação com locks congelados e proíbe upg.
+O conector auditado não expõe execução nativa nem workflow_dispatch.
+Confira se essas capacidades mudaram. Não invente um transporte, flags
+de bypass ou gatilhos para contornar o contrato. Qualquer nova rota de
+manutenção requer decisão explícita sobre essa mudança de arquitetura.
+
+Mantenha abertos COMPLETE/FULL, harness, Sonar integrado e prova pública
+do runtime até existirem recibos atuais. Rerun de SHA antigo, população
+pulada, verde do fornecedor ou verde do PR não provam a integração.
+
+Preserve a PR #2949 e o trabalho do pai PR #769; conclua uma entrega por vez.
+Integre o filho qualificado primeiro e atualize o gitlink do pai em
+commit separado. Não descarte WIP local desconhecido nem declare Beads
+ou OpenViking atualizados sem acesso e confirmação reais.
+
+Antes da primeira modificação, publique exatamente Done, Missing,
+Exact Next Step, Red Gates e Risk. Registre ações como
+item | command | directory | exit | decisive output | receipt/SHA | file:line.
+Use unverified para evidência ausente. Atualize o registro da PR e o
+documento quando houver mudança material, preservando a história.
+Declare DONE apenas após todo o aceite integrado; até lá, IN PROGRESS.
+```
+
+#### 12. Revision history
+
+| Version | Date       | Author                   | Change                                                                                                                                    |
+| ------- | ---------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| 1.0     | 2026-11-30 | Marlon Costa, Datacosmos | Consolidated current integration, diagnostic, supplier and parent evidence; preserved historical scope and executable continuation cursor |
+
+[infra-pr]: https://github.com/flext-sh/flext-infra/pull/2948
+[old-pr]: https://github.com/flext-sh/flext-infra/pull/2942
+[parent-pr]: https://github.com/flext-sh/flext/pull/769
+[beads-pr]: https://github.com/flext-sh/flext-infra/pull/2949
+[laws]: https://github.com/datacosmos-br/agents/blob/b196c66c57cc4001fd0765448d27d1bff9d931eb/rules/law.md
+[preflight]: https://github.com/datacosmos-br/agents/blob/b196c66c57cc4001fd0765448d27d1bff9d931eb/commands/governance/session-preflight.md#L59
+[infra-integration]: https://github.com/flext-sh/flext-infra/commit/043a52a034b65986df7bfffee4ead26cee8b33a3
+[infra-compare]: https://github.com/flext-sh/flext-infra/compare/043a52a034b65986df7bfffee4ead26cee8b33a3...0a345aa88c47a5ac6d4850421203632cf188eeab
+[integration-ci]: https://github.com/flext-sh/flext-infra/actions/runs/46352939432/job/141630352351
+[candidate-ci]: https://github.com/flext-sh/flext-infra/actions/runs/46361958505/job/141658898679
+[integration-release]: https://github.com/flext-sh/flext-infra/actions/runs/46352939384
+[integration-docs]: https://github.com/flext-sh/flext-infra/actions/runs/46352939360
+[rope-ci]: https://github.com/marlon-costa-dc/rope/actions/runs/46361578798/job/141657708667
+[rope-pr70]: https://github.com/marlon-costa-dc/rope/pull/70
+[rope-pr71]: https://github.com/marlon-costa-dc/rope/pull/71
+[facade-test]: https://github.com/flext-sh/flext-infra/blob/043a52a034b65986df7bfffee4ead26cee8b33a3/tests/unit/codegen/test_facade_provider_removal.py#L39
+[pin-owner]: https://github.com/flext-sh/flext-infra/blob/0a345aa88c47a5ac6d4850421203632cf188eeab/src/flext_infra/config/codegen.yaml#L327
+[supplier-contract]: https://github.com/flext-sh/flext-infra/blob/0a345aa88c47a5ac6d4850421203632cf188eeab/docs/guides/execution-context.md#L4069
+[infra-agents]: https://github.com/flext-sh/flext-infra/blob/0a345aa88c47a5ac6d4850421203632cf188eeab/AGENTS.md#L183
+[make-admission]: https://github.com/flext-sh/flext-infra/blob/0a345aa88c47a5ac6d4850421203632cf188eeab/src/flext_infra/templates/project/base/Makefile.j2#L135
+[ci-contract]: https://github.com/flext-sh/flext-infra/blob/0a345aa88c47a5ac6d4850421203632cf188eeab/.github/workflows/ci.yml#L167
+[historical-full]: https://github.com/flext-sh/flext-infra/actions/runs/46296681511
+[beads-ci]: https://github.com/flext-sh/flext-infra/actions/runs/46358646220/job/141648521640
+[parent-ci]: https://github.com/flext-sh/flext/actions/runs/46398554056/job/141778730487
+[core-pr]: https://github.com/flext-sh/flext-core/pull/838
+[core-ci]: https://github.com/flext-sh/flext-core/actions/runs/46396608414/job/141772119360
+[core-docs]: https://github.com/flext-sh/flext-core/actions/runs/46396608383/job/141772118850
+[cli-pr]: https://github.com/flext-sh/flext-cli/pull/477
+[cli-ci]: https://github.com/flext-sh/flext-cli/actions/runs/46293697662/job/141442799203
+[candidate-review]: https://github.com/flext-sh/flext-infra/pull/2948#pullrequestreview-6107628559
+[meltano-pr]: https://github.com/flext-sh/flext-meltano/pull/210
+[meltano-ci]: https://github.com/flext-sh/flext-meltano/actions/runs/46336426094/job/141577701912
+[meltano-docs]: https://github.com/flext-sh/flext-meltano/actions/runs/46336426004/job/141577701809
+[aihub-pr]: https://github.com/datacosmos-br/ai-hub/pull/2001
+[aihub-ci]: https://github.com/datacosmos-br/ai-hub/actions/runs/46349311906/job/141618898845
+[aihub-release]: https://github.com/datacosmos-br/ai-hub/actions/runs/46349312013

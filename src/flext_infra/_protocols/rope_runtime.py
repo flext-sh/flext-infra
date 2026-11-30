@@ -940,6 +940,8 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
 
         def is_defined(self) -> bool: ...
 
+        def is_function_keyword_parameter(self) -> bool: ...
+
         def get_primary_and_pyname(
             self,
         ) -> (

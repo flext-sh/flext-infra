@@ -5,6 +5,8 @@
 
 > Project profile: `flext-infra`
 
+<!-- Revision 2026-11-28.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+
 <!-- TOC START -->
 
 - [Establish the command surface](#establish-the-command-surface)
@@ -26,7 +28,7 @@ make help
 ```
 
 Use the exact declared root verb. Do not invoke an underlying linter, type checker, test
-runner, generator, or ad-hoc script, and do not attach project, file, pattern,
+runner, generator, or ad-hoc script, and do not attach undeclared project, file, pattern,
 changed-only, fix, or phase selectors.
 
 ## Repair at the owner
@@ -40,15 +42,10 @@ changed-only, fix, or phase selectors.
 - Warnings, skipped checks, empty output, and missing tools remain failures until their
   owner is corrected.
 
-After correcting the source, use only the applicable canonical verbs:
-
-```bash
-make check
-make mod
-make check
-make tests
-make check
-```
+After correcting the source, resume the
+[workspace validation cycle](https://github.com/flext-sh/flext/blob/0.12.0-dev/AGENTS.md#build--test)
+at setup. It owns convergence, public runtime, tests and renewed integration
+evidence; semantic refactoring runs only when the admitted repair requires it.
 
 Test diagnosis still runs through `make tests`, with the retained Testmon cache. Direct
 or cache-clearing test runs do not count as evidence.

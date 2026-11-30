@@ -21,6 +21,37 @@ from tests import c, m, p, t, tm, u
 
 
 @pytest.fixture
+def attached_workspace_member(tmp_path: Path) -> tuple[Path, Path]:
+    """Prepare a real governed parent and its attached member before the test call.
+
+    Returns:
+        The parent root and member with their declared repository identities.
+
+    """
+    root = tmp_path / "parent"
+    member = u.Tests.WorktreeFixture.copied_member(
+        root,
+        "fixture-parent",
+        workspace="fixture-workspace",
+        database="fixture-database",
+        issue_prefix="fixture-prefix",
+    )
+    u.Tests.WorktreeFixture.attach_submodule(
+        root,
+        member,
+        distribution="fixture-member",
+        relative_path=member.relative_to(root).as_posix(),
+    )
+    u.Tests.WorktreeFixture.write_beads_project(
+        member,
+        workspace="fixture-workspace",
+        database="fixture-database",
+        issue_prefix="fixture-prefix",
+    )
+    return root, member
+
+
+@pytest.fixture
 def rope_sibling_scopes(
     tmp_path: Path,
 ) -> tuple[tuple[Path, Path], tuple[Path, Path]]:
@@ -73,7 +104,9 @@ def rope_contract_consumer(
     tm.ok(
         u.Tests.create_python_environment(
             root,
-            dependency_projects=u.Tests.python_dependency_projects(root),
+            dependency_projects=u.Tests.python_dependency_projects(
+                root, session_runtime=session_runtime
+            ),
             session_runtime=session_runtime,
         )
     )
@@ -154,8 +187,8 @@ def constant_candidate(
                 ),
                 empty=True,
             )
-        for path, source in proposed.items():
-            tm.ok(u.Cli.atomic_write_text_file(path, source))
+        for edit in edits:
+            tm.ok(u.Cli.atomic_write_text_file(edit.file_path, edit.updated_source))
         return proposed
 
     return candidate
@@ -244,7 +277,8 @@ def infra_git_repo(
         u.Tests.create_python_environment(
             repo,
             dependency_projects=u.Tests.python_dependency_projects(
-                tm.not_none(u.Infra.project_root(Path(__file__)))
+                tm.not_none(u.Infra.project_root(Path(__file__))),
+                session_runtime=session_runtime,
             ),
             session_runtime=session_runtime,
         )

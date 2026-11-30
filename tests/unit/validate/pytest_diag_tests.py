@@ -562,6 +562,7 @@ class TestsFlextInfraPytestDiag:
         [
             (None, (("setup", "passed"),), True),
             (2, (("setup", "passed"),), True),
+            (2, (("setup", "passed"), ("call", "passed")), True),
             (0, (("setup", "passed"),), False),
             (1, (("setup", "passed"),), False),
             (2, (("setup", "failed"),), False),
@@ -570,6 +571,7 @@ class TestsFlextInfraPytestDiag:
         ids=[
             "killed",
             "interrupted",
+            "deadline-after-call",
             "finished",
             "tests-failed",
             "stopped-failed-setup",
@@ -583,7 +585,7 @@ class TestsFlextInfraPytestDiag:
         *,
         interrupted: bool,
     ) -> None:
-        """Only a stopped session's setup-only item is an in-flight item."""
+        """Retain the reported phases of items interrupted before teardown."""
         events: list[t.JsonMapping] = [
             {"$report_type": "SessionStart"},
             *(
@@ -621,6 +623,12 @@ class TestsFlextInfraPytestDiag:
                 )
             )
             tm.that(diagnostics.failed_cases, empty=True)
+            tm.that(
+                tuple(
+                    (event.phase, event.outcome) for event in diagnostics.phase_outcomes
+                ),
+                eq=phases,
+            )
             return
         with u.Tests.raises(ValueError, match="incomplete pytest lifecycle"):
             FlextInfraPytestDiagExtractor.extract_report_log(

@@ -149,14 +149,13 @@ jobs:
 {%- endif %}
 {%- include "_fragments/custom_steps.j2" %}
 
-{%- set ci_check = namespace(setup_id="", ran="", failed="") %}
+{%- set ci_check = namespace(setup_id="", ran="") %}
 {%- for step in make.workflow if "ci" in step.contexts %}
 {%- set approval_id = "approval-" ~ step.identity %}
 {%- if loop.first %}
 {%- set ci_check.setup_id = approval_id %}
 {%- else %}
 {%- set ci_check.ran = ci_check.ran ~ (" || " if ci_check.ran else "") ~ "steps." ~ approval_id ~ ".outcome == 'success' || steps." ~ approval_id ~ ".outcome == 'failure'" %}
-{%- set ci_check.failed = ci_check.failed ~ (" || " if ci_check.failed else "") ~ "steps." ~ approval_id ~ ".outcome == 'failure'" %}
 {%- endif %}
       # CI approval, one visible step per ci workflow row ({{ make.approval_verbs | join(" -> ") }}).
       - name: {{ step.make_command }} (blocking)
@@ -169,12 +168,12 @@ jobs:
 {%- endif %}
         run: {{ make.ci.variable }}={{ make.ci.value }} {{ step.make_command }}
 {%- endfor %}
-{%- for step in make.workflow if step.verb == "check" and step.phase != "primary" %}
+{%- for step in make.workflow if step.verb in ("check", "check-full") and step.phase != "primary" %}
 {%- if loop.first %}
       - name: Complete check qualification
         id: qualification-check
         if: {% raw %}${{ !cancelled() && inputs.full_check == true && steps.{% endraw %}{{ ci_check.setup_id }}{% raw %}.outcome == 'success' }}{% endraw %}
-        run: {{ make.ci.variable }}={{ make.ci.local_value }} {{ step.make_command }}
+        run: {{ make.ci.variable }}={{ make.ci.value }} {{ step.make_command }}
 {%- endif %}
 {%- endfor %}
 {%- include "_fragments/custom_post_steps.j2" %}
@@ -202,7 +201,6 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 7
-{%- set gate_receipts_failed = ci_check.failed ~ " || steps.qualification-check.outcome == 'failure'" %}
 {%- include "_fragments/gate_receipts_upload.j2" %}
 
       # The lock-hash key is immutable: save only when the exact key missed,

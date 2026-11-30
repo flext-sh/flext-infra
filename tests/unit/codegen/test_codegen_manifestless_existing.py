@@ -195,7 +195,13 @@ class TestsFlextInfraCodegenManifestlessExisting:
         # resolves the tooling context correctly on the first pass, so these
         # managed files already converge after one apply — the fabricated
         # synthetic spec previously left them requiring a second pass.
-        for required in ("Makefile", ".mise.toml", ".python-version", ".ignore"):
+        managed = (
+            c.Infra.MAKEFILE_FILENAME,
+            c.Infra.MISE_TOML_FILENAME,
+            c.Infra.PYTHON_VERSION_FILENAME,
+            c.Infra.GITIGNORE,
+        )
+        for required in managed:
             tm.fail(u.Infra.codegen_file_requires_effect(plans[required]))
 
         tm.ok(infra.codegen_conform(request))
@@ -203,20 +209,12 @@ class TestsFlextInfraCodegenManifestlessExisting:
         for relative, content in preserved.items():
             tm.that((root / relative).read_text(encoding="utf-8"), eq=content)
         tm.ok((root / "README.md").is_file())
-        for required in ("Makefile", ".mise.toml", ".python-version", ".ignore"):
+        for required in managed:
             tm.ok((root / required).is_file())
-        fixed_point = u.Tests.conform_plan_result(
-            root,
-            request.model_copy(update={"mode": c.Infra.CodegenConformMode.CHECK}),
-        )
-        verified = tm.ok(fixed_point)
-        tm.that(
-            tuple(
-                file.path
-                for file in verified.files
-                if u.Infra.codegen_file_requires_effect(file)
+        tm.ok(
+            infra.codegen_conform(
+                request.model_copy(update={"mode": c.Infra.CodegenConformMode.CHECK})
             ),
-            eq=(),
         )
 
     @staticmethod

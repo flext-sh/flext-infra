@@ -8,10 +8,13 @@ from __future__ import annotations
 
 import ast
 import importlib.util
+import time
 from collections.abc import Mapping, MutableMapping, Sequence
 from functools import cache, partial
 from pathlib import Path
 from types import MappingProxyType
+
+from flext_cli import u
 
 from flext_infra import c, m, p, t
 from flext_infra._utilities._rope import (
@@ -189,15 +192,40 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
                 ValueError: If an owner scope or declared member cannot be proven.
 
             """
+            started = time.monotonic()
+            u.Cli.info(f"stage=source-member-prepare state=start query={qualified}")
             self._prepare_ordering()
+            u.Cli.info(
+                f"stage=source-member-prepare state=end query={qualified} "
+                f"elapsed={time.monotonic() - started:.3f}s"
+            )
             if isinstance(qualified, m.Infra.SourceClassReference):
                 return self._source_class_binding(qualified)
             text = str(qualified)
             receiver, _, member = text.rpartition(".")
+            started = time.monotonic()
+            u.Cli.info(f"stage=source-member-receiver state=start query={qualified}")
             identity = self._resolve(self._root_reference(receiver))
-            for ancestor in self._linearize(identity):
+            u.Cli.info(
+                f"stage=source-member-receiver state=end query={qualified} "
+                f"elapsed={time.monotonic() - started:.3f}s"
+            )
+            started = time.monotonic()
+            u.Cli.info(f"stage=source-member-lineage state=start query={qualified}")
+            lineage = self._linearize(identity)
+            u.Cli.info(
+                f"stage=source-member-lineage state=end query={qualified} "
+                f"elapsed={time.monotonic() - started:.3f}s"
+            )
+            started = time.monotonic()
+            u.Cli.info(f"stage=source-member-election state=start query={qualified}")
+            for ancestor in lineage:
                 binding = self._declared_member_binding(ancestor, member)
                 if binding is not None:
+                    u.Cli.info(
+                        f"stage=source-member-election state=end query={qualified} "
+                        f"elapsed={time.monotonic() - started:.3f}s"
+                    )
                     return binding
             msg = f"model utility has no declared binding: {qualified}"
             raise ValueError(msg)
@@ -292,6 +320,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
                 Mapping[str, p.Infra.SourceClassReference | None],
             ] = {}
             self._providers: MutableMapping[str, t.Infra.RopePyModule] = {}
+            self._provider_names: dict[int, tuple[t.Infra.RopeSemanticModule, str]] = {}
             self._namespaces: set[str] = set()
             self._module_aliases: MutableMapping[str, p.Infra.SourceClassReference] = {}
             self._external: MutableMapping[str, t.Infra.RopePyObject] = {}
@@ -385,11 +414,16 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
         ) -> tuple[frozenset[str], ...]:
             """Report which anchors each declaration's source C3 ancestry holds.
 
+            Validate the captured source view even for an empty query; resolve
+            anchors only when at least one declaration is queried.
+
             Returns:
                 Per declaration, the anchor spellings its linearization holds.
 
             """
             self._prepare_ordering()
+            if not declarations:
+                return ()
             anchored = {self._resolve(item): item.qualified_base for item in anchors}
             return tuple(
                 frozenset(
@@ -1387,17 +1421,22 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
                     no declared module identity.
 
             """
+            identity = id(module)
+            known = self._provider_names.get(identity)
+            if known is not None:
+                return known[1]
             owners = self._captured_provider_modules(module)
-            resource = module.get_resource()
             if len(owners) > 1:
+                resource = module.get_resource()
                 origin = (
                     resource.real_path if resource is not None else module.get_name()
                 )
                 message = f"Ambiguous captured source owner: {origin}"
                 raise ValueError(message)
-            if owners:
-                return owners[0]
-            return module.get_name()
+            name = owners[0] if owners else module.get_name()
+            # Retain the exact provider for the identity key's lifetime.
+            self._provider_names[identity] = (module, name)
+            return name
 
         def _captured_provider_modules(
             self,

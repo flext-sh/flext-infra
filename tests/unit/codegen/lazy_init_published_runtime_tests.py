@@ -226,7 +226,8 @@ class TestsFlextInfraLazyInitPublishedRuntime:
         )
         initializer = package_root / c.Infra.INIT_PY
         initializer.write_text(
-            '"""Authored package without published declarations."""\n',
+            '"""Authored package without published declarations."""\n\n'
+            "_authored = True\n",
             encoding=c.DEFAULT_ENCODING,
         )
         original = initializer.read_text(encoding=c.DEFAULT_ENCODING)
@@ -234,7 +235,7 @@ class TestsFlextInfraLazyInitPublishedRuntime:
         tm.that(initializer.read_text(encoding=c.DEFAULT_ENCODING), eq=original)
         probe = (
             "import flext_empty_runtime as package\n"
-            "print(not hasattr(package, '__all__'))\n"
+            "print(package._authored and not hasattr(package, '__all__'))\n"
             "try:\n"
             "    package.undeclared\n"
             "except AttributeError as error:\n"
@@ -325,7 +326,9 @@ class TestsFlextInfraLazyInitPublishedRuntime:
         tm.ok(
             u.Tests.create_python_environment(
                 repository,
-                dependency_projects=u.Tests.python_dependency_projects(repository),
+                dependency_projects=u.Tests.python_dependency_projects(
+                    repository, session_runtime=session_runtime
+                ),
                 session_runtime=session_runtime,
             )
         )
@@ -414,7 +417,9 @@ class TestsFlextInfraLazyInitPublishedRuntime:
         tm.ok(
             u.Tests.create_python_environment(
                 repository,
-                dependency_projects=u.Tests.python_dependency_projects(repository),
+                dependency_projects=u.Tests.python_dependency_projects(
+                    repository, session_runtime=session_runtime
+                ),
                 session_runtime=session_runtime,
             )
         )

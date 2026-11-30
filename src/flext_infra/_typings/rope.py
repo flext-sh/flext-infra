@@ -67,6 +67,11 @@ class FlextInfraTypesRope(FlextInfraTypesRopeNative):
     type RopeParsedModule = FlextInfraProtocolsRopeRuntime.RopeParsedModule
     type RopePyModule = FlextInfraProtocolsRopeRuntime.RopePyModule
     type RopeSourceModule = FlextInfraProtocolsRopeRuntime.RopeSourceModule
+    type RopePublicationContext = tuple[
+        RopeSourceModule,
+        FlextInfraTypesRopeNative.RopeNativeBindingIndex,
+        Sequence[RopeProject],
+    ]
     type RopePyName = FlextInfraProtocolsRopeRuntime.RopePyName
     type RopeAssignedName = FlextInfraProtocolsRopeRuntime.RopeAssignedName
     type RopePyObject = FlextInfraProtocolsRopeRuntime.RopePyObject

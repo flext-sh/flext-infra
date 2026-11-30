@@ -56,6 +56,9 @@ class FlextInfraCodegenScaffolder(FlextInfraCodegenExecution[str]):
                 if tier != c.Infra.DEFAULT_SRC_DIR and (root / tier).is_dir()
             ),
         )
+        notice = u.Infra.render_copyright_notice(
+            project.author_name, project.license, project.year
+        )
         seeds: list[p.Infra.CodegenFilePlan] = []
         for directory, prefix, stems in namespaces:
             renderings: dict[Path, str] = {}
@@ -67,6 +70,7 @@ class FlextInfraCodegenScaffolder(FlextInfraCodegenExecution[str]):
                         base_class=f"{project.class_stem}Service",
                         base_module=package,
                         docstring=name,
+                        copyright_notice=notice,
                     )
                 ).unwrap()
             for family in u.Infra.facade_families().values():
@@ -97,6 +101,7 @@ class FlextInfraCodegenScaffolder(FlextInfraCodegenExecution[str]):
                             base_class=None,
                             base_module=None,
                             docstring=name,
+                            copyright_notice=notice,
                         )
                     ).unwrap()
             for path, source in renderings.items():

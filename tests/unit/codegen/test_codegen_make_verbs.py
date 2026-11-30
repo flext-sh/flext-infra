@@ -142,8 +142,17 @@ class TestsFlextInfraCodegenMakeVerbs:
         )
         verbs = tuple(verb.name for verb in config.Infra.codegen.make.verbs)
         tm.that(verbs, has="check")
+        tm.that(verbs, has=c.Infra.VERB_CHECK_FULL)
         # The dispatch chain that carries the declared gate list to the runtime.
         tm.that(makefile, has="_builtin-check: _builtin_check_all")
+        tm.that(
+            makefile,
+            has=(
+                f"_builtin-{c.Infra.VERB_CHECK_FULL}:\n"
+                f"\t+@$(SELF_MAKE) _activated-{c.Infra.VERB_CHECK} "
+                f"CHECK_PHASE={c.Infra.CheckPhase.COMPLETE}"
+            ),
+        )
         tm.that(makefile, has="_builtin_check_all: _builtin_require_environment")
         # No projection enumerates a gate id: check asks the checker, which
         # resolves the gate inventory from the typed Make spec at runtime.
@@ -157,7 +166,12 @@ class TestsFlextInfraCodegenMakeVerbs:
         for invocation in check_invocations:
             tm.that(invocation, lacks="--apply")
         for gate_set in (c.Infra.CheckGateSet.FIX, c.Infra.CheckGateSet.FMT):
-            tm.that(makefile, has=f"--gate-set {gate_set.value} --apply")
+            apply_calls = tuple(
+                line
+                for line in makefile.splitlines()
+                if f"--gate-set {gate_set.value} " in line and "--apply" in line.split()
+            )
+            tm.that(apply_calls, length=1)
         tm.that(makefile, lacks="--report-findings")
 
     @staticmethod
@@ -245,20 +259,21 @@ class TestsFlextInfraCodegenMakeVerbs:
             "example": "make sync",
             "mutates": False,
         }
-        project_root, _repository_root = u.Tests.render_make_environment(
-            tmp_path,
-            c.Infra.MakeProfile.STANDALONE,
-            shape=u.Tests.MakeEnvironmentShape(
-                script_dispatch=script_dispatch,
-                commands=(("scripts/sync/all.sh", command),),
-            ),
+        workspace = u.Tests.standalone_workspace(tmp_path)
+        u.Tests.write_promoted_command(tmp_path / "scripts/sync/all.sh", command)
+        repository = workspace.repository.model_copy(
+            update={"script_dispatch": script_dispatch},
         )
-        makefile = (project_root / "Makefile").read_text(encoding="utf-8")
+        makefile = u.Tests.conform_makefile_text(
+            tmp_path,
+            workspace.model_copy(update={"repository": repository}),
+        )
         tm.that(
             makefile,
             has="_builtin-sync: _builtin_require_environment\n\t$(call _dispatch,sync)",
         )
-        tm.that(makefile, has="scripts/dispatch.py")
+        dispatcher = Path(script_dispatch.dispatcher).with_suffix("")
+        tm.that(makefile, has=f"python -m {'.'.join(dispatcher.parts)}")
 
     @staticmethod
     def test_arbitrary_unknown_command_line_variable_is_ignored(
@@ -295,42 +310,36 @@ class TestsFlextInfraCodegenMakeVerbs:
 
         tm.that(
             makefile,
-            has="upg: _bootstrap_setup_tools",
+            has=(
+                "upg: _builtin_require_workspace _builtin_require_github_credential "
+                "_upg_toolchain"
+            ),
         )
         # A fresh checkout is trusted before anything resolves a Mise-managed
         # executable; the credential command runs only in the reread Makefile.
         tm.that(makefile, has="setup: _setup_trust")
+        tm.that(makefile, has="_setup_trust: _builtin_require_workspace\n")
+        tm.that(makefile, has="_setup_provision: _bootstrap_setup_tools\n")
         tm.that(
             makefile,
             has=(
-                "_setup_provision: _builtin_require_github_credential "
-                "_bootstrap_setup_tools"
+                "_bootstrap_setup_tools: _builtin_require_workspace "
+                "_builtin_require_github_credential\n"
             ),
         )
-        tm.that(makefile, has="ifneq ($(MAKECMDGOALS),setup)")
-        tm.that(makefile, has="upg: TOOL_BOOTSTRAP_LIFECYCLE := _upg_lifecycle")
-        tm.that(makefile, has="_builtin-fmt: _builtin_fmt_all")
-        tm.that(makefile, has="_builtin-fix: _builtin_fix_all")
-        tm.that(makefile, lacks="fix-enforcement")
-        tm.that(makefile, has="_builtin-fix-namespace: _builtin_fix_namespace")
-        tm.that(makefile, has="_builtin-fix-accessors: _builtin_fix_accessors")
+        tm.that(makefile, has="ifneq ($(MAKECMDGOALS),help)")
+        tm.that(makefile, has="_builtin-check: _builtin_check_all")
+        tm.that(makefile, has="_builtin_gen_all: _builtin_require_interpreter")
+        for phase in ("fmt", "fix"):
+            tm.that(
+                makefile,
+                has=f"_builtin_{phase}_all: _builtin_require_environment",
+            )
+        for retired in ("gen", "gen-scope", "fmt", "fix"):
+            tm.that(makefile, lacks=f"_builtin-{retired}:")
         # Each repository evaluates only itself: no _builtin-self-* fan-out.
         tm.that(makefile, lacks="_builtin-self-")
-        tm.that(makefile, has="_builtin-sonarcloud-sync: _builtin_sonarcloud_sync_all")
-        tm.that(
-            makefile,
-            has="_builtin_sonarcloud_sync_all: _builtin_require_environment",
-        )
-        tm.that(
-            makefile,
-            has=(
-                "@$(PROJECT_FLEXT_INFRA) maintenance sonarcloud-sync "
-                '--repository-root "$(PROJECT_ROOT)"'
-            ),
-        )
-        tm.that(makefile, has="_builtin-gen: _builtin_gen_all")
         tm.that(makefile, has="_builtin-mod: _builtin_mod_apply")
-        tm.that(makefile, has="mode=--apply ;;")
         profile = c.Infra.MakeProfile.STANDALONE
         for verb in config.Infra.codegen.make.verbs:
             if profile not in verb.profiles:
@@ -378,22 +387,15 @@ class TestsFlextInfraCodegenMakeVerbs:
             makefile = (project_root / "Makefile").read_text(encoding="utf-8")
             lines = makefile.splitlines()
             public_tokens = next(
-                line[len("PUBLIC_VERBS :=") :].split()
+                line[len("override PUBLIC_VERBS :=") :].split()
                 for line in lines
-                if line.startswith("PUBLIC_VERBS :=")
+                if line.startswith("override PUBLIC_VERBS :=")
             )
-            builtin_tokens = next(
-                line[len("BUILTIN_VERBS :=") :].split()
-                for line in lines
-                if line.startswith("BUILTIN_VERBS :=")
-            )
-            public_padded = f" {' '.join(public_tokens)} "
-            builtin_padded = f" {' '.join(builtin_tokens)} "
+            expected = [verb.name for verb in declared if profile in verb.profiles]
+            tm.that(public_tokens, eq=expected)
             for verb in declared:
                 if profile not in verb.profiles:
                     continue
-                tm.that(public_padded, has=f" {verb.name} ")
-                tm.that(builtin_padded, has=f" {verb.name} ")
                 if verb.name not in body_free:
                     tm.that(makefile, has=f"_builtin-{verb.name}:")
 

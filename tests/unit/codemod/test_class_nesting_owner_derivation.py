@@ -615,6 +615,43 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         tm.that(after, eq=[*before, *before])
         tm.that(residue, eq={})
 
+    @staticmethod
+    @c.Tests.MARK.parametrize(
+        ("binding", "argument", "accepted"),
+        [
+            ("from flext_cli import cli", "Command.main()", True),
+            ("import sys as cli", "Command.main()", False),
+            ("from flext_cli import cli", "cli.main()", False),
+            ("from flext_cli import cli", "Command.main(), 0", False),
+        ],
+    )
+    def test_guard_propagates_only_a_local_entry_through_the_cli_facade(
+        tmp_path: Path, binding: str, argument: str, *, accepted: bool
+    ) -> None:
+        """An imported exit wrapper keeps its provider and its local entry point."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        module = package / "command.py"
+        source = (
+            f"{binding}\n"
+            "class Command:\n"
+            "    @staticmethod\n"
+            "    def main() -> int:\n"
+            "        return 1\n"
+            'if __name__ == "__main__":\n'
+            f"    cli.exit({argument})\n"
+        )
+        tm.ok(u.Cli.atomic_write_text_file(module, source))
+        with infra.rope_workspace(root) as rope:
+            planned = u.Infra.plan_semantic_cutover(
+                c.Infra.SemanticCutoverPhase.CLASS_NESTING,
+                rope_workspace=rope,
+                sources={module: source},
+            )
+        if accepted:
+            tm.that(tm.ok(planned), eq=())
+        else:
+            tm.fail(planned, has="unsupported module statements: If")
+
     @c.Tests.MARK.parametrize("extra_class", ["", "\nclass _Record:\n    pass\n"])
     def test_ordinary_unique_owner_is_not_wrapped(
         self,

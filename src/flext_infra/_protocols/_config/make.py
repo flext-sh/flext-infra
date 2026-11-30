@@ -230,6 +230,11 @@ class FlextInfraProtocolsConfigMake:
             """Canonical Make transport for this typed workflow operation."""
             ...
 
+        @property
+        def make_verb(self) -> str:
+            """Public Make entry point for this typed workflow operation."""
+            ...
+
     @runtime_checkable
     class MakeLifecycleStepSpec(MakeOperationSpec, Protocol):
         """Structural data contract projected from the owning model."""
@@ -341,9 +346,9 @@ class FlextInfraProtocolsConfigMake:
         def fmt_gates(self) -> tuple[t.NonEmptyStr, ...]:
             """Structural member projected from the owning model.
 
-            Gates whose mutating side `make check` drives (formatters). The read-
-            only side runs in `make check`; the fix phase of `make check` never
-            repeats them (single-pass verb law).
+            Gates whose mutating side the `make check` format pass drives
+            (formatters). The read-only side runs in the `make check` gates; its fix
+            pass never repeats them (single-pass verb law).
             """
             ...
 
@@ -753,6 +758,14 @@ class FlextInfraProtocolsConfigMake:
         @property
         def approval_verbs(self) -> tuple[str, ...]:
             """Ordered approval derived once from the validated workflow."""
+            ...
+
+        @property
+        def approval_wrapper_verbs(self) -> tuple[str, ...]:
+            """Structural member projected from the owning model.
+
+            Every public form of an approval operation retains its native handler.
+            """
             ...
 
         @property

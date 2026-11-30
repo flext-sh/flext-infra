@@ -43,7 +43,7 @@ class TestsFlextInfraMarkdownFormatAndCodeGates:
         "```python\nx = 1\n```\n"
     )
     # rumdl fmt reads the generated .rumdl.toml; the fixtures
-    # materialize that projection the way `make check` does.
+    # materialize that projection the way `make check` generation does.
     RULES_CONFIG = u.Infra.markdown_native_configuration(
         config.Infra.tooling.tools.markdown,
         config.Infra.codegen.markdown_exclude_globs,
@@ -247,7 +247,7 @@ class TestsFlextInfraMarkdownFormatAndCodeGates:
         document = project / "README.md"
         content = "# Title   \n"
         document.write_text(content, encoding="utf-8")
-        u.Tests.initialize_git_repo(project)
+        u.Tests.WorktreeFixture.register_checker_workspace(tmp_path, project)
         checked = FlextInfraWorkspaceChecker(repository_root=tmp_path).run_projects(
             [project.name],
             [gate_id],

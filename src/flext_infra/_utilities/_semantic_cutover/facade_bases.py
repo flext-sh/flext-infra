@@ -35,7 +35,6 @@ from libcst.metadata import (
 from flext_infra import c, config, m, p, r, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
-    FlextInfraUtilitiesGit,
     FlextInfraUtilitiesImportLaw,
     FlextInfraUtilitiesPrivateImportFacades,
     FlextInfraUtilitiesProjectDiscovery,
@@ -48,9 +47,7 @@ from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeSourceBasesRuntime,
 )
 from flext_infra._utilities._semantic_cutover import (
-    FlextInfraUtilitiesSemanticComposition,
     FlextInfraUtilitiesSemanticCutoverFacadeBaseCst,
-    FlextInfraUtilitiesSemanticCutoverFacadeOwners,
 )
 
 if TYPE_CHECKING:
@@ -59,8 +56,6 @@ if TYPE_CHECKING:
 
 class FlextInfraUtilitiesSemanticCutoverFacadeBases(
     FlextInfraUtilitiesSemanticCutoverFacadeBaseCst,
-    FlextInfraUtilitiesSemanticComposition,
-    FlextInfraUtilitiesSemanticCutoverFacadeOwners,
 ):
     """Rewire a facade that extends its parent's letter to the declared class."""
 
@@ -702,6 +697,7 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
         *,
         native_project: p.Infra.RopeProject,
         source_project: p.Infra.RopeProject,
+        project_roots: tuple[Path, ...],
     ) -> p.Result[tuple[p.Infra.SemanticMigrationEdit, ...]]:
         """Resolve removed typing behavior to its unique declared utility owner.
 
@@ -719,15 +715,11 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
 
         """
         owners: MutableMapping[Path, MutableMapping[Path, str]] = {}
-        # Repository membership is declared once, by the workspace's
-        # .gitmodules (ADR-024): each consumer belongs to the deepest governed
-        # repository containing it, never to a manifest probed in a view.
-        repository = Path(source_project.root.real_path).resolve()
-        declared = FlextInfraUtilitiesGit.git_submodule_declarations(
-            repository, source_project=source_project
-        ).unwrap()
+        # The workspace already elected repository membership (ADR-024).
+        # Its shared native anchor can be only the parent of independent roots.
+        # Each consumer belongs to the deepest elected repository containing it.
         governed = sorted(
-            (repository, *(repository / item.path for item in declared)),
+            project_roots,
             key=lambda root: len(root.parts),
             reverse=True,
         )
@@ -751,6 +743,7 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
             with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
                 Path(source_project.root.real_path),
                 planned_sources={**production, **owner_sources},
+                project_roots=project_roots,
                 source_project=source_project,
             ) as (_bound_project, _captured):
                 ownership = cls.behavior_utility_owners(
@@ -1346,307 +1339,6 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
         if not indices:
             return None
         return ".".join((*path.parts[indices[-1] + 1 : -1], path.stem))
-
-    @classmethod
-    def _plan_facade_bases(
-        cls,
-        workspace: p.Infra.RopeWorkspaceDsl,
-        sources: Mapping[Path, str],
-        findings: Sequence[p.Infra.ModOccurrence],
-    ) -> p.Result[tuple[p.Infra.SemanticMigrationEdit, ...]]:
-        """Close distinct import-base and MRO-composition laws in one candidate.
-
-        Returns:
-            Original-to-final source edits covering declarations and consumers.
-
-        """
-        if not findings:
-            return r[tuple[p.Infra.SemanticMigrationEdit, ...]].ok(())
-        import_findings = tuple(
-            finding
-            for finding in findings
-            if finding.rule_id.partition(c.Infra.CODEMOD_GENERATED_ID_SEPARATOR)[0]
-            == "facade-base-by-class-name"
-        )
-        imported = cls._plan_facade_import_bases(
-            workspace.repository_root, sources, import_findings
-        )
-        if imported.failure:
-            return imported
-        working = dict(sources)
-        changes: dict[Path, list[str]] = {}
-        for edit in imported.value:
-            working[edit.file_path] = edit.updated_source
-            changes.setdefault(edit.file_path, []).extend(edit.changes)
-        composed = cls.plan_facade_composition(workspace, working)
-        if composed.failure:
-            return composed
-        for edit in composed.value:
-            working[edit.file_path] = edit.updated_source
-            changes.setdefault(edit.file_path, []).extend(edit.changes)
-        # One edit per file keeps each law's own evidence; the summary label
-        # only stands in when neither phase reported a change for the file.
-        return r[tuple[p.Infra.SemanticMigrationEdit, ...]].ok(
-            tuple(
-                m.Infra.SemanticMigrationEdit(
-                    file_path=path,
-                    original_source=source,
-                    updated_source=working[path],
-                    changes=tuple(changes.get(path, ()))
-                    or ("closed facade import and composition laws",),
-                )
-                for path, source in sources.items()
-                if working[path] != source
-            )
-        )
-
-    @classmethod
-    def _plan_facade_import_bases(
-        cls,
-        root: Path,
-        sources: Mapping[Path, str],
-        findings: Sequence[p.Infra.ModOccurrence],
-    ) -> p.Result[tuple[p.Infra.SemanticMigrationEdit, ...]]:
-        """Plan the class-name base for every facade the detector selected.
-
-        Returns:
-            The resulting ``p.Result[tuple[p.Infra.SemanticMigrationEdit, ...]]``.
-
-        """
-        selected = frozenset((root / finding.file).resolve() for finding in findings)
-        return cls.facade_import_base_edits(
-            root,
-            sources,
-            tuple(
-                path for path, _ in cls._editable_sources(sources) if path in selected
-            ),
-        )
-
-    @classmethod
-    def facade_import_base_edits(
-        cls,
-        root: Path,
-        sources: Mapping[Path, str],
-        selected: Sequence[Path],
-        *,
-        source_project: p.Infra.RopeProject | None = None,
-    ) -> p.Result[tuple[p.Infra.SemanticMigrationEdit, ...]]:
-        """Project selected facade headers from their declared parent classes.
-
-        Returns:
-            Source edits preserving the declared bases and exported letters.
-
-        """
-        shapes = {
-            path: found
-            for path in selected
-            if (
-                found := cls._facade_shapes(
-                    path, ast.parse(sources[path], filename=str(path))
-                )
-            )
-        }
-        if not shapes:
-            return r[tuple[p.Infra.SemanticMigrationEdit, ...]].ok(())
-
-        def rewrite(path: Path, source: str) -> t.Infra.TransformResult:
-            # A facade may compose several parents by their letters (``class
-            # X(c, api_c)``); each base is rewired in turn against the source
-            # the previous one produced, so every import, base and eager read
-            # lands in one edit.
-            rewritten = source
-            changes: list[str] = []
-            for shape in shapes[path]:
-                tree = ast.parse(rewritten, filename=str(path))
-                local_rebound = any(
-                    isinstance(node, c.Infra.AST_ASSIGNMENT_TYPES)
-                    and cls._assigns_name(node, shape[2])
-                    and isinstance(node.value, ast.Name)
-                    and node.value.id == shape[3]
-                    for node in tree.body
-                )
-                owner = cls._facade_declared_owner(shape[0], shape[1], project=project)
-                bound = cls._facade_bound_imports(tree, shape[0])
-                if owner in cls._facade_module_bindings(tree) - bound:
-                    msg = f"{owner} is already bound locally in {path}"
-                    raise ValueError(msg)
-                explicit = (
-                    cls._explicit_parent_reads(rewritten, tree, shape[2], owner)
-                    if local_rebound
-                    else rewritten
-                )
-                rewritten = cls._rewrite_facade_base_source(
-                    explicit,
-                    shape=shape,
-                    owner=owner,
-                    owner_bound=owner in bound,
-                    local_rebound=local_rebound,
-                )
-                changes.append(f"extended {shape[0]}.{owner} in {shape[3]}")
-            if cls._facade_shapes(path, ast.parse(rewritten)):
-                msg = f"facade base cutover left residue in {path}"
-                raise ValueError(msg)
-            return rewritten, tuple(changes)
-
-        with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
-            root, planned_sources=sources, source_project=source_project
-        ) as (project, _sources):
-            return cls._semantic_edits(
-                tuple((path, sources[path]) for path in shapes),
-                rewrite,
-            )
-
-    @staticmethod
-    def _facade_shapes(
-        path: Path,
-        tree: ast.Module,
-    ) -> tuple[tuple[str, str, str, str], ...]:
-        """Return every ``(module, letter, local, facade)`` rebound letter base.
-
-        One facade may extend several parents by their letters; the shapes
-        are ordered by parent module so the rewrite is deterministic.
-
-        Returns:
-            Every ``(module, letter, local, facade)`` rebound letter base.
-
-        Raises:
-            ValueError: If relative facade base import is not a declared owner in.
-
-        """
-        imports: MutableMapping[str, tuple[str, str, int]] = {}
-        rebinds: MutableMapping[str, str] = {}
-        for node in tree.body:
-            if isinstance(node, ast.ImportFrom):
-                for imported in node.names:
-                    imports[imported.asname or imported.name] = (
-                        node.module or "",
-                        imported.name,
-                        node.level,
-                    )
-            elif (
-                isinstance(node, ast.Assign)
-                and len(node.targets) == 1
-                and isinstance(node.targets[0], ast.Name)
-                and isinstance(node.value, ast.Name)
-            ):
-                rebinds[node.targets[0].id] = node.value.id
-            elif (
-                isinstance(node, ast.AnnAssign)
-                and isinstance(node.target, ast.Name)
-                and isinstance(node.value, ast.Name)
-            ):
-                rebinds[node.target.id] = node.value.id
-        shapes = {
-            (module, imported, base.id, node.name, level)
-            for node in tree.body
-            if isinstance(node, ast.ClassDef)
-            for base in node.bases
-            if isinstance(base, ast.Name) and base.id in imports
-            for module, imported, level in (imports[base.id],)
-            if rebinds.get(imported) == node.name or rebinds.get(base.id) == node.name
-        }
-        if any(level for *_rest, level in shapes):
-            msg = f"relative facade base import is not a declared owner in {path}"
-            raise ValueError(msg)
-        return tuple(
-            (module, imported, local, facade)
-            for module, imported, local, facade, _level in sorted(shapes)
-        )
-
-    @staticmethod
-    def _explicit_parent_reads(
-        source: str,
-        tree: ast.Module,
-        letter: str,
-        owner: str,
-    ) -> str:
-        """Spell the parent class wherever the letter is read before its rebind.
-
-        Until the rebind executes, every eager read of the letter (class
-        bases, class bodies, decorators, defaults) evaluates the imported
-        parent, so writing the parent class there keeps runtime identical.
-        Function and lambda bodies run after the rebind and keep the letter.
-
-        Returns:
-            The resulting ``str``.
-
-        """
-        rebind_line = max(
-            node.lineno
-            for node in tree.body
-            if isinstance(node, c.Infra.AST_ASSIGNMENT_TYPES)
-            and any(
-                isinstance(target, ast.Name) and target.id == letter
-                for target in (
-                    node.targets if isinstance(node, ast.Assign) else (node.target,)
-                )
-            )
-        )
-        reads: list[tuple[int, int]] = []
-        pending: list[ast.AST] = list(tree.body)
-        while pending:
-            node = pending.pop()
-            if isinstance(node, c.Infra.AST_FUNCTION_TYPES):
-                pending.extend(node.decorator_list)
-                pending.extend(node.args.defaults)
-                pending.extend(
-                    default for default in node.args.kw_defaults if default is not None
-                )
-                continue
-            if isinstance(node, ast.Lambda):
-                continue
-            if (
-                isinstance(node, ast.Name)
-                and node.id == letter
-                and isinstance(node.ctx, ast.Load)
-                and node.lineno < rebind_line
-            ):
-                reads.append((node.lineno, node.col_offset))
-            pending.extend(ast.iter_child_nodes(node))
-        lines = source.splitlines(keepends=True)
-        for lineno, column in sorted(reads, reverse=True):
-            encoded = lines[lineno - 1].encode()
-            lines[lineno - 1] = (
-                encoded[:column] + owner.encode() + encoded[column + len(letter) :]
-            ).decode()
-        return "".join(lines)
-
-    @staticmethod
-    def _facade_bound_imports(tree: ast.Module, module: str) -> frozenset[str]:
-        """Return names a module already imports unaliased from ``module``.
-
-        Returns:
-            Names a module already imports unaliased from ``module``.
-
-        """
-        return frozenset(
-            imported.name
-            for node in tree.body
-            if isinstance(node, ast.ImportFrom)
-            and not node.level
-            and node.module == module
-            for imported in node.names
-            if imported.asname is None
-        )
-
-    @staticmethod
-    def _facade_module_bindings(tree: ast.Module) -> frozenset[str]:
-        """Return every module-scope binding name.
-
-        Returns:
-            Every module-scope binding name.
-
-        """
-        names: set[str] = set()
-        for node in tree.body:
-            if isinstance(node, c.Infra.AST_DEFINITION_TYPES):
-                names.add(node.name)
-            elif isinstance(node, c.Infra.AST_IMPORT_TYPES):
-                names.update(
-                    imported.asname or imported.name.split(".")[0]
-                    for imported in node.names
-                )
-        return frozenset(names)
 
 
 __all__: list[str] = ["FlextInfraUtilitiesSemanticCutoverFacadeBases"]

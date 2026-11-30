@@ -10,13 +10,128 @@ from pathlib import Path
 
 from flext_infra import config
 from flext_infra.codegen import FlextInfraCodegenConform
-from tests import c, t, tm, u
+from tests import c, m, t, tm, u
 
 pytestmark = c.Tests.MARK.slow
 
 
 class TestsFlextInfraCodegenRetiredProjections:
     """Exercise configured retirement through real plans and publication."""
+
+    @staticmethod
+    def test_retirement_evidence_preserves_literal_bytes() -> None:
+        """Normalize the collection without changing any evidence payload."""
+        evidence = ("  generated marker\nowner line\n", "unmarked legacy payload")
+        retired = m.Infra.RetiredProjectionSpec.model_validate({
+            "path": "retired.txt",
+            "evidence": list(evidence),
+        })
+
+        tm.that(retired.evidence, eq=evidence)
+        tm.that(
+            m.Infra.RetiredProjectionSpec.model_validate_json(
+                retired.model_dump_json()
+            ),
+            eq=retired,
+        )
+
+    @staticmethod
+    @c.Tests.MARK.parametrize(
+        "evidence",
+        [
+            u.Tests.param([], id="empty-collection"),
+            u.Tests.param([""], id="empty-variant"),
+            u.Tests.param(["ownership-proof", ""], id="empty-additional-variant"),
+            u.Tests.param("ownership-proof", id="scalar-is-not-a-collection"),
+        ],
+    )
+    def test_retirement_evidence_rejects_empty_variants(
+        evidence: list[str] | str,
+    ) -> None:
+        """Every declared alternative must carry a nonempty ownership proof."""
+        with u.Tests.raises(m.ValidationError, match="evidence"):
+            m.Infra.RetiredProjectionSpec.model_validate({
+                "path": "retired.txt",
+                "evidence": evidence,
+            })
+
+    @staticmethod
+    @c.Tests.MARK.parametrize(
+        ("content", "expected_retirement"),
+        [
+            *(
+                u.Tests.param(
+                    f"{evidence}\n" + ("2026.9.16\n" if "\n" in evidence else ""),
+                    True,
+                    id=f"declared-variant-{index}",
+                )
+                for retired in config.Infra.codegen.retired_projections
+                if not isinstance(retired, str) and retired.path == "mise.version"
+                for index, evidence in enumerate(retired.evidence)
+            ),
+            u.Tests.param(
+                "# Authored release selection.\n0.0.0\n",
+                False,
+                id="authored-without-evidence",
+            ),
+            u.Tests.param(
+                "# @flext-generated: upg\n0.0.0\n",
+                False,
+                id="incomplete-owner-proof",
+            ),
+            u.Tests.param(
+                "# @flext-generated: upg\n"
+                "# @flext-owner: another/project/tool_bootstrap_recipe.j2\n"
+                "0.0.0\n",
+                False,
+                id="foreign-owner-proof",
+            ),
+        ],
+    )
+    def test_mise_pin_retirement_uses_complete_declared_evidence(
+        infra_git_repo: Path,
+        content: str,
+        *,
+        expected_retirement: bool,
+    ) -> None:
+        """Publish each declared variant once and retain unrelated exact bytes."""
+        root = infra_git_repo
+        u.Tests.standalone_workspace(root, config.Infra.name)
+        pin = root / "mise.version"
+        original = content.encode(c.DEFAULT_ENCODING)
+        pin.write_bytes(original)
+        if expected_retirement:
+            tm.that(
+                sum(
+                    evidence in content
+                    for retired in config.Infra.codegen.retired_projections
+                    if not isinstance(retired, str) and retired.path == pin.name
+                    for evidence in retired.evidence
+                ),
+                eq=1,
+            )
+
+        plans = tm.ok(
+            FlextInfraCodegenConform.Generate.retired_projection_plans(
+                root, c.Infra.MakeProfile.STANDALONE
+            )
+        )
+        tm.that(
+            {plan.path for plan in plans},
+            eq={pin} if expected_retirement else set[Path](),
+        )
+        tm.ok(u.Infra.publish_codegen_plans(root, plans))
+        tm.that(pin.exists(), eq=not expected_retirement)
+        if not expected_retirement:
+            tm.that(pin.read_bytes(), eq=original)
+        tm.that(
+            tm.ok(
+                FlextInfraCodegenConform.Generate.retired_projection_plans(
+                    root, c.Infra.MakeProfile.STANDALONE
+                )
+            ),
+            eq=(),
+        )
 
     @staticmethod
     @c.Tests.MARK.parametrize("relative_root", [False, True])

@@ -199,6 +199,8 @@ class FlextInfraUtilitiesPyprojectRequirements:
         cls,
         generated: Sequence[str | p.Infra.DependencyGroupInclude],
         custom: Sequence[str | p.Infra.DependencyGroupInclude],
+        *,
+        order_generated: bool = False,
     ) -> tuple[str | p.Infra.DependencyGroupInclude, ...]:
         """Lead the generated requirements and preserve the other authored entries.
 
@@ -206,7 +208,8 @@ class FlextInfraUtilitiesPyprojectRequirements:
         with the same name, extras, marker and origin but another constraint is
         replaced by the generated one, so each distribution appears once.
         Explicit retirement policy determines which other authored entries are
-        removed.
+        removed. The dev policy orders its entire generated tier. An overlay
+        only prepends missing entries and retains the positions of present ones.
 
         Returns:
             The resulting ``tuple[str | m.Infra.DependencyGroupInclude, ...]``.
@@ -237,28 +240,24 @@ class FlextInfraUtilitiesPyprojectRequirements:
                 == Requirement(entry)
             )
         ])
-        requirements = {
-            Requirement(entry) for entry in authored if isinstance(entry, str)
-        }
-        inclusions = {
-            canonicalize_name(entry.include_group)
+        live = {
+            Requirement(entry)
+            if isinstance(entry, str)
+            else canonicalize_name(entry.include_group): entry
             for entry in authored
-            if not isinstance(entry, str)
         }
-        additions: list[str | p.Infra.DependencyGroupInclude] = []
-        for entry in generated:
-            if isinstance(entry, str):
-                parsed = Requirement(entry)
-                if parsed in requirements:
-                    continue
-                requirements.add(parsed)
-            else:
-                included = canonicalize_name(entry.include_group)
-                if included in inclusions:
-                    continue
-                inclusions.add(included)
-            additions.append(entry)
-        return (*additions, *authored)
+        ordered: list[str | p.Infra.DependencyGroupInclude] = []
+        for entry in cls.unique_group_entries(generated):
+            key = (
+                Requirement(entry)
+                if isinstance(entry, str)
+                else canonicalize_name(entry.include_group)
+            )
+            if order_generated:
+                ordered.append(live.pop(key, entry))
+            elif key not in live:
+                ordered.append(entry)
+        return (*ordered, *live.values())
 
     @staticmethod
     def requirement_group_fields(
@@ -781,6 +780,7 @@ class FlextInfraUtilitiesPyprojectRequirements:
         dev = cls.merge_dependency_group_entries(
             required_dev,
             live_dev,
+            order_generated=True,
         )
         if dev or u.Cli.toml_value(groups, dev_name) is not None:
             u.Cli.toml_sync_value(

@@ -59,8 +59,8 @@ class TestsFlextInfraFacadePublishedObject:
             ),
         }
         for path, content in sources.items():
-            tm.ok(u.Cli.ensure_dir(path.parent))
-            tm.ok(u.Cli.atomic_write_text_file(path, content))
+            path.parent.mkdir(parents=True, exist_ok=True)
+            _ = path.write_text(content, encoding=c.Infra.ENCODING_DEFAULT)
         with u.Infra.facade_source_project(root) as binding:
             project = binding[0]
             facade_module = project.get_module("acme_upstream.protocols")
@@ -132,8 +132,8 @@ class TestsFlextInfraFacadePublishedObject:
             ),
         }
         for path, content in sources.items():
-            tm.ok(u.Cli.ensure_dir(path.parent))
-            tm.ok(u.Cli.atomic_write_text_file(path, content))
+            path.parent.mkdir(parents=True, exist_ok=True)
+            _ = path.write_text(content, encoding=c.Infra.ENCODING_DEFAULT)
         with u.Infra.facade_source_project(root) as binding:
             project = binding[0]
             part = project.get_module("acme_upstream._models.pydantic")

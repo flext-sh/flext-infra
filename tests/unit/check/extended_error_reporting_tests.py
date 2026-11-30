@@ -26,6 +26,7 @@ class TestsFlextInfraGateErrorReporting:
         tmp_path: Path,
     ) -> None:
         """Test workspace report retains all executed failures."""
+        u.Tests.initialize_git_repo(tmp_path)
         project_dir = u.Tests.mk_project(
             tmp_path, "p1", pyproject='[project]\nname = "p1"\n', with_src=True
         )
@@ -37,7 +38,7 @@ class TestsFlextInfraGateErrorReporting:
             "# Project\n\n[Missing](missing.md)\n",
             encoding="utf-8",
         )
-        u.Tests.initialize_git_repo(project_dir)
+        u.Tests.WorktreeFixture.register_checker_workspace(tmp_path, project_dir)
         gates = [c.Infra.FORMAT, c.Infra.MARKDOWN]
         reports_dir = tmp_path / "reports"
 
@@ -110,6 +111,7 @@ class TestsFlextInfraGateErrorReporting:
         capsys: t.Tests.CaptureFixture[str],
     ) -> None:
         """A native formatter error retains its blocking diagnostic and receipt."""
+        u.Tests.initialize_git_repo(tmp_path)
         project_dir = u.Tests.mk_project(
             tmp_path,
             "p1",
@@ -123,7 +125,7 @@ class TestsFlextInfraGateErrorReporting:
             "value = 1\n",
             encoding="utf-8",
         )
-        u.Tests.initialize_git_repo(project_dir)
+        u.Tests.WorktreeFixture.register_checker_workspace(tmp_path, project_dir)
 
         result = FlextInfraWorkspaceChecker(repository_root=tmp_path).run_projects(
             ["p1"],
@@ -155,6 +157,7 @@ class TestsFlextInfraGateErrorReporting:
         capsys: t.Tests.CaptureFixture[str],
     ) -> None:
         """Native source excerpts stay in the receipt while issues remain public."""
+        u.Tests.initialize_git_repo(tmp_path)
         project_dir = u.Tests.mk_project(tmp_path, "p1", with_src=True)
         source_dir = (
             project_dir / c.Infra.DEFAULT_SRC_DIR / project_dir.name.replace("-", "_")
@@ -166,7 +169,7 @@ class TestsFlextInfraGateErrorReporting:
         )
         invalid = source_dir / "invalid.py"
         invalid.write_text("def broken(:\n", encoding="utf-8")
-        u.Tests.initialize_git_repo(project_dir)
+        u.Tests.WorktreeFixture.register_checker_workspace(tmp_path, project_dir)
         reports_dir = tmp_path / "reports with spaces"
 
         projects = tm.ok(
@@ -222,6 +225,7 @@ class TestsFlextInfraGateErrorReporting:
         tmp_path: Path,
     ) -> None:
         """An unowned historical destination is never overwritten or reused."""
+        u.Tests.initialize_git_repo(tmp_path)
         project_dir = u.Tests.mk_project(tmp_path, "p1", with_src=True)
         source_file = (
             project_dir
@@ -233,7 +237,7 @@ class TestsFlextInfraGateErrorReporting:
             "value = 1\n",
             encoding="utf-8",
         )
-        u.Tests.initialize_git_repo(project_dir)
+        u.Tests.WorktreeFixture.register_checker_workspace(tmp_path, project_dir)
         reports_dir = tmp_path / "reports"
         blocked_receipt = (
             reports_dir
@@ -270,9 +274,10 @@ class TestsFlextInfraGateErrorReporting:
         expected: Sequence[str],
     ) -> None:
         """Test workspace checker emits real markdown failure."""
+        u.Tests.initialize_git_repo(tmp_path)
         project_dir = u.Tests.mk_project(tmp_path, "p1", markdown_config=config_text)
         (project_dir / "README.md").write_text(readme, encoding="utf-8")
-        u.Tests.initialize_git_repo(project_dir)
+        u.Tests.WorktreeFixture.register_checker_workspace(tmp_path, project_dir)
 
         result = FlextInfraWorkspaceChecker(repository_root=tmp_path).run_projects(
             ["p1"],

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping, MutableMapping, Sequence
+from contextlib import closing
 from functools import cache
 from pathlib import Path, PurePosixPath
 
@@ -249,7 +250,11 @@ class FlextInfraUtilitiesCodemodRules(
 
     @classmethod
     def codemod_provider_utility_rule(
-        cls, config_path: Path, identity: str
+        cls,
+        config_path: Path,
+        identity: str,
+        *,
+        snapshot: p.Infra.WorkspaceSnapshot | None = None,
     ) -> t.JsonMapping:
         """Return the native rule of one utility a provider declares.
 
@@ -260,7 +265,7 @@ class FlextInfraUtilitiesCodemodRules(
             ValueError: If the provider declares no single such utility.
 
         """
-        rules = cls.codemod_provider_utility_rules(config_path)
+        rules = cls.codemod_provider_utility_rules(config_path, snapshot=snapshot)
         if identity not in rules:
             msg = f"provider {config_path} declares no single utility {identity}"
             raise ValueError(msg)
@@ -268,7 +273,10 @@ class FlextInfraUtilitiesCodemodRules(
 
     @classmethod
     def codemod_provider_utility_rules(
-        cls, config_path: Path
+        cls,
+        config_path: Path,
+        *,
+        snapshot: p.Infra.WorkspaceSnapshot | None = None,
     ) -> Mapping[str, t.JsonMapping]:
         """Return the native rule of every utility a provider declares.
 
@@ -280,6 +288,10 @@ class FlextInfraUtilitiesCodemodRules(
             TypeError: If a utility document carries no rule mapping.
 
         """
+        if snapshot is not None:
+            observed = snapshot.codemod_utility_catalogs.get(config_path)
+            if observed is not None:
+                return observed
         rules: dict[str, t.JsonMapping] = {}
         for (_language, declared), document in cls._collect_utility_documents(
             cls._read_provider_declaration(config_path), config_path
@@ -292,6 +304,8 @@ class FlextInfraUtilitiesCodemodRules(
                 msg = f"provider {config_path} declares utility {declared} twice"
                 raise ValueError(msg)
             rules[declared] = rule
+        if snapshot is not None:
+            snapshot.codemod_utility_catalogs[config_path] = rules
         return rules
 
     @classmethod
@@ -854,12 +868,12 @@ class FlextInfraUtilitiesCodemodRules(
         generated: Mapping[Path, tuple[str, Path] | None],
         *,
         rule_ids: Sequence[str] | None = None,
+        snapshot: p.Infra.WorkspaceSnapshot | None = None,
     ) -> p.Result[p.Infra.CodemodRulePlan]:
         """Compose one repository's catalogs and generated provider.
 
-        Every call reads the current rule files; parsing is reused only for
-        byte-identical catalogs (``_cached_rules``), so an edited rule is never
-        served stale, within one process or across processes. ``generated``
+        An independent plan reads current rule files. A plan with an injected
+        snapshot can reuse its already authenticated catalogs. ``generated``
         contains only the selected repository and its materialized provider,
         elected after the catalogs. Workspace orchestration visits each
         repository separately as required by ADR-028 Decision 17.
@@ -873,14 +887,19 @@ class FlextInfraUtilitiesCodemodRules(
             return r[p.Infra.CodemodRulePlan].fail(
                 "rule plan requires exactly the selected repository root"
             )
-        composed = cls._project_rule_plan(resolved_root, generated[resolved_root])
+        composed = cls._project_rule_plan(
+            resolved_root, generated[resolved_root], snapshot
+        )
         if composed.failure or rule_ids is None:
             return composed
         return cls._select_rule_ids(composed.value, rule_ids)
 
     @classmethod
     def _project_rule_plan(
-        cls, root: Path, generated: tuple[str, Path] | None
+        cls,
+        root: Path,
+        generated: tuple[str, Path] | None,
+        snapshot: p.Infra.WorkspaceSnapshot | None,
     ) -> p.Result[p.Infra.CodemodRulePlan]:
         """Elect providers against one project's declared runtime dependencies.
 
@@ -942,7 +961,9 @@ class FlextInfraUtilitiesCodemodRules(
                 providers.append((root_name, local_config))
         if generated is not None:
             providers.append(generated)
-        return cls._compose(tuple(providers), root_name, runtime_closure, root)
+        return cls._compose(
+            tuple(providers), root_name, runtime_closure, root, snapshot
+        )
 
     @staticmethod
     def codemod_rule_filter(rule_ids: Sequence[str]) -> str:
@@ -1016,11 +1037,11 @@ class FlextInfraUtilitiesCodemodRules(
     @classmethod
     def _provider_ruleset(
         cls,
-        provider: str,
-        provider_config: Path,
+        source: tuple[str, Path],
         selected: MutableMapping[str, p.Infra.CodemodRule],
         root_name: str,
         runtime_closure: frozenset[str],
+        snapshot: p.Infra.WorkspaceSnapshot | None,
     ) -> p.Result[Sequence[p.Infra.CodemodRuleset]]:
         """Elect one provider's rules into its zero-or-one ruleset sequence.
 
@@ -1028,7 +1049,17 @@ class FlextInfraUtilitiesCodemodRules(
             The resulting ``p.Result[Sequence[p.Infra.CodemodRuleset]]``.
 
         """
-        parsed = cls.codemod_catalog_rules(provider, provider_config)
+        provider, provider_config = source
+        observed = (
+            snapshot.codemod_catalogs.get((provider, provider_config.resolve()))
+            if snapshot is not None
+            else None
+        )
+        parsed = (
+            cls.codemod_catalog_rules(provider, provider_config)
+            if observed is None
+            else r[Sequence[p.Infra.CodemodRule]].ok(observed[0])
+        )
         if parsed.failure:
             return r[Sequence[p.Infra.CodemodRuleset]].from_failure(parsed)
         elected: list[str] = []
@@ -1066,6 +1097,7 @@ class FlextInfraUtilitiesCodemodRules(
         root_name: str,
         runtime_closure: frozenset[str],
         root: Path,
+        snapshot: p.Infra.WorkspaceSnapshot | None,
     ) -> p.Result[p.Infra.CodemodRulePlan]:
         """Elect every provider rule once, honouring each rule's declared scope.
 
@@ -1083,11 +1115,11 @@ class FlextInfraUtilitiesCodemodRules(
                 )
             provider_order.append(provider)
             ruleset = cls._provider_ruleset(
-                provider,
-                provider_config,
+                (provider, provider_config),
                 selected,
                 root_name,
                 runtime_closure,
+                snapshot,
             )
             if ruleset.failure:
                 return r[p.Infra.CodemodRulePlan].from_failure(ruleset)
@@ -1156,13 +1188,13 @@ class FlextInfraUtilitiesCodemodRules(
 
     @staticmethod
     def _catalog_file_sources(rule_dir: Path) -> list[tuple[Path, str]]:
-        """Read the live catalog bytes that select the existing parsed-rule memo.
+        """Authenticate live catalog bytes before selecting the parsed-rule memo.
+
+        Fully consume the native stream before decoding. Its descriptor owner
+        preserves path, identity and read failures without unused file receipts.
 
         Returns:
-            Atomic source observations in deterministic resource order.
-
-        Raises:
-            ValueError: If a required rule input is absent.
+            Authenticated source text in deterministic resource order.
 
         """
         sources: list[tuple[Path, str]] = []
@@ -1171,13 +1203,9 @@ class FlextInfraUtilitiesCodemodRules(
                 part.startswith("_") for part in resource.relative_to(rule_dir).parts
             ):
                 continue
-            observed = u.Cli.atomic_read_binary_file_state(
-                resource, required=True
-            ).unwrap()
-            if observed.content is None:
-                msg = f"codemod rule input is absent: {resource}"
-                raise ValueError(msg)
-            sources.append((resource, observed.content.decode(c.DEFAULT_ENCODING)))
+            with closing(u.Cli.atomic_iter_binary_file(resource)) as chunks:
+                content = b"".join(chunks)
+            sources.append((resource, content.decode(c.DEFAULT_ENCODING)))
         return sources
 
     @classmethod

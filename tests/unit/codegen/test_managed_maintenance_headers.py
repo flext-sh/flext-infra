@@ -10,8 +10,7 @@ from collections.abc import MutableMapping
 from pathlib import Path
 
 from flext_infra import FlextInfraCli
-from flext_infra.codegen import FlextInfraCodegenConform
-from tests import c, m, t, tm, u
+from tests import c, infra, m, t, tm, u
 
 pytestmark = c.Tests.MARK.slow
 
@@ -64,20 +63,21 @@ class TestsFlextInfraManagedMaintenanceHeaders:
     def test_pyproject_header_is_a_fixed_point(tmp_path: Path) -> None:
         """Recomposing a published pyproject keeps exactly one header."""
         root = tmp_path / "fixture-project"
-        first = u.Tests.scaffold_text(
-            root, c.PYPROJECT_FILENAME, what=c.Infra.CodegenConformSurface.PYPROJECT
+        u.Tests.standalone_workspace(root)
+        u.Tests.copy_tracked_mise_seeds(root)
+        request = m.Infra.CodegenGenerateRequest(
+            root=root,
+            what=c.Infra.CodegenConformSurface.PYPROJECT,
+            scope=c.Infra.CodegenConformScope.SELF,
         )
-        root.mkdir(parents=True, exist_ok=True)
-        (root / c.PYPROJECT_FILENAME).write_text(first, encoding="utf-8")
-        second = tm.ok(
-            FlextInfraCodegenConform.Generate.compose_project_artifact(
-                root,
-                c.PYPROJECT_FILENAME,
-                first,
-            ),
-        )
-        tm.that(second, eq=first)
-        tm.that(second.count(c.Infra.BANNER), eq=1)
+        published = root / c.PYPROJECT_FILENAME
+        first = tm.ok(infra.codegen_generate(request))
+        tm.that(first.written_files, eq=(published,))
+        content = published.read_bytes()
+        second = tm.ok(infra.codegen_generate(request))
+        tm.that(second.written_files, empty=True)
+        tm.that(published.read_bytes(), eq=content)
+        tm.that(content.count(c.Infra.BANNER.encode()), eq=1)
 
     def test_scaffold_once_owner_has_no_continuous_contract(
         self,
@@ -103,38 +103,41 @@ class TestsFlextInfraManagedMaintenanceHeaders:
         tmp_path: Path,
         surface: c.Infra.CodegenConformSurface,
     ) -> None:
-        """A new destination retains unversioned evidence inside a real checkout."""
+        """An unregistered nested destination does not borrow Git identity."""
         outer = u.Tests.git_repository(tmp_path)
-        root = outer / "fixture-project"
-        plan = u.Tests.scaffold_plan(root, what=surface)
-        evidence = m.Infra.CodegenPlanningReport.model_validate_json(
-            (
-                tm.ok(u.Infra.refactor_report_evidence_root(Path.cwd()))
-                / c.Infra.CODEGEN_PLAN_REPORT_RELATIVE_PATH
-            ).read_bytes()
+        before = u.Tests.git_capture(outer, "rev-parse", "HEAD")
+        root, _ = u.Tests.create_lazy_init_workspace(outer)
+        nested_head = u.Tests.git_capture(root, "rev-parse", "HEAD")
+        metadata = root / c.PYPROJECT_FILENAME
+        authored = metadata.read_bytes()
+        result = infra.codegen_generate(
+            m.Infra.CodegenGenerateRequest(
+                root=root,
+                what=surface,
+                scope=c.Infra.CodegenConformScope.SELF,
+            ),
         )
-        tm.that(evidence.outcomes, len=1)
-        tm.that(evidence.outcomes[0].candidate_kind, eq="unversioned")
-        tm.that(evidence.outcomes[0].candidate_sha, eq=None)
-        tm.that(evidence.outcomes[0].candidate_dirty, eq=None)
-        tm.fail((root / c.GIT_DIR_NAME).exists())
-        if surface is c.Infra.CodegenConformSurface.PYPROJECT:
-            destinations = {
-                file.path.relative_to(root)
-                for file in plan.files
-                if file.desired_content is not None
-            }
-            tm.that(destinations, has=Path(c.PYPROJECT_FILENAME))
+        tm.fail(result, has="is not a registered submodule")
+        tm.that(u.Tests.git_capture(outer, "rev-parse", "HEAD"), eq=before)
+        tm.that(u.Tests.git_capture(root, "rev-parse", "HEAD"), eq=nested_head)
+        tm.that(metadata.read_bytes(), eq=authored)
+        tm.fail((root / c.Infra.MAKEFILE_FILENAME).exists())
 
     @staticmethod
     def test_scaffold_preserves_original_git_identity(tmp_path: Path) -> None:
         """An existing destination records its own original Git identity."""
-        root = u.Tests.git_repository(tmp_path, name="fixture-project")
-        u.Tests.scaffold_plan(root, what=c.Infra.CodegenConformSurface.MAKEFILE)
+        root = tmp_path / "fixture-project"
+        workspace = u.Tests.standalone_workspace(root, root.name)
+        u.Tests.copy_tracked_mise_seeds(root)
+        request = u.Tests.conform_request(
+            root,
+            what=c.Infra.CodegenConformSurface.MAKEFILE,
+        )
         identity = tm.ok(u.Infra.git_identity(m.Infra.GitRepoRequest(repo_root=root)))
+        tm.ok(u.Tests.conform_plan_result(root, request, workspace=workspace))
         evidence = m.Infra.CodegenPlanningReport.model_validate_json(
             (
-                tm.ok(u.Infra.refactor_report_evidence_root(Path.cwd()))
+                tm.ok(u.Infra.refactor_report_evidence_root(root))
                 / c.Infra.CODEGEN_PLAN_REPORT_RELATIVE_PATH
             ).read_bytes()
         )
