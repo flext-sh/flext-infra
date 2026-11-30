@@ -185,6 +185,8 @@ class FlextInfraUtilitiesPytestConfigDependencies:
                 path, node = pending.pop()
                 owned: dict[str, str] = {}
                 nodes.append((path, node, owned))
+                if not isinstance(node, p.BaseModel):
+                    continue
                 for name in type(node).model_fields:
                     key = (*path, name)
                     value = node.__dict__[name]
