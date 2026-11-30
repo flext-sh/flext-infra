@@ -19,8 +19,11 @@ class TestsFlextInfraToolchainMake:
 
     @staticmethod
     @c.Tests.MARK.slow
+    @c.Tests.MARK.parametrize("database_inspection", [False, True])
     def test_public_make_keeps_native_recursion_when_path_shadows_bare_invoker(
         tmp_path: Path,
+        *,
+        database_inspection: bool,
     ) -> None:
         """A bare MAKE_COMMAND must not recurse into a tool-manager shim."""
         project = tmp_path / "shadowed project"
@@ -37,12 +40,16 @@ class TestsFlextInfraToolchainMake:
         shim_dir.mkdir()
         shim = shim_dir / c.Infra.MAKE
         shim.symlink_to(Path(sys.executable).resolve())
+        environment = {"PATH": os.pathsep.join((str(shim_dir), os.defpath))}
+        flags = ["-pn"] if database_inspection else []
+        if database_inspection:
+            environment.update({"CI": "true", "GITHUB_ACTIONS": "true"})
         process = tm.ok(
             u.Cli.run_raw(
-                [str(native_make), "help", f"MAKE_COMMAND={c.Infra.MAKE}"],
+                [str(native_make), *flags, "help", f"MAKE_COMMAND={c.Infra.MAKE}"],
                 cwd=project,
                 options=m.Cli.ProcessOptions(
-                    env={"PATH": os.pathsep.join((str(shim_dir), os.defpath))},
+                    env=environment,
                     remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                 ),
             )
@@ -55,4 +62,7 @@ class TestsFlextInfraToolchainMake:
         )
         profile = c.Infra.MakeProfile.STANDALONE.value
         tm.that(process.stdout, has=f"[{profile}]")
+        if database_inspection:
+            tm.that(process.stdout, has=f"SELF_MAKE_EXECUTABLE := {native_make}")
+            tm.that(process.stdout, lacks="ADMISSION_SYSTEMD_RUN :=")
         tm.that(shim.resolve(), eq=Path(sys.executable).resolve())

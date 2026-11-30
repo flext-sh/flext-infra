@@ -3197,6 +3197,9 @@ The generated Makefile verifies the physical GNU Make executable before using
 it for recursion. A bare invocation name selects the first physical GNU Make
 on the caller's `PATH`. An explicit invocation path identifies the candidate
 directly.
+GitHub Actions mode is selected before host admission, including for Make
+invocations launched by test processes. The `--version` identity probe clears
+inherited Make flags so database inspection preserves the native version banner.
 A complete self-pin does not require a host Mise.
 Without that pin, setup stops before provisioning; `make upg` can establish it
 using an available native Mise. Setup qualifies the final self-pin before
