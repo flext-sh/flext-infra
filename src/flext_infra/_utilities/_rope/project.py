@@ -1001,9 +1001,9 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
     def source_walk(self, path: Path) -> Generator[tuple[Path, list[str], list[str]]]:
         """Walk the overlaid view top-down, keeping aliases as candidates.
 
-        Python-named aliases stay files; elsewhere an alias is a directory
-        candidate, except unrelated top-level aliases of a project lookup
-        anchor, which stay files.
+        File aliases, Python-named aliases and unrelated top-level aliases
+        of a project lookup anchor stay files. Other aliases remain
+        directory candidates.
 
         Yields:
             ``(directory, directories, files)`` tuples in traversal order.
@@ -1041,10 +1041,14 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
                 ):
                     directories.append(child.name)
                 elif child.is_symlink():
-                    if child.suffix in c.Infra.PYTHON_SOURCE_SUFFIXES or (
-                        directory == path
-                        and lookup_anchor
-                        and child.name not in source_names
+                    if (
+                        child.suffix in c.Infra.PYTHON_SOURCE_SUFFIXES
+                        or (
+                            directory == path
+                            and lookup_anchor
+                            and child.name not in source_names
+                        )
+                        or self.source_query(child, "isfile")
                     ):
                         files.append(child.name)
                     else:
