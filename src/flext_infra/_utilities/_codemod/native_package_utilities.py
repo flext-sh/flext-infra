@@ -528,6 +528,8 @@ class FlextInfraUtilitiesCodemodNativePackage:
                 scope = None if package == root else home.as_posix()
                 carved = carve.get((package, name), ())
                 groups.setdefault((package, scope, nested, carved), set()).add(name)
+        if not groups:
+            return {}
         utils = cls._codemod_name_utils()
         documents: dict[str, t.JsonMapping] = {}
         # The root scope is None; order it before every directory scope.
@@ -1991,6 +1993,8 @@ class FlextInfraUtilitiesCodemodNativePackage:
         """
         del snapshot
         del project
+        if not facts.modules:
+            return {}
         resolvable = cls.codemod_header_resolvable_names(facts)
         utils = cls._codemod_name_utils()
         documents: dict[str, t.JsonMapping] = {}
@@ -2127,6 +2131,11 @@ class FlextInfraUtilitiesCodemodNativePackage:
 
         """
         root = project.resolve()
+        files = FlextInfraUtilitiesWorkspaceSnapshot.workspace_python_files(
+            snapshot, root
+        )
+        if not files:
+            return ()
         law = FlextInfraUtilitiesImportLaw
         package = FlextInfraUtilitiesPyprojectConform.project_package_name(root)
         bootstrap = law.snapshot_bootstrap_dependencies(snapshot, root, package)
@@ -2156,9 +2165,7 @@ class FlextInfraUtilitiesCodemodNativePackage:
         return tuple(
             sorted(
                 path.relative_to(root).as_posix()
-                for path in FlextInfraUtilitiesWorkspaceSnapshot.workspace_python_files(
-                    snapshot, root
-                )
+                for path in files
                 if (located := law.snapshot_import_namespace(snapshot, root, path))
                 is not None
                 and (namespace := owner(located[1])) is not None
