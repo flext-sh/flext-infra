@@ -304,22 +304,15 @@ class FlextInfraModelsCore:
         )
         testmon_db: Path | None = m.Field(
             description=(
-                "External pytest-testmon database for incremental and full "
-                "operations; absent for coverage execution"
-            ),
-        )
-        testmon_lease_acquired: bool | None = m.Field(
-            description=(
-                "Whether an incremental or full phase acquired its Testmon lease; "
-                "absent for coverage execution"
+                "Native pytest-testmon database for incremental operations; "
+                "absent for full and coverage execution"
             ),
         )
         deadline_monotonic: float | None = m.Field(
             gt=0,
             allow_inf_nan=False,
             description=(
-                "Shared absolute deadline across all execution phases; "
-                "absent for the unbounded FULL operation"
+                "Shared absolute deadline across all execution phases"
             ),
         )
         report_directory: Path | None = m.Field(
@@ -340,22 +333,17 @@ class FlextInfraModelsCore:
                 The validated execution identity.
 
             Raises:
-                ValueError: If the mode contradicts its database, lease or
-                    deadline state.
+                ValueError: If the mode contradicts its database or deadline
+                    state.
 
             """
-            if (self.deadline_monotonic is None) != (
-                self.execution_mode == c.Infra.PytestExecutionMode.FULL
-            ):
-                msg = "only full execution owns no deadline"
+            if self.deadline_monotonic is None:
+                msg = "pytest execution requires a deadline"
                 raise ValueError(msg)
-            recorded = self.execution_mode.records_testmon
-            if recorded != (self.testmon_db is not None) or recorded != (
-                self.testmon_lease_acquired is not None
-            ):
+            if self.execution_mode.records_testmon != (self.testmon_db is not None):
                 msg = (
-                    "incremental and full execution require a Testmon database "
-                    "and lease; coverage execution requires neither"
+                    "incremental execution requires a Testmon database; "
+                    "full and coverage execution own none"
                 )
                 raise ValueError(msg)
             return self
