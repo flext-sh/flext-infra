@@ -6,6 +6,8 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import pytest
+
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -322,6 +324,7 @@ class TestsFlextInfraDepsModernizerToolTables:
         tm.that(second, empty=True)
 
     @staticmethod
+    @pytest.mark.slow
     def test_modernizer_roots_and_members_converge_without_coverage_floor(
         tmp_path: Path,
     ) -> None:
