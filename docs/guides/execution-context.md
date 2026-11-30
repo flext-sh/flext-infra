@@ -33,7 +33,7 @@
 - [SonarCloud exclusions](#sonarcloud-exclusions)
 - [Bootstrap credentials](#bootstrap-credentials)
 - [Evidence and checkpoints](#evidence-and-checkpoints)
-  - [Publication Receipts, Pytest Profiles, and Testmon Leases](#publication-receipts-pytest-profiles-and-testmon-leases)
+  - [Publication Receipts and Pytest Profiles](#publication-receipts-and-pytest-profiles)
   - [Architecture Checkpoints and AST Rule Catalogs](#architecture-checkpoints-and-ast-rule-catalogs)
   - [Rope Superclass Resolution, Lazy-Init Planners, and Candidate Overlays](#rope-superclass-resolution-lazy-init-planners-and-candidate-overlays)
   - [cProfile Thread Isolation and Performance Diagnosis](#cprofile-thread-isolation-and-performance-diagnosis)
@@ -645,7 +645,7 @@ Resolve the test entry from the selected repository's current native help. The
 current catalog declares `make tests` and the explicitly requested `make tests-full`,
 without file or match inputs. The first executes persistent Testmon selection
 once; the second executes the complete applicable population once without
-Testmon, a preliminary incremental run or any cache read, lease or publication.
+Testmon, a preliminary incremental run or any cache read.
 The existing database remains untouched. The operator's latest 2026-10-28
 clarification is owned by
 [ADR-029](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/029-always-working-one-complete-cycle.md).
@@ -3256,7 +3256,7 @@ the variable or a BuildKit secret explicitly.
 
 ## Evidence and checkpoints
 
-### Publication Receipts, Pytest Profiles, and Testmon Leases
+### Publication Receipts and Pytest Profiles
 
 Each piece of evidence identifies command, directory, observed revision, exit code, and
 decisive result. A run that is in progress, interrupted, or missing its exit code is not
@@ -3322,12 +3322,6 @@ one process-local profiler. Nested profiling subprocesses retain their own profi
 and still execute the original site customization.
 Tests that need sample pstats reuse `native_cprofile`, whose stdlib workload runs
 in a separate process so it cannot compete with the worker's active profiler.
-
-The typed run context is published before waiting for the Testmon lease and
-records whether that lease was acquired. An interrupted wait therefore retains
-its parent profile and authenticated invocation identity without inventing a
-child process outcome. A context with an unacquired lease rejects any selection,
-inventory or suite artifact; it proves no test execution.
 
 Profile reports select the nearest project manifest owning the profile artifact.
 This keeps member reports confined to their member when Make starts at the
@@ -4290,8 +4284,8 @@ The explicit single-file operation runs incremental selection followed by comple
 execution of that file, including its declared slow tests, on the same database.
 No empty marker phase is invoked or converted to success. Zero execution is accepted
 only as an integrity-checked cache hit with complete inventory/deselection accounting.
-The SQLite owner checkpoints and checks integrity before the runner releases its
-lease.
+The SQLite owner checkpoints and checks the integrity of that database before
+and after the run.
 
 Toolchain caches hold one immutable entry per lock state: the key is the OS,
 Python runtime and content hash of `uv.lock`, `mise.lock`, `pyproject.toml` and
