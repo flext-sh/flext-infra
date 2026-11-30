@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-11-28.9; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-11-28.12; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -1259,6 +1259,13 @@ their source and canonical regeneration.
 
 Shared TOML ingress owns Pydantic mapping validation. Pyproject, documentation and
 text-rule consumers reuse its validated output directly.
+
+The shared configuration `SchemaRecord` inherits unknown-field rejection from
+`ContractModel`. Schema coercion, frozen values and verbatim rendered text remain
+separate properties: accepting a numeric string or retaining a final newline does
+not admit an undeclared option. Documentation lifecycle, toolchain and codegen
+records consume this same preset; a retired field fails at the input boundary
+instead of disappearing before its consumer can report it.
 
 Rope DSL closed operation and transform vocabularies belong to `c.Infra`;
 `m` validates the composed declarations, while `p` defines injected ports consumed
@@ -2607,13 +2614,18 @@ member removes only its generated contributions. The public conform and overlay
 paths use canonical resolver-key ordering and preserve these ownership comments
 so repeated generation reaches a byte-identical fixed point.
 
-Each internal `flext-*` requirement declares its integration line in `pyproject.toml`,
-never a commit: the resolved commit exists only in `uv.lock`, and only `make upg` moves
-it to the line tip. The manifest does not pin revisions. A commit left in the
-`pyproject.toml` projection is residue: `make check` re-renders it on the detected line.
-When the projection carries no line, a hand-written `project.flext_source` in the
-manifest declares it, and a commit in a hand-written source fails. Fix the setup or
-`upg` owner and regenerate through `make check`; manual installs do not replace the cycle.
+Dependency conformance preserves each explicit Git requirement's URL and ref,
+including a declared commit, as required by `AGENTS.md`. A detected provider branch
+does not replace that declaration. Only `make upg` advances resolved lock provenance;
+`make check` does not choose another revision or write the lock.
+
+Integration-line detection is a separate concern: a commit ref supplies no branch
+selector. When the declarations carry no infrastructure line, the existing manifest
+or hand-written `project.flext_source` must provide it. That scaffold source declares
+a line and rejects a commit. These rules belong to `_pyproject/requirements.py` and
+`repository.py`, respectively; preserving a dependency ref does not establish an
+integration line, resolve it or prove its runtime. Fix the owning declaration and
+regenerate through `make check`; manual installs do not replace the cycle.
 
 A workspace root preserves declared Git requirements and publishes its declared
 package members in `[tool.uv.workspace].members`. Its `[tool.uv.sources]` entries
@@ -2636,6 +2648,15 @@ workspace and lock noneditably. An independent checkout resolves its own declare
 sources without discovering neighboring repositories or borrowing their environment.
 When composition changes, regenerate its declaring owner, upgrade its lock and
 install that resolution through the separate lifecycle operations.
+
+Dependency-backed test fixtures elect source owners from the same native resolution
+context. Declared workspace members supply their authenticated source trees;
+independent checkouts use the exact Git sources and commits recorded in the owning
+`uv.lock`. The hermetic Git fixture owner materializes those sources only from
+objects already provisioned by setup, retaining distribution identity and refusing
+missing or ambiguous ownership. Shared fixture tooling passes the resulting source
+projects to its existing real wheel builder and installer. This dependency-backed
+path does not borrow the invoking environment or substitute an editable install.
 
 Resolver-wide source election is explicit policy in
 `Infra.codegen.toolchain.uv_override_dependencies`, not inferred from an installed
