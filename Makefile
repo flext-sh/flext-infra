@@ -12,6 +12,12 @@
 # End SECTION: header
 
 override SHELL := /bin/sh
+
+# Normalize the GitHub Actions environment before host admission or shell probes.
+ifeq ($(GITHUB_ACTIONS),true)
+override CI := Y
+endif
+
 # === SECTION: host admission (managed) ===
 # Source: config:make.admission (ADR-032 host admission and run limits)
 # On the shared host (never on a CI runner) every recipe and $(shell) runs in
@@ -63,6 +69,7 @@ $(error MAKEFILES makes the selected project Makefile ambiguous; invoke one proj
 endif
 # Freeze the physical GNU Make before activating the toolchain. A bare name
 # can resolve through a Mise shim that is not the GNU Make running this file.
+# Only the identity probe discards inherited Make flags: -p prefixes its banner.
 override SELF_MAKE_EXECUTABLE := $(shell \
 	invoker="$(MAKE_COMMAND)"; \
 	case "$$invoker" in (*/*) search= ;; (*) search="$$PATH:" ;; esac; \
@@ -94,7 +101,7 @@ while :; do \
 	link_target="$$(readlink "$${physical_file}")"; \
 	case "$${link_target}" in (/*) physical_file="$${link_target}" ;; (*) physical_file="$${physical_parent}/$${link_target}" ;; esac; \
 done )" || exit; \
-		case "$$(LC_ALL=C "$$physical" --version 2>/dev/null)" in \
+		case "$$(unset MAKEFLAGS MFLAGS GNUMAKEFLAGS; LC_ALL=C "$$physical" --version 2>/dev/null)" in \
 			('GNU Make '*) printf '%s\n' "$$physical"; exit 0 ;; \
 		esac; \
 		fi; \
@@ -107,12 +114,6 @@ ifeq ($(strip $(SELF_MAKE_EXECUTABLE)),)
 $(error Current Make executable has no physical path: $(MAKE_COMMAND))
 endif
 .DEFAULT_GOAL := help
-
-# Detect CI environment internally. The runner provides GITHUB_ACTIONS=true;
-# no caller needs to pass CI=Y.
-ifeq ($(GITHUB_ACTIONS),true)
-override CI := Y
-endif
 
 # Contract display never provisions or requires native workspace tools.
 VERB_CONTRACT := $(filter 1 TRUE Y YES true y yes True Yes,$(OPTIONS) $(HELP))
@@ -168,7 +169,7 @@ override PYTEST_TERMINATION_GRACE_SECONDS := 10
 override PYTEST_TIMEOUT_EXIT_CODE := 124
 override PYTEST_ENFORCEMENT_PLUGIN := flext_tests.enforcement_plugin
 override PYTEST_PROGRESS_ARGS := --verbose --failed-first
-override PYTEST_REPORT_ARGS := -ra --durations=25 --durations-min=2.0 --tb=short
+override PYTEST_REPORT_ARGS := -raP --durations=25 --durations-min=2.0 --tb=short
 override PYTEST_DIAG_ARGS := -rA --durations=0 --tb=long --showlocals
 override PYTEST_PARALLEL_WORKERS := 1
 override PYTEST_PARALLEL_WORKER_MEMORY_GB := 4
