@@ -21,8 +21,10 @@ class FlextInfraConstantsCodegenLazy:
 
     MAX_ALIAS_LENGTH: ClassVar[int] = 2
     "Maximum length of a public facade alias."
-    AUTOGEN_HEADER: ClassVar[str] = "# AUTO-GENERATED FILE — Regenerate with: make gen"
-    "Header opening every generator projection; it identifies generated files."
+    AUTOGEN_MARKER: ClassVar[str] = "# AUTO-GENERATED FILE — Regenerate with:"
+    "Verb-free prefix that identifies every generator projection as generated."
+    AUTOGEN_HEADER: ClassVar[str] = f"{AUTOGEN_MARKER} make check"
+    "Header every generator projection opens with; ownership checks use the marker."
     LAZY_IMPORTS: ClassVar[str] = "_LAZY_IMPORTS"
     "Mapping name every generated initializer publishes its lazy exports through."
     GENERATED_EXPORT_SIDECAR_RE: ClassVar[t.RegexPattern] = re.compile(

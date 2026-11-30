@@ -56,10 +56,10 @@ class FlextInfraUtilitiesProtectedEditLinting:
         introduced (codes absent from ``before_source``), so no unchanged
         binding or pre-existing finding is touched; a whole new file receives
         the declared full repair. Formatting follows the same law: a
-        generated projection (``c.Infra.AUTOGEN_HEADER``) is always formatted,
+        generated projection (``c.Infra.AUTOGEN_MARKER``) is always formatted,
         but an authored module with existing format debt receives only native
         range formatting of changed lines. Ruff owns logical-line expansion;
-        untouched authored format debt remains for ``make fmt``.
+        untouched authored format debt remains for ``make check``.
         ``settings`` carry the staged pyproject's Ruff table when the same
         plan set rewrites it.
 
@@ -213,7 +213,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
         """Format a rewrite of existing bytes without touching authored debt.
 
         ``rewrite`` pairs the existing bytes with the repaired candidate. A
-        generated projection (``c.Infra.AUTOGEN_HEADER``) is formatted in
+        generated projection (``c.Infra.AUTOGEN_MARKER``) is formatted in
         full. An already formatter-clean authored module also receives the
         full native pass. Otherwise stdlib diff ranges select only changed
         candidate lines, and Ruff owns their logical-statement expansion.
@@ -224,7 +224,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
         """
         before_source, source = rewrite
         arguments = (c.Infra.FORMAT, *config.Infra.codegen.make.ruff.format_apply)
-        if source.startswith(c.Infra.AUTOGEN_HEADER):
+        if source.startswith(c.Infra.AUTOGEN_MARKER):
             return cls._ruff_stdin_pass(path, source, arguments, settings=settings)
         formatted = cls._ruff_stdin_pass(
             path, before_source, arguments, settings=settings
