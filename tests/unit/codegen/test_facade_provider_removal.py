@@ -10,9 +10,8 @@ import ast
 from typing import TYPE_CHECKING
 
 from flext_infra import settings, validate
-from flext_infra._pytest import FlextInfraPytestClock
 from flext_infra.workspace import FlextInfraRopeWorkspace
-from tests import c, p, tm, u
+from tests import FlextInfraFlextInfraPytest, c, p, tm, u
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -37,13 +36,17 @@ class TestsFlextInfraFacadeProviderRemoval:
         that holds the elected namespace.
         """
         project, directory, facade = stale_facade_checkout
+
+        def failed(result: p.Result[str]) -> bool:
+            return result.failure
+
         rendered = tm.ok(
-            FlextInfraPytestClock.profile_operation(
+            FlextInfraFlextInfraPytest.profile_operation(
                 lambda: u.Infra.facade_component_source(
                     project, facade, directory, family=c.Infra.FacadeFamily.U
                 ),
                 tm.not_none(settings.Infra.profile_output),
-                is_failure=lambda result: result.failure,
+                is_failure=failed,
                 after_profile=validate.FlextInfraCProfileReport.report_capture,
             )
         )
