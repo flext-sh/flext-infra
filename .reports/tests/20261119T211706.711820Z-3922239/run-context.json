@@ -1,0 +1,8 @@
+{
+  "execution_mode": "global-incremental",
+  "testmon_db": "/home/marlonsc/.cache/flext/infra/testmon/flext-infra/.testmondata",
+  "testmon_lease_acquired": true,
+  "deadline_monotonic": 69544.942248346,
+  "report_directory": "/home/marlonsc/flext/worktrees/flext-7hcvh/.reports/tests/20261119T211706.711820Z-3922239",
+  "profile_sha256": null
+}

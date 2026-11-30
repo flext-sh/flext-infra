@@ -1,0 +1,190 @@
+{
+  "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/main/Schemata/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "flext-infra-check",
+          "informationUri": "https://github.com/flext-sh/flext-infra",
+          "rules": []
+        }
+      },
+      "results": []
+    }
+  ],
+  "properties": {
+    "phase": "complete",
+    "requested_gates": [
+      "lint",
+      "format",
+      "markdown",
+      "markdown-format",
+      "markdown-code",
+      "conflict-markers"
+    ],
+    "pending_gates": [],
+    "targets": [
+      {
+        "name": "flext-7hcvh",
+        "path": "/home/marlonsc/flext/worktrees/flext-7hcvh",
+        "applicable_gates": [
+          "lint",
+          "format",
+          "markdown",
+          "markdown-format",
+          "markdown-code",
+          "conflict-markers"
+        ],
+        "source_identity": {
+          "repo_root": "/home/marlonsc/flext/worktrees/flext-7hcvh",
+          "primary_root": "/home/marlonsc/flext/flext-infra",
+          "head_oid": "be93423870fc2f9cf4574a6826d7ad46e99d7f68",
+          "porcelain": "A  .code-review-graph/write.lock\nM  .github/workflows/docs.yml\nM  README.md\nM  docs/CHANGELOG.md\nM  docs/api-reference/generated/overview.md\nM  docs/index.md\nM  docs/releases/latest.md\nA  docs/releases/v0.12.2.md\nM  pyproject.toml\nM  src/flext_infra/_models/_config/artifact.py\nM  src/flext_infra/_protocols/_config/artifact.py\nM  src/flext_infra/_utilities/_codemod/native_utilities.py\nM  src/flext_infra/_utilities/_import_law/routes.py\nM  src/flext_infra/_utilities/_semantic_cutover/contracts.py\nM  src/flext_infra/_utilities/facade_components.py\nM  src/flext_infra/_utilities/lazy_init_letters.py\nM  src/flext_infra/_utilities/protocol_models.py\nM  src/flext_infra/_utilities/release_forge.py\nM  src/flext_infra/config/codegen.yaml\nM  src/flext_infra/config/rules/ast-grep/rules/ban-core-tests-namespace.yml\nM  src/flext_infra/config/rules/ast-grep/rules/pydantic-annotated-field-default.yml\nA  src/flext_infra/config/rules/ast-grep/tests/__snapshots__/ban-core-tests-namespace-declaration-bare-snapshot.yml\nA  src/flext_infra/config/rules/ast-grep/tests/__snapshots__/ban-core-tests-namespace-declaration-mixed-snapshot.yml\nM  src/flext_infra/config/rules/ast-grep/tests/__snapshots__/ban-core-tests-namespace-declaration-snapshot.yml\nM  src/flext_infra/config/rules/ast-grep/tests/__snapshots__/ban-core-tests-namespace-reference-snapshot.yml\nA  src/flext_infra/config/rules/ast-grep/tests/ban-core-tests-namespace-declaration-bare-test.yml\nA  src/flext_infra/config/rules/ast-grep/tests/ban-core-tests-namespace-declaration-mixed-test.yml\nM  src/flext_infra/config/rules/ast-grep/tests/ban-core-tests-namespace-declaration-test.yml\nM  src/flext_infra/config/rules/ast-grep/tests/ban-core-tests-namespace-reference-test.yml\nM  src/flext_infra/config/rules/ast-grep/tests/pydantic-annotated-field-default-factory-assignment-test.yml\nM  src/flext_infra/config/rules/ast-grep/tests/pydantic-annotated-field-sole-default-factory-assignment-test.yml\nA  src/flext_infra/config/rules/ast-grep/utils/tests-namespace-owner-flattenable.yml\nA  src/flext_infra/config/rules/ast-grep/utils/tests-namespace-owner-in-flext-tests-facade.yml\nM  src/flext_infra/refactor/namespace_enforcer.py\nM  src/flext_infra/refactor/namespace_relocations.py\nM  src/flext_infra/refactor/violations_sweep.py\nM  src/flext_infra/templates/project/base/.github/workflows/docs.yml.j2\nM  src/flext_infra/validate/fresh_import.py\nM  tests/_utilities/fixture_tooling.py\nM  tests/_utilities/fixture_workspace.py\nA  tests/fixtures/release-forge-gh/gh\nM  tests/unit/codegen/lazy_init_test_namespace_tests.py\nM  tests/unit/codegen/test_protocol_domain_projection.py\nM  tests/unit/codegen/test_protocol_holder_composition.py\nM  tests/unit/codegen/test_protocol_mirror_own_holder_imports.py\nM  tests/unit/codegen/test_protocol_namespace_projection.py\nM  tests/unit/refactor/test_infra_refactor_accessor_migration.py\nM  tests/unit/refactor/test_infra_refactor_cli_models_workflow.py\nM  tests/unit/refactor/test_infra_refactor_import_normalization.py\nM  tests/unit/refactor/test_infra_refactor_namespace_enforcer.py\nM  tests/unit/refactor/test_violations_sweep_deltas.py\nM  tests/unit/refactor/violations_sweep_support.py\nA  tests/unit/release/release_forge_tests.py\nM  tests/unit/validate/fresh_import_tests.py\nM  uv.lock",
+          "dirty": true,
+          "git_dir": "/home/marlonsc/flext/.git/modules/flext-infra/worktrees/flext-7hcvh",
+          "common_dir": "/home/marlonsc/flext/.git/modules/flext-infra",
+          "branch": "fix/flext-7hcvh-testmon-lease-admission",
+          "origin_remote": "https://github.com/flext-sh/flext-infra.git",
+          "upstream_remote": null,
+          "superproject_root": "/home/marlonsc/flext",
+          "requested_path": "/home/marlonsc/flext/worktrees/flext-7hcvh",
+          "is_worktree": true,
+          "is_submodule": true,
+          "is_attached_submodule": false,
+          "has_submodules": false,
+          "is_inside_work_tree": true
+        }
+      }
+    ],
+    "results": [
+      {
+        "project": "flext-7hcvh",
+        "gates": {
+          "lint": {
+            "result": {
+              "project": "flext-7hcvh",
+              "gate": "lint",
+              "passed": true,
+              "errors": [],
+              "duration": 0.274
+            },
+            "issues": [],
+            "raw_receipt": "/home/marlonsc/flext/worktrees/flext-7hcvh/.reports/gates/20261120T030659.123032Z-1171507/check/9c867b22-46f4-49b0-9e13-b43c41f64d35/flext-7hcvh/lint.raw.log",
+            "outcome": "clean",
+            "process": {
+              "raw_return_code": 0,
+              "timed_out": false,
+              "forwarded_signal": null
+            },
+            "components": {},
+            "requested_components": []
+          },
+          "format": {
+            "result": {
+              "project": "flext-7hcvh",
+              "gate": "format",
+              "passed": true,
+              "errors": [],
+              "duration": 3.447
+            },
+            "issues": [],
+            "raw_receipt": "/home/marlonsc/flext/worktrees/flext-7hcvh/.reports/gates/20261120T030659.123032Z-1171507/check/9c867b22-46f4-49b0-9e13-b43c41f64d35/flext-7hcvh/format.raw.log",
+            "outcome": "clean",
+            "process": {
+              "raw_return_code": 0,
+              "timed_out": false,
+              "forwarded_signal": null
+            },
+            "components": {},
+            "requested_components": []
+          },
+          "markdown": {
+            "result": {
+              "project": "flext-7hcvh",
+              "gate": "markdown",
+              "passed": true,
+              "errors": [],
+              "duration": 1.205
+            },
+            "issues": [],
+            "raw_receipt": "/home/marlonsc/flext/worktrees/flext-7hcvh/.reports/gates/20261120T030659.123032Z-1171507/check/9c867b22-46f4-49b0-9e13-b43c41f64d35/flext-7hcvh/markdown.raw.log",
+            "outcome": "clean",
+            "process": {
+              "raw_return_code": 0,
+              "timed_out": false,
+              "forwarded_signal": null
+            },
+            "components": {},
+            "requested_components": []
+          },
+          "markdown-format": {
+            "result": {
+              "project": "flext-7hcvh",
+              "gate": "markdown-format",
+              "passed": true,
+              "errors": [],
+              "duration": 1.227
+            },
+            "issues": [],
+            "raw_receipt": "/home/marlonsc/flext/worktrees/flext-7hcvh/.reports/gates/20261120T030659.123032Z-1171507/check/9c867b22-46f4-49b0-9e13-b43c41f64d35/flext-7hcvh/markdown-format.raw.log",
+            "outcome": "clean",
+            "process": {
+              "raw_return_code": 0,
+              "timed_out": false,
+              "forwarded_signal": null
+            },
+            "components": {},
+            "requested_components": []
+          },
+          "markdown-code": {
+            "result": {
+              "project": "flext-7hcvh",
+              "gate": "markdown-code",
+              "passed": true,
+              "errors": [],
+              "duration": 4.077
+            },
+            "issues": [],
+            "raw_receipt": "/home/marlonsc/flext/worktrees/flext-7hcvh/.reports/gates/20261120T030659.123032Z-1171507/check/9c867b22-46f4-49b0-9e13-b43c41f64d35/flext-7hcvh/markdown-code.raw.log",
+            "outcome": "clean",
+            "process": null,
+            "components": {},
+            "requested_components": []
+          },
+          "conflict-markers": {
+            "result": {
+              "project": "flext-7hcvh",
+              "gate": "conflict-markers",
+              "passed": true,
+              "errors": [],
+              "duration": 4.071
+            },
+            "issues": [],
+            "raw_receipt": "/home/marlonsc/flext/worktrees/flext-7hcvh/.reports/gates/20261120T030659.123032Z-1171507/check/9c867b22-46f4-49b0-9e13-b43c41f64d35/flext-7hcvh/conflict-markers.raw.log",
+            "outcome": "clean",
+            "process": null,
+            "components": {},
+            "requested_components": []
+          }
+        }
+      }
+    ],
+    "selected_files": [],
+    "global_targets": [
+      {
+        "name": "flext-7hcvh",
+        "path": "/home/marlonsc/flext/worktrees/flext-7hcvh",
+        "applicable_gates": [
+          "lint",
+          "format",
+          "markdown",
+          "markdown-format",
+          "markdown-code",
+          "conflict-markers"
+        ],
+        "source_identity": null
+      }
+    ]
+  }
+}

@@ -1,0 +1,23 @@
+INFO: check: registry initialization start
+INFO: check: registry initialization complete
+INFO: check: selection start phase=primary
+INFO: check: selection complete projects=1 gates=2
+INFO: check: preparation start identity=True
+INFO: check: preparation complete projects=1
+INFO: check: prerequisite planning start projects=1
+INFO: check: prerequisite planning complete gates=2
+INFO: check: prerequisite wave start gate=lint jobs=1
+INFO: gate_executed project=flext-7hcvh gate=lint passed=True elapsed=0.495
+2026-11-19T21:08:25.487598Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=527.88 failed=0 skipped=0 total_stages=1
+INFO: check: prerequisite wave complete gate=lint
+    [OK] lint           0 errors  (0.49s)
+INFO: check: prerequisite wave start gate=pyrefly jobs=1
+INFO: gate_executed project=flext-7hcvh gate=pyrefly passed=True elapsed=37.497
+2026-11-19T21:09:03.026586Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=37497.72 failed=0 skipped=0 total_stages=1
+INFO: check: prerequisite wave complete gate=pyrefly
+    [OK] pyrefly        0 errors  (37.50s)
+
+-- check summary --
+Total: 1  Success: 1  Failed: 0  Skipped: 0  (38.86s)
+INFO: Reports: /home/marlonsc/flext/worktrees/flext-7hcvh/.reports/gates/20261119T210814.679157Z-3414846/check/669170f1-b9e2-41ec-a3f0-54340e069003/check-report.md
+INFO:          /home/marlonsc/flext/worktrees/flext-7hcvh/.reports/gates/20261119T210814.679157Z-3414846/check/669170f1-b9e2-41ec-a3f0-54340e069003/check-report.sarif

@@ -1,0 +1,6 @@
+INFO: check: registry initialization start
+INFO: check: registry initialization complete
+INFO: check: selection start phase=complete
+INFO: check: selection complete projects=1 gates=6
+INFO: check: preparation start identity=True
+❌ invalid primary worktree: /flext-wip-flext-2egd1/flext-infra: cannot open git repository at /flext-wip-flext-2egd1/flext-infra: /flext-wip-flext-2egd1/flext-infra

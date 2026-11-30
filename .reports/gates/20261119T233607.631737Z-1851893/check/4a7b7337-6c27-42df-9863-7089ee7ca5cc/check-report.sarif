@@ -1,0 +1,110 @@
+{
+  "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/main/Schemata/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "flext-infra-check",
+          "informationUri": "https://github.com/flext-sh/flext-infra",
+          "rules": []
+        }
+      },
+      "results": []
+    }
+  ],
+  "properties": {
+    "phase": "primary",
+    "requested_gates": [
+      "lint",
+      "pyrefly"
+    ],
+    "pending_gates": [],
+    "targets": [
+      {
+        "name": "flext-7hcvh",
+        "path": "/home/marlonsc/flext/worktrees/flext-7hcvh",
+        "applicable_gates": [
+          "lint",
+          "pyrefly"
+        ],
+        "source_identity": {
+          "repo_root": "/home/marlonsc/flext/worktrees/flext-7hcvh",
+          "primary_root": "/home/marlonsc/flext/flext-infra",
+          "head_oid": "d6a5e6a93f8a94074427ccc2535e288d0a1272ef",
+          "porcelain": "M  .pre-commit-config.yaml\nMM Makefile\nMM docs/guides/execution-context.md\n M src/flext_infra/_conform/wiring.py\n M src/flext_infra/_constants/config.py\n M src/flext_infra/_models/_config/make.py\nM  src/flext_infra/_models/codegen_render.py\n M src/flext_infra/_protocols/_config/make.py\nM  src/flext_infra/_protocols/codegen_render.py\n M src/flext_infra/_utilities/_codemod/rules_distributions.py\n M src/flext_infra/_utilities/pytest_collection.py\nM  src/flext_infra/codegen/_conform/artifact_render.py\n M src/flext_infra/codegen/_conform/existing_plan.py\n M src/flext_infra/codegen/_conform/scaffold_plan.py\n M src/flext_infra/config/codegen.yaml\nM  src/flext_infra/templates/project/base/.pre-commit-config.yaml.j2\n M src/flext_infra/templates/project/base/Makefile.j2\n M src/flext_infra/validate/_pytest_runner/base.py\n M src/flext_infra/validate/_pytest_runner/execution.py\n M tests/_utilities/fixture_tooling.py\nM  tests/unit/codegen/test_ci_integration_branch_triggers.py\nM  tests/unit/codegen/test_codegen_ci_matrix.py\nM  tests/unit/codegen/test_codegen_hook_conformance.py\n M tests/unit/codegen/test_codegen_make_environment.py\n M tests/unit/codegen/test_codegen_repository_root_scope.py\n M tests/unit/codegen/test_codegen_script_dispatch.py\n M tests/unit/codemod/test_class_nesting_suite_scope.py\n M tests/unit/validate/pytest_profile_public_tests.py\n M tests/unit/validate/pytest_runner_public_tests.py\n M tests/unit/validate/test_pytest_full_inventory.py",
+          "dirty": true,
+          "git_dir": "/home/marlonsc/flext/.git/modules/flext-infra/worktrees/flext-7hcvh",
+          "common_dir": "/home/marlonsc/flext/.git/modules/flext-infra",
+          "branch": "fix/flext-7hcvh-testmon-lease-admission",
+          "origin_remote": "https://github.com/flext-sh/flext-infra.git",
+          "upstream_remote": null,
+          "superproject_root": "/home/marlonsc/flext",
+          "requested_path": "/home/marlonsc/flext/worktrees/flext-7hcvh",
+          "is_worktree": true,
+          "is_submodule": true,
+          "is_attached_submodule": false,
+          "has_submodules": false,
+          "is_inside_work_tree": true
+        }
+      }
+    ],
+    "results": [
+      {
+        "project": "flext-7hcvh",
+        "gates": {
+          "lint": {
+            "result": {
+              "project": "flext-7hcvh",
+              "gate": "lint",
+              "passed": true,
+              "errors": [],
+              "duration": 0.615
+            },
+            "issues": [],
+            "raw_receipt": "/home/marlonsc/flext/worktrees/flext-7hcvh/.reports/gates/20261119T233607.631737Z-1851893/check/4a7b7337-6c27-42df-9863-7089ee7ca5cc/flext-7hcvh/lint.raw.log",
+            "outcome": "clean",
+            "process": {
+              "raw_return_code": 0,
+              "timed_out": false,
+              "forwarded_signal": null
+            },
+            "components": {},
+            "requested_components": []
+          },
+          "pyrefly": {
+            "result": {
+              "project": "flext-7hcvh",
+              "gate": "pyrefly",
+              "passed": true,
+              "errors": [],
+              "duration": 17.749
+            },
+            "issues": [],
+            "raw_receipt": "/home/marlonsc/flext/worktrees/flext-7hcvh/.reports/gates/20261119T233607.631737Z-1851893/check/4a7b7337-6c27-42df-9863-7089ee7ca5cc/flext-7hcvh/pyrefly.raw.log",
+            "outcome": "clean",
+            "process": {
+              "raw_return_code": 0,
+              "timed_out": false,
+              "forwarded_signal": null
+            },
+            "components": {},
+            "requested_components": []
+          }
+        }
+      }
+    ],
+    "selected_files": [],
+    "global_targets": [
+      {
+        "name": "flext-7hcvh",
+        "path": "/home/marlonsc/flext/worktrees/flext-7hcvh",
+        "applicable_gates": [
+          "lint",
+          "pyrefly"
+        ],
+        "source_identity": null
+      }
+    ]
+  }
+}

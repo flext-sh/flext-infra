@@ -1,0 +1,35 @@
+INFO: check: registry initialization start
+INFO: check: registry initialization complete
+INFO: check: selection start phase=complete
+INFO: check: selection complete projects=1 gates=6
+INFO: check: preparation start identity=True
+INFO: check: preparation complete projects=1
+INFO: check: prerequisite planning start projects=1
+INFO: check: prerequisite planning complete gates=1
+INFO: check: prerequisite wave start gate=lint jobs=1
+INFO: gate_executed project=flext-7hcvh gate=lint passed=True elapsed=0.274
+2026-11-20T03:07:02.814857Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=282.0 failed=0 skipped=0 total_stages=1
+INFO: check: prerequisite wave complete gate=lint
+    [OK] lint           0 errors  (0.27s)
+[1/1] flext-7hcvh check ...
+INFO: gate_executed project=flext-7hcvh gate=markdown passed=True elapsed=1.205
+2026-11-20T03:07:04.944805Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=1205.59 failed=0 skipped=0 total_stages=1
+INFO: gate_executed project=flext-7hcvh gate=markdown-format passed=True elapsed=1.227
+2026-11-20T03:07:04.966528Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=1226.92 failed=0 skipped=0 total_stages=1
+INFO: gate_executed project=flext-7hcvh gate=format passed=True elapsed=3.447
+2026-11-20T03:07:07.185442Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=3446.95 failed=0 skipped=0 total_stages=1
+INFO: gate_executed project=flext-7hcvh gate=markdown-code passed=True elapsed=4.077
+2026-11-20T03:07:07.817688Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=4077.62 failed=0 skipped=0 total_stages=1
+INFO: gate_executed project=flext-7hcvh gate=conflict-markers passed=True elapsed=4.071
+2026-11-20T03:07:08.997497Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=5256.64 failed=0 skipped=0 total_stages=1
+    [OK] format         0 errors  (3.45s)
+    [OK] markdown       0 errors  (1.21s)
+    [OK] markdown-format     0 errors  (1.23s)
+    [OK] markdown-code     0 errors  (4.08s)
+    [OK] conflict-markers     0 errors  (4.07s)
+  [OK] check    flext-7hcvh              5.76s
+
+-- check summary --
+Total: 1  Success: 1  Failed: 0  Skipped: 0  (6.10s)
+INFO: Reports: /home/marlonsc/flext/worktrees/flext-7hcvh/.reports/gates/20261120T030659.123032Z-1171507/check/9c867b22-46f4-49b0-9e13-b43c41f64d35/check-report.md
+INFO:          /home/marlonsc/flext/worktrees/flext-7hcvh/.reports/gates/20261120T030659.123032Z-1171507/check/9c867b22-46f4-49b0-9e13-b43c41f64d35/check-report.sarif
