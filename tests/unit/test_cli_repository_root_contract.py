@@ -28,6 +28,7 @@ class TestsFlextInfraCliRepositoryRootContract:
             The resulting ``str``.
 
         """
+        u.Tests.initialize_git_repo(tmp_path)
         repository = u.Tests.repository_ref("scope-contract-fixture")
         request = u.Tests.conform_request(
             tmp_path,
