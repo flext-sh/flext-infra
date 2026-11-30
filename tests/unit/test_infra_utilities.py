@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import flext_infra
 from tests import c, tm, u
 
 
@@ -35,7 +36,7 @@ class TestsFlextInfraUtilitiesInfra:
     @staticmethod
     def test_ast_grep_command_loads_utility_rules_from_owner_config() -> None:
         """Build scans through sgconfig so shared utility matches always resolve."""
-        root = Path(__file__).parents[2]
+        root = Path(flext_infra.__file__).resolve().parent
         rule = (
             root
             / c.Infra.CODEMOD_CONFIG_RELPATH.parent

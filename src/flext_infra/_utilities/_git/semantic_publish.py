@@ -6,9 +6,11 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import os
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from git import GitCommandError
+from git import GitCommandError, Repo
 
 from flext_infra import c, m, p, r
 from flext_infra._utilities._git import FlextInfraUtilitiesGitRepo
@@ -176,6 +178,101 @@ class FlextInfraUtilitiesGitSemanticPublish(FlextInfraUtilitiesGitRepo):
         return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=True))
 
     @classmethod
+    def _branch_witnesses(
+        cls, repo: Repo, reference: str, locked: dict[str, str] | None = None
+    ) -> dict[str, str]:
+        """Elect independent direct refs containing the tip and both reflog endpoints.
+
+        Returns:
+            The resulting ``dict[str, str]``.
+
+        Raises:
+            ValueError: If commit requires a surviving ref.
+
+        """
+        candidates = cls._reflog_commits(repo, reference)
+        candidates.add(repo.git.rev_parse("--verify", reference))
+        witnesses: dict[str, str] = {}
+        for oid in repo.git.merge_base("--independent", *candidates).split():
+            lines = repo.git.for_each_ref(
+                f"--contains={oid}",
+                f"--exclude={reference}",
+                *cls._private_ref_exclusions,
+                "--format=%(if)%(symref)%(then)%(else)%(refname) %(objectname)%(end)",
+                *(locked or ("refs/",)),
+            )
+            for line in lines.splitlines():
+                name, _, tip = line.partition(" ")
+                if name and (locked is None or locked.get(name) == tip):
+                    witnesses[name] = tip
+                    break
+            else:
+                message = f"commit requires a surviving ref: {oid} in {reference}"
+                raise ValueError(message)
+        return witnesses
+
+    @classmethod
+    def _require_unchecked_branch(cls, repo: Repo, reference: str) -> None:
+        """Check the branch is direct and unused by the registered worktrees.
+
+        Raises:
+            ValueError: If branch retirement requires a direct ref; or if branch.
+
+        """
+        listed = repo.git.for_each_ref("--format=%(refname) %(symref)", reference)
+        if listed.startswith(f"{reference} refs/"):
+            message = f"branch retirement requires a direct ref: {reference}"
+            raise ValueError(message)
+        branch = reference.removeprefix(c.Infra.GIT_REFS_HEADS)
+        entries = cls._registered_worktree_entries(
+            repo.git.worktree(c.Action.LIST, "--porcelain")
+        )
+        for entry in entries:
+            if entry.branch == branch:
+                message = f"branch {reference} is checked out at {entry.path}"
+                raise ValueError(message)
+
+    @classmethod
+    def _delete_retained_branch(
+        cls, repo: Repo, reference: str, expected_oid: str
+    ) -> None:
+        """Recheck the recovery proof while native Git holds the target and witnesses.
+
+        Raises:
+            ValueError: If Git did not prepare retirement of.
+
+        """
+        repo.git.update_environment(GIT_NO_REPLACE_OBJECTS="1")
+        cls._require_unchecked_branch(repo, reference)
+        witnesses = cls._branch_witnesses(repo, reference)
+        expected = repo.git.rev_parse("--verify", "--end-of-options", expected_oid)
+        checks = "".join(f"verify {ref}\0{oid}\0" for ref, oid in witnesses.items())
+        commands = f"start\0{checks}delete {reference}\0{expected}\0prepare\0"
+        child_fd, writer_fd = os.pipe()
+        with os.fdopen(writer_fd, "wb") as stream, ThreadPoolExecutor(1) as reader:
+            with os.fdopen(child_fd, "rb") as source:
+                transaction = repo.git.update_ref(
+                    "--no-deref", "--stdin", "-z", istream=source, as_process=True
+                )
+            with transaction.proc as process:
+                # An installed reference-transaction hook can emit more than a pipe
+                # buffer before Git acknowledges prepare.
+                diagnostics = reader.submit(process.stderr.read)
+                with stream:
+                    stream.write(commands.encode(c.DEFAULT_ENCODING))
+                    stream.flush()
+                    replies = (process.stdout.readline(), process.stdout.readline())
+                    prepared = replies == (b"start: ok\n", b"prepare: ok\n")
+                    if prepared:
+                        cls._branch_witnesses(repo, reference, witnesses)
+                        cls._require_unchecked_branch(repo, reference)
+                        stream.write(b"commit\0")
+                transaction.wait(stderr=diagnostics.result())
+                if not prepared:
+                    message = f"Git did not prepare retirement of {reference}"
+                    raise ValueError(message)
+
+    @classmethod
     def git_delete_ref(
         cls,
         request: p.Infra.GitDeleteRefRequest,
@@ -187,8 +284,13 @@ class FlextInfraUtilitiesGitSemanticPublish(FlextInfraUtilitiesGitRepo):
 
         """
         try:
-            repo = cls._repo(request.repo_root)
-            repo.git.update_ref("-d", request.reference, request.expected_oid)
+            with cls._repo(request.repo_root) as repo:
+                if request.reference.startswith(c.Infra.GIT_REFS_HEADS):
+                    cls._delete_retained_branch(
+                        repo, request.reference, request.expected_oid
+                    )
+                else:
+                    repo.git.update_ref("-d", request.reference, request.expected_oid)
         except GitCommandError as exc:
             return r[p.Infra.GitBoolReport].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:

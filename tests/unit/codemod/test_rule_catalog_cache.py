@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from tests import c, p, t, tm, u
+from tests import c, t, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -68,49 +68,78 @@ class TestsFlextInfraRuleCatalogCache:
             f"message: '{message}'\nrule:\n  pattern: only($VALUE)\n",
             encoding="utf-8",
         )
+        u.Tests.provision_checkout(project)
         return project, rule
 
+    @u.Tests.fixture
+    def prepared_catalog_checkout(self, tmp_path: Path) -> tuple[Path, Path]:
+        """Provision the inputs for a comparison of two real rule plans.
+
+        Returns:
+            The repository and its rule, with the target interpreter validated.
+
+        """
+        project, rule = self._project(tmp_path, "before")
+        tm.ok(u.Infra.codemod_target_environment(project))
+        return project, rule
+
+    @staticmethod
     def test_unchanged_catalog_preserves_the_public_plan(
-        self,
-        tmp_path: Path,
+        prepared_catalog_checkout: tuple[Path, Path],
     ) -> None:
-        """Repeated planning preserves every rule's authenticated identity."""
-        project, _ = self._project(tmp_path, "first")
+        """Preserve rule identity across independently captured snapshots."""
+        project, _ = prepared_catalog_checkout
 
         with u.Infra.codemod_workspace_snapshot(project) as snapshot:
-            first = tm.ok(u.Infra.codemod_rule_plan(snapshot))
+            first = tm.ok(
+                u.Infra.codemod_compose_rule_plan(
+                    project, {project: None}, snapshot=snapshot
+                )
+            )
         with u.Infra.codemod_workspace_snapshot(project) as snapshot:
-            again = tm.ok(u.Infra.codemod_rule_plan(snapshot))
+            again = tm.ok(
+                u.Infra.codemod_compose_rule_plan(
+                    project, {project: None}, snapshot=snapshot
+                )
+            )
 
         tm.that(
             tuple(rule.model_dump(mode="json") for rule in again.rules),
             eq=tuple(rule.model_dump(mode="json") for rule in first.rules),
         )
 
+    @staticmethod
     def test_an_edited_rule_is_a_new_key_never_the_stale_rule(
-        self,
-        tmp_path: Path,
+        prepared_catalog_checkout: tuple[Path, Path],
     ) -> None:
         """Changing a rule's text re-parses it under a new content key."""
-        project, rule = self._project(tmp_path, "before")
+        project, rule = prepared_catalog_checkout
         with u.Infra.codemod_workspace_snapshot(project) as snapshot:
-            first = tm.ok(u.Infra.codemod_rule_plan(snapshot))
+            first = tm.ok(
+                u.Infra.codemod_compose_rule_plan(
+                    project, {project: None}, snapshot=snapshot
+                )
+            )
         rule.write_text(
             rule.read_text(encoding="utf-8").replace("before", "after"),
             encoding="utf-8",
         )
         with u.Infra.codemod_workspace_snapshot(project) as snapshot:
-            second = tm.ok(u.Infra.codemod_rule_plan(snapshot))
+            second = tm.ok(
+                u.Infra.codemod_compose_rule_plan(
+                    project, {project: None}, snapshot=snapshot
+                )
+            )
 
         local = {rule.id: rule.digest for rule in first.rules}
         edited = {rule.id: rule.digest for rule in second.rules}
         tm.that(edited["cache-only"], ne=local["cache-only"])
 
     def test_utility_only_generated_provider_drives_catalog_scope(
-        self, tmp_path: Path
+        self, prepared_catalog_checkout: tuple[Path, Path]
     ) -> None:
         """A catalog rewrite consumes generated utilities and the declared scope."""
-        project, rule = self._project(tmp_path, "generated facts")
+        project, rule = prepared_catalog_checkout
         selected = project / "src" / "selected.py"
         excluded = project / "src" / "excluded.py"
         for source in (selected, excluded):
@@ -163,10 +192,10 @@ class TestsFlextInfraRuleCatalogCache:
         tm.that(excluded.read_text(encoding=c.DEFAULT_ENCODING), eq="only(7)\n")
 
     def test_parameterized_utility_keeps_argument_captures_and_formal_shadow(
-        self, tmp_path: Path
+        self, prepared_catalog_checkout: tuple[Path, Path]
     ) -> None:
         """Native arguments export their capture instead of a homonymous utility."""
-        project, rule = self._project(tmp_path, "parameterized utility")
+        project, rule = prepared_catalog_checkout
         consumer = project / "src" / "consumer.py"
         consumer.write_text("only(7)\nwrong(8)\n", encoding=c.DEFAULT_ENCODING)
         catalog = rule.parent.parent
@@ -175,17 +204,13 @@ class TestsFlextInfraRuleCatalogCache:
         u.Infra.codemod_write_native_documents(
             catalog / c.Infra.CODEMOD_CONFIG_FILENAME,
             ({"ruleDirs": ["rules"], "utilDirs": ["utils"]},),
+            atomic=False,
         )
         documents: tuple[t.JsonMapping, ...] = (
             {
                 "id": "BODY",
                 "language": "Python",
                 "rule": {"pattern": "wrong($VALUE)"},
-            },
-            {
-                "id": "supplied-call",
-                "language": "Python",
-                "rule": {"pattern": "only($VALUE)"},
             },
             {
                 "id": "captured-call",
@@ -196,7 +221,7 @@ class TestsFlextInfraRuleCatalogCache:
         )
         for document in documents:
             u.Infra.codemod_write_native_documents(
-                utilities / f"{document['id']}.yml", (document,)
+                utilities / f"{document['id']}.yml", (document,), atomic=False
             )
         u.Infra.codemod_write_native_documents(
             rule,
@@ -207,13 +232,15 @@ class TestsFlextInfraRuleCatalogCache:
                     "severity": "error",
                     "message": "Preserve the supplied native capture",
                     "rule": {
+                        "kind": "call",
                         "matches": {
-                            "captured-call": {"BODY": {"matches": "supplied-call"}}
-                        }
+                            "captured-call": {"BODY": {"pattern": "only($VALUE)"}}
+                        },
                     },
                     "fix": "owned($VALUE)",
                 },
             ),
+            atomic=False,
         )
 
         self._apply_catalog(project)
@@ -223,31 +250,28 @@ class TestsFlextInfraRuleCatalogCache:
             eq="owned(7)\nwrong(8)\n",
         )
 
+    @staticmethod
     def test_a_fresh_consumer_builds_the_same_typed_rules(
-        self,
-        tmp_path: Path,
-        native_consumer: p.Tests.NativeConsumer,
+        expected_catalog_rule: tuple[Path, Path],
     ) -> None:
         """A fresh process derives the same public plan from authored sources."""
-        project, rule_path = self._project(tmp_path, "native")
-        with u.Infra.codemod_workspace_snapshot(project) as snapshot:
-            plan = tm.ok(u.Infra.codemod_rule_plan(snapshot))
-        expected = next(rule for rule in plan.rules if rule.resource == rule_path)
-        expected_path = tmp_path / "expected-plan.json"
-        tm.ok(
-            u.Cli.atomic_write_text_file(expected_path, expected.model_dump_json()),
-        )
-        native_consumer(
+        project, expected_path = expected_catalog_rule
+        _ = u.Tests.run_lazy_init_probe(
             """
-from flext_infra import m, p, u
+import sys
+from pathlib import Path
+
+from flext_infra import c, m, u
 
 expected = m.Infra.CodemodRule.model_validate_json(
     Path(sys.argv[2]).read_text(encoding="utf-8")
 )
-with u.Infra.codemod_workspace_snapshot(Path(sys.argv[1])) as snapshot:
-    plan = u.Infra.codemod_rule_plan(snapshot).unwrap()
+project = Path(sys.argv[1])
+rules = u.Infra.codemod_catalog_rules(
+    project.name, project / c.Infra.CODEMOD_CONFIG_RELPATH
+).unwrap()
 observed = next(
-    rule for rule in plan.rules
+    rule for rule in rules
     if rule.resource == expected.resource
 )
 observed_payload = observed.model_dump(mode="json")
@@ -257,6 +281,32 @@ assert observed_payload == expected_payload, [
     if observed_payload[name] != expected_payload[name]
 ]
 """,
-            str(project),
-            str(expected_path),
+            python_paths=(),
+            arguments=(str(project), str(expected_path)),
+            cwd=project,
+            runtime_root=project,
         )
+
+
+@u.Tests.fixture
+def expected_catalog_rule(
+    prepared_catalog_checkout: tuple[Path, Path], tmp_path: Path
+) -> tuple[Path, Path]:
+    """Capture the in-process rule for comparison with a fresh runtime.
+
+    Returns:
+        The project and path to the serialized rule.
+
+    """
+    project, rule_path = prepared_catalog_checkout
+    rules = tm.ok(
+        u.Infra.codemod_catalog_rules(
+            project.name, project / c.Infra.CODEMOD_CONFIG_RELPATH
+        )
+    )
+    expected = next(rule for rule in rules if rule.resource == rule_path)
+    expected_path = tmp_path / "expected-plan.json"
+    tm.ok(
+        u.Cli.atomic_write_text_file(expected_path, expected.model_dump_json()),
+    )
+    return project, expected_path

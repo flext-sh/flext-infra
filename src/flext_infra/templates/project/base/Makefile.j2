@@ -1,5 +1,5 @@
 {% from "submodule_setup_recipe.j2" import submodule_setup_recipe -%}
-{% from "tool_bootstrap_recipe.j2" import tool_bootstrap_recipe, mise_network_admission, uv_lock_resolution, direnv_allow_governed, mise_declared_reader, mise_staging_cleanup, mise_acquisition, mise_install, toml_projection_preflight, mise_lock_changed -%}
+{% from "tool_bootstrap_recipe.j2" import bootstrap_operation_report, tool_bootstrap_recipe, mise_network_admission, uv_lock_resolution, direnv_allow_governed, mise_declared_reader, mise_staging_cleanup, mise_acquisition, mise_install, toml_projection_preflight, mise_lock_changed -%}
 {% from "runtime_context_recipe.j2" import physical_file_reader, git_root_reader, bootstrap_root_reader, runtime_root_reader -%}
 {% set direnv_tool = toolchain.tools | selectattr("name", "equalto", "direnv") | first -%}
 {% set uv_tool = toolchain.tools | selectattr("name", "equalto", "uv") | first %}
@@ -19,12 +19,12 @@ $(shell awk -v reference="{{ reference }}" 'index($$0, reference) { count++ } EN
     (the CI token selects the check partition), so adding or deleting a gate
     never desynchronizes a generated Makefile. -#}
 {%- macro check_run(gate_set, extra="") -%}$(PROJECT_FLEXT_INFRA) check run --repository-root "$(PROJECT_ROOT)" --gate-set {{ gate_set }}{{ extra }}{%- endmacro -%}
-{#- One process runs the whole read-only verb: captured gates run first.
-    The complete phase then checks the locked generator's projection verdict,
-    lane census (outside CI) and documentation. The commit hook token runs
-    only the stage-derived commit gates. -#}
+{#- One process verifies the selected phase: primary captures prerequisites;
+    complete captures the context's gate partition, then checks projections
+    and documentation outside the commit-hook context. Local convergence
+    belongs to the Make handler before this read-only route. -#}
 {%- macro local_check_body() -%}
-{{ "\t" }}@$(if $(CHECK_PROFILE),FLEXT_INFRA_PROFILE=$(CHECK_PROFILE) ,)FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/{{ make.check_profile_path }}" $(PROJECT_FLEXT_INFRA) {{ workspace_cli_group }} check --repository-root "$(if $(filter {{ make.ci.value }},$({{ make.ci.variable }})),$(PROJECT_ROOT),$(if $(filter primary,$(CHECK_PHASE)),$(RUNTIME_ROOT),$(PROJECT_ROOT)))"$(if $(CHECK_PHASE), --phase "$$CHECK_PHASE")
+{{ "\t" }}@$(if $(CHECK_PROFILE),FLEXT_INFRA_PROFILE=$(CHECK_PROFILE) ,)FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/{{ make.check_profile_path }}" $(PROJECT_FLEXT_INFRA) {{ workspace_cli_group }} check --repository-root "$(PROJECT_ROOT)"$(if $(CHECK_PHASE), --phase "$$CHECK_PHASE")
 {%- endmacro -%}
 {%- macro fmt_body() -%}
 {{ "\t" }}@{{ check_run("fmt", " --scope $(GATE_SCOPE) --apply") }}
@@ -57,13 +57,18 @@ override SHELL := /bin/sh
 # scope, and PYTHON_CPU_COUNT sizes Python worker pools to the same CPUs. A
 # gated heavy form refuses to start while the 5-minute load average exceeds
 # its limit and every other verb always starts; a mod without RULES or LAWS is the full form,
-# named mod-full, and a check outside the commit stage without
-# CHECK_PHASE=primary is the full form, named check-full. Overrides apply when
+# named mod-full; check-full and a check without CHECK_PHASE=primary use the
+# full check form outside the commit stage. Overrides apply when
 # the invocation names exactly one verb.
+# The default phase is assigned before admission reads it, so a bare
+# `make check` is the primary form and never the gated check-full.
+CHECK_PHASE ?= primary
 ifeq ($(MAKELEVEL)$(filter {{ make.ci.value }},$({{ make.ci.variable }})),0)
-override ADMISSION_VERB := $(if $(word 2,$(MAKECMDGOALS)),,$(or $(MAKECMDGOALS),$(.DEFAULT_GOAL),help))
-override ADMISSION_VERB := $(if $(filter mod,$(ADMISSION_VERB)),$(if $(strip $(RULES)$(LAWS)),mod,mod-full),$(ADMISSION_VERB))
-override ADMISSION_VERB := $(if $(filter check,$(ADMISSION_VERB)),$(if $(filter primary,$(CHECK_PHASE))$(filter {{ make.ci.pre_commit_value }},$({{ make.ci.variable }})),check,check-full),$(ADMISSION_VERB))
+override ADMISSION_VERBS := $(or $(MAKECMDGOALS),$(.DEFAULT_GOAL),help)
+override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(filter mod,$(verb)),$(if $(strip $(RULES)$(LAWS)),mod,mod-full),$(verb)))
+override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(filter check,$(verb)),$(if $(filter primary,$(CHECK_PHASE))$(filter {{ make.ci.pre_commit_value }},$({{ make.ci.variable }})),check,check-full),$(verb)))
+override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(and $(filter check-full,$(verb)),$(filter {{ make.ci.pre_commit_value }},$({{ make.ci.variable }}))),check,$(verb)))
+override ADMISSION_VERB := $(if $(word 2,$(ADMISSION_VERBS)),,$(ADMISSION_VERBS))
 override ADMISSION_MAX_LOAD5 := {{ make.admission.max_load5 }}
 override ADMISSION_MEMORY_LIMIT_BYTES := {{ make.admission.memory_limit_bytes }}
 override ADMISSION_MAX_PROCESSES := {{ make.admission.max_processes }}
@@ -75,7 +80,7 @@ override ADMISSION_MAX_PROCESSES := {{ limits.max_processes }}
 endif
 {%- endfor %}
 {%- if make.admission.host_load_gate %}
-ifneq ($(filter $(ADMISSION_VERB),{{ make.admission.gated_verbs | join(" ") }}),)
+ifneq ($(filter $(ADMISSION_VERBS),{{ make.admission.gated_verbs | join(" ") }}),)
 override ADMISSION_LOAD5 := $(shell awk -v limit=$(ADMISSION_MAX_LOAD5) '$$2 > limit { print $$2 }' /proc/loadavg)
 ifneq ($(.SHELLSTATUS),0)
 $(error Cannot read the 5-minute load average from /proc/loadavg)
@@ -100,19 +105,27 @@ endif
 ifneq ($(strip $(MAKEFILES)),)
 $(error MAKEFILES makes the selected project Makefile ambiguous; invoke one project Makefile directly)
 endif
-# GNU MAKE_COMMAND may be a bare name. Resolve it before changing PATH so
-# recursive lifecycle calls keep this invoker instead of selecting a Mise shim.
-ifneq ($(filter /%,$(MAKE_COMMAND)),)
-override SELF_MAKE_EXECUTABLE := $(MAKE_COMMAND)
-else
-override SELF_MAKE_EXECUTABLE := $(shell command -v "$(MAKE_COMMAND)")
+# Freeze the physical GNU Make before activating the toolchain. A bare name
+# can resolve through a Mise shim that is not the GNU Make running this file.
+override SELF_MAKE_EXECUTABLE := $(shell \
+	invoker="$(MAKE_COMMAND)"; \
+	case "$$invoker" in (*/*) search= ;; (*) search="$$PATH:" ;; esac; \
+	while :; do \
+		candidate="$$invoker"; \
+		if [ -n "$$search" ]; then \
+			directory="$${search%%:*}"; search="$${search#*:}"; \
+			candidate="$${directory:-.}/$$invoker"; \
+		fi; \
+		if [ -f "$$candidate" ] && [ -x "$$candidate" ]; then \
+		physical="$$( {{ physical_file_reader('"$$candidate"', true) }} )" || exit; \
+		case "$$(LC_ALL=C "$$physical" --version 2>/dev/null)" in \
+			('GNU Make '*) printf '%s\n' "$$physical"; exit 0 ;; \
+		esac; \
+		fi; \
+		[ -n "$$search" ] || exit 1; \
+	done)
 ifneq ($(.SHELLSTATUS),0)
-$(error Cannot resolve current Make executable: $(MAKE_COMMAND))
-endif
-endif
-override SELF_MAKE_EXECUTABLE := $(shell {{ physical_file_reader('"$(SELF_MAKE_EXECUTABLE)"', true) }})
-ifneq ($(.SHELLSTATUS),0)
-$(error Cannot resolve physical Make executable: $(MAKE_COMMAND))
+$(error Cannot resolve physical GNU Make executable: $(MAKE_COMMAND))
 endif
 ifeq ($(strip $(SELF_MAKE_EXECUTABLE)),)
 $(error Current Make executable has no physical path: $(MAKE_COMMAND))
@@ -172,8 +185,6 @@ WORKSPACE_SUBPROJECTS :={% for subproject in workspace_subprojects %} {{ subproj
 # The Makefile validates no caller input. Every verb
 # always applies; a mistyped variable fails where the verb consumes it, and an
 # unconsumed variable is ignored.
-# Default to the fast primary phase so `make check` is the single gate.
-CHECK_PHASE ?= primary
 export CHECK_PHASE MARKER
 PYTEST_REPORTS_DIR := {{ make.testmon_cache.reports_directory }}
 override PYTEST_RUN_TIMEOUT_SECONDS := {{ pytest.run_timeout_seconds }}
@@ -260,7 +271,8 @@ endif
 {% for verb in make.verbs if make_profile in verb.profiles %}{% set profile.verbs = profile.verbs + [verb] %}{% endfor -%}
 {% set release_names = release_verbs | map(attribute="name") | list -%}
 {% set script_verbs = extra_verbs | rejectattr("name", "in", release_names) | list -%}
-PUBLIC_VERBS :={% for verb in profile.verbs %} {{ verb.name }}{% endfor %}{% for verb in extra_verbs %} {{ verb.name }}{% endfor %}
+{% set cli_verbs = script_verbs | selectattr("cli") | list -%}
+override PUBLIC_VERBS :={% for verb in profile.verbs %} {{ verb.name }}{% endfor %}{% for verb in extra_verbs %} {{ verb.name }}{% endfor %}
 SCRIPT_VERBS :={% for verb in script_verbs %} {{ verb.name }}{% endfor %}
 {% if script_dispatch %}
 override export WHAT := $(value WHAT)
@@ -276,10 +288,10 @@ ifneq ($(.SHELLSTATUS),0)
 $(error Failed to inspect custom Make targets in $(CUSTOM_MAKEFILE))
 endif
 ifeq ($(APPROVAL_CONTEXT),{{ make.ci.value }})
-ifneq ($(filter {{ make.approval_verbs | join(" ") }},$(CUSTOM_DECLARED_TARGETS)),)
+ifneq ($(filter {{ make.approval_wrapper_verbs | join(" ") }},$(CUSTOM_DECLARED_TARGETS)),)
 $(error Approval stages cannot be replaced by custom targets)
 endif
-{% for verb in make.approval_verbs %}
+{% for verb in make.approval_wrapper_verbs %}
 ifneq ($(filter _custom-{{ verb }},$(CUSTOM_DECLARED_TARGETS)),)
 override CUSTOM_WRAPPER_REFERENCE_COUNT := {{ custom_reference_count("_builtin-" ~ verb) }}
 ifneq ($(.SHELLSTATUS),0)
@@ -334,30 +346,57 @@ endif
 # Outside CI, an absent caller token selects the configured command when
 # installed. A failing command is surfaced by _builtin_require_github_credential.
 # Bare setup trusts the checkout before its provisioning rerun selects a token.
+# Public entries ignore inherited selection state; internal dispatch retains it.
 # Use the acquisition Mise in host scope to avoid runtime-scoped config and shims.
 override HOST_MISE_SCOPE := env -u MISE_CONFIG_DIR -u MISE_OVERRIDE_CONFIG_FILENAMES -u MISE_GLOBAL_CONFIG_FILE -u MISE_SYSTEM_CONFIG_DIR -u MISE_CEILING_PATHS -u MISE_AUTO_INSTALL
-GITHUB_TOKEN := $(firstword $(GITHUB_TOKEN) $(GH_TOKEN) $(MISE_GITHUB_TOKEN))
-GITHUB_CREDENTIAL_SOURCE := $(if $(GITHUB_TOKEN),environment,anonymous)
+ifneq ($(filter $(PUBLIC_VERBS),$(or $(MAKECMDGOALS),$(.DEFAULT_GOAL))),)
+override GITHUB_CREDENTIAL_SOURCE :=
+override GITHUB_CREDENTIAL_STATUS :=
+endif
+override GITHUB_CREDENTIAL_INPUT := $(firstword $(foreach alias,GITHUB_TOKEN GH_TOKEN MISE_GITHUB_TOKEN,$(if $($(alias)),$(alias))))
+override GITHUB_TOKEN := $(firstword $($(GITHUB_CREDENTIAL_INPUT)))
+ifeq ($(GITHUB_CREDENTIAL_SOURCE),)
+override GITHUB_CREDENTIAL_SOURCE := $(or $(GITHUB_CREDENTIAL_INPUT),anonymous)
+override GITHUB_CREDENTIAL_STATUS :=
 ifeq ($(GITHUB_TOKEN),)
 ifneq ($(strip $({{ make.ci.variable }})),{{ make.ci.value }})
 ifneq ($(MAKECMDGOALS),setup)
-GITHUB_CREDENTIAL_EXECUTABLE := $(shell command -v {{ make.github_credential_command[0] }})
+override GITHUB_CREDENTIAL_EXECUTABLE := $(shell command -v {{ make.github_credential_command[0] }})
+ifneq ($(PROJECT_ROOT),$(RUNTIME_ROOT))
+ifeq ($(MAKECMDGOALS),upg)
+override GITHUB_CREDENTIAL_EXECUTABLE :=
+endif
+endif
 ifneq ($(GITHUB_CREDENTIAL_EXECUTABLE),)
-GITHUB_CREDENTIAL_SOURCE := command
-GITHUB_TOKEN := $(shell $(HOST_MISE_SCOPE) "$(BOOTSTRAP_MISE)" exec --{% for argument in make.github_credential_command %} {{ argument }}{% endfor %})
-GITHUB_CREDENTIAL_STATUS := $(.SHELLSTATUS)
+override GITHUB_CREDENTIAL_SOURCE := command
+override GITHUB_TOKEN := $(shell $(HOST_MISE_SCOPE) MISE_AUTO_INSTALL=0 "$(BOOTSTRAP_MISE)" -C "$$HOME" exec --{% for argument in make.github_credential_command %} {{ argument }}{% endfor %})
+override GITHUB_CREDENTIAL_STATUS := $(.SHELLSTATUS)
 endif
 endif
 endif
+endif
+endif
+ifeq ($(MAKECMDGOALS),setup)
+override GITHUB_CREDENTIAL_SOURCE :=
 endif
 ifneq ($(GITHUB_TOKEN),)
-GH_TOKEN := $(GITHUB_TOKEN)
-MISE_GITHUB_TOKEN := $(GITHUB_TOKEN)
+override GH_TOKEN := $(GITHUB_TOKEN)
+override MISE_GITHUB_TOKEN := $(GITHUB_TOKEN)
 export GITHUB_TOKEN GH_TOKEN MISE_GITHUB_TOKEN
 else
 unexport GITHUB_TOKEN GH_TOKEN MISE_GITHUB_TOKEN
 endif
 unexport GITHUB_API_TOKEN
+override GITHUB_AUTH_SOURCE := $(or $(GITHUB_CREDENTIAL_SOURCE),$(GITHUB_CREDENTIAL_INPUT),anonymous)
+override GITHUB_AUTH_DIAGNOSTIC := github-auth source=$(subst command,{{ make.github_credential_command[0] }},$(subst anonymous,none,$(GITHUB_AUTH_SOURCE))) \
+	extraction-exit=$(if $(filter command,$(GITHUB_AUTH_SOURCE)),$(or $(GITHUB_CREDENTIAL_STATUS),not-selected),not-selected) \
+	present=$(if $(GITHUB_TOKEN),yes,no) \
+	ci=$(if $(filter {{ make.ci.value }},$({{ make.ci.variable }})),ci,$(if $(filter {{ make.ci.local_value }},$({{ make.ci.variable }})),local,unset))
+ifeq ($(MAKECMDGOALS),status)
+ifneq ($(filter status,$(PUBLIC_VERBS)),)
+$(info $(GITHUB_AUTH_DIAGNOSTIC))
+endif
+endif
 
 # Git and Mise discovery share the runtime boundary: an attached member's
 # verbs read workspace paths through the workspace runtime.
@@ -447,12 +486,13 @@ export FLEXT_INFRA_PYTHON UV_PROJECT_ENVIRONMENT VIRTUAL_ENV PATH RUNTIME_ROOT
 # the locked toolchain (_upg_toolchain) before any stage resolves through it.
 TOOL_BOOTSTRAP_LIFECYCLE := _setup_native_prepare
 {{ tool_bootstrap_recipe("_bootstrap_setup_tools", "$(PROJECT_ROOT)", toolchain, mise_install_tools, "$(SELF_MAKE) $(TOOL_BOOTSTRAP_LIFECYCLE)", make, bootstrap_report_shell_literal, bootstrap_report_relative_path) }}
-_bootstrap_setup_tools: _builtin_require_workspace
+_bootstrap_setup_tools: _builtin_require_workspace _builtin_require_github_credential
 
-# A workspace root's verbs act on the workspace project only; ALL=Y extends
-# them to every governed member, processed together in one checker run
+# Test and internal repair/format handlers use this scope. ALL=Y extends
+# them to every governed member, processed together by their existing runner
 # (operator rulings 2026-10-25: never member by member; 2026-11-22, bead
-# flext-bga5y: members only with ALL=Y). CI evaluates only its own repository.
+# flext-bga5y: members only with ALL=Y). CI keeps these handlers at scope=self.
+# Workspace check captures its gates with scope=all independently of GATE_SCOPE.
 {%- if make_profile == "workspace" %}
 GATE_SCOPE := $(if $(filter {{ make.ci.value }},$({{ make.ci.variable }})),self,$(if $(filter Y,$(ALL)),all,self))
 {%- else %}
@@ -463,7 +503,7 @@ GATE_SCOPE := self
 # uv.lock without re-resolving or rewriting it, so manifest drift never blocks
 # provisioning. Check reports drift through `uv lock --check`; only `make upg`
 # writes the lock.
-RESOLVE_DESIRED_PYTHON = desired_python="$$($(MISE) -C "$(RUNTIME_ROOT)" which python)"; \
+RESOLVE_DESIRED_PYTHON = desired_python="$$("$$mise_bin" -C "$(RUNTIME_ROOT)" which python)"; \
 	if [ "$${OS:-}" = Windows_NT ]; then desired_python="$$(cygpath --unix "$$desired_python")"; fi; \
 	if [ ! -x "$$desired_python" ]; then \
 		printf 'ERROR[setup] Mise-resolved Python is not executable: %s\n' "$$desired_python" >&2; \
@@ -488,6 +528,7 @@ VERIFY_ENVIRONMENT = test -f "$$install_environment/{{ environment_metadata | de
 	"$$install_python" -I -c 'import pathlib, sys; sys.exit(0 if sys.prefix != sys.base_prefix and pathlib.Path(sys.prefix).resolve() == pathlib.Path(sys.argv[1]).resolve() else "environment interpreter leaves its environment")' "$$install_environment"
 INSTALL_RUNTIME_RECIPE = set -eu; \
 	$(REQUIRE_WORKSPACE_ENVIRONMENT); \
+	mise_bin="$(MISE)"; \
 	$(RESOLVE_DESIRED_PYTHON); \
 	$(call TARGET_ENVIRONMENT,$(RUNTIME_VENV)); \
 	env{% for variable in make.native_environment_unset %} -u {{ variable }}{% endfor %} UV_PROJECT_ENVIRONMENT="$$install_environment" {{ timeout_command }} --signal=TERM --kill-after={{ timeout_kill_after_seconds }}s {{ make.setup_timeout_seconds }}s $(UV) sync --frozen --project "$(RUNTIME_ROOT)" --python "$$desired_python" --no-python-downloads $(SETUP_SYNC_ARGS); \
@@ -498,7 +539,7 @@ INSTALL_RUNTIME_RECIPE = set -eu; \
 		$(UV) pip install --python "$$install_python" --no-deps --editable "$(RUNTIME_ROOT)"; \
 {%- endif %}
 	fi; \
-	env{% for variable in make.native_environment_unset %} -u {{ variable }}{% endfor %} $(INSTALL_FLEXT_INFRA) {{ workspace_cli_group }} flext-editable --repository-root "$(RUNTIME_ROOT)" --candidate-environment "$$install_environment"$(if $(strip $(FLEXT)), --flext-root "$(FLEXT)"); \
+	PATH="$$(dirname "$$mise_bin"):$$PATH" env{% for variable in make.native_environment_unset %} -u {{ variable }}{% endfor %} $(INSTALL_FLEXT_INFRA) {{ workspace_cli_group }} flext-editable --repository-root "$(RUNTIME_ROOT)" --candidate-environment "$$install_environment"$(if $(strip $(FLEXT)), --flext-root "$(FLEXT)"); \
 	$(VERIFY_ENVIRONMENT); \
 	printf 'setup: %s synchronized with uv.lock\n' "$$install_target"
 
@@ -626,10 +667,12 @@ INSTALL_GIT_HOOKS_RECIPE = set -eu; \
 # Members may use their containing workspace, never an unrelated checkout.
 REQUIRE_WORKSPACE_ENVIRONMENT = case "$(PROJECT_ROOT)/" in \
 	"$(RUNTIME_ROOT)/"*) ;; \
-	*) printf 'ERROR: runtime workspace does not contain this project: %s\n' "$(RUNTIME_ROOT)" >&2; exit 2 ;; \
+	*) printf '%s\n' '$(GITHUB_AUTH_DIAGNOSTIC)' >&2; \
+		printf 'ERROR: runtime workspace does not contain this project: %s\n' "$(RUNTIME_ROOT)" >&2; exit 2 ;; \
 	esac; \
 	for environment_path in "$$(dirname "$(RUNTIME_VENV)")" "$(RUNTIME_VENV)" "$(RUNTIME_BIN)" "$(PROJECT_ROOT)/{{ environment_directory }}" "$(PROJECT_ROOT)/{{ environment_directory }}/bin" "$(PROJECT_ROOT)/{{ environment_directory }}/Scripts" "$$(dirname "$(FLEXT_INFRA_EXECUTOR_VENV)")" "$(FLEXT_INFRA_EXECUTOR_VENV)"; do \
 		if [ -L "$$environment_path" ]; then \
+			printf '%s\n' '$(GITHUB_AUTH_DIAGNOSTIC)' >&2; \
 			printf 'ERROR: workspace environment must be physical, not a symlink: %s\n' "$$environment_path" >&2; exit 2; \
 		fi; \
 	done
@@ -660,7 +703,8 @@ override EXECUTOR_FLEXT_INFRA = env{% for variable in make.native_environment_un
 # current tip can run commands the committed lock predates; its post-resolution
 # executor is frozen from the written locks for the last repair.
 SYNC_UPGRADE_EXECUTOR_RECIPE = $(call SYNC_UPGRADE_EXECUTOR_WITH,--frozen)
-SYNC_UPGRADE_EXECUTOR_PRE_RESOLUTION_RECIPE = $(call SYNC_UPGRADE_EXECUTOR_WITH,--no-frozen --upgrade)
+override UV_UPGRADE_ARGS = $(if $(strip $(UPG_PACKAGES)),$(foreach package,$(UPG_PACKAGES),--upgrade-package $(package)),--upgrade)
+SYNC_UPGRADE_EXECUTOR_PRE_RESOLUTION_RECIPE = $(call SYNC_UPGRADE_EXECUTOR_WITH,--no-frozen $(UV_UPGRADE_ARGS))
 SYNC_UPGRADE_EXECUTOR_WITH = $(call TARGET_ENVIRONMENT,$(FLEXT_INFRA_EXECUTOR_VENV)); \
 	env{% for variable in make.native_environment_unset %} -u {{ variable }}{% endfor %} UV_PROJECT_ENVIRONMENT="$$install_environment" {{ timeout_command }} --signal=TERM --kill-after={{ timeout_kill_after_seconds }}s {{ make.setup_timeout_seconds }}s $(UV) sync $(1) --project "$(RUNTIME_ROOT)" --python "$$desired_python" --no-python-downloads --no-default-groups --group "{{ make.executor_environment.dependency_group }}"{% if not executor_installs_project %} --no-install-project{% endif %} --no-editable --link-mode {{ uv_link_mode }}; \
 	$(INSTALL_FLEXT_INFRA) --help >/dev/null; \
@@ -670,7 +714,7 @@ SYNC_UPGRADE_EXECUTOR_WITH = $(call TARGET_ENVIRONMENT,$(FLEXT_INFRA_EXECUTOR_VE
 # every member's declared extras and groups, without copying dependency graphs,
 # and compiles the bytecode once, so the first import in a new lane never pays
 # the compilation inside a test's time limit.
-{% set setup_sync_arguments = ["--all-extras", "--all-groups", "--link-mode", uv_link_mode, "--compile-bytecode"] %}
+{% set setup_sync_arguments = ["--all-extras", "--all-groups", "--link-mode", uv_link_mode] %}
 {% if make_profile == "workspace" %}{% set setup_sync_arguments = setup_sync_arguments + ["--all-packages"] %}{% endif %}
 {% if toolchain.native_isolation -%}
 override SETUP_SYNC_ARGS := {{ (setup_sync_arguments + ["--no-editable"]) | join(" ") }}
@@ -689,7 +733,7 @@ override {{ make.ci.variable }} := {{ make.ci.value }}
 export {{ make.ci.variable }}
 override TOOL_BOOTSTRAP_LIFECYCLE := _setup_native_prepare
 endif
-override SELF_MAKE := "$(SELF_MAKE_EXECUTABLE)" --no-print-directory -f "$(SELF_MAKEFILE)"
+override SELF_MAKE := "$(SELF_MAKE_EXECUTABLE)" --no-print-directory -f "$(SELF_MAKEFILE)" "GITHUB_CREDENTIAL_SOURCE=$(GITHUB_CREDENTIAL_SOURCE)" "GITHUB_CREDENTIAL_STATUS=$(GITHUB_CREDENTIAL_STATUS)"
 
 define RUN_PUBLIC_POST
 	$(if $(filter post-$(1),$(CUSTOM_DECLARED_TARGETS)),+@$(SELF_MAKE) post-$(1))
@@ -773,9 +817,9 @@ $(addprefix _activated-,$({{ group }}_ROUTED)): _activated-%:
 endif
 {% endif %}
 {%- endmacro -%}
-{% macro verb_description(verb) %}{{ verb.description | replace("\n", " ") | trim | replace("$", "$$") | replace("'", "'\"'\"'") }}{% endmacro -%}
+{% macro help_literal(value) %}{{ value | replace("\n", " ") | trim | replace("$", "$$") | replace("'", "'\"'\"'") }}{% endmacro -%}
 {% for verb in profile.verbs + (extra_verbs | list) %}
-VERB_DESCRIPTION_{{ verb.name }} := {{ verb_description(verb) }}
+VERB_DESCRIPTION_{{ verb.name }} := {{ help_literal(verb.description) }}
 VERB_ARGUMENTS_{{ verb.name }} :={% for argument in verb.arguments %} {{ argument }}{% endfor %}
 {% endfor %}
 VERB_HELP_LINE = printf '  %-16s %s\n' '$(1)' '$(VERB_DESCRIPTION_$(1))'$(if $(strip $(VERB_ARGUMENTS_$(1))),; printf '    Inputs: %s\n' '$(VERB_ARGUMENTS_$(1))')
@@ -795,7 +839,7 @@ ifeq ($(PROJECT_ROOT),$(RUNTIME_ROOT))
 .PHONY: _setup_trust _setup_provision
 setup: _setup_trust
 	+@$(HOST_MISE_SCOPE) $(SELF_MAKE) _setup_provision
-_setup_trust:
+_setup_trust: _builtin_require_workspace
 	+@set -eu; \
 	mise_stage=; bootstrap_status=0; \
 	trap 'bootstrap_status=$$?; trap - EXIT; \
@@ -803,7 +847,7 @@ _setup_trust:
 		exit "$${bootstrap_status}"' EXIT; \
 	trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM; \
 	{{ mise_acquisition("$(PROJECT_ROOT)", toolchain) }}
-_setup_provision: _builtin_require_github_credential _bootstrap_setup_tools
+_setup_provision: _bootstrap_setup_tools
 {% endif %}
 else
 setup: _builtin_require_workspace
@@ -812,8 +856,8 @@ setup: _builtin_require_workspace
 endif
 
 # Upgrade relocks Mise and provisions the locked toolchain, then resolves
-# dependencies and writes the UV lock; projections belong to gen. Its one Python step runs last, from
-# the isolated executor (_upg_lifecycle). Attached members delegate the same
+# dependencies and writes the UV lock. The private generation phase of make
+# check publishes projections. Attached members delegate the same upgrade
 # operation to their physical workspace owner before resolving anything.
 ifeq ($(PROJECT_ROOT),$(RUNTIME_ROOT))
 {% if runtime_supplies_infra %}
@@ -868,7 +912,16 @@ endif
 
 _builtin-help:
 	@printf '%s\n' '{{ dist }} [{{ make_profile }}]' ''
+{%- if verb_groups %}
+{% for group in verb_groups %}
+	@printf '%s\n' '{{ help_literal(group.title) }}:'
+{% for verb in profile.verbs + (extra_verbs | list) if (verb.group or make.common_verb_group) == group.name %}
+	@$(call VERB_HELP_LINE,{{ verb.name }})
+{% endfor %}
+{% endfor %}
+{%- else %}
 	@$(foreach verb,$(PUBLIC_VERBS),$(call VERB_HELP_LINE,$(verb));)
+{%- endif %}
 
 # A project owns the sources declared by its manifest. Generated setup
 # initializes only uninitialized governed gitlinks and never touches an
@@ -884,8 +937,13 @@ _builtin_setup_submodules: _builtin_require_workspace
 # nothing; the caller's token and anonymous access need no further check.
 .PHONY: _builtin_require_github_credential
 _builtin_require_github_credential:
-	@if [ "$(GITHUB_CREDENTIAL_SOURCE)" = command ] && { [ "$(GITHUB_CREDENTIAL_STATUS)" != 0 ] || [ -z "$${GITHUB_TOKEN:-}" ]; }; then \
+	@set -eu; \
+	if [ "$(GITHUB_CREDENTIAL_SOURCE)" = command ] && { [ "$(GITHUB_CREDENTIAL_STATUS)" != 0 ] || [ -z "$${GITHUB_TOKEN:-}" ]; }; then \
+		{{ bootstrap_operation_report("$(PROJECT_ROOT)", toolchain, bootstrap_report_shell_literal, bootstrap_report_relative_path) }} \
+		bootstrap_stage=network-auth; \
+		printf '%s\n' '$(GITHUB_AUTH_DIAGNOSTIC)' >&2; \
 		printf 'ERROR: the declared GitHub credential command %s exited %s without a token; refusing anonymous network access\n' '{{ make.github_credential_command | join(" ") }}' '$(GITHUB_CREDENTIAL_STATUS)' >&2; \
+		[ "$(GITHUB_CREDENTIAL_STATUS)" = 0 ] || exit "$(GITHUB_CREDENTIAL_STATUS)"; \
 		exit 2; \
 	fi
 
@@ -981,7 +1039,7 @@ _upg_toolchain: _builtin_require_workspace _builtin_require_github_credential
 		case "$$checkout" in .) lock_root="$$root" ;; *) lock_root="$$root/$$checkout" ;; esac; \
 		mise_lock="$$lock_root/{{ mise_lock_filename }}"; \
 		{{ toml_projection_preflight('$$mise_reader', '"$$mise_lock"') }} \
-		{{ mise_lock_changed('$$mise_reader', '"$$lock_root"', mise_install_tools, toolchain.mise_platform_tools, '"$(PROJECT_ROOT)"') }} \
+		{{ mise_lock_changed('$$mise_reader', '"$$lock_root"', mise_install_tools, mise_config_filename, toolchain.mise_platform_tools, '"$(PROJECT_ROOT)"') }} \
 	done; \
 	set +f; \
 	{{ mise_install("$(PROJECT_ROOT)", mise_install_tools, mise='"$$mise_reader"', platform_tools=toolchain.mise_platform_tools, locked=true) }} \
@@ -992,6 +1050,18 @@ _upg_lifecycle:
 	{{ mise_network_admission() }} \
 	mise_bin="$(MISE)"; \
 	$(RESOLVE_DESIRED_PYTHON); \
+	set -f; \
+	$(GOVERNED_CHECKOUTS); \
+	for checkout in $$checkouts; do \
+		member="$$root/$$checkout"; \
+		if [ "$$checkout" = . ] || [ ! -f "$$member/pyproject.toml" ]; then continue; fi; \
+		owner="$$( $(UV) workspace dir --project "$$member")"; \
+		if [ "$${OS:-}" = Windows_NT ]; then owner="$$(cygpath --unix "$$owner")"; fi; \
+		if [ ! "$$owner" -ef "$$member" ]; then \
+			printf 'ERROR[upg] %s: uv resolves the member lock in %s\n' "$$member" "$$owner" >&2; exit 2; \
+		fi; \
+	done; \
+	set +f; \
 	[ -f "$(RUNTIME_ROOT)/{{ uv_lock_filename }}" ] || $(UV) lock --project "$(RUNTIME_ROOT)" --python "$$desired_python" --no-python-downloads; \
 	$(SYNC_UPGRADE_EXECUTOR_PRE_RESOLUTION_RECIPE); \
 	PATH="$$(dirname "$$mise_bin"):$$PATH" $(EXECUTOR_FLEXT_INFRA) deps cooldown-admission --repository-root "$(RUNTIME_ROOT)"; \
@@ -1009,7 +1079,7 @@ _upg_lifecycle:
 
 # Lock resolves a changed dependency declaration (a newly declared requirement)
 # into the UV locks and keeps every pin they already hold; only upg moves a pin.
-# Gate, fix and build verbs act on this repository only, with one body per verb
+# Project checks, tests and builds run on this repository only, with one body per verb
 # in every profile: a workspace root evaluates itself exactly as CI does.
 _builtin_build_artifacts:
 {% if package %}
@@ -1018,15 +1088,40 @@ _builtin_build_artifacts:
 	@printf '%s\n' 'INFO: build: repository declares package=false (content-only root); no distribution to build'
 {% endif %}
 
-# Check is read-only: it runs the gates without --apply, so the tree is left
-# unchanged; fix applies the declared repairs of the fixable gates.
-# Each gate's declared stage selects its partition: CI={{ make.ci.value }} runs
+# Check verifies through gates without --apply. Local convergence first runs
+# the private generation, repair and formatting phases; CI and hooks never do.
+# Primary selects only make.check_prerequisite_gates. Complete checking uses
+# each gate's declared stage to select its partition: CI={{ make.ci.value }} runs
 # make.check_gates_ci, CI={{ make.ci.pre_commit_value }} (the commit hook) runs
 # make.pre_commit_check_gates, CI={{ make.ci.local_value }} runs
 # make.check_gates_local, and an absent CI token runs every active gate.
+# Outside CI and the commit hook, every phase first converges generation,
+# repair and formatting: passes repeat until Git trees for the root and declared
+# members stop changing; a workspace still moving after
+# CHECK_CONVERGE_MAX_PASSES passes fails. CI={{ make.ci.value }} converges
+# nothing, so its read-only gates fail when any byte would change.
+override CHECK_CONVERGE_MAX_PASSES := 5
 _builtin_check_all: _builtin_require_environment
-{{ "\t" }}@$(if $(filter Y,$(CI)),,$(if $(filter primary,$(CHECK_PHASE)),,$(SELF_MAKE) _builtin_gen_all && $(SELF_MAKE) _builtin_fix_all && $(SELF_MAKE) _builtin_fmt_all && ))
+{{ "\t" }}@$(if $(filter Y {{ make.ci.pre_commit_value }},$(CI)),,$(SELF_MAKE) _builtin_converge_all)
 {{ local_check_body() }}
+
+_builtin_converge_all: _builtin_require_environment
+{{ "\t" }}@snapshot() ( \
+{{ "\t" }}	cd "$(PROJECT_ROOT)/$$1" && prefix="$$(git rev-parse --show-prefix)" || exit; \
+{{ "\t" }}	if [ -n "$$prefix" ]; then printf '%s\n' "ERROR: check: $$1 is not a materialized Git checkout" >&2; exit 1; fi; \
+{{ "\t" }}	scratch="$$(mktemp -d)" || exit; trap 'rm -rf -- "$$scratch"' EXIT; \
+{{ "\t" }}	export GIT_INDEX_FILE="$$scratch/index"; git read-tree HEAD && git add -A && git write-tree \
+{{ "\t" }}); \
+{{ "\t" }}tree() { for project in . $(WORKSPACE_SUBPROJECTS); do snapshot "$$project" || return; done; }; \
+{{ "\t" }}before="$$(tree)" || exit 1; pass=0; \
+{{ "\t" }}while :; do \
+{{ "\t" }}	pass=$$((pass + 1)); \
+{{ "\t" }}	if [ "$$pass" -gt $(CHECK_CONVERGE_MAX_PASSES) ]; then printf '%s\n' "❌ check: convergence did not reach a fixed point in $(CHECK_CONVERGE_MAX_PASSES) passes" >&2; exit 1; fi; \
+{{ "\t" }}	{{ make.ci.converge_variable }}=1 $(SELF_MAKE) _builtin_gen_all && $(SELF_MAKE) _builtin_fix_all && $(SELF_MAKE) _builtin_fmt_all || exit 1; \
+{{ "\t" }}	after="$$(tree)" || exit 1; \
+{{ "\t" }}	if [ "$$after" = "$$before" ]; then printf '%s\n' "INFO: check: fixed point after $$pass pass(es)"; break; fi; \
+{{ "\t" }}	before="$$after"; \
+{{ "\t" }}done
 
 _builtin_tests_all: _builtin_require_environment
 	@{{ pytest_test_runner() | trim }}
@@ -1037,7 +1132,7 @@ _builtin_tests_full_all: _builtin_require_environment
 _builtin_tests_harness_all: _builtin_require_environment
 	@{{ pytest_test_runner("tests-harness") | trim }}$(if $(MARKER), --marker "$$MARKER")
 
-# fmt is format-only (single-pass verb law): ruff formats Python, the
+# The private formatting phase is format-only: ruff formats Python, the
 # fmt_gates formatters run once through the checker's apply mode, and every
 # lint repair belongs to `make check`. Every repair requires read-only native
 # verification; remaining findings and tool failures both fail the verb.
@@ -1050,7 +1145,7 @@ _builtin_fix_all: _builtin_require_environment
 _builtin_clean_generated: _builtin_require_interpreter
 	@$(PROJECT_FLEXT_INFRA) maintenance clean --repository-root "$(PROJECT_ROOT)" --apply
 
-# Heavy verbs (check, tests, tests-full, tests-harness, gen, gen-scope, mod)
+# Heavy verbs (check, check-full, tests, tests-full, tests-harness, mod)
 # admit themselves into the per-host FIFO queue and arm their wall-time budget only once
 # admitted (FLEXT ADR-032, config Infra.gate_admission): queue time never
 # counts against a budget. GEN_PROFILE=1 / MOD_PROFILE=1 capture cProfile.
@@ -1077,24 +1172,15 @@ _builtin_gen_all: _builtin_require_interpreter
 	fi; \
 	$(if $(filter {{ make.ci.value }},$({{ make.ci.variable }})),:,{{ direnv_allow_governed() }})
 
-# Focal generation is the bounded diagnosis vehicle: one surface (and, for
-# facades, one module) through the identical engine, lock and budget.
-_builtin_gen_scope_all: _builtin_require_interpreter
-	@set -eu; \
-	root="$(abspath $(or $(strip $(ROOT)),$(PROJECT_ROOT)))"; \
-	scope="$(or $(strip $(SCOPE)),self)"; \
-	module_args=""; \
-	if [ -n "$(strip $(MODULE))" ]; then module_args=" --module $(strip $(MODULE))"; fi; \
-	$(if $(GEN_PROFILE),FLEXT_INFRA_PROFILE=$(GEN_PROFILE) ,)FLEXT_INFRA_PROFILE_OUTPUT="$$root/{{ make.generation_profile_path | replace('.pstats', '-scope.pstats') }}" $(PROJECT_FLEXT_INFRA) codegen generate --root "$$root" --what "$(strip $(WHAT))" --scope "$$scope"$$module_args
-
 # Structural rewrites run one theme at a time (ADR-028 Decision 18 item 2):
-# LAWS selects ENFORCE law ids, RULES selects exact rule ids; the engine refuses
-# a run without either.
+# LAWS selects ENFORCE law ids. One RULES id selects a concrete owner; multiple
+# RULES ids select the rule catalog. An unselected run uses the active catalog.
 _builtin_mod_apply: _builtin_require_environment
 	@set -eu; \
 	selection=""; \
 	for law in $(strip $(LAWS)); do selection="$$selection --laws $$law"; done; \
-	for rule in $(strip $(RULES)); do selection="$$selection --rule-ids $$rule"; done; \
+	rule_flag="$(if $(word 2,$(RULES)),--rule-ids,--rule)"; \
+	for rule in $(strip $(RULES)); do selection="$$selection $$rule_flag $$rule"; done; \
 	$(if $(MOD_PROFILE),FLEXT_INFRA_PROFILE=$(MOD_PROFILE) ,)FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/{{ make.modification_profile_path }}" $(PROJECT_FLEXT_INFRA) refactor mod --repository-root "$(PROJECT_ROOT)"$$selection
 
 # Public operations invoke only their own canonical implementation.
@@ -1103,14 +1189,13 @@ _builtin-build: _builtin_build_artifacts
 
 _builtin-check: _builtin_check_all
 
+_builtin-check-full:
+	+@$(SELF_MAKE) _activated-check CHECK_PHASE=complete
+
 _builtin-tests: _builtin_tests_all
 _builtin-tests-full: _builtin_tests_full_all
 _builtin-tests-harness: _builtin_tests_harness_all
-_builtin-fmt: _builtin_fmt_all
-_builtin-fix: _builtin_fix_all
 _builtin-clean: _builtin_clean_generated
-_builtin-gen: _builtin_gen_all
-_builtin-gen-scope: _builtin_gen_scope_all
 _builtin-mod: _builtin_mod_apply
 {%- if release_verbs %}
 # The repository's release capability elects these product operations.
@@ -1132,11 +1217,22 @@ _builtin-{{ verb.name }}: _builtin_require_environment
 	$(PROJECT_FLEXT_INFRA) release run --repository-root "$(PROJECT_ROOT)" --phase {{ phase }}{% if phase != "plan" %} --apply{% endif %} "$$@"
 {%- endfor %}
 {%- endif %}
+{%- for verb in cli_verbs %}
+{% for argument in verb.arguments %}
+export FLEXT_VERB_{{ argument }} := $(value {{ argument }})
+{% endfor %}
+_builtin-{{ verb.name }}: _builtin_require_environment
+	@set -eu; set --; \
+{%- for argument in verb.arguments %}
+	if [ -n "$$FLEXT_VERB_{{ argument }}" ]; then set -- "$$@" --{{ argument | lower | replace('_', '-') }} "$$FLEXT_VERB_{{ argument }}"; fi; \
+{%- endfor %}
+	"$(RUNTIME_BIN)/{{ verb.cli[0] }}" {{ verb.cli[1:] | join(' ') }} "$$@"
+{%- endfor %}
 {%- if script_dispatch %}
 # Repository-owned script verbs route through the promoted command framework:
 # custom.mk handlers override via RUN_PUBLIC; otherwise the declared dispatcher
 # resolves the verb and its literal WHAT input through its own command registry.
-{%- for verb in script_verbs %}
+{%- for verb in script_verbs if not verb.cli %}
 _builtin-{{ verb.name }}: _builtin_require_environment
 	$(call _dispatch,{{ verb.name }})
 {%- endfor %}

@@ -1,8 +1,9 @@
-"""An attached member renders the workspace profile from every scope.
+"""An attached member's projection does not depend on its checkout.
 
-Operator decision on cosmos-8fmi7.1.9.5: a superproject gitlink renders the
-WORKSPACE profile whether the superproject or the member runs generation, and
-the workspace runtime provides the tools its attached members declare.
+ADR-038 decision 9 (operator order 2026-11-26): a repository's projections are
+a function of its own declarations, so an attached member renders the same
+bytes as its standalone linked worktree, and the workspace runtime provides
+the tools its attached members declare.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -29,7 +30,9 @@ class TestsFlextInfraCodegenAttachedWorkspaceProfile:
     )
 
     @staticmethod
-    def _attached_workspace(tmp_path: Path) -> tuple[Path, Path]:
+    def _attached_workspace(
+        tmp_path: Path, *, member_workspace: bool = False
+    ) -> tuple[Path, Path]:
         """Initialize a governed superproject with one attached member.
 
         Returns:
@@ -46,6 +49,12 @@ class TestsFlextInfraCodegenAttachedWorkspaceProfile:
         )
         fixture.initialize_governed_project(root, "sample-workspace", beads=beads)
         fixture.initialize_governed_project(member, "sample-member", beads=beads)
+        if member_workspace:
+            child = member / "sample-child"
+            fixture.initialize_governed_project(child, "sample-child", beads=beads)
+            fixture.attach_submodule(
+                member, child, distribution="sample-child", relative_path=child.name
+            )
         fixture.attach_submodule(
             root,
             member,
@@ -146,10 +155,10 @@ class TestsFlextInfraCodegenAttachedWorkspaceProfile:
         tm.that(set(from_root), has=Path(c.Infra.MAKEFILE_FILENAME))
         tm.that(from_member, eq=from_root)
 
-    def test_linked_worktree_of_attached_member_keeps_its_own_profile(
+    def test_attached_member_and_linked_worktree_render_identical_makefiles(
         self, tmp_path: Path
     ) -> None:
-        """A linked worktree outside the superproject is not attached to it."""
+        """Attachment never changes the member's standalone projection."""
         _, member = self._attached_workspace(tmp_path)
         lane = tmp_path / "lane"
         tm.ok(
@@ -179,24 +188,26 @@ class TestsFlextInfraCodegenAttachedWorkspaceProfile:
             )
         )
         makefile = Path(c.Infra.MAKEFILE_FILENAME)
+        attached_text = u.Tests.codegen_file_text(
+            next(item for item in attached.files if item.path == member / makefile)
+        )
         tm.that(
-            u.Tests.codegen_file_text(
-                next(item for item in attached.files if item.path == member / makefile)
-            ),
-            has=f"MAKE_PROFILE := {c.Infra.MakeProfile.WORKSPACE}",
+            attached_text,
+            has=f"MAKE_PROFILE := {c.Infra.MakeProfile.STANDALONE}",
         )
         tm.that(
             u.Tests.codegen_file_text(
                 next(item for item in linked.files if item.path == lane / makefile)
             ),
-            has=f"MAKE_PROFILE := {c.Infra.MakeProfile.STANDALONE}",
+            eq=attached_text,
         )
+        tm.that(attached_text, has='--repository-root "$(PROJECT_ROOT)"')
 
     def test_workspace_runtime_provides_attached_member_tools(
         self, tmp_path: Path
     ) -> None:
-        """A tool declared only by the member reaches the workspace runtime."""
-        root, member = self._attached_workspace(tmp_path)
+        """A tool declared by the attached workspace reaches the root runtime."""
+        root, member = self._attached_workspace(tmp_path, member_workspace=True)
         self._declare_tool(member, "terraform", "1.9.8")
         plan = tm.ok(
             self._plan(
@@ -210,7 +221,7 @@ class TestsFlextInfraCodegenAttachedWorkspaceProfile:
 
     def test_conflicting_member_tool_version_fails_loud(self, tmp_path: Path) -> None:
         """Two effective versions of one tool name both declarations."""
-        root, member = self._attached_workspace(tmp_path)
+        root, member = self._attached_workspace(tmp_path, member_workspace=True)
         self._declare_tool(root, "terraform", "1.9.7")
         self._declare_tool(member, "terraform", "1.9.8")
         with u.Tests.raises(

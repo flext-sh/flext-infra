@@ -157,6 +157,10 @@ class FlextInfraModelsGates(FlextInfraModelsDuplication):
             populate_by_name=True,
         )
         repository_root: Path = m.Field(description="Repository root directory")
+        source_checkout: Annotated[
+            Path | None,
+            m.Field(description="Physical producer checkout for a staged source tree"),
+        ] = None
         runtime_root: Annotated[
             Path | None,
             m.Field(

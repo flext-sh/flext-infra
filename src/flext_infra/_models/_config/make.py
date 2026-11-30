@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Annotated, Literal, Self
@@ -148,6 +149,16 @@ class FlextInfraModelsConfigMake(
             t.NonEmptyStr,
             m.Field(description="Value of remote_variable on a remote runner"),
         ] = "true"
+        converge_variable: Annotated[
+            t.NonEmptyStr,
+            m.Field(
+                description=(
+                    "Variable make check exports to the generation of its own "
+                    "convergence: the check is the remediation the health refusal "
+                    "asks for, so that generation never needs an earlier green check."
+                ),
+            ),
+        ] = "FLEXT_INFRA_CHECK_CONVERGE"
 
         @m.model_validator(mode="after")
         def _validate_distinct_tokens(self) -> Self:
@@ -223,6 +234,25 @@ class FlextInfraModelsConfigMake(
             ),
         ] = ()
 
+        @m.model_validator(mode="after")
+        def _validate_cli_argument_names(self) -> Self:
+            """Require Make identifiers for inputs transported as CLI options.
+
+            Returns:
+                The validated verb.
+
+            Raises:
+                ValueError: If a CLI input cannot be exported as a Make variable.
+
+            """
+            if self.cli and any(
+                re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", name) is None
+                for name in self.arguments
+            ):
+                msg = f"{self.name}: CLI arguments must use Make identifiers"
+                raise ValueError(msg)
+            return self
+
     class MakeVerbGroupSpec(FlextInfraModelsConfigContract.ConfigContract):
         """One ordered `make help` section of repository-owned verbs."""
 
@@ -244,13 +274,23 @@ class FlextInfraModelsConfigMake(
             m.Field(description="Checker evidence phase; other verbs are complete"),
         ] = c.Infra.CheckPhase.COMPLETE
 
+        @property
+        def make_verb(self) -> str:
+            """Public Make entry point for this typed workflow operation."""
+            if (
+                self.verb == c.Infra.VERB_CHECK
+                and self.phase == c.Infra.CheckPhase.COMPLETE
+            ):
+                return c.Infra.VERB_CHECK_FULL
+            return self.verb
+
         @m.computed_field
         @property
         def make_command(self) -> str:
             """Canonical Make transport for this typed workflow operation."""
-            return f"make {self.verb}" + (
+            return f"make {self.make_verb}" + (
                 f" CHECK_PHASE={self.phase}"
-                if self.phase == c.Infra.CheckPhase.PRIMARY
+                if self.make_verb == c.Infra.VERB_CHECK
                 else ""
             )
 
@@ -351,10 +391,10 @@ class FlextInfraModelsConfigMake(
 
         Operator 2026-09-08: ruff is the style and autofix rule. Every
         invocation uses preview. Never weaken ruff to keep a file; change the
-        code. Single-pass verb law (operator 2026-09-18): ``make check`` runs
-        format only and ``make check`` owns lint repair through the lint gate —
-        there is deliberately no ``lint_apply`` key, because a lint pass
-        inside fmt would repeat the lint gate's fix.
+        code. Single-pass verb law (operator 2026-09-18): the `make check`
+        format pass runs format only and its fix pass owns lint repair through
+        the lint gate — there is deliberately no ``lint_apply`` key, because a
+        lint pass inside fmt would repeat the lint gate's fix.
 
         *** Operator law 2026-10-05 (direct order, OBLIGATORY and NEVER to be
         disabled again): ``make check`` ALWAYS applies Ruff's unsafe fixes —
@@ -438,8 +478,10 @@ class FlextInfraModelsConfigMake(
             tuple[t.NonEmptyStr, ...],
             m.Field(
                 description=(
-                    "Gates whose mutating side `make check` drives (formatters). "
-                    "The read-only side runs in `make check`; `make check` never "
+                    "Gates whose mutating side the `make check` format pass drives "
+                    "(formatters). "
+                    "The read-only side runs in the `make check` gates; its fix pass "
+                    "never "
                     "repeats them (single-pass verb law)."
                 ),
             ),
@@ -982,8 +1024,8 @@ class FlextInfraModelsConfigMake(
                 ValueError: If make public verb names must be unique; or if make
                     workflow verbs must be unique; or if make workflow verbs are not
                     declared public verbs; or if make workflow verbs must exist in every
-                    profile; or if make check gates are not declared gate vocabulary; or
-                    if make docs reports_dir must
+                    profile; or if format-pass gates are not declared gate
+                    vocabulary; or if make docs reports_dir must
                     be repository-relative.
 
             """
@@ -1032,7 +1074,8 @@ class FlextInfraModelsConfigMake(
                     the pre-commit rows are not setup followed by check.
 
             """
-            workflow_verbs = tuple(step.verb for step in self.workflow)
+            workflow_verbs = tuple(step.make_verb for step in self.workflow)
+            lifecycle_verbs = tuple(step.make_verb for step in self.lifecycle_steps)
             identities = tuple(step.identity for step in self.workflow)
             if len(set(identities)) != len(identities):
                 msg = "make workflow phase identities must be unique"
@@ -1044,7 +1087,7 @@ class FlextInfraModelsConfigMake(
                     f"{', '.join(sorted(unknown_workflow))}"
                 )
                 raise ValueError(msg)
-            unknown_lifecycle = {step.verb for step in self.lifecycle_steps} - declared
+            unknown_lifecycle = set(lifecycle_verbs) - declared
             if unknown_lifecycle:
                 msg = (
                     "make lifecycle verbs are not declared public verbs: "
@@ -1056,14 +1099,16 @@ class FlextInfraModelsConfigMake(
                 f"{verb.name}(profiles="
                 f"{tuple(str(profile) for profile in verb.profiles)!r})"
                 for verb in self.verbs
-                if verb.name in workflow_verbs and verb.name not in admissible
+                if verb.name in {*workflow_verbs, *lifecycle_verbs}
+                and verb.name not in admissible
             )
             if partial_workflow:
                 required_profiles = tuple(
                     str(profile) for profile in FlextInfraConstantsConfig.MakeProfile
                 )
                 msg = (
-                    "make workflow verbs must be available in every profile: "
+                    "make workflow and lifecycle verbs must be available "
+                    "in every profile: "
                     f"{', '.join(partial_workflow)}; required_profiles="
                     f"{required_profiles!r}"
                 )
@@ -1079,7 +1124,12 @@ class FlextInfraModelsConfigMake(
                 or tuple(
                     (step.verb, step.phase)
                     for step in approval
-                    if step.verb in {c.Infra.VERB_CHECK, c.Infra.VERB_TEST}
+                    if step.verb
+                    in {
+                        c.Infra.VERB_CHECK,
+                        c.Infra.VERB_CHECK_FULL,
+                        c.Infra.VERB_TEST,
+                    }
                 )
                 != milestones
             ):
@@ -1091,14 +1141,13 @@ class FlextInfraModelsConfigMake(
             hook = tuple(
                 step.verb for step in self.workflow if "pre_commit" in step.contexts
             )
-            # A commit runs the fast check (and optionally the fast tests) on
-            # the locked toolchain; provisioning is a lane/CI concern, never a
-            # per-commit step.
-            if set(hook) not in (
-                {c.Infra.VERB_CHECK},
-                {c.Infra.VERB_CHECK, c.Infra.VERB_TEST},
-            ):
-                msg = "the pre-commit hook requires check followed by tests"
+            # The hook runs what CI runs, setup first (ADR-038 decision 7,
+            # operator order 11): setup, the fast check, optionally the tests.
+            if hook not in {
+                (c.Infra.VERB_SETUP, c.Infra.VERB_CHECK),
+                (c.Infra.VERB_SETUP, c.Infra.VERB_CHECK, c.Infra.VERB_TEST),
+            }:
+                msg = "the pre-commit hook requires setup, then check, then tests"
                 raise ValueError(msg)
 
         def _validate_workflow_requirements(self) -> None:
@@ -1175,7 +1224,7 @@ class FlextInfraModelsConfigMake(
             complete = next(
                 step
                 for step in self.workflow
-                if step.verb == c.Infra.VERB_CHECK
+                if step.verb in {c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL}
                 and step.phase == c.Infra.CheckPhase.COMPLETE
             )
             if not any(
@@ -1202,7 +1251,7 @@ class FlextInfraModelsConfigMake(
             """Validate formatter ownership and repository-relative report paths.
 
             Raises:
-                ValueError: If make check gates are not declared gate vocabulary; or
+                ValueError: If format-pass gates are not declared gate vocabulary; or
                     if report paths are empty, absolute or escape the repository.
 
             """
@@ -1211,7 +1260,7 @@ class FlextInfraModelsConfigMake(
             )
             if unknown_fmt_gates:
                 msg = (
-                    "make check gates are not declared gate vocabulary: "
+                    "format-pass gates are not declared gate vocabulary: "
                     f"{', '.join(sorted(unknown_fmt_gates))}"
                 )
                 raise ValueError(msg)
@@ -1231,6 +1280,22 @@ class FlextInfraModelsConfigMake(
         def approval_verbs(self) -> tuple[str, ...]:
             """Ordered approval derived once from the validated workflow."""
             return tuple(step.verb for step in self.workflow if "ci" in step.contexts)
+
+        @m.computed_field
+        @property
+        def approval_wrapper_verbs(self) -> tuple[str, ...]:
+            """Every public form of an approval operation retains its native handler."""
+            return tuple(
+                dict.fromkeys(
+                    step.make_verb
+                    for step in self.workflow
+                    if step.verb in self.approval_verbs
+                    or (
+                        step.verb == c.Infra.VERB_CHECK_FULL
+                        and c.Infra.VERB_CHECK in self.approval_verbs
+                    )
+                )
+            )
 
         @m.computed_field
         @property

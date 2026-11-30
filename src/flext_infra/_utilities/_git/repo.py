@@ -22,15 +22,22 @@ from git import (
     GitCommandNotFound,
     InvalidGitRepositoryError,
     NoSuchPathError,
+    RefLogEntry,
     Repo,
 )
 
 from flext_infra import c, m, p, r
+from flext_infra._utilities._git.worktree_io import FlextInfraUtilitiesGitWorktreeIO
 
 
 class FlextInfraUtilitiesGitRepo:
     """Git repository opener with GitPython native OO API."""
 
+    _private_ref_exclusions: ClassVar[tuple[str, ...]] = (
+        "--exclude=refs/bisect/*",
+        "--exclude=refs/rewritten/*",
+        "--exclude=refs/worktree/*",
+    )
     _publication_index: ClassVar[ContextVar[p.Infra.GitIndexScope | None]] = ContextVar(
         "flext_infra_git_publication_index", default=None
     )
@@ -45,6 +52,52 @@ class FlextInfraUtilitiesGitRepo:
             msg = f"index write is outside the admitted publication repository: {root}"
             raise ValueError(msg)
         return scope.index_file
+
+    @staticmethod
+    def _reflog_commits(repo: Repo, reference: str) -> set[str]:
+        """Read both sides of each move from the storage Git elected for this ref.
+
+        Returns:
+            The resulting ``set[str]``.
+
+        Raises:
+            FileNotFoundError: If ``repo.git.reflog('show', '--format=%H', reference)``.
+
+        """
+        path = Path(
+            repo.git.rev_parse(
+                "--path-format=absolute", "--git-path", f"logs/{reference}"
+            )
+        )
+        try:
+            with path.open("rb") as stream:
+                return {
+                    oid
+                    for entry in map(RefLogEntry.from_line, stream)
+                    for oid in (entry.oldhexsha, entry.newhexsha)
+                    if int(oid, 16)
+                }
+        except FileNotFoundError:
+            if repo.git.reflog("show", "--format=%H", reference):
+                raise
+            return set()
+
+    @classmethod
+    def _unretained_commits(cls, repo: Repo, candidates: str) -> str:
+        """Return a candidate unreachable from this surviving store's shared refs."""
+        # --all would include detached HEAD and per-worktree refs that disappear.
+        with FlextInfraUtilitiesGitWorktreeIO.git_stdin(
+            candidates.encode(c.DEFAULT_ENCODING)
+        ) as stream:
+            return repo.git.rev_list(
+                "-1",
+                "--stdin",
+                "--not",
+                *cls._private_ref_exclusions,
+                "--glob=refs/*",
+                "--",
+                istream=stream,
+            )
 
     @staticmethod
     def _registered_worktree_entries(

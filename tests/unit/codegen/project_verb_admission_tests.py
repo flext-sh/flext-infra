@@ -183,8 +183,51 @@ class TestsFlextInfraCodegenProjectVerbAdmission:
             tm.that(process.stderr, has="Refused: 5-minute load average")
 
     @staticmethod
-    def test_gated_check_full_refuses_a_bare_local_check(tmp_path: Path) -> None:
-        """Gating check-full refuses a bare local check under its full-form name."""
+    @c.Tests.MARK.parametrize(
+        ("goals", "phase", "from_environment", "refused"),
+        [
+            ((c.Infra.VERB_CHECK,), None, False, False),
+            ((c.Infra.VERB_CHECK,), c.Infra.CheckPhase.PRIMARY, False, False),
+            ((c.Infra.VERB_CHECK,), c.Infra.CheckPhase.COMPLETE, False, True),
+            ((c.Infra.VERB_CHECK_FULL,), None, False, True),
+            ((c.Infra.VERB_CHECK_FULL,), c.Infra.CheckPhase.PRIMARY, False, True),
+            ((c.Infra.VERB_CHECK_FULL,), c.Infra.CheckPhase.COMPLETE, False, True),
+            ((c.Infra.VERB_CHECK_FULL,), c.Infra.CheckPhase.PRIMARY, True, True),
+            (
+                (c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL),
+                c.Infra.CheckPhase.PRIMARY,
+                False,
+                True,
+            ),
+            (
+                (c.Infra.VERB_CHECK_FULL, c.Infra.VERB_CHECK),
+                c.Infra.CheckPhase.PRIMARY,
+                False,
+                True,
+            ),
+            (
+                (c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL),
+                c.Infra.CheckPhase.PRIMARY,
+                True,
+                True,
+            ),
+            (
+                (c.Infra.VERB_CHECK_FULL, c.Infra.VERB_CHECK),
+                c.Infra.CheckPhase.PRIMARY,
+                True,
+                True,
+            ),
+        ],
+    )
+    def test_gated_check_full_refuses_only_the_complete_phase(
+        tmp_path: Path,
+        *,
+        goals: tuple[str, ...],
+        phase: c.Infra.CheckPhase | None,
+        from_environment: bool,
+        refused: bool,
+    ) -> None:
+        """Every full-check goal keeps admission despite an external primary phase."""
         root, _ = u.Tests.render_make_environment(
             tmp_path,
             c.Infra.MakeProfile.STANDALONE,
@@ -196,10 +239,104 @@ class TestsFlextInfraCodegenProjectVerbAdmission:
                 },
             ),
         )
+        selector = (
+            [f"CHECK_PHASE={phase.value}"]
+            if phase is not None and not from_environment
+            else []
+        )
+        environment = (
+            {"CHECK_PHASE": phase.value}
+            if phase is not None and from_environment
+            else {}
+        )
+        with u.Tests.env_vars_context(vars_to_clear=("CHECK_PHASE",)):
+            process = tm.ok(
+                u.Tests.run_isolated_make(
+                    ["--no-print-directory", *goals, *selector],
+                    cwd=root,
+                    env=environment,
+                )
+            )
+        tm.that("Refused: 5-minute load average" in process.stderr, eq=refused)
+        if len(goals) == 1:
+            tm.that("of 'check-full'" in process.stderr, eq=refused)
+        if refused:
+            tm.fail(u.Cli.process_succeeded(process.outcome))
+
+    @staticmethod
+    @c.Tests.MARK.parametrize(
+        ("goals", "phase"),
+        [
+            ((c.Infra.VERB_CHECK_FULL,), None),
+            ((c.Infra.VERB_CHECK,), c.Infra.CheckPhase.COMPLETE),
+            (
+                (c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL),
+                c.Infra.CheckPhase.COMPLETE,
+            ),
+            (
+                (c.Infra.VERB_CHECK_FULL, c.Infra.VERB_CHECK),
+                c.Infra.CheckPhase.COMPLETE,
+            ),
+        ],
+    )
+    def test_commit_check_forms_keep_light_admission(
+        tmp_path: Path,
+        goals: tuple[str, ...],
+        phase: c.Infra.CheckPhase | None,
+    ) -> None:
+        """Commit checks retain light admission for every requested check form."""
+        root, _ = u.Tests.render_make_environment(
+            tmp_path,
+            c.Infra.MakeProfile.STANDALONE,
+            shape=u.Tests.MakeEnvironmentShape(
+                local_admission={
+                    "host_load_gate": True,
+                    "max_load5": 0.001,
+                    "gated_verbs": [c.Infra.VERB_CHECK_FULL],
+                },
+            ),
+        )
+        selector = [] if phase is None else [f"CHECK_PHASE={phase.value}"]
+        ci = config.Infra.codegen.make.ci
+        with u.Tests.env_vars_context(vars_to_clear=("CHECK_PHASE",)):
+            process = tm.ok(
+                u.Tests.run_isolated_make(
+                    ["--no-print-directory", *goals, *selector],
+                    cwd=root,
+                    env={ci.variable: ci.pre_commit_value},
+                ),
+            )
+        tm.that(process.stderr, lacks="Refused: 5-minute load average")
+        tm.that(process.stderr, lacks="of 'check-full'")
+
+    @staticmethod
+    @c.Tests.MARK.parametrize("verb", [c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL])
+    def test_ci_check_custom_handler_requires_native_wrapper(
+        tmp_path: Path,
+        verb: str,
+    ) -> None:
+        """A full-check transport preserves CI's refusal of replacement handlers."""
+        root, _ = u.Tests.render_make_environment(
+            tmp_path,
+            c.Infra.MakeProfile.STANDALONE,
+        )
+        make = config.Infra.codegen.make
+        tm.ok(
+            u.Cli.atomic_write_text_file(
+                root / make.custom_handler_policy.filename,
+                f"_custom-{verb}:\n\t@echo CUSTOM_REPLACEMENT_RAN\n",
+            ),
+        )
         process = tm.ok(
             u.Tests.run_isolated_make(
-                ["--no-print-directory", c.Infra.VERB_CHECK], cwd=root
+                ["--no-print-directory", verb],
+                cwd=root,
+                env={make.ci.variable: make.ci.value},
             )
         )
         tm.that(u.Cli.process_succeeded(process.outcome), eq=False)
-        tm.that(process.stderr, has="of 'check-full'")
+        tm.that(
+            process.stderr,
+            has=f"Approval stage _custom-{verb} must chain _builtin-{verb}",
+        )
+        tm.that(process.stdout, lacks="CUSTOM_REPLACEMENT_RAN")

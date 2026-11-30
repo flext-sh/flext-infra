@@ -7,6 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from copy import deepcopy
 from functools import partial
 from pathlib import Path
 from time import monotonic
@@ -75,12 +76,13 @@ class FlextInfra(
         )
         if observed.failure:
             return r[bool].from_failure(observed)
+        ports = self.codegen_conform_collaborators()
         return services.FlextInfraCandidateBootstrapService(
-            planner=codegen.FlextInfraCodegenConform.Generate(
-                repository_root=source_root,
+            planner_factory=lambda root: codegen.FlextInfraCodegenConform.Generate(
+                repository_root=root,
                 state=m.Infra.CodegenConformState(
-                    repository_root=source_root,
-                    ports=self.codegen_conform_collaborators(),
+                    repository_root=root,
+                    ports=ports,
                 ),
                 runtime_settings=self.settings,
                 initial_context=self.context,
@@ -267,7 +269,7 @@ class FlextInfra(
         A selector-free run converges the complete active catalog (ADR-028
         Decision 18 item 2); a selection only narrows the focus. Laws must be
         claimed by an active owner; authored rule IDs must exist in a governed
-        repository's authored catalog. Generated rule IDs (``<shape>--...``)
+        repository's authored or text-rule catalog. Generated IDs (``<shape>--...``)
         are proved by the exact plan selection.
 
         Returns:
@@ -276,23 +278,7 @@ class FlextInfra(
         """
         if request.rule_ids is not None:
             root = u.Infra.resolve_repository_root_or_cwd(request.repository_root)
-            authored: set[str] = set()
-            for project in u.Infra.governed_project_roots(root):
-                planned = u.Infra.codemod_compose_rule_plan(project, {project: None})
-                if planned.failure:
-                    return r[bool].from_failure(planned)
-                authored.update(rule.id for rule in planned.value.rules)
-            unknown = sorted(
-                rule_id
-                for rule_id in request.rule_ids
-                if rule_id not in authored
-                and c.Infra.CODEMOD_GENERATED_ID_SEPARATOR not in rule_id
-            )
-            if unknown:
-                return r[bool].fail(
-                    "unknown codemod rule IDs: " + ", ".join(unknown),
-                    error_code=c.ErrorCode.NOT_FOUND,
-                )
+            return FlextInfra._mod_rule_selection(root, request.rule_ids)
         if request.laws is None:
             return r[bool].ok(value=True)
         catalog = u.Infra.enforcement_catalog()
@@ -305,6 +291,38 @@ class FlextInfra(
             return r[bool].fail(
                 "refactor mod --laws names laws no active owner claims: "
                 + ", ".join(sorted(unknown))
+            )
+        return r[bool].ok(value=True)
+
+    @staticmethod
+    def _mod_rule_selection(root: Path, rule_ids: Sequence[str]) -> p.Result[bool]:
+        """Authenticate a text-only selection or the IDs owned by the rule plans.
+
+        Returns:
+            Selection accepted or the first catalog or unknown-ID failure.
+
+        """
+        text_rules = codemod.FlextInfraModTextGateEngine.load_rules(root)
+        if text_rules.failure:
+            return r[bool].from_failure(text_rules)
+        if frozenset(rule_ids).issubset(rule.rule_id for rule in text_rules.value):
+            return r[bool].ok(value=True)
+        authored: set[str] = set()
+        for project in u.Infra.governed_project_roots(root):
+            planned = u.Infra.codemod_compose_rule_plan(project, {project: None})
+            if planned.failure:
+                return r[bool].from_failure(planned)
+            authored.update(rule.id for rule in planned.value.rules)
+        unknown = sorted(
+            rule_id
+            for rule_id in rule_ids
+            if rule_id not in authored
+            and c.Infra.CODEMOD_GENERATED_ID_SEPARATOR not in rule_id
+        )
+        if unknown:
+            return r[bool].fail(
+                "unknown codemod rule IDs: " + ", ".join(unknown),
+                error_code=c.ErrorCode.NOT_FOUND,
             )
         return r[bool].ok(value=True)
 
@@ -414,6 +432,8 @@ class FlextInfra(
         self,
         request: p.Infra.ModCommand,
         progress: p.Infra.ModProgress,
+        *,
+        prepared: t.Infra.ModPreparation[p.Infra.ModCommand] | None = None,
     ) -> p.Result[t.Cli.ResultValue]:
         """Compose repository codemod runs in the declared dependency order.
 
@@ -427,9 +447,10 @@ class FlextInfra(
         nothing, so every selected repository runs and one aggregated failure
         names each failing repository. A selector-free run converges the
         complete active catalog; laws, rule IDs, one rule or a rename plan
-        only narrow the focus (ADR-028 Decision 18 item 2). The CLI route
-        validates the selection once through ``mod_selection`` before it
-        queues; each repository expands laws into its own planned rules.
+        only narrow the focus (ADR-028 Decision 18 item 2). The CLI prepares
+        singular selections before it queues. Each repository expands laws
+        into its own planned rules. A supplied preparation must match the
+        validated request and physical root it was elected for.
 
         Returns:
             The project resolution failure, the first repository failure for a mutating
@@ -437,28 +458,92 @@ class FlextInfra(
             check/dry-run, or acceptance of every selected run.
 
         """
-        root = u.Infra.resolve_repository_root_or_cwd(request.repository_root)
-        governed = frozenset(u.Infra.governed_project_roots(root))
-        selected = self._mod_selected_roots(root, request, governed)
-        if selected.failure:
-            return r[t.Cli.ResultValue].from_failure(selected)
-        selected_roots = selected.value
-        if governed == frozenset({root}):
-            return super().mod(request, progress)
-        order = self._mod_repository_order(root, governed)
-        if order.failure:
-            return r[t.Cli.ResultValue].from_failure(order)
-        ordered, by_distribution = order.value
-        failures: list[tuple[str, str]] = []
-        for distribution in ordered:
-            repository_root = by_distribution[distribution]
-            if repository_root not in selected_roots:
-                continue
-            progress.emit(f"mod: repository {distribution} root={repository_root}")
-            completed = super().mod(
-                self._mod_child_request(request, repository_root, root=root),
-                progress,
+        if prepared is None:
+            selection = self.prepare_mod(request, progress)
+            if selection.failure:
+                return r[t.Cli.ResultValue].from_failure(selection)
+            prepared = selection.value
+        bound_request, bound_root, _operations = prepared
+        if bound_request != request or bound_root != (
+            u.Infra.resolve_repository_root_or_cwd(request.repository_root)
+        ):
+            return r[t.Cli.ResultValue].fail(
+                "prepared mod request does not match the execution request"
             )
+        return self._run_mod(prepared, progress)
+
+    def prepare_mod(
+        self,
+        request: p.Infra.ModCommand,
+        progress: p.Infra.ModProgress,
+        *,
+        require_valid_selection: bool = False,
+    ) -> p.Result[t.Infra.ModPreparation[p.Infra.ModCommand]]:
+        """Elect the repositories and prepare a singular selection before admission.
+
+        Direct inspections retain failed selections for the combined verdict.
+        A mutating request or strict CLI preflight stops at the first refusal.
+
+        Returns:
+            The operations and selection verdicts in declared dependency order.
+
+        """
+        outcome = r[t.Infra.ModPreparation[p.Infra.ModCommand]]
+        bound_request = deepcopy(request)
+        root = u.Infra.resolve_repository_root_or_cwd(bound_request.repository_root)
+        governed = frozenset(u.Infra.governed_project_roots(root))
+        selected = self._mod_selected_roots(root, bound_request, governed)
+        if selected.failure:
+            return outcome.from_failure(selected)
+        repositories: tuple[tuple[str | None, Path], ...]
+        if governed == frozenset({root}):
+            repositories = ((None, root),)
+        else:
+            order = self._mod_repository_order(root, governed)
+            if order.failure:
+                return outcome.from_failure(order)
+            ordered, by_distribution = order.value
+            repositories = tuple(
+                (distribution, by_distribution[distribution])
+                for distribution in ordered
+                if by_distribution[distribution] in selected.value
+            )
+        operations: list[tuple[str | None, Path, p.Result[t.Infra.ModOperation]]] = []
+        for distribution, repository_root in repositories:
+            child = self._mod_child_request(bound_request, repository_root, root=root)
+            operation = (
+                self.prepare_mod_rule(child, progress)
+                if child.rule_id is not None
+                else r[t.Infra.ModOperation].ok(partial(super().mod, child, progress))
+            )
+            if operation.failure and (require_valid_selection or bound_request.apply):
+                return outcome.from_failure(operation)
+            operations.append((distribution, repository_root, operation))
+        return outcome.ok((bound_request, root, tuple(operations)))
+
+    @staticmethod
+    def _run_mod(
+        prepared: t.Infra.ModPreparation[p.Infra.ModCommand],
+        progress: p.Infra.ModProgress,
+    ) -> p.Result[t.Cli.ResultValue]:
+        """Run the prepared repository commands in their original dependency order.
+
+        Returns:
+            The first apply failure or the combined inspection verdict.
+
+        """
+        request, _root, operations = prepared
+        failures: list[tuple[str, str]] = []
+        for distribution, repository_root, operation in operations:
+            if distribution is not None:
+                progress.emit(f"mod: repository {distribution} root={repository_root}")
+            completed = (
+                r[t.Cli.ResultValue].from_failure(operation)
+                if operation.failure
+                else operation.value()
+            )
+            if distribution is None:
+                return completed
             if completed.success:
                 continue
             if request.apply:

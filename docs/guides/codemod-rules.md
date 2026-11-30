@@ -5,6 +5,8 @@
 
 > Project profile: `flext-infra`
 
+<!-- Revision 2026-11-28.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+
 <!-- TOC START -->
 
 - [Catalogs and layers](#catalogs-and-layers)
@@ -94,7 +96,7 @@ its owned snapshot operation in `flext-infra/config/codegen.yaml`
 | Surface      | Effect                                                                                                              |
 | ------------ | ------------------------------------------------------------------------------------------------------------------- |
 | `make mod`   | Apply ast-grep, semantic and text rules to a proven fixed point; committed snapshots are verified, never rewritten. |
-| `make check` | Run the root's declared read-only admission and retain native findings.                                             |
+| `make check` | Converge locally before verification; CI verifies only. Preserve original native findings.                          |
 | `make tests` | Exercise the public transformation and consumer contracts through the persistent incremental test owner.            |
 
 Snapshot refresh has an existing Infra extension declaration, `mod-snapshots`,
@@ -136,11 +138,15 @@ file; global utilities retain one document per file as ast-grep requires.
 Computed fact utilities are serialized into the staged scan by the same typed JSON
 owner; they carry facts only (names, paths, regular expressions of published
 identities), never a pattern or a law of their own.
-Authored catalogs, fixtures and snapshots keep their existing source format.
+Authored catalogs, fixtures and snapshots keep their existing source format. Scope and
+partition producers and rule election share one authenticated observation of the
+packaged catalog per workspace snapshot. A new snapshot reads the catalog again.
+Library member selectors keep their identities and match no names when the captured
+project has no Python files.
 This avoids runtime-value normalization and one file write per elected scan
 rule without changing native rule identities, scopes, bindings or diagnostics.
 Parsed authored catalogs are reused only in process memory, keyed by provider,
-resource paths and exact current contents. Planning always authenticates the
+resource paths and exact current contents. Each independent plan authenticates the
 current files before selecting that entry. Infra does not serialize its parsed
 catalog into a separate persistent cache; native tool caches keep their own
 contracts.
@@ -423,8 +429,9 @@ These laws are authored rules over computed facts, each with fixtures (epic
   reads are rewritten to the binding ADR-028 Decision 10 elects.
 - **Constant type sets.** `isinstance(value, <set>)` outside the constants family,
   when the set is exactly a declared tuple-of-classes constant, is replaced by that
-  constant. The constant is elected by value from the facade's facts; two unmarked
-  constants with the same set fail with both paths.
+  constant. The rule renderer resolves deferred constants through the facade's
+  lazy member owner before electing the set by value. Two unmarked constants
+  with the same set fail with both paths.
 - **No deprecation window in this pipeline.** Every consumer of a renamed or moved
   name in the governed roots is rewired in the same cutover, so no pass-through or
   compatibility read survives.
@@ -531,6 +538,6 @@ FLEXT-owned CPython AST and LibCST interpretation are being retired separately.
    diff. Repair that route first if it is unavailable; preserve the same owner.
 4. Qualify the pattern on its admitted pilot and consumer closure before a
    mutating workspace rollout.
-5. Complete the root cycle `gen → fmt → fix → mod → check → tests`, plus applicable
-   runtime and build proof, in the coordinated writer windows.
+5. Complete the [workspace validation cycle](https://github.com/flext-sh/flext/blob/0.12.0-dev/AGENTS.md#build--test),
+   including applicable runtime and build proof, in the coordinated writer windows.
 6. Integrate the rule, fixtures, snapshots, rewrites and evidence together.

@@ -146,6 +146,11 @@ class FlextInfraDocsGeneratorBundle:
 
         """
         for scope in scopes:
+            if u.Infra.is_curated_docs_scope(scope):
+                return r[bool].fail(
+                    f"curated documentation scope {scope.name} has no governed "
+                    "project metadata; use docs audit, build or validate",
+                )
             expected = scope.path / output_dir
             if scope.report_dir != expected:
                 return r[bool].fail(

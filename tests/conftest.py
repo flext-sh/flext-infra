@@ -21,6 +21,7 @@ from tests import c, m, p, tm, u
 # remaining project plugins own the infra-specific fixtures during migration.
 # Pytest fixture registration belongs here; reusable construction uses u.Tests.
 pytest_plugins = [
+    "pytester",
     "tests.fixtures.workspace",
     "tests.fixtures.infra",
     "tests.fixtures.provisioning",

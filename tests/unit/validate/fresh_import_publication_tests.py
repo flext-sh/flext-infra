@@ -7,13 +7,12 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import TYPE_CHECKING
+from importlib.util import cache_from_source
+from os import getpid
+from pathlib import Path
 
 from flext_infra.validate import FlextInfraValidateFreshImport
 from tests import c, m, p, tm, u
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 
 def _probe_publication(
@@ -60,6 +59,8 @@ def _probe_report(
         The resulting validated ``m.Infra.ValidationReport``.
 
     """
+    # Git owns the source inventory: the probe checkout is committed first.
+    u.Tests.initialize_git_repo(tmp_path)
     return tm.ok(
         FlextInfraValidateFreshImport(
             repository_root=tmp_path,
@@ -123,6 +124,7 @@ class TestsFlextInfraFreshImportPublication:
             f'packages = ["src/{package.name}"]\n',
             encoding=c.DEFAULT_ENCODING,
         )
+        u.Tests.initialize_git_repo(tmp_path)
         tm.not_none(u.Infra.layout(tmp_path))
         report = _probe_report(
             tmp_path,
@@ -211,6 +213,60 @@ class TestsFlextInfraFreshImportPublication:
         )
 
         tm.that(report.passed, eq=True, msg=str(report.violations))
+
+    @staticmethod
+    def test_layout_import_caches_bytecode_and_reruns_the_initializer(
+        tmp_path: Path,
+        suite_runtime_root: Path,
+    ) -> None:
+        """A warm cache keeps native process isolation and the original failure."""
+        repository_root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        initializer = package / c.Infra.INIT_PY
+        source = (
+            "from os import getpid\n"
+            "from pathlib import Path\n"
+            "from sys import dont_write_bytecode\n\n"
+            f"if getpid() == {getpid()}:\n"
+            "    raise RuntimeError('fresh import reused the caller process')\n"
+            "if dont_write_bytecode:\n"
+            "    raise RuntimeError('fresh import disabled bytecode')\n"
+            "if Path(__file__).with_suffix('.failure').is_file():\n"
+            "    raise RuntimeError('original fresh-import fixture failure')\n\n"
+            "__all__ = ()\n"
+        )
+        expected_source = source.encode(c.DEFAULT_ENCODING)
+        initializer.write_bytes(expected_source)
+        cache = Path(cache_from_source(str(initializer)))
+        validator = FlextInfraValidateFreshImport(
+            repository_root=repository_root,
+            runtime_root=suite_runtime_root,
+        )
+
+        tm.that(cache.exists(), eq=False)
+        report = tm.ok(
+            validator.build_report(
+                publications=(),
+                repository_roots=(repository_root,),
+            ),
+        )
+        tm.that(report.passed, eq=True, msg=str(report.violations))
+        tm.that(cache.is_file(), eq=True)
+        tm.that(initializer.read_bytes(), eq=expected_source)
+
+        initializer.with_suffix(".failure").touch()
+        report = tm.ok(
+            validator.build_report(
+                publications=(),
+                repository_roots=(repository_root,),
+            ),
+        )
+        tm.fail(report.passed)
+        tm.that(report.violations[0], has="Traceback")
+        tm.that(
+            report.violations[0],
+            has="RuntimeError: original fresh-import fixture failure",
+        )
+        tm.that(initializer.read_bytes(), eq=expected_source)
 
     @staticmethod
     def test_layout_without_a_plan_still_fails_on_a_broken_disk_contract(
@@ -475,6 +531,7 @@ class TestsFlextInfraFreshImportPublication:
             init_path=initializer,
             exports=("value",),
         )
+        u.Tests.initialize_git_repo(tmp_path)
         report = tm.ok(
             FlextInfraValidateFreshImport(
                 repository_root=tmp_path,

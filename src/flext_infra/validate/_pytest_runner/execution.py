@@ -769,11 +769,12 @@ class FlextInfraPytestRunnerExecution(
             or not junit.stat().st_size
         ):
             return False
-        if outcome.raw_return_code in c.Infra.PYTEST_COMPLETED_FAILURES:
+        pytest_failure = outcome.raw_return_code in c.Infra.PYTEST_COMPLETED_FAILURES
+        if pytest_failure and not outcome.timed_out:
             return True
         root = u.Infra.junit_report_root(junit)
         return (
-            outcome.raw_return_code < 0
+            (outcome.raw_return_code < 0 or (outcome.timed_out and pytest_failure))
             and root is not None
             and next(root.iter("testcase"), None) is not None
         )

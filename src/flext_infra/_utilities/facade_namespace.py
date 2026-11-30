@@ -100,6 +100,9 @@ class FlextInfraUtilitiesFacadeNamespace:
             return None
         source = module.source_code
         names = cls._facade_part_expressions(source, parts, domain)
+        column = (
+            layout.region[0] - source.rfind("\n", 0, layout.region[0]) - 1 + indent_step
+        )
         edits = [
             *cls._facade_span_removals(layout, parts),
             cls._facade_namespace_base_insertion(index, owner, domain, names)
@@ -110,13 +113,12 @@ class FlextInfraUtilitiesFacadeNamespace:
                 cls._facade_namespace_class_text(
                     domain,
                     names,
-                    layout.region[0]
-                    - source.rfind("\n", 0, layout.region[0])
-                    - 1
-                    + indent_step,
+                    column,
                 ),
             ),
         ]
+        if not nested and "\n" not in source[layout.header_end : layout.body[0]]:
+            edits.append((layout.header_end, layout.body[0], "\n" + " " * column))
         for start, end, text in sorted(edits, reverse=True):
             source = source[:start] + text + source[end:]
         return source

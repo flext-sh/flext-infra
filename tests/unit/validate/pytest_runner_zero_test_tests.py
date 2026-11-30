@@ -106,7 +106,7 @@ class TestsFlextInfraPytestRunnerZeroTest:
         tmp_path: Path,
         *,
         slow_phase: bool = False,
-        elapsed_seconds: float = 0.0,
+        expired: bool = False,
         target_file: Path | None = None,
     ) -> FlextInfraPytestRunner:
         """Build the public runner exactly as the make verbs do.
@@ -118,19 +118,23 @@ class TestsFlextInfraPytestRunnerZeroTest:
         cache = config.Infra.codegen.make.testmon_cache
         tooling = u.Infra.load_tooling_inputs(project_root).unwrap().document
         policy = tooling.tools.pytest
+        timeout = (
+            policy.ordinary_timeout_seconds if expired else policy.run_timeout_seconds
+        )
+        elapsed = timeout if expired else 0
         testmon_db = tmp_path / ".testmon-cache" / cache.database_filename
         testmon_db.parent.mkdir(parents=True, exist_ok=True)
         return FlextInfraPytestRunner(
             repository_root=project_root,
             tooling=tooling,
-            started_at_monotonic=time.monotonic() - elapsed_seconds,
+            started_at_monotonic=time.monotonic() - elapsed,
             target=cache.target_directory,
             reports=cache.reports_directory,
             testmon_db=testmon_db,
             apply_changes=True,
             slow_phase=slow_phase,
             target_file=target_file,
-            run_timeout_seconds=policy.run_timeout_seconds,
+            run_timeout_seconds=timeout,
             termination_grace_seconds=policy.termination_grace_seconds,
         )
 
@@ -186,7 +190,7 @@ class TestsFlextInfraPytestRunnerZeroTest:
         runner = self._runner(
             project,
             tmp_path,
-            elapsed_seconds=config.Infra.tooling.tools.pytest.run_timeout_seconds,
+            expired=True,
         )
         reports = project / runner.reports
         reports.mkdir(parents=True)

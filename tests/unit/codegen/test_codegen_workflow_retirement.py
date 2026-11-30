@@ -69,14 +69,16 @@ class TestsFlextInfraCodegenWorkflowRetirement:
 
     @staticmethod
     @c.Tests.MARK.parametrize("declared_release", [False, True])
+    @c.Tests.MARK.parametrize("owned", [False, True])
     @c.Tests.MARK.parametrize("marker", [None, *c.Infra.TEMPLATE_GENERATED_MARKERS])
-    def test_retirement_requires_both_exclusion_and_codegen_authorship(
+    def test_retirement_requires_exclusion_and_catalog_ownership(
         infra_git_repo: Path,
         *,
         declared_release: bool,
+        owned: bool,
         marker: str | None,
     ) -> None:
-        """Effective target policy and current markers determine desired presence."""
+        """Catalog ownership and target policy govern retirement for every header."""
         root = infra_git_repo
         spec = TestsFlextInfraCodegenWorkflowRetirement._declared_workspace(
             root,
@@ -93,6 +95,28 @@ class TestsFlextInfraCodegenWorkflowRetirement:
             and entry.destination in managed
             and Path(entry.destination).parts[:2] == (".github", "workflows")
         )
+        if not owned:
+            path = root / "config" / c.Infra.CODEGEN_CONFIG_FILENAME
+            tm.ok(
+                u.Cli.yaml_dump(
+                    path,
+                    u.config_merge(
+                        dict(tm.ok(u.Cli.config_load(path)).data),
+                        {
+                            "Infra": {
+                                "codegen": {
+                                    "templates": {
+                                        "entries": {
+                                            entry.destination: {"ownership": None}
+                                            for entry in workflows
+                                        },
+                                    },
+                                },
+                            },
+                        },
+                    ),
+                ),
+            )
         content = "name: Repository workflow\non: workflow_dispatch\njobs: {}\n"
         if marker is not None:
             content = f"# {marker}\n{content}"
@@ -100,6 +124,8 @@ class TestsFlextInfraCodegenWorkflowRetirement:
             workflow = root / entry.destination
             workflow.parent.mkdir(parents=True, exist_ok=True)
             workflow.write_text(content, encoding=c.DEFAULT_ENCODING)
+        foreign = root / c.Infra.GITHUB_WORKFLOWS_RELATIVE_PATH / "foreign.yml"
+        foreign.write_text(content, encoding=c.DEFAULT_ENCODING)
 
         request = u.Tests.conform_request(
             root,
@@ -120,14 +146,18 @@ class TestsFlextInfraCodegenWorkflowRetirement:
         expected = {
             root / entry.destination
             for entry in workflows
-            if marker is not None
+            if owned
             and (
                 target.make_profile not in entry.profiles
                 or (entry.requires_release_protocol and not target.publishes_release)
             )
         }
         tm.that(retired, eq=expected)
-        for path in workflow_paths:
+        planned_paths = {file.path for file in plan.files}
+        tm.that(planned_paths, lacks=foreign)
+        if not owned:
+            tm.that(planned_paths.intersection(workflow_paths), empty=True)
+        for path in workflow_paths | {foreign}:
             tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=content)
 
     @staticmethod

@@ -14,6 +14,8 @@ import ast
 import importlib.util
 import sys
 from collections.abc import Mapping, Sequence
+from graphlib import TopologicalSorter
+from heapq import heappop, heappush
 from keyword import iskeyword
 from pathlib import Path
 from typing import cast
@@ -174,9 +176,7 @@ class FlextInfraUtilitiesLazyInitPlan:
             )
         )
         selected: list[Path] = []
-        for package_dir in package_dirs:
-            if target is not None and not package_dir.is_relative_to(target):
-                continue
+        for package_dir in cls._lazy_init_plan_order(run, package_dirs, target):
             candidate = r[
                 FlextInfraModelsCodegenLazyInit.LazyInitPlan
             ].create_from_callable(
@@ -204,6 +204,45 @@ class FlextInfraUtilitiesLazyInitPlan:
                 f"{len(run.collisions)} collision(s)",
             )
         return result_type.ok(tuple(run.plans[package_dir] for package_dir in selected))
+
+    @staticmethod
+    def _lazy_init_plan_order(
+        run: FlextInfraModelsCodegenLazyInit.LazyInitRun,
+        package_dirs: Sequence[Path],
+        target: Path | None,
+    ) -> Sequence[Path]:
+        """Order selected packages after their indexed children and facade parents.
+
+        Returns:
+            The existing deepest-first priority among packages ready to plan.
+
+        """
+        positions = {
+            directory: position
+            for position, directory in enumerate(package_dirs)
+            if target is None or directory.is_relative_to(target)
+        }
+        order: TopologicalSorter[Path] = TopologicalSorter()
+        for directory in positions:
+            order.add(directory)
+            if directory.parent in positions:
+                order.add(directory.parent, directory)
+            for name in FlextInfraUtilitiesLazyInitLetters.lazy_init_parent_packages(
+                run, directory
+            ):
+                parent = run.index.package_dir_by_name.get(name)
+                if parent is not None and parent in positions:
+                    order.add(directory, parent)
+        order.prepare()
+        ready: list[tuple[int, Path]] = []
+        planned: list[Path] = []
+        while order.is_active():
+            for directory in order.get_ready():
+                heappush(ready, (positions[directory], directory))
+            _, directory = heappop(ready)
+            planned.append(directory)
+            order.done(directory)
+        return planned
 
     @classmethod
     def lazy_init_file_plans(
@@ -301,7 +340,7 @@ class FlextInfraUtilitiesLazyInitPlan:
                 ).declaration_only
             ):
                 continue
-            generated = text is not None and text.startswith(c.Infra.AUTOGEN_HEADER)
+            generated = text is not None and text.startswith(c.Infra.AUTOGEN_MARKER)
             if any(
                 module.suffix == c.Infra.EXT_PYTHON
                 and module.name != c.Infra.INIT_PY
@@ -354,7 +393,7 @@ class FlextInfraUtilitiesLazyInitPlan:
                 current_pkg=name,
                 surface=name.split(".", maxsplit=1)[0],
                 generated_init=init is not None
-                and init.startswith(c.Infra.AUTOGEN_HEADER),
+                and init.startswith(c.Infra.AUTOGEN_MARKER),
                 importable=bool(name)
                 and all(
                     part.isidentifier() and not iskeyword(part)
@@ -914,7 +953,7 @@ class FlextInfraUtilitiesLazyInitPlan:
                     else ""
                 )
                 published = source.startswith(
-                    c.Infra.AUTOGEN_HEADER
+                    c.Infra.AUTOGEN_MARKER
                 ) and name in FlextInfraUtilitiesLazyInitPlan._lazy_import_names(source)
             return (provider, name) if published else None
 
@@ -1267,7 +1306,7 @@ class FlextInfraUtilitiesLazyInitPlan:
             )
             is not None
             and text.strip()
-            and not text.startswith(c.Infra.AUTOGEN_HEADER)
+            and not text.startswith(c.Infra.AUTOGEN_MARKER)
             for candidate in (pkg_dir, *entry.descendant_child_dirs)
             if str(candidate) in run.index.packages_by_dir
         )

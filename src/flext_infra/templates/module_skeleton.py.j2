@@ -4,7 +4,10 @@
 {%- if managed_header is not none %}{{ managed_header }}
 {% endif -%}
 {%- if module_prefix is none -%}
-"""{{ documentation }}"""
+"""{{ documentation }}{% if copyright_notice is not none %}
+
+{{ copyright_notice }}
+{% endif %}"""
 
 from __future__ import annotations
 {% if base_class is not none %}
@@ -22,7 +25,7 @@ from {{ base_module }} import {{ base_class }}
 {{ class_indent }}{{ indentation }}"""{{ documentation }}"""{% endif %}{% if publications %}
 
 {{ class_indent }}{{ indentation }}if TYPE_CHECKING:{% for name, expression in publications.items() %}
-{{ class_indent }}{{ indentation }}{{ indentation }}{{ name }}: TypeAlias = {{ expression }}{% endfor %}{% endif %}{{ module_suffix }}{% if exports is not none %}
+{{ class_indent }}{{ indentation }}{{ indentation }}{{ name }} = {{ expression }}{% endfor %}{% endif %}{{ module_suffix }}{% if exports is not none %}
 
 __all__: list[str] = [{% for name in exports %}"{{ name }}"{% if not loop.last %}, {% endif %}{% endfor %}]
 {% elif module_prefix is none %}

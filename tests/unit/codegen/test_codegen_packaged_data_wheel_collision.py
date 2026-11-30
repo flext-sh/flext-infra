@@ -9,15 +9,11 @@ from __future__ import annotations
 import sys
 import tarfile
 import zipfile
-from typing import TYPE_CHECKING
+from pathlib import Path
 
 from flext_infra import FlextInfraCli, config
 from tests import c, m, t, tm, u
 from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
-
-if TYPE_CHECKING:
-    from pathlib import Path
-
 
 FIXTURE_DISTRIBUTION = "flext-packaging-fixture"
 FIXTURE_DISTRIBUTION_DATA_DIR = "config"
@@ -72,11 +68,10 @@ class TestsFlextInfraCodegenPackagedDataWheel:
                 root / ".ignore", f"/{environment.relative_to(root).as_posix()}/\n"
             ),
         )
-        resolver = u.Infra.env_value("UV_PROJECT")
-        tm.that(bool(resolver), eq=True)
+        resolver = tm.ok(u.Infra.invocation_runtime_root(Path(__file__).parent))
         tm.ok(
             u.Cli.run_checked(
-                ["uv", "sync", "--project", resolver, "--frozen", "--offline"],
+                ["uv", "sync", "--project", str(resolver), "--frozen", "--offline"],
                 cwd=root,
                 options=m.Cli.ProcessOptions(
                     env={"UV_PROJECT_ENVIRONMENT": str(environment)},

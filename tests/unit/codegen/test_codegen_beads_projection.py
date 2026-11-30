@@ -16,6 +16,62 @@ from tests import c, p, t, tm, u
 pytestmark = c.Tests.MARK.slow
 
 
+@pytest.fixture
+def governed_beads_project(
+    tmp_path: Path,
+    distribution: str,
+) -> tuple[Path, p.Infra.ProjectSpec, p.Infra.CodegenInputs, p.Infra.WorkspaceSpec]:
+    """Provision a real governed checkout with its declared project catalogue.
+
+    Returns:
+        The checkout and the typed declarations consumed by its planner.
+
+    """
+    root = tmp_path / distribution
+    pyproject = u.Tests.WorktreeFixture.initialize_governed_project(
+        root,
+        distribution,
+        beads=u.Tests.BeadsIdentity(
+            workspace=distribution,
+            database=distribution.replace("-", "_"),
+            issue_prefix=distribution,
+        ),
+    )
+    catalogue = tm.ok(u.Infra.load_codegen_inputs(root)).spec
+    tm.ok(
+        u.Cli.toml_write_mapping(
+            pyproject,
+            {
+                **tm.ok(u.Cli.toml_read_json(pyproject)),
+                "build-system": {
+                    "requires": list(catalogue.scaffold.build.requirements),
+                    "build-backend": catalogue.scaffold.build.backend,
+                },
+            },
+        ),
+    )
+    project = u.Tests.project_spec(distribution)
+    tm.ok(
+        u.Cli.yaml_dump(
+            root / "config" / c.Infra.CODEGEN_CONFIG_FILENAME,
+            {
+                "Infra": {
+                    "codegen": {
+                        "repository": {
+                            "project": project.model_dump(mode="json"),
+                        },
+                    },
+                },
+            },
+        ),
+    )
+    inputs = tm.ok(u.Infra.load_codegen_inputs(root))
+    declared = tm.ok(
+        workspace.FlextInfraWorkspaceDetector.load_workspace_spec(root, inputs=inputs),
+    )
+    return root, project, inputs, declared
+
+
 class TestsFlextInfraCodegenBeadsProjection:
     """Keep codegen on its declarative projection boundary."""
 
@@ -26,55 +82,12 @@ class TestsFlextInfraCodegenBeadsProjection:
     )
     @c.Tests.MARK.slow
     def test_governed_builder_uses_project_owned_catalogue(
-        tmp_path: Path,
-        distribution: str,
+        governed_beads_project: tuple[
+            Path, p.Infra.ProjectSpec, p.Infra.CodegenInputs, p.Infra.WorkspaceSpec
+        ],
     ) -> None:
         """Plan real repositories without borrowing another project's identity."""
-        root = tmp_path / distribution
-        pyproject = u.Tests.WorktreeFixture.initialize_governed_project(
-            root,
-            distribution,
-            beads=u.Tests.BeadsIdentity(
-                workspace=distribution,
-                database=distribution.replace("-", "_"),
-                issue_prefix=distribution,
-            ),
-        )
-        catalogue = tm.ok(u.Infra.load_codegen_inputs(root)).spec
-        tm.ok(
-            u.Cli.toml_write_mapping(
-                pyproject,
-                {
-                    **tm.ok(u.Cli.toml_read_json(pyproject)),
-                    "build-system": {
-                        "requires": list(catalogue.scaffold.build.requirements),
-                        "build-backend": catalogue.scaffold.build.backend,
-                    },
-                },
-            ),
-        )
-        project = u.Tests.project_spec(distribution)
-        tm.ok(
-            u.Cli.yaml_dump(
-                root / "config" / c.Infra.CODEGEN_CONFIG_FILENAME,
-                {
-                    "Infra": {
-                        "codegen": {
-                            "repository": {
-                                "project": project.model_dump(mode="json"),
-                            },
-                        },
-                    },
-                },
-            ),
-        )
-        inputs = tm.ok(u.Infra.load_codegen_inputs(root))
-        declared = tm.ok(
-            workspace.FlextInfraWorkspaceDetector.load_workspace_spec(
-                root, inputs=inputs
-            ),
-        )
-
+        root, project, inputs, declared = governed_beads_project
         plan = u.Tests.governed_project_plan(root)
 
         tm.that(plan.workspace.repository, eq=declared.repository)
@@ -84,9 +97,23 @@ class TestsFlextInfraCodegenBeadsProjection:
         )
         tm.that(plan.workspace.repository.package, eq=True)
         tm.that(plan.workspace.project, eq=declared.project)
-        for managed in inputs.spec.managed_file_specs:
-            tm.that((root / managed.path).parent.is_dir(), eq=True)
-        package_dir = root / c.Infra.DEFAULT_SRC_DIR / tm.not_none(project.package_name)
+        package_name = tm.not_none(project.package_name)
+        runtime_names = u.Infra.runtime_module_names(
+            project_name=declared.repository.distribution, codegen=inputs.spec
+        )
+        for entry in inputs.spec.templates.entries:
+            if (
+                entry.ownership is None
+                or declared.repository.role not in entry.profiles
+            ):
+                continue
+            destination = root / entry.destination.format(
+                package_name=package_name,
+                ns=project.namespace_attribute,
+                **runtime_names,
+            )
+            tm.that(destination.parent.is_dir(), eq=True, msg=destination.as_posix())
+        package_dir = root / c.Infra.DEFAULT_SRC_DIR / package_name
         for family in u.Infra.facade_families().values():
             if (package_dir / family.directory).is_dir():
                 tm.that(
@@ -470,7 +497,7 @@ class TestsFlextInfraCodegenBeadsProjection:
         """Regenerating must not strip the checkout's own ledger identity.
 
         Rendering the marker without `project_id` stripped the key on every
-        `make check`, and Beads then minted a fresh identity on next access —
+        generation run, and Beads then minted a fresh identity on next access —
         rig `gmn` lost 2b1a0582-… that way (commit 3e7ba1e).
         """
         root = self._project(

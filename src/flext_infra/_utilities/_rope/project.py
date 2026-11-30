@@ -166,6 +166,20 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
                             child.name
                         )
 
+        def rescan(self) -> None:
+            """Begin a new physical epoch: drop first-read captures, keep plans.
+
+            Shared captures are cleared in place, so every derived view enters
+            the same epoch. A closed observation is a fixed candidate and has no
+            physical reads to renew.
+            """
+            if self._closed_observations:
+                return
+            self._physical.clear()
+            self._states.clear()
+            self._observed_children.clear()
+            self._observed_directories.clear()
+
         def bind_reads(
             self,
             *,
@@ -671,6 +685,20 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
             return files.source_state(path, required=required)
         return u.Cli.atomic_read_binary_file_state(path, required=required).unwrap()
 
+    def rescan_sources(self) -> None:
+        """Begin a new physical source epoch for a first-read overlay view.
+
+        Captures renew and the resolver epoch restarts as for a source-view
+        transition; Rope's own validation then reports the changed resources.
+        """
+        files = self.fscommands
+        if not isinstance(files, self.OverlayFiles):
+            return
+        files.rescan()
+        FlextInfraUtilitiesRopeRuntime.invalidate_annotation_alias_indices()
+        self._invalidate_source_finders()
+        FlextInfraUtilitiesRopeRuntime.project_core(self).module_cache.forget_all_data()
+
     @property
     def source_plans(self) -> tuple[p.Infra.CodegenFilePlan, ...]:
         """Expose the current candidate without copying its original witnesses.
@@ -831,7 +859,7 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
             FlextInfraUtilitiesRopeRuntime.invalidate_annotation_alias_indices()
         self._notify_source_changes(changed, previous_directories)
         if changed_epoch:
-            self._refresh_source_finders()
+            self._invalidate_source_finders()
             # Roots and membership change this project's resolver epoch even
             # when no cached resource changed. Native imported-module and MRO
             # conclusions belong to that epoch; retaining their ASTs is safe,
@@ -920,32 +948,10 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
                 else:
                     observer.resource_changed(resource)
 
-    def _refresh_source_finders(self) -> None:
-        """Re-elect memoized native lookups after membership or root changes.
-
-        No parsed-module cache is cleared. Negative lookups are reconsidered
-        through Rope's own resolver, and unchanged resource elections remain.
-
-        Raises:
-            TypeError: The native resolver returns a non-resource.
-
-        """
-        memo = self._frozen_modules
-        if memo is None:
-            return
-        for name, folder_name in tuple(memo):
-            folder: Folder | None = None
-            if folder_name is not None:
-                path = Path(folder_name)
-                resource = self._source_resource(
-                    path if path.is_absolute() else Path(self.root.real_path) / path,
-                    folder=True,
-                )
-                if not isinstance(resource, Folder):
-                    msg = "module lookup context is not a native folder"
-                    raise TypeError(msg)
-                folder = resource
-            memo[name, folder_name] = self.find_module_native(name, folder)
+    def _invalidate_source_finders(self) -> None:
+        """Discard cached elections so the next native lookup uses the current view."""
+        if self._frozen_modules is not None:
+            self._frozen_modules.clear()
 
     def source_query(
         self, path: Path, predicate: Literal["exists", "isfile", "isdir"]

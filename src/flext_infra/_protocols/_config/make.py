@@ -132,6 +132,16 @@ class FlextInfraProtocolsConfigMake:
             """Value of remote_variable on a remote runner."""
             ...
 
+        @property
+        def converge_variable(self) -> t.NonEmptyStr:
+            """Structural member projected from the owning model.
+
+            Variable make check exports to the generation of its own convergence:
+            the check is the remediation the health refusal asks for, so that
+            generation never needs an earlier green check.
+            """
+            ...
+
     @runtime_checkable
     class MakeVerbSpec(FlextInfraProtocolsConfigContract.ConfigContract, Protocol):
         """Structural data contract projected from the owning model."""
@@ -218,6 +228,11 @@ class FlextInfraProtocolsConfigMake:
         @property
         def make_command(self) -> str:
             """Canonical Make transport for this typed workflow operation."""
+            ...
+
+        @property
+        def make_verb(self) -> str:
+            """Public Make entry point for this typed workflow operation."""
             ...
 
     @runtime_checkable
@@ -331,9 +346,9 @@ class FlextInfraProtocolsConfigMake:
         def fmt_gates(self) -> tuple[t.NonEmptyStr, ...]:
             """Structural member projected from the owning model.
 
-            Gates whose mutating side `make check` drives (formatters). The read-only
-            side runs in `make check`; `make check` never repeats them (single-pass
-            verb law).
+            Gates whose mutating side the `make check` format pass drives
+            (formatters). The read-only side runs in the `make check` gates; its fix
+            pass never repeats them (single-pass verb law).
             """
             ...
 
@@ -743,6 +758,14 @@ class FlextInfraProtocolsConfigMake:
         @property
         def approval_verbs(self) -> tuple[str, ...]:
             """Ordered approval derived once from the validated workflow."""
+            ...
+
+        @property
+        def approval_wrapper_verbs(self) -> tuple[str, ...]:
+            """Structural member projected from the owning model.
+
+            Every public form of an approval operation retains its native handler.
+            """
             ...
 
         @property

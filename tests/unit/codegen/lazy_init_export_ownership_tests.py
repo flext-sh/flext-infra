@@ -112,16 +112,16 @@ class TestsFlextInfraLazyInitOwnership:
         exports_content = u.Tests.generated_init(package_root)
 
         tm.that(exports_content, lacks="FlextDemoHttpTransport")
-        tm.that(exports_content, has='"services"')
         tm.that(
             u.Tests.run_lazy_init_probe(
                 "import flext_demo\n"
                 "from flext_demo import services\n"
                 "from flext_demo.services import http\n"
                 "from flext_demo.services.http import FlextDemoHttpTransport\n"
-                "from flext_demo.services.http import "
+                "from flext_demo.services.http.transport import "
                 "FlextDemoHttpTransport as owner\n"
                 "from flext_tests import tm\n"
+                "assert 'services' not in flext_demo.__all__\n"
                 "assert services is flext_demo.services\n"
                 "assert http is services.http\n"
                 "assert FlextDemoHttpTransport is owner\n"
@@ -286,14 +286,10 @@ class TestsFlextInfraLazyInitOwnership:
         tm.that(u.Tests.generated_init(package), eq=before)
 
     @staticmethod
-    def test_nested_facade_publishes_private_children_root_withholds_them(
+    def test_nested_facade_requires_explicit_publication_of_private_owners(
         tmp_path: Path,
     ) -> None:
-        """A nested package publishes its ``_x`` children; the facade root does not.
-
-        Operator ruling 2026-10-24: export what ``__all__`` holds. Only the
-        public facade root withholds private children and their exports.
-        """
+        """Private owners stay in their declaring package until explicitly exported."""
         repository, package = u.Tests.demo_lazy_init_workspace(tmp_path)
         domain = package / "_runtime"
         records = domain / "_records"
@@ -321,16 +317,13 @@ class TestsFlextInfraLazyInitOwnership:
         )
 
         tm.that(u.Tests.run_lazy_init(repository), eq=0)
-        tm.that(
-            u.Tests.generated_init(domain),
-            has='"RecordOwner": "._records.owner"',
-        )
-        tm.that(u.Tests.generated_init(domain), lacks='"_records": "._records"')
+        tm.that(u.Tests.generated_init(domain), lacks=["RecordOwner", "._records"])
         tm.that(u.Tests.generated_init(package), lacks=["RecordOwner", "_runtime"])
         tm.that(
             u.Tests.run_lazy_init_probe(
                 f"import {package.name} as public\n"
-                f"from {package.name}._runtime import RecordOwner\n"
+                f"from {package.name}._runtime import __all__ as private_exports\n"
+                f"from {package.name}._runtime._records import RecordOwner\n"
                 f"from {package.name}._runtime._records.owner "
                 "import RecordOwner as implementation\n"
                 "print(public.RuntimeFacade.Record.marker)\n"
@@ -341,11 +334,12 @@ class TestsFlextInfraLazyInitOwnership:
                 f"'{package.name}._runtime.facade')\n"
                 "print(public.Payload.__value__ == tuple[str, int])\n"
                 "print('RecordOwner' not in public.__all__)\n"
+                "print('RecordOwner' not in private_exports)\n"
                 "print(RecordOwner is implementation)\n",
                 python_paths=(str(package.parent),),
                 cwd=repository,
             ),
-            eq=["native", "payload", "True", "True", "True", "True", "True"],
+            eq=["native", "payload", "True", "True", "True", "True", "True", "True"],
         )
         initializers = tuple(package.rglob(c.Infra.INIT_PY))
         before = tuple(path.read_bytes() for path in initializers)

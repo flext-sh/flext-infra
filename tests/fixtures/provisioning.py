@@ -206,16 +206,17 @@ def _provision_consumer_template(
             m.Infra.GitRepoRequest(repo_root=_PROJECT_ROOT)
         )
     ).text.strip()
-    providers = Path(superproject) if superproject else _PROJECT_ROOT
     for verb, receipt in (
         ("upg", _CONSUMER_UPGRADE_RECEIPT),
         ("setup", _INFRA_SETUP_RECEIPT),
-        ("gen", "generation-receipt.json"),
+        ("check", "generation-receipt.json"),
         ("build", _CONSUMER_BUILD_RECEIPT),
     ):
         output = tm.ok(
             u.Tests.run_isolated_make(
-                [verb, f"FLEXT={providers}"] if verb == "setup" else [verb],
+                [verb, f"FLEXT={superproject}"]
+                if verb == "setup" and superproject
+                else [verb],
                 cwd=root,
                 env={"GITHUB_TOKEN": os.environ["GITHUB_TOKEN"]},
             ),
@@ -238,10 +239,10 @@ def _provision_consumer_template(
                 ),
             )
             u.Tests.git_bootstrap(root, ("commit", "-q", "-m", "upg: resolved locks"))
-        if verb == "gen":
+        if verb == "check":
             u.Tests.git_bootstrap(root, ("add", "--", c.Infra.DIR_DOCS))
             u.Tests.git_bootstrap(
-                root, ("commit", "-q", "-m", "gen: materialize consumer documentation")
+                root, ("commit", "-q", "-m", "check: materialize consumer documentation")
             )
     environment = u.Infra.runtime_environment_dir(root)
     tm.fail(environment.is_symlink())
@@ -377,7 +378,7 @@ _MAKE_UPGRADE_RECEIPT = c.Tests.MAKE_TEMPLATE_UPG_RECEIPT
 _MAKE_CI_SETUP_RECEIPT = c.Tests.MAKE_TEMPLATE_CI_RECEIPT
 _INFRA_SETUP_RECEIPT = "setup-receipt.json"
 _GIT_MIRRORS_RECEIPT = "mirrors-receipt.txt"
-# Every scenario that provisions the candidate's own environment before `gen`.
+# Every scenario provisions the candidate's own environment before `check`.
 _INFRA_CHECKOUT_SCENARIOS = (
     "builtin",
     "custom",
@@ -409,6 +410,16 @@ def _write_receipt(path: Path, output: p.Cli.CommandOutput) -> None:
     )
 
 
+def _make_template_shape(profile: c.Infra.MakeProfile) -> u.Tests.MakeEnvironmentShape:
+    """Declare the candidate provenance probe for both generated consumers."""
+    verbs = (m.Infra.MakeVerbSpec(name="status", description="Probe activation."),)
+    if profile is c.Infra.MakeProfile.WORKSPACE:
+        return u.Tests.MakeEnvironmentShape(
+            project_name=c.Infra.PKG_ROOT, extra_verbs=verbs
+        )
+    return u.Tests.MakeEnvironmentShape(extra_verbs=verbs)
+
+
 def _provision_make_template(
     run_root: Path,
     profile: c.Infra.MakeProfile,
@@ -416,15 +427,22 @@ def _provision_make_template(
 ) -> None:
     """Resolve one generated consumer through ``make upg`` once per run.
 
-    The upgrade runs under a foreign uv environment with a declared post-upg
-    hook, and a checkout of the resolved result installs every locked tool
-    into cold CI storage; both receipts are what the consumers assert.
+    The nested checkout must discover its native workspace from a caller
+    without Mise on PATH. The upgrade also sees a foreign uv environment and a
+    post-upg hook. A checkout of the resolved result installs every locked tool
+    from cold CI storage; both receipts are what the consumers assert.
     """
     parent = _run_scoped(run_root, "make-templates", profile.value)
     # Git inputs remain immutable file-only mirrors. Native registry wheels,
     # build requirements and cold Mise artifacts still require provisioning.
     git_environment = {**git_environment, "UV_OFFLINE": c.ParserBooleanToken.ZERO}
-    root, _ = u.Tests.render_make_environment(parent, profile, bootstrap=True)
+    credential = {"GITHUB_TOKEN": t.SecretStr(os.environ["GITHUB_TOKEN"])}
+    enclosing = parent / profile.value
+    u.Tests.WorktreeFixture.write_python_project(enclosing, "upgrade-container")
+    u.Tests.copy_tracked_mise_seeds(enclosing)
+    root, _ = u.Tests.render_make_environment(
+        parent, profile, bootstrap=True, shape=_make_template_shape(profile)
+    )
     candidate_url = u.Tests.repository_ref(
         config.Infra.codegen.infra_repository.distribution,
     ).url
@@ -455,6 +473,12 @@ def _provision_make_template(
     hostile_venv = parent / c.Tests.MAKE_TEMPLATE_HOSTILE_VENV
     (hostile_venv / "bin").mkdir(parents=True)
     (hostile_venv / "sentinel").write_text("untouched\n", encoding="utf-8")
+    system_tools = u.Tests.system_path_without_mise(parent, search_path=os.get_exec_path())
+    credential_provider = (
+        system_tools / config.Infra.codegen.make.github_credential_command[0]
+    )
+    if credential_provider.is_symlink():
+        credential_provider.unlink()
     custom = root / c.Infra.CUSTOM_MAKE_FILENAME
     custom.write_text(
         custom.read_text(encoding="utf-8") + ".PHONY: post-upg post-status\n"
@@ -466,9 +490,11 @@ def _provision_make_template(
         u.Tests.run_isolated_make(
             ["--no-print-directory", "upg"],
             cwd=root,
+            private_env=credential,
             env={
                 **git_environment,
                 **u.Tests.hostile_uv_environment(hostile_venv),
+                "PATH": os.pathsep.join((str(hostile_venv / "bin"), str(system_tools))),
             },
         ),
     )
@@ -508,15 +534,19 @@ def _provision_make_template(
         f"post-status:\n\t@$(PROJECT_INFRA_RUN) -I -c {quote(source_probe)}\n",
         encoding="utf-8",
     )
+    cold_environment = {
+        **git_environment,
+        **u.Tests.cold_mise_environment(parent),
+        make.ci.variable: make.ci.value,
+    }
     setup = tm.ok(
         u.Tests.run_isolated_make(
             ["--no-print-directory", "setup"],
             cwd=checkout,
+            private_env=credential,
             env={
-                **git_environment,
                 **u.Tests.hostile_uv_environment(hostile_venv),
-                make.ci.variable: make.ci.value,
-                c.Tests.MISE_DATA_DIR_ENV: str(parent / c.Tests.COLD_MISE_STORAGE),
+                **cold_environment,
             },
         ),
     )
@@ -527,11 +557,7 @@ def _provision_make_template(
         u.Tests.run_isolated_make(
             ["--no-print-directory", "status"],
             cwd=checkout,
-            env={
-                **git_environment,
-                make.ci.variable: make.ci.value,
-                c.Tests.MISE_DATA_DIR_ENV: str(parent / c.Tests.COLD_MISE_STORAGE),
-            },
+            env=cold_environment,
         ),
     )
     _write_receipt(
@@ -548,7 +574,11 @@ def _provision_infra_checkout(run_root: Path, scenario: str) -> None:
     parent = _run_scoped(run_root, "infra-checkouts", scenario)
     root = u.Tests.infra_source_checkout(parent)
     setup = tm.ok(
-        u.Tests.run_isolated_make(["--no-print-directory", "setup"], cwd=root),
+        u.Tests.run_isolated_make(
+            ["--no-print-directory", "setup"],
+            cwd=root,
+            private_env={"GITHUB_TOKEN": t.SecretStr(os.environ["GITHUB_TOKEN"])},
+        ),
     )
     _write_receipt(parent / _INFRA_SETUP_RECEIPT, setup)
 
@@ -669,7 +699,7 @@ def resolved_make_templates(
             eq=True,
             msg=upgrade.stdout + upgrade.stderr,
         )
-        templates[profile] = parent / profile.value / "fixture-project"
+        templates[profile] = parent / profile.value / _make_template_shape(profile).project_name
     return templates
 
 

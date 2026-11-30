@@ -173,7 +173,7 @@ class FlextInfraUtilitiesCodemodNative:
                 "has": {
                     "kind": "comment",
                     "nthChild": 1,
-                    "regex": rf"^{re.escape(c.Infra.AUTOGEN_HEADER)}$",
+                    "regex": rf"^{re.escape(c.Infra.AUTOGEN_MARKER)}",
                 },
             },
         }
@@ -333,7 +333,7 @@ class FlextInfraUtilitiesCodemodNative:
             scopes: Mapping[str, t.StrTuple] = (
                 cls.codemod_native_scopes(snapshot, root, spec.scopes)
                 if rule_ids is None
-                or cls._selection_consumes_scopes(spec, rule_ids, catalog)
+                or cls._selection_consumes_scopes(snapshot, spec, rule_ids, catalog)
                 else MappingProxyType({})
             )
             rules = cls.codemod_native_rules(
@@ -428,6 +428,7 @@ class FlextInfraUtilitiesCodemodNative:
     @classmethod
     def _selection_consumes_scopes(
         cls,
+        snapshot: p.Infra.WorkspaceSnapshot,
         spec: p.Infra.CodegenAstGrepSpec,
         rule_ids: Sequence[str],
         catalog: Sequence[t.JsonMapping],
@@ -447,7 +448,7 @@ class FlextInfraUtilitiesCodemodNative:
         selected = frozenset(rule_ids)
         if any(
             entry.facts == c.Infra.CODEMOD_SCOPE_FACTS
-            and cls._renderer_selects_rule_ids(entry, selected)
+            and cls._renderer_selects_rule_ids(snapshot, entry, selected)
             for entry in spec.renderers
         ):
             return True
@@ -703,7 +704,7 @@ class FlextInfraUtilitiesCodemodNative:
             snapshot, root, spec, rule_ids=rule_ids
         )
         return FlextInfraUtilitiesCodemodRules.codemod_compose_rule_plan(
-            root, {root: provider}, rule_ids=rule_ids
+            root, {root: provider}, rule_ids=rule_ids, snapshot=snapshot
         )
 
     @classmethod
@@ -749,7 +750,7 @@ class FlextInfraUtilitiesCodemodNative:
                     frozenset(entry.enforce).union(
                         *(
                             catalog.get(shape, ())
-                            for shape in cls._renderer_shapes(entry)
+                            for shape in cls._renderer_shapes(snapshot, entry)
                         )
                     )
                 )
@@ -968,7 +969,9 @@ class FlextInfraUtilitiesCodemodNative:
 
     @classmethod
     def _renderer_shapes(
-        cls, entry: p.Infra.CodegenAstGrepRendererSpec
+        cls,
+        snapshot: p.Infra.WorkspaceSnapshot,
+        entry: p.Infra.CodegenAstGrepRendererSpec,
     ) -> frozenset[str]:
         """Read a renderer's registered shapes, declared or derived.
 
@@ -987,7 +990,7 @@ class FlextInfraUtilitiesCodemodNative:
             raise TypeError(msg)
         return frozenset(
             u.type_adapter(TypeForm(Sequence[str])).validate_python(
-                producer(), strict=True
+                producer(snapshot), strict=True
             )
         )
 
@@ -1020,8 +1023,9 @@ class FlextInfraUtilitiesCodemodNative:
                 entry
                 for entry in spec.renderers
                 if selected is None
-                or cls._renderer_selects_rule_ids(entry, selected)
-                or c.Infra.CODEMOD_IMPORT_HEADER_SHAPE in cls._renderer_shapes(entry)
+                or cls._renderer_selects_rule_ids(snapshot, entry, selected)
+                or c.Infra.CODEMOD_IMPORT_HEADER_SHAPE
+                in cls._renderer_shapes(snapshot, entry)
             ),
             facts,
             lambda rule_id, _claimed: (
@@ -1059,7 +1063,7 @@ class FlextInfraUtilitiesCodemodNative:
         for entry in entries:
             with cls._producer_progress(entry.name, project):
                 rendered = cls.codemod_native_render(snapshot, project, entry, computed)
-            shapes = cls._renderer_shapes(entry)
+            shapes = cls._renderer_shapes(snapshot, entry)
             for rule_id, document in rendered.items():
                 shape = rule_id.partition(c.Infra.CODEMOD_GENERATED_ID_SEPARATOR)[0]
                 if shape not in shapes:
@@ -1124,6 +1128,7 @@ class FlextInfraUtilitiesCodemodNative:
     @classmethod
     def _renderer_selects_rule_ids(
         cls,
+        snapshot: p.Infra.WorkspaceSnapshot,
         entry: p.Infra.CodegenAstGrepRendererSpec,
         rule_ids: frozenset[str],
     ) -> bool:
@@ -1143,7 +1148,7 @@ class FlextInfraUtilitiesCodemodNative:
             for rule_id in rule_ids
             if separator in rule_id
         }
-        return bool(shapes.intersection(cls._renderer_shapes(entry)))
+        return bool(shapes.intersection(cls._renderer_shapes(snapshot, entry)))
 
     @classmethod
     def native_utilities(

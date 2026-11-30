@@ -150,10 +150,9 @@ Make surfaces and documentation are changed at their canonical owner.
     @staticmethod
     def test_rejects_invented_make_selectors() -> None:
         """Test rejects invented make selectors."""
-        content = """```bash
-make test PROJECT=flext-demo MATCH=unit
-```
-"""
+        content = (
+            f"```bash\nmake {c.Infra.VERB_TEST} PROJECT=flext-demo MATCH=unit\n```\n"
+        )
 
         issues = u.Infra.docs_command_contract_content_issues(
             content,
@@ -220,7 +219,7 @@ PYTHONPATH=src python -m pytest tests/unit
         )
 
         tm.that(len(issues), eq=1)
-        tm.that(issues[0].message, has="bypasses `make test`")
+        tm.that(issues[0].message, has="bypasses `make tests`")
 
     @staticmethod
     def test_rejects_direct_tool_execution() -> None:

@@ -262,7 +262,7 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
         # Comments may name other verbs; no hook command runs them.
         for line in hook.splitlines():
             if "bash -eu -o pipefail -c" in line:
-                tm.that(line, lacks=["make pre-commit", "make check", "make check"])
+                tm.that(line, lacks=["make pre-commit", "make fmt", "make fix"])
 
     @staticmethod
     @c.Tests.MARK.parametrize("profile", tuple(c.Infra.MakeProfile))

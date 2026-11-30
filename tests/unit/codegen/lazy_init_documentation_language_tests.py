@@ -156,10 +156,12 @@ class TestsFlextInfraLazyInitDocumentationLanguage:
             encoding=c.DEFAULT_ENCODING,
         )
         before = (package / c.Infra.INIT_PY).read_bytes()
-        with u.Tests.raises(
-            u.Yaml.YAMLError if invalid == "yaml" else c.ValidationError
-        ):
-            u.Tests.create_lazy_init_service(root).plan_files()
+        service = u.Tests.create_lazy_init_service(root)
+        if invalid == "yaml":
+            with u.Tests.raises(u.Yaml.YAMLError):
+                service.plan_files()
+        else:
+            tm.fail(service.plan_files(), has="documentation_language")
         tm.that((package / c.Infra.INIT_PY).read_bytes(), eq=before)
 
     @staticmethod

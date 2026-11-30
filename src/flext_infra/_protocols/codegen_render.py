@@ -560,6 +560,7 @@ class FlextInfraProtocolsCodegenRender:
         base_class: t.NonEmptyStr | None
         base_module: t.NonEmptyStr | None
         docstring: str | None
+        copyright_notice: str | None
         module_prefix: str | None
         module_suffix: str
         class_bases: tuple[str, ...]

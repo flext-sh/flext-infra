@@ -163,9 +163,6 @@ class FlextInfraRopeNativeProject(Project):
     ) -> File | Folder | None:
         """Elect through Rope's own finder without consulting the freeze memo.
 
-        Refresh paths reuse this entry after membership changes invalidated
-        memoized elections, so a stale memo must never answer them.
-
         Returns:
             The native module resource, or no matching module.
 

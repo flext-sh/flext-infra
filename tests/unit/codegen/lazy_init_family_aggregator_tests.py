@@ -34,14 +34,14 @@ class TestsFlextInfraLazyInitFamilyAggregator:
         """Double-underscore implementation packages never displace their wrapper."""
         repository, package = u.Tests.create_lazy_init_workspace(tmp_path)
         context = package / "_models" / "_context"
-        parts = context / "_scope"
+        parts = context / "__scope"
         parts.mkdir(parents=True)
         (parts / "flextscope_part_03.py").write_text(
             f"class {part_name}:\n    marker = True\n__all__ = ['{part_name}']\n",
             encoding=c.Infra.ENCODING_DEFAULT,
         )
         (context / "_scope.py").write_text(
-            "from ._scope import flextscope_part_03\n"
+            "from .__scope import flextscope_part_03\n"
             f"class FlextScope(flextscope_part_03.{part_name}):\n    pass\n"
             "__all__ = ['FlextScope']\n",
             encoding=c.Infra.ENCODING_DEFAULT,
@@ -110,15 +110,17 @@ class TestsFlextInfraLazyInitFamilyAggregator:
             encoding=c.Infra.ENCODING_DEFAULT,
         )
 
-        # Decision 1: a static class alias imports its class and binds the letter.
         tm.that(
-            generated.splitlines(),
-            has=[
-                f"    from {package_root.name}.constants import FlextTestAggConstants",
-                "    c = FlextTestAggConstants",
-            ],
+            u.Tests.run_lazy_init_probe(
+                f"from {package_root.name} import FlextTestAggConstants, c\n"
+                f"from {package_root.name}.constants import "
+                "FlextTestAggConstants as Owner\n"
+                "print(FlextTestAggConstants is Owner is c)\n",
+                python_paths=(str(package_root.parent),),
+                cwd=repository_root,
+            ),
+            eq=["True"],
         )
-        tm.that(generated, lacks="FlextTestAggConstants as c")
         entries, _refs = u.Infra.lazy_import_mapping_source(generated)
         tm.that(dict(entries).get(".constants", ()), eq=("FlextTestAggConstants", "c"))
         tm.that(generated, lacks="_exports_typing_aggregate")

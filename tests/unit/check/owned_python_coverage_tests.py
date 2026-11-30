@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from flext_infra import gates
-from tests import c, m, tm
+from tests import c, m, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -37,6 +37,7 @@ class TestsFlextInfraOwnedPythonCoverage:
     ) -> None:
         """A clean conventional root cannot hide a defect in another owned target."""
         project = real_python_package
+        u.Tests.provision_checkout(project)
         pyproject = project / c.PYPROJECT_FILENAME
         pyproject.write_text(
             pyproject.read_text(encoding="utf-8")

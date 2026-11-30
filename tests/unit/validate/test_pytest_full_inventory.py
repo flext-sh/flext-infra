@@ -309,13 +309,15 @@ class TestsFlextInfraPytestFullInventory:
             (c.Infra.PytestExecutionMode.INCREMENTAL, None),
         ],
     )
-    def test_only_full_execution_owns_no_deadline(
+    def test_only_unconfined_full_execution_owns_no_deadline(
         tmp_path: Path,
         mode: c.Infra.PytestExecutionMode,
         deadline: float | None,
     ) -> None:
-        """A run context's deadline is absent exactly when its mode is FULL."""
-        with u.Tests.raises(m.ValidationError, match="only full execution"):
+        """Only an unconfined FULL run may omit its deadline."""
+        with u.Tests.raises(
+            m.ValidationError, match="only unconfined full execution owns no deadline"
+        ):
             m.Infra.PytestRunContext(
                 execution_mode=mode,
                 testmon_db=tmp_path / "testmon",

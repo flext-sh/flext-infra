@@ -124,7 +124,7 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
         unresolved: set[tuple[Path, str, str]] = set()
         try:
             working, import_findings = cls._declaration_import_rewrites(
-                project, working
+                project, working, project_roots=workspace.snapshot.members
             )
             findings.extend(import_findings)
             if working != sources:
@@ -134,7 +134,7 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
                     working,
                 )
             for path in sorted(sources):
-                if sources[path].startswith(c.Infra.AUTOGEN_HEADER):
+                if sources[path].startswith(c.Infra.AUTOGEN_MARKER):
                     continue
                 policy = workspace.convention(path).module_policy
                 family = cls._source_family(path)
@@ -252,6 +252,8 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
         cls,
         project: p.Infra.RopeProject,
         sources: Mapping[Path, str],
+        *,
+        project_roots: tuple[Path, ...],
     ) -> tuple[
         MutableMapping[Path, str],
         tuple[p.Infra.DeclarationRelocationFinding, ...],
@@ -260,35 +262,37 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
 
         An own-namespace provider has to relocate; importing its defining leaf
         does not repair the dependency. Unresolved identities remain typed red
-        findings while the other safe semantic edits can proceed.
+        findings while the other safe semantic edits can proceed. Each source
+        retains its elected checkout owner when the native project spans
+        independent repositories; namespace queries use the planned source view.
+        Namespace discovery propagates ``ValueError`` for a source without an
+        elected project owner.
 
         Returns:
             Proposed sources and every dependency lacking a permitted owner.
 
         """
         layers = FlextInfraUtilitiesImportLaw
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
         root = Path(project.root.real_path)
         proposed = dict(sources)
         findings: list[p.Infra.DeclarationRelocationFinding] = []
         graph, _modules = layers.snapshot_import_graph(
             project,
             resources=tuple(
-                runtime.file_resource_at(project, path)
+                FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(project, path)
                 for path in sources
                 if path.suffix == c.Infra.EXT_PYTHON
             ),
         )
         for path, source in sources.items():
-            if source.startswith(c.Infra.AUTOGEN_HEADER):
+            if source.startswith(c.Infra.AUTOGEN_MARKER):
                 continue
-            located = layers.import_namespace(root, path)
+            located = cls._declaration_import_namespace(
+                path, project_roots=project_roots, source_project=project
+            )
             if located is None:
                 continue
-            namespace, module = located
-            package = FlextInfraUtilitiesProjectDiscovery.package_name_for_dir(
-                namespace, project_root=root, source_project=project
-            )
+            namespace, module, package = located
             if (
                 layers.import_module_role(
                     module,
@@ -306,7 +310,7 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
                     path,
                     source,
                     namespace,
-                    runtime,
+                    FlextInfraUtilitiesRopeRuntimeModules,
                     root,
                     sources,
                 ),
@@ -320,6 +324,52 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
                     exports,
                 )
         return proposed, tuple(findings)
+
+    @staticmethod
+    def _declaration_import_namespace(
+        path: Path,
+        *,
+        project_roots: tuple[Path, ...],
+        source_project: p.Infra.RopeProject,
+    ) -> tuple[Path, str, str] | None:
+        """Resolve a declaration namespace through its elected checkout owner.
+
+        Returns:
+            The namespace, dotted module and declared package, or no namespace.
+
+        Raises:
+            ValueError: If a source has no elected project owner.
+
+        """
+        resolved = path.resolve()
+        boundary = max(
+            (member for member in project_roots if resolved.is_relative_to(member)),
+            key=lambda member: len(member.parts),
+            default=None,
+        )
+        owner = (
+            FlextInfraUtilitiesProjectDiscovery.nearest_project_root(
+                boundary, resolved, source_project=source_project
+            )
+            if boundary is not None
+            else None
+        )
+        if owner is None or owner not in project_roots:
+            msg = f"declaration source project owner is unresolved: {path}"
+            raise ValueError(msg)
+        located = FlextInfraUtilitiesImportLaw.import_namespace(
+            owner, path, source_project=source_project
+        )
+        if located is None:
+            return None
+        namespace, module = located
+        return (
+            namespace,
+            module,
+            FlextInfraUtilitiesProjectDiscovery.package_name_for_dir(
+                namespace, project_root=owner, source_project=source_project
+            ),
+        )
 
     @classmethod
     def _collect_settings_exports(
@@ -617,7 +667,7 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
         targets: list[tuple[Path, str, str]] = []
         for path, source in sources.items():
             if path.parent.parent != package or source.startswith(
-                c.Infra.AUTOGEN_HEADER,
+                c.Infra.AUTOGEN_MARKER,
             ):
                 continue
             family = FlextInfraUtilitiesCodegenNamespace.facade_family_of_directory(
@@ -1085,7 +1135,7 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
     ) -> str:
         if content[0] == content[1]:
             return content[0]
-        if content[0].startswith(c.Infra.AUTOGEN_HEADER):
+        if content[0].startswith(c.Infra.AUTOGEN_MARKER):
             msg = f"declaration-relocation: generated consumer {resource.path}"
             raise ValueError(msg)
         runtime = FlextInfraUtilitiesRopeRuntimeModules
