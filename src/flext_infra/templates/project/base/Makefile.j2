@@ -146,7 +146,13 @@ VERB_CONTRACT := $(filter {{ ((contract_env_values | list) + (contract_env_value
 ifeq ($(strip $({{ make.ci.variable }})),{{ make.ci.value }})
 override APPROVAL_CONTEXT := {{ make.ci.value }}
 ifneq ($(filter $(if $(VERB_CONTRACT),,upg) _upg%,$(MAKECMDGOALS)),)
+{% if dist == "flext-infra" -%}
+ifneq ($(GITHUB_EVENT_NAME)/$(GITHUB_JOB)/$(GITHUB_WORKFLOW_REF),issue_comment/infra-maintenance/$(GITHUB_REPOSITORY)/.github/workflows/ci.yml@$(GITHUB_REF))
 $(error Resolution and member propagation are forbidden in CI)
+endif
+{% else -%}
+$(error Resolution and member propagation are forbidden in CI)
+{% endif -%}
 endif
 endif
 

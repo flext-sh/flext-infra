@@ -258,6 +258,16 @@ inherited project/interpreter selectors through `make.native_environment_unset` 
 pass the elected root and interpreter explicitly. Verification does not rewrite locks.
 The new upgrade route remains a target until native help and execution prove it.
 
+Infra maintenance is requested with `/infra-maintain <full PR head SHA>` in
+the PR conversation. The integration branch owns the issue-comment workflow.
+A repository writer can request native generation and upgrade for an open
+same-repository PR at that exact head. The runner builds with read-only
+repository permissions. A separate job constructs an immutable Git candidate
+from the native Makefile, package metadata and locks. The connector compares
+the candidate against the requested parent and advances the PR ref with an
+expected-head lease and `force=false`. This publication triggers ordinary
+PR validation. Approval CI continues to install frozen locks.
+
 Bootstrap rollout uses the existing declared `codegen generate` surfaces for makefile,
 pyproject, mise-config, envrc and workflows. Each retains normal native admission and
 publication. Component publication does not replace full generation acceptance or
