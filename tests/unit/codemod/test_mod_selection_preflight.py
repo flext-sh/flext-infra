@@ -8,10 +8,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from flext_infra import codemod, infra, services
+from flext_infra import FlextInfraSettings, codemod, infra, services
 from tests import c, m, p, r, t, tm, u
 
 if TYPE_CHECKING:
+    from collections.abc import Generator
     from pathlib import Path
 
 
@@ -65,10 +66,10 @@ class TestsFlextInfraModSelectionPreflight:
 
     @u.Tests.fixture
     @staticmethod
-    def generated_rule_checkout(tmp_path: Path) -> Path:
-        """Prepare the real checkout, runtime and independent authored rule.
+    def generated_rule_checkout(tmp_path: Path) -> Generator[Path]:
+        """Elect the real checkout's runtime and independent authored rule.
 
-        Returns:
+        Yields:
             The checkout whose generated rule selection remains unplanned.
 
         """
@@ -83,7 +84,14 @@ class TestsFlextInfraModSelectionPreflight:
                 ),
             },
         )
-        return root
+        prior = FlextInfraSettings.fetch_global().Infra.runtime_root
+        FlextInfraSettings.update_global(Infra={"RUNTIME_ROOT": str(root)})
+        try:
+            yield root
+        finally:
+            FlextInfraSettings.update_global(
+                Infra={"RUNTIME_ROOT": None if prior is None else str(prior)}
+            )
 
     @staticmethod
     def test_generated_id_is_deferred_when_authored_catalogue_has_no_match(
@@ -91,6 +99,8 @@ class TestsFlextInfraModSelectionPreflight:
     ) -> None:
         """Singular selection leaves generation to its established native plan."""
         root = generated_rule_checkout
+        environment = tm.ok(u.Infra.codemod_target_environment(root))
+        tm.that(environment.prefix, eq=root / c.Infra.ENVIRONMENT_DIRECTORY)
         generated = f"renderer{c.Infra.CODEMOD_GENERATED_ID_SEPARATOR}fixture"
         authored = u.Infra.codemod_compose_rule_plan(
             root, {root: None}, rule_ids=(generated,)
