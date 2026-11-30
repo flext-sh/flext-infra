@@ -1,4 +1,4 @@
-# AUTO-GENERATED FILE — Regenerate with: make gen
+# AUTO-GENERATED FILE — Regenerate with: make check
 """Source-derived structural model contracts.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
@@ -674,6 +674,15 @@ class FlextInfraProtocolsConfigMake:
     @runtime_checkable
     class MakeAdmissionSpec(MakeAdmissionLimitsSpec, Protocol):
         """Structural data contract projected from the owning model."""
+
+        @property
+        def host_load_gate(self) -> bool:
+            """Structural member projected from the owning model.
+
+            Whether rendered verbs refuse above max_load5; false only for test-
+            fabric fixture projects (ADR-032).
+            """
+            ...
 
         @property
         def overrides(
