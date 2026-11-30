@@ -1,0 +1,8 @@
+{
+  "execution_mode": "global-incremental",
+  "isolated_fixture": false,
+  "testmon_db": "/home/marlonsc/flext/worktrees/infra-setup-editable/.testmondata",
+  "deadline_monotonic": 7002.902549945,
+  "report_directory": "/home/marlonsc/flext/worktrees/infra-setup-editable/.reports/tests/20261126T123101.163344Z-2492",
+  "profile_sha256": null
+}

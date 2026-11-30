@@ -1,0 +1,1 @@
+tests.unit.codemod.test_rope_contract_fields.TestsFlextInfraRopeFieldContracts::test_real_defaults_preserve_runtime_and_converge[values: Meta[list[str], Field(default_factory=list)]-True]

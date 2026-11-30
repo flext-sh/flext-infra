@@ -1,0 +1,35 @@
+INFO: check: registry initialization start
+INFO: check: registry initialization complete
+INFO: check: selection start phase=complete
+INFO: check: selection complete projects=1 gates=6
+INFO: check: preparation start identity=True
+INFO: check: preparation complete projects=1
+INFO: check: prerequisite planning start projects=1
+INFO: check: prerequisite planning complete gates=1
+INFO: check: prerequisite wave start gate=lint jobs=1
+INFO: gate_executed project=infra-setup-editable gate=lint passed=True elapsed=2.32
+2026-11-26T12:30:34.566291Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=2333.58 failed=0 skipped=0 total_stages=1
+INFO: check: prerequisite wave complete gate=lint
+    [OK] lint           0 errors  (2.32s)
+[1/1] infra-setup-editable check ...
+INFO: gate_executed project=infra-setup-editable gate=markdown-format passed=True elapsed=2.612
+2026-11-26T12:30:38.888275Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=2612.8 failed=0 skipped=0 total_stages=1
+INFO: gate_executed project=infra-setup-editable gate=markdown passed=True elapsed=2.644
+2026-11-26T12:30:38.919374Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=2645.28 failed=0 skipped=0 total_stages=1
+INFO: gate_executed project=infra-setup-editable gate=format passed=True elapsed=5.338
+2026-11-26T12:30:41.618182Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=5344.56 failed=0 skipped=0 total_stages=1
+INFO: gate_executed project=infra-setup-editable gate=markdown-code passed=True elapsed=6.933
+2026-11-26T12:30:43.210906Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=6933.06 failed=0 skipped=0 total_stages=1
+INFO: gate_executed project=infra-setup-editable gate=conflict-markers passed=True elapsed=7.251
+2026-11-26T12:30:46.487892Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=10209.31 failed=0 skipped=0 total_stages=1
+    [OK] format         0 errors  (5.34s)
+    [OK] markdown       0 errors  (2.64s)
+    [OK] markdown-format     0 errors  (2.61s)
+    [OK] markdown-code     0 errors  (6.93s)
+    [OK] conflict-markers     0 errors  (7.25s)
+  [OK] check    infra-setup-editable     10.28s
+
+-- check summary --
+Total: 1  Success: 1  Failed: 0  Skipped: 0  (12.66s)
+INFO: Reports: /home/marlonsc/flext/worktrees/infra-setup-editable/.reports/gates/20261126T123027.924416Z-4171179/check/ebb17fb2-41c5-4fd9-99b9-c8005916176b/check-report.md
+INFO:          /home/marlonsc/flext/worktrees/infra-setup-editable/.reports/gates/20261126T123027.924416Z-4171179/check/ebb17fb2-41c5-4fd9-99b9-c8005916176b/check-report.sarif
