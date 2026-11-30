@@ -574,7 +574,11 @@ def _provision_infra_checkout(run_root: Path, scenario: str) -> None:
     parent = _run_scoped(run_root, "infra-checkouts", scenario)
     root = u.Tests.infra_source_checkout(parent)
     setup = tm.ok(
-        u.Tests.run_isolated_make(["--no-print-directory", "setup"], cwd=root),
+        u.Tests.run_isolated_make(
+            ["--no-print-directory", "setup"],
+            cwd=root,
+            private_env={"GITHUB_TOKEN": t.SecretStr(os.environ["GITHUB_TOKEN"])},
+        ),
     )
     _write_receipt(parent / _INFRA_SETUP_RECEIPT, setup)
 
