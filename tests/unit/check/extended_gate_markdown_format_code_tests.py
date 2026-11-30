@@ -41,7 +41,7 @@ class TestsFlextInfraMarkdownFormatAndCodeGates:
         "```python\nx = 1\n```\n"
     )
     # rumdl fmt reads the generated .rumdl.toml; the fixtures
-    # materialize that projection the way `make gen` does.
+    # materialize that projection the way `make check` does.
     RULES_CONFIG = u.Infra.markdown_native_configuration(
         config.Infra.tooling.tools.markdown,
         config.Infra.codegen.markdown_exclude_globs,
@@ -170,7 +170,7 @@ class TestsFlextInfraMarkdownFormatAndCodeGates:
 
         tm.fail(result.result.passed)
         tm.that(len(result.issues), eq=1)
-        tm.that(result.issues[0].message, has="make gen")
+        tm.that(result.issues[0].message, has="make check")
 
     def test_code_gate_clean_block_passes(self, tmp_path: Path) -> None:
         """Test code gate clean block passes."""
