@@ -293,10 +293,24 @@ class FlextInfraWorkspaceRoutes:
 
         """
         make = inputs.spec.make
+        ci_token = u.Infra.env_value(make.ci.variable)
         complete = (
             params.phase == c.Infra.CheckPhase.COMPLETE
-            and u.Infra.env_value(make.ci.variable) != make.ci.pre_commit_value
+            and ci_token != make.ci.pre_commit_value
         )
+        # Outside CI and the commit hook, every phase first repairs its own
+        # stale projections (ADR-037): a consumer whose projected Makefile
+        # predates the converging check heals through `make check` alone.
+        if ci_token not in {make.ci.value, make.ci.pre_commit_value}:
+            healed = infra.codegen_conform(
+                m.Infra.CodegenConformRequest(
+                    root=root,
+                    scope=c.Infra.CodegenConformScope.SELF,
+                    mode=c.Infra.CodegenConformMode.APPLY,
+                )
+            )
+            if healed.failure:
+                return r[bool].from_failure(healed)
         status = cls._captured_gate_status(params, inputs)
         if status.failure:
             return r[bool].from_failure(status)

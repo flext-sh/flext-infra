@@ -262,13 +262,11 @@ class TestsFlextInfraScriptDispatchMakefile:
         public_line = next(
             line for line in rendered.splitlines() if line.startswith("PUBLIC_VERBS :=")
         )
-        tm.ok(" gen" in public_line)
+        # ADR-037: generation is a step of the converging check, never a verb.
+        tm.fail(" gen " in f"{public_line} ")
         tm.fail(" codegen" in public_line)
         tm.fail("_DEFAULT_gen" in rendered)
-        # S1 (operator law 2026-09-14): gen dispatches unconditionally to
-        # _builtin_gen_all; there is no CHECK_ONLY selector, no separate
-        # check-mode recipe, and no `conform` verb left at all.
-        tm.ok("_builtin-gen: _builtin_gen_all" in rendered)
+        tm.fail("_builtin-gen:" in rendered)
         tm.fail("_builtin-conform" in rendered)
         tm.fail("_builtin_gen_check" in rendered)
         tm.fail("_builtin_gen_apply" in rendered)
