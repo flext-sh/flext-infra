@@ -47,10 +47,13 @@ required validation.
 ## Quality Gates
 
 Consult `make help` for the current command surface. Each verb performs its declared
-operation. Locally, `make check` converges generation, repairs and formatting before
-validating the selected phase. CI and commit hooks verify without repairs or
-publication. `make check` defaults to the primary phase; outside commit hooks,
-`CHECK_PHASE=complete` adds projection and documentation validation. Environment setup
+operation. `make setup` installs the committed frozen locks; only `make upg` resolves
+updates and writes locks. Ordinary validation uses `make check` (primary by default) and
+incremental `make tests`. Request `make check-full` and `make tests-full` on demand or
+when the active acceptance requires complete evidence. Both check forms converge
+generation, repairs and formatting locally before verifying their selected phase. In CI
+and commit hooks, checking runs without repairs or publication. Outside commit hooks,
+complete checking adds projection and documentation validation. Environment setup
 delegates tool provisioning to Mise and project/workspace installation to native uv
 declarations and locks. Python runs the installed project; no custom Python bootstrap or
 lock parser precedes installation.
