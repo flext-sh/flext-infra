@@ -9,7 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from flext_infra import codegen, refactor
+from flext_infra import codegen, m, refactor
 
 if TYPE_CHECKING:
     from flext_infra import p
@@ -50,7 +50,7 @@ class FlextInfraPreviewWiring:
             check_only=request.check_only,
             dry_run=request.dry_run_mode,
             output_format=request.output_format,
-            options=request,
+            options=m.Infra.CensusOptions.model_validate(request, from_attributes=True),
             source_preview=self.source_preview(request.repository_root),
         ).execute()
 
