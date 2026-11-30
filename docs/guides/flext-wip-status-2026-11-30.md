@@ -7,7 +7,7 @@ SPDX-License-Identifier: MIT
 
 ## Document control
 
-- Version: **1.1**.
+- Version: **1.2**.
 - Date: **2026-11-30**, America/Sao_Paulo.
 - Author: **Marlon Costa <marlon.costa@datacosmos.com.br>**, Datacosmos.
 - Delivery status: **IN PROGRESS**.
@@ -71,7 +71,7 @@ those probes or request host access as an automatic prerequisite for remote work
 
 | Scope | Revision or branch | State at this snapshot |
 | --- | --- | --- |
-| Infra integration | `046fcaae035ede5bc03bd573db66a2223b338084` | #2949 and #2948 merged; temporary diagnostics remain; exact post-merge CI/Docs/Release newly running |
+| Infra integration | `046fcaae035ede5bc03bd573db66a2223b338084` | #2949 and #2948 merged; temporary diagnostics remain; exact post-merge CI and Docs passed; Sonar failed; final Release validation still running at snapshot |
 | Infra #2948 | Head `0a0d5ff0289c70c10fe9f8cfe11e7c30a4e15c29`; merge `046fcaae035ede5bc03bd573db66a2223b338084` | Closed and merged; normal base merge and initial handoff retained; runtime acceptance remains open |
 | Infra #2948 tree before revision 1.1 | `e914320d46f5055be93c52ea42d99327f64aa4a4` | Original five diagnostic/documentation paths plus this handoff; integrated `op` retained |
 | Infra #2949 | Head `2924e6866341f9015d40a396022c7a5f6d6d8bdc`; merge `e6e0a8093abc363f53d92d4a9ca2766c4a500f25` | Closed and merged; specific projection/consumer acceptance still needs its receipts |
@@ -109,7 +109,7 @@ The regression test remains byte-identical to integration, blob
 
 | Receipt | Actual revision and population | Result and limit |
 | --- | --- | --- |
-| [Current integration CI 46419308271][current-integration-ci], job `141850020212` | Integrated `046fcaae` | Newly running at snapshot; exact result must be read before claiming qualification |
+| [Current integration CI 46419308271][current-integration-ci], job `141850020212` | Integrated `046fcaae`, checkout log 187 | Success: 2,655 passed/117.63 s, runtime warnings 0; Rope dc.9 still installed. COMPLETE/FULL skipped. |
 | [Current integration Docs 46419308305][current-integration-docs], job `141850020117` | Integrated `046fcaae`, checkout log 181 | Success: `make build` produced wheel/sdist `0.12.3`; lint and Pyrefly 0. Documentation/projection qualification and deployment skipped; no finding against this Markdown was reported. |
 | [Preceding integration CI 46418454485][previous-integration-ci], job `141847101676` | Integrated `e6e0a809` | Setup/PRIMARY green; 2,655 passed in 171.24 s, runtime warnings 0; COMPLETE/FULL skipped |
 | [Synced candidate CI 46418971776][synced-candidate-ci], job `141849203765` | Head `0a0d5ff0`, after normal base merge | Failure: 1 failed, 1,052 passed/87.06 s; runtime warnings 0. `test_family_flatten.py:118` exceeded 2 s in native Rope parsing through `nesting_cst.py:595`. No documentary cause was reported. |
@@ -140,6 +140,23 @@ no `APPROVED` review or unresolved inline thread. Release-plan and
 Semgrep succeeded; Cubic was neutral because its monthly review quota
 was exhausted. A neutral check is not a new independent review. Any
 changed HEAD requires evidence and review to be reconciled again.
+
+### Documentation revision 1.1 CI
+
+The [CI for documentation commit `8003713d`][handoff-v11-ci] ran preview
+`dba9f30e7abc141fddd2ecb610009eac7be09312`, merging that HEAD with
+`046fcaae`. Setup and PRIMARY passed; tests reported **1 failed,
+600 passed in 42.95 s**, runtime warnings 0, with the original population
+of 2,655 cases and three workers. `test_init_command` exceeded two seconds.
+The generation log completed publication before the timeout reached
+`tm.that(result, eq=0)` and its `ThatParams.model_fields` access
+(log 1733–1767). That interruption is not a measured cumulative hotspot.
+No finding against the Markdown was reported. COMPLETE/FULL were skipped.
+
+This result belongs to revision 1.1's exact commit. Revision 1.2 corrects
+two remaining temporal references and incorporates these terminal receipts.
+Its own publication SHA and CI verdict are recorded in the continuation PR;
+the preceding CI is not transferred to the changed HEAD.
 
 ## 4. First causal boundary still open: facade regeneration
 
@@ -213,7 +230,7 @@ The prepared catalogue proposal remains **unapplied**:
 A standalone pin edit would leave generated distribution metadata and
 `uv.lock` selecting the old supplier. The required output is a coherent
 catalogue, generated metadata and native lock, produced by their declared
-writers on the existing PR. [Declaration][pin-owner];
+writers on the active continuation PR after the already integrated #2948. [Declaration][pin-owner];
 [supplier-consumer contract][supplier-contract];
 [native writer authority][infra-agents].
 
@@ -261,7 +278,7 @@ documentation request does not approve that architecture change.
 | FULL | Same dispatch selects `make tests-full` after prior success; not part of ordinary push/PR CI |
 | Harness | Public `make tests-harness` remains separate; current workflows do not invoke it |
 | Local generation convergence | CI verify-only success does not prove two native local generation passes with no changes |
-| Integrated SonarCloud | Last terminal receipt: check `141848257403` on `e6e0a809` failed, Reliability E and Security C where A is required; read the new `046fcaae` result separately |
+| Integrated SonarCloud | Current check `141851944373` on `046fcaae` failed: Reliability E and Security C where A is required; prior check `141848257403` belongs to `e6e0a809` |
 | Final published/installed runtime | No current receipt proves the whole delivery in the agreed real consumer |
 
 The latest recorded FULL dispatch is still
@@ -279,9 +296,9 @@ to the slow/remote harness module, so a green aggregate without its actual
 execution is insufficient. [Current workflow][ci-contract].
 
 The completed diagnostic PR's green Sonar result covers that PR scope.
-The preceding integration `e6e0a809` has a failed Sonar check. The current
-`046fcaae` integration and each new documentation candidate need their own
-feedback; a changed SHA alone does not clear an unresolved finding. The GitHub result exposes ratings
+Current integration `046fcaae` also has a failed Sonar check. Each new
+documentation candidate needs its own feedback; a changed SHA alone does
+not clear an unresolved finding. The GitHub result exposes ratings
 without individual findings; an earlier check also had zero file
 annotations. There is no corresponding Sonar Actions job in the inspected
 revision. Obtain actual findings through an authorized feedback surface
@@ -449,7 +466,7 @@ omitted repository or local buffer is implicitly complete or deletable.
 | Infra #2939 | Merge `ef4af4c67eab5181c508536f29615e7b6a58ffdf`; head `1160986dae78945f4fbe943918c87ed72d8c48f7` | Source integrated; later revisions and acceptance still need their own receipts |
 | Infra #2944 | Merge `d686ae63577fe34644afaf4d1e2bfdb2469f2e89`; CI `46339366300`, 2,655 tests passed | COMPLETE/FULL skipped; not current integration |
 | Infra #2942 | Merge `38acbeb23316ddcf9e26a6a162bbcdefacca7be3`; CI `46341120142`, 2,655 tests passed | Current source advanced beyond this merge; branch Sonar was red |
-| Infra #2945/#2947/#2946 | History advances from `38acbeb2` to `043a52a0`; final merge #2946 | Current ordinary gate is the facade timeout described above |
+| Infra #2945/#2947/#2946 | History advances from `38acbeb2` to `043a52a0`; final merge #2946 | The historical `043a52a0` ordinary gate failed with the facade timeout; later revisions have their own receipts |
 | FULL dispatch | `46296681511` at `bd898497`; three failures in the recorded full population | No later current FULL receipt found |
 | Historical atomic read ESTALE | Failure at `dde63836`, followed by a green retry and later passes | A green repeat alone did not establish the original writer or cause; do not claim a causal repair from it |
 | Earlier cleanup census | Removal/adoption receipts are retained in the prior PR histories | No fresh fleet-wide/local-WIP cleanup census was executed for this handoff |
@@ -535,7 +552,7 @@ Atue como Lead Architect da entrega FLEXT já autorizada.
 
 Use exclusivamente o conector GitHub e o feedback do CI.
 Leia primeiro o Markdown docs/guides/flext-wip-status-2026-11-30.md
-na PR que publica a revisão 1.1 e o histórico completo da PR
+na PR que publica a revisão 1.2 e o histórico completo da PR
 https://github.com/flext-sh/flext-infra/pull/2948, agora integrada.
 Preserve o escopo, as decisões e todo WIP.
 
@@ -543,9 +560,11 @@ Revalide as tips e os HEADs antes de alterar qualquer coisa.
 Baseline atualizado: Infra 046fcaae, merge já concluído da PR #2948;
 ela incorporou o merge e6e0a809 da PR #2949 por merge normal em 0a0d5ff0.
 Ambas estão fechadas e integradas; preserve essa história e trabalhe
-na PR que publica a revisão 1.1 ou na continuação ativa identificada.
+na PR que publica a revisão 1.2 ou na continuação ativa identificada.
 O diagnóstico anterior 0a345aa8 tinha CI verde; o documento inicial
-está em a8a01fef. Leia o SHA e CI posteriores à revisão 1.1 na PR.
+está em a8a01fef. A revisão 1.1 em 8003713d teve setup/PRIMARY verdes,
+mas CI falhou em test_init_command: 1 falha, 600 aprovados/42,95 s.
+Leia o SHA e CI da revisão 1.2 na PR; não transfira recibos entre SHAs.
 Rope dc-use 9b7bba95/dc.10 já integrado, mas o último consumidor
 comprovado ainda instala 5cc941b0/dc.9.
 
@@ -598,6 +617,7 @@ Declare DONE apenas após todo o aceite integrado; até lá, IN PROGRESS.
 | --- | --- | --- | --- |
 | 1.0 | 2026-11-30 | Marlon Costa, Datacosmos | Consolidated current integration, diagnostic, supplier and parent evidence; preserved historical scope and executable continuation cursor |
 | 1.1 | 2026-11-30 | Marlon Costa, Datacosmos | Reconciled concurrent #2949/#2948 integration and normal base merge; preserved Rope #72 and parent #772; recorded the unapproved cProfile substitution and exact new CI boundaries |
+| 1.2 | 2026-11-30 | Marlon Costa, Datacosmos | Qualified two historical references; recorded terminal integration CI/Sonar and the documentation revision 1.1 timeout without transferring results to a new HEAD |
 
 [infra-pr]: https://github.com/flext-sh/flext-infra/pull/2948
 [old-pr]: https://github.com/flext-sh/flext-infra/pull/2942
@@ -646,3 +666,5 @@ Declare DONE apenas após todo o aceite integrado; até lá, IN PROGRESS.
 [parent-pr772]: https://github.com/flext-sh/flext/pull/772
 [profiling-admission]: https://github.com/flext-sh/flext/blob/764b13f735af4fa968956ff15bbe606301db09b6/AGENTS.md#L92-L94
 [profiling-standard]: https://github.com/flext-sh/flext/blob/764b13f735af4fa968956ff15bbe606301db09b6/docs/standards/performance-profiling.md#L20-L31
+
+[handoff-v11-ci]: https://github.com/flext-sh/flext-infra/actions/runs/46420055332/job/141852593619
