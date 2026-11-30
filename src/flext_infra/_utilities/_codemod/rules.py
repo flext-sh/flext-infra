@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping, MutableMapping, Sequence
+from contextlib import closing
 from functools import cache
 from pathlib import Path, PurePosixPath
 
@@ -1187,13 +1188,13 @@ class FlextInfraUtilitiesCodemodRules(
 
     @staticmethod
     def _catalog_file_sources(rule_dir: Path) -> list[tuple[Path, str]]:
-        """Read the live catalog bytes that select the existing parsed-rule memo.
+        """Authenticate live catalog bytes before selecting the parsed-rule memo.
+
+        Fully consume the native stream before decoding. Its descriptor owner
+        preserves path, identity and read failures without unused file receipts.
 
         Returns:
-            Atomic source observations in deterministic resource order.
-
-        Raises:
-            ValueError: If a required rule input is absent.
+            Authenticated source text in deterministic resource order.
 
         """
         sources: list[tuple[Path, str]] = []
@@ -1202,13 +1203,9 @@ class FlextInfraUtilitiesCodemodRules(
                 part.startswith("_") for part in resource.relative_to(rule_dir).parts
             ):
                 continue
-            observed = u.Cli.atomic_read_binary_file_state(
-                resource, required=True
-            ).unwrap()
-            if observed.content is None:
-                msg = f"codemod rule input is absent: {resource}"
-                raise ValueError(msg)
-            sources.append((resource, observed.content.decode(c.DEFAULT_ENCODING)))
+            with closing(u.Cli.atomic_iter_binary_file(resource)) as chunks:
+                content = b"".join(chunks)
+            sources.append((resource, content.decode(c.DEFAULT_ENCODING)))
         return sources
 
     @classmethod

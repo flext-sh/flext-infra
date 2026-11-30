@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-11-29.32; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-11-30.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -3705,6 +3705,10 @@ selection authority for that invocation.
 Catalog election and staging share the same YAML ingress. Validated streams are
 memoized by their exact text as immutable JSON; each caller receives fresh mappings.
 Current file reads and canonical rule digests still detect drift before publication.
+Catalog rule resource loading fully consumes `u.Cli.atomic_iter_binary_file` before
+decoding each file. The existing descriptor owner authenticates the live path,
+parent and leaf through the end of the read, without constructing discarded file
+state or receipt models.
 
 ### Rope Superclass Resolution, Lazy-Init Planners, and Candidate Overlays
 

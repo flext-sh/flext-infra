@@ -8,10 +8,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from flext_infra import codemod, infra, services
+from flext_infra import FlextInfraSettings, codemod, infra, services
 from tests import c, m, p, r, t, tm, u
 
 if TYPE_CHECKING:
+    from collections.abc import Generator
     from pathlib import Path
 
 
@@ -65,11 +66,11 @@ class TestsFlextInfraModSelectionPreflight:
 
     @u.Tests.fixture
     @staticmethod
-    def generated_rule_checkout(tmp_path: Path) -> tuple[Path, str]:
-        """Prepare the checkout and prove the generated ID has no authored match.
+    def generated_rule_checkout(tmp_path: Path) -> Generator[tuple[Path, str]]:
+        """Elect the checkout runtime and prove the generated ID has no authored match.
 
-        Returns:
-            The checkout and generated ID absent from its authored catalog.
+        Yields:
+            The checkout and generated rule ID whose selection remains unplanned.
 
         """
         root = TestsFlextInfraModSelectionPreflight._project(tmp_path)
@@ -83,13 +84,20 @@ class TestsFlextInfraModSelectionPreflight:
                 ),
             },
         )
-        generated = f"renderer{c.Infra.CODEMOD_GENERATED_ID_SEPARATOR}fixture"
-        authored = u.Infra.codemod_compose_rule_plan(
-            root, {root: None}, rule_ids=(generated,)
-        )
-        tm.fail(authored)
-        tm.that(authored.error_code, eq=c.ErrorCode.NOT_FOUND)
-        return root, generated
+        prior = FlextInfraSettings.fetch_global().Infra.runtime_root
+        FlextInfraSettings.update_global(Infra={"RUNTIME_ROOT": str(root)})
+        try:
+            generated = f"renderer{c.Infra.CODEMOD_GENERATED_ID_SEPARATOR}fixture"
+            authored = u.Infra.codemod_compose_rule_plan(
+                root, {root: None}, rule_ids=(generated,)
+            )
+            tm.fail(authored)
+            tm.that(authored.error_code, eq=c.ErrorCode.NOT_FOUND)
+            yield root, generated
+        finally:
+            FlextInfraSettings.update_global(
+                Infra={"RUNTIME_ROOT": None if prior is None else str(prior)}
+            )
 
     @staticmethod
     def test_generated_id_is_deferred_when_authored_catalogue_has_no_match(
@@ -97,6 +105,8 @@ class TestsFlextInfraModSelectionPreflight:
     ) -> None:
         """Singular selection leaves generation to its established native plan."""
         root, generated = generated_rule_checkout
+        environment = tm.ok(u.Infra.codemod_target_environment(root))
+        tm.that(environment.prefix, eq=root / c.Infra.ENVIRONMENT_DIRECTORY)
         _, _, (operation,) = tm.ok(
             infra.prepare_mod(
                 m.Infra.ModCommand(repository_root=root, rule_id=generated),
