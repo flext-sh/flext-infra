@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import c, m, tm, u
+from tests import c, m, t, tm, u
 
 
 class TestsFlextInfraWorktreeRegistryIdentity:
@@ -180,6 +180,90 @@ class TestsFlextInfraWorktreeRegistryIdentity:
         )
 
         tm.that(resolved, eq=expected)
+
+    @staticmethod
+    def _branch_config(root: Path, delta: t.JsonMapping) -> None:
+        """Write the local configuration layer of a real checkout."""
+        path = root / "config" / c.Infra.CODEGEN_CONFIG_FILENAME
+        path.parent.mkdir(exist_ok=True)
+        tm.ok(u.Cli.yaml_dump(path, {"Infra": {"codegen": dict(delta)}}))
+
+    @c.Tests.MARK.parametrize("has_own_declaration", [False, True])
+    def test_declared_branch_ignores_unconsumed_policy(
+        self, tmp_path: Path, *, has_own_declaration: bool
+    ) -> None:
+        """Own and caller declarations precede the published-policy boundary."""
+        root = u.Tests.git_repository(tmp_path)
+        own, caller = "fixture/owned", "fixture/caller"
+        repository: t.JsonDict = (
+            {"integration": {"provider": "fixture", "branch": own}}
+            if has_own_declaration
+            else {}
+        )
+        self._branch_config(
+            root,
+            {
+                "repository": repository,
+                "layout": {"archive_root": "unrelated"},
+                "branch_policy": {"integration_branch": []},
+            },
+        )
+
+        result = u.Infra.resolve_integration_branch(root, declared=caller)
+        tm.that(tm.ok(result), eq=own if has_own_declaration else caller)
+        if not has_own_declaration:
+            tm.fail(u.Infra.resolve_integration_branch(root), has="integration_branch")
+
+    def test_published_policy_requires_the_exact_declared_ref(
+        self, tmp_path: Path
+    ) -> None:
+        """A standalone consumer resolves only the declared published line."""
+        root = u.Tests.git_repository(tmp_path)
+        configured, explicit = "fixture/policy", "fixture/override"
+        self._branch_config(
+            root,
+            {
+                "layout": {"archive_root": "unrelated"},
+                "branch_policy": {"integration_branch": configured},
+            },
+        )
+        u.Tests.git_run(root, "update-ref", f"refs/remotes/origin/{configured}", "HEAD")
+        tm.that(tm.ok(u.Infra.resolve_integration_branch(root)), eq=configured)
+        tm.fail(
+            u.Infra.resolve_integration_branch(root, policy_branch=explicit),
+            has=explicit,
+        )
+        u.Tests.git_run(root, "tag", explicit)
+        tm.that(
+            tm.ok(u.Infra.resolve_integration_branch(root, policy_branch=explicit)),
+            eq=explicit,
+        )
+
+    def test_follow_superproject_uses_parents_branch_declaration(
+        self, tmp_path: Path
+    ) -> None:
+        """A dot submodule reads the parent's own configuration scope."""
+        member, linked, _ = self._attached(tmp_path)
+        parent = member.parent
+        branch = "fixture/parent"
+        u.Tests.git_run(
+            parent,
+            "config",
+            "--file",
+            c.Infra.GITMODULES,
+            "submodule.member.branch",
+            c.Infra.FOLLOW_SUPERPROJECT_BRANCH,
+        )
+        self._branch_config(
+            parent,
+            {
+                "repository": {
+                    "integration": {"provider": "fixture", "branch": branch}
+                },
+                "layout": {"archive_root": "unrelated"},
+            },
+        )
+        tm.that(tm.ok(u.Infra.resolve_integration_branch(linked)), eq=branch)
 
     @c.Tests.MARK.parametrize(
         "defect",

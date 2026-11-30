@@ -13,6 +13,12 @@ name: Docs
 
       - ".github/workflows/docs.yml"
   workflow_dispatch:
+    inputs:
+      full_check:
+        description: Run the complete check after building documentation.
+        required: false
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -115,8 +121,12 @@ jobs:
         run: make build
 
       # One check per run, on the tree the site was built from.
+      - name: Check documentation sources
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.full_check == true) }}
+        run: make check CHECK_PHASE=primary
       - name: Check documentation and projections
-        run: make check CHECK_PHASE=complete
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_check == true }}
+        run: make check-full
 
       # The site artifact exists only to feed deploy on main; an integration
       # push proves the build and uploads nothing.

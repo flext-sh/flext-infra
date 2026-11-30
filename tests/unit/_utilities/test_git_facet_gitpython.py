@@ -7,13 +7,75 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import os
+import shlex
 from pathlib import Path
 
 from tests import c, m, tm, u
 
 
-class TestsFlextInfraGitFacet:
+class _NativeGitHistory:
+    """Observe and create commits in disposable repositories."""
+
+    @staticmethod
+    def _tip(repository: Path, revision: str) -> str:
+        """Resolve ``revision`` to its object id in a real fixture repository.
+
+        Returns:
+            The object id Git resolves for ``revision``.
+
+        """
+        return u.Tests.git_capture(repository, "rev-parse", revision).strip()
+
+    @staticmethod
+    def _sibling_commit(repository: Path) -> str:
+        """Write one commit on top of HEAD that no ref of the checkout names.
+
+        Returns:
+            The new commit's object id.
+
+        """
+        return u.Tests.git_capture(
+            repository,
+            "commit-tree",
+            "HEAD^{tree}",
+            "-p",
+            "HEAD",
+            "-m",
+            "test: sibling history",
+        ).strip()
+
+
+class TestsFlextInfraGitFacet(_NativeGitHistory):
     """Exercise the public Git facade against a real repository worktree."""
+
+    @staticmethod
+    def _cat_file_children() -> set[str]:
+        """Find this process's Git object readers in the native POSIX process table.
+
+        Returns:
+            The resulting ``set[str]``.
+
+        """
+        processes = tm.ok(u.Cli.run(["ps", "-A", "-o", "ppid=,pid=,args="]))
+        owner = str(os.getpid())
+        readers: set[str] = set()
+        for line in processes.stdout.splitlines():
+            parent, pid, *arguments = line.split()
+            if parent == owner and arguments[1:2] == ["cat-file"]:
+                readers.add(pid)
+        return readers
+
+    @classmethod
+    def test_head_and_identity_release_their_object_readers(
+        cls, real_git_repo: Path
+    ) -> None:
+        """Neither public Git read keeps a new git cat-file process alive."""
+        request = m.Infra.GitRepoRequest(repo_root=real_git_repo)
+        original = cls._cat_file_children()
+        tm.ok(u.Infra.git_repository_head(request))
+        tm.that(cls._cat_file_children() - original, eq=set())
+        tm.ok(u.Infra.git_identity(request))
+        tm.that(cls._cat_file_children() - original, eq=set())
 
     @staticmethod
     def test_inside_work_tree_uses_requested_directory(tmp_path: Path) -> None:
@@ -203,34 +265,6 @@ class TestsFlextInfraGitFacet:
             if path.is_file()
         )
 
-    @staticmethod
-    def _tip(repository: Path, revision: str) -> str:
-        """Resolve ``revision`` to its object id in a real fixture repository.
-
-        Returns:
-            The object id Git resolves for ``revision``.
-
-        """
-        return u.Tests.git_capture(repository, "rev-parse", revision).strip()
-
-    @staticmethod
-    def _sibling_commit(repository: Path) -> str:
-        """Write one commit on top of HEAD that no ref of the checkout names.
-
-        Returns:
-            The new commit's object id.
-
-        """
-        return u.Tests.git_capture(
-            repository,
-            "commit-tree",
-            "HEAD^{tree}",
-            "-p",
-            "HEAD",
-            "-m",
-            "test: sibling history",
-        ).strip()
-
     def test_push_upstream_publishes_and_never_forces(self, tmp_path: Path) -> None:
         """A push publishes HEAD; a remote branch that moved rejects the next one.
 
@@ -344,6 +378,28 @@ class TestsFlextInfraGitFacet:
             ),
         )
         tm.that(u.Tests.git_ref_exists(repository, reference), eq=False)
+
+        lane = u.Tests.git_linked_lane(tmp_path, repository, "observed")
+        checked_out = f"{c.Infra.GIT_REFS_HEADS}observed"
+        tm.fail(
+            u.Infra.git_delete_ref(
+                m.Infra.GitDeleteRefRequest(
+                    repo_root=repository, reference=checked_out, expected_oid=head
+                )
+            ),
+            has=str(lane),
+        )
+        transient = "refs/checkpoints/temporary"
+        exclusive = self._sibling_commit(repository)
+        u.Tests.git_run(repository, "update-ref", transient, exclusive)
+        tm.ok(
+            u.Infra.git_delete_ref(
+                m.Infra.GitDeleteRefRequest(
+                    repo_root=repository, reference=transient, expected_oid=exclusive
+                )
+            )
+        )
+        tm.that(u.Tests.git_ref_exists(repository, transient), eq=False)
 
     def test_delete_remote_branch_requires_and_honours_its_lease(
         self,
@@ -633,3 +689,99 @@ class TestsFlextInfraGitFacet:
             ),
         ).split()
         tm.that(parents, length=3)
+
+
+class TestsFlextInfraBranchRetirement(_NativeGitHistory):
+    """Exercise branch retention while native Git writers contend."""
+
+    @c.Tests.MARK.parametrize("position", ["tip", "old-side", "new-side"])
+    def test_unchecked_branch_keeps_every_unpreserved_commit(
+        self, tmp_path: Path, position: str
+    ) -> None:
+        """A branch and its aliases cannot preserve the branch's own history."""
+        repository = u.Tests.git_repository(tmp_path)
+        lane = u.Tests.git_linked_lane(tmp_path, repository, "observer")
+        reference = f"{c.Infra.GIT_REFS_HEADS}retiring"
+        baseline = self._tip(repository, "HEAD")
+        exclusive = self._sibling_commit(repository)
+        u.Tests.git_run(
+            repository, "update-ref", "--create-reflog", reference, exclusive
+        )
+        if position != "tip":
+            u.Tests.git_run(repository, "update-ref", reference, baseline, exclusive)
+            entry = 1 if position == "old-side" else 0
+            u.Tests.git_run(repository, "reflog", "delete", f"{reference}@{{{entry}}}")
+        u.Tests.git_run(
+            repository, "symbolic-ref", "refs/remotes/origin/HEAD", reference
+        )
+        request = m.Infra.GitDeleteRefRequest(
+            repo_root=lane, reference=reference, expected_oid=self._tip(lane, reference)
+        )
+        tm.fail(u.Infra.git_delete_ref(request), has=exclusive)
+        tm.that(self._tip(repository, reference), eq=request.expected_oid)
+        u.Tests.git_run(repository, "branch", "preserved", exclusive)
+        tm.ok(u.Infra.git_delete_ref(request))
+        tm.that(u.Tests.git_ref_exists(repository, reference), eq=False)
+
+    @c.Tests.MARK.parametrize("contender", ["branch", "witness", "checkout"])
+    def test_retirement_rechecks_native_transaction(
+        self, tmp_path: Path, contender: str
+    ) -> None:
+        """The prepared Git transaction protects reflog and witness until commit."""
+        repository = u.Tests.git_repository(tmp_path)
+        lane = u.Tests.git_linked_lane(tmp_path, repository, "observer")
+        target = "refs/heads/retiring"
+        witness = "refs/heads/archive"
+        exclusive = self._sibling_commit(repository)
+        for ref in (target, witness):
+            u.Tests.git_run(repository, "update-ref", ref, exclusive)
+        if contender == "checkout":
+            # The outer hook holds packed-refs until this switch returns.
+            # HEAD can move immediately; its optional cleanup must not wait
+            # for the same outer hook.
+            command = [
+                "git",
+                "-C",
+                str(lane),
+                "-c",
+                "core.packedRefsTimeout=0",
+                "switch",
+                "retiring",
+            ]
+        else:
+            ref = target if contender == "branch" else witness
+            command = ["git", "-C", str(repository), "update-ref", ref, "HEAD"]
+        result_file = tmp_path / "contender-status"
+        hooks = tmp_path / "branch-hooks"
+        hooks.mkdir()
+        hook = hooks / "reference-transaction"
+        hook.write_text(
+            '#!/bin/sh\n[ "$1" = prepared ] || exit 0\n'
+            "dd if=/dev/zero bs=4096 count=64 >&2 2>/dev/null\n"
+            "unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR\n"
+            "while read -r old new ref; do\n"
+            f'  [ "$ref" = {target} ] || continue\n'
+            '  case "$new" in *[!0]*) continue;; esac\n'
+            f"  {shlex.join(command)} >/dev/null 2>&1\n"
+            f"  echo $? > {shlex.quote(str(result_file))}\n"
+            "done\n",
+            encoding="utf-8",
+        )
+        hook.chmod(0o755)
+        u.Tests.git_run(repository, "config", "core.hooksPath", str(hooks))
+
+        retirement = u.Infra.git_delete_ref(
+            m.Infra.GitDeleteRefRequest(
+                repo_root=repository, reference=target, expected_oid=exclusive
+            )
+        )
+        status = int(result_file.read_text(encoding="utf-8"))
+        if contender == "checkout":
+            tm.that(status, eq=0)
+            tm.fail(retirement, has=str(lane))
+            tm.that(self._tip(repository, target), eq=exclusive)
+        else:
+            tm.that(status != 0, eq=True)
+            tm.ok(retirement)
+            tm.that(u.Tests.git_ref_exists(repository, target), eq=False)
+        tm.that(self._tip(repository, witness), eq=exclusive)

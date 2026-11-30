@@ -411,10 +411,13 @@ def _write_receipt(path: Path, output: p.Cli.CommandOutput) -> None:
 
 
 def _make_template_shape(profile: c.Infra.MakeProfile) -> u.Tests.MakeEnvironmentShape:
-    """Declare the root consumer for the workspace profile."""
+    """Declare the candidate provenance probe for both generated consumers."""
+    verbs = (m.Infra.MakeVerbSpec(name="status", description="Probe activation."),)
     if profile is c.Infra.MakeProfile.WORKSPACE:
-        return u.Tests.MakeEnvironmentShape(project_name=c.Infra.PKG_ROOT)
-    return u.Tests.MakeEnvironmentShape()
+        return u.Tests.MakeEnvironmentShape(
+            project_name=c.Infra.PKG_ROOT, extra_verbs=verbs
+        )
+    return u.Tests.MakeEnvironmentShape(extra_verbs=verbs)
 
 
 def _provision_make_template(
@@ -437,7 +440,6 @@ def _provision_make_template(
     enclosing = parent / profile.value
     u.Tests.WorktreeFixture.write_python_project(enclosing, "upgrade-container")
     u.Tests.copy_tracked_mise_seeds(enclosing)
-    u.Tests.initialize_git_repo(enclosing)
     root, _ = u.Tests.render_make_environment(
         parent, profile, bootstrap=True, shape=_make_template_shape(profile)
     )
@@ -532,16 +534,19 @@ def _provision_make_template(
         f"post-status:\n\t@$(PROJECT_INFRA_RUN) -I -c {quote(source_probe)}\n",
         encoding="utf-8",
     )
+    cold_environment = {
+        **git_environment,
+        **u.Tests.cold_mise_environment(parent),
+        make.ci.variable: make.ci.value,
+    }
     setup = tm.ok(
         u.Tests.run_isolated_make(
             ["--no-print-directory", "setup"],
             cwd=checkout,
             private_env=credential,
             env={
-                **git_environment,
                 **u.Tests.hostile_uv_environment(hostile_venv),
-                make.ci.variable: make.ci.value,
-                c.Tests.MISE_DATA_DIR_ENV: str(parent / c.Tests.COLD_MISE_STORAGE),
+                **cold_environment,
             },
         ),
     )
@@ -552,11 +557,7 @@ def _provision_make_template(
         u.Tests.run_isolated_make(
             ["--no-print-directory", "status"],
             cwd=checkout,
-            env={
-                **git_environment,
-                make.ci.variable: make.ci.value,
-                c.Tests.MISE_DATA_DIR_ENV: str(parent / c.Tests.COLD_MISE_STORAGE),
-            },
+            env=cold_environment,
         ),
     )
     _write_receipt(

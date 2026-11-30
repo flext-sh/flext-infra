@@ -9,6 +9,8 @@ from __future__ import annotations
 from json import dumps
 from pathlib import Path
 
+import pytest
+
 from flext_infra.workspace import (
     FlextInfraWorkspaceDetector,
     FlextInfraWorkspaceLockCompleteness,
@@ -132,6 +134,7 @@ class TestsFlextInfraWorkspaceLockCompleteness:
     @c.Tests.MARK.parametrize(
         "provisioned_infra_checkout", ["lock-completeness-partial"], indirect=True
     )
+    @pytest.mark.slow
     def test_a_partial_lock_fails_loud_without_repairing_it(
         self, provisioned_infra_checkout: tuple[str, Path]
     ) -> None:

@@ -21,7 +21,7 @@ from functools import partial
 from pathlib import Path
 
 from flext_cli import u
-from rope.base import ast
+from rope.base import ast, pyobjects
 
 from flext_infra import c, config, m, p, r, t
 from flext_infra._utilities import (
@@ -2406,7 +2406,7 @@ class FlextInfraUtilitiesFacadeComponents:
                         if (
                             binding is None
                             or not cls._facade_binding_repeats_inheritance(
-                                namespace, name, binding.get_object()
+                                namespace.get_mro()[1:], name, binding.get_object()
                             )
                         ):
                             break
@@ -2995,7 +2995,7 @@ class FlextInfraUtilitiesFacadeComponents:
     @classmethod
     def _facade_binding_repeats_inheritance(
         cls,
-        namespace: p.Infra.RopeSourceClass,
+        ancestors: Sequence[p.Infra.RopePyObject],
         name: str,
         target: p.Infra.RopePyObject,
     ) -> bool:
@@ -3006,12 +3006,10 @@ class FlextInfraUtilitiesFacadeComponents:
 
         """
         types = FlextInfraUtilitiesRopeRuntimeTypes
-        # The namespace's own native MRO is Python's C3 order: concatenated
-        # base MROs would let an earlier ancestor hide a later override.
         reached = next(
             (
                 ancestor.get_attributes()[name].get_object()
-                for ancestor in namespace.get_mro()[1:]
+                for ancestor in ancestors
                 if types.py_class(ancestor)
                 and name in ancestor.get_scope().get_defined_names()
             ),
@@ -3042,7 +3040,17 @@ class FlextInfraUtilitiesFacadeComponents:
         Returns:
             The statement regions of every redundant binding.
 
+        Raises:
+            ValueError: If Rope supplies no order for a strict linearization.
+
         """
+        order = pyobjects.linearize(
+            namespace, [base for _, base in retained], strict=True
+        )
+        if order is None:
+            msg = f"Rope returned no strict MRO for {namespace.get_name()}"
+            raise ValueError(msg)
+        ancestors = order[1:]
         retired: set[tuple[int, int]] = set()
         for assignment in cls._facade_resolved_assignments(index, namespace):
             if (
@@ -3057,8 +3065,8 @@ class FlextInfraUtilitiesFacadeComponents:
                 != f"type[{value}]"
             ):
                 continue
-            if retained and cls._facade_binding_repeats_inheritance(
-                namespace,
+            if cls._facade_binding_repeats_inheritance(
+                ancestors,
                 assignment.targets[0][0],
                 assignment.value_binding.get_object(),
             ):

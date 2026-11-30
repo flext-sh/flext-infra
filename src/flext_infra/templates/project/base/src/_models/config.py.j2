@@ -6,22 +6,11 @@ SPDX-License-Identifier: {{ license }}
 
 from __future__ import annotations
 
-from collections.abc import (
-    Iterable,
-    Iterator,
-    Mapping,
-    MutableMapping,
-    MutableSequence,
-    Sequence,
-)
-
-from {{ package_name }}.config_models import (
-    {{ class_stem }}ConfigModels as _ConfigModels,
-)
+from {{ package_name }} import {{ class_stem }}ConfigModels
 
 
-class {{ class_stem }}ConfigModels(_ConfigModels):
+class {{ class_stem }}ModelsConfig({{ class_stem }}ConfigModels):
     """Compose the single layer-zero schema owner into the public model family."""
 
 
-__all__: list[str] = ["{{ class_stem }}ConfigModels"]
+__all__: list[str] = ["{{ class_stem }}ModelsConfig"]
