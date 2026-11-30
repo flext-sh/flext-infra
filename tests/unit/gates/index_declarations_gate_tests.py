@@ -13,7 +13,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from flext_infra.gates import FlextInfraGatesIndexDeclarations
-from tests import m, p, tm, u
+from tests import c, m, p, tm, u
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -44,12 +44,12 @@ class TestsFlextInfraIndexDeclarationsGate:
             declare_gitlink: bool = False,
         ) -> p.Infra.GateResult:
             u.Infra.git_init(m.Infra.GitRepoRequest(repo_root=tmp_path))
-            (tmp_path / ".ignore").write_text("ignored/\n", encoding="utf-8")
+            (tmp_path / c.Infra.GITIGNORE).write_text("ignored/\n", encoding="utf-8")
             (tmp_path / "kept.txt").write_text("kept\n", encoding="utf-8")
             u.Infra.git_add_paths(
                 m.Infra.GitPathsRequest(
                     repo_root=tmp_path,
-                    paths=[".ignore", "kept.txt"],
+                    paths=[c.Infra.GITIGNORE, "kept.txt"],
                 ),
             )
             if orphan_gitlink:
