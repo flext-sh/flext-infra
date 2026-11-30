@@ -7,13 +7,33 @@ SPDX-License-Identifier: MIT
 
 ## Document control
 
-- Version: **1.3**.
+- Version: **1.4**.
 - Date: **2026-11-30**, America/Sao_Paulo.
 - Author: **Marlon Costa <marlon.costa@datacosmos.com.br>**, Datacosmos.
 - Delivery status: **IN PROGRESS**.
 - Repository: `flext-sh/flext-infra`.
 - Owning continuation: [PR #2950][handoff-pr], branch `docs/wip-status-20261130`, against `0.12.0-dev`; historical [PR #2948][infra-pr] is merged.
 - Publication scope: update this requested Markdown handoff after the concurrent source PRs merged; preserve their complete history.
+
+**Integration checkpoint after #2953.** The integration branch advanced to
+`632828f53a3727a5d457a1050d8c3563b63173fc`. Its [ordinary CI](https://github.com/flext-sh/flext-infra/actions/runs/46454260980/job/141972786738)
+passed 2,655 tests in 161.09 s. The installation log records Rope
+`1.15.2+dc.9@5cc941b033d49ad710115dd4b2faa352c50b2b7d`, matching the
+[authoritative pin](https://github.com/flext-sh/flext-infra/blob/632828f53a3727a5d457a1050d8c3563b63173fc/src/flext_infra/config/codegen.yaml#L337).
+The [integration Sonar check](https://github.com/flext-sh/flext-infra/runs/141974193315)
+reported Security C and Reliability E against required A. Docs quality passed;
+deployment and tag/build/publication were skipped.
+
+The first open consumer acceptance is native adoption of Rope dc.10 followed
+by the original two-second facade regeneration with a valid causal profile.
+The [lock writer contract](https://github.com/flext-sh/flext-infra/blob/632828f53a3727a5d457a1050d8c3563b63173fc/AGENTS.md#L183-L190)
+reserves resolution for `make upg`. The [Make template](https://github.com/flext-sh/flext-infra/blob/632828f53a3727a5d457a1050d8c3563b63173fc/src/flext_infra/templates/project/base/Makefile.j2#L144-L151)
+rejects it in approval CI. The current connector exposes job reruns; the
+inspected workflow inventory provides no admitted generation-and-upgrade
+publication operation. Both branches modified this guide after `046fcaae`;
+the integration copy includes a generated TOC. Preserve both histories and
+reconcile projections with the native documentation producer. Native tracker
+identity and live consumer acceptance remain unverified.
 
 This is a revision-bound handoff requested by the operator. It records observed
 source and CI evidence and identifies the next unproven acceptance. It does not
@@ -671,6 +691,7 @@ Declare DONE apenas após todo o aceite integrado; até lá, IN PROGRESS.
 | 1.1 | 2026-11-30 | Marlon Costa, Datacosmos | Reconciled concurrent #2949/#2948 integration and normal base merge; preserved Rope #72 and parent #772; recorded the unapproved cProfile substitution and exact new CI boundaries |
 | 1.2 | 2026-11-30 | Marlon Costa, Datacosmos | Qualified two historical references; recorded terminal integration CI/Sonar and the documentation revision 1.1 timeout without transferring results to a new HEAD |
 | 1.3 | 2026-11-30 | Marlon Costa, Datacosmos | Preserved concurrent documentation; added parent #773 and auto-merge risks, historical preservation and cleanup evidence, native document convergence and the refreshed continuation prompt |
+| 1.4 | 2026-11-30 | Codex | Recorded #2953 integration CI, installed Rope identity, Sonar and maintenance admission. |
 
 [infra-pr]: https://github.com/flext-sh/flext-infra/pull/2948
 [old-pr]: https://github.com/flext-sh/flext-infra/pull/2942
