@@ -24,6 +24,7 @@ class TestsFlextInfraFacadeProviderRemoval:
     @staticmethod
     def test_removed_provider_leaves_the_regenerated_facade(
         stale_facade_checkout: tuple[p.Infra.RopeProject, Path, Path],
+        profile_captures: list[Path],
     ) -> None:
         """The previous projection names a deleted provider; the new one drops it.
 
@@ -47,12 +48,28 @@ class TestsFlextInfraFacadeProviderRemoval:
                 ),
                 tm.not_none(settings.Infra.profile_output),
                 is_failure=failed,
-                after_profile=validate.FlextInfraCProfileReport.report_capture,
+                after_profile=profile_captures.append,
             )
         )
         ast.parse(rendered)
         tm.that(rendered, has="FlextSampleUtilitiesKept")
         tm.that(rendered, lacks="FlextSampleUtilitiesGone")
+
+
+@u.Tests.fixture
+def profile_captures() -> Generator[list[Path]]:
+    """Render immutable diagnostic captures after the timed operation.
+
+    Yields:
+        The native capture paths published by the operation profiler.
+
+    """
+    captures: list[Path] = []
+    try:
+        yield captures
+    finally:
+        for profile in captures:
+            validate.FlextInfraCProfileReport.report_capture(profile)
 
 
 @u.Tests.fixture
