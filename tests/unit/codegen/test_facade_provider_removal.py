@@ -9,9 +9,8 @@ from __future__ import annotations
 import ast
 from typing import TYPE_CHECKING
 
-from flext_infra import settings, validate
 from flext_infra.workspace import FlextInfraRopeWorkspace
-from tests import FlextInfraFlextInfraPytest, c, p, tm, u
+from tests import c, p, tm, u
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -24,7 +23,6 @@ class TestsFlextInfraFacadeProviderRemoval:
     @staticmethod
     def test_removed_provider_leaves_the_regenerated_facade(
         stale_facade_checkout: tuple[p.Infra.RopeProject, Path, Path],
-        profile_captures: list[Path],
     ) -> None:
         """The previous projection names a deleted provider; the new one drops it.
 
@@ -37,39 +35,14 @@ class TestsFlextInfraFacadeProviderRemoval:
         that holds the elected namespace.
         """
         project, directory, facade = stale_facade_checkout
-
-        def failed(result: p.Result[str]) -> bool:
-            return result.failure
-
         rendered = tm.ok(
-            FlextInfraFlextInfraPytest.profile_operation(
-                lambda: u.Infra.facade_component_source(
-                    project, facade, directory, family=c.Infra.FacadeFamily.U
-                ),
-                tm.not_none(settings.Infra.profile_output),
-                is_failure=failed,
-                after_profile=profile_captures.append,
+            u.Infra.facade_component_source(
+                project, facade, directory, family=c.Infra.FacadeFamily.U
             )
         )
         ast.parse(rendered)
         tm.that(rendered, has="FlextSampleUtilitiesKept")
         tm.that(rendered, lacks="FlextSampleUtilitiesGone")
-
-
-@u.Tests.fixture
-def profile_captures() -> Generator[list[Path]]:
-    """Render immutable diagnostic captures after the timed operation.
-
-    Yields:
-        The native capture paths published by the operation profiler.
-
-    """
-    captures: list[Path] = []
-    try:
-        yield captures
-    finally:
-        for profile in captures:
-            validate.FlextInfraCProfileReport.report_capture(profile)
 
 
 @u.Tests.fixture
