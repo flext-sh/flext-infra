@@ -246,7 +246,9 @@ reserve too short loses both.
 `make tests` selects only the tests affected by a change. Besides the Python lines
 a test executes, Testmon records the config leaves the test reads: one receipt per
 leaf in the `config_receipts_directory` that `codegen.yaml` declares beside the
-Testmon database. Editing a YAML value then reselects only that value's consumers;
+Testmon database. When a package exports its configuration class or a lazy stand-in,
+the recorder resolves the published instance through `fetch_global()` before recording
+its fields. Editing a YAML value then reselects only that value's consumers;
 without receipts every test depends on every config file and each run reselects
 the whole suite. A fresh checkout starts with an empty database, so its first
 runs select everything; each run stores the results its workers flushed, and the

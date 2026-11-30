@@ -125,12 +125,16 @@ class FlextInfraUtilitiesPytestConfigDependencies:
                     self.sources[os.path.realpath(source)] = self.relative(source)
             if package_dir is not None and find_spec(package_dir.name) is not None:
                 singleton = getattr(import_module(package_dir.name), "config", None)
-                if singleton is not None and not isinstance(singleton, p.BaseModel):
-                    # A FLEXT package publishes its root as a lazy stand-in;
-                    # the root's own fetch_global() publishes and returns it.
+                if singleton is not None and (
+                    issubclass(type(singleton), type)
+                    or not isinstance(singleton, p.BaseModel)
+                ):
+                    # A config class can satisfy the structural model protocol.
                     singleton = singleton.fetch_global()
                 if singleton is not None:
-                    if not isinstance(singleton, p.BaseModel):
+                    if isinstance(singleton, type) or not isinstance(
+                        singleton, p.BaseModel
+                    ):
                         msg = (
                             f"{package_dir.name}.config does not resolve to a "
                             f"model: {type(singleton).__qualname__}"
