@@ -529,6 +529,7 @@ Infra:
         # Declaring it here keeps the frozen
         # projection owned by this SSOT instead of hand-adopted per rig.
         - startup-health-episode
+        - op
         # Ledger scalars rendered into .beads/config.yaml. Change them here.
         # Per-repo override of Gas City participation is workspace.yaml
         # `gascity_enabled` (flips dolt.auto-start and omits gc.*). Never edit
