@@ -256,7 +256,7 @@ class TestsFlextInfraFacadeComponentSource:
         """A facade still carrying the pre-ADR-037 header gets the current one.
 
         Premise: the facade kept its whole prefix, so a header naming the
-        retired ``make gen`` verb survived every ``make check``. The marker
+        retired ``make check`` verb survived every ``make check``. The marker
         keeps the file generated; the line is rewritten to
         ``c.Infra.AUTOGEN_HEADER`` and a second render is byte-identical.
         """
@@ -269,7 +269,7 @@ class TestsFlextInfraFacadeComponentSource:
             '    """Sample constants."""',
         )
         path.write_text(
-            f"{c.Infra.AUTOGEN_MARKER}Regenerate with: make gen\n"
+            f"{c.Infra.AUTOGEN_MARKER}Regenerate with: make check\n"
             + path.read_text(encoding=c.DEFAULT_ENCODING),
             encoding=c.DEFAULT_ENCODING,
         )
