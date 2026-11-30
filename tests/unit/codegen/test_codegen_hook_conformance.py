@@ -320,7 +320,7 @@ class TestsFlextInfraCodegenHookConformance:
 
     @staticmethod
     def test_pre_push_runs_the_incremental_tests_after_the_primary_check() -> None:
-        """CI runs setup and the primary check only, so pre-push runs the tests.
+        """Pre-push keeps the incremental tests after the primary check.
 
         Operator decision 2026-11-19: a project that opts into pre-push gets
         its primary check followed by its incremental tests in that hook.
