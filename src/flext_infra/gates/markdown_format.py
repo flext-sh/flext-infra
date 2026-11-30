@@ -75,7 +75,7 @@ class FlextInfraGatesMarkdownFormat(FlextInfraMarkdownGateBase):
                 project_dir,
                 (
                     f"generated {c.Infra.MARKDOWN_CONFIG_FILENAME} is absent: "
-                    f"{config_path}; run make gen"
+                    f"{config_path}; run make check"
                 ),
                 ctx,
                 time.monotonic(),
