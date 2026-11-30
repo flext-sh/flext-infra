@@ -224,7 +224,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
         """
         before_source, source = rewrite
         arguments = (c.Infra.FORMAT, *config.Infra.codegen.make.ruff.format_apply)
-        if source.startswith(c.Infra.AUTOGEN_HEADER):
+        if source.startswith(c.Infra.AUTOGEN_MARKER):
             return cls._ruff_stdin_pass(path, source, arguments, settings=settings)
         formatted = cls._ruff_stdin_pass(
             path, before_source, arguments, settings=settings
