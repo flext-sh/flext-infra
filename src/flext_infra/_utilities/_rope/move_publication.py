@@ -297,9 +297,7 @@ class FlextInfraUtilitiesRopeMovePublication:
         keys = [key for key, _values, _regions in entries.value]
         planned: dict[str, tuple[p.Infra.SourceRewrite, ...]] = {}
         for entry in entries.value:
-            if entry[0] not in selected or not cls._class_publication_entry_matches(
-                module, entry, selected[entry[0]]
-            ):
+            if entry[0] not in selected:
                 continue
             if keys.count(entry[0]) != 1:
                 return result_type.fail("Selected class publication key is ambiguous")
