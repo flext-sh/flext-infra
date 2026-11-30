@@ -139,8 +139,9 @@ class TestsFlextInfraWorkspaceLockCompleteness:
         _, locked_project = provisioned_infra_checkout
         lock = self._selected_lock(locked_project)
         document = tm.ok(u.Cli.toml_read_document(lock))
-        payload = tm.ok(u.Cli.toml_read_json(lock))
-        inventory = m.Infra.LockedEnvironment.model_validate_json(dumps(payload))
+        packages = document.item("package")
+        if not u.Cli.toml_is_aot(packages):
+            tm.reject("The provisioned uv.lock must contain native package tables")
         name = next(
             name
             for requirement in u.Tests.toml_strings_at(
@@ -150,19 +151,15 @@ class TestsFlextInfraWorkspaceLockCompleteness:
             )
             if (name := u.Infra.dep_name(requirement, active_only=True)) is not None
         )
-        tm.ok(any(item.name == name for item in inventory.package))
-        u.Cli.toml_sync_value(
-            document,
-            "package",
-            [
-                entry
-                for entry in u.Cli.json_as_sequence(payload["package"])
-                if u.Cli.json_as_mapping(entry)["name"] != name
-            ],
-        )
+        matching = [i for i, package in enumerate(packages) if package["name"] == name]
+        tm.that(matching, truth=True)
+        for index in reversed(matching):
+            del packages[index]
         tm.ok(u.Cli.files_write_text(lock, u.Cli.toml_dumps(document)))
         before = lock.read_bytes()
-        tm.fail(FlextInfraWorkspaceLockCompleteness.verify_lock(locked_project))
+        tm.fail(
+            FlextInfraWorkspaceLockCompleteness.verify_lock(locked_project), has=name
+        )
         tm.that(lock.read_bytes(), eq=before)
 
     @staticmethod

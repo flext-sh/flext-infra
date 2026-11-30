@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from flext_infra import infra
 from tests import c, p, tm, u
 
 pytestmark = c.Tests.MARK.slow
@@ -16,17 +17,27 @@ pytestmark = c.Tests.MARK.slow
 class TestsNestedProtocolFacade:
     """Exercise qualified imports and rendering convergence through public utilities."""
 
-    @c.Tests.MARK.parametrize("inherited", [False, True])
+    @c.Tests.MARK.parametrize(
+        ("package_name", "inherited", "nested_owner"),
+        (
+            ("contracts", False, False),
+            ("contracts", True, True),
+            ("flext_sample", False, True),
+            ("flext_sample", True, True),
+        ),
+    )
     def test_nested_package_protocol_owners_keep_native_identity(
         self,
         tmp_path: Path,
         native_consumer: p.Tests.NativeConsumer,
+        package_name: str,
         *,
         inherited: bool,
+        nested_owner: bool,
     ) -> None:
         """A nested package never binds an unrelated top-level namesake."""
         root, source_package = u.Tests.create_lazy_init_workspace(tmp_path)
-        package = source_package / "flext_sample"
+        package = source_package / package_name
         qualified = f"{source_package.name}.{package.name}"
         self._write(source_package / "__init__.py", "")
         self._write(package / "__init__.py", "")
@@ -59,33 +70,31 @@ class TestsNestedProtocolFacade:
             + "        Payload: type[PayloadOwner.Payload] = PayloadOwner.Payload\n"
             "p = PublicProtocols\n__all__ = ['PublicProtocols', 'p']\n",
         )
-        service = u.Tests.create_lazy_init_service(root)
-        service.module = f"{qualified}._protocols"
-        tm.ok(u.Tests.materialize_lazy_init(service))
-        with u.Infra.facade_source_project(root) as (project, sources):
-            rendered = tm.ok(
-                tm.not_none(
-                    u.Infra.render_utility_facade(
-                        package, family="p", project=project, sources=sources
+        for mode in (
+            c.Infra.CodegenConformMode.APPLY,
+            c.Infra.CodegenConformMode.CHECK,
+        ):
+            result = tm.ok(
+                infra.codegen_conform(
+                    u.Tests.conform_request(
+                        root,
+                        what=c.Infra.CodegenConformSurface.FACADES,
+                        mode=mode,
+                        module=f"{qualified}.protocols",
                     )
                 )
             )
-        self._write(facade, rendered)
-        with u.Infra.facade_source_project(root) as (project, sources):
-            tm.ok(
-                tm.not_none(
-                    u.Infra.render_utility_facade(
-                        package, family="p", project=project, sources=sources
-                    )
-                ),
-                eq=rendered,
-            )
+            if mode == c.Infra.CodegenConformMode.CHECK:
+                tm.that(result.written_files, eq=())
         native_consumer(
             f"sys.path.insert(0, {str(source_package.parent)!r})\n"
             f"from {qualified}.protocols import p\n"
+            f"from {qualified}._protocols import PayloadOwner as published_owner\n"
             f"from {qualified}._protocols.payload import PayloadOwner\n"
+            "assert published_owner is PayloadOwner\n"
             "assert p.Sample.Payload is PayloadOwner.Payload\n"
-            "assert PayloadOwner in p.Sample.__mro__\n",
+            f"assert (PayloadOwner in p.Sample.__mro__) is {nested_owner!r}\n"
+            f"assert (PayloadOwner in p.__mro__) is {not nested_owner!r}\n",
             cwd=root,
         )
 

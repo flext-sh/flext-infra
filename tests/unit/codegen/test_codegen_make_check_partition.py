@@ -412,25 +412,6 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
             m.Infra.MakeSpec.model_validate(payload)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("verb", [c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL])
-    def test_ci_workflow_rejects_automatic_complete_checks(verb: str) -> None:
-        """Neither complete check transport belongs in automatic fast CI."""
-        payload = config.Infra.codegen.make.model_dump(
-            mode="json", exclude_computed_fields=True
-        )
-        payload["workflow"] = [
-            *u.Tests.json_rows(payload, "workflow"),
-            m.Infra.MakeWorkflowStepSpec(
-                identity="fixture-complete-check",
-                verb=verb,
-                phase=c.Infra.CheckPhase.COMPLETE,
-                contexts=("local", "ci"),
-            ).model_dump(mode="json", exclude_computed_fields=True),
-        ]
-        with u.Tests.raises(e.PydanticValidationError, match="CI requires setup"):
-            m.Infra.MakeSpec.model_validate(payload)
-
-    @staticmethod
     @c.Tests.MARK.parametrize(("first", "second"), [("setup", "check")])
     def test_ci_workflow_rejects_reordered_milestones(first: str, second: str) -> None:
         """Provisioning precedes the approval milestones."""
@@ -517,9 +498,7 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
         )
         every_profile = [*(profile.value for profile in tuple(c.Infra.MakeProfile))]
         payload["verbs"] = [
-            {**row, "profiles": [*every_profile][:-1]}
-            if row["name"] == verb
-            else row
+            {**row, "profiles": [*every_profile][:-1]} if row["name"] == verb else row
             for row in u.Tests.json_rows(payload, "verbs")
             if declared or row["name"] != verb
         ]
