@@ -7,12 +7,12 @@ SPDX-License-Identifier: MIT
 
 ## Document control
 
-- Version: **1.2**.
+- Version: **1.3**.
 - Date: **2026-11-30**, America/Sao_Paulo.
 - Author: **Marlon Costa <marlon.costa@datacosmos.com.br>**, Datacosmos.
 - Delivery status: **IN PROGRESS**.
 - Repository: `flext-sh/flext-infra`.
-- Owning continuation: the documentation PR publishing this revision against `0.12.0-dev`; historical [PR #2948][infra-pr] is now merged.
+- Owning continuation: [PR #2950][handoff-pr], branch `docs/wip-status-20261130`, against `0.12.0-dev`; historical [PR #2948][infra-pr] is merged.
 - Publication scope: update this requested Markdown handoff after the concurrent source PRs merged; preserve their complete history.
 
 This is a revision-bound handoff requested by the operator. It records observed
@@ -209,7 +209,7 @@ header bindings, function-scope preparation and assignment-expression
 ordering remain preserved according to the reviewed supplier delivery.
 
 The Infra setup log still installs `1.15.2+dc.9` at `5cc941b0`.
-Consequently, the current green diagnostic CI cannot prove the effect of
+Consequently, the earlier green diagnostic CI cannot prove the effect of
 the new supplier in the real Infra consumer.
 
 | Responsibility | Existing owner |
@@ -446,7 +446,7 @@ AssertionError: Makefile:124: *** Cannot resolve physical GNU Make executable: m
 
 This is the observed failure, not an isolated environmental diagnosis.
 [Release 46349312013][aihub-release] also failed. Later lanes
-#2010/#2011/#2012 are mentioned in the preserved checkpoint but were
+PRs #2010/#2011/#2012 are mentioned in the preserved checkpoint but were
 not reconciled in this bounded handoff audit; their current state is
 **unverified**.
 
@@ -458,6 +458,52 @@ This connector audit does not establish that all repositories, worktrees
 or local buffers are clean. Preserve unknown work and reconcile each
 remaining lane when its dependency-ordered delivery is reached. No
 omitted repository or local buffer is implicitly complete or deletable.
+
+
+### Additional concurrent work and preservation evidence
+
+Revision 1.3 preserves the complete preceding document at
+`89546c1cb9d510de944417f2d50252ad50d55d66`. The final parent census returned three open PRs:
+#769 at `58ce3f1b98ba6fc3ecb78fcd744ab92e1d09c10c`,
+#772 at `a9789a53b9c8c0cebee1a8c711bac6bbb522f8bc`, and
+[#773][parent-pr773] at `35d2e9d13f3754457b4d7ff265957a796bb35dc8`.
+All target `764b13f735af4fa968956ff15bbe606301db09b6`.
+#772 and #773 are ready with auto-merge enabled; #769 has no auto-merge.
+#773 was created at 2026-11-30T12:31:18Z, branch `wip/flext-5dbxq.1`,
+title `Wip/flext 5dbxq.1`, with no body returned. Its unique source intent
+and acceptance remain **unverified**. Preserve and reconcile the contributions;
+this census does not authorize dropping a ref or changing an auto-merge setting.
+
+AI Hub still has `dev@b171428226bec459e070922ee945fac5d959c43e` and
+zero open PRs in the observed census. This does not close its failed CI.
+The historical 31-member preservation capture belongs to
+`1ab11c229da7f207a96b35882d8ef38218e01a34`; it is not a current census.
+Oracle object `8b41e546cce1df1e16e4c64e6e88b6c37da49930` remains
+unverified here. Historical 404/422 responses do not prove present loss;
+the current parent CI checked out Oracle
+`923ad38fa98cf84edad58cecae1f70c94e177d8a`.
+
+Rope #70 and #71 delivery tips `f5634e38` and `499cfa27` remain
+present and fully ancestral to `9b7bba95`, respectively three and one
+commits behind, with no unique commits reported. No deletion is claimed.
+The 29 observed Rope branches are not all adjudicated for removal.
+Historical refs remain subject to their dependent locks and fork policy.
+Native `ai-hub wip` help/status/doctor/clean were not executed through this
+connector. Local law identity, worktrees and unpublished WIP remain unverified.
+
+The authored handoff also needs native documentation convergence:
+`_utilities/_docs/contract.py:117–144,213–229` owns its TOC,
+`_utilities/_docs/fix.py:164–166` invokes it, and
+`_utilities/_docs/generate_project.py:130–183` generates the guide index.
+No generated TOC or index was synthesized manually. PRIMARY alone does not
+prove complete formatting or two native generations with zero byte changes.
+
+An earlier documentation proposal, object
+`3f99ddac46225ead3d346a4ff86ad061b220a6d1`, was created from
+`0a0d5ff0`. Its conditional publication returned a connector error;
+readback showed #2948 already merged and its branch removed. It was never
+attached to a branch or PR. The existing #2950 and this forward update
+supersede it; no runtime work was discarded or retired branch recreated.
 
 ## 8. Historical receipts that must not become current proof
 
@@ -548,11 +594,12 @@ Copy the following prompt with the current PR and document links. Reconcile
 new remote facts before applying this snapshot.
 
 ```text
-Atue como Lead Architect da entrega FLEXT já autorizada.
+Atue como Lead Architect da entrega AI Hub/FLEXT já autorizada.
 
 Use exclusivamente o conector GitHub e o feedback do CI.
 Leia primeiro o Markdown docs/guides/flext-wip-status-2026-11-30.md
-na PR que publica a revisão 1.2 e o histórico completo da PR
+na PR https://github.com/flext-sh/flext-infra/pull/2950, revisão 1.3,
+e o histórico completo da PR
 https://github.com/flext-sh/flext-infra/pull/2948, agora integrada.
 Preserve o escopo, as decisões e todo WIP.
 
@@ -560,11 +607,11 @@ Revalide as tips e os HEADs antes de alterar qualquer coisa.
 Baseline atualizado: Infra 046fcaae, merge já concluído da PR #2948;
 ela incorporou o merge e6e0a809 da PR #2949 por merge normal em 0a0d5ff0.
 Ambas estão fechadas e integradas; preserve essa história e trabalhe
-na PR que publica a revisão 1.2 ou na continuação ativa identificada.
+na PR #2950 ou na continuação ativa identificada.
 O diagnóstico anterior 0a345aa8 tinha CI verde; o documento inicial
 está em a8a01fef. A revisão 1.1 em 8003713d teve setup/PRIMARY verdes,
 mas CI falhou em test_init_command: 1 falha, 600 aprovados/42,95 s.
-Leia o SHA e CI da revisão 1.2 na PR; não transfira recibos entre SHAs.
+Leia o SHA e CI da revisão 1.3 na PR; não transfira recibos entre SHAs.
 Rope dc-use 9b7bba95/dc.10 já integrado, mas o último consumidor
 comprovado ainda instala 5cc941b0/dc.9.
 
@@ -597,7 +644,12 @@ pulada, verde do fornecedor ou verde do PR não provam a integração.
 
 Preserve a contribuição já integrada da PR #2949 e qualifique seu aceite
 específico ainda sem recibo; não repita seu merge. Preserve também Rope
-PR #72 em bcf75a9c, pai PR #769 em 58ce3f1b e PR #772 em a9789a53.
+PR #72 em bcf75a9c, pai #769 em 58ce3f1b, #772 em a9789a53 e
+#773 em 35d2e9d1. #772 e #773 tinham auto-merge ativo; reconcilie o
+conteúdo antes de integrar, sem presumir absorção. AI Hub dev b1714282
+tem zero PRs abertas, mas CI vermelho por resolução de GNU Make.
+O pai falha na coleta por ModelMetaclass.model_fields. Preserve cada
+recibo distinto dos timeouts de init/family_flatten e seu SHA.
 Conclua uma entrega por vez.
 Integre o filho qualificado primeiro e atualize o gitlink do pai em
 commit separado. Não descarte WIP local desconhecido nem declare Beads
@@ -618,6 +670,8 @@ Declare DONE apenas após todo o aceite integrado; até lá, IN PROGRESS.
 | 1.0 | 2026-11-30 | Marlon Costa, Datacosmos | Consolidated current integration, diagnostic, supplier and parent evidence; preserved historical scope and executable continuation cursor |
 | 1.1 | 2026-11-30 | Marlon Costa, Datacosmos | Reconciled concurrent #2949/#2948 integration and normal base merge; preserved Rope #72 and parent #772; recorded the unapproved cProfile substitution and exact new CI boundaries |
 | 1.2 | 2026-11-30 | Marlon Costa, Datacosmos | Qualified two historical references; recorded terminal integration CI/Sonar and the documentation revision 1.1 timeout without transferring results to a new HEAD |
+
+| 1.3 | 2026-11-30 | Marlon Costa, Datacosmos | Preserved concurrent documentation; added parent #773 and auto-merge risks, historical preservation and cleanup evidence, native document convergence and the refreshed continuation prompt |
 
 [infra-pr]: https://github.com/flext-sh/flext-infra/pull/2948
 [old-pr]: https://github.com/flext-sh/flext-infra/pull/2942
@@ -668,3 +722,6 @@ Declare DONE apenas após todo o aceite integrado; até lá, IN PROGRESS.
 [profiling-standard]: https://github.com/flext-sh/flext/blob/764b13f735af4fa968956ff15bbe606301db09b6/docs/standards/performance-profiling.md#L20-L31
 
 [handoff-v11-ci]: https://github.com/flext-sh/flext-infra/actions/runs/46420055332/job/141852593619
+
+[handoff-pr]: https://github.com/flext-sh/flext-infra/pull/2950
+[parent-pr773]: https://github.com/flext-sh/flext/pull/773
