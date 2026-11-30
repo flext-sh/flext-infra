@@ -8,10 +8,13 @@ from __future__ import annotations
 
 import ast
 import importlib.util
+import time
 from collections.abc import Mapping, MutableMapping, Sequence
 from functools import cache, partial
 from pathlib import Path
 from types import MappingProxyType
+
+from flext_cli import u
 
 from flext_infra import c, m, p, t
 from flext_infra._utilities._rope import (
@@ -189,15 +192,40 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
                 ValueError: If an owner scope or declared member cannot be proven.
 
             """
+            started = time.monotonic()
+            u.Cli.info(f"stage=source-member-prepare state=start query={qualified}")
             self._prepare_ordering()
+            u.Cli.info(
+                f"stage=source-member-prepare state=end query={qualified} "
+                f"elapsed={time.monotonic() - started:.3f}s"
+            )
             if isinstance(qualified, m.Infra.SourceClassReference):
                 return self._source_class_binding(qualified)
             text = str(qualified)
             receiver, _, member = text.rpartition(".")
+            started = time.monotonic()
+            u.Cli.info(f"stage=source-member-receiver state=start query={qualified}")
             identity = self._resolve(self._root_reference(receiver))
-            for ancestor in self._linearize(identity):
+            u.Cli.info(
+                f"stage=source-member-receiver state=end query={qualified} "
+                f"elapsed={time.monotonic() - started:.3f}s"
+            )
+            started = time.monotonic()
+            u.Cli.info(f"stage=source-member-lineage state=start query={qualified}")
+            lineage = self._linearize(identity)
+            u.Cli.info(
+                f"stage=source-member-lineage state=end query={qualified} "
+                f"elapsed={time.monotonic() - started:.3f}s"
+            )
+            started = time.monotonic()
+            u.Cli.info(f"stage=source-member-election state=start query={qualified}")
+            for ancestor in lineage:
                 binding = self._declared_member_binding(ancestor, member)
                 if binding is not None:
+                    u.Cli.info(
+                        f"stage=source-member-election state=end query={qualified} "
+                        f"elapsed={time.monotonic() - started:.3f}s"
+                    )
                     return binding
             msg = f"model utility has no declared binding: {qualified}"
             raise ValueError(msg)

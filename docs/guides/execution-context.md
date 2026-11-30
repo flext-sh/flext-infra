@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-11-30.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-11-30.2; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -3956,7 +3956,7 @@ The sole clock implementation is the stdlib-only
 The profiled-child transport resolves the top-level package spec without importing
 its runtime, then follows every relative component of the configured clock module
 to its Python source file. It loads that canonical file directly, retaining the
-same signal callbacks, owning-thread profiler and native publication behavior.
+same signal callbacks, native interpreter profiler and publication behavior.
 Flattening a nested module to a root filename is not a valid bootstrap route;
 missing canonical source remains an error rather than selecting an older copy.
 
@@ -3978,7 +3978,7 @@ certifies successful generation or replaces its first failure.
 A failed operation's return value also survives a secondary profile diagnostic
 write failure on closed or unavailable stderr. Profile finalization still fails an
 otherwise successful operation; missing evidence never becomes capture acceptance.
-Publication emits one stderr identity line containing the PID, owning thread and
+Publication emits one stderr identity line containing the PID, publishing thread and
 exact immutable raw path, without argv or credentials. Bind that line to the real
 command receipt; mutable latest paths and unassociated older captures are not
 performance evidence. Native temporary-file contexts own descriptors and staging
@@ -4018,34 +4018,20 @@ Direct CLI generation still owns its operation capture when no launcher capture
 exists. This is profiling composition, not permission to skip generation work or
 reuse an earlier source observation.
 
-Selected capture measures only its owning thread. Other threads, logging and the
-productive workload continue unchanged; they are not disabled, serialized or
-filtered after collection. Owner waits measure owner wall time, not worker CPU.
-Native `pstats.Stats.total_tt` is not the operation's external elapsed time. A
-ContextVar joins a nested selected capture only on that same owning thread; an
-explicit capture on another thread must acquire its own native profiler and fail
-when `sys.monitoring.PROFILER_ID` is occupied, never join a foreign capture.
+Selected capture delegates to native `cProfile.Profile` without callback wrappers
+or thread filters. The recorded publishing thread owns the artifact; it does not
+delimit the interpreter events collected by cProfile. Other threads, logging and
+the productive workload continue unchanged. Native `pstats.Stats.total_tt` is not
+the operation's external elapsed time or worker CPU usage. A ContextVar joins a
+nested selected capture only on its publishing thread; an explicit capture on
+another thread must acquire its own native profiler and fail when
+`sys.monitoring.PROFILER_ID` is occupied, never join a foreign capture.
 
-The shared stdlib-only clock owns actual standard `cProfile.Profile` engines.
-After native `enable()` acquires the tool ID, it reads the actual monitoring event
-mask, pauses events and takes every enabled callback through public
-`sys.monitoring.register_callback`. Each displaced callback must be bound to that
-engine through its standard `__self__`; every event is gated by stdlib
-`threading.get_ident` before invoking that original callback with unchanged
-arguments and return value. Foreign-thread callbacks return `None`, never
-`sys.monitoring.DISABLE`, which would disable locations for the owner too. Only
-registration-window statistics are cleared while events are paused, before the
-productive operation starts. Restore the original event mask only after all gates
-are installed. No private upstream callback name, subclass access, custom timer,
-replacement profiler, version pin, SDK mirror or statistics filter is admitted.
-The public `CALL` group includes its ancillary `C_RETURN` and `C_RAISE` callbacks:
-gate those too, even when `get_events()` reports only the controlling `CALL` bit.
-CPython's native event storage omits those ancillary bits; iterating only the
-returned mask would leave C exits able to corrupt the owner stack. This follows
-the [public monitoring event
-groups](https://docs.python.org/3.13/library/sys.monitoring.html#ancillary-events)
-and the inspected CPython 3.13.15 `Python/instrumentation.c`, `Modules/_lsprof.c`,
-`Lib/cProfile.py` and `Lib/pstats.py`; it is not a runtime version constraint.
+The shared stdlib-only clock starts the actual standard `cProfile.Profile` through
+its native `enable()` operation. It does not replace monitoring callbacks, install
+a thread gate or filter statistics after collection. Publication identity and
+immutable capture bytes do not prove that the native caller graph is suitable
+for causal attribution.
 
 Tool ownership is exclusive and cooperative, as native cProfile already requires.
 An occupied tool fails without cleaning up or mutating the foreign owner. This is
@@ -4063,10 +4049,11 @@ were flushed. Final publication disables the native engine first, then calls
 `snapshot_stats()` for the full captured window. No session controller, segment
 list, replay, aggregation, restart, re-enable or productive-stat clearing is needed.
 Publication serializes the actual native `Profile.stats`, never a mirrored SDK
-interface or manually populated Stats stub. Keep immutable invocation artifacts;
-the original `41ee` interpreter-wide thread capture remains invalid timing evidence,
-not a queue-to-Rope critical path. Only a new qualified owner-thread profile can
-support attribution. The parent must prove the actual `FLEXT_INFRA_PROFILE=true`
+interface or manually populated Stats stub. Keep immutable invocation artifacts.
+A final snapshot records capture completion, not operation success. A caller graph
+that attributes unrelated stacks to each other cannot qualify a cumulative ranking
+or select a performance repair. Native capture ownership alone does not establish
+thread isolation. The parent must prove the actual `FLEXT_INFRA_PROFILE=true`
 operation and report at the same root-loop scope, plus occupied-tool capability QA.
 No Rope or staged-package optimization is authorized by this profiling repair.
 
