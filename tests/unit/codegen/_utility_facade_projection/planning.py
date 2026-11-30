@@ -21,25 +21,26 @@ class UtilityFacadePlanning(UtilityFacadePublication):
     """Exercise source election, future owners and projection planning."""
 
     @c.Tests.MARK.parametrize(
-        "exports",
+        ("exports", "publishes_alias"),
         [
-            "__all__ = ['c']\n",
-            "_PUBLIC_EXPORTS = ['c']\n__all__ = tuple(_PUBLIC_EXPORTS)\n",
-            "",
+            ("__all__ = ['Owner', 'c']\n", True),
+            ("_PUBLIC_EXPORTS = ['Owner', 'c']\n__all__ = tuple(_PUBLIC_EXPORTS)\n", True),
+            ("__all__ = ['Owner']\n", False),
         ],
     )
     def test_facade_election_uses_candidate_source_epoch(
-        self, tmp_path: Path, exports: str
+        self, tmp_path: Path, exports: str, publishes_alias: bool
     ) -> None:
         """A candidate singleton cannot inherit its original class publication."""
         root, package = u.Tests.demo_lazy_init_workspace(tmp_path)
         facade = package / c.Infra.CONSTANTS_PY
         original = "class Owner:\n    __all__ = ['c']\nc = Owner\n" + exports
         self._write(facade, original)
+        original_owner = facade if publishes_alias else None
         for candidate, expected in (
-            (None, facade),
+            (None, original_owner),
             ({facade: original.replace("c = Owner\n", "c = Owner()\n")}, None),
-            (None, facade),
+            (None, original_owner),
         ):
             with u.Infra.facade_source_project(root, planned_sources=candidate) as (
                 project,
@@ -317,10 +318,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
             project_name="flext-sample",
             package_name="flext_sample",
         )
-        conflicted = (
-            c.Infra.AUTOGEN_HEADER + "\n<<<<<<< HEAD\n=======\n>>>>>>> incoming\n"
-        )
-        self._write(package / "__init__.py", conflicted)
+        self._write(package / c.Infra.INIT_PY, c.Infra.AUTOGEN_HEADER + "\n")
         self._write(
             package / "codemod" / consumer_name,
             "import sys\n"
@@ -366,7 +364,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
         self._write(
             facade,
             "from flext_core import FlextUtilities\n"
-            "from flext_sample_utilities import Existing\n\n"
+            "from flext_sample._utilities.existing import Existing\n\n"
             "class FlextSampleUtilities(FlextUtilities):\n"
             "    class Sample(\n"
             "        Existing,\n"
@@ -882,12 +880,14 @@ class UtilityFacadePlanning(UtilityFacadePublication):
             msg=f"Initial projection: {rendered!r}\nRepeated projection: {repeated!r}",
         )
 
+    @c.Tests.MARK.parametrize("has_merge_conflict", [True, False])
     @c.Tests.MARK.parametrize("generated", [True, False])
     def test_initializer_ownership_controls_consumer_parsing(
         self,
         tmp_path: Path,
         *,
         generated: bool,
+        has_merge_conflict: bool,
     ) -> None:
         """Only generated propagation is excluded from authored consumer analysis."""
         package = tmp_path / "src" / "flext_sample"
@@ -896,24 +896,33 @@ class UtilityFacadePlanning(UtilityFacadePublication):
             "class Owner:\n    pass\n__all__ = ['Owner']\n",
         )
         original = (
-            "from flext_sample_utilities import Owner\n"
+            "from flext_sample._utilities.owner import Owner\n"
             "class Facade:\n    class Domain(Owner):\n        pass\n"
             "u = Facade\n__all__ = ['Facade', 'u']\n"
         )
         self._write(package / "utilities.py", original)
-        conflicted = (
-            c.Infra.AUTOGEN_HEADER + "\n" if generated else ""
-        ) + "<<<<<<< HEAD\n=======\n>>>>>>> incoming\n"
+        initializer_source = (c.Infra.AUTOGEN_HEADER + "\n" if generated else "") + (
+            "<<<<<<< HEAD\n=======\n>>>>>>> incoming\n"
+            if has_merge_conflict
+            else "def incomplete(\n"
+        )
         initializer = package / c.Infra.INIT_PY
-        self._write(initializer, conflicted)
+        self._write(initializer, initializer_source)
 
-        if generated:
+        if has_merge_conflict:
+            result = tm.not_none(u.Infra.render_utility_facade(package))
+            tm.that(result.failure, eq=True)
+            tm.that(
+                result.error or "",
+                contains="Unresolved merge conflict in facade initializer",
+            )
+        elif generated:
             tm.ok(tm.not_none(u.Infra.render_utility_facade(package)))
             tm.that((package / "utilities.py").read_text(), eq=original)
         else:
             with u.Tests.raises(SyntaxError):
                 u.Infra.render_utility_facade(package)
-        tm.that(initializer.read_text(), eq=conflicted)
+        tm.that(initializer.read_text(), eq=initializer_source)
 
     def test_facade_without_local_owners_is_complete(self, tmp_path: Path) -> None:
         """A pure re-export facade with no owners directory needs no projection."""

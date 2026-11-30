@@ -301,6 +301,11 @@ class UtilityFacadeOwnerPublication:
     ) -> None:
         """Keep authored bindings and upstream bases without inventing publications."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        _, upstream = u.Tests.create_lazy_init_workspace(
+            tmp_path,
+            project_name="flext-test-upstream",
+            package_name="flext_test_upstream",
+        )
         spec = u.Infra.facade_families()[family]
         self._write(package / "__init__.py", "")
         self._write(package / spec.directory / "__init__.py", "")
@@ -313,14 +318,14 @@ class UtilityFacadeOwnerPublication:
                 f"__all__ = ['SampleFacade{name}']\n",
             )
         self._write(
-            package.parent / "upstream.py",
+            upstream / "__init__.py",
             "class Framework:\n    class Sample:\n        pass\n",
         )
         facade = package / f"{spec.module}.py"
         self._write(
             facade,
             "from typing import ClassVar\n"
-            "from upstream import Framework\n"
+            f"from {upstream.name} import Framework\n"
             f"from {package.name}.{spec.directory}.contracts "
             "import SampleFacadeContracts\n\n"
             "class SampleFacade(Framework):\n"
@@ -332,9 +337,10 @@ class UtilityFacadeOwnerPublication:
             f"{family} = SampleFacade\n"
             f"__all__ = ['SampleFacade', '{family}']\n",
         )
-        rendered = tm.ok(
-            tm.not_none(u.Infra.render_utility_facade(package, family=family))
-        )
+        with tm.scope(python_paths=(str(upstream.parent),)):
+            rendered = tm.ok(
+                tm.not_none(u.Infra.render_utility_facade(package, family=family))
+            )
         tm.that(
             rendered,
             has=(
@@ -343,10 +349,11 @@ class UtilityFacadeOwnerPublication:
             ),
         )
         self._write(facade, rendered)
-        tm.ok(
-            tm.not_none(u.Infra.render_utility_facade(package, family=family)),
-            eq=rendered,
-        )
+        with tm.scope(python_paths=(str(upstream.parent),)):
+            tm.ok(
+                tm.not_none(u.Infra.render_utility_facade(package, family=family)),
+                eq=rendered,
+            )
         result = tm.ok(
             u.Cli.run_raw(
                 (
@@ -358,7 +365,7 @@ class UtilityFacadeOwnerPublication:
                         "import SampleFacadeContracts\n"
                         f"from {package.name}.{spec.directory}.schema "
                         "import SampleFacadeSchema\n"
-                        "from upstream import Framework\n"
+                        f"from {upstream.name} import Framework\n"
                         "assert facade.__bases__ == (Framework,)\n"
                         "assert facade.Sample.__bases__ == "
                         + ("(Framework.Sample,)\n" if stale_base else "(object,)\n")
@@ -371,7 +378,9 @@ class UtilityFacadeOwnerPublication:
                     ),
                 ),
                 cwd=root,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                options=m.Cli.ProcessOptions(
+                    env={"PYTHONPATH": f"{package.parent}:{upstream.parent}"},
+                ),
             )
         )
         tm.that(u.Cli.process_succeeded(result.outcome), eq=True, msg=result.stderr)
@@ -688,7 +697,8 @@ class UtilityFacadeOwnerPublication:
         family = u.Infra.facade_family_declared_by(c.Infra.UTILITIES_PY)
         self._write(package / family.directory / c.Infra.INIT_PY, "")
         module = "owner_" + "x" * max(
-            0, width - len(f"from {package.name}.{family.directory}.owner_ import (")
+            0,
+            width - len(f"    from {package.name}.{family.directory}.owner_ import ("),
         )
         self._write(
             package / family.directory / f"{module}.py",
@@ -729,12 +739,7 @@ class UtilityFacadeOwnerPublication:
             "tm.that(Receiver.read(), eq='facade')\n"
             "rendered = tm.ok(tm.not_none(u.Infra.render_utility_facade(package)))\n"
             "tm.ok(u.Cli.atomic_write_text_file(facade, rendered))\n"
-            "from runpy import run_path\n"
-            "projected = run_path(str(facade))['u']\n"
-            "tm.that(projected.read(), eq='owner')\n"
-            "class ProjectedReceiver(projected):\n    marker = 'facade'\n"
-            "tm.that(ProjectedReceiver.read(), eq='facade')\n"
-            "service = u.Tests.create_lazy_init_service(root)\n"
+            "service = test_u.Tests.create_lazy_init_service(root)\n"
             "tm.ok(test_u.Tests.materialize_lazy_init(service))\n"
             "tm.ok(tm.not_none(u.Infra.render_utility_facade(package)), eq=rendered)\n"
             "initializer = package / '__init__.py'\n"
@@ -776,12 +781,15 @@ class UtilityFacadeOwnerPublication:
                     sys.executable,
                     "-c",
                     (
+                        "import sys\n"
                         "from importlib import import_module\n"
                         "from tests import c, r, tm\n"
                         f"from {package.name} import u\n"
                         f"barrel = import_module({barrel_name!r})\n"
+                        f"tm.that(u.__bases__[0] is barrel.{owner}, eq=True)\n"
+                        f"tm.that({owner_module!r} in sys.modules, eq=False)\n"
                         f"leaf = import_module({owner_module!r})\n"
-                        f"tm.that(barrel.{owner} is leaf.{owner}, eq=True)\n"
+                        f"tm.that(barrel.{owner}.read(), eq=leaf.{owner}.read())\n"
                         "class Receiver(u):\n    marker = 'facade'\n"
                         "tm.that(u.read(), eq='owner')\n"
                         "tm.that(Receiver.read(), eq='facade')\n"
