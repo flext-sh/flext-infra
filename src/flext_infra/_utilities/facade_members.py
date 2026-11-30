@@ -677,9 +677,22 @@ class FlextInfraUtilitiesFacadeMembers:
         ).module_cache.data_epoch
         contract = FlextInfraUtilitiesFacadeMembers._model_contracts.get(source_project)
         if contract is None or contract[0] != epoch:
-            model = resolver_factory()(
-                f"{c.Infra.PKG_CORE_UNDERSCORE}.p.ModelType"
-            ).get_object()
+            started = time.monotonic()
+            u.Cli.info("stage=facade-model-factory state=start")
+            resolver = resolver_factory()
+            u.Cli.info(
+                "stage=facade-model-factory state=end "
+                f"elapsed={time.monotonic() - started:.3f}s"
+            )
+            started = time.monotonic()
+            u.Cli.info("stage=facade-model-binding state=start")
+            model = resolver(f"{c.Infra.PKG_CORE_UNDERSCORE}.p.ModelType").get_object()
+            u.Cli.info(
+                "stage=facade-model-binding state=end "
+                f"elapsed={time.monotonic() - started:.3f}s"
+            )
+            started = time.monotonic()
+            u.Cli.info("stage=facade-model-contract state=start")
             contract = (
                 epoch,
                 frozenset(
@@ -687,18 +700,35 @@ class FlextInfraUtilitiesFacadeMembers:
                 ),
             )
             FlextInfraUtilitiesFacadeMembers._model_contracts[source_project] = contract
+            u.Cli.info(
+                "stage=facade-model-contract state=end "
+                f"elapsed={time.monotonic() - started:.3f}s"
+            )
         required = contract[1]
         if not required:
             message = "native model-type contract has no declared members"
             raise ValueError(message)
+        started = time.monotonic()
+        u.Cli.info("stage=facade-model-attributes state=start")
         attributes = origin.get_attributes()
-        return required.issubset(attributes) or any(
+        u.Cli.info(
+            "stage=facade-model-attributes state=end "
+            f"elapsed={time.monotonic() - started:.3f}s"
+        )
+        started = time.monotonic()
+        u.Cli.info("stage=facade-model-verdict state=start")
+        accepted = required.issubset(attributes) or any(
             FlextInfraUtilitiesRopeRuntimeModules.qualified_name(
                 source_project, identity
             ).get_object()
             in ancestry
             for identity in ("typing.TypedDict", "typing_extensions.TypedDict")
         )
+        u.Cli.info(
+            "stage=facade-model-verdict state=end "
+            f"elapsed={time.monotonic() - started:.3f}s"
+        )
+        return accepted
 
     @staticmethod
     def _typing_origin(
