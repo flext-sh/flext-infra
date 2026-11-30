@@ -1,0 +1,190 @@
+{
+  "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/main/Schemata/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "flext-infra-check",
+          "informationUri": "https://github.com/flext-sh/flext-infra",
+          "rules": []
+        }
+      },
+      "results": []
+    }
+  ],
+  "properties": {
+    "phase": "complete",
+    "requested_gates": [
+      "lint",
+      "format",
+      "markdown",
+      "markdown-format",
+      "markdown-code",
+      "conflict-markers"
+    ],
+    "pending_gates": [],
+    "targets": [
+      {
+        "name": "check-converges-20261124",
+        "path": "/home/marlonsc/worktrees/flext-infra/check-converges-20261124",
+        "applicable_gates": [
+          "lint",
+          "format",
+          "markdown",
+          "markdown-format",
+          "markdown-code",
+          "conflict-markers"
+        ],
+        "source_identity": {
+          "repo_root": "/home/marlonsc/worktrees/flext-infra/check-converges-20261124",
+          "primary_root": "/home/marlonsc/flext/flext-infra",
+          "head_oid": "a209d21c38d4f4fed8b6561b6465fd8ebfa6d80c",
+          "porcelain": "M  tests/unit/deps/test_modernizer_tooling.py",
+          "dirty": true,
+          "git_dir": "/home/marlonsc/flext/.git/modules/flext-infra/worktrees/check-converges-20261124",
+          "common_dir": "/home/marlonsc/flext/.git/modules/flext-infra",
+          "branch": "feat/check-converges",
+          "origin_remote": "https://github.com/flext-sh/flext-infra.git",
+          "upstream_remote": null,
+          "superproject_root": "/home/marlonsc/flext",
+          "requested_path": "/home/marlonsc/worktrees/flext-infra/check-converges-20261124",
+          "is_worktree": true,
+          "is_submodule": true,
+          "is_attached_submodule": false,
+          "has_submodules": false,
+          "is_inside_work_tree": true
+        }
+      }
+    ],
+    "results": [
+      {
+        "project": "check-converges-20261124",
+        "gates": {
+          "lint": {
+            "result": {
+              "project": "check-converges-20261124",
+              "gate": "lint",
+              "passed": true,
+              "errors": [],
+              "duration": 0.225
+            },
+            "issues": [],
+            "raw_receipt": "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/.reports/gates/20261124T221303.832316Z-2493636/check/0a4bd09a-dd39-4698-9baa-f46c995ed595/check-converges-20261124/lint.raw.log",
+            "outcome": "clean",
+            "process": {
+              "raw_return_code": 0,
+              "timed_out": false,
+              "forwarded_signal": null
+            },
+            "components": {},
+            "requested_components": []
+          },
+          "format": {
+            "result": {
+              "project": "check-converges-20261124",
+              "gate": "format",
+              "passed": true,
+              "errors": [],
+              "duration": 2.665
+            },
+            "issues": [],
+            "raw_receipt": "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/.reports/gates/20261124T221303.832316Z-2493636/check/0a4bd09a-dd39-4698-9baa-f46c995ed595/check-converges-20261124/format.raw.log",
+            "outcome": "clean",
+            "process": {
+              "raw_return_code": 0,
+              "timed_out": false,
+              "forwarded_signal": null
+            },
+            "components": {},
+            "requested_components": []
+          },
+          "markdown": {
+            "result": {
+              "project": "check-converges-20261124",
+              "gate": "markdown",
+              "passed": true,
+              "errors": [],
+              "duration": 1.126
+            },
+            "issues": [],
+            "raw_receipt": "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/.reports/gates/20261124T221303.832316Z-2493636/check/0a4bd09a-dd39-4698-9baa-f46c995ed595/check-converges-20261124/markdown.raw.log",
+            "outcome": "clean",
+            "process": {
+              "raw_return_code": 0,
+              "timed_out": false,
+              "forwarded_signal": null
+            },
+            "components": {},
+            "requested_components": []
+          },
+          "markdown-format": {
+            "result": {
+              "project": "check-converges-20261124",
+              "gate": "markdown-format",
+              "passed": true,
+              "errors": [],
+              "duration": 1.13
+            },
+            "issues": [],
+            "raw_receipt": "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/.reports/gates/20261124T221303.832316Z-2493636/check/0a4bd09a-dd39-4698-9baa-f46c995ed595/check-converges-20261124/markdown-format.raw.log",
+            "outcome": "clean",
+            "process": {
+              "raw_return_code": 0,
+              "timed_out": false,
+              "forwarded_signal": null
+            },
+            "components": {},
+            "requested_components": []
+          },
+          "markdown-code": {
+            "result": {
+              "project": "check-converges-20261124",
+              "gate": "markdown-code",
+              "passed": true,
+              "errors": [],
+              "duration": 2.971
+            },
+            "issues": [],
+            "raw_receipt": "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/.reports/gates/20261124T221303.832316Z-2493636/check/0a4bd09a-dd39-4698-9baa-f46c995ed595/check-converges-20261124/markdown-code.raw.log",
+            "outcome": "clean",
+            "process": null,
+            "components": {},
+            "requested_components": []
+          },
+          "conflict-markers": {
+            "result": {
+              "project": "check-converges-20261124",
+              "gate": "conflict-markers",
+              "passed": true,
+              "errors": [],
+              "duration": 3.151
+            },
+            "issues": [],
+            "raw_receipt": "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/.reports/gates/20261124T221303.832316Z-2493636/check/0a4bd09a-dd39-4698-9baa-f46c995ed595/check-converges-20261124/conflict-markers.raw.log",
+            "outcome": "clean",
+            "process": null,
+            "components": {},
+            "requested_components": []
+          }
+        }
+      }
+    ],
+    "selected_files": [],
+    "global_targets": [
+      {
+        "name": "check-converges-20261124",
+        "path": "/home/marlonsc/worktrees/flext-infra/check-converges-20261124",
+        "applicable_gates": [
+          "lint",
+          "format",
+          "markdown",
+          "markdown-format",
+          "markdown-code",
+          "conflict-markers"
+        ],
+        "source_identity": null
+      }
+    ]
+  }
+}

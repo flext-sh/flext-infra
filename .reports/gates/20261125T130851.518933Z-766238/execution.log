@@ -1,0 +1,375 @@
+INFO: check: registry initialization start
+INFO: check: registry initialization complete
+INFO: check: selection start phase=complete
+INFO: check: selection complete projects=1 gates=21
+INFO: check: preparation start identity=True
+INFO: check: preparation complete projects=1
+INFO: check: prerequisite planning start projects=1
+INFO: check: prerequisite planning complete gates=2
+INFO: check: prerequisite wave start gate=lint jobs=1
+INFO: gate_executed project=check-converges-20261124 gate=lint passed=True elapsed=0.238
+2026-11-25T13:08:54.076137Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=245.89 failed=0 skipped=0 total_stages=1
+INFO: check: prerequisite wave complete gate=lint
+    [OK] lint           0 errors  (0.24s)
+INFO: check: prerequisite wave start gate=pyrefly jobs=1
+INFO: gate_executed project=check-converges-20261124 gate=pyrefly passed=True elapsed=15.277
+2026-11-25T13:09:09.364756Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=15277.49 failed=0 skipped=0 total_stages=1
+INFO: check: prerequisite wave complete gate=pyrefly
+    [OK] pyrefly        0 errors  (15.28s)
+[1/1] check-converges-20261124 check ...
+INFO: rope: opening workspace at /home/marlonsc/worktrees/flext-infra/check-converges-20261124
+INFO: gate_executed project=check-converges-20261124 gate=markdown passed=True elapsed=3.493
+2026-11-25T13:09:14.429805Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=3493.8 failed=0 skipped=0 total_stages=1
+INFO: gate_executed project=check-converges-20261124 gate=markdown-format passed=True elapsed=3.587
+2026-11-25T13:09:14.524467Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=3587.63 failed=0 skipped=0 total_stages=1
+INFO: fresh-import: running 4 probes with 3 workers
+INFO: fresh-import: probe 0 start flext_infra: console_scripts/flext-docs=flext_infra.cli:FlextInfraCli.docs_main
+INFO: fresh-import: probe 1 start flext_infra: console_scripts/flext-infra=flext_infra.cli:FlextInfraCli.infra_main
+INFO: fresh-import: probe 2 start flext_infra: pytest11/flext_infra._pytest_collection=flext_infra._pytest.collection:FlextInfraPytestCollection
+INFO: rope: workspace ready in 5.68s
+INFO: gate_executed project=check-converges-20261124 gate=format passed=True elapsed=6.998
+2026-11-25T13:09:17.933355Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=6997.83 failed=0 skipped=0 total_stages=1
+INFO: fresh-import: probe 2 end success=True
+INFO: fresh-import: probe 3 start flext_infra
+INFO: fresh-import: probe 0 end success=True
+INFO: gate_executed project=check-converges-20261124 gate=index-declarations passed=True elapsed=1.6
+2026-11-25T13:09:19.549001Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=1600.02 failed=0 skipped=0 total_stages=1
+INFO: fresh-import: probe 1 end success=True
+INFO: gate_executed project=check-converges-20261124 gate=loc-cap passed=False elapsed=8.914
+2026-11-25T13:09:19.922262Z [error    ] stage_failed                   [flext_cli.api.FlextCli] error='loc-cap failed for check-converges-20261124 with 41 findings' stage_id=loc-cap
+2026-11-25T13:09:19.955404Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=9009.44 failed=1 skipped=0 total_stages=1
+INFO: gate_executed project=check-converges-20261124 gate=runtime-integrity passed=False elapsed=13.923
+2026-11-25T13:09:24.858796Z [error    ] stage_failed                   [flext_cli.api.FlextCli] error='runtime-integrity failed for check-converges-20261124 with 1 findings' stage_id=runtime-integrity
+2026-11-25T13:09:24.861301Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=13926.16 failed=1 skipped=0 total_stages=1
+INFO: gate_executed project=check-converges-20261124 gate=layout passed=True elapsed=4.998
+2026-11-25T13:09:25.031989Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=4998.7 failed=0 skipped=0 total_stages=1
+INFO: gate_executed project=check-converges-20261124 gate=direnv passed=True elapsed=0.566
+2026-11-25T13:09:25.431277Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=568.52 failed=0 skipped=0 total_stages=1
+INFO: gate_executed project=check-converges-20261124 gate=markdown-code passed=True elapsed=16.416
+2026-11-25T13:09:27.354687Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=16416.17 failed=0 skipped=0 total_stages=1
+INFO: gate_executed project=check-converges-20261124 gate=enforcement-catalog passed=True elapsed=16.879
+2026-11-25T13:09:27.826277Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=16879.72 failed=0 skipped=0 total_stages=1
+INFO: fresh-import: probe 3 end success=True
+INFO: gate_executed project=check-converges-20261124 gate=fresh-import passed=True elapsed=18.651
+2026-11-25T13:09:33.087440Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=18651.33 failed=0 skipped=0 total_stages=1
+INFO: mod: producer start name=codemod_file_scopes project=check-converges-20261124
+INFO: environment python=/home/marlonsc/worktrees/flext-infra/check-converges-20261124/.venv/bin/python prefix=/home/marlonsc/worktrees/flext-infra/check-converges-20261124/.venv metadata_paths=(PosixPath('/home/marlonsc/worktrees/flext-infra/check-converges-20261124/.venv/lib/python3.13/site-packages'),)
+INFO: gate_executed project=check-converges-20261124 gate=security passed=True elapsed=43.851
+2026-11-25T13:09:54.787711Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=43851.71 failed=0 skipped=0 total_stages=1
+INFO: gate_executed project=check-converges-20261124 gate=deps passed=True elapsed=57.384
+2026-11-25T13:10:12.264837Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=57739.47 failed=0 skipped=0 total_stages=1
+INFO: mod: import graph start
+INFO: mod: import graph modules=0 file=src/flext_infra/__init__.py
+INFO: mod: import graph finish modules=1506
+INFO: gate_executed project=check-converges-20261124 gate=conflict-markers passed=True elapsed=70.667
+2026-11-25T13:10:24.598505Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=73657.15 failed=0 skipped=0 total_stages=1
+INFO: mod: producer stop name=codemod_file_scopes completed=True duration=56.90s
+INFO: mod: producer start name=codemod_layout_scopes project=check-converges-20261124
+INFO: mod: producer stop name=codemod_layout_scopes completed=True duration=23.80s
+INFO: mod: producer start name=codemod_declaration_scopes project=check-converges-20261124
+INFO: mod: producer stop name=codemod_declaration_scopes completed=True duration=9.57s
+INFO: mod: producer start name=codemod_implementation_scopes project=check-converges-20261124
+INFO: mod: producer stop name=codemod_implementation_scopes completed=True duration=0.75s
+INFO: mod: producer start name=codemod_import_header_rules project=check-converges-20261124
+INFO: mod: runtime distributions start requirements=17
+INFO: mod: runtime distributions finish distributions=160
+INFO: mod: runtime dependency closure start
+INFO: mod: runtime dependency closure finish distributions=60
+INFO: mod: runtime import package metadata finish packages=174
+INFO: mod: runtime imports package=1/174 module=packaging selected=0
+INFO: mod: runtime imports finish modules=65
+INFO: gate_executed project=check-converges-20261124 gate=pydantic-census passed=True elapsed=130.441
+2026-11-25T13:11:21.391756Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=130444.39 failed=0 skipped=0 total_stages=1
+INFO: mod: producer stop name=codemod_import_header_rules completed=True duration=18.75s
+INFO: mod: producer start name=codemod_module_member_rules project=check-converges-20261124
+INFO: mod: producer stop name=codemod_module_member_rules completed=True duration=0.50s
+INFO: mod: producer start name=codemod_type_set_rules project=check-converges-20261124
+INFO: mod: producer stop name=codemod_type_set_rules completed=True duration=0.01s
+INFO: mod: producer start name=codemod_compat_rules project=check-converges-20261124
+INFO: mod: producer stop name=codemod_compat_rules completed=True duration=0.06s
+INFO: mod: producer start name=codemod_layer_zero_rules project=check-converges-20261124
+INFO: mod: producer stop name=codemod_layer_zero_rules completed=True duration=1.10s
+INFO: mod: producer start name=codemod_external_import_rules project=check-converges-20261124
+INFO: mod: producer stop name=codemod_external_import_rules completed=True duration=0.56s
+INFO: mod: producer start name=codemod_library_type_rules project=check-converges-20261124
+INFO: mod: producer stop name=codemod_library_type_rules completed=True duration=0.62s
+INFO: mod: producer start name=codemod_ambient_environ_rules project=check-converges-20261124
+INFO: mod: producer stop name=codemod_ambient_environ_rules completed=True duration=1.29s
+INFO: mod: producer start name=codemod_facade_member_rules project=check-converges-20261124
+INFO: mod: producer stop name=codemod_facade_member_rules completed=True duration=10.33s
+INFO: mod: producer start name=codemod_facade_component_rules project=check-converges-20261124
+INFO: mod: producer stop name=codemod_facade_component_rules completed=True duration=8.24s
+INFO: mod: producer start name=codemod_library_member_name_rules project=check-converges-20261124
+INFO: mod: producer stop name=codemod_library_member_name_rules completed=True duration=0.07s
+INFO: mod: producer start name=codemod_composition_root_collision_rules project=check-converges-20261124
+INFO: mod: producer stop name=codemod_composition_root_collision_rules completed=True duration=1.19s
+INFO: mod: producer start name=codemod_facade_member_ownership_rules project=check-converges-20261124
+INFO: mod: producer stop name=codemod_facade_member_ownership_rules completed=True duration=0.41s
+INFO: mod: producer start name=codemod_partitioned_rules project=check-converges-20261124
+INFO: mod: producer stop name=codemod_partitioned_rules completed=True duration=0.23s
+INFO: mod: producer start name=codemod_reverse_import_rules project=check-converges-20261124
+INFO: mod: producer stop name=codemod_reverse_import_rules completed=True duration=2.53s
+INFO: mod: producer start name=codemod_own_package_utilities project=check-converges-20261124
+INFO: mod: producer stop name=codemod_own_package_utilities completed=True duration=0.01s
+INFO: mod: producer start name=codemod_stdlib_module_utilities project=check-converges-20261124
+INFO: mod: producer stop name=codemod_stdlib_module_utilities completed=True duration=0.00s
+INFO: mod: producer start name=codemod_runtime_package_utilities project=check-converges-20261124
+INFO: mod: producer stop name=codemod_runtime_package_utilities completed=True duration=0.02s
+INFO: mod: producer start name=codemod_generated_module_utilities project=check-converges-20261124
+INFO: mod: producer stop name=codemod_generated_module_utilities completed=True duration=0.00s
+INFO: mod: producer start name=codemod_package_export_utilities project=check-converges-20261124
+INFO: mod: producer stop name=codemod_package_export_utilities completed=True duration=0.44s
+INFO: mod: producer start name=codemod_facade_family_package_utilities project=check-converges-20261124
+INFO: mod: producer stop name=codemod_facade_family_package_utilities completed=True duration=0.00s
+INFO: mod: producer start name=codemod_facade_package_utilities project=check-converges-20261124
+INFO: mod: producer stop name=codemod_facade_package_utilities completed=True duration=0.00s
+INFO: mod: producer start name=codemod_alias_utilities project=check-converges-20261124
+INFO: mod: producer stop name=codemod_alias_utilities completed=True duration=0.01s
+INFO: mod: producer start name=codemod_imported_export_utilities project=check-converges-20261124
+INFO: mod: producer stop name=codemod_imported_export_utilities completed=True duration=0.47s
+INFO: mod: producer start name=codemod_compose_module_utilities project=check-converges-20261124
+INFO: mod: producer stop name=codemod_compose_module_utilities completed=True duration=0.05s
+INFO: mod: producer start name=codemod_requested_utilities project=check-converges-20261124
+INFO: mod: producer stop name=codemod_requested_utilities completed=True duration=18.06s
+mod: ast-grep project=check-converges-20261124 provider=flext-infra,generated rules=698
+mod: ast-grep cache hit=0 miss=1452
+mod: start ast-grep scan args=71
+mod: finish ast-grep exit=1 duration=3.72s stdout_file=/home/marlonsc/tmp/mod-native-3uy7p82g/0-scanned
+mod: start ast-grep scan args=71
+mod: finish ast-grep exit=1 duration=6.29s stdout_file=/home/marlonsc/tmp/mod-native-3uy7p82g/64-scanned
+mod: start ast-grep scan args=71
+mod: finish ast-grep exit=1 duration=3.99s stdout_file=/home/marlonsc/tmp/mod-native-3uy7p82g/128-scanned
+mod: start ast-grep scan args=71
+mod: finish ast-grep exit=1 duration=8.33s stdout_file=/home/marlonsc/tmp/mod-native-3uy7p82g/192-scanned
+mod: start ast-grep scan args=71
+mod: finish ast-grep exit=1 duration=6.34s stdout_file=/home/marlonsc/tmp/mod-native-3uy7p82g/256-scanned
+mod: start ast-grep scan args=71
+mod: finish ast-grep exit=1 duration=30.00s stdout_file=/home/marlonsc/tmp/mod-native-3uy7p82g/320-scanned
+mod: start ast-grep scan args=71
+mod: finish ast-grep exit=1 duration=20.50s stdout_file=/home/marlonsc/tmp/mod-native-3uy7p82g/384-scanned
+mod: start ast-grep scan args=71
+mod: finish ast-grep exit=1 duration=58.52s stdout_file=/home/marlonsc/tmp/mod-native-3uy7p82g/448-scanned
+mod: start ast-grep scan args=71
+mod: finish ast-grep exit=1 duration=17.60s stdout_file=/home/marlonsc/tmp/mod-native-3uy7p82g/512-scanned
+mod: start ast-grep scan args=71
+mod: finish ast-grep exit=1 duration=4.12s stdout_file=/home/marlonsc/tmp/mod-native-3uy7p82g/576-scanned
+mod: start ast-grep scan args=71
+mod: finish ast-grep exit=1 duration=8.24s stdout_file=/home/marlonsc/tmp/mod-native-3uy7p82g/640-scanned
+mod: start ast-grep scan args=71
+mod: finish ast-grep exit=1 duration=4.81s stdout_file=/home/marlonsc/tmp/mod-native-3uy7p82g/704-scanned
+mod: start ast-grep scan args=71
+mod: finish ast-grep exit=1 duration=22.45s stdout_file=/home/marlonsc/tmp/mod-native-3uy7p82g/768-scanned
+mod: start ast-grep scan args=71
+mod: finish ast-grep exit=1 duration=10.87s stdout_file=/home/marlonsc/tmp/mod-native-3uy7p82g/832-scanned
+mod: start ast-grep scan args=71
+mod: finish ast-grep exit=1 duration=9.57s stdout_file=/home/marlonsc/tmp/mod-native-3uy7p82g/896-scanned
+mod: start ast-grep scan args=71
+mod: finish ast-grep exit=1 duration=10.40s stdout_file=/home/marlonsc/tmp/mod-native-3uy7p82g/960-scanned
+mod: start ast-grep scan args=71
+mod: finish ast-grep exit=1 duration=9.16s stdout_file=/home/marlonsc/tmp/mod-native-3uy7p82g/1024-scanned
+mod: start ast-grep scan args=71
+mod: finish ast-grep exit=1 duration=8.88s stdout_file=/home/marlonsc/tmp/mod-native-3uy7p82g/1088-scanned
+mod: start ast-grep scan args=71
+mod: finish ast-grep exit=1 duration=6.12s stdout_file=/home/marlonsc/tmp/mod-native-3uy7p82g/1152-scanned
+mod: start ast-grep scan args=71
+mod: finish ast-grep exit=1 duration=4.93s stdout_file=/home/marlonsc/tmp/mod-native-3uy7p82g/1216-scanned
+mod: start ast-grep scan args=71
+mod: finish ast-grep exit=1 duration=8.33s stdout_file=/home/marlonsc/tmp/mod-native-3uy7p82g/1280-scanned
+mod: start ast-grep scan args=71
+mod: finish ast-grep exit=1 duration=7.64s stdout_file=/home/marlonsc/tmp/mod-native-3uy7p82g/1344-scanned
+mod: start ast-grep scan args=51
+mod: finish ast-grep exit=1 duration=3.33s stdout_file=/home/marlonsc/tmp/mod-native-3uy7p82g/1408-scanned
+Traceback (most recent call last):
+  File "<frozen runpy>", line 203, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/src/flext_infra/__main__.py", line 22, in <module>
+    FlextInfraMain.run()
+    ~~~~~~~~~~~~~~~~~~^^
+  File "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/src/flext_infra/__main__.py", line 18, in run
+    u.Cli.process_main(FlextInfraCli.infra_main)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/.venv/lib/python3.13/site-packages/flext_cli/_utilities/framework.py", line 761, in process_main
+    code = entry()
+  File "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/src/flext_infra/cli.py", line 44, in infra_main
+    return FlextInfraCli().main(cli_args)
+           ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/src/flext_infra/services/cli_dispatch.py", line 51, in main
+    return self.run_group(group, group_args)
+           ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+  File "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/src/flext_infra/services/cli_dispatch.py", line 112, in run_group
+    result = self.execute_app(
+        app,
+        prog_name=f"{self.app_name} {group}",
+        args=normalized_args,
+    )
+  File "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/.venv/lib/python3.13/site-packages/flext_cli/services/_cli/flextcliservicecli_part_04.py", line 40, in execute_app
+    return u.Cli.framework_execute(app, prog_name=prog_name, args=args)
+           ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/.venv/lib/python3.13/site-packages/flext_cli/_utilities/framework.py", line 594, in framework_execute
+    exit_result = command.main(
+        args=cli_args,
+        prog_name=prog_name,
+        standalone_mode=False,
+    )
+  File "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/.venv/lib/python3.13/site-packages/typer/core.py", line 1305, in main
+    return _main(
+        self,
+    ...<6 lines>...
+        **extra,
+    )
+  File "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/.venv/lib/python3.13/site-packages/typer/core.py", line 332, in _main
+    rv = self.invoke(ctx)
+  File "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/.venv/lib/python3.13/site-packages/typer/core.py", line 1227, in invoke
+    return _process_result(sub_ctx.command.invoke(sub_ctx))
+                           ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/.venv/lib/python3.13/site-packages/typer/_click/core.py", line 748, in invoke
+    return ctx.invoke(self.callback, **ctx.params)
+           ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/.venv/lib/python3.13/site-packages/typer/_click/core.py", line 490, in invoke
+    return callback(*args, **kwargs)
+  File "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/.venv/lib/python3.13/site-packages/typer/main.py", line 1445, in wrapper
+    return callback(**use_params)
+  File "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/.venv/lib/python3.13/site-packages/flext_cli/services/_cli/flextcliservicecli_part_01.py", line 124, in __call__
+    return self._handler(model)
+           ~~~~~~~~~~~~~^^^^^^^
+  File "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/.venv/lib/python3.13/site-packages/flext_cli/services/_cli/flextcliservicecli_part_05.py", line 129, in execute
+    result = route.handler(params)
+  File "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/src/flext_infra/api.py", line 126, in check
+    ).execute_payload(request)
+      ~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/src/flext_infra/check/workspace_check.py", line 113, in execute_payload
+    return self._execute_payload(params)
+           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^
+  File "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/src/flext_infra/check/workspace_check.py", line 145, in _execute_payload
+    report = self._execute_report(params)
+  File "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/src/flext_infra/check/workspace_check.py", line 222, in _execute_report
+    return self.run_projects_report(
+           ~~~~~~~~~~~~~~~~~~~~~~~~^
+        project_targets,
+        ^^^^^^^^^^^^^^^^
+    ...<3 lines>...
+        phase=phase,
+        ^^^^^^^^^^^^
+    )
+    ^
+  File "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/src/flext_infra/check/workspace_check.py", line 681, in run_projects_report
+    outcome, targets, pending_gates = self._run_cost_phases(
+                                      ~~~~~~~~~~~~~~~~~~~~~^
+        targets, (gates, pending_gates), effective_ctx, outcome
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/src/flext_infra/check/workspace_check.py", line 753, in _run_cost_phases
+    outcome = self._run_project_phase(
+        targets,
+    ...<3 lines>...
+        previous=outcome,
+    )
+  File "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/src/flext_infra/check/workspace_check_gates.py", line 186, in _run_project_phase
+    project_result = self._run_single_project(
+        target,
+    ...<6 lines>...
+        results.get(target.path),
+    )
+  File "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/src/flext_infra/check/workspace_check_gates.py", line 50, in _run_single_project
+    project_result = self._check_project_with_ctx(
+        project_dir,
+    ...<2 lines>...
+        previous,
+    )
+  File "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/src/flext_infra/check/workspace_check_gates.py", line 348, in _check_project_with_ctx
+    self._run_concurrent_stages(instances, project_dir, ctx, executions)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/src/flext_infra/check/workspace_check_gates.py", line 421, in _run_concurrent_stages
+    waved = u.Cli.run_in_signal_wave(
+        tuple(
+    ...<5 lines>...
+        max_workers=self._gate_parallelism(len(instances)),
+    )
+  File "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/.venv/lib/python3.13/site-packages/flext_cli/_utilities/_runtime/process_cleanup.py", line 151, in run_in_signal_wave
+    return tuple(future.result() for future in futures)
+  File "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/.venv/lib/python3.13/site-packages/flext_cli/_utilities/_runtime/process_cleanup.py", line 151, in <genexpr>
+    return tuple(future.result() for future in futures)
+                 ~~~~~~~~~~~~~^^
+  File "/home/marlonsc/.local/share/mise/installs/python/3.13.18/lib/python3.13/concurrent/futures/_base.py", line 460, in result
+    return self.__get_result()
+           ~~~~~~~~~~~~~~~~~^^
+  File "/home/marlonsc/.local/share/mise/installs/python/3.13.18/lib/python3.13/concurrent/futures/_base.py", line 402, in __get_result
+    raise self._exception
+  File "/home/marlonsc/.local/share/mise/installs/python/3.13.18/lib/python3.13/concurrent/futures/thread.py", line 59, in run
+    result = self.fn(*self.args, **self.kwargs)
+  File "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/src/flext_infra/check/workspace_check_gates.py", line 484, in _run_gate_stage
+    return cli.pipeline(
+           ~~~~~~~~~~~~^
+        (stage,),
+        ^^^^^^^^^
+        context=m.Cli.PipelineStageContext(repository_root=project_dir),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/.venv/lib/python3.13/site-packages/flext_cli/services/pipeline.py", line 180, in pipeline
+    return u.Cli.execute_pipeline(stages, context, logger=logger or self.logger)
+           ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/.venv/lib/python3.13/site-packages/flext_cli/_utilities/pipeline.py", line 71, in execute_pipeline
+    FlextCliUtilitiesPipeline._execute_ready_wave(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        wave,
+        ^^^^^
+    ...<3 lines>...
+        completed,
+        ^^^^^^^^^^
+    )
+    ^
+  File "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/.venv/lib/python3.13/site-packages/flext_cli/_utilities/pipeline.py", line 131, in _execute_ready_wave
+    completed[stage_id] = FlextCliUtilitiesPipeline._run_stage(
+                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        stage_map[stage_id],
+        ^^^^^^^^^^^^^^^^^^^^
+        context,
+        ^^^^^^^^
+        log,
+        ^^^^
+    )
+    ^
+  File "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/.venv/lib/python3.13/site-packages/flext_cli/_utilities/pipeline.py", line 174, in _run_stage
+    result = spec.handler(context)
+  File "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/src/flext_infra/check/workspace_check_gates.py", line 520, in _handler
+    execution = self._execute_gate(gate_instance, project_dir, gate_ctx)
+  File "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/src/flext_infra/check/workspace_check_gates.py", line 566, in _execute_gate
+    return gate_instance.check(project_dir, ctx)
+           ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^
+  File "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/src/flext_infra/gates/codemod.py", line 52, in check
+    return self._execute_check_command(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        project_dir,
+        ^^^^^^^^^^^^
+    ...<2 lines>...
+        time.monotonic(),
+        ^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/src/flext_infra/gates/codemod.py", line 113, in _execute_check_command
+    scanned = FlextInfraModGateEngine.native_findings(
+        project_dir, planned.value, targets, runner=self._runner
+    )
+  File "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/src/flext_infra/codemod/batch_gates.py", line 347, in native_findings
+    scanned = cls._native_scan_report(root, plan, targets, context)
+  File "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/src/flext_infra/codemod/batch_gates.py", line 111, in _native_scan_report
+    projected = cls._ruleset_report(
+        root,
+    ...<3 lines>...
+        artifact_root=artifact_root / resolved_project.relative_to(root),
+    )
+  File "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/src/flext_infra/codemod/_gates/scanner.py", line 79, in _ruleset_report
+    ).unwrap()
+      ~~~~~~^^
+  File "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/.venv/lib/python3.13/site-packages/flext_core/_result/unwrap.py", line 51, in unwrap
+    return self.value
+           ^^^^^^^^^^
+  File "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/.venv/lib/python3.13/site-packages/flext_core/_result/behavior.py", line 58, in value
+    self._raise_failure()
+    ~~~~~~~~~~~~~~~~~~~^^
+  File "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/.venv/lib/python3.13/site-packages/flext_core/_result/behavior.py", line 73, in _raise_failure
+    raise error
+RuntimeError: Cannot unwrap failed result: detection-only ast-grep finding has replacement: {"text":"model_config: ClassVar[t.ConfigDict] = m.ConfigDict(frozen=True, extra=\"forbid\")","range":{"byteOffset":{"start":9065,"end":9145},"start":{"line":260,"column":8},"end":{"line":260,"column":88}},"file":"src/flext_infra/_models/_codegen/fix.py","lines":"        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(frozen=True, extra=\"forbid\")","charCount":{"leading":8,"trailing":0},"replacement":"","replacementOffsets":{"start":9065,"end":9145},"language":"Python","metaVariables":{"single":{},"multi":{"secondary":[{"text":"(m.ContractModel)","range":{"byteOffset":{"start":8957,"end":8974},"start":{"line":257,"column":22},"end":{"line":257,"column":39}}},{"text":"class ViolationKey(m.ContractModel):\n        \"\"\"Content-stable violation identifier — resilient to line shifts.\"\"\"\n\n        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(frozen=True, extra=\"forbid\")\n\n        module: Annotated[str, m.Field(description=\"Module containing the violation\")]\n        rule: Annotated[str, m.Field(description=\"Rule that was violated\")]\n        content_hash: Annotated[\n            str,\n            m.Field(description=\"SHA256 of surrounding context lines\"),\n        ]\n\n        def __hash__(self) -> int:\n            \"\"\"Hash by stable business identity so keys work in sets and frozensets.\n\n            Returns:\n                The resulting ``int``.\n\n            \"\"\"\n            return hash((self.module, self.rule, self.content_hash))","range":{"byteOffset":{"start":8939,"end":9709},"start":{"line":257,"column":4},"end":{"line":276,"column":68}}}]},"transformed":{}},"ruleId":"remove-model-config-restated-by-preset","severity":"error","note":null,"message":"The model_config restates its preset: every keyword is already declared by the inherited m.* preset. Delete the line."}
+{"error":"detection-only ast-grep finding has replacement: {\"text\":\"model_config: ClassVar[t.ConfigDict] = m.ConfigDict(frozen=True, extra=\\\"forbid\\\")\",\"range\":{\"byteOffset\":{\"start\":9065,\"end\":9145},\"start\":{\"line\":260,\"column\":8},\"end\":{\"line\":260,\"column\":88}},\"file\":\"src/flext_infra/_models/_codegen/fix.py\",\"lines\":\"        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(frozen=True, extra=\\\"forbid\\\")\",\"charCount\":{\"leading\":8,\"trailing\":0},\"replacement\":\"\",\"replacementOffsets\":{\"start\":9065,\"end\":9145},\"language\":\"Python\",\"metaVariables\":{\"single\":{},\"multi\":{\"secondary\":[{\"text\":\"(m.ContractModel)\",\"range\":{\"byteOffset\":{\"start\":8957,\"end\":8974},\"start\":{\"line\":257,\"column\":22},\"end\":{\"line\":257,\"column\":39}}},{\"text\":\"class ViolationKey(m.ContractModel):\\n        \\\"\\\"\\\"Content-stable violation identifier — resilient to line shifts.\\\"\\\"\\\"\\n\\n        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(frozen=True, extra=\\\"forbid\\\")\\n\\n        module: Annotated[str, m.Field(description=\\\"Module containing the violation\\\")]\\n        rule: Annotated[str, m.Field(description=\\\"Rule that was violated\\\")]\\n        content_hash: Annotated[\\n            str,\\n            m.Field(description=\\\"SHA256 of surrounding context lines\\\"),\\n        ]\\n\\n        def __hash__(self) -> int:\\n            \\\"\\\"\\\"Hash by stable business identity so keys work in sets and frozensets.\\n\\n            Returns:\\n                The resulting ``int``.\\n\\n            \\\"\\\"\\\"\\n            return hash((self.module, self.rule, self.content_hash))\",\"range\":{\"byteOffset\":{\"start\":8939,\"end\":9709},\"start\":{\"line\":257,\"column\":4},\"end\":{\"line\":276,\"column\":68}}}]},\"transformed\":{}},\"ruleId\":\"remove-model-config-restated-by-preset\",\"severity\":\"error\",\"note\":null,\"message\":\"The model_config restates its preset: every keyword is already declared by the inherited m.* preset. Delete the line.\"}"}

@@ -1,0 +1,14 @@
+cwd=/home/marlonsc/worktrees/flext-infra/check-converges-20261124 report=/home/marlonsc/worktrees/flext-infra/check-converges-20261124/.reports/gates/20261124T205201.507189Z-17720/check/fec2b6f9-51a4-4d16-a9ec-6a96c14e6009/check-converges-20261124/check-converges-20261124-deps-9694566538ef41979b9f6795cae638b0/deptry.json
+return-code=1
+stdout:
+
+stderr:
+Scanning 782 files...
+
+/home/marlonsc/worktrees/flext-infra/check-converges-20261124/pyproject.toml: DEP002 'properdocs' defined as a dependency but not used in the codebase
+Found 1 dependency issue.
+
+For more information, see the documentation: https://deptry.com/
+
+retained-by-declared-usage=1
+report-sha256=bb5a3e189d06b3354d1e9620f51d1fdbff8b13a25cc26722d7cdfef7a1fc5125

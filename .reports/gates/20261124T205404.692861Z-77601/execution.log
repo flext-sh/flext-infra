@@ -1,0 +1,173 @@
+INFO: check: registry initialization start
+INFO: check: registry initialization complete
+INFO: check: selection start phase=complete
+INFO: check: selection complete projects=1 gates=20
+INFO: check: preparation start identity=True
+INFO: check: preparation complete projects=1
+INFO: check: prerequisite planning start projects=1
+INFO: check: prerequisite planning complete gates=2
+INFO: check: prerequisite wave start gate=lint jobs=1
+INFO: gate_executed project=check-converges-20261124 gate=lint passed=True elapsed=0.264
+2026-11-24T20:54:07.690255Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=274.19 failed=0 skipped=0 total_stages=1
+INFO: check: prerequisite wave complete gate=lint
+    [OK] lint           0 errors  (0.26s)
+INFO: check: prerequisite wave start gate=pyrefly jobs=1
+INFO: gate_executed project=check-converges-20261124 gate=pyrefly passed=True elapsed=17.28
+2026-11-24T20:54:24.992703Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=17280.2 failed=0 skipped=0 total_stages=1
+INFO: check: prerequisite wave complete gate=pyrefly
+    [OK] pyrefly        0 errors  (17.28s)
+[1/1] check-converges-20261124 check ...
+INFO: rope: opening workspace at /home/marlonsc/worktrees/flext-infra/check-converges-20261124
+INFO: gate_executed project=check-converges-20261124 gate=markdown passed=True elapsed=4.305
+2026-11-24T20:54:31.318297Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=4366.07 failed=0 skipped=0 total_stages=1
+INFO: gate_executed project=check-converges-20261124 gate=markdown-format passed=True elapsed=4.569
+2026-11-24T20:54:31.523977Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=4571.12 failed=0 skipped=0 total_stages=1
+INFO: rope: workspace ready in 5.07s
+INFO: fresh-import: running 4 probes with 3 workers
+INFO: fresh-import: probe 0 start flext_infra: console_scripts/flext-docs=flext_infra.cli:FlextInfraCli.docs_main
+INFO: fresh-import: probe 1 start flext_infra: console_scripts/flext-infra=flext_infra.cli:FlextInfraCli.infra_main
+INFO: fresh-import: probe 2 start flext_infra: pytest11/flext_infra._pytest_collection=flext_infra._pytest.collection:FlextInfraPytestCollection
+INFO: fresh-import: probe 2 end success=True
+INFO: fresh-import: probe 3 start flext_infra
+INFO: fresh-import: probe 1 end success=True
+INFO: gate_executed project=check-converges-20261124 gate=format passed=True elapsed=9.568
+2026-11-24T20:54:36.518817Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=9567.82 failed=0 skipped=0 total_stages=1
+INFO: fresh-import: probe 0 end success=True
+INFO: gate_executed project=check-converges-20261124 gate=index-declarations passed=True elapsed=2.193
+2026-11-24T20:54:38.745755Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=2193.77 failed=0 skipped=0 total_stages=1
+INFO: gate_executed project=check-converges-20261124 gate=runtime-integrity passed=True elapsed=13.173
+2026-11-24T20:54:40.140085Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=13189.67 failed=0 skipped=0 total_stages=1
+INFO: gate_executed project=check-converges-20261124 gate=loc-cap passed=False elapsed=13.384
+2026-11-24T20:54:40.342822Z [error    ] stage_failed                   [flext_cli.api.FlextCli] error='loc-cap failed for check-converges-20261124 with 41 findings' stage_id=loc-cap
+2026-11-24T20:54:40.344096Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=13387.65 failed=1 skipped=0 total_stages=1
+INFO: gate_executed project=check-converges-20261124 gate=direnv passed=True elapsed=0.823
+2026-11-24T20:54:41.169650Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=824.55 failed=0 skipped=0 total_stages=1
+INFO: gate_executed project=check-converges-20261124 gate=layout passed=True elapsed=1.179
+2026-11-24T20:54:41.336126Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=1179.68 failed=0 skipped=0 total_stages=1
+INFO: gate_executed project=check-converges-20261124 gate=markdown-code passed=True elapsed=16.617
+2026-11-24T20:54:43.572704Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=16617.73 failed=0 skipped=0 total_stages=1
+INFO: gate_executed project=check-converges-20261124 gate=enforcement-catalog passed=True elapsed=17.424
+2026-11-24T20:54:44.381372Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=17424.3 failed=0 skipped=0 total_stages=1
+INFO: fresh-import: probe 3 end success=True
+INFO: gate_executed project=check-converges-20261124 gate=fresh-import passed=True elapsed=19.783
+2026-11-24T20:54:51.130869Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=19783.38 failed=0 skipped=0 total_stages=1
+INFO: mod: producer start name=codemod_file_scopes project=check-converges-20261124
+INFO: environment python=/home/marlonsc/worktrees/flext-infra/check-converges-20261124/.venv/bin/python prefix=/home/marlonsc/worktrees/flext-infra/check-converges-20261124/.venv metadata_paths=(PosixPath('/home/marlonsc/worktrees/flext-infra/check-converges-20261124/.venv/lib/python3.13/site-packages'),)
+INFO: gate_executed project=check-converges-20261124 gate=security passed=True elapsed=48.128
+2026-11-24T20:55:15.080460Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=48128.73 failed=0 skipped=0 total_stages=1
+INFO: gate_executed project=check-converges-20261124 gate=deps passed=True elapsed=52.339
+2026-11-24T20:55:24.249371Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=52721.76 failed=0 skipped=0 total_stages=1
+INFO: mod: import graph start
+INFO: mod: import graph modules=0 file=src/flext_infra/__init__.py
+INFO: mod: import graph finish modules=1505
+INFO: gate_executed project=check-converges-20261124 gate=conflict-markers passed=True elapsed=82.619
+2026-11-24T20:55:53.856236Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=86900.24 failed=0 skipped=0 total_stages=1
+INFO: mod: producer stop name=codemod_file_scopes completed=True duration=61.93s
+INFO: mod: producer start name=codemod_layout_scopes project=check-converges-20261124
+INFO: mod: producer stop name=codemod_layout_scopes completed=True duration=25.73s
+INFO: mod: producer start name=codemod_declaration_scopes project=check-converges-20261124
+INFO: mod: producer stop name=codemod_declaration_scopes completed=True duration=9.48s
+INFO: mod: producer start name=codemod_implementation_scopes project=check-converges-20261124
+INFO: mod: producer stop name=codemod_implementation_scopes completed=True duration=0.77s
+INFO: mod: producer start name=codemod_import_header_rules project=check-converges-20261124
+INFO: mod: runtime distributions start requirements=17
+INFO: mod: runtime distributions finish distributions=160
+INFO: mod: runtime dependency closure start
+INFO: mod: runtime dependency closure finish distributions=60
+INFO: mod: runtime import package metadata finish packages=174
+INFO: mod: runtime imports package=1/174 module=packaging selected=0
+INFO: mod: runtime imports finish modules=65
+INFO: gate_executed project=check-converges-20261124 gate=pydantic-census passed=True elapsed=145.005
+2026-11-24T20:56:51.967407Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=145008.31 failed=0 skipped=0 total_stages=1
+INFO: mod: producer stop name=codemod_import_header_rules completed=True duration=22.32s
+INFO: mod: producer start name=codemod_module_member_rules project=check-converges-20261124
+INFO: mod: producer stop name=codemod_module_member_rules completed=True duration=0.42s
+INFO: mod: producer start name=codemod_type_set_rules project=check-converges-20261124
+INFO: mod: producer stop name=codemod_type_set_rules completed=True duration=0.01s
+INFO: mod: producer start name=codemod_compat_rules project=check-converges-20261124
+INFO: mod: producer stop name=codemod_compat_rules completed=True duration=0.05s
+INFO: mod: producer start name=codemod_layer_zero_rules project=check-converges-20261124
+INFO: mod: producer stop name=codemod_layer_zero_rules completed=True duration=1.15s
+INFO: mod: producer start name=codemod_external_import_rules project=check-converges-20261124
+INFO: mod: producer stop name=codemod_external_import_rules completed=True duration=0.57s
+INFO: mod: producer start name=codemod_library_type_rules project=check-converges-20261124
+INFO: mod: producer stop name=codemod_library_type_rules completed=True duration=0.62s
+INFO: mod: producer start name=codemod_ambient_environ_rules project=check-converges-20261124
+INFO: mod: producer stop name=codemod_ambient_environ_rules completed=True duration=0.87s
+INFO: mod: producer start name=codemod_facade_member_rules project=check-converges-20261124
+INFO: mod: producer stop name=codemod_facade_member_rules completed=True duration=9.75s
+INFO: mod: producer start name=codemod_facade_component_rules project=check-converges-20261124
+INFO: mod: producer stop name=codemod_facade_component_rules completed=True duration=7.66s
+INFO: mod: producer start name=codemod_library_member_name_rules project=check-converges-20261124
+INFO: mod: producer stop name=codemod_library_member_name_rules completed=True duration=0.05s
+INFO: mod: producer start name=codemod_composition_root_collision_rules project=check-converges-20261124
+INFO: mod: producer stop name=codemod_composition_root_collision_rules completed=True duration=10.42s
+INFO: mod: producer start name=codemod_facade_member_ownership_rules project=check-converges-20261124
+INFO: mod: producer stop name=codemod_facade_member_ownership_rules completed=True duration=0.40s
+INFO: mod: producer start name=codemod_partitioned_rules project=check-converges-20261124
+INFO: mod: producer stop name=codemod_partitioned_rules completed=True duration=0.23s
+INFO: mod: producer start name=codemod_reverse_import_rules project=check-converges-20261124
+INFO: mod: producer stop name=codemod_reverse_import_rules completed=True duration=2.45s
+INFO: mod: producer start name=codemod_own_package_utilities project=check-converges-20261124
+INFO: mod: producer stop name=codemod_own_package_utilities completed=True duration=0.01s
+INFO: mod: producer start name=codemod_stdlib_module_utilities project=check-converges-20261124
+INFO: mod: producer stop name=codemod_stdlib_module_utilities completed=True duration=0.00s
+INFO: mod: producer start name=codemod_runtime_package_utilities project=check-converges-20261124
+INFO: mod: producer stop name=codemod_runtime_package_utilities completed=True duration=0.03s
+INFO: mod: producer start name=codemod_generated_module_utilities project=check-converges-20261124
+INFO: mod: producer stop name=codemod_generated_module_utilities completed=True duration=0.00s
+INFO: mod: producer start name=codemod_package_export_utilities project=check-converges-20261124
+INFO: mod: producer stop name=codemod_package_export_utilities completed=True duration=0.38s
+INFO: mod: producer start name=codemod_facade_family_package_utilities project=check-converges-20261124
+INFO: mod: producer stop name=codemod_facade_family_package_utilities completed=True duration=0.00s
+INFO: mod: producer start name=codemod_facade_package_utilities project=check-converges-20261124
+INFO: mod: producer stop name=codemod_facade_package_utilities completed=True duration=0.00s
+INFO: mod: producer start name=codemod_alias_utilities project=check-converges-20261124
+INFO: mod: producer stop name=codemod_alias_utilities completed=True duration=0.01s
+INFO: mod: producer start name=codemod_imported_export_utilities project=check-converges-20261124
+INFO: mod: producer stop name=codemod_imported_export_utilities completed=True duration=0.37s
+INFO: mod: producer start name=codemod_compose_module_utilities project=check-converges-20261124
+INFO: mod: producer stop name=codemod_compose_module_utilities completed=True duration=0.03s
+INFO: mod: producer start name=codemod_requested_utilities project=check-converges-20261124
+INFO: mod: producer stop name=codemod_requested_utilities completed=True duration=8.95s
+mod: ast-grep project=check-converges-20261124 provider=flext-infra,generated rules=698
+mod: ast-grep cache hit=0 miss=1451
+mod: start ast-grep scan args=71
+mod: finish ast-grep exit=1 duration=4.03s stdout_file=/home/marlonsc/tmp/mod-native-h_uyykun/0-scanned
+mod: start ast-grep scan args=71
+mod: finish ast-grep exit=1 duration=7.19s stdout_file=/home/marlonsc/tmp/mod-native-h_uyykun/64-scanned
+mod: start ast-grep scan args=71
+mod: finish ast-grep exit=1 duration=3.79s stdout_file=/home/marlonsc/tmp/mod-native-h_uyykun/128-scanned
+mod: start ast-grep scan args=71
+mod: finish ast-grep exit=1 duration=8.16s stdout_file=/home/marlonsc/tmp/mod-native-h_uyykun/192-scanned
+mod: start ast-grep scan args=71
+mod: finish ast-grep exit=1 duration=5.79s stdout_file=/home/marlonsc/tmp/mod-native-h_uyykun/256-scanned
+mod: start ast-grep scan args=71
+mod: finish ast-grep exit=1 duration=25.98s stdout_file=/home/marlonsc/tmp/mod-native-h_uyykun/320-scanned
+mod: start ast-grep scan args=71
+mod: finish ast-grep exit=1 duration=21.98s stdout_file=/home/marlonsc/tmp/mod-native-h_uyykun/384-scanned
+mod: start ast-grep scan args=71
+mod: finish ast-grep exit=1 duration=59.27s stdout_file=/home/marlonsc/tmp/mod-native-h_uyykun/448-scanned
+mod: start ast-grep scan args=71
+mod: finish ast-grep exit=1 duration=17.19s stdout_file=/home/marlonsc/tmp/mod-native-h_uyykun/512-scanned
+mod: start ast-grep scan args=71
+mod: finish ast-grep exit=1 duration=4.02s stdout_file=/home/marlonsc/tmp/mod-native-h_uyykun/576-scanned
+mod: start ast-grep scan args=71
+mod: finish ast-grep exit=1 duration=8.76s stdout_file=/home/marlonsc/tmp/mod-native-h_uyykun/640-scanned
+mod: start ast-grep scan args=71
+mod: finish ast-grep exit=1 duration=4.78s stdout_file=/home/marlonsc/tmp/mod-native-h_uyykun/704-scanned
+mod: start ast-grep scan args=71
+mod: finish ast-grep exit=1 duration=25.40s stdout_file=/home/marlonsc/tmp/mod-native-h_uyykun/768-scanned
+mod: start ast-grep scan args=71
+mod: finish ast-grep exit=1 duration=11.07s stdout_file=/home/marlonsc/tmp/mod-native-h_uyykun/832-scanned
+mod: start ast-grep scan args=71
+mod: finish ast-grep exit=1 duration=9.46s stdout_file=/home/marlonsc/tmp/mod-native-h_uyykun/896-scanned
+mod: start ast-grep scan args=71
+mod: finish ast-grep exit=1 duration=10.18s stdout_file=/home/marlonsc/tmp/mod-native-h_uyykun/960-scanned
+mod: start ast-grep scan args=71
+mod: finish ast-grep exit=1 duration=10.66s stdout_file=/home/marlonsc/tmp/mod-native-h_uyykun/1024-scanned
+mod: start ast-grep scan args=71
+mod: finish ast-grep exit=1 duration=10.12s stdout_file=/home/marlonsc/tmp/mod-native-h_uyykun/1088-scanned
+mod: start ast-grep scan args=71
+mod: finish ast-grep exit=1 duration=7.54s stdout_file=/home/marlonsc/tmp/mod-native-h_uyykun/1152-scanned
+mod: start ast-grep scan args=71

@@ -1,0 +1,137 @@
+{
+  "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/main/Schemata/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "flext-infra-check",
+          "informationUri": "https://github.com/flext-sh/flext-infra",
+          "rules": []
+        }
+      },
+      "results": []
+    }
+  ],
+  "properties": {
+    "phase": "complete",
+    "requested_gates": [
+      "runtime-integrity",
+      "lint",
+      "format",
+      "security",
+      "markdown",
+      "markdown-format",
+      "markdown-code",
+      "duplication",
+      "pyrefly",
+      "conflict-markers",
+      "loc-cap",
+      "enforcement-catalog",
+      "pydantic-census",
+      "fresh-import",
+      "deps",
+      "index-declarations",
+      "smells",
+      "codemod",
+      "layout",
+      "direnv"
+    ],
+    "pending_gates": [
+      "runtime-integrity",
+      "format",
+      "security",
+      "markdown",
+      "markdown-format",
+      "markdown-code",
+      "duplication",
+      "conflict-markers",
+      "loc-cap",
+      "enforcement-catalog",
+      "pydantic-census",
+      "fresh-import",
+      "deps",
+      "index-declarations",
+      "smells",
+      "codemod",
+      "layout",
+      "direnv"
+    ],
+    "targets": [
+      {
+        "name": "check-converges-20261124",
+        "path": "/home/marlonsc/worktrees/flext-infra/check-converges-20261124",
+        "applicable_gates": [
+          "lint",
+          "pyrefly"
+        ],
+        "source_identity": {
+          "repo_root": "/home/marlonsc/worktrees/flext-infra/check-converges-20261124",
+          "primary_root": "/home/marlonsc/flext/flext-infra",
+          "head_oid": "c24741c732d93bbc900e37944285a43882105ad8",
+          "porcelain": " M src/flext_infra/_models/_config/make.py\n M src/flext_infra/config/codegen.yaml\n M src/flext_infra/templates/project/base/.pre-commit-config.yaml.j2\n M src/flext_infra/templates/project/base/Makefile.j2",
+          "dirty": true,
+          "git_dir": "/home/marlonsc/flext/.git/modules/flext-infra/worktrees/check-converges-20261124",
+          "common_dir": "/home/marlonsc/flext/.git/modules/flext-infra",
+          "branch": "feat/check-converges",
+          "origin_remote": "https://github.com/flext-sh/flext-infra.git",
+          "upstream_remote": null,
+          "superproject_root": "/home/marlonsc/flext",
+          "requested_path": "/home/marlonsc/worktrees/flext-infra/check-converges-20261124",
+          "is_worktree": true,
+          "is_submodule": true,
+          "is_attached_submodule": false,
+          "has_submodules": false,
+          "is_inside_work_tree": true
+        }
+      }
+    ],
+    "results": [
+      {
+        "project": "check-converges-20261124",
+        "gates": {
+          "lint": {
+            "result": {
+              "project": "check-converges-20261124",
+              "gate": "lint",
+              "passed": true,
+              "errors": [],
+              "duration": 0.339
+            },
+            "issues": [],
+            "raw_receipt": "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/.reports/gates/20261124T205201.507189Z-17720/check/fec2b6f9-51a4-4d16-a9ec-6a96c14e6009/check-converges-20261124/lint.raw.log",
+            "outcome": "clean",
+            "process": {
+              "raw_return_code": 0,
+              "timed_out": false,
+              "forwarded_signal": null
+            },
+            "components": {},
+            "requested_components": []
+          },
+          "pyrefly": {
+            "result": {
+              "project": "check-converges-20261124",
+              "gate": "pyrefly",
+              "passed": true,
+              "errors": [],
+              "duration": 17.402
+            },
+            "issues": [],
+            "raw_receipt": "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/.reports/gates/20261124T205201.507189Z-17720/check/fec2b6f9-51a4-4d16-a9ec-6a96c14e6009/check-converges-20261124/pyrefly.raw.log",
+            "outcome": "clean",
+            "process": {
+              "raw_return_code": 0,
+              "timed_out": false,
+              "forwarded_signal": null
+            },
+            "components": {},
+            "requested_components": []
+          }
+        }
+      }
+    ],
+    "selected_files": [],
+    "global_targets": null
+  }
+}

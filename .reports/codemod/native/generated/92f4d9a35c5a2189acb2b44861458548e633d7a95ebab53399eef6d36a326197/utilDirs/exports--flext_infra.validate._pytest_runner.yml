@@ -1,0 +1,1 @@
+{"id":"exports--flext_infra.validate._pytest_runner","language":"Python","rule":{"regex":"^(?:FlextInfraPytestFixtureElection|FlextInfraPytestRunnerBase|FlextInfraPytestRunnerCommand|FlextInfraPytestRunnerExecution|FlextInfraPytestRunnerReports)$"}}

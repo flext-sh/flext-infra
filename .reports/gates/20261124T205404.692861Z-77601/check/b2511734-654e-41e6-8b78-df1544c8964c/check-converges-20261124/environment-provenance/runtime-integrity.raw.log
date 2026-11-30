@@ -1,0 +1,4 @@
+INFO: environment python=/home/marlonsc/worktrees/flext-infra/check-converges-20261124/.venv/bin/python prefix=/home/marlonsc/worktrees/flext-infra/check-converges-20261124/.venv metadata_paths=(PosixPath('/home/marlonsc/worktrees/flext-infra/check-converges-20261124/.venv/lib/python3.13/site-packages'),)
+INFO: environment distribution=flext-infra installed_version=0.12.3 installed_location=/home/marlonsc/worktrees/flext-infra/check-converges-20261124/.venv/lib/python3.13/site-packages record_files=14 expected_source=/home/marlonsc/worktrees/flext-infra/check-converges-20261124
+INFO: environment distribution=flext-infra import_source=/home/marlonsc/worktrees/flext-infra/check-converges-20261124/src/flext_infra
+✅ workspace editable provenance verified

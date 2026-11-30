@@ -1,0 +1,10 @@
+{
+  "outcome": {
+    "raw_return_code": 1,
+    "timed_out": false,
+    "forwarded_signal": null
+  },
+  "duration": 3.8223052360117435,
+  "stdout": "flext-infra 0.12.3 /home/marlonsc/worktrees/flext-infra/check-converges-20261124/.venv/lib/python3.13/site-packages None editable=True\nyaml definition /home/marlonsc/worktrees/flext-infra/check-converges-20261124/.venv/lib/python3.13/site-packages/flext_cli/_utilities/yaml.py\n",
+  "stderr": "Traceback (most recent call last):\n  File \"<string>\", line 56, in <module>\n    assert not declared_sources or origins\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError\n"
+}

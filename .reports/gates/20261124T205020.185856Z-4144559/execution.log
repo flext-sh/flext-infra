@@ -1,0 +1,30 @@
+INFO: check: registry initialization start
+INFO: check: registry initialization complete
+INFO: check: selection start phase=complete
+INFO: check: selection complete projects=1 gates=20
+INFO: check: preparation start identity=True
+INFO: check: preparation complete projects=1
+INFO: check: prerequisite planning start projects=1
+INFO: check: prerequisite planning complete gates=2
+INFO: check: prerequisite wave start gate=lint jobs=1
+INFO: gate_executed project=check-converges-20261124 gate=lint passed=False elapsed=1.659
+2026-11-24T20:50:24.745687Z [error    ] stage_failed                   [flext_cli.api.FlextCli] error='lint failed for check-converges-20261124 with 1 findings' stage_id=lint
+2026-11-24T20:50:24.749791Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=1672.95 failed=1 skipped=0 total_stages=1
+INFO: check: prerequisite wave complete gate=lint
+    [FAIL] lint           1 errors  (1.66s)
+INFO: lint: findings; Native output receipt: /home/marlonsc/worktrees/flext-infra/check-converges-20261124/.reports/gates/20261124T205020.185856Z-4144559/check/63934735-855f-4424-a205-c07f67125046/check-converges-20261124/lint.raw.log
+INFO: check: prerequisite wave start gate=pyrefly jobs=1
+INFO: gate_executed project=check-converges-20261124 gate=pyrefly passed=True elapsed=17.983
+2026-11-24T20:50:42.758927Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=17983.0 failed=0 skipped=0 total_stages=1
+INFO: check: prerequisite wave complete gate=pyrefly
+    [OK] pyrefly        0 errors  (17.98s)
+
+-- check summary --
+Total: 1  Success: 0  Failed: 1  Skipped: 0  (19.72s)
+INFO: Execution INCOMPLETE: 1/1 projects reached; see the requested gate inventory in the reports
+INFO: NOT EXECUTED: runtime-integrity, format, security, markdown, markdown-format, markdown-code, duplication, conflict-markers, loc-cap, enforcement-catalog, pydantic-census, fresh-import, deps, index-declarations, smells, codemod, layout, direnv
+INFO: Reports: /home/marlonsc/worktrees/flext-infra/check-converges-20261124/.reports/gates/20261124T205020.185856Z-4144559/check/63934735-855f-4424-a205-c07f67125046/check-report.md
+INFO:          /home/marlonsc/worktrees/flext-infra/check-converges-20261124/.reports/gates/20261124T205020.185856Z-4144559/check/63934735-855f-4424-a205-c07f67125046/check-report.sarif
+INFO: Findings by project (see reports for detail):
+INFO: check-converges-20261124            1  (lint=1)
+❌ quality check target accounting is incomplete

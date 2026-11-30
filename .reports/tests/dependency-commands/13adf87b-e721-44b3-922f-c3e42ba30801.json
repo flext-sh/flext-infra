@@ -1,0 +1,10 @@
+{
+  "outcome": {
+    "raw_return_code": 0,
+    "timed_out": false,
+    "forwarded_signal": null
+  },
+  "duration": 2.3689311490161344,
+  "stdout": "3bdfdac56272aff32da9ad93e14620f5ff27c97149f3fca800e3de7943127878\n",
+  "stderr": ""
+}

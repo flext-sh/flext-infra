@@ -1,0 +1,138 @@
+{
+  "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/main/Schemata/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "flext-infra-check",
+          "informationUri": "https://github.com/flext-sh/flext-infra",
+          "rules": [
+            {
+              "id": "line-too-long",
+              "shortDescription": {
+                "text": "Ruff Linter (lint) issue"
+              },
+              "helpUri": "https://docs.astral.sh/ruff/"
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "line-too-long",
+          "level": "error",
+          "message": {
+            "text": "Line too long (93 > 88)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/tests/unit/codegen/test_codegen_make_check_partition.py",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 265,
+                  "startColumn": 89
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "properties": {
+    "phase": "complete",
+    "requested_gates": [
+      "lint",
+      "format",
+      "markdown",
+      "markdown-format",
+      "markdown-code",
+      "conflict-markers"
+    ],
+    "pending_gates": [
+      "format",
+      "markdown",
+      "markdown-format",
+      "markdown-code",
+      "conflict-markers"
+    ],
+    "targets": [
+      {
+        "name": "check-converges-20261124",
+        "path": "/home/marlonsc/worktrees/flext-infra/check-converges-20261124",
+        "applicable_gates": [
+          "lint",
+          "format",
+          "markdown",
+          "markdown-format",
+          "markdown-code",
+          "conflict-markers"
+        ],
+        "source_identity": {
+          "repo_root": "/home/marlonsc/worktrees/flext-infra/check-converges-20261124",
+          "primary_root": "/home/marlonsc/flext/flext-infra",
+          "head_oid": "18ff42fcae00b51107ca23040432def434e8fd89",
+          "porcelain": "M  tests/unit/codegen/test_codegen_make_check_partition.py\nM  tests/unit/deps/test_modernizer_tooling.py",
+          "dirty": true,
+          "git_dir": "/home/marlonsc/flext/.git/modules/flext-infra/worktrees/check-converges-20261124",
+          "common_dir": "/home/marlonsc/flext/.git/modules/flext-infra",
+          "branch": "feat/check-converges",
+          "origin_remote": "https://github.com/flext-sh/flext-infra.git",
+          "upstream_remote": null,
+          "superproject_root": "/home/marlonsc/flext",
+          "requested_path": "/home/marlonsc/worktrees/flext-infra/check-converges-20261124",
+          "is_worktree": true,
+          "is_submodule": true,
+          "is_attached_submodule": false,
+          "has_submodules": false,
+          "is_inside_work_tree": true
+        }
+      }
+    ],
+    "results": [
+      {
+        "project": "check-converges-20261124",
+        "gates": {
+          "lint": {
+            "result": {
+              "project": "check-converges-20261124",
+              "gate": "lint",
+              "passed": false,
+              "errors": [
+                "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/tests/unit/codegen/test_codegen_make_check_partition.py:265:89 [line-too-long] Line too long (93 > 88)"
+              ],
+              "duration": 0.281
+            },
+            "issues": [
+              {
+                "file": "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/tests/unit/codegen/test_codegen_make_check_partition.py",
+                "line": 265,
+                "column": 89,
+                "code": "line-too-long",
+                "message": "Line too long (93 > 88)",
+                "severity": "error",
+                "locations": [],
+                "related_locations": []
+              }
+            ],
+            "raw_receipt": "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/.reports/gates/20261125T122859.537596Z-3307569/check/21cb6b72-fa7b-4859-b0dc-8acb778486c5/check-converges-20261124/lint.raw.log",
+            "outcome": "findings",
+            "process": {
+              "raw_return_code": 1,
+              "timed_out": false,
+              "forwarded_signal": null
+            },
+            "components": {},
+            "requested_components": []
+          }
+        }
+      }
+    ],
+    "selected_files": [],
+    "global_targets": null
+  }
+}

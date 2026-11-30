@@ -1,0 +1,8 @@
+{
+  "execution_mode": "global-incremental",
+  "isolated_fixture": false,
+  "testmon_db": "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/.testmondata",
+  "deadline_monotonic": 171681.417258458,
+  "report_directory": "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/.reports/tests/20261124T220825.667375Z-2295114",
+  "profile_sha256": null
+}

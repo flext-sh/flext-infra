@@ -1,0 +1,139 @@
+{
+  "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/main/Schemata/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "flext-infra-check",
+          "informationUri": "https://github.com/flext-sh/flext-infra",
+          "rules": []
+        }
+      },
+      "results": []
+    }
+  ],
+  "properties": {
+    "phase": "complete",
+    "requested_gates": [
+      "runtime-integrity",
+      "lint",
+      "format",
+      "security",
+      "markdown",
+      "markdown-format",
+      "markdown-code",
+      "duplication",
+      "cubic",
+      "pyrefly",
+      "conflict-markers",
+      "loc-cap",
+      "enforcement-catalog",
+      "pydantic-census",
+      "fresh-import",
+      "deps",
+      "index-declarations",
+      "smells",
+      "codemod",
+      "layout",
+      "direnv"
+    ],
+    "pending_gates": [
+      "runtime-integrity",
+      "format",
+      "security",
+      "markdown",
+      "markdown-format",
+      "markdown-code",
+      "duplication",
+      "cubic",
+      "conflict-markers",
+      "loc-cap",
+      "enforcement-catalog",
+      "pydantic-census",
+      "fresh-import",
+      "deps",
+      "index-declarations",
+      "smells",
+      "codemod",
+      "layout",
+      "direnv"
+    ],
+    "targets": [
+      {
+        "name": "check-converges-20261124",
+        "path": "/home/marlonsc/worktrees/flext-infra/check-converges-20261124",
+        "applicable_gates": [
+          "lint",
+          "pyrefly"
+        ],
+        "source_identity": {
+          "repo_root": "/home/marlonsc/worktrees/flext-infra/check-converges-20261124",
+          "primary_root": "/home/marlonsc/flext/flext-infra",
+          "head_oid": "651ef637558f35afebe6b490057539746c2f20c4",
+          "porcelain": "",
+          "dirty": false,
+          "git_dir": "/home/marlonsc/flext/.git/modules/flext-infra/worktrees/check-converges-20261124",
+          "common_dir": "/home/marlonsc/flext/.git/modules/flext-infra",
+          "branch": "feat/check-converges",
+          "origin_remote": "https://github.com/flext-sh/flext-infra.git",
+          "upstream_remote": null,
+          "superproject_root": "/home/marlonsc/flext",
+          "requested_path": "/home/marlonsc/worktrees/flext-infra/check-converges-20261124",
+          "is_worktree": true,
+          "is_submodule": true,
+          "is_attached_submodule": false,
+          "has_submodules": false,
+          "is_inside_work_tree": true
+        }
+      }
+    ],
+    "results": [
+      {
+        "project": "check-converges-20261124",
+        "gates": {
+          "lint": {
+            "result": {
+              "project": "check-converges-20261124",
+              "gate": "lint",
+              "passed": true,
+              "errors": [],
+              "duration": 0.238
+            },
+            "issues": [],
+            "raw_receipt": "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/.reports/gates/20261125T130851.518933Z-766238/check/1fe84727-fb90-4ad6-b80d-f89f4ddecef6/check-converges-20261124/lint.raw.log",
+            "outcome": "clean",
+            "process": {
+              "raw_return_code": 0,
+              "timed_out": false,
+              "forwarded_signal": null
+            },
+            "components": {},
+            "requested_components": []
+          },
+          "pyrefly": {
+            "result": {
+              "project": "check-converges-20261124",
+              "gate": "pyrefly",
+              "passed": true,
+              "errors": [],
+              "duration": 15.277
+            },
+            "issues": [],
+            "raw_receipt": "/home/marlonsc/worktrees/flext-infra/check-converges-20261124/.reports/gates/20261125T130851.518933Z-766238/check/1fe84727-fb90-4ad6-b80d-f89f4ddecef6/check-converges-20261124/pyrefly.raw.log",
+            "outcome": "clean",
+            "process": {
+              "raw_return_code": 0,
+              "timed_out": false,
+              "forwarded_signal": null
+            },
+            "components": {},
+            "requested_components": []
+          }
+        }
+      }
+    ],
+    "selected_files": [],
+    "global_targets": null
+  }
+}

@@ -1,0 +1,66 @@
+INFO: check: registry initialization start
+INFO: check: registry initialization complete
+INFO: check: selection start phase=complete
+INFO: check: selection complete projects=1 gates=20
+INFO: check: preparation start identity=True
+INFO: check: preparation complete projects=1
+INFO: check: prerequisite planning start projects=1
+INFO: check: prerequisite planning complete gates=2
+INFO: check: prerequisite wave start gate=lint jobs=1
+INFO: gate_executed project=check-converges-20261124 gate=lint passed=True elapsed=0.339
+2026-11-24T20:52:04.601394Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=348.77 failed=0 skipped=0 total_stages=1
+INFO: check: prerequisite wave complete gate=lint
+    [OK] lint           0 errors  (0.34s)
+INFO: check: prerequisite wave start gate=pyrefly jobs=1
+INFO: gate_executed project=check-converges-20261124 gate=pyrefly passed=True elapsed=17.402
+2026-11-24T20:52:22.032866Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=17402.25 failed=0 skipped=0 total_stages=1
+INFO: check: prerequisite wave complete gate=pyrefly
+    [OK] pyrefly        0 errors  (17.40s)
+[1/1] check-converges-20261124 check ...
+INFO: rope: opening workspace at /home/marlonsc/worktrees/flext-infra/check-converges-20261124
+INFO: gate_executed project=check-converges-20261124 gate=markdown-format passed=True elapsed=4.265
+2026-11-24T20:52:28.349510Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=4265.39 failed=0 skipped=0 total_stages=1
+INFO: gate_executed project=check-converges-20261124 gate=markdown passed=True elapsed=4.438
+2026-11-24T20:52:28.462336Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=4439.22 failed=0 skipped=0 total_stages=1
+INFO: fresh-import: running 4 probes with 3 workers
+INFO: fresh-import: probe 0 start flext_infra: console_scripts/flext-docs=flext_infra.cli:FlextInfraCli.docs_main
+INFO: fresh-import: probe 1 start flext_infra: console_scripts/flext-infra=flext_infra.cli:FlextInfraCli.infra_main
+INFO: fresh-import: probe 2 start flext_infra: pytest11/flext_infra._pytest_collection=flext_infra._pytest.collection:FlextInfraPytestCollection
+INFO: rope: workspace ready in 6.82s
+INFO: fresh-import: probe 2 end success=True
+INFO: fresh-import: probe 3 start flext_infra
+INFO: fresh-import: probe 0 end success=True
+INFO: fresh-import: probe 1 end success=True
+INFO: gate_executed project=check-converges-20261124 gate=format passed=True elapsed=11.762
+2026-11-24T20:52:35.783602Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=11762.07 failed=0 skipped=0 total_stages=1
+INFO: gate_executed project=check-converges-20261124 gate=loc-cap passed=False elapsed=11.94
+2026-11-24T20:52:35.975699Z [error    ] stage_failed                   [flext_cli.api.FlextCli] error='loc-cap failed for check-converges-20261124 with 41 findings' stage_id=loc-cap
+2026-11-24T20:52:35.995768Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=11962.98 failed=1 skipped=0 total_stages=1
+INFO: gate_executed project=check-converges-20261124 gate=index-declarations passed=True elapsed=1.201
+2026-11-24T20:52:36.991050Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=1201.19 failed=0 skipped=0 total_stages=1
+INFO: gate_executed project=check-converges-20261124 gate=runtime-integrity passed=True elapsed=13.036
+2026-11-24T20:52:37.059113Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=13038.05 failed=0 skipped=0 total_stages=1
+INFO: gate_executed project=check-converges-20261124 gate=direnv passed=True elapsed=0.706
+2026-11-24T20:52:37.767851Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=707.59 failed=0 skipped=0 total_stages=1
+INFO: gate_executed project=check-converges-20261124 gate=layout passed=True elapsed=1.275
+2026-11-24T20:52:38.266775Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=1274.81 failed=0 skipped=0 total_stages=1
+INFO: gate_executed project=check-converges-20261124 gate=markdown-code passed=True elapsed=16.472
+2026-11-24T20:52:40.496128Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=16471.81 failed=0 skipped=0 total_stages=1
+INFO: gate_executed project=check-converges-20261124 gate=enforcement-catalog passed=True elapsed=17.24
+2026-11-24T20:52:41.273551Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=17239.79 failed=0 skipped=0 total_stages=1
+INFO: fresh-import: probe 3 end success=True
+INFO: gate_executed project=check-converges-20261124 gate=fresh-import passed=True elapsed=19.23
+2026-11-24T20:52:47.581477Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=19230.13 failed=0 skipped=0 total_stages=1
+INFO: mod: producer start name=codemod_file_scopes project=check-converges-20261124
+INFO: environment python=/home/marlonsc/worktrees/flext-infra/check-converges-20261124/.venv/bin/python prefix=/home/marlonsc/worktrees/flext-infra/check-converges-20261124/.venv metadata_paths=(PosixPath('/home/marlonsc/worktrees/flext-infra/check-converges-20261124/.venv/lib/python3.13/site-packages'),)
+INFO: gate_executed project=check-converges-20261124 gate=security passed=True elapsed=48.282
+2026-11-24T20:53:12.304458Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=48281.87 failed=0 skipped=0 total_stages=1
+INFO: gate_executed project=check-converges-20261124 gate=deps passed=True elapsed=52.901
+2026-11-24T20:53:21.710789Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=53242.49 failed=0 skipped=0 total_stages=1
+INFO: mod: import graph start
+INFO: mod: import graph modules=0 file=src/flext_infra/__init__.py
+INFO: mod: import graph finish modules=1505
+INFO: gate_executed project=check-converges-20261124 gate=conflict-markers passed=True elapsed=83.981
+2026-11-24T20:53:52.738445Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=88710.65 failed=0 skipped=0 total_stages=1
+INFO: mod: producer stop name=codemod_file_scopes completed=True duration=63.41s
+INFO: mod: producer start name=codemod_layout_scopes project=check-converges-20261124

@@ -1,0 +1,4 @@
+❌ failed (1): /home/marlonsc/.local/share/mise/installs/uv/0.13.7/uv-x86_64-unknown-linux-gnu/uv lock --check --project /home/marlonsc/worktrees/flext-infra/check-converges-20261124 --python /home/marlonsc/worktrees/flext-infra/check-converges-20261124/.venv/bin/python --no-python-downloads: timed_out=False, forwarded_signal=None: Resolved 151 packages in 6.90s
+error: The lockfile at `uv.lock` needs to be updated, but `--check` was provided.
+
+hint: To update the lockfile, run `uv lock`.

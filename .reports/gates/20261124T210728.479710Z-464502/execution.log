@@ -1,0 +1,35 @@
+INFO: check: registry initialization start
+INFO: check: registry initialization complete
+INFO: check: selection start phase=complete
+INFO: check: selection complete projects=1 gates=6
+INFO: check: preparation start identity=True
+INFO: check: preparation complete projects=1
+INFO: check: prerequisite planning start projects=1
+INFO: check: prerequisite planning complete gates=1
+INFO: check: prerequisite wave start gate=lint jobs=1
+INFO: gate_executed project=check-converges-20261124 gate=lint passed=True elapsed=0.279
+2026-11-24T21:07:30.850287Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=288.85 failed=0 skipped=0 total_stages=1
+INFO: check: prerequisite wave complete gate=lint
+    [OK] lint           0 errors  (0.28s)
+[1/1] check-converges-20261124 check ...
+INFO: gate_executed project=check-converges-20261124 gate=markdown passed=True elapsed=1.552
+2026-11-24T21:07:33.536457Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=1552.34 failed=0 skipped=0 total_stages=1
+INFO: gate_executed project=check-converges-20261124 gate=markdown-format passed=True elapsed=1.553
+2026-11-24T21:07:33.537820Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=1553.25 failed=0 skipped=0 total_stages=1
+INFO: gate_executed project=check-converges-20261124 gate=format passed=True elapsed=3.644
+2026-11-24T21:07:35.627265Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=3644.09 failed=0 skipped=0 total_stages=1
+INFO: gate_executed project=check-converges-20261124 gate=markdown-code passed=True elapsed=4.084
+2026-11-24T21:07:36.069511Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=4084.47 failed=0 skipped=0 total_stages=1
+INFO: gate_executed project=check-converges-20261124 gate=conflict-markers passed=True elapsed=3.828
+2026-11-24T21:07:37.172843Z [info     ] pipeline_complete              [flext_cli.api.FlextCli] duration_ms=5187.29 failed=0 skipped=0 total_stages=1
+    [OK] format         0 errors  (3.64s)
+    [OK] markdown       0 errors  (1.55s)
+    [OK] markdown-format     0 errors  (1.55s)
+    [OK] markdown-code     0 errors  (4.08s)
+    [OK] conflict-markers     0 errors  (3.83s)
+  [OK] check    check-converges-20261124 5.30s
+
+-- check summary --
+Total: 1  Success: 1  Failed: 0  Skipped: 0  (5.63s)
+INFO: Reports: /home/marlonsc/worktrees/flext-infra/check-converges-20261124/.reports/gates/20261124T210728.479710Z-464502/check/c0ecb6d9-6602-4d65-b1a3-0ad4e9066e32/check-report.md
+INFO:          /home/marlonsc/worktrees/flext-infra/check-converges-20261124/.reports/gates/20261124T210728.479710Z-464502/check/c0ecb6d9-6602-4d65-b1a3-0ad4e9066e32/check-report.sarif
