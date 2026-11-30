@@ -205,19 +205,21 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 7
-      # Why: a failed gate's job log prints only counts; its raw receipts under
-      # the declared gate receipts directory are the evidence. Only approval
-      # rows capture receipts, so the upload runs exactly when one of them
-      # failed (tests included), never after a setup failure that left none.
+      # Preserve declared gate and test receipts after an approval executes,
+      # including a later complete check or custom post-step failure. A setup
+      # failure alone leaves no gate receipts and must not trigger this upload.
       - name: Upload gate receipts on failure
-        if: ${{ failure() && (steps.approval-check-primary.outcome == 'failure' || steps.approval-tests-primary.outcome == 'failure' || steps.qualification-check.outcome == 'failure') }}
+        if: ${{ failure() && (steps.approval-check-primary.outcome == 'success' || steps.approval-check-primary.outcome == 'failure' || steps.approval-tests-primary.outcome == 'success' || steps.approval-tests-primary.outcome == 'failure') }}
         uses: actions/upload-artifact@v7
         with:
           name: flext-gate-receipts-${{ github.job }}-${{ github.run_id }}
-          path: .reports/gates/**
+          path: |
+            .reports/gates/**
+            .reports/tests/**
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 7
+
 
       # The lock-hash key is immutable: save only when the exact key missed,
       # after a failing gate as well, so the next run starts warm.

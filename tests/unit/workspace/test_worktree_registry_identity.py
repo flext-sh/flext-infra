@@ -197,13 +197,17 @@ class TestsFlextInfraWorktreeRegistryIdentity:
         own, caller = "fixture/owned", "fixture/caller"
         repository: t.JsonDict = (
             {"integration": {"provider": "fixture", "branch": own}}
-            if has_own_declaration else {}
+            if has_own_declaration
+            else {}
         )
-        self._branch_config(root, {
-            "repository": repository,
-            "layout": {"archive_root": "unrelated"},
-            "branch_policy": {"integration_branch": []},
-        })
+        self._branch_config(
+            root,
+            {
+                "repository": repository,
+                "layout": {"archive_root": "unrelated"},
+                "branch_policy": {"integration_branch": []},
+            },
+        )
 
         result = u.Infra.resolve_integration_branch(root, declared=caller)
         tm.that(tm.ok(result), eq=own if has_own_declaration else caller)
@@ -216,10 +220,13 @@ class TestsFlextInfraWorktreeRegistryIdentity:
         """A standalone consumer resolves only the declared published line."""
         root = u.Tests.git_repository(tmp_path)
         configured, explicit = "fixture/policy", "fixture/override"
-        self._branch_config(root, {
-            "layout": {"archive_root": "unrelated"},
-            "branch_policy": {"integration_branch": configured},
-        })
+        self._branch_config(
+            root,
+            {
+                "layout": {"archive_root": "unrelated"},
+                "branch_policy": {"integration_branch": configured},
+            },
+        )
         u.Tests.git_run(root, "update-ref", f"refs/remotes/origin/{configured}", "HEAD")
         tm.that(tm.ok(u.Infra.resolve_integration_branch(root)), eq=configured)
         tm.fail(
@@ -240,13 +247,22 @@ class TestsFlextInfraWorktreeRegistryIdentity:
         parent = member.parent
         branch = "fixture/parent"
         u.Tests.git_run(
-            parent, "config", "--file", c.Infra.GITMODULES, "submodule.member.branch",
+            parent,
+            "config",
+            "--file",
+            c.Infra.GITMODULES,
+            "submodule.member.branch",
             c.Infra.FOLLOW_SUPERPROJECT_BRANCH,
         )
-        self._branch_config(parent, {
-            "repository": {"integration": {"provider": "fixture", "branch": branch}},
-            "layout": {"archive_root": "unrelated"},
-        })
+        self._branch_config(
+            parent,
+            {
+                "repository": {
+                    "integration": {"provider": "fixture", "branch": branch}
+                },
+                "layout": {"archive_root": "unrelated"},
+            },
+        )
         tm.that(tm.ok(u.Infra.resolve_integration_branch(linked)), eq=branch)
 
     @c.Tests.MARK.parametrize(

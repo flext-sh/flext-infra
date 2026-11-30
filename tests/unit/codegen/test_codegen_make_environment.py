@@ -231,7 +231,10 @@ class TestsFlextInfraCodegenMakeEnvironment:
         tm.ok(
             u.Cli.run_checked(
                 [
-                    "uv", "venv", "--python", sys.executable,
+                    "uv",
+                    "venv",
+                    "--python",
+                    sys.executable,
                     str(status_checkout / ".venv"),
                 ],
                 cwd=status_checkout,
@@ -841,7 +844,8 @@ class TestsFlextInfraCodegenMakeEnvironment:
         environment = u.Tests.cold_mise_environment(tmp_path)
         directories = {key: Path(value) for key, value in environment.items()}
         tm.that(
-            set(directories), eq={"MISE_DATA_DIR", "MISE_STATE_DIR", "MISE_CACHE_DIR"},
+            set(directories),
+            eq={"MISE_DATA_DIR", "MISE_STATE_DIR", "MISE_CACHE_DIR"},
         )
         tm.that(len(set(directories.values())), eq=len(directories))
         tm.that(

@@ -235,6 +235,7 @@ class TestsFlextInfraGitFacetWorktreeStatus:
         if private_commit:
             member = lane / "member"
             peer = repository / "member"
+            u.Tests.configure_git_identity(member)
             u.Tests.git_run(member, "commit", "--allow-empty", "-m", "Only private")
             private = u.Tests.git_capture(member, "rev-parse", "HEAD")
             u.Tests.git_run(

@@ -486,7 +486,8 @@ class TestsFlextInfraCodegenMakeUpgrade:
             cold = template.parent.parent / c.Tests.MAKE_TEMPLATE_CI_CHECKOUT
             source = cold / profile.value / template.name
             u.Tests.git_bootstrap(
-                tmp_path, ("clone", "--quiet", str(source), str(checkout)),
+                tmp_path,
+                ("clone", "--quiet", str(source), str(checkout)),
             )
         u.Tests.configure_git_identity(workspace)
         u.Tests.WorktreeFixture.attach_submodule(
