@@ -3508,6 +3508,10 @@ Current file reads and canonical rule digests still detect drift before publicat
 
 ### Rope Superclass Resolution, Lazy-Init Planners, and Candidate Overlays
 
+First-party namespace discovery combines Git's physical source inventory with
+the active Rope view's authenticated file plans. Bootstrap can classify packages
+under a planned `src/` directory before publication creates it on disk.
+
 Generated facades compose declarations published by their current private family.
 Explicit class-owner recognition and rendering resolve each declaration through
 the physical path in the authenticated source map and its native Rope resource.
