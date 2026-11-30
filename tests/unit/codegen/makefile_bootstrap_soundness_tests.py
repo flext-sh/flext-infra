@@ -996,13 +996,13 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         tm.that(project_locks, eq={project / c.Infra.MISE_LOCK_FILENAME})
         tm.that(tuple(path.read_bytes() for path in paths), eq=before)
 
-    @c.Tests.MARK.parametrize("scenario", ["relative-link", "link-cycle"])
+    @c.Tests.MARK.parametrize("scenario", ["relative-link", "link-cycle", "database"])
     @staticmethod
     def test_public_make_authenticates_file_aliases_without_replacing_the_invoker(
         tmp_path: Path,
         scenario: str,
     ) -> None:
-        """Native Make/file aliases resolve physically; a link cycle fails bounded."""
+        """Resolve Make aliases under normal and database inspection invocations."""
         project, _ = u.Tests.render_make_environment(
             tmp_path / "alias project",
             c.Infra.MakeProfile.STANDALONE,
@@ -1022,7 +1022,9 @@ class TestsFlextInfraMakefileBootstrapSoundness:
             "$(info physical-invoker=$(SELF_MAKE_EXECUTABLE))\n",
             encoding=c.DEFAULT_ENCODING,
         )
-        arguments = ["help", f"MAKE_COMMAND={entry}"]
+        flags = ["-pn"] if scenario == "database" else []
+        environment = {"CI": "true", "GITHUB_ACTIONS": "true"} if flags else None
+        arguments = [*flags, "help", f"MAKE_COMMAND={entry}"]
         if scenario == "relative-link":
             selected = project / "selected-Makefile"
             selected.symlink_to(c.Infra.MAKEFILE_FILENAME)
@@ -1033,7 +1035,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
                 f"MAKE_COMMAND={entry.relative_to(project)}",
             ]
         process = tm.ok(
-            u.Tests.run_isolated_make(arguments, cwd=project),
+            u.Tests.run_isolated_make(arguments, cwd=project, env=environment),
         )
         if scenario == "link-cycle":
             tm.that(process.outcome.raw_return_code, eq=2)
@@ -1046,6 +1048,8 @@ class TestsFlextInfraMakefileBootstrapSoundness:
                 msg=process.stdout + process.stderr,
             )
             tm.that(process.stdout, has=f"physical-invoker={binary}\n")
+        if flags:
+            tm.that(process.stdout, lacks="ADMISSION_SYSTEMD_RUN :=")
         tm.that(entry.readlink(), eq=Path(target.name))
         tm.that(
             target.readlink(),

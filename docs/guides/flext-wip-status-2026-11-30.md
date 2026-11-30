@@ -1,18 +1,36 @@
+# Documentation
+
+<!-- TOC START -->
+
+- [FLEXT WIP status and continuation handoff](#flext-wip-status-and-continuation-handoff)
+  - [Document control](#document-control)
+  - [1. Operator mandate and execution boundary](#1-operator-mandate-and-execution-boundary)
+  - [2. Current source identities](#2-current-source-identities)
+  - [3. Evidence that is actually proven](#3-evidence-that-is-actually-proven)
+  - [4. First causal boundary still open: facade regeneration](#4-first-causal-boundary-still-open-facade-regeneration)
+  - [5. Supplier repair and exact adoption boundary](#5-supplier-repair-and-exact-adoption-boundary)
+  - [6. COMPLETE, FULL, harness and Sonar](#6-complete-full-harness-and-sonar)
+  - [7. Other preserved WIP and parent adoption](#7-other-preserved-wip-and-parent-adoption)
+  - [2010/#2011/#2012 are mentioned in the preserved checkpoint but were](#201020112012-are-mentioned-in-the-preserved-checkpoint-but-were)
+
+<!-- TOC END -->
+
 <!--
 Copyright (c) 2026 Datacosmos. All rights reserved.
 SPDX-License-Identifier: MIT
 -->
 
-# FLEXT WIP status and continuation handoff
+## FLEXT WIP status and continuation handoff
 
-## Document control
+### Document control
 
 - Version: **1.0**.
 - Date: **2026-11-30**, America/Sao_Paulo.
 - Author: **Marlon Costa <marlon.costa@datacosmos.com.br>**, Datacosmos.
 - Delivery status: **IN PROGRESS**.
 - Repository: `flext-sh/flext-infra`.
-- Owning continuation: [PR #2948][infra-pr], branch `fix/facade-normalization-timeout`, targeting `0.12.0-dev`.
+- Owning continuation: [PR #2948][infra-pr], targeting `0.12.0-dev` from
+  `fix/facade-normalization-timeout`.
 - Publication scope: this requested Markdown handoff, on the existing continuation PR.
 
 This is a revision-bound handoff requested by the operator. It records observed
@@ -22,7 +40,7 @@ refs, the complete current PR description, checks and reviews before resuming.
 The revisions below are the measured baseline before this documentation commit;
 the PR records the resulting documentation commit and its own CI.
 
-## 1. Operator mandate and execution boundary
+### 1. Operator mandate and execution boundary
 
 The approved goal remains to finish and integrate all relevant FLEXT WIP, one
 delivery at a time, against each repository's integration tip. Preserve concurrent
@@ -40,33 +58,33 @@ the connector. `session-preflight.md:59-72` permits separately authorized Git, P
 and CI evidence when the selected tracker is unavailable, with closure left
 open. This permission does not prove tracker identity or waive runtime acceptance.
 
-### Preflight reconciliation
+#### Preflight reconciliation
 
-| Surface | Observed state | Consequence |
-| --- | --- | --- |
-| Remote Git and GitHub PR/CI | Available and queried at the SHAs below | Evidence is revision and scope specific |
-| OpenViking `FLEXT SOP DONE` and checkpoint | **unverified** through this connector | Do not claim the preference or checkpoint was updated |
-| Beads project, approved plan, active owner and dependencies | **unverified** | `flext-qryev` is a recorded historical scope reference, not a fresh claim or closure |
-| Codex coordination inbox and local worktree ownership | **unverified** | Do not infer abandonment, adopt unseen local WIP, or create a competing delivery lane |
-| code-review-graph checkout freshness | **unverified** | Remote Git identity does not substitute for a graph snapshot |
-| Unsaved, untracked and unpublished local WIP | **unverified** | Remote visibility does not prove local cleanliness or preservation |
+| Surface                                                     | Observed state                          | Consequence                                                                           |
+| ----------------------------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------- |
+| Remote Git and GitHub PR/CI                                 | Available and queried at the SHAs below | Evidence is revision and scope specific                                               |
+| OpenViking `FLEXT SOP DONE` and checkpoint                  | **unverified** through this connector   | Do not claim the preference or checkpoint was updated                                 |
+| Beads project, approved plan, active owner and dependencies | **unverified**                          | `flext-qryev` is a recorded historical scope reference, not a fresh claim or closure  |
+| Codex coordination inbox and local worktree ownership       | **unverified**                          | Do not infer abandonment, adopt unseen local WIP, or create a competing delivery lane |
+| code-review-graph checkout freshness                        | **unverified**                          | Remote Git identity does not substitute for a graph snapshot                          |
+| Unsaved, untracked and unpublished local WIP                | **unverified**                          | Remote visibility does not prove local cleanliness or preservation                    |
 
 Earlier local-environment and authentication probes are historical context in
 [PR #2942][old-pr]. The current authorized route is connector/CI; do not repeat
 those probes or request host access as an automatic prerequisite for remote work.
 
-## 2. Current source identities
+### 2. Current source identities
 
-| Scope | Revision or branch | State at this snapshot |
-| --- | --- | --- |
-| Infra integration | `043a52a034b65986df7bfffee4ead26cee8b33a3` | Integrated; ordinary CI and branch Sonar are red |
+| Scope                                      | Revision or branch                         | State at this snapshot                                              |
+| ------------------------------------------ | ------------------------------------------ | ------------------------------------------------------------------- |
+| Infra integration                          | `043a52a034b65986df7bfffee4ead26cee8b33a3` | Integrated; ordinary CI and branch Sonar are red                    |
 | Infra #2948 candidate before this document | `0a345aa88c47a5ac6d4850421203632cf188eeab` | Open; diagnostic only; 10 commits ahead and zero behind integration |
-| Infra #2948 tree | `9a37f950d6224a1e9297643fa9f7f7f487cd0f37` | Five changed content paths before this document |
-| Infra #2949 | `2924e6866341f9015d40a396022c7a5f6d6d8bdc` | Separate open WIP for the Gas City `op` type; preserve it |
-| Rope supplier integration `dc-use` | `9b7bba95d2cc45e89521c7bf688617a866bb4f55` | Supplier repair integrated and tested as `1.15.2+dc.10` |
-| Rope still installed by Infra #2948 CI | `5cc941b033d49ad710115dd4b2faa352c50b2b7d` | `1.15.2+dc.9`; supplier adoption remains pending |
-| FLEXT parent integration | `764b13f735af4fa968956ff15bbe606301db09b6` | Parent integration unchanged in this audit |
-| FLEXT parent [PR #769][parent-pr] | `58ce3f1b98ba6fc3ecb78fcd744ab92e1d09c10c` | Existing open continuation; preserve its concurrent Core adoption |
+| Infra #2948 tree                           | `9a37f950d6224a1e9297643fa9f7f7f487cd0f37` | Five changed content paths before this document                     |
+| Infra #2949                                | `2924e6866341f9015d40a396022c7a5f6d6d8bdc` | Separate open WIP for the Gas City `op` type; preserve it           |
+| Rope supplier integration `dc-use`         | `9b7bba95d2cc45e89521c7bf688617a866bb4f55` | Supplier repair integrated and tested as `1.15.2+dc.10`             |
+| Rope still installed by Infra #2948 CI     | `5cc941b033d49ad710115dd4b2faa352c50b2b7d` | `1.15.2+dc.9`; supplier adoption remains pending                    |
+| FLEXT parent integration                   | `764b13f735af4fa968956ff15bbe606301db09b6` | Parent integration unchanged in this audit                          |
+| FLEXT parent [PR #769][parent-pr]          | `58ce3f1b98ba6fc3ecb78fcd744ab92e1d09c10c` | Existing open continuation; preserve its concurrent Core adoption   |
 
 The Infra integration is the merge of `2c83f6a40f1797698eefcb2fbafbe9b989e6955c`
 and `f3b4068be9e9d55505c986a7358295573206d31c`, with tree
@@ -85,15 +103,15 @@ The regression test remains byte-identical to integration, blob
 `07ad2b8df8f181e1a033b940765ee8069a1c0869`. This document adds no runtime repair.
 [Candidate comparison][infra-compare].
 
-## 3. Evidence that is actually proven
+### 3. Evidence that is actually proven
 
-| Receipt | Actual revision and population | Result and limit |
-| --- | --- | --- |
-| [Infra integration CI 46352939432][integration-ci], job `141630352351` | Integrated `043a52a0`; ordinary CI | Setup and PRIMARY passed; tests failed: **1 failed, 885 passed in 50.39 s**, exit 2 |
-| [Infra candidate CI 46361958505][candidate-ci], job `141658898679` | Head `0a345aa8`; merge preview `c9ef8211534523f2e56d1eb2e5d6f5caeb8a4bb9` | Setup, PRIMARY and **2,655 tests in 154.20 s** passed; zero runtime warnings; COMPLETE/FULL skipped |
-| [Rope merge CI 46361578798][rope-ci], job `141657708667` | Integrated `9b7bba95`; built wheel installed outside checkout | **53 installed-package contracts**, then **3,520 passed, 55 skipped, 267 subtests**; supplier proof only |
-| [Infra Release 46352939384][integration-release] | Triggered by `043a52a0` | Success in its own validation jobs; COMPLETE/FULL and tag/build/publish skipped; does not erase the separate failed CI |
-| [Infra Docs 46352939360][integration-docs] | Integrated `043a52a0` | Docs quality succeeded; deployment skipped; no transfer to a COMPLETE/FULL or consumer receipt |
+| Receipt                                                                | Actual revision and population                                            | Result and limit                                                                                                       |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| [Infra integration CI 46352939432][integration-ci], job `141630352351` | Integrated `043a52a0`; ordinary CI                                        | Setup and PRIMARY passed; tests failed: **1 failed, 885 passed in 50.39 s**, exit 2                                    |
+| [Infra candidate CI 46361958505][candidate-ci], job `141658898679`     | Head `0a345aa8`; merge preview `c9ef8211534523f2e56d1eb2e5d6f5caeb8a4bb9` | Setup, PRIMARY and **2,655 tests in 154.20 s** passed; zero runtime warnings; COMPLETE/FULL skipped                    |
+| [Rope merge CI 46361578798][rope-ci], job `141657708667`               | Integrated `9b7bba95`; built wheel installed outside checkout             | **53 installed-package contracts**, then **3,520 passed, 55 skipped, 267 subtests**; supplier proof only               |
+| [Infra Release 46352939384][integration-release]                       | Triggered by `043a52a0`                                                   | Success in its own validation jobs; COMPLETE/FULL and tag/build/publish skipped; does not erase the separate failed CI |
+| [Infra Docs 46352939360][integration-docs]                             | Integrated `043a52a0`                                                     | Docs quality succeeded; deployment skipped; no transfer to a COMPLETE/FULL or consumer receipt                         |
 
 The candidate preview has parents `043a52a0 + 0a345aa8` and the same tree as
 the candidate. The nominal test count above comes from the job log.
@@ -108,7 +126,6 @@ succeeded; the mirror job was skipped. Two upstream pre-commit hook-stage
 deprecation notices were emitted. No claim of a wholly warning-free supplier
 toolchain or measured Infra speedup follows from that receipt.
 
-
 The pre-documentation #2948 review state has six `COMMENTED` reviews,
 including [review 6107628559][candidate-review] on `0a345aa8`, and
 no `APPROVED` review or unresolved inline thread. Release-plan and
@@ -116,7 +133,7 @@ Semgrep succeeded; Cubic was neutral because its monthly review quota
 was exhausted. A neutral check is not a new independent review. Any
 changed HEAD requires evidence and review to be reconciled again.
 
-## 4. First causal boundary still open: facade regeneration
+### 4. First causal boundary still open: facade regeneration
 
 The first red ordinary integration gate is:
 
@@ -136,16 +153,16 @@ and failure propagation remain binding. [Public regression][facade-test].
 
 Current #2948 diagnostics expose inclusive wall intervals:
 
-| Measured operation | Interval |
-| --- | ---: |
-| Rewrites | 0.348 s |
-| Initializers | 0.002 s |
-| Planning | 1.130 s |
-| First TypedDict query, inside planning | 0.681 s |
-| Public `flext_core.p.ModelType` binding, inside planning | 0.341 s |
+| Measured operation                                                       |                        Interval |
+| ------------------------------------------------------------------------ | ------------------------------: |
+| Rewrites                                                                 |                         0.348 s |
+| Initializers                                                             |                         0.002 s |
+| Planning                                                                 |                         1.130 s |
+| First TypedDict query, inside planning                                   |                         0.681 s |
+| Public `flext_core.p.ModelType` binding, inside planning                 |                         0.341 s |
 | Preparation / receiver / strict C3 / declaration election inside binding | 0.004 / 0.029 / 0.273 / 0.035 s |
-| Normalization | 0.036 s |
-| Final ordering | 0.014 s |
+| Normalization                                                            |                         0.036 s |
+| Final ordering                                                           |                         0.014 s |
 
 These spans include instrumentation and scheduling costs. Nested spans must
 not be added to their parents, and variation across runs is not a controlled
@@ -158,7 +175,7 @@ history. A later pass does not establish why an earlier timeout occurred.
 Do not increase budgets, omit work, alter workers or markers, replace
 strict C3, or use a private provider to make this case pass.
 
-## 5. Supplier repair and exact adoption boundary
+### 5. Supplier repair and exact adoption boundary
 
 [Rope #70][rope-pr70] integrated the supplier correction, and
 [Rope #71][rope-pr71] corrected the invalid profile attribution and
@@ -170,13 +187,13 @@ The Infra setup log still installs `1.15.2+dc.9` at `5cc941b0`.
 Consequently, the current green diagnostic CI cannot prove the effect of
 the new supplier in the real Infra consumer.
 
-| Responsibility | Existing owner |
-| --- | --- |
-| Supplier revision declaration | `src/flext_infra/config/codegen.yaml:327-337` |
-| Projection into distribution metadata | Existing native generation/check |
-| Resolution and native lock publication | `make upg` |
-| Installation from committed locks | `make setup` |
-| Installed-source and consumer proof | Original public facade operation and existing CI/runtime receipts |
+| Responsibility                         | Existing owner                                                    |
+| -------------------------------------- | ----------------------------------------------------------------- |
+| Supplier revision declaration          | `src/flext_infra/config/codegen.yaml:327-337`                     |
+| Projection into distribution metadata  | Existing native generation/check                                  |
+| Resolution and native lock publication | `make upg`                                                        |
+| Installation from committed locks      | `make setup`                                                      |
+| Installed-source and consumer proof    | Original public facade operation and existing CI/runtime receipts |
 
 The prepared catalogue proposal remains **unapplied**:
 
@@ -192,7 +209,7 @@ writers on the existing PR. [Declaration][pin-owner];
 [supplier-consumer contract][supplier-contract];
 [native writer authority][infra-agents].
 
-### Execution capability still missing
+#### Execution capability still missing
 
 The authored Make template selects approval context in GitHub Actions and
 explicitly rejects `upg` and internal upgrade goals. Ordinary CI consumes
@@ -209,16 +226,16 @@ Adding a maintenance execution/publication route would change the admitted
 execution contract and requires an explicit operator decision. This
 documentation request does not approve that architecture change.
 
-## 6. COMPLETE, FULL, harness and Sonar
+### 6. COMPLETE, FULL, harness and Sonar
 
-| Open gate | Current evidence and required continuation |
-| --- | --- |
-| COMPLETE/format | Not proved on the current candidate or integration; `workflow_dispatch(full_check=true)` selects the existing `make check-full` |
-| FULL | Same dispatch selects `make tests-full` after prior success; not part of ordinary push/PR CI |
-| Harness | Public `make tests-harness` remains separate; current workflows do not invoke it |
-| Local generation convergence | CI verify-only success does not prove two native local generation passes with no changes |
-| Integrated SonarCloud | Check `141631165263` on `043a52a0` failed: Reliability E, Security C, both requiring A |
-| Final published/installed runtime | No current receipt proves the whole delivery in the agreed real consumer |
+| Open gate                         | Current evidence and required continuation                                                                                      |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| COMPLETE/format                   | Not proved on the current candidate or integration; `workflow_dispatch(full_check=true)` selects the existing `make check-full` |
+| FULL                              | Same dispatch selects `make tests-full` after prior success; not part of ordinary push/PR CI                                    |
+| Harness                           | Public `make tests-harness` remains separate; current workflows do not invoke it                                                |
+| Local generation convergence      | CI verify-only success does not prove two native local generation passes with no changes                                        |
+| Integrated SonarCloud             | Check `141631165263` on `043a52a0` failed: Reliability E, Security C, both requiring A                                          |
+| Final published/installed runtime | No current receipt proves the whole delivery in the agreed real consumer                                                        |
 
 The latest recorded FULL dispatch is still
 [run 46296681511][historical-full], at
@@ -242,9 +259,9 @@ revision. Obtain actual findings through an authorized feedback surface
 before selecting a causal source repair; do not introduce exclusions or
 claim a fix from a changed rating alone.
 
-## 7. Other preserved WIP and parent adoption
+### 7. Other preserved WIP and parent adoption
 
-### Infra PR #2949
+#### Infra PR #2949
 
 [PR #2949][beads-pr] adds the missing `op` type to the authored Gas City
 custom-type catalogue. Its single-line candidate is `2924e686`, based on
@@ -260,16 +277,16 @@ installed-consumer adoption, two-pass convergence and native store checks
 remain open. Preserve this independent WIP and resolve its integration
 serially after the active delivery reaches its required acceptance.
 
-### Parent FLEXT PR #769
+#### Parent FLEXT PR #769
 
 The parent candidate advanced independently with Core adoption. Preserve
 that work; do not overwrite it with the earlier `e43bdb18` snapshot.
 
-| Parent pin | Integration `764b13f7` | Candidate `58ce3f1b` |
-| --- | --- | --- |
+| Parent pin    | Integration `764b13f7`                     | Candidate `58ce3f1b`                       |
+| ------------- | ------------------------------------------ | ------------------------------------------ |
 | `flext-infra` | `54bc8c42a91fc5089d3643be9b1ab32f0f3a819d` | `86a6956e9e449912b0fd8259204ebe3f1bf0fc48` |
-| `flext-core` | `778ec9d91119c01c20ae426fdb302ed0406252c2` | `da123f2d0b87cdca92bd06afc0c1c9a25be59c89` |
-| `flext-cli` | `bc939aba4ea2a328d635f5d00f5caea71e2e4898` | `546f3467cdb41de479ac26a21b50d4d736f07bb6` |
+| `flext-core`  | `778ec9d91119c01c20ae426fdb302ed0406252c2` | `da123f2d0b87cdca92bd06afc0c1c9a25be59c89` |
+| `flext-cli`   | `bc939aba4ea2a328d635f5d00f5caea71e2e4898` | `546f3467cdb41de479ac26a21b50d4d736f07bb6` |
 
 Neither parent Infra pin names the current Infra integration. Update that
 gitlink in a separate parent commit only after child qualification and
@@ -298,7 +315,7 @@ installs the older pin. The parent history also records #772 with
 is a preserved report, **not independently revalidated** here, and
 does not authorize deleting those refs.
 
-### Core and CLI supplier status
+#### Core and CLI supplier status
 
 - [Core #838][core-pr] is integrated at
   `da123f2d0b87cdca92bd06afc0c1c9a25be59c89`, still the observed
@@ -316,7 +333,7 @@ does not authorize deleting those refs.
   not sum their populations without independent evidence. The parent
   candidate still pins `546f3467`, so this is supplier evidence only.
 
-### Meltano #210: integrated source, Docs still red
+#### Meltano #210: integrated source, Docs still red
 
 [Meltano #210][meltano-pr] is **closed and merged**, despite a stale
 opening paragraph in its body saying it remains open. Its preserved
@@ -339,7 +356,7 @@ Repair the actual workflow/template/Make contract through its owners
 when that serial delivery is reached; no manual generated adaptation
 or completed Meltano delivery is claimed here.
 
-### AI Hub #2001: integrated, newer integration still has a failing test
+#### AI Hub #2001: integrated, newer integration still has a failing test
 
 [AI Hub #2001][aihub-pr] is **closed and merged** into `dev` at
 `7e740849f87dd54165f05b30d113ddba9f3bb7ac`, preserving head
@@ -360,11 +377,13 @@ AssertionError: Makefile:124: *** Cannot resolve physical GNU Make executable: m
 
 This is the observed failure, not an isolated environmental diagnosis.
 [Release 46349312013][aihub-release] also failed. Later lanes
-#2010/#2011/#2012 are mentioned in the preserved checkpoint but were
+
+### 2010/#2011/#2012 are mentioned in the preserved checkpoint but were
+
 not reconciled in this bounded handoff audit; their current state is
 **unverified**.
 
-### Remaining fleet visibility
+#### Remaining fleet visibility
 
 The original mandate still includes the wider FLEXT WIP census, Beads
 revalidation, unsaved/untracked changes and tracked-artifact cleanup.
@@ -373,24 +392,24 @@ or local buffers are clean. Preserve unknown work and reconcile each
 remaining lane when its dependency-ordered delivery is reached. No
 omitted repository or local buffer is implicitly complete or deletable.
 
-## 8. Historical receipts that must not become current proof
+#### 8. Historical receipts that must not become current proof
 
-| Historical milestone | Evidence retained | Present limitation |
-| --- | --- | --- |
-| Infra #2939 | Merge `ef4af4c67eab5181c508536f29615e7b6a58ffdf`; head `1160986dae78945f4fbe943918c87ed72d8c48f7` | Source integrated; later revisions and acceptance still need their own receipts |
-| Infra #2944 | Merge `d686ae63577fe34644afaf4d1e2bfdb2469f2e89`; CI `46339366300`, 2,655 tests passed | COMPLETE/FULL skipped; not current integration |
-| Infra #2942 | Merge `38acbeb23316ddcf9e26a6a162bbcdefacca7be3`; CI `46341120142`, 2,655 tests passed | Current source advanced beyond this merge; branch Sonar was red |
-| Infra #2945/#2947/#2946 | History advances from `38acbeb2` to `043a52a0`; final merge #2946 | Current ordinary gate is the facade timeout described above |
-| FULL dispatch | `46296681511` at `bd898497`; three failures in the recorded full population | No later current FULL receipt found |
-| Historical atomic read ESTALE | Failure at `dde63836`, followed by a green retry and later passes | A green repeat alone did not establish the original writer or cause; do not claim a causal repair from it |
-| Earlier cleanup census | Removal/adoption receipts are retained in the prior PR histories | No fresh fleet-wide/local-WIP cleanup census was executed for this handoff |
+| Historical milestone          | Evidence retained                                                                                 | Present limitation                                                                                        |
+| ----------------------------- | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Infra #2939                   | Merge `ef4af4c67eab5181c508536f29615e7b6a58ffdf`; head `1160986dae78945f4fbe943918c87ed72d8c48f7` | Source integrated; later revisions and acceptance still need their own receipts                           |
+| Infra #2944                   | Merge `d686ae63577fe34644afaf4d1e2bfdb2469f2e89`; CI `46339366300`, 2,655 tests passed            | COMPLETE/FULL skipped; not current integration                                                            |
+| Infra #2942                   | Merge `38acbeb23316ddcf9e26a6a162bbcdefacca7be3`; CI `46341120142`, 2,655 tests passed            | Current source advanced beyond this merge; branch Sonar was red                                           |
+| Infra #2945/#2947/#2946       | History advances from `38acbeb2` to `043a52a0`; final merge #2946                                 | Current ordinary gate is the facade timeout described above                                               |
+| FULL dispatch                 | `46296681511` at `bd898497`; three failures in the recorded full population                       | No later current FULL receipt found                                                                       |
+| Historical atomic read ESTALE | Failure at `dde63836`, followed by a green retry and later passes                                 | A green repeat alone did not establish the original writer or cause; do not claim a causal repair from it |
+| Earlier cleanup census        | Removal/adoption receipts are retained in the prior PR histories                                  | No fresh fleet-wide/local-WIP cleanup census was executed for this handoff                                |
 
 Current receipts supersede old status assertions only for the revision,
 scope and consumer they actually cover. The earlier
 [#2942 connector checkpoint][old-pr] remains useful history but is not
 the current integration baseline.
 
-## 9. Ordered continuation and acceptance
+#### 9. Ordered continuation and acceptance
 
 The lifecycle remains `make setup`, planned `make upg` for dependency/lock
 advancement, `make check`, `make build` and `make tests`, with
@@ -435,7 +454,7 @@ documentation and CI must continue to follow their existing owners.
     meets its integrated runtime acceptance. A handoff publication or a
     green diagnostic run is not that closure.
 
-## 10. Traceability ledger
+#### 10. Traceability ledger
 
 ```text
 item | command | directory | exit | decisive output | receipt/SHA | file:line
@@ -447,10 +466,10 @@ supplier | native Make + installed-wheel contracts | Rope dc-use/isolated wheel 
 adoption | catalogue/generation/upg/setup | existing Infra PR2948 | not executed | proposal prepared;writer route unavailable;installed supplier unchanged | 0a345aa8/5cc941b0 | Makefile.j2:135-150;execution-context.md:4069-4075
 full | GitHub dispatch inventory and workflow read | flext-sh/flext-infra remote | API success | latest dispatch historical;no current COMPLETE/FULL/harness proof | 46296681511/bd898497 | .github/workflows/ci.yml:167-180
 sonar | GitHub check-runs read | Infra integration043a52a0 | failure | ReliabilityE;SecurityC;causal findings unverified | check141631165263/043a52a0 | .sonarcloud.properties:6
-handoff | publish this requested Markdown via connector | existing Infra PR2948 | recorded in PR | one documentation path;runtime/source/locks preserved | documentation commit and CI linked in PR | operator request;AGENTS.md:121-126
+handoff | publish Markdown | Infra PR2948 | recorded in PR | documentation only; runtime, source and locks preserved | PR commit and CI | operator request;AGENTS.md:121-126
 ```
 
-## 11. Continuation prompt
+#### 11. Continuation prompt
 
 Copy the following prompt with the current PR and document links. Reconcile
 new remote facts before applying this snapshot.
@@ -501,11 +520,11 @@ documento quando houver mudança material, preservando a história.
 Declare DONE apenas após todo o aceite integrado; até lá, IN PROGRESS.
 ```
 
-## 12. Revision history
+#### 12. Revision history
 
-| Version | Date | Author | Change |
-| --- | --- | --- | --- |
-| 1.0 | 2026-11-30 | Marlon Costa, Datacosmos | Consolidated current integration, diagnostic, supplier and parent evidence; preserved historical scope and executable continuation cursor |
+| Version | Date       | Author                   | Change                                                                                                                                    |
+| ------- | ---------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| 1.0     | 2026-11-30 | Marlon Costa, Datacosmos | Consolidated current integration, diagnostic, supplier and parent evidence; preserved historical scope and executable continuation cursor |
 
 [infra-pr]: https://github.com/flext-sh/flext-infra/pull/2948
 [old-pr]: https://github.com/flext-sh/flext-infra/pull/2942
