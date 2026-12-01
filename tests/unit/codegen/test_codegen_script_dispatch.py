@@ -344,7 +344,9 @@ class TestsFlextInfraScriptDispatchMakefile:
             "_builtin_require_environment: ;\n"
             f"_builtin_converge_all:{convergence}\n\n"
             "_builtin_gen_all: ;\n"
-            "_builtin_fix_all: ;\n"
+            "_builtin_fix_all:\n"
+            '\t@test "$$FLEXT_INFRA_PROFILE_OUTPUT" = '
+            f'"./{config.Infra.codegen.make.check_profile_path}"\n'
             f"_builtin_fmt_all:\n\t@printf 'projected\\n' > "
             f"{member.name}/projected.txt\n",
             encoding="utf-8",
