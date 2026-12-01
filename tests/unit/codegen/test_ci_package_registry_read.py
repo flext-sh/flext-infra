@@ -101,12 +101,12 @@ class TestsFlextInfraCiPackageRegistryRead:
                     level == "read" and required.get(scope) != "write"
                 ):
                     required[scope] = level
-                elif level not in ("none", "read"):
+                elif level not in {"none", "read"}:
                     msg = f"Unsupported GitHub permission level: {level}"
                     raise ValueError(msg)
         for name in ("candidate-ci", "version-ci"):
             tm.that(release[name], eq=required)
-        ci_permissions = u.Cli.JSON_MAPPING_ADAPTER.validate_python(called["ci"])
-        tm.that(ci_permissions["contents"], eq="read")
-        tm.that("actions" in ci_permissions, eq=False)
-        tm.that("pull-requests" in ci_permissions, eq=False)
+        expected_ci_permissions: t.MutableJsonMapping = {"contents": "read"}
+        if packages_read:
+            expected_ci_permissions["packages"] = "read"
+        tm.that(called["ci"], eq=expected_ci_permissions)
