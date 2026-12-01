@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-11-30.2; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-12-01.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -274,6 +274,13 @@ publication. Component publication does not replace full generation acceptance o
 justify a speed claim against a larger workload. The input-stage log includes its
 native PID so profile/process evidence is bound to that invocation, not a shared
 latest-artifact filename.
+
+A read-only conformance CHECK keeps the stale-projection failure and reports each
+pending destination's observed and normalized desired SHA256 digests, modes and
+escaped-byte diff. The diff remains bounded to 40 lines per destination and states
+whether it was truncated; its digests always cover the complete bytes. Absence is
+distinct from an existing empty file. This diagnostic neither publishes a projection
+nor qualifies a partial diff as a complete artifact.
 
 The operator approved one narrow pre-proof QA change: expose a named prerequisite-only
 stage at the existing Docker proof template owner. It contains the declared operating

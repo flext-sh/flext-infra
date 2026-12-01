@@ -15,7 +15,6 @@ from __future__ import annotations
 import io
 import re
 import sys
-import time
 import tokenize
 from collections.abc import Generator, Mapping, MutableMapping, Sequence
 from functools import partial
@@ -686,13 +685,7 @@ class FlextInfraUtilitiesFacadeComponents:
         selected = c.Infra.FacadeFamily(
             family.letter if isinstance(family, m.Infra.FacadeFamily) else family
         )
-        started = time.monotonic()
-        u.Cli.info(f"stage=facade-rewrites state=start path={path}")
         rewrites = cls._facade_source_rewrites(project, path, directory)
-        u.Cli.info(
-            f"stage=facade-rewrites state=end path={path} "
-            f"elapsed={time.monotonic() - started:.3f}s success={rewrites.success}"
-        )
         if rewrites.failure:
             return r[str].from_failure(rewrites)
         if rewrites.value:
@@ -708,29 +701,15 @@ class FlextInfraUtilitiesFacadeComponents:
                 return cls.facade_component_source(
                     project, path, directory, family=selected, owner_name=owner_name
                 )
-        started = time.monotonic()
-        u.Cli.info(f"stage=facade-initializers state=start path={path}")
         settled = cls._facade_settled_initializers(project, (path, directory))
-        u.Cli.info(
-            f"stage=facade-initializers state=end path={path} "
-            f"elapsed={time.monotonic() - started:.3f}s success={settled.success}"
-        )
         if settled.failure:
             return r[str].from_failure(settled)
         resource = FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(project, path)
-        started = time.monotonic()
-        u.Cli.info(f"stage=facade-planning state=start path={path}")
         planned = cls._facade_component_plan(
             project, path, directory, family=selected, owner_name=owner_name
         )
-        u.Cli.info(
-            f"stage=facade-planning state=end path={path} "
-            f"elapsed={time.monotonic() - started:.3f}s success={planned.success}"
-        )
         if planned.failure:
             return r[str].from_failure(planned)
-        started = time.monotonic()
-        u.Cli.info(f"stage=facade-rendering state=start path={path}")
         module, owner, namespace = planned.value[:3]
         step = cls._facade_indent_step(project)
         source = cls._facade_sorted_imports(
@@ -753,15 +732,6 @@ class FlextInfraUtilitiesFacadeComponents:
                 planned.value[4],
                 step,
             )
-        u.Cli.info(
-            f"stage=facade-rendering state=end path={path} "
-            f"elapsed={time.monotonic() - started:.3f}s success={rendered.success}"
-        )
-        started = time.monotonic()
-        u.Cli.info(
-            f"stage=facade-normalization state=start path={path} "
-            f"input_success={rendered.success}"
-        )
         rendered = rendered.flat_map(
             lambda text: FlextInfraUtilitiesProtectedEditLinting.normalize_source(
                 Path(project.root.real_path),
@@ -774,25 +744,11 @@ class FlextInfraUtilitiesFacadeComponents:
                 ),
             )
         )
-        u.Cli.info(
-            f"stage=facade-normalization state=end path={path} "
-            f"elapsed={time.monotonic() - started:.3f}s success={rendered.success}"
-        )
-        started = time.monotonic()
-        u.Cli.info(
-            f"stage=facade-order state=start path={path} "
-            f"input_success={rendered.success}"
-        )
-        rendered = rendered.flat_map(
+        return rendered.flat_map(
             lambda text: cls._facade_rendered_order(
                 project, (path, directory), owner, (text, owner_name is not None)
             )
         )
-        u.Cli.info(
-            f"stage=facade-order state=end path={path} "
-            f"elapsed={time.monotonic() - started:.3f}s success={rendered.success}"
-        )
-        return rendered
 
     @classmethod
     def _facade_source_rewrites(

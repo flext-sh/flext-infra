@@ -57,3 +57,22 @@ class TestsFlextInfraCodegenConformProgress:
         )
         tm.that(checked.plan.request.what, eq=request.what)
         tm.that(checked.written_files, eq=())
+
+        published = root / c.Infra.MAKEFILE_FILENAME
+        desired = published.read_bytes()
+        observed = desired + b"\n# recoverable drift\n"
+        published.write_bytes(observed)
+        refused = infra.codegen_conform(
+            request.model_copy(update={"mode": c.Infra.CodegenConformMode.CHECK}),
+        )
+        tm.fail(refused, has="generated projections are stale")
+        diagnostic = tm.not_none(refused.error)
+        tm.that(
+            diagnostic, has=f"observed_digest=sha256:{u.Cli.sha256_bytes(observed)}"
+        )
+        tm.that(
+            diagnostic, has=f"desired_digest=sha256:{u.Cli.sha256_bytes(desired)}"
+        )
+        tm.that(diagnostic, has="diff_truncated=false")
+        tm.that(diagnostic, has=repr(b"# recoverable drift\n"))
+        tm.that(published.read_bytes(), eq=observed)

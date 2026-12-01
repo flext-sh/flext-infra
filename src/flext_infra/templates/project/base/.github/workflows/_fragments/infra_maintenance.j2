@@ -29,6 +29,7 @@
         with:
           ref: {% raw %}${{ steps.admit.outputs.sha }}{% endraw %}
           persist-credentials: false
+          fetch-depth: 0
       - name: Generate and qualify native dependency outputs
         run: |
           set -euo pipefail

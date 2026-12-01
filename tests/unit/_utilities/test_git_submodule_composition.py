@@ -11,8 +11,6 @@ from pathlib import Path
 
 from tests import c, tm, u
 
-pytestmark = c.Tests.MARK.slow
-
 
 class TestsFlextInfraGitSubmoduleComposition:
     """One ``.gitmodules`` owner, its recorded gitlinks and its back edges."""
