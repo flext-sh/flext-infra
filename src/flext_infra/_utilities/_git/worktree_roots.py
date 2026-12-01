@@ -89,7 +89,7 @@ class FlextInfraUtilitiesGitWorktreeRoots(FlextInfraUtilitiesGitRepo):
         cls,
         repository_root: Path,
         *,
-        source_project: p.Infra.RopeProject | None = None,
+        source_project: p.Infra.SourceReader | None = None,
     ) -> p.Result[tuple[p.Infra.GitSubmoduleDeclaration, ...]]:
         """Parse the repository's ``.gitmodules`` through ``git config -f``.
 
@@ -174,7 +174,7 @@ class FlextInfraUtilitiesGitWorktreeRoots(FlextInfraUtilitiesGitRepo):
         cls,
         repository_root: Path,
         *,
-        source_project: p.Infra.RopeProject | None = None,
+        source_project: p.Infra.SourceReader | None = None,
     ) -> p.Result[Mapping[str, Mapping[str, str]]]:
         """Group every ``submodule.*`` key Git reads from ``.gitmodules``.
 
@@ -226,7 +226,7 @@ class FlextInfraUtilitiesGitWorktreeRoots(FlextInfraUtilitiesGitRepo):
         repository_root: Path,
         arguments: Sequence[str],
         *,
-        source_project: p.Infra.RopeProject | None = None,
+        source_project: p.Infra.SourceReader | None = None,
     ) -> str:
         """Keep Git's parser while feeding the authenticated original descriptor.
 

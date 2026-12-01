@@ -128,7 +128,7 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
     def read_project_metadata_result(
         project_root: Path,
         *,
-        source_project: p.Infra.RopeProject | None = None,
+        source_project: p.Infra.SourceReader | None = None,
     ) -> p.Result[p.ProjectMetadata]:
         """Read retained metadata from the canonical single-document ingress.
 
@@ -148,7 +148,7 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
     def read_project_metadata_state(
         project_root: Path,
         *,
-        source_project: p.Infra.RopeProject | None = None,
+        source_project: p.Infra.SourceReader | None = None,
     ) -> p.Result[p.Infra.ProjectMetadataState]:
         """Parse metadata and packaging declarations without importing source exports.
 
@@ -226,7 +226,7 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
     def pyproject_payload(
         pyproject_path: Path,
         *,
-        source_project: p.Infra.RopeProject | None = None,
+        source_project: p.Infra.SourceReader | None = None,
     ) -> t.JsonMapping:
         """Return the shared TOML ingress's validated ``pyproject.toml`` mapping.
 
@@ -470,7 +470,7 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
     def project_package_name(
         project_root: Path,
         *,
-        source_project: p.Infra.RopeProject | None = None,
+        source_project: p.Infra.SourceReader | None = None,
     ) -> str:
         """Return the primary Python package name for a project root.
 
