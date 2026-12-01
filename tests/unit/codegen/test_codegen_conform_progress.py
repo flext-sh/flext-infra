@@ -70,9 +70,7 @@ class TestsFlextInfraCodegenConformProgress:
         tm.that(
             diagnostic, has=f"observed_digest=sha256:{u.Cli.sha256_bytes(observed)}"
         )
-        tm.that(
-            diagnostic, has=f"desired_digest=sha256:{u.Cli.sha256_bytes(desired)}"
-        )
+        tm.that(diagnostic, has=f"desired_digest=sha256:{u.Cli.sha256_bytes(desired)}")
         tm.that(diagnostic, has="diff_truncated=false")
         tm.that(diagnostic, has=repr(b"# recoverable drift\n"))
         tm.that(published.read_bytes(), eq=observed)
