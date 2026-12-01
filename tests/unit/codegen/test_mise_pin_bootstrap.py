@@ -409,10 +409,11 @@ class TestsFlextInfraMisePinBootstrap:
         bootstrap_mise = tmp_path / "home/.local/bin/mise"
         bootstrap_mise.parent.mkdir(parents=True)
         bootstrap_mise.symlink_to(tm.not_none(shutil.which("mise")))
+        ci = config.Infra.codegen.make.ci
         environment = {
             **self.environment(tmp_path),
             "PATH": str(u.Tests.system_path_without_mise(tmp_path)),
-            config.Infra.codegen.make.ci.variable: config.Infra.codegen.make.ci.value,
+            ci.remote_variable: ci.remote_value,
             "MISE_OFFLINE": "1",
         }
 

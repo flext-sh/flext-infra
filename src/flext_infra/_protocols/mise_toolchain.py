@@ -529,8 +529,8 @@ class FlextInfraProtocolsMiseToolchain:
             """Structural member projected from the owning model.
 
             Additional installed distributions bound to explicit local sources by
-            make setup FLEXT; a relative source resolves against that FLEXT
-            workspace; cannot conflict with it.
+            the workspace editable service; relative paths resolve against that
+            FLEXT workspace; cannot conflict with it.
             """
             ...
 

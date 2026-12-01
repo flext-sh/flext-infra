@@ -1,12 +1,8 @@
 """Elect, install and record the local FLEXT editable selection of setup.
 
-``make setup FLEXT=<path>`` (operator ruling 2026-10-24, tracker memory
-``operator-ruling-2026-10-24-setup-flext-editable-param``) reinstalls every
-locked FLEXT distribution the workspace at ``<path>`` provides as editable and
-records exactly that selection in a typed receipt owned by the runtime root.
-A plain setup removes the receipt. The environment provenance gate admits an
-editable FLEXT distribution only when this receipt names it, outside CI; the
-selection is never inferred from installed PEP 610 metadata.
+The native workspace service binds distributions from an explicitly selected
+local checkout and records their provenance in the runtime. Ordinary setup
+installs the locked graph and clears prior local selections.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -84,7 +80,8 @@ class FlextInfraWorkspaceFlextEditable:
             return r[int].ok(0)
         if cls._ci_context():
             return r[int].fail(
-                f"FLEXT={request.flext_root} is a local development input; "
+                f"Editable workspace {request.flext_root} is a local development input;"
+                f" "
                 "CI installs frozen locks only",
             )
         return cls._elect(
@@ -432,7 +429,7 @@ class FlextInfraWorkspaceFlextEditable:
         result_type = r[p.Infra.FlextEditableSelection]
         if not (flext_root / c.Infra.GITMODULES).is_file():
             return result_type.fail(
-                f"FLEXT={flext_root} is not a FLEXT workspace: no .gitmodules",
+                f"{flext_root} is not a FLEXT workspace: no .gitmodules",
             )
         provided = cls._resolve_provided_distributions(
             runtime_root, flext_root, candidate_environment=candidate_environment
@@ -451,7 +448,7 @@ class FlextInfraWorkspaceFlextEditable:
             distributions[name] = source
         if not distributions:
             return result_type.fail(
-                f"FLEXT={flext_root} provides no distribution installed in "
+                f"{flext_root} provides no distribution installed in "
                 f"{runtime_root}",
             )
         return result_type.ok(

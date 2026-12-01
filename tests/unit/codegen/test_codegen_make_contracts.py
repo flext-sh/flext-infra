@@ -215,6 +215,15 @@ class TestsFlextInfraCodegenMakeContracts:
                     env=environment,
                 ),
             )
+        if from_environment is not None:
+            tm.that(output.stderr, has="Standard development verbs take no parameters")
+            tm.fail(u.Cli.process_succeeded(output.outcome))
+            return
+        if approval_context and c.Infra.VERB_CHECK_FULL in goals:
+            tm.that(output.stderr, has="Operator-only verbs cannot run in CI or Git "
+                                       "hooks")
+            tm.fail(u.Cli.process_succeeded(output.outcome))
+            return
         if approval_context:
             tm.fail(u.Cli.process_succeeded(output.outcome))
             tm.that(output.stderr, has="_custom-check must chain _builtin-check")

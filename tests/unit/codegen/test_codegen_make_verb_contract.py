@@ -1,4 +1,4 @@
-"""OPTIONS=Y displays a built-in verb's contract without effects.
+"""Public help and argument rejection are side-effect free.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -37,43 +37,54 @@ class TestsFlextInfraCodegenMakeVerbContract:
             if path.is_file()
         }
         before_paths = sorted(path.relative_to(root) for path in root.rglob("*"))
-        for goals in (
-            ["help"],
-            [*(verb.name for verb in verbs), "OPTIONS=Y"],
-        ):
-            output = tm.ok(
-                u.Cli.run_raw(
-                    ["make", "--no-print-directory", "-C", str(root), *goals],
-                    options=m.Cli.ProcessOptions(remove_env_keys=("MAKEFLAGS",)),
-                ),
+        output = tm.ok(
+            u.Cli.run_raw(
+                ["make", "--no-print-directory", "-C", str(root), "help"],
+                options=m.Cli.ProcessOptions(remove_env_keys=("MAKEFLAGS",)),
+            ),
+        )
+        tm.that(
+            u.Cli.process_succeeded(output.outcome),
+            eq=True,
+            msg=output.stdout + output.stderr,
+        )
+        lines = output.stdout.splitlines()
+        for verb in verbs:
+            description = " ".join(verb.description.splitlines()).strip()
+            heading = f"  {verb.name:<16} {description}"
+            tm.that(lines, has=heading)
+            if verb.arguments:
+                tm.that(
+                    lines[lines.index(heading) + 1],
+                    eq=f"    Inputs: {' '.join(verb.arguments)}",
+                )
+        tm.that(
+            sorted(path.relative_to(root) for path in root.rglob("*")),
+            eq=before_paths,
+        )
+        tm.that(
+            {
+                path.relative_to(root): path.read_bytes()
+                for path in root.rglob("*")
+                if path.is_file()
+            },
+            eq=before,
+        )
+
+    @staticmethod
+    def test_mod_refuses_obsolete_selection_without_running_the_handler(
+        infra_git_repo: Path,
+    ) -> None:
+        """A retired selector must never widen into a full refactor."""
+        TestsFlextInfraCodegenMakeVerbContract._scaffold(infra_git_repo)
+        result = tm.ok(
+            u.Cli.run_raw(
+                ["make", "-C", str(infra_git_repo), "mod", "RULES=example"],
+                options=m.Cli.ProcessOptions(remove_env_keys=("MAKEFLAGS",)),
             )
-            tm.that(
-                u.Cli.process_succeeded(output.outcome),
-                eq=True,
-                msg=output.stdout + output.stderr,
-            )
-            lines = output.stdout.splitlines()
-            for verb in verbs:
-                description = " ".join(verb.description.splitlines()).strip()
-                heading = f"  {verb.name:<16} {description}"
-                tm.that(lines, has=heading)
-                if verb.arguments:
-                    tm.that(
-                        lines[lines.index(heading) + 1],
-                        eq=f"    Inputs: {' '.join(verb.arguments)}",
-                    )
-            tm.that(
-                sorted(path.relative_to(root) for path in root.rglob("*")),
-                eq=before_paths,
-            )
-            tm.that(
-                {
-                    path.relative_to(root): path.read_bytes()
-                    for path in root.rglob("*")
-                    if path.is_file()
-                },
-                eq=before,
-            )
+        )
+        tm.that(u.Cli.process_succeeded(result.outcome), eq=False)
+        tm.that(result.stderr, has="Standard development verbs take no parameters")
 
     @staticmethod
     def _scaffold(root: Path) -> None:
@@ -102,7 +113,6 @@ class TestsFlextInfraCodegenMakeVerbContract:
         [
             ("upg", "OPTIONS=Y"),
             ("upg", "OPTIONS=yes"),
-            ("check", "HELP=1"),
         ],
     )
     def test_contract_selector_displays_the_verb_without_effects(
@@ -130,8 +140,8 @@ class TestsFlextInfraCodegenMakeVerbContract:
         tm.that(after, eq=before)
 
     @staticmethod
-    def test_disabled_selector_keeps_the_verb_executing(tmp_path: Path) -> None:
-        """A disabled selector reaches the native environment prerequisite."""
+    def test_legacy_option_fails_before_environment_setup(tmp_path: Path) -> None:
+        """Even a disabled option is rejected before provisioning."""
         root, _ = u.Tests.render_make_environment(
             tmp_path, c.Infra.MakeProfile.STANDALONE
         )
@@ -141,5 +151,5 @@ class TestsFlextInfraCodegenMakeVerbContract:
             ),
         )
         tm.fail(u.Cli.process_succeeded(output.outcome))
-        tm.that(output.stderr, has="workspace interpreter is not provisioned")
+        tm.that(output.stderr, has="Standard development verbs take no parameters")
         tm.that(output.stdout + output.stderr, lacks="displays this contract")

@@ -87,6 +87,7 @@ class TestsFlextInfraReleaseCheckoutCredentials:
         jobs = u.Cli.JSON_MAPPING_ADAPTER.validate_python(self.render_release()["jobs"])
         candidate = u.Cli.JSON_MAPPING_ADAPTER.validate_python(jobs["candidate-ci"])
         tm.that(candidate["needs"], eq="identity")
+        tm.that(candidate["if"], eq="github.event_name == 'workflow_dispatch'")
         tm.that(candidate["uses"], eq="./.github/workflows/ci.yml")
         tm.that(candidate["secrets"], eq="inherit")
         inputs = u.Cli.JSON_MAPPING_ADAPTER.validate_python(candidate["with"])
@@ -110,14 +111,21 @@ class TestsFlextInfraReleaseCheckoutCredentials:
             ),
         )
         identity = u.Cli.JSON_MAPPING_ADAPTER.validate_python(jobs["identity"])
+        tm.that(identity["if"], has=[
+            "workflow_run.event == 'push'", "workflow_run.conclusion == 'success'",
+            "workflow_run.head_repository.full_name == github.repository",
+            "workflow_run.path == '.github/workflows/ci.yml'",
+            "workflow_run.head_branch ==", "workflow_run.head_sha != ''",
+        ])
         steps = u.json_list_adapter().validate_python(identity["steps"])
         checkout = u.Cli.JSON_MAPPING_ADAPTER.validate_python(steps[0])
         checkout_inputs = u.Cli.JSON_MAPPING_ADAPTER.validate_python(checkout["with"])
         tm.that(
             checkout_inputs["ref"],
             eq=(
-                "${{ github.event_name == 'workflow_dispatch' && inputs.tag != '' && "
-                "format('refs/tags/{0}', inputs.tag) || github.sha }}"
+                "${{ github.event_name == 'workflow_dispatch' && (inputs.tag != '' && "
+                "format('refs/tags/{0}', inputs.tag) || github.sha) || "
+                "github.event.workflow_run.head_sha }}"
             ),
         )
         head = u.Cli.JSON_MAPPING_ADAPTER.validate_python(steps[1])
@@ -193,7 +201,9 @@ class TestsFlextInfraReleaseCheckoutCredentials:
         """The token-created PR receives CI without becoming a publication path."""
         jobs = u.Cli.JSON_MAPPING_ADAPTER.validate_python(self.render_release()["jobs"])
         version_ci = u.Cli.JSON_MAPPING_ADAPTER.validate_python(jobs["version-ci"])
-        tm.that(version_ci["needs"], eq="version")
+        tm.that(version_ci["needs"], eq=["identity", "version"])
+        tm.that(version_ci["if"], eq="needs.version.outputs.ref != "
+                                     "needs.identity.outputs.ref")
         tm.that(version_ci["uses"], eq="./.github/workflows/ci.yml")
         inputs = u.Cli.JSON_MAPPING_ADAPTER.validate_python(version_ci["with"])
         tm.that(inputs["ref"], eq="${{ needs.version.outputs.ref }}")
@@ -240,7 +250,7 @@ class TestsFlextInfraReleaseCheckoutCredentials:
             if "ci" not in step.contexts:
                 continue
             tm.that(
-                f"{spec.make.ci.variable}={spec.make.ci.value} {step.make_command}"
+                step.make_command
                 in commands
             )
 

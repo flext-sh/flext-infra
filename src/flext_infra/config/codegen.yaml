@@ -726,11 +726,11 @@ Infra:
         gated_verbs: [check-full, tests-full, mod-full]
         refusal_guidance:
         - Do not wait for the load to drop; run the lighter form now, it runs at idle priority.
-        - Prefer make tests (incremental Testmon) over make tests-full; run tests-full only occasionally.
-        - Prefer a narrow make mod RULES=<rule ids> over a full make mod, and make check over the on-demand make check-full.
+        - Routine validation runs make setup, make check and make tests.
+        - Run make mod, make check-full and make tests-full only on an explicit operator request, outside code validation and CI.
         - Use at most 2 workers and never run heavy verbs in parallel across lanes.
         - A verb exception is a declared make.admission.overrides entry in the config SSOT, never a local edit or an environment bypass.
-      common_arguments: [ HELP, OPTIONS ]
+      common_arguments: []
       examples_timeout_seconds: 120
       # Setup clones absent gitlinks submodule_jobs at a time and gives each
       # wave of concurrent clones submodule_timeout_seconds.
@@ -885,18 +885,6 @@ Infra:
         contexts: [ local, ci, pre_push ]
         requires:
         - { step: check-primary, contexts: [ local, ci, pre_push ] }
-      - identity: check-complete
-        verb: check
-        phase: complete
-        contexts: [ local ]
-        requires:
-        - { step: tests-primary, contexts: [ local ] }
-      - identity: tests
-        verb: tests
-        contexts: [ local ]
-        requires:
-        - { step: check-primary, contexts: [ local ] }
-        - { step: check-complete, contexts: [ local ] }
       # Acceptance composes operations explicitly; each operation retains its domain.
       lifecycle_steps:
       - { verb: help, contexts: [ local ] }
@@ -926,7 +914,7 @@ Infra:
         - "*.pstats"
       docs:
         # `make build` renders the MkDocs site into the reports directory.
-        # The docs workflow runs `make check-full` to verify
+        # The docs workflow runs `make check` to verify
         # documentation and projections; main-branch publication uploads
         # `.reports/docs/site`.
         # `validate` checks structure and blocks when the Markdown set is incomplete.
@@ -950,24 +938,19 @@ Infra:
       common_verb_group: development
       verbs:
       - name: setup
-        description: Install the declared frozen locks, synchronize the physical environment and configure local integrations; FLEXT=<path> reinstalls the FLEXT distributions that workspace provides as editable (local only).
-        arguments: [ FLEXT, RECREATE ]
+        description: Install the declared frozen locks, synchronize the physical environment and configure local integrations.
       - name: upg
         description: Resolve declared dependency and tool updates and publish their resolution metadata and locks.
       - name: mod
-        arguments: [ LAWS, RULES ]
-        description: Refactor declared source structure through the shared pipeline and publish the complete coherent change; LAWS (ENFORCE ids) or RULES (rule ids) diagnose or repair one law (ADR-028 Decision 18 item 2).
+        description: Refactor declared source structure only on explicit operator request, outside code validation and CI.
       - name: check
-        description: Locally, converge generation, repairs and formatting to a fixed point; then run the selected validation phase (primary by default). Use check-full for complete validation on demand. CI and commit hooks skip convergence (ADR-037).
-        arguments: [ CHECK_PHASE ]
+        description: Locally, converge generation, repairs and formatting to a fixed point; then run the selected validation phase (primary by default). CI and commit hooks skip convergence (ADR-037).
       - name: check-full
-        description: On demand, run the existing check hooks and handler with the complete phase, including the context's full gate partition and, outside commit hooks, projection and documentation validation. Local execution first converges generation, repairs and formatting; CI and commit hooks skip convergence.
+        description: Run the complete check phase only on explicit operator request, outside code validation and CI.
       - name: tests
-        description: Run native incremental tests through the persistent Testmon selection; in a workspace root ALL=Y includes every governed member.
-        arguments: [ ALL ]
+        description: Run native incremental tests through the persistent Testmon selection.
       - name: tests-full
-        description: Run the complete selected inventory once and record it in Testmon; in a workspace root ALL=Y includes every governed member.
-        arguments: [ ALL ]
+        description: Run the complete test inventory only on explicit operator request, outside code validation and CI.
       - name: tests-harness
         description: Run only the harness gate tests, through the persistent Testmon selection, under the harness that provides their inputs; MARKER=<harness gate marker> narrows the run to one; in a workspace root ALL=Y includes every governed member.
         arguments: [ ALL, MARKER ]

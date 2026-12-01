@@ -24,7 +24,7 @@ $(shell awk -v reference="{{ reference }}" 'index($$0, reference) { count++ } EN
     and documentation outside the commit-hook context. Local convergence
     belongs to the Make handler before this read-only route. -#}
 {%- macro local_check_body() -%}
-{{ "\t" }}@$(if $(CHECK_PROFILE),FLEXT_INFRA_PROFILE=$(CHECK_PROFILE) ,)FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/{{ make.check_profile_path }}" $(PROJECT_FLEXT_INFRA) {{ workspace_cli_group }} check --repository-root "$(PROJECT_ROOT)"$(if $(CHECK_PHASE), --phase "$$CHECK_PHASE")
+{{ "\t" }}@FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/{{ make.check_profile_path }}" $(PROJECT_FLEXT_INFRA) {{ workspace_cli_group }} check --repository-root "$(PROJECT_ROOT)" --phase "$(CHECK_PHASE)"
 {%- endmacro -%}
 {%- macro fmt_body() -%}
 {{ "\t" }}@{{ check_run("fmt", " --scope $(GATE_SCOPE) --apply") }}
@@ -50,9 +50,32 @@ FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/{{ make.tests_profile_path }}" $(PRO
 
 override SHELL := /bin/sh
 
-# Normalize the GitHub Actions environment before host admission or shell probes.
-ifeq ($(GITHUB_ACTIONS),true)
-override CI := Y
+# Reject obsolete selections before evaluating shell probes or running a handler.
+ifneq ($(filter setup check tests mod check-full tests-full,$(MAKECMDGOALS)),)
+ifneq ($(strip $(MAKEOVERRIDES) $(foreach selector,OPTIONS HELP FLEXT RECREATE RULES LAWS CHECK_PHASE TYPE ALL WHAT ROOT SCOPE MODULE,$(value $(selector)))),)
+$(error Standard development verbs take no parameters)
+endif
+ifneq ($(strip $({{ make.ci.variable }})),)
+ifeq ($(strip $({{ make.ci.remote_variable }}) $(PREK_HOOK_STAGE)),)
+$(error Standard development verbs obtain CI context from the runner)
+endif
+endif
+endif
+
+# GitHub Actions and prek supply the execution context of their child processes.
+ifeq ($({{ make.ci.remote_variable }}),{{ make.ci.remote_value }})
+override export {{ make.ci.variable }} := {{ make.ci.value }}
+else ifeq ($(PREK_HOOK_STAGE),pre-commit)
+override export {{ make.ci.variable }} := {{ make.ci.pre_commit_value }}
+else
+override undefine {{ make.ci.variable }}
+unexport {{ make.ci.variable }}
+endif
+
+ifneq ($(filter mod check-full tests-full,$(MAKECMDGOALS)),)
+ifneq ($(strip $({{ make.ci.variable }}) $(PREK_HOOK_STAGE)),)
+$(error Operator-only verbs cannot run in CI or Git hooks)
+endif
 endif
 
 # === SECTION: host admission (managed) ===
@@ -62,18 +85,10 @@ endif
 # bounded by MemoryMax and CPUQuota; children and nested Make inherit the
 # scope, and PYTHON_CPU_COUNT sizes Python worker pools to the same CPUs. A
 # gated heavy form refuses to start while the 5-minute load average exceeds
-# its limit and every other verb always starts; a mod without RULES or LAWS is the full form,
-# named mod-full; check-full and a check without CHECK_PHASE=primary use the
-# full check form outside the commit stage. Overrides apply when
-# the invocation names exactly one verb.
-# The default phase is assigned before admission reads it, so a bare
-# `make check` is the primary form and never the gated check-full.
-CHECK_PHASE ?= primary
+# its limit. A full refactor uses the mod-full admission limits.
 ifeq ($(MAKELEVEL)$(filter {{ make.ci.value }},$({{ make.ci.variable }})),0)
 override ADMISSION_VERBS := $(or $(MAKECMDGOALS),$(.DEFAULT_GOAL),help)
-override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(filter mod,$(verb)),$(if $(strip $(RULES)$(LAWS)),mod,mod-full),$(verb)))
-override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(filter check,$(verb)),$(if $(filter primary,$(CHECK_PHASE))$(filter {{ make.ci.pre_commit_value }},$({{ make.ci.variable }})),check,check-full),$(verb)))
-override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(and $(filter check-full,$(verb)),$(filter {{ make.ci.pre_commit_value }},$({{ make.ci.variable }}))),check,$(verb)))
+override ADMISSION_VERBS := $(patsubst mod,mod-full,$(ADMISSION_VERBS))
 override ADMISSION_VERB := $(if $(word 2,$(ADMISSION_VERBS)),,$(ADMISSION_VERBS))
 override ADMISSION_MAX_LOAD5 := {{ make.admission.max_load5 }}
 override ADMISSION_MEMORY_LIMIT_BYTES := {{ make.admission.memory_limit_bytes }}
@@ -189,10 +204,8 @@ WORKSPACE_SUBPROJECTS :={% for subproject in workspace_subprojects %} {{ subproj
 # End SECTION: project identity
 
 # === SECTION: public boundary (managed) ===
-# The Makefile validates no caller input. Every verb
-# always applies; a mistyped variable fails where the verb consumes it, and an
-# unconsumed variable is ignored.
-export CHECK_PHASE MARKER
+# Standard development verbs select their operation by name.
+export MARKER
 PYTEST_REPORTS_DIR := {{ make.testmon_cache.reports_directory }}
 override PYTEST_RUN_TIMEOUT_SECONDS := {{ pytest.run_timeout_seconds }}
 override PYTEST_TERMINATION_GRACE_SECONDS := {{ pytest.termination_grace_seconds }}
@@ -539,14 +552,7 @@ INSTALL_RUNTIME_RECIPE = set -eu; \
 	$(RESOLVE_DESIRED_PYTHON); \
 	$(call TARGET_ENVIRONMENT,$(RUNTIME_VENV)); \
 	env{% for variable in make.native_environment_unset %} -u {{ variable }}{% endfor %} UV_PROJECT_ENVIRONMENT="$$install_environment" {{ timeout_command }} --signal=TERM --kill-after={{ timeout_kill_after_seconds }}s {{ make.setup_timeout_seconds }}s $(UV) sync --frozen --project "$(RUNTIME_ROOT)" --python "$$desired_python" --no-python-downloads $(SETUP_SYNC_ARGS); \
-	if [ -n "$(strip $(FLEXT))" ]; then \
-		if [ "$({{ make.ci.variable }})" = "{{ make.ci.value }}" ]; then printf 'ERROR[setup] local editable sources are forbidden in CI\n' >&2; exit 2; fi; \
-		(cd "$(FLEXT)"; $(UV) pip install --no-config --python "$$install_python" --no-deps --requirement "{{ bootstrap_requirements }}"); \
-{%- if package %}
-		$(UV) pip install --python "$$install_python" --no-deps --editable "$(RUNTIME_ROOT)"; \
-{%- endif %}
-	fi; \
-	PATH="$$(dirname "$$mise_bin"):$$PATH" env{% for variable in make.native_environment_unset %} -u {{ variable }}{% endfor %} $(INSTALL_FLEXT_INFRA) {{ workspace_cli_group }} flext-editable --repository-root "$(RUNTIME_ROOT)" --candidate-environment "$$install_environment"$(if $(strip $(FLEXT)), --flext-root "$(FLEXT)"); \
+	PATH="$$(dirname "$$mise_bin"):$$PATH" env{% for variable in make.native_environment_unset %} -u {{ variable }}{% endfor %} $(INSTALL_FLEXT_INFRA) {{ workspace_cli_group }} flext-editable --repository-root "$(RUNTIME_ROOT)" --candidate-environment "$$install_environment"; \
 	$(VERIFY_ENVIRONMENT); \
 	printf 'setup: %s synchronized with uv.lock\n' "$$install_target"
 
@@ -1107,6 +1113,13 @@ _builtin_build_artifacts:
 # members stop changing; a workspace still moving after
 # CHECK_CONVERGE_MAX_PASSES passes fails. CI={{ make.ci.value }} converges
 # nothing, so its read-only gates fail when any byte would change.
+override CHECK_PHASE := primary
+ifneq ($(filter _activated-check _custom-check _builtin-check _builtin_check_all pre-check post-check,$(MAKECMDGOALS)),)
+export CHECK_PHASE
+ifeq ($(origin FLEXT_INTERNAL_CHECK_PHASE),command line)
+override CHECK_PHASE := $(FLEXT_INTERNAL_CHECK_PHASE)
+endif
+endif
 override CHECK_CONVERGE_MAX_PASSES := 5
 _builtin_check_all: _builtin_require_environment
 {{ "\t" }}@$(if $(filter Y {{ make.ci.pre_commit_value }},$(CI)),,$(SELF_MAKE) _builtin_converge_all)
@@ -1155,11 +1168,8 @@ _builtin_clean_generated: _builtin_require_interpreter
 # Heavy verbs (check, check-full, tests, tests-full, tests-harness, mod)
 # admit themselves into the per-host FIFO queue and arm their wall-time budget only once
 # admitted (FLEXT ADR-032, config Infra.gate_admission): queue time never
-# counts against a budget. GEN_PROFILE=1 / MOD_PROFILE=1 capture cProfile.
+# counts against a budget.
 GEN_PROFILE ?=
-MOD_PROFILE ?=
-# Check profiling is opt-in like generation (CHECK_PROFILE=1 make check).
-CHECK_PROFILE ?=
 
 # Generation rewrites .envrc projections, so on a host it re-authorizes direnv
 # for every governed checkout exactly as setup and upg do.
@@ -1179,16 +1189,9 @@ _builtin_gen_all: _builtin_require_interpreter
 	fi; \
 	$(if $(filter {{ make.ci.value }},$({{ make.ci.variable }})),:,{{ direnv_allow_governed() }})
 
-# Structural rewrites run one theme at a time (ADR-028 Decision 18 item 2):
-# LAWS selects ENFORCE law ids. One RULES id selects a concrete owner; multiple
-# RULES ids select the rule catalog. An unselected run uses the active catalog.
+# Structural refactoring is an explicit operator action.
 _builtin_mod_apply: _builtin_require_environment
-	@set -eu; \
-	selection=""; \
-	for law in $(strip $(LAWS)); do selection="$$selection --laws $$law"; done; \
-	rule_flag="$(if $(word 2,$(RULES)),--rule-ids,--rule)"; \
-	for rule in $(strip $(RULES)); do selection="$$selection $$rule_flag $$rule"; done; \
-	$(if $(MOD_PROFILE),FLEXT_INFRA_PROFILE=$(MOD_PROFILE) ,)FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/{{ make.modification_profile_path }}" $(PROJECT_FLEXT_INFRA) refactor mod --repository-root "$(PROJECT_ROOT)"$$selection
+	@$(PROJECT_FLEXT_INFRA) refactor mod --repository-root "$(PROJECT_ROOT)"
 
 # Public operations invoke only their own canonical implementation.
 _builtin-build: _builtin_build_artifacts
@@ -1197,7 +1200,7 @@ _builtin-build: _builtin_build_artifacts
 _builtin-check: _builtin_check_all
 
 _builtin-check-full:
-	+@$(SELF_MAKE) _activated-check CHECK_PHASE=complete
+	+@$(SELF_MAKE) _activated-check FLEXT_INTERNAL_CHECK_PHASE=complete
 
 _builtin-tests: _builtin_tests_all
 _builtin-tests-full: _builtin_tests_full_all

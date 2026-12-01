@@ -277,7 +277,7 @@ class TestsFlextInfraCodegenHookConformance:
         )
         tm.that(
             entry,
-            has=f"{make.ci.variable}={make.ci.pre_commit_value} {check.make_command}",
+            has=check.make_command,
         )
         tm.that(entry, lacks=['"$FLEXT"', ".venv/bin", "rumdl"])
 
