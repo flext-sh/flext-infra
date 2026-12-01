@@ -237,13 +237,12 @@ class TestsFlextInfraDepsLockIntegrity:
         tm.that(tm.fail(result), eq=tm.fail(failure))
         tm.that(result.error_data, eq=failure.error_data)
         tm.that(len(calls), eq=1)
-        options = tm.not_none(calls[0][3])
         observed = tm.ok(
             u.Cli.run_raw(
                 (str(reader), "-C", str(member), "config", "ls", "--json"),
                 cwd=member,
                 timeout=c.Infra.TIMEOUT_SHORT,
-                options=options,
+                options=tm.not_none(calls[0][3]),
             ),
         )
         tm.that(
@@ -251,8 +250,12 @@ class TestsFlextInfraDepsLockIntegrity:
             eq=True,
             msg=observed.stdout + observed.stderr,
         )
-        loaded = u.type_adapter(list[t.JsonMapping]).validate_json(observed.stdout)
-        selected = tuple(entry["path"] for entry in loaded)
+        selected = tuple(
+            entry["path"]
+            for entry in u.type_adapter(list[t.JsonMapping]).validate_json(
+                observed.stdout,
+            )
+        )
         tm.that(selected, has=str(member / c.Infra.MISE_TOML_FILENAME))
         tm.that(selected, has=str(runtime_config))
         tm.that(selected, lacks=str(member_config))

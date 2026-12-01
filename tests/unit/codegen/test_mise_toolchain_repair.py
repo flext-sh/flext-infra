@@ -74,7 +74,6 @@ class TestsFlextInfraMiseToolchainRepair:
         """The public repair must migrate all platforms without moving tool pins."""
         tmp_path, reader, legacy_version, options = legacy_mise_workspace
         manifest = tmp_path / c.Infra.MISE_TOML_FILENAME
-        declared = manifest.read_bytes()
         lock_path = tmp_path / c.Infra.MISE_LOCK_FILENAME
         selectors = tuple(
             entry.selector or entry.name
@@ -87,14 +86,7 @@ class TestsFlextInfraMiseToolchainRepair:
         }
         foreign = tmp_path.parent / f"{tmp_path.name}-foreign.toml"
         foreign.write_text("[invalid TOML\n", encoding=c.DEFAULT_ENCODING)
-        outside = foreign.read_bytes()
-        inherited = m.Cli.ProcessOptions(
-            env={
-                **tm.not_none(options.env),
-                "MISE_OVERRIDE_CONFIG_FILENAMES": str(foreign),
-                "MISE_SYSTEM_CONFIG_FILE": str(foreign),
-            },
-        )
+        before = {path: path.read_bytes() for path in (manifest, foreign)}
         repaired = tm.ok(
             u.Cli.run_raw(
                 (
@@ -108,7 +100,13 @@ class TestsFlextInfraMiseToolchainRepair:
                 ),
                 cwd=tmp_path,
                 timeout=c.Infra.TIMEOUT_LONG,
-                options=inherited,
+                options=m.Cli.ProcessOptions(
+                    env={
+                        **tm.not_none(options.env),
+                        "MISE_OVERRIDE_CONFIG_FILENAMES": str(foreign),
+                        "MISE_SYSTEM_CONFIG_FILE": str(foreign),
+                    },
+                ),
             ),
         )
         tm.that(
@@ -116,11 +114,11 @@ class TestsFlextInfraMiseToolchainRepair:
             eq=True,
             msg=repaired.stdout + repaired.stderr,
         )
-        after = tm.ok(u.Cli.toml_read_json(lock_path))
-        version = u.type_adapter(int).validate_python(after["version"])
+        version = u.type_adapter(int).validate_python(
+            tm.ok(u.Cli.toml_read_json(lock_path))["version"],
+        )
         tm.that(version > legacy_version, eq=True)
-        tm.that(manifest.read_bytes(), eq=declared)
-        tm.that(foreign.read_bytes(), eq=outside)
+        tm.that({path: path.read_bytes() for path in before}, eq=before)
         current = lock_path.read_text(encoding=c.DEFAULT_ENCODING)
         tm.that(
             {
