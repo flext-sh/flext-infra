@@ -81,7 +81,12 @@ class TestsFlextInfraCiPackageRegistryRead:
         *,
         packages_read: bool,
     ) -> None:
-        """Every caller grants exactly the scopes its rendered callee requires."""
+        """Every caller grants exactly the scopes its rendered callee requires.
+
+        Raises:
+            ValueError: If a rendered job declares an unknown permission level.
+
+        """
         called = self._job_permissions(packages_read=packages_read, dist=dist)
         release = self._job_permissions(
             packages_read=packages_read,
@@ -96,7 +101,7 @@ class TestsFlextInfraCiPackageRegistryRead:
                     level == "read" and required.get(scope) != "write"
                 ):
                     required[scope] = level
-                elif level != "none" and level != "read":
+                elif level not in ("none", "read"):
                     msg = f"Unsupported GitHub permission level: {level}"
                     raise ValueError(msg)
         for name in ("candidate-ci", "version-ci"):
