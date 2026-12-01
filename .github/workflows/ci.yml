@@ -282,6 +282,7 @@ jobs:
         with:
           ref: ${{ steps.admit.outputs.sha }}
           persist-credentials: false
+          fetch-depth: 0
       - name: Generate and qualify native dependency outputs
         run: |
           set -euo pipefail
