@@ -168,7 +168,7 @@ override PYTEST_TERMINATION_GRACE_SECONDS := 10
 override PYTEST_TIMEOUT_EXIT_CODE := 124
 override PYTEST_ENFORCEMENT_PLUGIN := flext_tests.enforcement_plugin
 override PYTEST_PROGRESS_ARGS := --verbose --failed-first
-override PYTEST_REPORT_ARGS := -ra --durations=25 --durations-min=2.0 --tb=short
+override PYTEST_REPORT_ARGS := -raP --durations=25 --durations-min=2.0 --tb=short
 override PYTEST_DIAG_ARGS := -rA --durations=0 --tb=long --showlocals
 override PYTEST_PARALLEL_WORKERS := 1
 override PYTEST_PARALLEL_WORKER_MEMORY_GB := 4
@@ -670,12 +670,6 @@ _bootstrap_setup_tools:
 	bootstrap_stage=complete; bootstrap_completed=true
 _bootstrap_setup_tools: _builtin_require_workspace _builtin_require_github_credential
 
-# Test and internal repair/format handlers use this scope. ALL=Y extends
-# them to every governed member, processed together by their existing runner
-# (operator rulings 2026-10-25: never member by member; 2026-11-22, bead
-# flext-bga5y: members only with ALL=Y). CI keeps these handlers at scope=self.
-# Workspace check captures its gates with scope=all independently of GATE_SCOPE.
-GATE_SCOPE := self
 # Local and CI consume the same native project/workspace declarations and lock.
 # Setup always bootstraps: `uv sync --frozen` installs exactly the committed
 # uv.lock without re-resolving or rewriting it, so manifest drift never blocks
@@ -942,14 +936,14 @@ VERB_ARGUMENTS_check := CHECK_PHASE
 VERB_DESCRIPTION_check-full := On demand, run the existing check hooks and handler with the complete phase, including the context'"'"'s full gate partition and, outside commit hooks, projection and documentation validation. Local execution first converges generation, repairs and formatting; CI and commit hooks skip convergence.
 VERB_ARGUMENTS_check-full :=
 
-VERB_DESCRIPTION_tests := Run native incremental tests through the persistent Testmon selection; in a workspace root ALL=Y includes every governed member.
-VERB_ARGUMENTS_tests := ALL
+VERB_DESCRIPTION_tests := Run native incremental tests through the persistent Testmon selection.
+VERB_ARGUMENTS_tests :=
 
-VERB_DESCRIPTION_tests-full := Run the complete selected inventory once and record it in Testmon; in a workspace root ALL=Y includes every governed member.
-VERB_ARGUMENTS_tests-full := ALL
+VERB_DESCRIPTION_tests-full := Run the complete selected inventory once and record it in Testmon.
+VERB_ARGUMENTS_tests-full :=
 
-VERB_DESCRIPTION_tests-harness := Run only the harness gate tests, through the persistent Testmon selection, under the harness that provides their inputs; MARKER=<harness gate marker> narrows the run to one; in a workspace root ALL=Y includes every governed member.
-VERB_ARGUMENTS_tests-harness := ALL MARKER
+VERB_DESCRIPTION_tests-harness := Run only the harness gate tests, through the persistent Testmon selection, under the harness that provides their inputs; MARKER=<harness gate marker> narrows the run to one.
+VERB_ARGUMENTS_tests-harness := MARKER
 
 VERB_DESCRIPTION_help := Discover the declared public interface without effects.
 VERB_ARGUMENTS_help :=
@@ -1602,23 +1596,23 @@ _builtin_converge_all: _builtin_require_environment
 	done
 
 _builtin_tests_all: _builtin_require_environment
-	@FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/.reports/tests/route.pstats" $(PROJECT_FLEXT_INFRA) workspace tests --repository-root "$(PROJECT_ROOT)" --scope "$(GATE_SCOPE)"
+	@FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/.reports/tests/route.pstats" $(PROJECT_FLEXT_INFRA) workspace tests --repository-root "$(PROJECT_ROOT)" --scope "self"
 
 _builtin_tests_full_all: _builtin_require_environment
-	@FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/.reports/tests/route.pstats" $(PROJECT_FLEXT_INFRA) workspace tests-full --repository-root "$(PROJECT_ROOT)" --scope "$(GATE_SCOPE)"
+	@FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/.reports/tests/route.pstats" $(PROJECT_FLEXT_INFRA) workspace tests-full --repository-root "$(PROJECT_ROOT)" --scope "self"
 
 _builtin_tests_harness_all: _builtin_require_environment
-	@FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/.reports/tests/route.pstats" $(PROJECT_FLEXT_INFRA) workspace tests-harness --repository-root "$(PROJECT_ROOT)" --scope "$(GATE_SCOPE)"$(if $(MARKER), --marker "$$MARKER")
+	@FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/.reports/tests/route.pstats" $(PROJECT_FLEXT_INFRA) workspace tests-harness --repository-root "$(PROJECT_ROOT)" --scope "self"$(if $(MARKER), --marker "$$MARKER")
 
 # The private formatting phase is format-only: ruff formats Python, the
 # fmt_gates formatters run once through the checker's apply mode, and every
 # lint repair belongs to `make check`. Every repair requires read-only native
 # verification; remaining findings and tool failures both fail the verb.
 _builtin_fmt_all: _builtin_require_environment
-	@$(PROJECT_FLEXT_INFRA) check run --repository-root "$(PROJECT_ROOT)" --gate-set fmt --scope $(GATE_SCOPE) --apply
+	@$(PROJECT_FLEXT_INFRA) check run --repository-root "$(PROJECT_ROOT)" --gate-set fmt --scope self --apply
 
 _builtin_fix_all: _builtin_require_environment
-	@$(PROJECT_FLEXT_INFRA) check run --repository-root "$(PROJECT_ROOT)" --gate-set fix --scope $(GATE_SCOPE) --apply
+	@$(PROJECT_FLEXT_INFRA) check run --repository-root "$(PROJECT_ROOT)" --gate-set fix --scope self --apply
 	@$(PROJECT_FLEXT_INFRA) docs fix --repository-root "$(PROJECT_ROOT)" --output-dir ".reports/docs" --projects . --apply
 
 _builtin_clean_generated: _builtin_require_interpreter
