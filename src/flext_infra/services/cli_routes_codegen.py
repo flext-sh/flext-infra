@@ -14,20 +14,6 @@ class FlextInfraCodegenRoutes:
     """Own check, codegen, and dependency command routes."""
 
     @staticmethod
-    def execute_repair_mise_platforms(
-        request: p.Infra.WorkspaceRequest,
-    ) -> p.Result[bool]:
-        """Compose the Mise lock repair with the shared native command runner.
-
-        Returns:
-            The Mise lock repair result, or its first native failure.
-
-        """
-        return deps.FlextInfraLockIntegrityVerifier.repair_mise_platforms(
-            request, u.Cli
-        )
-
-    @staticmethod
     def execute_cooldown_admission(
         request: p.Infra.WorkspaceRequest,
     ) -> p.Result[bool]:
@@ -220,13 +206,6 @@ class FlextInfraCodegenRoutes:
 
         """
         return FlextInfraUtilitiesBase.result_routes((
-            (
-                "repair-mise-platforms",
-                "Migrate version-3 Mise locks or repair missing platform locks",
-                m.Infra.WorkspaceRequest,
-                FlextInfraCodegenRoutes.execute_repair_mise_platforms,
-                "native Mise platform repair completed",
-            ),
             (
                 "cooldown-admission",
                 "Lower upg-owned bounds into the uv cooldown; report every refusal",

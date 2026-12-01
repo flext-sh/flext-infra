@@ -1501,7 +1501,10 @@ Infra:
         # re-sync; declared here so every projected project keeps it.
         - editables>=0.6
         - pymdown-extensions
-        - pyrefly>=1.2.0
+        # 1.5.0 is not yet qualified against the FLEXT generic type aliases
+        # (nested RootModel bases, inherited model_validate_json): flext-5dbxq.7
+        # owns the adaptation. Keep the last green checker until then.
+        - pyrefly>=1.2.0,<1.5
         - pytest>=9.1.1
         - hypothesis
         - pytest-asyncio

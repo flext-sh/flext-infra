@@ -122,7 +122,9 @@ VERB_CONTRACT := $(filter 1 TRUE Y YES true y yes True Yes,$(OPTIONS) $(HELP))
 ifeq ($(strip $(CI)),Y)
 override APPROVAL_CONTEXT := Y
 ifneq ($(filter $(if $(VERB_CONTRACT),,upg) _upg%,$(MAKECMDGOALS)),)
+ifneq ($(GITHUB_EVENT_NAME)/$(GITHUB_JOB)/$(GITHUB_WORKFLOW_REF),issue_comment/infra-maintenance/$(GITHUB_REPOSITORY)/.github/workflows/ci.yml@$(GITHUB_REF))
 $(error Resolution and member propagation are forbidden in CI)
+endif
 endif
 endif
 
@@ -1347,10 +1349,13 @@ _builtin_require_environment: _builtin_require_interpreter
 #   2. the acquired Mise's own TOML reader (`mise fmt --stdin`, which reads no
 #      lock) classifies uv.lock and each governed mise.lock, and an invalid lock
 #      is deleted so its native writer regenerates it;
-#   3. per governed repository, `mise lock --bump` relocks only the tools whose
-#      own dry-run preview is not `[]`, after one whole-lock `[]` gate (an absent
-#      lock previews every tool, so it is regenerated in full);
-#   4. the locked toolchain is installed from that lock, so a missing, bumped
+#   3. the root lock converges once natively: `mise lock --upgrade` migrates
+#      the format and completes every entry, and `mise lock --bump` runs only
+#      when the native `[]` preview reports a request change;
+#   4. each governed member whose Mise manifest is byte-identical to the root's
+#      receives that exact lock, so one resolution serves the fleet; a member
+#      with a different manifest resolves natively on its own and is reported;
+#   5. the locked toolchain is installed from that lock, so a missing, bumped
 #      or newly declared tool (Python and uv included) is the one used next.
 # _upg_lifecycle then runs, in a fresh Make, the isolated executor
 # (make.executor_environment) formed from the committed uv.lock (a project
@@ -1362,11 +1367,10 @@ _builtin_require_environment: _builtin_require_interpreter
 # native `uv lock --upgrade` runs with that Python once per project: each
 # governed member in .gitmodules order forms its own uv.lock, then this
 # project, whose lock is their composition. The executor writes the upg-owned
-# bounds from those locks, the locks record them without upgrading, the frozen
-# installation follows, and last the executor repairs the one gap Mise does
-# not report: a locked tool missing a declared platform. The executor never
-# imports the project, so a project whose source no longer imports still has
-# every lock written. It generates no projection.
+# bounds from those locks, the locks record them without upgrading, and the
+# frozen installation follows. The executor never imports the project, so a
+# project whose source no longer imports still has every lock written. It
+# generates no projection.
 .PHONY: _upg_toolchain _upg_lifecycle
 _upg_toolchain: _builtin_require_workspace _builtin_require_github_credential
 	+@set -eu; \
@@ -1429,38 +1433,48 @@ _upg_toolchain: _builtin_require_workspace _builtin_require_github_credential
 			rm -f "$$uv_lock"; \
 		fi; \
 	fi; \
+	if [ -f "$(PROJECT_ROOT)"/mise.lock ]; then \
+		"$$mise_reader" fmt --stdin < /dev/null >/dev/null; \
+		if "$$mise_reader" fmt --stdin < "$(PROJECT_ROOT)"/mise.lock >/dev/null; then :; else \
+			lint_status=$$?; \
+			if [ "$$lint_status" -ne 1 ]; then exit "$$lint_status"; fi; \
+			printf 'upg: %s is not valid TOML; deleting it so its native writer regenerates it\n' "$(PROJECT_ROOT)"/mise.lock; \
+			rm -f "$(PROJECT_ROOT)"/mise.lock; \
+		fi; \
+	fi; \
+	"$$mise_reader" -C "$(PROJECT_ROOT)" lock --upgrade; \
+	if [ "$$("$$mise_reader" -C "$(PROJECT_ROOT)" lock --bump --dry-run --json)" != "[]" ]; then \
+		"$$mise_reader" -C "$(PROJECT_ROOT)" lock --bump; \
+	fi; \
 	set -f; \
 	$(GOVERNED_CHECKOUTS); \
 	for checkout in $$checkouts; do \
-		case "$$checkout" in .) lock_root="$$root" ;; *) lock_root="$$root/$$checkout" ;; esac; \
-		mise_lock="$$lock_root/mise.lock"; \
-		if [ -f "$$mise_lock" ]; then \
+		case "$$checkout" in .) continue ;; esac; \
+		member="$$root/$$checkout"; \
+		[ -f "$$member/.mise.toml" ] || continue; \
+		if cmp -s "$(PROJECT_ROOT)/.mise.toml" "$$member/.mise.toml"; then \
+			if cmp -s "$(PROJECT_ROOT)/mise.lock" "$$member/mise.lock" 2>/dev/null; then :; else \
+				publish="$$member/.mise.lock.publish.$$$$"; \
+				cp "$(PROJECT_ROOT)/mise.lock" "$$publish"; \
+				mv -f "$$publish" "$$member/mise.lock"; \
+				printf 'upg: %s: published the root Mise lock (identical manifest)\n' "$$member"; \
+			fi; \
+		else \
+			printf 'upg: %s: manifest differs from the root; resolving natively\n' "$$member"; \
+			if [ -f "$$member"/mise.lock ]; then \
 		"$$mise_reader" fmt --stdin < /dev/null >/dev/null; \
-		if "$$mise_reader" fmt --stdin < "$$mise_lock" >/dev/null; then :; else \
+		if "$$mise_reader" fmt --stdin < "$$member"/mise.lock >/dev/null; then :; else \
 			lint_status=$$?; \
 			if [ "$$lint_status" -ne 1 ]; then exit "$$lint_status"; fi; \
-			printf 'upg: %s is not valid TOML; deleting it so its native writer regenerates it\n' "$$mise_lock"; \
-			rm -f "$$mise_lock"; \
+			printf 'upg: %s is not valid TOML; deleting it so its native writer regenerates it\n' "$$member"/mise.lock; \
+			rm -f "$$member"/mise.lock; \
 		fi; \
 	fi; \
-		if [ "$$("$$mise_reader" -C "$$lock_root" lock --bump --dry-run --json)" = "[]" ]; then \
-		printf 'upg: %s: no locked version changes\n' "$$lock_root"; \
-	else \
-		changed_tools=""; \
-		for tool in "python" "github:jdx/mise" "uv" "github:direnv/direnv" "taplo" "aqua:ast-grep/ast-grep" "gitleaks" "aqua:boyter/scc" "github:qltysh/qlty" "github:kucherenko/jscpd" "github:microsoft/waza" "aqua:j178/prek" "gh"; do \
-			"$$mise_reader" config get -f "$$lock_root"/.mise.toml "tools.\"$$tool\"" >/dev/null 2>&1 || continue; \
-			if [ "$$("$$mise_reader" -C "$$lock_root" lock --bump --dry-run --json "$$tool")" != "[]" ]; then changed_tools="$$changed_tools $$tool"; fi; \
-		done; \
-		if [ -n "$$changed_tools" ]; then \
-			printf 'upg: %s: locking%s\n' "$$lock_root" "$$changed_tools"; \
-			"$$mise_reader" -C "$$lock_root" lock --bump $$changed_tools; \
+	"$$mise_reader" -C "$$member" lock --upgrade; \
+	if [ "$$("$$mise_reader" -C "$$member" lock --bump --dry-run --json)" != "[]" ]; then \
+		"$$mise_reader" -C "$$member" lock --bump; \
+	fi; \
 		fi; \
-	fi; \
-	"$$mise_reader" -C "$$lock_root" lock; \
-	if [ "$$("$$mise_reader" -C "$$lock_root" lock --bump --dry-run --json)" != "[]" ]; then \
-		printf 'ERROR[upg] %s: mise still previews a lock change that no declared tool owns\n' "$$lock_root" >&2; \
-		exit 2; \
-	fi; \
 	done; \
 	set +f; \
 	export MISE_LOCKED=1; \
@@ -1545,7 +1559,6 @@ _upg_lifecycle:
 	$(UV) lock --project "$(PROJECT_ROOT)" --python "$$desired_python" --no-python-downloads; \
 	$(INSTALL_RUNTIME_RECIPE); \
 	$(SYNC_UPGRADE_EXECUTOR_RECIPE); \
-	PATH="$$(dirname "$$mise_bin"):$$PATH" $(EXECUTOR_FLEXT_INFRA) deps repair-mise-platforms --repository-root "$(RUNTIME_ROOT)"; \
 	PATH="$$(dirname "$$mise_bin"):$$PATH" $(EXECUTOR_FLEXT_INFRA) deps verify-pin-convergence --repository-root "$(RUNTIME_ROOT)"; \
 	case " $(CUSTOM_DECLARED_TARGETS) " in \
 		*" post-upg "*) $(SELF_MAKE) post-upg ;; \
