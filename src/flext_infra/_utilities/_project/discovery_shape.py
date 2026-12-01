@@ -6,10 +6,11 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from contextlib import closing, nullcontext
+import ast
+from collections.abc import Iterator
 from pathlib import Path
 
-from flext_infra import FlextInfraConfig, c, config, m, p, u
+from flext_infra import FlextInfraConfig, c, m, p, u
 from flext_infra._utilities import FlextInfraUtilitiesDependencies
 from flext_infra._utilities._git import (
     FlextInfraUtilitiesGitSemanticIdentity,
@@ -17,7 +18,6 @@ from flext_infra._utilities._git import (
     FlextInfraUtilitiesGitWorktreeRoots,
 )
 from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
-from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntime
 
 
 class FlextInfraUtilitiesProjectDiscoveryShape:
@@ -28,7 +28,7 @@ class FlextInfraUtilitiesProjectDiscoveryShape:
         cls,
         repository_root: Path,
         *,
-        source_project: p.Infra.RopeProject | None = None,
+        source_project: p.Infra.SourceReader | None = None,
     ) -> c.Infra.ProjectKind:
         """Derive governance from native dependencies and managed composition.
 
@@ -83,7 +83,7 @@ class FlextInfraUtilitiesProjectDiscoveryShape:
 
     @staticmethod
     def _uses_flext_imports(
-        root: Path, source_project: p.Infra.RopeProject | None
+        root: Path, source_project: p.Infra.SourceReader | None
     ) -> bool:
         """Read imports from the native source project's own inventory.
 
@@ -91,43 +91,22 @@ class FlextInfraUtilitiesProjectDiscoveryShape:
             Whether a source module imports a FLEXT package.
 
         """
-        native = FlextInfraUtilitiesRopeRuntime
-        context = (
-            nullcontext(source_project)
-            if source_project is not None
-            else closing(
-                native.new_project(
-                    str(root),
-                    save_objectdb=False,
-                    filter_lists=(config.Infra.codegen.source_scan_ignored, ("",)),
-                    # The probe reads import statements only; it never resolves
-                    # a compiled module, so no installed distribution is scanned.
-                    extension_modules=(),
-                )
-            )
-        )
-        with context as project:
-            if source_project is None:
-                # An imports-only probe: Rope's own option treats a module it
-                # cannot parse as declaring nothing, while the lint gate
-                # reports that syntax error as a finding of the checked tree.
-                project.get_prefs().set("ignore_syntax_errors", value=True)
-            for resource in project.get_python_files():
-                if not Path(resource.real_path).is_relative_to(root):
+        def physical_trees() -> Iterator[ast.Module]:
+            for path in u.Infra.iter_directory_python_files(root, repository_root=root):
+                try:
+                    yield ast.parse(path.read_bytes(), filename=str(path))
+                except SyntaxError:
+                    # Classification defers syntax findings to the lint gate.
                     continue
-                parsed = native.require_parsed_module(project.get_pymodule(resource))
-                imports = native.module_imports_for_pymodule(project, parsed)
-                for statement in imports.imports:
-                    info = statement.import_info
-                    names = (
-                        (info.module_name,)
-                        if isinstance(info, p.Infra.RopeFromImport)
-                        else tuple(name for name, _alias in info.names_and_aliases)
-                    )
-                    if any(
-                        name.startswith(c.Infra.PKG_PREFIX_UNDERSCORE) for name in names
-                    ):
+
+        trees = physical_trees() if source_project is None else source_project.source_trees(root)
+        for tree in trees:
+            for statement in tree.body:
+                if isinstance(statement, ast.Import):
+                    if any(alias.name.startswith(c.Infra.PKG_PREFIX_UNDERSCORE) for alias in statement.names):
                         return True
+                elif isinstance(statement, ast.ImportFrom) and (statement.module or "").startswith(c.Infra.PKG_PREFIX_UNDERSCORE):
+                    return True
         return False
 
     @classmethod
@@ -163,7 +142,7 @@ class FlextInfraUtilitiesProjectDiscoveryShape:
         *,
         effective_scan_dirs: frozenset[str],
         configured_project_set: frozenset[str],
-        source_project: p.Infra.RopeProject | None = None,
+        source_project: p.Infra.SourceReader | None = None,
     ) -> bool:
         """Return whether one path matches the canonical governed project shape.
 
@@ -219,7 +198,7 @@ class FlextInfraUtilitiesProjectDiscoveryShape:
         repository_root: Path,
         path: Path,
         *,
-        source_project: p.Infra.RopeProject | None = None,
+        source_project: p.Infra.SourceReader | None = None,
     ) -> Path | None:
         """Find the nearest manifest or bootstrap declaration owner.
 

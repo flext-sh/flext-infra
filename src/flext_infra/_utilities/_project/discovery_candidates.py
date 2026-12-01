@@ -58,7 +58,7 @@ class FlextInfraUtilitiesProjectDiscoveryCandidates(
         *,
         scan_dirs: frozenset[str] | None = None,
         declarations: tuple[p.Infra.GitSubmoduleDeclaration, ...] | None = None,
-        source_project: p.Infra.RopeProject | None = None,
+        source_project: p.Infra.SourceReader | None = None,
     ) -> Sequence[Path]:
         """Elect candidates and exclusions from one current Git declaration read.
 
@@ -151,7 +151,7 @@ class FlextInfraUtilitiesProjectDiscoveryCandidates(
         repository_root: Path,
         *,
         declarations: tuple[p.Infra.GitSubmoduleDeclaration, ...] | None = None,
-        source_project: p.Infra.RopeProject | None = None,
+        source_project: p.Infra.SourceReader | None = None,
     ) -> frozenset[str]:
         """Derive exclusions from this invocation's Git declarations, never a cache.
 
