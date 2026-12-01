@@ -50,10 +50,12 @@ SPDX-License-Identifier: MIT
 
 This checkpoint supersedes the status assertions below only for the exact
 revisions and populations stated here. All earlier records remain intact as
-revision-bound history. The existing [PR #2960][v15-pr] owns this continuation at observed HEAD
+revision-bound history. The existing [PR #2960][v15-pr] owns this continuation at
+observed HEAD
 `a47a7c0a14993bf450ea5140596bb74180e376f5`, parent `1e37d935`.
 Its concurrent Release permission repair, original acceptance population and
-retirement of temporary diagnostics are preserved. This documentary increment adds no runtime implementation,
+retirement of temporary diagnostics are preserved. This documentary increment adds
+no runtime implementation,
 generated projection, lock, workflow trigger, rule, ADR or test change.
 
 **Current identities and evidence.** Integration is
@@ -265,13 +267,13 @@ maintenance contract is inferred from the documentation request.
 
 **Concurrent fleet census, preserved for later serial units.**
 
-| Root | Integration SHA | Current receipt and remaining limit |
-| --- | --- | --- |
-| FLEXT parent | `9b32938b9bffb449f82a3c7323d0794d44b03961` | [CI 46546108093/job142297142290][v15-parent-ci]: 15 passed, 1 deselected/4.44 s, runtime warnings 0; [Sonar 142297834392][v15-parent-sonar] failed Security C. |
-| Core | `17b82960084cabcdb94645978ddad1de8472237b` | [CI 46464152430/job142008111062][v15-core-ci]: 2,460 passed, 11 deselected/27.17 s; COMPLETE skipped; [Sonar 142008785064][v15-core-sonar] failed Reliability E. |
-| CLI | `b52336ac99880a6cf29ba85e129803a3380c7caa` | [CI 46465650675/job142013467970][v15-cli-ci]: 1,329 passed, 65 deselected/31.33 s; second test step selected zero; COMPLETE skipped; [Sonar 142013976369][v15-cli-sonar] failed Reliability E. |
-| Meltano | `01535310ace11a1cd9d9c51090afab667293ade6` | CI46336426094 remains green; [Docs 46336426004/job141577701809][meltano-docs] failed first at `make gen`: no target, exit 2, before the secondary missing upload. |
-| AI Hub | `4df8815e211e1a90410be503257e76784f2b40c9` | [CI 46594931824/job142465494364][v15-ai-ci]: 1,903 passed, 683 deselected/163.34 s and 16 policy cases/6.03 s; COMPLETE skipped; [Release 46594932094/job142472074840][v15-ai-release] failed Boot. |
+| Root         | Integration SHA                            | Current receipt and remaining limit                                                                                                                                                                 |
+| ------------ | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| FLEXT parent | `9b32938b9bffb449f82a3c7323d0794d44b03961` | [CI 46546108093/job142297142290][v15-parent-ci]: 15 passed, 1 deselected/4.44 s, runtime warnings 0; [Sonar 142297834392][v15-parent-sonar] failed Security C.                                      |
+| Core         | `17b82960084cabcdb94645978ddad1de8472237b` | [CI 46464152430/job142008111062][v15-core-ci]: 2,460 passed, 11 deselected/27.17 s; COMPLETE skipped; [Sonar 142008785064][v15-core-sonar] failed Reliability E.                                    |
+| CLI          | `b52336ac99880a6cf29ba85e129803a3380c7caa` | [CI 46465650675/job142013467970][v15-cli-ci]: 1,329 passed, 65 deselected/31.33 s; second test step selected zero; COMPLETE skipped; [Sonar 142013976369][v15-cli-sonar] failed Reliability E.      |
+| Meltano      | `01535310ace11a1cd9d9c51090afab667293ade6` | CI46336426094 remains green; [Docs 46336426004/job141577701809][meltano-docs] failed first at `make gen`: no target, exit 2, before the secondary missing upload.                                   |
+| AI Hub       | `4df8815e211e1a90410be503257e76784f2b40c9` | [CI 46594931824/job142465494364][v15-ai-ci]: 1,903 passed, 683 deselected/163.34 s and 16 policy cases/6.03 s; COMPLETE skipped; [Release 46594932094/job142472074840][v15-ai-release] failed Boot. |
 
 Parent `9b32938b` actually pins Infra
 `a6cafe0ad46d2886a13a9783b666ee1d0cff3384`, Core `17b82960`,
@@ -340,8 +342,8 @@ item | command | directory | exit | decisive output | receipt/SHA | file:line
 integration | existing make setup/check/tests CI | Infra3256c552 | 0 | 2610passed/113.12s;warnings 0;Ropedc.9;reduced population | 46585641796/142430750748 | CI log:12094,12106;codegen.yaml:337
 population | existing make setup/check/tests CI | PR2960 eb201f00 | 0 | 2658passed/177.62s;warnings0;init1.94s/facade1.93s;COMPLETE/FULL skipped | 46644417228/142631728718 | CI log:1754,2341,12227,12230-12231,12249
 retirement | GitHub commit/diff read | PR2960 1e37d935 | API success | temporary spans and -raP removed;permanent docs and restored tests retained | 1e37d935,parenteb201f00 | facade_components.py;facade_members.py;source_bases_runtime.py;config/tooling.yaml
-retirement-ci | existing make check PRIMARY | PR2960 1e37d935 | 2 | lint2findings;Pyrefly0;tests/COMPLETE/FULL skipped;cause unverified | 46645382222/142635117249;artifacts15487772105,15487867031 | CI log:538-548,561
-return-cleanup | GitHub immutable commit/tree/source review | PR2960 a47a7c0a | API success | concurrent cleanup preserved;two direct returns;+2/-4;no policy/test/lock change | a47a7c0a14993bf450ea5140596bb74180e376f5 | tooling.yaml:195-197;facade_components.py:747-751;facade_members.py:656-662
+retirement-ci | existing make check PRIMARY | PR2960 1e37d935 | 2 | lint2findings;Pyrefly0;tests skipped | 46645382222/142635117249 | CI log:538-548,561
+return-cleanup | GitHub commit review | PR2960 a47a7c0a | API success | two direct returns;+2/-4 | a47a7c0a14993bf450ea5140596bb74180e376f5 | tooling.yaml:195-197
 cleanup-ci | existing make setup/check/tests CI | PR2960 a47a7c0a | 0 | 2658passed/152.14s;warnings0;init1.84s/facade1.65s;2s;Ropedc.9;COMPLETE/FULL skipped | 46646824376/142640174097 | CI log:466,1788,2367,5905,5908-5909,5919
 profile-history | existing CI log read | Infra historical runner | attribution invalid | Python3.13.18;published pstats crosses thread callers | 46356201714/141640755907/f68821b4 | CI log:2454-2457,2566-2567
 profile-owner | GitHub CPython source/test reads | python/cpython | API success | shared context and recursion state persist;no new execution | 0d4bd512,ef61ef62 | Modules/_lsprof.c:18-57;test_cprofile.py:32-40
@@ -349,8 +351,8 @@ runtime-admission | catalogue and native lock read | Infra3256c552 | API success
 maintenance | existing contract/template read | Infra3256c552 | API success | exact-head native route exists;four outputs;Release projection excluded | 3256c552 | execution-context.md:261-269;infra_maintenance.j2:33-45
 release-template | existing CI/Release-plan read | PR2960 2daf41e4 | mixed | 2614passed/172.97s;bootstrap checksum failure;projection P1 open | 46602450904;46602450883 | release.yml.j2:80;PR review4750872092
 release-plan-new | existing Release-plan read | PR2960 eb201f00 | success | newer plan passed;does not erase prior failure or publish workflow | 46644417069 | PR2960 current checks
-supplier | existing native wheel/full tests | Rope1745c16c | 0 | 53contracts;3530passed56skipped269subtests/39.39s;macOS warning separate | 46583849727/142424780699;142424780945 | CI log:1019,8751;macOS log:248
-fleet | refs/trees/PR/CI and member compares | FLEXT/AI Hub remote | API success | newer pins preserved;772/773 still divergent;Sonar/Release failures separate | parent9b32938b;AIHub4df8815e | parent AGENTS.md:202-211,1590-1597
+supplier | existing native wheel/full tests | Rope1745c16c | 0 | 53contracts;3530passed56skipped269subtests | 46583849727/142424780699 | CI log:1019,8751
+fleet | refs/trees/PR/CI and member compares | FLEXT/AI Hub remote | API success | newer pins preserved;772/773 divergent | parent9b32938b;AIHub4df8815e | parent AGENTS.md:202-211
 tracking | connector-only visibility | Beads/OpenViking/coordination/local WIP | unverified | no claim,update,closure or cleanup attested | unverified | AGENTS.md:302-308
 ```
 
@@ -1093,16 +1095,15 @@ Declare DONE apenas após todo o aceite integrado; até lá, IN PROGRESS.
 
 ##### 12. Revision history
 
-| Version | Date       | Author                   | Change                                                                                                                                                                                      |
-| ------- | ---------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1.0     | 2026-11-30 | Marlon Costa, Datacosmos | Consolidated current integration, diagnostic, supplier and parent evidence; preserved historical scope and executable continuation cursor                                                   |
-| 1.1     | 2026-11-30 | Marlon Costa, Datacosmos | Reconciled concurrent #2949/#2948 integration and normal base merge; preserved Rope #72 and parent #772; recorded the unapproved cProfile substitution and exact new CI boundaries          |
-| 1.2     | 2026-11-30 | Marlon Costa, Datacosmos | Qualified two historical references; recorded terminal integration CI/Sonar and the documentation revision 1.1 timeout without transferring results to a new HEAD                           |
-| 1.3     | 2026-11-30 | Marlon Costa, Datacosmos | Preserved concurrent documentation; added parent #773 and auto-merge risks, historical preservation and cleanup evidence, native document convergence and the refreshed continuation prompt |
-| 1.4     | 2026-11-30 | Codex                    | Recorded #2953 integration CI, installed Rope identity, Sonar and maintenance admission.                                                                                                    |
-| 1.5 | 2026-12-01 | Marlon Costa, Datacosmos | Reconciled Infra/Release/fleet receipts and concurrent population/diagnostic retirement; preserved history; recorded the native cProfile/toolchain decision, maintenance boundary and current continuation. |
+| Version | Date       | Author                   | Change                                                                                                                                                                                                      |
+| ------- | ---------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1.0     | 2026-11-30 | Marlon Costa, Datacosmos | Consolidated current integration, diagnostic, supplier and parent evidence; preserved historical scope and executable continuation cursor                                                                   |
+| 1.1     | 2026-11-30 | Marlon Costa, Datacosmos | Reconciled concurrent #2949/#2948 integration and normal base merge; preserved Rope #72 and parent #772; recorded the unapproved cProfile substitution and exact new CI boundaries                          |
+| 1.2     | 2026-11-30 | Marlon Costa, Datacosmos | Qualified two historical references; recorded terminal integration CI/Sonar and the documentation revision 1.1 timeout without transferring results to a new HEAD                                           |
+| 1.3     | 2026-11-30 | Marlon Costa, Datacosmos | Preserved concurrent documentation; added parent #773 and auto-merge risks, historical preservation and cleanup evidence, native document convergence and the refreshed continuation prompt                 |
+| 1.4     | 2026-11-30 | Codex                    | Recorded #2953 integration CI, installed Rope identity, Sonar and maintenance admission.                                                                                                                    |
+| 1.5     | 2026-12-01 | Marlon Costa, Datacosmos | Reconciled Infra/Release/fleet receipts and concurrent population/diagnostic retirement; preserved history; recorded the native cProfile/toolchain decision, maintenance boundary and current continuation. |
 
-[infra-pr]: https://github.com/flext-sh/flext-infra/pull/2948
 [old-pr]: https://github.com/flext-sh/flext-infra/pull/2942
 [parent-pr]: https://github.com/flext-sh/flext/pull/769
 [beads-pr]: https://github.com/flext-sh/flext-infra/pull/2949
