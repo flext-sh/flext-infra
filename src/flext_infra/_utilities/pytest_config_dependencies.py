@@ -170,6 +170,22 @@ class FlextInfraUtilitiesPytestConfigDependencies:
             """
             return os.path.relpath(Path(path).resolve(), self.rootdir)
 
+        @staticmethod
+        def _fields(model_type: type) -> Mapping[str, p.ModelField]:
+            """Read field metadata from the model class.
+
+            Returns:
+                The declared fields in model order.
+
+            Raises:
+                TypeError: If the class does not expose model metadata.
+
+            """
+            if not isinstance(model_type, p.ModelType):
+                msg = f"Missing model metadata on {model_type!r}"
+                raise TypeError(msg)
+            return model_type.model_fields
+
         def observe(self, singleton: p.BaseModel) -> None:
             """Write one receipt per typed leaf and record reads of each leaf.
 
@@ -187,7 +203,7 @@ class FlextInfraUtilitiesPytestConfigDependencies:
                 nodes.append((path, node, owned))
                 if not isinstance(node, p.BaseModel):
                     continue
-                for name in type(node).model_fields:
+                for name in self._fields(type(node)):
                     key = (*path, name)
                     value = node.__dict__[name]
                     if isinstance(value, p.BaseModel) and len(key) < depth:
@@ -254,7 +270,7 @@ class FlextInfraUtilitiesPytestConfigDependencies:
                 case p.BaseModel():
                     return {
                         name: cls.canonical(value.__dict__[name])
-                        for name in type(value).model_fields
+                        for name in cls._fields(type(value))
                     }
                 case Mapping():
                     return {key: cls.canonical(item) for key, item in value.items()}

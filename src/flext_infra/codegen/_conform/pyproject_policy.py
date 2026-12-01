@@ -77,7 +77,7 @@ class FlextInfraCodegenConformPyprojectPolicy(FlextInfraCodegenConformFilePlans)
         cls,
         target: p.Infra.RepositoryConformTarget,
         codegen: p.Infra.CodegenConfigSpec,
-    ) -> p.Infra.PyprojectDeclaredTopology:
+    ) -> m.Infra.PyprojectDeclaredTopology:
         """Declare one existing repository's topology for every manifest owner.
 
         Returns:

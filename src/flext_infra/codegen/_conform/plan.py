@@ -588,7 +588,7 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
     @staticmethod
     def _planning_report_evidence(
         root: Path,
-        outcomes: Sequence[p.Infra.CodegenRepositoryPlanOutcome],
+        outcomes: Sequence[m.Infra.CodegenRepositoryPlanOutcome],
         repository_paths: Mapping[str, Path],
     ) -> p.Result[p.Infra.CodegenPlanningReport]:
         """Project original planning outcomes into payload-free publication evidence.
@@ -660,7 +660,7 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
         surface: c.Infra.CodegenConformSurface,
         inputs: p.Infra.CodegenInputs,
         snapshots: Mapping[str, p.Infra.WorkspaceSnapshot],
-    ) -> tuple[p.Infra.CodegenRepositoryPlanOutcome, ...]:
+    ) -> tuple[m.Infra.CodegenRepositoryPlanOutcome, ...]:
         """Plan the read-only cohort before any serial evidence publication.
 
         Returns:
@@ -687,7 +687,7 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
         snapshots: Mapping[str, p.Infra.WorkspaceSnapshot],
         *,
         selected_pyproject: bool,
-    ) -> tuple[p.Infra.CodegenRepositoryPlanOutcome, ...]:
+    ) -> tuple[m.Infra.CodegenRepositoryPlanOutcome, ...]:
         """Plan lazy providers, then managed surfaces in dependency order.
 
         One process loops over the repositories: every lazy plan first, then
@@ -753,9 +753,9 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
 
     @staticmethod
     def _merged_repository_outcome(
-        lazy: p.Infra.CodegenRepositoryPlanOutcome,
-        managed: p.Infra.CodegenRepositoryPlanOutcome,
-    ) -> p.Infra.CodegenRepositoryPlanOutcome:
+        lazy: m.Infra.CodegenRepositoryPlanOutcome,
+        managed: m.Infra.CodegenRepositoryPlanOutcome,
+    ) -> m.Infra.CodegenRepositoryPlanOutcome:
         """Compose ordered projections of one repository's planning phases.
 
         Managed planning may rederive an initializer after facade projection.
@@ -846,7 +846,7 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
         waves: Sequence[tuple[p.Infra.CodegenRepositoryPlanTask, ...]],
         providers: tuple[p.Infra.CodegenFilePlan, ...],
         snapshots: Mapping[str, p.Infra.WorkspaceSnapshot],
-    ) -> Mapping[str, p.Infra.CodegenRepositoryPlanOutcome]:
+    ) -> Mapping[str, m.Infra.CodegenRepositoryPlanOutcome]:
         """Plan managed surfaces in dependency order over the staged plans.
 
         Each repository plans in the one loop over the plans staged by the
@@ -856,7 +856,7 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
             The managed outcome per repository.
 
         """
-        planned: MutableMapping[str, p.Infra.CodegenRepositoryPlanOutcome] = {}
+        planned: MutableMapping[str, m.Infra.CodegenRepositoryPlanOutcome] = {}
         staged = {file.path: file for file in providers}
         for wave in waves:
             for task in wave:
@@ -871,7 +871,7 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
     @staticmethod
     def _verify_root_manifest(
         manifest: p.Infra.CodegenFilePlan,
-        outcomes: tuple[p.Infra.CodegenRepositoryPlanOutcome, ...],
+        outcomes: tuple[m.Infra.CodegenRepositoryPlanOutcome, ...],
         tasks: Sequence[p.Infra.CodegenRepositoryPlanTask],
     ) -> None:
         """Prove the planned root manifest kept one payload and a stable graph.
@@ -933,7 +933,7 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
         tuple[
             list[p.Infra.CodegenFilePlan],
             list[p.Infra.UvEnvironmentPlan],
-            tuple[p.Infra.CodegenRepositoryPlanOutcome, ...],
+            tuple[m.Infra.CodegenRepositoryPlanOutcome, ...],
         ]
     ]:
         """Plan every selected repository and collect its governed file plans.
@@ -955,7 +955,7 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
             tuple[
                 list[p.Infra.CodegenFilePlan],
                 list[p.Infra.UvEnvironmentPlan],
-                tuple[p.Infra.CodegenRepositoryPlanOutcome, ...],
+                tuple[m.Infra.CodegenRepositoryPlanOutcome, ...],
             ]
         ]
         u.Cli.info(f"stage=plan repositories={len(selected)}")
@@ -1094,12 +1094,12 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
         self,
         root: Path,
         selected: tuple[p.Infra.RepositoryRef, ...],
-        outcomes: tuple[p.Infra.CodegenRepositoryPlanOutcome, ...],
+        outcomes: tuple[m.Infra.CodegenRepositoryPlanOutcome, ...],
     ) -> p.Result[
         tuple[
             list[p.Infra.CodegenFilePlan],
             list[p.Infra.UvEnvironmentPlan],
-            tuple[p.Infra.CodegenRepositoryPlanOutcome, ...],
+            tuple[m.Infra.CodegenRepositoryPlanOutcome, ...],
         ]
     ]:
         """Publish planning evidence and collect the same observed outcomes.
@@ -1112,7 +1112,7 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
             tuple[
                 list[p.Infra.CodegenFilePlan],
                 list[p.Infra.UvEnvironmentPlan],
-                tuple[p.Infra.CodegenRepositoryPlanOutcome, ...],
+                tuple[m.Infra.CodegenRepositoryPlanOutcome, ...],
             ]
         ]
         repository_paths = {
@@ -1150,7 +1150,7 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
         cls,
         task: p.Infra.CodegenRepositoryPlanTask,
         snapshot: p.Infra.WorkspaceSnapshot,
-    ) -> p.Infra.CodegenRepositoryPlanOutcome:
+    ) -> m.Infra.CodegenRepositoryPlanOutcome:
         """Plan one repository; its first failure propagates with its traceback.
 
         Returns:
@@ -1177,7 +1177,7 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
         cls,
         task: p.Infra.CodegenRepositoryPlanTask,
         snapshot: p.Infra.WorkspaceSnapshot,
-    ) -> p.Infra.CodegenRepositoryPlanOutcome:
+    ) -> m.Infra.CodegenRepositoryPlanOutcome:
         """Plan one repository from its task over the run's one snapshot.
 
         The repository planner is built from the task and reads the run's
@@ -1300,7 +1300,7 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
         task: p.Infra.CodegenRepositoryPlanTask,
         repository_root: Path,
         started: float,
-    ) -> p.Infra.CodegenRepositoryPlanOutcome:
+    ) -> m.Infra.CodegenRepositoryPlanOutcome:
         """Plan the lazy-init surface of one resolved repository.
 
         Returns:
@@ -1332,7 +1332,7 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
             p.Infra.WorkspaceSpec,
         ],
         started: float,
-    ) -> p.Infra.CodegenRepositoryPlanOutcome:
+    ) -> m.Infra.CodegenRepositoryPlanOutcome:
         """Plan the governed files of one repository from its resolved inputs.
 
         Returns:

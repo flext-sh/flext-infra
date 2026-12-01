@@ -36,7 +36,7 @@ class FlextInfraUtilitiesDocsCollection(FlextInfraUtilitiesDocsCollectionSources
             self,
             canonical: Path,
             projection: Path | None,
-            manifest: p.Infra.PlanCollectionManifest,
+            manifest: m.Infra.PlanCollectionManifest,
             configuration: p.Infra.PlanCollectionConfig,
             *,
             states: MutableMapping[Path, p.Cli.AtomicFileState],
@@ -52,9 +52,9 @@ class FlextInfraUtilitiesDocsCollection(FlextInfraUtilitiesDocsCollectionSources
                 (item.identity, item.digest): item for item in manifest.revisions
             }
             self.current_revisions: dict[
-                tuple[str, Path], p.Infra.PlanCollectionRevision
+                tuple[str, Path], m.Infra.PlanCollectionRevision
             ] = {}
-            self.coverage: list[p.Infra.PlanCollectionCoverage] = []
+            self.coverage: list[m.Infra.PlanCollectionCoverage] = []
             self.invalid_owned: MutableMapping[Path, str] = {}
 
         def absorb_owned_artifacts(self) -> None:
@@ -97,7 +97,7 @@ class FlextInfraUtilitiesDocsCollection(FlextInfraUtilitiesDocsCollectionSources
         def previous_revision(
             self,
             path: Path,
-        ) -> p.Infra.PlanCollectionRevision | None:
+        ) -> m.Infra.PlanCollectionRevision | None:
             """Return the recorded revision that owns one collected path.
 
             Returns:
@@ -119,7 +119,7 @@ class FlextInfraUtilitiesDocsCollection(FlextInfraUtilitiesDocsCollectionSources
                 None,
             )
 
-        def record_revision(self, revision: p.Infra.PlanCollectionRevision) -> None:
+        def record_revision(self, revision: m.Infra.PlanCollectionRevision) -> None:
             """Select the observed current revision without rewriting its history.
 
             Raises:
@@ -205,11 +205,11 @@ class FlextInfraUtilitiesDocsCollection(FlextInfraUtilitiesDocsCollectionSources
                 ),
             )
 
-        def sorted_revisions(self) -> list[p.Infra.PlanCollectionRevision]:
+        def sorted_revisions(self) -> list[m.Infra.PlanCollectionRevision]:
             """Return current observed revisions sorted by source time and identity.
 
             Returns:
-                The resulting ``list[p.Infra.PlanCollectionRevision]``.
+                The resulting ``list[m.Infra.PlanCollectionRevision]``.
 
             """
             current = {item.identity: item for item in self.current_revisions.values()}
@@ -434,7 +434,7 @@ class FlextInfraUtilitiesDocsCollection(FlextInfraUtilitiesDocsCollectionSources
 
     @staticmethod
     def _collection_index_text(
-        revisions: Sequence[p.Infra.PlanCollectionRevision],
+        revisions: Sequence[m.Infra.PlanCollectionRevision],
         *,
         width: int,
     ) -> str:
@@ -509,7 +509,7 @@ class FlextInfraUtilitiesDocsCollection(FlextInfraUtilitiesDocsCollectionSources
         cls,
         root: Path,
         state: _CollectionState,
-        revisions: Sequence[p.Infra.PlanCollectionRevision],
+        revisions: Sequence[m.Infra.PlanCollectionRevision],
     ) -> p.Infra.PlanCollectionBundle:
         """Plan every desired output and assemble the collection bundle.
 
@@ -666,7 +666,7 @@ class FlextInfraUtilitiesDocsCollection(FlextInfraUtilitiesDocsCollectionSources
         cls,
         repository_root: Path,
         configuration: p.Infra.PlanCollectionConfig,
-        manifest: p.Infra.PlanCollectionManifest,
+        manifest: m.Infra.PlanCollectionManifest,
     ) -> None:
         """Require the published source association and coverage proof.
 
@@ -708,7 +708,7 @@ class FlextInfraUtilitiesDocsCollection(FlextInfraUtilitiesDocsCollectionSources
     def _verify_collection_index(
         cls,
         canonical: Path,
-        manifest: p.Infra.PlanCollectionManifest,
+        manifest: m.Infra.PlanCollectionManifest,
         states: MutableMapping[Path, p.Cli.AtomicFileState],
         *,
         width: int,
@@ -723,7 +723,7 @@ class FlextInfraUtilitiesDocsCollection(FlextInfraUtilitiesDocsCollectionSources
             (item.source_id, item.source_path, item.digest): item
             for item in manifest.revisions
         }
-        current: dict[str, p.Infra.PlanCollectionRevision] = {}
+        current: dict[str, m.Infra.PlanCollectionRevision] = {}
         for coverage in manifest.coverage:
             for locator, digest in coverage.source_revisions:
                 revision = by_revision[coverage.source_id, locator, digest]
@@ -738,8 +738,8 @@ class FlextInfraUtilitiesDocsCollection(FlextInfraUtilitiesDocsCollectionSources
     def _verify_collected_revisions(
         cls,
         source: p.Infra.PlanCollectionSource,
-        coverage: p.Infra.PlanCollectionCoverage,
-        manifest: p.Infra.PlanCollectionManifest,
+        coverage: m.Infra.PlanCollectionCoverage,
+        manifest: m.Infra.PlanCollectionManifest,
     ) -> None:
         """Bind enumerated locator/digest pairs to immutable revision evidence.
 
@@ -776,7 +776,7 @@ class FlextInfraUtilitiesDocsCollection(FlextInfraUtilitiesDocsCollectionSources
     def _verify_collection_artifacts(
         cls,
         canonical: Path,
-        manifest: p.Infra.PlanCollectionManifest,
+        manifest: m.Infra.PlanCollectionManifest,
         states: MutableMapping[Path, p.Cli.AtomicFileState],
     ) -> None:
         """Verify every manifest-owned canonical file through its original snapshot.
@@ -811,7 +811,7 @@ class FlextInfraUtilitiesDocsCollection(FlextInfraUtilitiesDocsCollectionSources
     def _verify_collection_revisions(
         cls,
         canonical: Path,
-        manifest: p.Infra.PlanCollectionManifest,
+        manifest: m.Infra.PlanCollectionManifest,
         states: MutableMapping[Path, p.Cli.AtomicFileState],
     ) -> None:
         """Compare immutable provenance and incoming digests with their published owner.
@@ -883,8 +883,8 @@ class FlextInfraUtilitiesDocsCollection(FlextInfraUtilitiesDocsCollectionSources
         source: p.Infra.PlanCollectionSource,
         artifacts: tuple[p.Cli.AtomicFileState, ...],
         *,
-        previous: p.Infra.PlanCollectionRevision | None,
-    ) -> p.Infra.PlanCollectionRevision:
+        previous: m.Infra.PlanCollectionRevision | None,
+    ) -> m.Infra.PlanCollectionRevision:
         """Derive the revision one collected plan and its companions represent.
 
         ``artifacts`` starts with the plan itself, followed by its companion
@@ -948,12 +948,12 @@ class FlextInfraUtilitiesDocsCollection(FlextInfraUtilitiesDocsCollectionSources
     def _docs_collect_revision(
         cls,
         canonical: Path,
-        incoming_revision: p.Infra.PlanCollectionRevision,
+        incoming_revision: m.Infra.PlanCollectionRevision,
         artifacts: tuple[p.Cli.AtomicFileState, ...],
         desired: MutableMapping[Path, bytes],
         *,
         states: MutableMapping[Path, p.Cli.AtomicFileState],
-    ) -> p.Infra.PlanCollectionRevision:
+    ) -> m.Infra.PlanCollectionRevision:
         """Keep curated canonical text intact while recording incoming revisions.
 
         Returns:
