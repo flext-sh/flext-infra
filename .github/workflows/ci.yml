@@ -12,6 +12,8 @@ name: CI
 # workflow_call changes no direct-run behavior and declares the optional
 # cross-repo dependency-credential secret contract in workflow scope.
 "on":
+  issue_comment:
+    types: [created]
   workflow_dispatch:
     inputs:
       full_check:
@@ -61,7 +63,7 @@ name: CI
 # group: a PR event delivered after its merge resolves github.ref to the base
 # branch and, keyed by ref alone, cancelled the post-merge run.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ inputs.ref || (github.event_name == 'pull_request' && github.event.pull_request.number) || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.comment.id || inputs.ref || (github.event_name == 'pull_request' && github.event.pull_request.number) || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -74,7 +76,7 @@ jobs:
     # ci_package_registry_read, whose gates resolve GitHub Packages.
     permissions:
       contents: read
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    if: ${{ github.event_name != 'issue_comment' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -248,3 +250,94 @@ jobs:
           key: ${{ steps.tool-cache.outputs.cache-primary-key }}
 
   # End SECTION: ci job
+
+  infra-maintenance:
+    if: >-
+      ${{ github.event_name == 'issue_comment' && github.event.issue.pull_request &&
+          startsWith(github.event.comment.body, '/infra-maintain ') }}
+    permissions:
+      contents: read
+      pull-requests: read
+    runs-on: ubuntu-latest
+    steps:
+      - name: Admit the exact head of a same-repository PR
+        id: admit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          command=$(jq -r .comment.body "$GITHUB_EVENT_PATH")
+          [[ "$command" =~ ^/infra-maintain\ ([0-9a-f]{40})$ ]]
+          sha=${BASH_REMATCH[1]}
+          actor=$(jq -r .comment.user.login "$GITHUB_EVENT_PATH")
+          permission=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$actor/permission" --jq .permission)
+          [[ "$permission" == admin || "$permission" == write ]]
+          number=$(jq -r .issue.number "$GITHUB_EVENT_PATH")
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$number" |
+            jq -e --arg repo "$GITHUB_REPOSITORY" --arg sha "$sha" '
+              .state == "open" and .head.repo.full_name == $repo and .head.sha == $sha'
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.admit.outputs.sha }}
+          persist-credentials: false
+      - name: Generate and qualify native dependency outputs
+        run: |
+          set -euo pipefail
+          chmod -R go-w .
+          make setup
+          for component in makefile pyproject; do
+            .venv/bin/flext-infra codegen generate --root "$PWD" --scope self --what "$component"
+          done
+          make upg
+          make setup
+          make check
+          git diff --exit-code -- . ':!Makefile' ':!pyproject.toml' ':!uv.lock' ':!mise.lock'
+          test -z "$(git ls-files --others --exclude-standard)"
+          mkdir "$RUNNER_TEMP/native-output"
+          cp Makefile pyproject.toml uv.lock mise.lock "$RUNNER_TEMP/native-output/"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-output-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/native-output/
+          if-no-files-found: error
+
+  prepare-maintenance-commit:
+    needs: infra-maintenance
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: read
+    runs-on: ubuntu-latest
+    steps:
+      - name: Prepare an immutable candidate for connector publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          command=$(jq -r .comment.body "$GITHUB_EVENT_PATH")
+          parent=${command#'/infra-maintain '}
+          number=$(jq -r .issue.number "$GITHUB_EVENT_PATH")
+          api="repos/$GITHUB_REPOSITORY"
+          gh api "$api/pulls/$number" |
+            jq -e --arg repo "$GITHUB_REPOSITORY" --arg parent "$parent" '
+              .state == "open" and .head.repo.full_name == $repo and .head.sha == $parent'
+          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n "native-output-$GITHUB_RUN_ATTEMPT" -D native
+          base=$(gh api "$api/git/commits/$parent" --jq .tree.sha)
+          for path in Makefile pyproject.toml uv.lock mise.lock; do
+            test -f "native/$path" && test ! -L "native/$path" || exit 1
+            jq -Rs --arg path "$path" '{path:$path,mode:"100644",type:"blob",content:.}' "native/$path"
+          done | jq -s --arg base "$base" '{base_tree:$base,tree:.}' > tree.json
+          tree=$(gh api "$api/git/trees" --input tree.json --jq .sha)
+          if [[ "$tree" == "$base" ]]; then
+            echo "Native outputs already match $parent" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          candidate=$(jq -n --arg tree "$tree" --arg parent "$parent" \
+            '{tree:$tree,parents:[$parent],message:"build(infra): publish native maintenance outputs"}' |
+            gh api "$api/git/commits" --input - --jq .sha)
+          echo "PR #$number: parent $parent, native candidate $candidate" | tee -a "$GITHUB_STEP_SUMMARY"
+
+
