@@ -6,10 +6,9 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import re
 from collections.abc import Mapping, MutableMapping, Sequence
 from pathlib import Path
-from typing import ClassVar, override
+from typing import override
 
 from flext_infra import c, p, r, s, t, u
 from flext_infra.workspace import FlextInfraWorkspaceDetector
@@ -22,12 +21,9 @@ class FlextInfraLockIntegrityVerifier(s[bool]):
     never be merge-resolved: a textual merge concatenates tables and re-creates
     duplicate keys that surface far from the merge as cryptic resolver errors.
     The verifier parses each committed lock with the flext-cli TOML reader and
-    fails naming the file, the parser cause, and every duplicated section.
+    fails naming the file and the native parser cause (a duplicate key names
+    the key and its line); no second TOML scanner re-derives that diagnosis.
     """
-
-    _TABLE_HEADER: ClassVar[t.RegexPattern] = re.compile(
-        r"(?m)^[ \t]*(?:\[([^\][]+)\]|\[\[([^\][]+)\]\])[ \t]*(?:#.*)?$",
-    )
 
     @classmethod
     def verify_pin_convergence(
@@ -106,25 +102,11 @@ class FlextInfraLockIntegrityVerifier(s[bool]):
         return r[bool].ok(value=True)
 
     @classmethod
-    def _duplicated_sections(cls, text: str) -> Sequence[str]:
-        """Enumerate table headers declared more than once in a corrupt lock.
-
-        Returns:
-            The resulting ``Sequence[str]``.
-
-        """
-        counts: MutableMapping[str, int] = {}
-        for match in cls._TABLE_HEADER.finditer(text):
-            key = (match.group(1) or match.group(2) or "").strip()
-            counts[key] = counts.get(key, 0) + 1
-        return tuple(sorted(key for key, count in counts.items() if count > 1))
-
-    @classmethod
     def _verify_lock(cls, lock_path: Path) -> p.Result[bool]:
-        """Verify one committed lock, naming the file and repeated sections.
+        """Verify one committed lock, naming the file and the parser cause.
 
         Returns:
-            Success, or the parser cause with every duplicated section.
+            Success, or the native parser cause named by the file.
 
         """
         if not lock_path.is_file():
@@ -133,22 +115,8 @@ class FlextInfraLockIntegrityVerifier(s[bool]):
             u.Cli
             .toml_read_document(lock_path)
             .map(lambda _document: True)
-            .map_error(lambda error: cls._lock_failure(lock_path, error))
+            .map_error(lambda error: f"{lock_path.name}: {error}")
         )
-
-    @classmethod
-    def _lock_failure(cls, lock_path: Path, error: str) -> str:
-        """Describe a corrupt lock by its name, parser cause and repeated sections.
-
-        Returns:
-            The failure message for the corrupt lock.
-
-        """
-        duplicated = cls._duplicated_sections(lock_path.read_text(encoding="utf-8"))
-        sections = (
-            f"; duplicated sections: {', '.join(duplicated)}" if duplicated else ""
-        )
-        return f"{lock_path.name}: {error}{sections}"
 
     @override
     def execute(self) -> p.Result[bool]:
