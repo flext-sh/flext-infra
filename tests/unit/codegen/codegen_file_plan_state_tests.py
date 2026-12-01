@@ -265,9 +265,12 @@ class TestsFlextInfraCodegenFilePlanState:
         tm.that(report, has="mode-only drift")
         tm.that(report, has="desired=0o755")
 
-    @c.Tests.MARK.parametrize("limit", [4, 100])
+    @c.Tests.MARK.parametrize(
+        "limit, completeness, rendered_lines",
+        [(4, "diff_truncated=true limit=4", 0), (100, "diff_truncated=false", 20)],
+    )
     def test_drift_report_marks_truncation_without_truncating_digests(
-        self, tmp_path: Path, limit: int
+        self, tmp_path: Path, limit: int, completeness: str, rendered_lines: int
     ) -> None:
         """Partial diffs are explicit and retain the complete byte identities."""
         content = b"observed\n" * 20
@@ -288,11 +291,8 @@ class TestsFlextInfraCodegenFilePlanState:
             report,
             has=f"desired_digest=sha256:{u.Cli.sha256_bytes(desired_content)}",
         )
-        tm.that(
-            report,
-            has="diff_truncated=true limit=4" if limit == 4 else "diff_truncated=false",
-        )
-        tm.that(report.count("+b'rendered\\n'"), eq=0 if limit == 4 else 20)
+        tm.that(report, has=completeness)
+        tm.that(report.count("+b'rendered\\n'"), eq=rendered_lines)
 
     @staticmethod
     @c.Tests.MARK.parametrize("retire", [False, True])
