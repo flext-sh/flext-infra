@@ -23,6 +23,60 @@ if TYPE_CHECKING:
     from collections.abc import Generator
 
 
+# Provisioning the release lane is one class-scoped cost: render, resolve the
+# native lock, and commit once, then every case clones the settled tree.
+@u.Tests.fixture(scope="class")
+def provisioned_release_workspace(
+    tmp_path_factory: t.Tests.TempPathFactory,
+) -> Path:
+    """Provision the release lane once per class.
+
+    Returns:
+        The provisioned workspace copied by each case.
+
+    """
+    tmp = tmp_path_factory.mktemp("release-provision")
+    workspace, _ = u.Tests.render_make_environment(
+        tmp,
+        c.Infra.MakeProfile.STANDALONE,
+        bootstrap=True,
+        shape=u.Tests.MakeEnvironmentShape(
+            project_name="workspace",
+            version=c.Tests.RELEASE_VERSION_PRERELEASE,
+        ),
+    )
+    (workspace / c.Infra.GITIGNORE).write_text(
+        tm.ok(
+            u.Infra.render_project_gitignore(
+                config.Infra.codegen,
+                profile=c.Infra.MakeProfile.STANDALONE,
+                project_name=workspace.name,
+            )
+        ),
+        encoding="utf-8",
+    )
+    outcome = tm.ok(
+        u.Tests.run_isolated_make(
+            ["upg"],
+            cwd=workspace,
+            env={
+                "UV_OFFLINE": c.ParserBooleanToken.ZERO,
+                "MISE_TRUSTED_CONFIG_PATHS": str(workspace),
+            },
+            private_env={
+                "GITHUB_TOKEN": t.SecretStr(os.environ["GITHUB_TOKEN"]),
+            },
+        )
+    )
+    tm.that(
+        u.Cli.process_succeeded(outcome.outcome),
+        truth=True,
+        msg=outcome.stderr + outcome.stdout,
+    )
+    u.Tests.commit_git_changes(workspace, "chore: seed release resolution inputs")
+    return workspace
+
+
 # These scenarios drive real release phases over Git repositories; their
 # integration harness shares the declared slow policy.
 @c.Tests.MARK.slow
@@ -209,6 +263,7 @@ class TestsFlextInfraReleaseProtocol:
     def _release_lane_workspace(
         tmp_path: Path,
         runtime_environment: Mapping[str, str] | None = None,
+        provisioned: Path | None = None,
     ) -> Path:
         """Return a pre-release workspace that can push to a local bare origin.
 
@@ -216,6 +271,73 @@ class TestsFlextInfraReleaseProtocol:
             A pre-release workspace that can push to a local bare origin.
 
         """
+        if provisioned is not None:
+            # A native clone carries only the committed tree with a clean
+            # index; the ignored runtime environment stays behind because the
+            # in-process release phases never execute it.
+            workspace = tmp_path / "workspace"
+            tm.ok(
+                u.Cli.run_checked(
+                    [c.Infra.GIT, "clone", "--quiet", str(provisioned), str(workspace)],
+                    cwd=tmp_path,
+                ),
+            )
+            # The clone keeps only the checked-out head; mirror every ref the
+            # provisioned repository publishes (branches, remote-tracking, tags).
+            u.Tests.git_bootstrap(
+                workspace,
+                ("fetch", "--quiet", "--update-head-ok", "origin", "+refs/*:refs/*"),
+            )
+            # The committer identity and local excludes are repository state a
+            # clone never transfers.
+            for key in ("user.name", "user.email"):
+                value = u.Tests.git_capture(provisioned, "config", "--local", key)
+                u.Tests.git_bootstrap(
+                    workspace, ("config", "--local", key, value.strip())
+                )
+            exclude = Path(c.GIT_DIR_NAME, "info", "exclude")
+            (workspace / exclude).write_bytes((provisioned / exclude).read_bytes())
+            local_origin = tmp_path / "remote"
+            bare_origin = u.Tests.configure_local_origin(workspace, local_origin)
+            provider = u.Tests.provider()
+            tm.ok(
+                u.Cli.run_checked(
+                    [
+                        c.Infra.GIT,
+                        "remote",
+                        "set-url",
+                        "origin",
+                        f"{provider.base_url}/release-fixture.git",
+                    ],
+                    cwd=workspace,
+                ),
+            )
+            u.Tests.git_bootstrap(
+                workspace,
+                (
+                    "config",
+                    "--local",
+                    f"url.{bare_origin}.insteadOf",
+                    f"{provider.base_url}/release-fixture.git",
+                ),
+            )
+            tm.ok(
+                u.Cli.run_checked(
+                    [
+                        c.Infra.GIT,
+                        "remote",
+                        "set-url",
+                        "--add",
+                        "--push",
+                        "origin",
+                        bare_origin.as_posix(),
+                    ],
+                    cwd=workspace,
+                ),
+            )
+            u.Tests.checkout_integration(workspace)
+            return workspace
+
         if runtime_environment is None:
             workspace = u.Tests.create_release_workspace(
                 tmp_path,
@@ -231,7 +353,7 @@ class TestsFlextInfraReleaseProtocol:
                     version=c.Tests.RELEASE_VERSION_PRERELEASE,
                 ),
             )
-            (workspace / ".ignore").write_text(
+            (workspace / c.Infra.GITIGNORE).write_text(
                 tm.ok(
                     u.Infra.render_project_gitignore(
                         config.Infra.codegen,
@@ -332,6 +454,7 @@ class TestsFlextInfraReleaseProtocol:
         cls,
         tmp_path: Path,
         runtime_environment: Mapping[str, str] | None = None,
+        provisioned: Path | None = None,
     ) -> Generator[tuple[Path, Path]]:
         """Yield the release-lane fixture with the recording ``gh`` shim on PATH.
 
@@ -343,13 +466,18 @@ class TestsFlextInfraReleaseProtocol:
             The clean integration checkout and the GitHub command log.
 
         """
-        workspace = cls._release_lane_workspace(tmp_path, runtime_environment)
+        workspace = cls._release_lane_workspace(
+            tmp_path, runtime_environment, provisioned
+        )
         gh_log = u.Tests.cli_shim(tmp_path / "bin", c.Infra.GH)
         shim_path = f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}"
         with u.Tests.env_vars_context(
             env_vars={
                 **(runtime_environment or {}),
                 "PATH": shim_path,
+                # The lane trusts its own provisioned tree; a clone at a new
+                # path carries the same committed .mise.toml.
+                "MISE_TRUSTED_CONFIG_PATHS": str(workspace),
             }
         ):
             yield workspace, gh_log
@@ -842,12 +970,12 @@ class TestsFlextInfraReleaseProtocol:
         self,
         tmp_path: Path,
         hermetic_git_environment: Mapping[str, str],
+        provisioned_release_workspace: Path,
     ) -> None:
         """Stamp, commit on the release lane, push it, and open the pull request."""
-        with self._lane_with_shim(tmp_path, hermetic_git_environment) as (
-            workspace,
-            gh_log,
-        ):
+        with self._lane_with_shim(
+            tmp_path, hermetic_git_environment, provisioned_release_workspace
+        ) as (workspace, gh_log):
             integration = u.Tests.integration_branch(workspace)
             # flext-core caches the parsed pyproject per process; a warm cache
             # holding the pre-stamp document must not leak into the projections.
@@ -931,12 +1059,12 @@ class TestsFlextInfraReleaseProtocol:
         self,
         tmp_path: Path,
         hermetic_git_environment: Mapping[str, str],
+        provisioned_release_workspace: Path,
     ) -> None:
         """A retry from the integration branch is idempotent on the open lane."""
-        with self._lane_with_shim(tmp_path, hermetic_git_environment) as (
-            workspace,
-            _,
-        ):
+        with self._lane_with_shim(
+            tmp_path, hermetic_git_environment, provisioned_release_workspace
+        ) as (workspace, _):
             integration = u.Tests.integration_branch(workspace)
             self._apply_release_version(workspace, integration)
 
@@ -1075,11 +1203,13 @@ class TestsFlextInfraReleaseProtocol:
         def test_merged_release_commit_is_tagged_and_pushed(
             tmp_path: Path,
             hermetic_git_environment: Mapping[str, str],
+            provisioned_release_workspace: Path,
         ) -> None:
             """After the release pull request merges, HEAD earns its tag once."""
             with TestsFlextInfraReleaseProtocol._lane_with_shim(
                 tmp_path,
                 hermetic_git_environment,
+                provisioned_release_workspace,
             ) as (
                 workspace,
                 _,
