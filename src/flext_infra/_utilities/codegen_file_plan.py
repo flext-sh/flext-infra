@@ -366,7 +366,8 @@ class FlextInfraUtilitiesCodegenFilePlan:
         """Report a bounded byte-exact diff, including line endings and presence.
 
         Escaped byte lines preserve CRLF, missing final newlines, and non-UTF-8
-        content. Only equal bytes with different modes are mode-only drift.
+        content. Digests cover the complete bytes; a bounded diff declares any
+        truncation. Only equal bytes with different modes are mode-only drift.
         The observed side is the captured physical file, independent of Git state.
 
         Returns:
@@ -395,15 +396,37 @@ class FlextInfraUtilitiesCodegenFilePlan:
             rendered_mode = (
                 oct(plan.desired_mode) if plan.desired_mode is not None else "absent"
             )
+            observed_digest = (
+                "absent"
+                if raw_before is None
+                else f"sha256:{u.Cli.sha256_bytes(raw_before)}"
+            )
+            desired_digest = (
+                "absent"
+                if plan.desired_content is None
+                else f"sha256:{u.Cli.sha256_bytes(plan.desired_content)}"
+            )
             header = (
                 f"--- {plan.path} (observed mode={observed_mode})"
                 f"\n+++ {plan.path} (rendered mode={rendered_mode})"
+                f"\nobserved_digest={observed_digest}"
+                f"\ndesired_digest={desired_digest}"
             )
             diff = tuple(
-                islice(difflib.unified_diff(old_lines, new_lines, lineterm=""), limit),
+                islice(
+                    difflib.unified_diff(old_lines, new_lines, lineterm=""), limit + 1
+                ),
             )
             if diff:
-                parts.append("\n".join((header, *diff)))
+                completeness = (
+                    f"diff_truncated=true limit={limit}"
+                    if len(diff) > limit
+                    else "diff_truncated=false"
+                )
+                parts.append("\n".join((header, completeness, *diff[:limit])))
+                continue
+            if (raw_before is None) != (plan.desired_content is None):
+                parts.append(f"{header}\n(empty bytes, file presence differs)")
                 continue
             old_bytes = (
                 raw_before.encode("utf-8")

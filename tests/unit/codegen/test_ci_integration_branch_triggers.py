@@ -404,3 +404,30 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
         payload["pre_commit"] = False
         with u.Tests.raises(ValueError, match="pre_commit"):
             m.Infra.MakeSpec.model_validate(payload)
+
+    @staticmethod
+    def test_maintenance_checkout_retains_published_refs() -> None:
+        """Native generation needs published refs without changing the admitted SHA."""
+        spec, rendered = TestsFlextInfraCiIntegrationBranchTriggers._render_workflow(
+            dist="flext-infra",
+            make_profile=c.Infra.MakeProfile.STANDALONE,
+            repository_branch="integration/native-maintenance",
+            ci_trigger_branches=(),
+        )
+        document = tm.ok(u.Cli.yaml_parse(rendered))
+        jobs = u.Cli.json_as_mapping(document["jobs"])
+        maintenance = u.Cli.json_as_mapping(jobs["infra-maintenance"])
+        steps = [
+            u.Cli.json_as_mapping(step)
+            for step in u.Cli.json_as_sequence(maintenance["steps"])
+        ]
+        action = spec.github_actions["checkout"]
+        checkout = next(
+            step
+            for step in steps
+            if step.get("uses") == f"{action.repository}@{action.version}"
+        )
+        inputs = u.Cli.json_as_mapping(checkout["with"])
+        tm.that(inputs["fetch-depth"], eq=0)
+        tm.that(inputs["ref"], eq="${{ steps.admit.outputs.sha }}")
+        tm.that(inputs["persist-credentials"], eq=False)
