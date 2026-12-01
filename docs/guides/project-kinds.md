@@ -28,6 +28,16 @@ kind; every other kind owns its package.
 | `internal`         | yes                  | A first-party repository outside the FLEXT facade family. |
 | `third_party_fork` | external             | A fork that keeps its upstream contracts.                 |
 
+A fork can publish a root `Makefile` for its upstream check. It declares the
+native command under `Infra.codegen.repository.fork_check` in
+`config/codegen.yaml` and records its upstream Git remote. For example, a
+fork whose upstream uses uv and pytest can declare
+`fork_check: uv run --frozen pytest`. The projection exports the Python version
+from the shared toolchain declaration as `UV_PYTHON`. From the fork checkout,
+`flext-infra codegen init` projects the Makefile and `make check` executes the
+command. The fork owns its dependencies, prerequisites and check results.
+An existing upstream Makefile retains ownership of its targets.
+
 ## Consumer repositories
 
 A `consumer` repository has no code of its own. It pins the distribution it consumes,

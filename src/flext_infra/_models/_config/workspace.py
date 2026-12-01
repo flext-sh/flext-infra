@@ -152,6 +152,13 @@ class FlextInfraModelsConfigWorkspace:
     class RepositoryDeltaAnalysisSpec(CandidateDependenciesSpec):
         """Docs, scaffold, integration and analysis part of a repository delta."""
 
+        fork_check: Annotated[
+            str,
+            m.Field(
+                pattern=r"^[A-Za-z0-9./][^\r\n\x00]*$",
+                description="Fork-owned native shell command for its Make check target",
+            ),
+        ] | None = None
         docs_audit: Annotated[
             FlextInfraModelsConfigContract.DocsAuditOverridesSpec,
             m.Field(description="Universal documentation-audit declarations"),

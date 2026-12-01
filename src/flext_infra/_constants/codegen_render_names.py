@@ -18,6 +18,8 @@ class FlextInfraConstantsCodegenRenderNames:
     "Generated source-derived documentation reference index."
     TEMPLATE_VERSION_FILE: ClassVar[str] = "version_file.py.j2"
     "Per-project ``__version__.py`` template."
+    TEMPLATE_FORK_MAKEFILE: ClassVar[str] = "fork_makefile.j2"
+    "Root Makefile for a fork that declares its native check."
     TEMPLATE_MKDOCS_PROJECT: ClassVar[str] = "mkdocs_project.yml.j2"
     "Per-project ``mkdocs.yml`` template."
     TEMPLATE_MKDOCS_ROOT: ClassVar[str] = "mkdocs_root.yml.j2"
