@@ -15,6 +15,8 @@ from tests import c, tm, u
 if TYPE_CHECKING:
     from pathlib import Path
 
+pytestmark = c.Tests.MARK.slow
+
 
 class TestsFlextInfraRopeAnalysis:
     """Behavior contract for Rope-backed semantic analysis."""
