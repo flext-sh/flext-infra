@@ -56,10 +56,10 @@ class FlextInfraPytestDiagExtractor(
     def _extract_report_events(
         cls,
         report_log: Path,
-        diag: p.Infra.DiagResult,
+        diag: m.Infra.DiagResult,
         *,
         interrupted: bool,
-    ) -> p.Infra.DiagResult:
+    ) -> m.Infra.DiagResult:
         """Read real test attempts and every warning independently of terminal text.
 
         Every reported node must show one setup and one teardown phase, plus a
@@ -129,8 +129,8 @@ class FlextInfraPytestDiagExtractor(
     @staticmethod
     def _record_case_event(
         event: p.Infra.PytestReportEvent,
-        diag: p.Infra.DiagResult,
-    ) -> p.Infra.DiagResult:
+        diag: m.Infra.DiagResult,
+    ) -> m.Infra.DiagResult:
         if event.nodeid is None:
             return diag
         if event.report_type == "TestReport":
@@ -157,8 +157,8 @@ class FlextInfraPytestDiagExtractor(
     @staticmethod
     def _record_markdown_properties(
         event: p.Infra.PytestReportEvent,
-        diag: p.Infra.DiagResult,
-    ) -> p.Infra.DiagResult:
+        diag: m.Infra.DiagResult,
+    ) -> m.Infra.DiagResult:
         """Validate public properties once at their typed ingress boundary.
 
         Returns:
@@ -198,7 +198,7 @@ class FlextInfraPytestDiagExtractor(
     def _record_warning(
         event: p.Infra.PytestReportEvent,
         identity: p.Infra.PytestWarningEvent,
-        diag: p.Infra.DiagResult,
+        diag: m.Infra.DiagResult,
     ) -> None:
         if (event.category, event.filename, event.lineno, event.message) != (
             identity.category,
@@ -283,7 +283,7 @@ class FlextInfraPytestDiagExtractor(
         return r.ok(cls._diagnostics_model(diag))
 
     @staticmethod
-    def _diagnostics_model(diag: p.Infra.DiagResult) -> p.Infra.PytestDiagnostics:
+    def _diagnostics_model(diag: m.Infra.DiagResult) -> p.Infra.PytestDiagnostics:
         """Convert mutable extraction state to the canonical diagnostics model.
 
         Returns:

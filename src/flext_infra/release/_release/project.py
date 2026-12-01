@@ -254,16 +254,16 @@ class FlextInfraReleaseReleaseProject(FlextInfraReleaseReleaseMetadata):
         dist: Path,
         destination: Path,
         expectation: p.Infra.ArtifactExpectation,
-    ) -> p.Result[tuple[p.Infra.BuildArtifact, ...]]:
+    ) -> p.Result[tuple[m.Infra.BuildArtifact, ...]]:
         """Validate exactly one wheel and one sdist, then persist the set atomically.
 
         An existing set is immutable: it is accepted only byte for byte.
 
         Returns:
-            The resulting ``p.Result[tuple[p.Infra.BuildArtifact], ...],``.
+            The resulting ``p.Result[tuple[m.Infra.BuildArtifact], ...],``.
 
         """
-        result_type = r[tuple[p.Infra.BuildArtifact, ...]]
+        result_type = r[tuple[m.Infra.BuildArtifact, ...]]
         try:
             entries = tuple(sorted(dist.iterdir()))
         except OSError as exc:
@@ -281,7 +281,7 @@ class FlextInfraReleaseReleaseProject(FlextInfraReleaseReleaseMetadata):
                 f"expected one wheel and one sdist, found "
                 f"{len(wheels)} wheel(s) and {len(sdists)} sdist(s)",
             )
-        built: MutableSequence[p.Infra.BuildArtifact] = []
+        built: MutableSequence[m.Infra.BuildArtifact] = []
         for source in sources:
             validated = cls._validate_artifact(source, expectation)
             if validated.failure:

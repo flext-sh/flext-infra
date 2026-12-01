@@ -32,8 +32,8 @@ class FlextInfraRefactorNamespaceEnforcerProject:
         py_files: Sequence[Path],
         before: p.Infra.ModScanReport,
         after: p.Infra.ModScanReport,
-        rule_deltas: tuple[p.Infra.ViolationsRuleDelta, ...],
-    ) -> p.Infra.ProjectEnforcementReport:
+        rule_deltas: tuple[m.Infra.ViolationsRuleDelta, ...],
+    ) -> m.Infra.ProjectEnforcementReport:
         """Compare one project's observations bracketing the whole workspace repair.
 
         Returns:

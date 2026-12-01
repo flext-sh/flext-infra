@@ -177,7 +177,13 @@ class FlextInfraPytestRunnerBase(s[int]):
         make = u.Infra.load_codegen_inputs(root).unwrap().spec.make
         cache = make.testmon_cache
         tooling = cls._elect_tooling(root)
-        fixture = context.pytest_fixture
+        fixture = (
+            m.Infra.PytestFixture.model_validate(
+                context.pytest_fixture, from_attributes=True
+            )
+            if context.pytest_fixture is not None
+            else None
+        )
         declaration = tooling.tools.pytest.fixture
         runtime_tree_roots: tuple[Path, ...] = ()
         if (
@@ -279,7 +285,7 @@ class FlextInfraPytestRunnerBase(s[int]):
         if tooling.failure:
             msg = f"repository pytest tooling election failed: {tooling.error}"
             raise ValueError(msg)
-        return m.Infra.ToolConfigDocument.model_validate(tooling.value.document)
+        return tooling.value.document
 
     def _deadline_monotonic(
         self, *, execution_mode: c.Infra.PytestExecutionMode
