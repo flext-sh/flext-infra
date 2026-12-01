@@ -32,16 +32,391 @@ SPDX-License-Identifier: MIT
 
 ### Document control
 
-- Version: **1.4**.
-- Date: **2026-11-30**, America/Sao_Paulo.
+- Version: **1.5**.
+- Date: **2026-12-01**, America/Sao_Paulo.
 - Author: **Marlon Costa <marlon.costa@datacosmos.com.br>**, Datacosmos.
 - Delivery status: **IN PROGRESS**.
 - Repository: `flext-sh/flext-infra`.
-- Owning continuation: [PR #2950][handoff-pr], branch
-  `docs/wip-status-20261130`, against `0.12.0-dev`; historical
-  [PR #2948][infra-pr] is merged.
+- Owning continuation: [PR #2960][v15-pr], branch
+  `fix/release-ci-permission-contract-20261201`, against `0.12.0-dev`.
+  Preserve its concurrent Release repair and the original acceptance scope;
+  documentary PR #2950 and historical #2948/#2949 are already merged.
 - Publication scope: update this requested Markdown handoff after the
   concurrent source PRs merged; preserve their complete history.
+
+<!-- checkpoint-v1.5:start -->
+
+**Current execution checkpoint — revision 1.5, 2026-12-01.**
+
+This checkpoint supersedes the status assertions below only for the exact
+revisions and populations stated here. All earlier records remain intact as
+revision-bound history. The existing [PR #2960][v15-pr] owns this continuation at observed HEAD
+`a47a7c0a14993bf450ea5140596bb74180e376f5`, parent `1e37d935`.
+Its concurrent Release permission repair, original acceptance population and
+retirement of temporary diagnostics are preserved. This documentary increment adds no runtime implementation,
+generated projection, lock, workflow trigger, rule, ADR or test change.
+
+**Current identities and evidence.** Integration is
+`3256c552ddab4276d4bc328f74e84d47b078d619`. Documentation
+[PR #2950][handoff-pr] is already merged at
+`df9db5abb6c502bf3ccf2e749b8d19b93625d028`, preserving its final HEAD
+`d16f1b8afab9c789374d2c270f79eaf6b7157013`; do not reopen that delivery.
+The earlier #2949/#2948 merges and the authored Gas City `op` contribution
+remain historical inputs to preserve, with their own unresolved consumer
+acceptance.
+
+[Integration CI 46585641796/job142430750748][v15-infra-ci] passed setup,
+PRIMARY and **2,610 tests in 113.12 s**, with zero captured runtime warnings.
+It used Python **3.13.18** and still installed Rope
+**1.15.2+dc.9@`5cc941b033d49ad710115dd4b2faa352c50b2b7d`**.
+The public provider-removal case passed; its authored test remains blob
+`07ad2b8df8f181e1a033b940765ee8069a1c0869`. Temporary wall spans and
+`-raP` remain, so this is neither an uninstrumented final receipt nor proof
+of supplier adoption or the timeout's cause. [Sonar 142432214167][v15-sonar]
+failed independently. COMPLETE/FULL, separate harness acceptance, native
+convergence and the final published consumer still lack current proof.
+
+Integration #2959 had marked `test_init_command` slow; its ordinary
+population therefore omitted that original acceptance case. The operator's
+unchanged test selection, assertions and two-second budget remain binding.
+A concurrent forward [commit eb201f00][v15-population], authored by
+Marlon Costa and retained in the current PR history, has parent
+`2daf41e4938c92d92e759eee9808e735d20ac8a6`. It removes only the four
+later slow declarations for Git composition, Git worktree state, Rope
+analysis and init, plus the import made unused by that deletion. Its four
+resulting test files match the original `046fcaae` blobs. This document
+adopts that work without recreating it. Its own subsequent CI supplies the
+execution receipt for the restored population below.
+
+[CI 46644417228/job142631728718][v15-population-ci] on `eb201f00`
+completed successfully: setup, PRIMARY and **2,658 tests/177.62 s**,
+with zero captured runtime warnings and three workers. This is 44 more
+executed cases than the immediately preceding 2,614-case receipt; it is not
+a transfer of the earlier reduced-population green. Init passed at log1754
+and the facade case at log2341; their reported call durations were
+**1.94 s and 1.93 s** respectively (log12230-12231), under the original
+two-second budget. These are instrumented run observations, not causal
+attribution or proof of stable headroom. COMPLETE/FULL were skipped.
+[Release plan 46644417069][v15-release-plan-new] succeeded separately on
+`eb201f00`; the prior bootstrap failure below retains its own SHA.
+
+The subsequent [commit1e37d935][v15-retirement], also authored by
+Marlon Costa, removes the temporary facade timing diagnostics from their
+three source owners and changes the native report-args declaration from
+`-raP` to `-ra`. Its only four changed paths are those three owners and
+`config/tooling.yaml`; the permanent profiling documentation and restored
+test files are preserved. This source retirement is preserved in the
+ancestry of the documentary increment and must not be recreated. It is not
+a performance optimization or a qualified causal repair. Integration
+`3256c552` still contains the spans and reduced selection; candidate
+`1e37d935` contains the restored selection, no temporary facade spans and
+`-ra` in the native report policy. The [committed Makefile:174][v15-report-projection]
+still declares `-raP`: its public projection has not converged. The native
+runner reads the elected tooling policy directly
+([command.py:553-567][v15-report-consumer]); it does not consume that
+Make variable. The [open P3 review][v15-report-thread] is therefore valid
+for source/projection coherence and requires canonical Makefile generation.
+The existing maintenance route covers Makefile but has not been invoked in
+this session; no generated line was edited manually. Runtime-policy
+retirement is not proof of complete projection convergence.
+The new [CI46645382222/job142635117249][v15-retirement-ci] ended
+**FAILURE** at PRIMARY: lint reported two findings (log538-543), Pyrefly
+reported zero errors (log548), and the gate exited2 (log561). Tests,
+COMPLETE and FULL were skipped. The detailed lint findings are not
+attributed to a causal source repair by this checkpoint. Preserve reports
+artifact15487772105 and gates artifact15487867031 as this SHA's receipts.
+Its [Release-plan46645382192/job142635116632][v15-retirement-plan]
+succeeded separately. That success does not clear the failed PRIMARY gate.
+Uninstrumented behavior on this candidate and every later HEAD still
+requires its own successful execution. Later results belong in the PR,
+bound to their actual SHAs; the `eb201f00` result is not transferred.
+
+The concurrent forward [cleanup a47a7c0a][v15-return-cleanup], published on
+`1e37d935`, is the source parent of this documentary commit. It replaces
+only the two remaining assignment/immediate-return pairs with the same
+return expressions in `facade_components.py` and `facade_members.py`.
+The authored Ruff catalog selects `ALL` without a RET504 exception; the
+source pattern is confirmed against the installed Ruff 0.17.6 rule. This
+preserves evaluation order, lazy `or`/`any()`, `flat_map`, results and
+error propagation. Its [CI46646824376/job142640174097][v15-cleanup-ci]
+completed successfully: setup and PRIMARY passed, then **2,658 tests in
+152.14 s**, with zero captured runtime warnings. The original init and
+facade cases passed without those temporary source spans (log1788/2367),
+with reported call times **1.84 s / 1.65 s** under the unchanged 2 s limit
+(log5908-5909). Rope remains dc.9 (log466); COMPLETE/FULL were skipped.
+[Release-plan46646824332][v15-cleanup-plan] also passed independently.
+The previous CI's two literal lint messages remain unverified; this newer
+receipt confirms the resulting PRIMARY and test behavior without erasing
+the prior failure. It is diagnostic cleanup, not performance attribution
+or a valid cProfile baseline. The documentary child requires its own CI.
+
+The original facade timeout, `family_flatten` timeout and each init
+timeout remain distinct historical evidence. In particular, retain
+[46418971776/job141849203765][synced-candidate-ci] on `0a0d5ff0`
+(`family_flatten`: 1 failed, 1,052 passed/87.06 s),
+[46418454758/job141849225276][v15-init-release] on `e6e0a809`
+(init: 1 failed, 638 passed/43.64 s), and
+[46420055332/job141852593619][handoff-v11-ci] on `8003713d`
+(init: 1 failed, 600 passed/42.95 s). A later pass, marker change or
+different workflow does not establish any earlier timeout's cause.
+
+**First missing acceptance and responsible owners.** The open criterion
+remains the causal repair of
+`test_removed_provider_leaves_the_regenerated_facade`, including a valid
+cProfile baseline and the real installed public consumer within two seconds.
+The declaring authority is the operator's preserved acceptance and
+[parent AGENTS.md:94-98][v15-profile-authority]. The native profiling
+implementer is CPython `Modules/_lsprof.c`; the consumer is the existing
+Infra capture and public `u.Infra.facade_component_source` operation.
+Rope declaration remains owned by
+[src/flext_infra/config/codegen.yaml:337][v15-catalogue].
+Public contracts, typed models, the direction `c -> t -> p -> m -> u`,
+strict C3 and original error propagation remain binding. No active Bead
+identity, claim, dependency completion or closure is verified.
+
+The historical capture
+`route-49ff338793c448718f756ccb59d6f830.pstats`, SHA-256
+`f68821b406d65f0ac30a885df9e3fd4682f076a379c9c2cf6269bb5fc6abc135`,
+belongs to [46356201714/job141640755907][v15-profile-ci].
+That CI also used Python 3.13.18; log 2454-2457 binds the capture,
+and the cross-thread caller relationships at 2566-2567 do not qualify a
+causal cost ranking. `partial=False` records capture publication rather
+than completion of the public operation. No new profiling execution was
+performed in this session.
+
+The [3.13.18 native source at 0d4bd512][v15-cpython-313] has one
+`currentProfilerContext` per profiler object and shared entry/subentry
+recursion counters (lines 18-57). The same arrangement remains visible in
+[upstream ef61ef62][v15-cpython-main]. The
+[upstream multithreading test:32-40][v15-cpython-test] explicitly leaves
+recursive attribution unqualified. This source audit supports the native
+owner diagnosis; it is not a new measured baseline or a completed fix.
+No existing route examined yields a qualified current cProfile baseline.
+Wall spans are complementary, and the retired thread filter stays retired.
+
+**Reviewable native proposal, not approved or implemented.** Correct
+stack ownership and recursion accounting together at the native profiler,
+separately for each `PyThreadState`, while preserving public cProfile
+behavior and the pstats representation. Qualification must cover overlapping
+threads, real recursion, call/return balance, caller edges and counters,
+then the unchanged Infra public operation on the authenticated installed
+binary. No filtering of threads, serialization, alternate profiler,
+synthetic caller graph or weakened test can stand in for that result.
+This is an owner/acceptance specification for review, not a qualified patch.
+
+The toolchain declares Python `3.13` and
+`python_compile: false` in
+[codegen.yaml:276,465-468][v15-toolchain], projected as
+[.mise.toml:37-48][v15-mise-config]. The
+[committed lock:290-312][v15-python-lock] selects `core:python`
+3.13.18 from python-build-standalone release 20261110 for linux-x64,
+linux-x64-musl, macos-arm64 and windows-x64. A changed native binary and
+its distribution/adoption path require an explicit operator decision.
+No runtime-source, architecture or profiling exception was approved in
+this session. No generic Python upgrade is presented as the repair.
+
+**Supplier and admitted execution route.** Rope [PR #72][rope-pr72] is
+now merged at `50a8207af0a358ec0001945c49fee2cb35b5a5b6`.
+The current `dc-use` is
+`1745c16c46142a7580c848d24fe4978c3022bbd9`, version
+`1.15.2+dc.11`. Its
+[CI 46583849727/job142424780699][v15-rope-ci] proves 53 contracts on
+the installed wheel outside the checkout, followed by **3,530 passed,
+56 skipped and 269 subtests in 39.39 s**. Preserve the earlier
+`9b7bba95/dc.10` supplier receipt separately. The macOS
+[job142424780945][v15-rope-macos] emitted
+`BuildBackendWarning: Editable installation` at log 248; do not claim
+a warning-free supplier toolchain. None of these supplier runs proves
+Infra adoption, performance or profiling correctness.
+
+The required chain remains **catalogue -> native generation/check ->
+make upg -> make setup -> installed SHA/version proof -> original public
+consumer**. Metadata and locks must agree and come from their canonical
+writers. Reconcile supplier scope and its actual qualified revision before
+selection; do not assume that dc.10 or the newer tip alone solves the
+consumer failure.
+
+A native maintenance route now exists, unlike the older snapshots:
+[execution-context.md:261-269][v15-maintenance-contract] and the
+[infra_maintenance.j2 owner][v15-maintenance-owner] declare an authorized
+same-repository PR request bound to its exact HEAD. It produces only
+`Makefile`, `pyproject.toml`, `uv.lock` and `mise.lock`, then an
+immutable candidate for lease-guarded connector publication. Ordinary
+approval CI still consumes frozen locks and forbids upgrade. The connector
+inventory still exposes no native shell execution or workflow dispatch.
+This checkpoint neither creates nor broadens any trigger or execution path.
+The maintenance output contract does not cover
+`.github/workflows/release.yml`; hand-editing it or synthesizing locks
+is not an admitted substitute.
+
+**Preserved Release repair in PR #2960.** The authored template and
+permission regression at `2daf41e4` passed
+[CI 46602450904][v15-template-ci]: **2,614 tests/172.97 s**.
+That population preceded the marker repair. Its
+[Release-plan 46602450883][v15-release-plan-old] failed external-tool
+checksum verification during bootstrap, including its targeted retry;
+retain that failure under `2daf41e4` even though the later
+`eb201f00` plan passed. The generated Release workflow remains
+unmaterialized through its native writer, and the
+[open P1 projection thread][v15-projection-thread] remains a landing
+blocker. The resolved token-scope comment is not approval of that missing
+projection. Preserve this work on its existing continuation; no broader
+maintenance contract is inferred from the documentation request.
+
+**Concurrent fleet census, preserved for later serial units.**
+
+| Root | Integration SHA | Current receipt and remaining limit |
+| --- | --- | --- |
+| FLEXT parent | `9b32938b9bffb449f82a3c7323d0794d44b03961` | [CI 46546108093/job142297142290][v15-parent-ci]: 15 passed, 1 deselected/4.44 s, runtime warnings 0; [Sonar 142297834392][v15-parent-sonar] failed Security C. |
+| Core | `17b82960084cabcdb94645978ddad1de8472237b` | [CI 46464152430/job142008111062][v15-core-ci]: 2,460 passed, 11 deselected/27.17 s; COMPLETE skipped; [Sonar 142008785064][v15-core-sonar] failed Reliability E. |
+| CLI | `b52336ac99880a6cf29ba85e129803a3380c7caa` | [CI 46465650675/job142013467970][v15-cli-ci]: 1,329 passed, 65 deselected/31.33 s; second test step selected zero; COMPLETE skipped; [Sonar 142013976369][v15-cli-sonar] failed Reliability E. |
+| Meltano | `01535310ace11a1cd9d9c51090afab667293ade6` | CI46336426094 remains green; [Docs 46336426004/job141577701809][meltano-docs] failed first at `make gen`: no target, exit 2, before the secondary missing upload. |
+| AI Hub | `4df8815e211e1a90410be503257e76784f2b40c9` | [CI 46594931824/job142465494364][v15-ai-ci]: 1,903 passed, 683 deselected/163.34 s and 16 policy cases/6.03 s; COMPLETE skipped; [Release 46594932094/job142472074840][v15-ai-release] failed Boot. |
+
+Parent `9b32938b` actually pins Infra
+`a6cafe0ad46d2886a13a9783b666ee1d0cff3384`, Core `17b82960`,
+CLI `b52336ac` and Meltano `01535310`; its CI authenticates these
+checkouts. The historical parent
+[46398554056/job141778730487][parent-ci] still records
+`ModelMetaclass.model_fields` before test collection on `58ce3f1b`,
+with Infra `86a6956e`. The newer small parent test population does not
+independently explain that historical cause.
+
+AI Hub's historical [46349311906/job141618898845][aihub-ci] on
+`b1714282` retains the GNU Make resolution failure and 1 failed,
+228 passed, 674 deselected/23.32 s. The case with the same name passes at
+`4df8815e`, log 893; unchanged test semantics and causal attribution
+were not requalified by this census. Its newer Release failure is
+different: `mise lock --global` rejected ruff linux-x64 lock-time
+provenance verification at log 490, propagated through `custom.mk:450`
+and exited 2. The candidate validation's green inside that Release run
+does not clear its failed Boot job.
+
+Parent [#769][parent-pr] is merged, final HEAD
+`33fc18f58dff9ea0318cda978a46764951b7846b`, integration commit
+`0641b4903353c5f22770945928743ec1e628d389`. That commit has one
+parent, `df2e1de764c81bef59099c3b724a438942980c5e`; do not call it
+a normal two-parent merge. [HEAD-to-tip comparison][v15-parent769-compare]
+is diverged, ahead 7 / behind 25. Its old branch returned 404; the commit
+and PR remain readable. The only returned review is COMMENTED
+6110325475 on older `58ce3f1b`, not a review of the final HEAD.
+Preserve the integrated result and reconcile forward.
+
+Parent [#772][parent-pr772] and [#773][parent-pr773] are closed,
+not merged, with auto-merge now null. Their refs still exist at
+`a9789a53b9c8c0cebee1a8c711bac6bbb522f8bc` and
+`35d2e9d13f3754457b4d7ff265957a796bb35dc8`.
+Their closure comments say they were superseded by #769; both review
+lists are empty. This is lifecycle evidence, not proof of absorption.
+[Comparison #772-to-tip][v15-parent772-compare] is ahead 11 / behind 1;
+[#773-to-tip][v15-parent773-compare] is ahead 11 / behind 18.
+
+The 13 member gitlinks from #772 were compared individually with the
+actual current parent pins: six are ancestral, DB Oracle is identical,
+and six remain divergent, each with two commits outside the current
+pin's ancestry: auth, dbt-ldap, dbt-ldif, dbt-oracle, dbt-oracle-wms
+and grpc. The #773 comparison covered 31 member pins: seven ancestral
+(API, CLI, Core, Infra, LDAP, LDIF, tests), 24 divergent, each with
+one commit outside the current pin's ancestry. Of its 30 non-gitlink
+changes, 21 match the current blob/removal result and nine differ:
+the flext-law and WIP skills, WIP readiness, AGENTS, ADR018, ADR032,
+Make/testing guides and the stabilization checkpoint. Difference in
+ancestry is not proof of lost functionality; semantic reconciliation
+of these differences remains unverified. Neither preserved ref is
+qualified for removal.
+
+The observed open-PR census was zero for parent/Core/CLI/Meltano.
+AI Hub [#2069][v15-ai-pr] remains open on `wip/aihub-3ohgm`,
+HEAD `2ffd138391475b7d1580cc44e210407e47f45301`; preserve its work
+and re-read its current reviews and CI when that unit is reached.
+The parent also has a separate failed Dependabot root run 46561108705,
+whose cause was not investigated here. These units remain serial
+follow-up scope; this Infra checkpoint does not start their repairs.
+
+**Current traceability ledger.**
+
+```text
+item | command | directory | exit | decisive output | receipt/SHA | file:line
+integration | existing make setup/check/tests CI | Infra3256c552 | 0 | 2610passed/113.12s;warnings 0;Ropedc.9;reduced population | 46585641796/142430750748 | CI log:12094,12106;codegen.yaml:337
+population | existing make setup/check/tests CI | PR2960 eb201f00 | 0 | 2658passed/177.62s;warnings0;init1.94s/facade1.93s;COMPLETE/FULL skipped | 46644417228/142631728718 | CI log:1754,2341,12227,12230-12231,12249
+retirement | GitHub commit/diff read | PR2960 1e37d935 | API success | temporary spans and -raP removed;permanent docs and restored tests retained | 1e37d935,parenteb201f00 | facade_components.py;facade_members.py;source_bases_runtime.py;config/tooling.yaml
+retirement-ci | existing make check PRIMARY | PR2960 1e37d935 | 2 | lint2findings;Pyrefly0;tests/COMPLETE/FULL skipped;cause unverified | 46645382222/142635117249;artifacts15487772105,15487867031 | CI log:538-548,561
+return-cleanup | GitHub immutable commit/tree/source review | PR2960 a47a7c0a | API success | concurrent cleanup preserved;two direct returns;+2/-4;no policy/test/lock change | a47a7c0a14993bf450ea5140596bb74180e376f5 | tooling.yaml:195-197;facade_components.py:747-751;facade_members.py:656-662
+cleanup-ci | existing make setup/check/tests CI | PR2960 a47a7c0a | 0 | 2658passed/152.14s;warnings0;init1.84s/facade1.65s;2s;Ropedc.9;COMPLETE/FULL skipped | 46646824376/142640174097 | CI log:466,1788,2367,5905,5908-5909,5919
+profile-history | existing CI log read | Infra historical runner | attribution invalid | Python3.13.18;published pstats crosses thread callers | 46356201714/141640755907/f68821b4 | CI log:2454-2457,2566-2567
+profile-owner | GitHub CPython source/test reads | python/cpython | API success | shared context and recursion state persist;no new execution | 0d4bd512,ef61ef62 | Modules/_lsprof.c:18-57;test_cprofile.py:32-40
+runtime-admission | catalogue and native lock read | Infra3256c552 | API success | compile=false;core:python3.13.18/PBS20261110;binary-change decision pending | 3256c552 | codegen.yaml:276,465-468;mise.lock:290-312
+maintenance | existing contract/template read | Infra3256c552 | API success | exact-head native route exists;four outputs;Release projection excluded | 3256c552 | execution-context.md:261-269;infra_maintenance.j2:33-45
+release-template | existing CI/Release-plan read | PR2960 2daf41e4 | mixed | 2614passed/172.97s;bootstrap checksum failure;projection P1 open | 46602450904;46602450883 | release.yml.j2:80;PR review4750872092
+release-plan-new | existing Release-plan read | PR2960 eb201f00 | success | newer plan passed;does not erase prior failure or publish workflow | 46644417069 | PR2960 current checks
+supplier | existing native wheel/full tests | Rope1745c16c | 0 | 53contracts;3530passed56skipped269subtests/39.39s;macOS warning separate | 46583849727/142424780699;142424780945 | CI log:1019,8751;macOS log:248
+fleet | refs/trees/PR/CI and member compares | FLEXT/AI Hub remote | API success | newer pins preserved;772/773 still divergent;Sonar/Release failures separate | parent9b32938b;AIHub4df8815e | parent AGENTS.md:202-211,1590-1597
+tracking | connector-only visibility | Beads/OpenViking/coordination/local WIP | unverified | no claim,update,closure or cleanup attested | unverified | AGENTS.md:302-308
+```
+
+**Current continuation prompt — revision 1.5.**
+
+```text
+Continue a entrega AI Hub/FLEXT autorizada pelo primeiro aceite não comprovado.
+Use somente o conector GitHub e feedback CI. Leia o checkpoint 1.5 deste
+documento e a continuação Infra #2960; revalide refs, HEADs, reviews e recibos.
+Não reabra #2948/#2949/#2950 nem recrie trabalhos já integrados.
+
+Preserve o reparo Release, a restauração dos testes em eb201f00 e a retirada
+concorrente de spans/-raP em 1e37d935, filho de eb201f00.
+CI 46644417228/job142631728718 em eb201f00 passou 2658 testes/177.62s,
+init 1.94s e facade 1.93s, warnings0, ainda com instrumentação.
+Revalide a operação sem instrumentação e os gates no novo HEAD documental;
+não transfira resultados entre SHAs ou populações.
+CI 1e37 falhou em PRIMARY/lint (2 findings); testes/COMPLETE/FULL não
+executaram. A limpeza dos dois retornos em a47a7c0a é o parent authored
+desta revisão; comprove PRIMARY e a população original no SHA publicado.
+As mensagens literais do lint anterior permanecem unverified.
+CI 46646824376/job142640174097 em a47a7c0a passou setup/PRIMARY e 2.658
+casos em 152,14 s; zero warnings, init 1,84 s e fachada 1,65 s sob 2 s,
+sem spans temporários.
+Rope continua dc.9; COMPLETE/FULL pulados. Esse verde não qualifica o
+novo HEAD documental nem explica causalmente os timeouts anteriores.
+Mantenha separados family_flatten, init, facade e cada falha de bootstrap.
+
+O primeiro aceite causal continua aberto: baseline cProfile válido e facade
+pública original em 2 s no consumidor instalado, sem mudar semântica/testes.
+Perfil f68821b4 é histórico em Python 3.13.18 e inválido para atribuição entre
+threads. Nenhum novo perfil foi executado nesta sessão. Spans complementam;
+não substituem cProfile. Não restaure o filtro de threads aposentado.
+
+A proposta revisável é corrigir pilha e recursão por PyThreadState no owner
+CPython, preservando cProfile/pstats, e qualificar o binário antes da adoção.
+Não há patch ou exceção aprovado. A toolchain compile=false/core:python
+exige decisão explícita antes de alterar fornecedor/distribuição do binário.
+
+A manutenção nativa existente admite só Makefile, pyproject.toml, uv.lock,
+mise.lock; não publica release.yml. Preserve o P1 da projeção Release e os
+gates correspondentes. Não crie gatilhos, alargue contratos ou edite
+locks/projeções manualmente. Catálogo->geração/check->upg->setup->SHA
+instalado->consumidor público permanece obrigatório.
+
+Rope dc-use 1745c16c/dc.11 tem recibos próprios; não é adoção pelo Infra,
+que ainda instala 5cc941b0/dc.9. Preserve a prova histórica 9b7bba95/dc.10.
+Spans temporários e -raP foram retirados dos owners e da política nativa
+em 1e37d935. A projeção Makefile ainda declara -raP: preserve o P3 e gere
+pelo escritor canônico, sem edição manual. Preserve a documentação
+permanente e comprove a operação sem instrumentação no SHA correspondente.
+
+Conclua esta unidade antes dos pais/membros/AI Hub. Pai #769 já integrado;
+#772/#773 fechadas mas refs/conteúdos divergentes exigem reconciliação.
+Não declare cleanup, reviews, Beads/OpenViking ou WIP local sem prova real.
+Atualize checkpoint/Markdown com recibos posteriores, sem apagar os antigos.
+IN PROGRESS até todo escopo integrado, revisado, verde e comprovado na
+entrada pública do runtime instalado e no consumidor real.
+```
+
+**Preserved revision-bound history — versions 1.0 through 1.4.**
+All uses of "current", "open", "pending" and continuation instructions below
+refer to their original snapshots. The revision 1.5 checkpoint above is the
+current continuation cursor; it does not rewrite their historical receipts.
+
+<!-- checkpoint-v1.5:end -->
 
 **Integration checkpoint after #2953.** The integration branch advanced to
 `632828f53a3727a5d457a1050d8c3563b63173fc`. Its [ordinary CI](https://github.com/flext-sh/flext-infra/actions/runs/46454260980/job/141972786738)
@@ -725,6 +1100,7 @@ Declare DONE apenas após todo o aceite integrado; até lá, IN PROGRESS.
 | 1.2     | 2026-11-30 | Marlon Costa, Datacosmos | Qualified two historical references; recorded terminal integration CI/Sonar and the documentation revision 1.1 timeout without transferring results to a new HEAD                           |
 | 1.3     | 2026-11-30 | Marlon Costa, Datacosmos | Preserved concurrent documentation; added parent #773 and auto-merge risks, historical preservation and cleanup evidence, native document convergence and the refreshed continuation prompt |
 | 1.4     | 2026-11-30 | Codex                    | Recorded #2953 integration CI, installed Rope identity, Sonar and maintenance admission.                                                                                                    |
+| 1.5 | 2026-12-01 | Marlon Costa, Datacosmos | Reconciled Infra/Release/fleet receipts and concurrent population/diagnostic retirement; preserved history; recorded the native cProfile/toolchain decision, maintenance boundary and current continuation. |
 
 [infra-pr]: https://github.com/flext-sh/flext-infra/pull/2948
 [old-pr]: https://github.com/flext-sh/flext-infra/pull/2942
@@ -778,3 +1154,51 @@ Declare DONE apenas após todo o aceite integrado; até lá, IN PROGRESS.
 
 [handoff-pr]: https://github.com/flext-sh/flext-infra/pull/2950
 [parent-pr773]: https://github.com/flext-sh/flext/pull/773
+
+[v15-pr]: https://github.com/flext-sh/flext-infra/pull/2960
+[v15-infra-ci]: https://github.com/flext-sh/flext-infra/actions/runs/46585641796/job/142430750748
+[v15-sonar]: https://github.com/flext-sh/flext-infra/runs/142432214167
+[v15-population]: https://github.com/flext-sh/flext-infra/commit/eb201f002a023da0d3e06c6f15017dc81cf0b10c
+[v15-population-ci]: https://github.com/flext-sh/flext-infra/actions/runs/46644417228/job/142631728718
+[v15-release-plan-new]: https://github.com/flext-sh/flext-infra/actions/runs/46644417069
+[v15-init-release]: https://github.com/flext-sh/flext-infra/actions/runs/46418454758/job/141849225276
+[v15-profile-authority]: https://github.com/flext-sh/flext/blob/9b32938b9bffb449f82a3c7323d0794d44b03961/AGENTS.md#L94-L98
+[v15-catalogue]: https://github.com/flext-sh/flext-infra/blob/3256c552ddab4276d4bc328f74e84d47b078d619/src/flext_infra/config/codegen.yaml#L337
+[v15-profile-ci]: https://github.com/flext-sh/flext-infra/actions/runs/46356201714/job/141640755907
+[v15-cpython-313]: https://github.com/python/cpython/blob/0d4bd512fc429e3d4eacdd113c975e161f21644d/Modules/_lsprof.c#L18-L57
+[v15-cpython-main]: https://github.com/python/cpython/blob/ef61ef623542deb2db83d0871fe401c1efa01a45/Modules/_lsprof.c#L18-L57
+[v15-cpython-test]: https://github.com/python/cpython/blob/ef61ef623542deb2db83d0871fe401c1efa01a45/Lib/test/test_free_threading/test_cprofile.py#L32-L40
+[v15-toolchain]: https://github.com/flext-sh/flext-infra/blob/3256c552ddab4276d4bc328f74e84d47b078d619/src/flext_infra/config/codegen.yaml#L465-L468
+[v15-mise-config]: https://github.com/flext-sh/flext-infra/blob/3256c552ddab4276d4bc328f74e84d47b078d619/.mise.toml#L37-L48
+[v15-python-lock]: https://github.com/flext-sh/flext-infra/blob/3256c552ddab4276d4bc328f74e84d47b078d619/mise.lock#L290-L312
+[v15-rope-ci]: https://github.com/marlon-costa-dc/rope/actions/runs/46583849727/job/142424780699
+[v15-rope-macos]: https://github.com/marlon-costa-dc/rope/actions/runs/46583849727/job/142424780945
+[v15-maintenance-contract]: https://github.com/flext-sh/flext-infra/blob/3256c552ddab4276d4bc328f74e84d47b078d619/docs/guides/execution-context.md#L261-L269
+[v15-maintenance-owner]: https://github.com/flext-sh/flext-infra/blob/3256c552ddab4276d4bc328f74e84d47b078d619/src/flext_infra/templates/project/base/.github/workflows/_fragments/infra_maintenance.j2#L33-L45
+[v15-template-ci]: https://github.com/flext-sh/flext-infra/actions/runs/46602450904
+[v15-release-plan-old]: https://github.com/flext-sh/flext-infra/actions/runs/46602450883
+[v15-projection-thread]: https://github.com/flext-sh/flext-infra/pull/2960#discussion_r4750872092
+[v15-parent-ci]: https://github.com/flext-sh/flext/actions/runs/46546108093/job/142297142290
+[v15-parent-sonar]: https://github.com/flext-sh/flext/runs/142297834392
+[v15-core-ci]: https://github.com/flext-sh/flext-core/actions/runs/46464152430/job/142008111062
+[v15-core-sonar]: https://github.com/flext-sh/flext-core/runs/142008785064
+[v15-cli-ci]: https://github.com/flext-sh/flext-cli/actions/runs/46465650675/job/142013467970
+[v15-cli-sonar]: https://github.com/flext-sh/flext-cli/runs/142013976369
+[v15-ai-ci]: https://github.com/datacosmos-br/ai-hub/actions/runs/46594931824/job/142465494364
+[v15-ai-release]: https://github.com/datacosmos-br/ai-hub/actions/runs/46594932094/job/142472074840
+[v15-parent769-compare]: https://github.com/flext-sh/flext/compare/33fc18f58dff9ea0318cda978a46764951b7846b...9b32938b9bffb449f82a3c7323d0794d44b03961
+[v15-parent772-compare]: https://github.com/flext-sh/flext/compare/a9789a53b9c8c0cebee1a8c711bac6bbb522f8bc...9b32938b9bffb449f82a3c7323d0794d44b03961
+[v15-parent773-compare]: https://github.com/flext-sh/flext/compare/35d2e9d13f3754457b4d7ff265957a796bb35dc8...9b32938b9bffb449f82a3c7323d0794d44b03961
+[v15-ai-pr]: https://github.com/datacosmos-br/ai-hub/pull/2069
+[v15-retirement]: https://github.com/flext-sh/flext-infra/commit/1e37d93593b472823458571919df6912ea82521d
+[v15-retirement-ci]: https://github.com/flext-sh/flext-infra/actions/runs/46645382222/job/142635117249
+[v15-retirement-plan]: https://github.com/flext-sh/flext-infra/actions/runs/46645382192/job/142635116632
+
+[v15-return-cleanup]: https://github.com/flext-sh/flext-infra/commit/a47a7c0a14993bf450ea5140596bb74180e376f5
+
+[v15-report-projection]: https://github.com/flext-sh/flext-infra/blob/1e37d93593b472823458571919df6912ea82521d/Makefile#L174
+[v15-report-consumer]: https://github.com/flext-sh/flext-infra/blob/1e37d93593b472823458571919df6912ea82521d/src/flext_infra/validate/_pytest_runner/command.py#L553-L567
+[v15-report-thread]: https://github.com/flext-sh/flext-infra/pull/2960#discussion_r4754032965
+
+[v15-cleanup-ci]: https://github.com/flext-sh/flext-infra/actions/runs/46646824376/job/142640174097
+[v15-cleanup-plan]: https://github.com/flext-sh/flext-infra/actions/runs/46646824332
