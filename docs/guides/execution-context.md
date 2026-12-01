@@ -1381,10 +1381,10 @@ without replacing an installation.
 Before accepting a phase, retain evidence of complete consumer rewiring and
 superseded-path removal, domain-correct reuse and net-negative simplification
 without functional reduction. Global make-check/verification-loop own runtime,
-native gates and receipt requirements. A successful publication is not proof of
-lint/type/test success or idempotence: run `make check` twice on the unchanged
-candidate, then validate runtime and run `make tests`; report failed or unexecuted
-scopes. After a source change, restart with `make setup` before `make check`.
+native gates and receipt requirements. Run `make check` once for the revision and scope, then
+`make tests`. The check records convergence of its internal generation, repair
+and formatting passes. Validate the consumer at that revision and report any
+failed or unexecuted scope. After a source change, restart with `make setup` before `make check`.
 
 Security gates reuse the gate-base source discovery (`source_scan.roots`) and
 native runner. Explicit file targets and generated Python remain auditable;
@@ -1489,8 +1489,8 @@ Generation is also the single writer under deletion (`flext-b4gw3.6`): a
 contract carrying the projection docstring whose model is gone retires from its
 authored holder, and a generated protocol module left without models retires
 whole. The retirement is hidden from the rest of the same candidate, so the `p`
-facade and the `_protocols` lazy exports drop the retired holder in that run and
-a second `make check` writes nothing. Authored contracts are never retired.
+facade and the `_protocols` lazy exports drop the retired holder in that run.
+The check's final internal pass records zero changes. Authored contracts are never retired.
 Persisted model fields name their concrete model directly (ADR-018 amendment
 2026-11-09), and consumers receive the `p` contract; the deferred
 `t.schema_for_model` form is no longer used at the field boundary. This is
