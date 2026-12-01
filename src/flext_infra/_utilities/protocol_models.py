@@ -1218,9 +1218,17 @@ class FlextInfraUtilitiesModelsProtocol:
             """
             module = self.project.get_module(family_module)
             owners: dict[str, tuple[Path, set[tuple[str, ...]]]] = {}
+            # A nested model the family redeclares shadows the inherited one
+            # under MRO; only the family's own declaration is projected.
+            shadowed: dict[str, set[tuple[str, ...]]] = {}
             for statement in family_source.body:
                 if not isinstance(statement, ast.ClassDef) or not statement.bases:
                     continue
+                overrides = {
+                    member.name
+                    for member in statement.body
+                    if isinstance(member, ast.ClassDef)
+                }
                 family = self._source_class(module.get_attribute(statement.name))
                 for base in family.get_superclasses():
                     if not self.py_class(base):
@@ -1234,14 +1242,20 @@ class FlextInfraUtilitiesModelsProtocol:
                     ):
                         continue
                     name, owner = self._source_class_identity(base)
-                    owners.setdefault(name, (path, set()))[1].add(
-                        tuple(owner.split("."))
+                    scope = tuple(owner.split("."))
+                    owners.setdefault(name, (path, set()))[1].add(scope)
+                    shadowed.setdefault(name, set()).update(
+                        (*scope, member) for member in overrides
                     )
             for name, (source, scopes) in owners.items():
                 tree = ast.parse(self.project.source_text(source), filename=str(source))
                 self.source_module_names[id(tree)] = name
                 for model, path in self._source_model_classes(tree, name):
-                    if any(path[: len(scope)] == scope for scope in scopes):
+                    if any(
+                        path[: len(scope)] == scope
+                        and path[: len(scope) + 1] not in shadowed[name]
+                        for scope in scopes
+                    ):
                         yield model, path, tree
 
         def _source_model_sources(self) -> p.Result[Mapping[Path, str]]:

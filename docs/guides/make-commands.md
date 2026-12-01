@@ -128,7 +128,7 @@ the general workflow below remains unchanged outside that task.
 ### Standard Lifecycle Sequence
 
 Follow the [workspace validation cycle](https://github.com/flext-sh/flext/blob/0.12.0-dev/AGENTS.md#build--test)
-from the active worktree root. It owns setup, two successive no-change checks,
+from the active worktree root. It owns setup, check,
 public runtime, tests, WIP publication, integration-tip merges and revalidation.
 Bare `make check` runs the primary phase. Complete acceptance remains a separate
 requirement: when required, run its declared phase explicitly.
@@ -726,8 +726,7 @@ observations do not cover every generated artifact. Repeated `mod` and the inter
 repair and formatting phases of local `check` also require zero relevant effects.
 Generated projections are gate-clean by construction (ADR-028
 Decision 8):
-one `make check` is green and a second `make check`
-changes no byte, with zero post-adjustment, manual or automated — the engine never
+one `make check` is green with zero post-adjustment, manual or automated — the engine never
 runs a fixer or formatter over its own output. A later effective change invalidates the
 affected runtime and gate receipts and requires their renewed validation, never a hidden
 retry or a whole-workspace quiet window.

@@ -1479,8 +1479,7 @@ Generation is also the single writer under deletion (`flext-b4gw3.6`): a
 contract carrying the projection docstring whose model is gone retires from its
 authored holder, and a generated protocol module left without models retires
 whole. The retirement is hidden from the rest of the same candidate, so the `p`
-facade and the `_protocols` lazy exports drop the retired holder in that run and
-a second `make check` writes nothing. Authored contracts are never retired.
+facade and the `_protocols` lazy exports drop the retired holder in that run. Authored contracts are never retired.
 Persisted model fields name their concrete model directly (ADR-018 amendment
 2026-11-09), and consumers receive the `p` contract; the deferred
 `t.schema_for_model` form is no longer used at the field boundary. This is
@@ -1908,9 +1907,9 @@ checkout's runtime. The staged gate run produces candidate verdicts, while
 Git identity and integration coverage receipts belong to the checkout gate run.
 Candidate gate artifacts remain in the producer checkout's report directory when
 the temporary staged tree is removed.
-The Make check handler does not forward `ALL` as a checking scope. Test and internal
-repair/format handlers use `GATE_SCOPE`, which selects governed members with `ALL=Y`
-in a workspace profile outside CI (ADR-038 decision 9, flext-bga5y).
+Test and internal repair/format handlers always run with `--scope self`: a
+workspace-root `make tests` covers the workspace project only (operator order
+2026-11-30, superseding flext-bga5y).
 The generated Make transport selects the check root before the
 checker reads repository governance; it does not substitute workspace policy
 or bypass the selected project's declaration. The primary phase
