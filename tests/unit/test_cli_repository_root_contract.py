@@ -77,6 +77,7 @@ class TestsFlextInfraCliRepositoryRootContract:
                 for command in (
                     "cooldown-admission",
                     "upg-bounds",
+                    "upg-uv-locks",
                     "verify-pin-convergence",
                 )
             ],

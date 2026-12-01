@@ -421,6 +421,18 @@ class FlextInfraModelsWorkspace:
 
         model_config: ClassVar[t.ConfigDict] = m.ConfigDict(populate_by_name=True)
 
+    class UpgUvLocksRequest(WorkspaceRequest):
+        """One native uv lock resolution pass over a governed workspace."""
+
+        upgrade: Annotated[
+            bool,
+            m.Field(description="Move every pin to the newest admitted release"),
+        ] = False
+        packages: Annotated[
+            tuple[str, ...],
+            m.Field(description="Distributions the upgrade may move"),
+        ] = ()
+
     class NativeGateRequest(WorkspaceRequest):
         """A native command admitted to the shared host gate queue."""
 

@@ -55,7 +55,8 @@ class TestsFlextInfraCodegenMakeUpgrade:
             '$(UV) lock --project "$(RUNTIME_ROOT)"',
             "$(SYNC_UPGRADE_EXECUTOR_PRE_RESOLUTION_RECIPE)",
             "$(EXECUTOR_FLEXT_INFRA) deps cooldown-admission",
-            "$(UV) lock $(UV_UPGRADE_ARGS)",
+            "$(EXECUTOR_FLEXT_INFRA) deps upg-uv-locks",
+            "$(EXECUTOR_FLEXT_INFRA) deps upg-bounds",
             "$(INSTALL_RUNTIME_RECIPE)",
             "$(EXECUTOR_FLEXT_INFRA) deps verify-pin-convergence",
         )
