@@ -11,6 +11,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import os
+import shutil
 from collections.abc import Mapping
 from contextlib import contextmanager
 from pathlib import Path
@@ -28,6 +29,54 @@ if TYPE_CHECKING:
 @c.Tests.MARK.slow
 class TestsFlextInfraReleaseProtocol:
     """Behavior contract for the release protocol."""
+
+    @u.Tests.fixture(scope="class")
+    @staticmethod
+    def provisioned_workspace(
+        tmp_path_factory: t.Tests.TempPathFactory,
+    ) -> Path:
+        """Provision once per class; tests copy from this."""
+        tmp = tmp_path_factory.mktemp("provisioned")
+        workspace, _ = u.Tests.render_make_environment(
+            tmp,
+            c.Infra.MakeProfile.STANDALONE,
+            bootstrap=True,
+            skip_beads=True,
+            shape=u.Tests.MakeEnvironmentShape(
+                project_name="workspace",
+                version=c.Tests.RELEASE_VERSION_PRERELEASE,
+            ),
+        )
+        (workspace / ".ignore").write_text(
+            tm.ok(
+                u.Infra.render_project_gitignore(
+                    config.Infra.codegen,
+                    profile=c.Infra.MakeProfile.STANDALONE,
+                    project_name=workspace.name,
+                )
+            ),
+            encoding="utf-8",
+        )
+        outcome = tm.ok(
+            u.Tests.run_isolated_make(
+                ["upg"],
+                cwd=workspace,
+                env={
+                    "UV_OFFLINE": c.ParserBooleanToken.ZERO,
+                    "MISE_TRUSTED_CONFIG_PATHS": str(workspace),
+                },
+                private_env={
+                    "GITHUB_TOKEN": t.SecretStr(os.environ["GITHUB_TOKEN"]),
+                },
+            )
+        )
+        tm.that(
+            u.Cli.process_succeeded(outcome.outcome),
+            truth=True,
+            msg=outcome.stderr + outcome.stdout,
+        )
+        u.Tests.commit_git_changes(workspace, "chore: seed release resolution inputs")
+        return workspace
 
     class TestsDefaultMergeMessage:
         """A GitHub default merge message states its title in the body."""
@@ -209,6 +258,7 @@ class TestsFlextInfraReleaseProtocol:
     def _release_lane_workspace(
         tmp_path: Path,
         runtime_environment: Mapping[str, str] | None = None,
+        provisioned: Path | None = None,
     ) -> Path:
         """Return a pre-release workspace that can push to a local bare origin.
 
@@ -216,6 +266,53 @@ class TestsFlextInfraReleaseProtocol:
             A pre-release workspace that can push to a local bare origin.
 
         """
+        if provisioned is not None:
+            dest = tmp_path / "workspace"
+            if dest.exists():
+                shutil.rmtree(dest)
+            shutil.copytree(provisioned, dest, symlinks=True)
+            workspace = dest
+            local_origin = tmp_path / "remote"
+            bare_origin = u.Tests.configure_local_origin(workspace, local_origin)
+            provider = u.Tests.provider()
+            tm.ok(
+                u.Cli.run_checked(
+                    [
+                        c.Infra.GIT,
+                        "remote",
+                        "set-url",
+                        "origin",
+                        f"{provider.base_url}/release-fixture.git",
+                    ],
+                    cwd=workspace,
+                ),
+            )
+            u.Tests.git_bootstrap(
+                workspace,
+                (
+                    "config",
+                    "--local",
+                    f"url.{bare_origin}.insteadOf",
+                    f"{provider.base_url}/release-fixture.git",
+                ),
+            )
+            tm.ok(
+                u.Cli.run_checked(
+                    [
+                        c.Infra.GIT,
+                        "remote",
+                        "set-url",
+                        "--add",
+                        "--push",
+                        "origin",
+                        bare_origin.as_posix(),
+                    ],
+                    cwd=workspace,
+                ),
+            )
+            u.Tests.checkout_integration(workspace)
+            return workspace
+
         if runtime_environment is None:
             workspace = u.Tests.create_release_workspace(
                 tmp_path,
@@ -226,6 +323,7 @@ class TestsFlextInfraReleaseProtocol:
                 tmp_path,
                 c.Infra.MakeProfile.STANDALONE,
                 bootstrap=True,
+                skip_beads=True,
                 shape=u.Tests.MakeEnvironmentShape(
                     project_name="workspace",
                     version=c.Tests.RELEASE_VERSION_PRERELEASE,
@@ -332,6 +430,7 @@ class TestsFlextInfraReleaseProtocol:
         cls,
         tmp_path: Path,
         runtime_environment: Mapping[str, str] | None = None,
+        provisioned: Path | None = None,
     ) -> Generator[tuple[Path, Path]]:
         """Yield the release-lane fixture with the recording ``gh`` shim on PATH.
 
@@ -343,7 +442,7 @@ class TestsFlextInfraReleaseProtocol:
             The clean integration checkout and the GitHub command log.
 
         """
-        workspace = cls._release_lane_workspace(tmp_path, runtime_environment)
+        workspace = cls._release_lane_workspace(tmp_path, runtime_environment, provisioned)
         gh_log = u.Tests.cli_shim(tmp_path / "bin", c.Infra.GH)
         shim_path = f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}"
         with u.Tests.env_vars_context(
@@ -842,12 +941,12 @@ class TestsFlextInfraReleaseProtocol:
         self,
         tmp_path: Path,
         hermetic_git_environment: Mapping[str, str],
+        provisioned_workspace: Path,
     ) -> None:
         """Stamp, commit on the release lane, push it, and open the pull request."""
-        with self._lane_with_shim(tmp_path, hermetic_git_environment) as (
-            workspace,
-            gh_log,
-        ):
+        with self._lane_with_shim(
+            tmp_path, hermetic_git_environment, provisioned_workspace
+        ) as (workspace, gh_log):
             integration = u.Tests.integration_branch(workspace)
             # flext-core caches the parsed pyproject per process; a warm cache
             # holding the pre-stamp document must not leak into the projections.
