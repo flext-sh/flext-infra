@@ -1187,7 +1187,6 @@ class FlextInfraUtilitiesCodemodRules(
         )
 
     @staticmethod
-    @cache
     def _catalog_file_sources(rule_dir: Path) -> list[tuple[Path, str]]:
         """Authenticate live catalog bytes before selecting the parsed-rule memo.
 
