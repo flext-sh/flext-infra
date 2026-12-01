@@ -881,7 +881,8 @@ class TestsFlextInfraReleaseProtocol:
             tm.that(head, eq=c.Infra.RELEASE_COMMIT_SUBJECT.format(version="0.1.0"))
             # The docs projections render the version; the release commit
             # carries them regenerated, so the lane is a `gen check` fixed point.
-            # Resolution stays owned by make upg, not the version operation.
+            # The lock is relocked for the bump alone: only the project
+            # version line changes; resolution stays owned by make upg.
             committed = tm.ok(
                 u.Cli.capture(
                     [c.Infra.GIT, "show", "--name-only", "--format=", c.Infra.GIT_HEAD],
@@ -890,8 +891,23 @@ class TestsFlextInfraReleaseProtocol:
             )
             tm.that(committed, has=[c.PYPROJECT_FILENAME, "docs/index.md"])
             for lock, before in locks:
-                tm.that(lock.read_text(encoding="utf-8"), eq=before)
-                tm.that(committed, lacks=lock.relative_to(workspace).as_posix())
+                after = lock.read_text(encoding="utf-8").splitlines()
+                tm.that(len(after), eq=len(before.splitlines()))
+                changed = [
+                    (old, new)
+                    for old, new in zip(before.splitlines(), after, strict=True)
+                    if old != new
+                ]
+                tm.that(
+                    changed,
+                    eq=[
+                        (
+                            f'version = "{c.Tests.RELEASE_VERSION_PRERELEASE}"',
+                            f'version = "{c.Tests.RELEASE_VERSION_BASE}"',
+                        )
+                    ],
+                )
+                tm.that(committed, has=lock.relative_to(workspace).as_posix())
             tm.that(
                 (workspace / "docs" / "index.md").read_text(encoding="utf-8"),
                 has=f"- Version: `{c.Tests.RELEASE_VERSION_BASE}`",
