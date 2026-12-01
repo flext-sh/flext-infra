@@ -724,11 +724,10 @@ relevant artifact effects; routine receipt/archive publication is evidence, not 
 drift. An exit-zero invocation or a sample of unchanged files is insufficient: bounded
 observations do not cover every generated artifact. Repeated `mod` and the internal
 repair and formatting phases of local `check` also require zero relevant effects.
-Generated projections are gate-clean by construction (ADR-028
-Decision 8):
-one `make check` is green and a second `make check`
-changes no byte, with zero post-adjustment, manual or automated — the engine never
-runs a fixer or formatter over its own output. A later effective change invalidates the
+Generated projections are gate-clean by construction (ADR-028 Decision 8).
+Run `make check` once per revision and scope, then `make tests`. The check
+receipt records convergence of its internal passes. The generator produces the
+final bytes directly. A later effective change invalidates the
 affected runtime and gate receipts and requires their renewed validation, never a hidden
 retry or a whole-workspace quiet window.
 
