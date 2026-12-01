@@ -227,11 +227,7 @@ class FlextInfraCodegenRoutes:
         return FlextInfraUtilitiesBase.result_routes((
             (
                 "repair-mise-platforms",
-                (
-                    "Migrate version-3 Mise locks or repair missing platform locks "
-                    "(no-op "
-                    "on v5+ locks)"
-                ),
+                "Compatibility no-op; regenerate legacy v3 Mise locks with make check",
                 m.Infra.WorkspaceRequest,
                 FlextInfraCodegenRoutes.execute_repair_mise_platforms,
                 "native Mise platform repair completed",
