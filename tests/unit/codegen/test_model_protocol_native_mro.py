@@ -96,6 +96,58 @@ class TestsModelProtocolNativeMro:
         )
 
     @staticmethod
+    @c.Tests.MARK.parametrize("extends_base", [True, False])
+    def test_composed_entry_preserves_the_elected_model(
+        tmp_path: Path, *, extends_base: bool, native_consumer: p.Tests.NativeConsumer
+    ) -> None:
+        """Project a covariant override and refuse unrelated same-named models."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        parent = "Config.Entry" if extends_base else "BaseModel"
+        sources = {
+            "config_models.py": (
+                "from pydantic import BaseModel\n"
+                "class Config:\n    class Entry(BaseModel):\n        value: object\n"
+            ),
+            "_models/domain.py": (
+                "from pydantic import BaseModel\n"
+                f"from {package.name}.config_models import Config\n"
+                f"class ModelsDomain(Config):\n    class Entry({parent}):\n"
+                "        value: str\n        label: str\n"
+                "__all__ = ['ModelsDomain']\n"
+            ),
+            "models.py": (
+                f"from {package.name}._models.domain import ModelsDomain\n"
+                "class Models:\n    class Domain(ModelsDomain): pass\n"
+                "m = Models\n__all__ = ['Models', 'm']\n"
+            ),
+        }
+        for relative, content in sources.items():
+            path = package / relative
+            tm.ok(u.Cli.ensure_dir(path.parent))
+            tm.ok(u.Cli.atomic_write_text_file(path, content))
+        with u.Infra.facade_source_project(root) as binding:
+            if not extends_base:
+                with u.Tests.raises(ValueError, match="competing projected Protocol "
+                                                      "identity"):
+                    u.Infra.protocol_model_sources_from_source(root, binding[0])
+                return
+            projected = tm.ok(u.Infra.protocol_model_sources_from_source(root, binding[0]))
+        destination = package / "_protocols/domain.py"
+        tm.ok(u.Cli.ensure_dir(destination.parent))
+        tm.ok(u.Cli.atomic_write_text_file(destination, projected[destination.relative_to(root)]))
+        native_consumer(
+            "from typing import get_type_hints\n"
+            "from flext_tests import tm\n"
+            f"sys.path.insert(0, {str(package.parent)!r})\n"
+            f"from {package.name}.models import m\n"
+            f"module = importlib.import_module('{package.name}._protocols.domain')\n"
+            "contract = getattr(module, module.__all__[0]).Entry\n"
+            "tm.that(get_type_hints(contract), "
+            "eq={key: field.annotation for key, field in m.Domain.Entry.model_fields.items()})\n",
+            cwd=root,
+        )
+
+    @staticmethod
     def test_runtime_dependency_plan_schema_uses_the_port_owner() -> None:
         """A structural manifest remains schema-safe at the public model boundary."""
         schema = m.Infra.RuntimeDependencyPlan.model_json_schema()
