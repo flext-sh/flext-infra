@@ -78,7 +78,7 @@ class TestsFlextInfraDepsLockIntegrity:
         error = tm.fail(self._verifier(tmp_path).execute())
         tm.that(error, has=c.Infra.MISE_LOCK_FILENAME)
         tm.that(error, has="already exists")
-        tm.that(error, has="jscpd")
+        tm.that(error, has='"options"')
 
     def test_unparseable_lock_fails_with_parser_cause(self, tmp_path: Path) -> None:
         """A lock that is not TOML fails with the strict parser cause."""
