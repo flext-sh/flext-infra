@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from tests import c, m, p, tm, u
 
 pytestmark = c.Tests.MARK.slow
@@ -361,6 +363,31 @@ class TestsFlextInfraGitSweepSemantics:
         )
 
         tm.ok(activity.epoch_seconds >= committed)
+
+    @staticmethod
+    def test_commit_hook_runs_under_the_caller_locale(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The pre-commit hook sees the caller's locale, not GitPython's C."""
+        monkeypatch.delenv("LC_ALL", raising=False)
+        monkeypatch.setenv("LANG", "C.UTF-8")
+        repository = u.Tests.git_repository(tmp_path)
+        hook = repository / c.GIT_DIR_NAME / "hooks" / "pre-commit"
+        hook.parent.mkdir(parents=True, exist_ok=True)
+        hook.write_text(
+            '#!/bin/sh\ntest "$LC_ALL" = C.UTF-8 || '
+            "{ printf '%s\\n' \"locale $LC_ALL\" >&2; exit 1; }\n",
+            encoding="utf-8",
+        )
+        hook.chmod(0o755)
+        (repository / "locale.txt").write_text("utf-8\n", encoding="utf-8")
+        _ = u.Tests.git_run(repository, "add", "locale.txt")
+
+        tm.ok(
+            u.Infra.git_commit(
+                m.Infra.GitCommitRequest(repo_root=repository, message="locale"),
+            ),
+        )
 
     @staticmethod
     @c.Tests.MARK.slow
