@@ -1,0 +1,38 @@
+diff --git a/Makefile b/Makefile
+index 977c275427..bb41288b43 100644
+--- a/Makefile
++++ b/Makefile
+@@ -122,9 +122,11 @@ VERB_CONTRACT := $(filter 1 TRUE Y YES true y yes True Yes,$(OPTIONS) $(HELP))
+ ifeq ($(strip $(CI)),Y)
+ override APPROVAL_CONTEXT := Y
+ ifneq ($(filter $(if $(VERB_CONTRACT),,upg) _upg%,$(MAKECMDGOALS)),)
++ifneq ($(GITHUB_EVENT_NAME)/$(GITHUB_JOB)/$(GITHUB_WORKFLOW_REF),issue_comment/infra-maintenance/$(GITHUB_REPOSITORY)/.github/workflows/ci.yml@$(GITHUB_REF))
+ $(error Resolution and member propagation are forbidden in CI)
+ endif
+ endif
++endif
+ 
+ # The acquisition Mise is the official installer's default executable, shared by
+ # every checkout; the committed min_version makes Mise refuse an older one.
+@@ -887,13 +889,18 @@ SYNC_UPGRADE_EXECUTOR_WITH = $(call TARGET_ENVIRONMENT,$(FLEXT_INFRA_EXECUTOR_VE
+ # Setup checks native lock freshness without writing the lock. Native uv selects
+ # every member's declared extras and groups, without copying dependency graphs,
+ # and compiles the bytecode once, so the first import in a new lane never pays
+-# the compilation inside a test's time limit.
++# the compilation inside a test's time limit. A disposable CI agent that runs no
++# test suite passes SETUP_COMPILE_BYTECODE=N and compiles modules as it imports.
+ 
+ 
+-override SETUP_SYNC_ARGS := --all-extras --all-groups --link-mode clone
++override SETUP_SYNC_ARGS := --all-extras --all-groups --link-mode clone --compile-bytecode
+ 
+ ifeq ($(CI),Y)
+-override SETUP_SYNC_ARGS := --all-extras --all-groups --link-mode clone --no-editable
++override SETUP_SYNC_ARGS := --all-extras --all-groups --link-mode clone --compile-bytecode --no-editable
++endif
++
++ifeq ($(SETUP_COMPILE_BYTECODE),N)
++override SETUP_SYNC_ARGS := $(filter-out --compile-bytecode,$(SETUP_SYNC_ARGS))
+ endif
+ 
+ # Custom hooks are declared in CI too; load their selected physical Makefile.

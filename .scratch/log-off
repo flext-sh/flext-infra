@@ -1,0 +1,15 @@
+Using CPython 3.13.17 interpreter at: /home/marlonsc/.local/share/mise/installs/python/3.13.17/bin/python
+Creating virtual environment at: /home/marlonsc/flext/flext-infra/worktrees/setup-bytecode/.scratch/v
+   Updating https://github.com/marlon-costa-dc/ansible.git (444e597baf971ac9e4611177479436d1b9919c51)
+   Updating https://github.com/flext-sh/flext-tests.git (0.12.0-dev)
+   Updating https://github.com/flext-sh/flext-infra.git (0.12.0-dev)
+   Updating https://github.com/flext-sh/flext-cli.git (0.12.0-dev)
+   Updating https://github.com/flext-sh/flext-ldap.git (0.12.0-dev)
+   Updating https://github.com/flext-sh/flext-ldif.git (0.12.0-dev)
+   Updating https://github.com/marlon-costa-dc/rope.git (ecdee0efcbfa1bbdbd070218de3c39716b0299aa)
+   Updating https://github.com/flext-sh/flext-core.git (0.12.0-dev)
+error: Failed to download `oci==2.192.0`
+  cause: Network connectivity is disabled, but the requested data wasn't found in the cache for:
+         `https://files.pythonhosted.org/packages/89/8d/17d8a87b0ceb9c4701abae3d841cc79721b331b43507d8c6d427594b36eb/oci-2.192.0-py3-none-any.whl`
+
+hint: `oci` (v2.192.0) was included because `algar-oud-mig` (v0.12.2) depends on `oci`
