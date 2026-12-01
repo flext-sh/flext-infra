@@ -241,6 +241,12 @@ class TestsFlextInfraReleaseProtocol:
                 ),
                 encoding="utf-8",
             )
+            tm.ok(
+                u.Cli.run_checked(
+                    ["mise", "trust", str(workspace / c.Infra.MISE_TOML_FILENAME)],
+                    cwd=workspace,
+                )
+            )
             for verb in ("upg", "setup"):
                 outcome = tm.ok(
                     u.Tests.run_isolated_make(
