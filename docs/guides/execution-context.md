@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-12-01.2; supersedes 2026-12-01.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-12-01.3; supersedes 2026-12-01.2; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -258,6 +258,13 @@ and installed reader, runs `mise lock --upgrade` without `--bump`, and requires
 sidecars. Native Mise owns these formats and every write; an absent input or
 the first native failure remains a failure. Completion requires invoking and
 verifying the native owner; an already-valid lock may complete without changes.
+Reader admission and both lock commands share the existing Mise executable
+owner's runtime scope: the declared project filename, the runtime discovery
+ceiling and runtime-local global/system configuration, as generated Make uses.
+The repair route explicitly removes inherited profile, alternate-file and
+config-disabling selectors because process environment mappings are overlays.
+Native project configuration and tool data/cache/provider inputs retain their
+existing owners; other Mise routes keep their current selection behavior.
 Installed `workspace verify-lock` delegates freshness and closure checks to native
 `uv lock --check`, not an Infra marker evaluator or graph walker. These commands remove
 inherited project/interpreter selectors through `make.native_environment_unset` and

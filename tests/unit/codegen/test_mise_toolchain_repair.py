@@ -40,11 +40,13 @@ class TestsFlextInfraMiseToolchainRepair:
         lock_path = tmp_path / c.Infra.MISE_LOCK_FILENAME
         legacy_version = 3
         lock_path.write_text(f"version = {legacy_version}\n", encoding="utf-8")
+        scope = u.Infra.managed_mise_process_options(tmp_path)
         options = m.Cli.ProcessOptions(
             env={
+                **tm.not_none(scope.env),
                 "MISE_TRUSTED_CONFIG_PATHS": str(tmp_path),
-                "MISE_CEILING_PATHS": str(tmp_path.parent),
             },
+            remove_env_keys=scope.remove_env_keys,
         )
         generated = tm.ok(
             u.Cli.run_raw(
@@ -62,7 +64,7 @@ class TestsFlextInfraMiseToolchainRepair:
         before = tm.ok(u.Cli.toml_read_json(lock_path))
         tm.that(before["version"], eq=legacy_version)
         u.Tests.commit_git_changes(tmp_path, "fixture: publish native legacy Mise lock")
-        tm.that(tm.ok(u.Infra.managed_mise_self(tmp_path)), eq=reader)
+        tm.that(tm.ok(u.Infra.managed_mise_self(tmp_path, options=options)), eq=reader)
         return tmp_path, reader, legacy_version, options
 
     @staticmethod
@@ -83,6 +85,16 @@ class TestsFlextInfraMiseToolchainRepair:
             selector: u.Tests.pinned_mise_version(previous, selector)
             for selector in selectors
         }
+        foreign = tmp_path.parent / f"{tmp_path.name}-foreign.toml"
+        foreign.write_text("[invalid TOML\n", encoding=c.DEFAULT_ENCODING)
+        outside = foreign.read_bytes()
+        inherited = m.Cli.ProcessOptions(
+            env={
+                **tm.not_none(options.env),
+                "MISE_OVERRIDE_CONFIG_FILENAMES": str(foreign),
+                "MISE_SYSTEM_CONFIG_FILE": str(foreign),
+            },
+        )
         repaired = tm.ok(
             u.Cli.run_raw(
                 (
@@ -96,7 +108,7 @@ class TestsFlextInfraMiseToolchainRepair:
                 ),
                 cwd=tmp_path,
                 timeout=c.Infra.TIMEOUT_LONG,
-                options=options,
+                options=inherited,
             ),
         )
         tm.that(
@@ -108,6 +120,7 @@ class TestsFlextInfraMiseToolchainRepair:
         version = u.type_adapter(int).validate_python(after["version"])
         tm.that(version > legacy_version, eq=True)
         tm.that(manifest.read_bytes(), eq=declared)
+        tm.that(foreign.read_bytes(), eq=outside)
         current = lock_path.read_text(encoding=c.DEFAULT_ENCODING)
         tm.that(
             {
@@ -116,7 +129,7 @@ class TestsFlextInfraMiseToolchainRepair:
             },
             eq=pins,
         )
-        tm.that(tm.ok(u.Infra.managed_mise_self(tmp_path)), eq=reader)
+        tm.that(tm.ok(u.Infra.managed_mise_self(tmp_path, options=options)), eq=reader)
         verified = tm.ok(
             u.Cli.run_raw(
                 (str(reader), "-C", str(tmp_path), "lock", "--check"),

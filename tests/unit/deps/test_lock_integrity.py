@@ -47,7 +47,14 @@ class TestsFlextInfraDepsLockIntegrity:
     @staticmethod
     def failed_mise_writer() -> tuple[
         p.Cli.CommandRunner,
-        list[tuple[t.StrTuple, t.Cli.TextPath | None, int | None]],
+        list[
+            tuple[
+                t.StrTuple,
+                t.Cli.TextPath | None,
+                int | None,
+                p.Cli.ProcessOptions | None,
+            ]
+        ],
         p.Result[p.Cli.CommandOutput],
         Path,
     ]:
@@ -65,7 +72,14 @@ class TestsFlextInfraDepsLockIntegrity:
             timeout=c.Infra.TIMEOUT_SHORT,
         )
         tm.fail(native_failure)
-        calls: list[tuple[t.StrTuple, t.Cli.TextPath | None, int | None]] = []
+        calls: list[
+            tuple[
+                t.StrTuple,
+                t.Cli.TextPath | None,
+                int | None,
+                p.Cli.ProcessOptions | None,
+            ]
+        ] = []
 
         class NativeFailureRunner(u.Cli):
             @classmethod
@@ -78,8 +92,7 @@ class TestsFlextInfraDepsLockIntegrity:
                 *,
                 options: p.Cli.ProcessOptions | None = None,
             ) -> p.Result[p.Cli.CommandOutput]:
-                _ = options
-                calls.append((tuple(cmd), cwd, timeout))
+                calls.append((tuple(cmd), cwd, timeout, options))
                 return native_failure
 
         return NativeFailureRunner(), calls, native_failure, reader
@@ -89,7 +102,14 @@ class TestsFlextInfraDepsLockIntegrity:
         governed_mise_workspace: tuple[Path, Path],
         failed_mise_writer: tuple[
             p.Cli.CommandRunner,
-            list[tuple[t.StrTuple, t.Cli.TextPath | None, int | None]],
+            list[
+                tuple[
+                    t.StrTuple,
+                    t.Cli.TextPath | None,
+                    int | None,
+                    p.Cli.ProcessOptions | None,
+                ]
+            ],
             p.Result[p.Cli.CommandOutput],
             Path,
         ],
@@ -111,6 +131,7 @@ class TestsFlextInfraDepsLockIntegrity:
                     (str(reader), "-C", str(root), "lock", "--upgrade"),
                     root,
                     c.Infra.TIMEOUT_LONG,
+                    u.Infra.managed_mise_process_options(root),
                 )
             ],
         )
@@ -121,7 +142,14 @@ class TestsFlextInfraDepsLockIntegrity:
         governed_mise_workspace: tuple[Path, Path],
         failed_mise_writer: tuple[
             p.Cli.CommandRunner,
-            list[tuple[t.StrTuple, t.Cli.TextPath | None, int | None]],
+            list[
+                tuple[
+                    t.StrTuple,
+                    t.Cli.TextPath | None,
+                    int | None,
+                    p.Cli.ProcessOptions | None,
+                ]
+            ],
             p.Result[p.Cli.CommandOutput],
             Path,
         ],
@@ -144,6 +172,92 @@ class TestsFlextInfraDepsLockIntegrity:
         tm.that(calls, empty=True)
         tm.that({path: path.read_bytes() for path in paths}, eq=before)
         tm.that(missing.exists(), eq=False)
+
+    @staticmethod
+    def test_repair_uses_the_runtime_mise_scope_for_reader_and_writer(
+        governed_mise_workspace: tuple[Path, Path],
+        failed_mise_writer: tuple[
+            p.Cli.CommandRunner,
+            list[
+                tuple[
+                    t.StrTuple,
+                    t.Cli.TextPath | None,
+                    int | None,
+                    p.Cli.ProcessOptions | None,
+                ]
+            ],
+            p.Result[p.Cli.CommandOutput],
+            Path,
+        ],
+        monkeypatch: t.Tests.MonkeyPatch,
+    ) -> None:
+        """Inherited selectors cannot admit one config and hand another to Mise."""
+        root, member = governed_mise_workspace
+        runner, calls, failure, reader = failed_mise_writer
+        foreign = root.parent / f"{root.name}-foreign.toml"
+        foreign.write_text("[invalid TOML\n", encoding=c.DEFAULT_ENCODING)
+        runtime_config = root / ".mise" / "config.toml"
+        runtime_config.parent.mkdir(exist_ok=True)
+        runtime_config.write_text("[settings]\n", encoding=c.DEFAULT_ENCODING)
+        member_config = member / ".mise" / "config.toml"
+        member_config.parent.mkdir(exist_ok=True)
+        member_config.write_bytes(foreign.read_bytes())
+        inherited = {
+            "MISE_OVERRIDE_CONFIG_FILENAMES": str(foreign),
+            "MISE_CONFIG_DIR": str(foreign.parent),
+            "MISE_GLOBAL_CONFIG_FILE": str(foreign),
+            "MISE_SYSTEM_CONFIG_DIR": str(foreign.parent),
+            "MISE_SYSTEM_CONFIG_FILE": str(foreign),
+            "MISE_CEILING_PATHS": str(root),
+            "MISE_ENV": "unselected",
+            "MISE_ENV_FILE": str(foreign),
+            "MISE_NO_CONFIG": "1",
+            "MISE_IGNORED_CONFIG_PATHS": str(root),
+            "MISE_DEFAULT_CONFIG_FILENAME": str(foreign),
+            "MISE_DEFAULT_TOOL_VERSIONS_FILENAME": str(foreign),
+            "MISE_OVERRIDE_TOOL_VERSIONS_FILENAMES": str(foreign),
+            "MISE_AUTO_ENV": "1",
+            "MISE_ENV_CONF_D": "1",
+        }
+        paths = (
+            foreign,
+            runtime_config,
+            member_config,
+            root / c.Infra.MISE_TOML_FILENAME,
+            root / c.Infra.MISE_LOCK_FILENAME,
+            member / c.Infra.MISE_TOML_FILENAME,
+            member / c.Infra.MISE_LOCK_FILENAME,
+        )
+        before = {path: path.read_bytes() for path in paths}
+        for key, value in inherited.items():
+            monkeypatch.setenv(key, value)
+        result = FlextInfraLockIntegrityVerifier.repair_mise_platforms(
+            m.Infra.WorkspaceRequest(repository_root=member), runner
+        )
+        tm.that(tm.fail(result), eq=tm.fail(failure))
+        tm.that(result.error_data, eq=failure.error_data)
+        tm.that(len(calls), eq=1)
+        options = tm.not_none(calls[0][3])
+        observed = tm.ok(
+            u.Cli.run_raw(
+                (str(reader), "-C", str(member), "config", "ls", "--json"),
+                cwd=member,
+                timeout=c.Infra.TIMEOUT_SHORT,
+                options=options,
+            ),
+        )
+        tm.that(
+            u.Cli.process_succeeded(observed.outcome),
+            eq=True,
+            msg=observed.stdout + observed.stderr,
+        )
+        loaded = u.type_adapter(list[t.JsonMapping]).validate_json(observed.stdout)
+        selected = tuple(entry["path"] for entry in loaded)
+        tm.that(selected, has=str(member / c.Infra.MISE_TOML_FILENAME))
+        tm.that(selected, has=str(runtime_config))
+        tm.that(selected, lacks=str(member_config))
+        tm.that(selected, lacks=str(foreign))
+        tm.that({path: path.read_bytes() for path in paths}, eq=before)
 
     @staticmethod
     def _write_uv_lock(root: Path, content: str) -> None:
