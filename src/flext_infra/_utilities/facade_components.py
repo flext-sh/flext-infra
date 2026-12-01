@@ -744,12 +744,11 @@ class FlextInfraUtilitiesFacadeComponents:
                 ),
             )
         )
-        rendered = rendered.flat_map(
+        return rendered.flat_map(
             lambda text: cls._facade_rendered_order(
                 project, (path, directory), owner, (text, owner_name is not None)
             )
         )
-        return rendered
 
     @classmethod
     def _facade_source_rewrites(

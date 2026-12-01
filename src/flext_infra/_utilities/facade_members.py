@@ -653,14 +653,13 @@ class FlextInfraUtilitiesFacadeMembers:
             message = "native model-type contract has no declared members"
             raise ValueError(message)
         attributes = origin.get_attributes()
-        accepted = required.issubset(attributes) or any(
+        return required.issubset(attributes) or any(
             FlextInfraUtilitiesRopeRuntimeModules.qualified_name(
                 source_project, identity
             ).get_object()
             in ancestry
             for identity in ("typing.TypedDict", "typing_extensions.TypedDict")
         )
-        return accepted
 
     @staticmethod
     def _typing_origin(
