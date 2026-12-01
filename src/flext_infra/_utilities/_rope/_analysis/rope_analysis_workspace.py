@@ -99,29 +99,6 @@ class FlextInfraUtilitiesRopeAnalysisWorkspace:
             sources[path] = source
         return sources
 
-    @staticmethod
-    def _is_generated_init_stub(
-        file_path: Path,
-        *,
-        source_project: p.Infra.RopeProject | None = None,
-    ) -> bool:
-        """Return whether ``file_path`` is a codegen-owned package stub.
-
-        Returns:
-            Whether ``file_path`` is a codegen-owned package stub.
-
-        """
-        if file_path.name != c.Infra.INIT_PYI:
-            return False
-        source = (
-            file_path.read_text(encoding=c.DEFAULT_ENCODING)
-            if source_project is None
-            else source_project.source_text(file_path)
-        )
-        return source.startswith(
-            c.Infra.AUTOGEN_MARKER,
-        )
-
     @classmethod
     def _module_entry(
         cls,
@@ -140,7 +117,7 @@ class FlextInfraUtilitiesRopeAnalysisWorkspace:
 
         """
         resolved_file_path = Path(rope_project.fscommands.realpath(str(file_path)))
-        if cls._is_generated_init_stub(
+        if FlextInfraUtilitiesProjectDiscovery.is_generated_init_stub(
             resolved_file_path, source_project=rope_project
         ) or not resolved_file_path.is_relative_to(resolved_root):
             return None
@@ -499,6 +476,13 @@ class FlextInfraUtilitiesRopeAnalysisWorkspace:
                 snapshot.directory_facts if project is None else {},
             )
         return cls._assemble_workspace_index(resolved_root, collected, previous_index)
+
+    @classmethod
+    def workspace_index_from_entries(
+        cls, root: Path, entries: Sequence[p.Infra.RopeModuleIndexEntry]
+    ) -> p.Infra.RopeWorkspaceIndex:
+        """Build the package hierarchy from an already-elected cohort."""
+        return cls._assemble_workspace_index(root, cls._module_maps(entries), None)
 
     @classmethod
     def _assemble_workspace_index(

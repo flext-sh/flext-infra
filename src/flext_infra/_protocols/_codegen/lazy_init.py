@@ -125,7 +125,9 @@ class FlextInfraProtocolsCodegenLazyInit:
     class PythonModelRun(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 
-        source_project: FlextInfraProtocolsWorkspaceSnapshot.RopeProject
+        source_project: FlextInfraProtocolsWorkspaceSnapshot.SourceReader
+        root: Path
+        declarations: FlextInfraProtocolsWorkspaceSnapshot.PythonModelDeclarations
         module_files: Mapping[str, Path]
         modules: MutableMapping[
             Hashable, FlextInfraProtocolsCodegenLazyInit.PythonModuleFacts

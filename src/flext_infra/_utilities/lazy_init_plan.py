@@ -62,12 +62,7 @@ class FlextInfraUtilitiesLazyInitPlan:
 
         """
         snapshot, providers = overrides
-        return FlextInfraModelsCodegenLazyInit.LazyInitRun.model_validate({
-            "root": root,
-            "scoped": scoped,
-            "index": index,
-            "providers": dict(providers or {}),
-            "model": FlextInfraUtilitiesPythonModel.python_model_run(
+        model = FlextInfraUtilitiesPythonModel.python_model_run(
                 source_project,
                 {
                     entry.module_name: entry.file_path
@@ -80,7 +75,27 @@ class FlextInfraUtilitiesLazyInitPlan:
                     if snapshot is not None and source_project is snapshot.engine
                     else None
                 ),
-            ),
+            )
+        return FlextInfraUtilitiesLazyInitPlan.lazy_init_model_run(
+            model, index, root=root, scoped=scoped, providers=providers or {}
+        )
+
+    @staticmethod
+    def lazy_init_model_run(
+        model: FlextInfraProtocolsCodegenLazyInit.PythonModelRun,
+        index: FlextInfraProtocolsCodegenLazyInit.RopeWorkspaceIndex,
+        *,
+        root: Path,
+        scoped: bool,
+        providers: Mapping[str, Path],
+    ) -> FlextInfraModelsCodegenLazyInit.LazyInitRun:
+        """Bind the package planner to an elected model and index."""
+        return FlextInfraModelsCodegenLazyInit.LazyInitRun.model_validate({
+            "root": root,
+            "scoped": scoped,
+            "index": index,
+            "providers": dict(providers),
+            "model": model,
             "plans": {},
             "contexts": {},
             "parents": {},

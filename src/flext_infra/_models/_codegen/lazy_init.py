@@ -133,8 +133,13 @@ class FlextInfraModelsCodegenLazyInit:
         """One run of the shared static Python model: source view and parse caches."""
 
         source_project: Annotated[
-            t.Port[FlextInfraProtocolsWorkspaceSnapshot.RopeProject],
+            t.Port[FlextInfraProtocolsWorkspaceSnapshot.SourceReader],
             m.Field(description="Source view every module is read through"),
+        ]
+        root: Path = m.Field(description="Root of the elected source view")
+        declarations: Annotated[
+            t.Port[FlextInfraProtocolsWorkspaceSnapshot.PythonModelDeclarations],
+            m.Field(description="Module syntax, origins and class ancestry for this run"),
         ]
         module_files: Annotated[
             Mapping[str, Path],

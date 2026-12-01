@@ -55,7 +55,7 @@ class FlextInfraUtilitiesLazyInitRender:
 
         """
         owner = FlextInfraUtilitiesProjectDiscovery.nearest_project_root(
-            Path(run.source_project.root.real_path),
+            run.root,
             pkg_dir,
             source_project=run.source_project,
         )

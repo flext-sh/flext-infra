@@ -11,7 +11,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import time
-from collections.abc import Generator, Mapping, Sequence
+from collections.abc import Callable, Generator, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Annotated, cast, override
@@ -34,6 +34,11 @@ from flext_infra._utilities import (
 from flext_infra._utilities._rope._analysis import (
     FlextInfraUtilitiesRopeAnalysisWorkspace,
 )
+from flext_infra._utilities.generation_inventory import (
+    FlextInfraGenerationInventory,
+    FlextInfraUtilitiesGenerationInventory,
+)
+from flext_infra._utilities.generation_python_model import FlextInfraGenerationPythonModel
 from flext_infra.codegen import FlextInfraCodegenExecution
 from flext_infra.deps.phases import FlextInfraToolTablesPhase
 
@@ -60,7 +65,8 @@ class FlextInfraCodegenLazyInit(
         root: Path,
         *,
         declared_files: tuple[p.Infra.CodegenFilePlan, ...],
-        snapshot: FlextInfraProtocolsWorkspaceSnapshot.WorkspaceSnapshot,
+        snapshot: FlextInfraProtocolsWorkspaceSnapshot.WorkspaceSnapshot | None = None,
+        inventory: FlextInfraGenerationInventory | None = None,
         selection: tuple[Path, c.Infra.FacadeFamily | None] | None = None,
     ) -> p.Result[tuple[p.Infra.CodegenFilePlan, ...]]:
         """Plan this candidate's exports through the existing public initializer.
@@ -77,6 +83,13 @@ class FlextInfraCodegenLazyInit(
             The same initializer cohort for conformance and source composition.
 
         """
+        if inventory is not None:
+            def plan(module: str) -> p.Result[tuple[FlextInfraModelsCodegenTransaction.CodegenFilePlan, ...]]:
+                return cls(repository_root=root, project_scope_roots=(root,), module=module).plan_generation(inventory=inventory)
+            return cls._selected_plans(root, declared_files, inventory, set(inventory.sources), selection, plan)
+        if snapshot is None:
+            msg = "initializer planning requires a captured source view"
+            raise ValueError(msg)
         with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
             root,
             declared_files=declared_files,
@@ -85,83 +98,91 @@ class FlextInfraCodegenLazyInit(
             project,
             sources,
         ):
-            if selection is not None and selection[1] is None:
-                destination = selection[0]
-                consumers = {
-                    plan.path.parent / c.Infra.INIT_PY
-                    for plan in declared_files
-                    if plan.project == root
-                    and plan.path.suffix == c.Infra.EXT_PYTHON
-                    and FlextInfraUtilitiesCodegenFilePlan.codegen_file_requires_effect(
-                        plan
-                    )
-                    and plan.path.parent / c.Infra.INIT_PY != destination
-                    and plan.path.parent / c.Infra.INIT_PY in sources
-                }
-                files: dict[
-                    Path, FlextInfraModelsCodegenTransaction.CodegenFilePlan
-                ] = {}
-                for target in sorted({destination, *consumers}):
-                    module = FlextInfraUtilitiesProjectDiscovery.module_name_for_file(
-                        target, project_root=root, source_project=project
-                    )
-                    if not module:
-                        return r[
-                            tuple[
-                                FlextInfraModelsCodegenTransaction.CodegenFilePlan, ...
-                            ]
-                        ].fail(f"selected initializer has no native package: {target}")
-                    planned = cls(
-                        repository_root=root,
-                        project_scope_roots=(root,),
-                        module=module,
-                    ).plan_files(source_project=project, snapshot=snapshot)
-                    if planned.failure:
-                        return planned
-                    files.update(
-                        (file.path, file)
-                        for file in planned.value
-                        if file.path.is_relative_to(destination.parent)
-                        or file.path in consumers
-                    )
-                return r[
-                    tuple[FlextInfraModelsCodegenTransaction.CodegenFilePlan, ...]
-                ].ok(tuple(files[path] for path in sorted(files)))
-            planned = cls(repository_root=root, project_scope_roots=(root,)).plan_files(
-                source_project=project, snapshot=snapshot
-            )
-            if selection is None:
-                return planned
-            destination, family = selection
-            family_root = (
-                destination.parent
-                if family is None
-                else destination.parent
-                / FlextInfraUtilitiesCodegenNamespace.facade_families()[
-                    family
-                ].directory
-            )
+            def native_plan(module: str) -> p.Result[tuple[FlextInfraModelsCodegenTransaction.CodegenFilePlan, ...]]:
+                return cls(repository_root=root, project_scope_roots=(root,), module=module).plan_files(source_project=project, snapshot=snapshot)
+            return cls._selected_plans(root, declared_files, project, set(sources), selection, native_plan)
+
+    @staticmethod
+    def _selected_plans(
+        root: Path,
+        declared_files: tuple[p.Infra.CodegenFilePlan, ...],
+        project: FlextInfraProtocolsWorkspaceSnapshot.SourceReader,
+        sources: set[Path],
+        selection: tuple[Path, c.Infra.FacadeFamily | None] | None,
+        plan: Callable[[str], p.Result[tuple[FlextInfraModelsCodegenTransaction.CodegenFilePlan, ...]]],
+    ) -> p.Result[tuple[FlextInfraModelsCodegenTransaction.CodegenFilePlan, ...]]:
+        """Limit the semantic initializer cohort to the elected family or package."""
+        if selection is not None and selection[1] is None:
+            destination = selection[0]
             consumers = {
-                plan.path
+                plan.path.parent / c.Infra.INIT_PY
                 for plan in declared_files
-                if plan.path.name == c.Infra.INIT_PY
+                if plan.project == root
+                and plan.path.suffix == c.Infra.EXT_PYTHON
                 and FlextInfraUtilitiesCodegenFilePlan.codegen_file_requires_effect(
                     plan
                 )
+                and plan.path.parent / c.Infra.INIT_PY != destination
+                and plan.path.parent / c.Infra.INIT_PY in sources
             }
-
-            def family_files(
-                files: Sequence[FlextInfraModelsCodegenTransaction.CodegenFilePlan],
-            ) -> tuple[FlextInfraModelsCodegenTransaction.CodegenFilePlan, ...]:
-                return tuple(
-                    file
-                    for file in files
-                    if file.path.is_relative_to(family_root)
-                    or file.path == destination.parent / c.Infra.INIT_PY
+            files: dict[
+                Path, FlextInfraModelsCodegenTransaction.CodegenFilePlan
+            ] = {}
+            for target in sorted({destination, *consumers}):
+                module = FlextInfraUtilitiesProjectDiscovery.module_name_for_file(
+                    target, project_root=root, source_project=project
+                )
+                if not module:
+                    return r[
+                        tuple[
+                            FlextInfraModelsCodegenTransaction.CodegenFilePlan, ...
+                        ]
+                    ].fail(f"selected initializer has no native package: {target}")
+                planned = plan(module)
+                if planned.failure:
+                    return planned
+                files.update(
+                    (file.path, file)
+                    for file in planned.value
+                    if file.path.is_relative_to(destination.parent)
                     or file.path in consumers
                 )
+            return r[
+                tuple[FlextInfraModelsCodegenTransaction.CodegenFilePlan, ...]
+            ].ok(tuple(files[path] for path in sorted(files)))
+        planned = plan("")
+        if selection is None:
+            return planned
+        destination, family = selection
+        family_root = (
+            destination.parent
+            if family is None
+            else destination.parent
+            / FlextInfraUtilitiesCodegenNamespace.facade_families()[
+                family
+            ].directory
+        )
+        consumers = {
+            plan.path
+            for plan in declared_files
+            if plan.path.name == c.Infra.INIT_PY
+            and FlextInfraUtilitiesCodegenFilePlan.codegen_file_requires_effect(
+                plan
+            )
+        }
 
-            return planned.map(family_files)
+        def family_files(
+            files: Sequence[FlextInfraModelsCodegenTransaction.CodegenFilePlan],
+        ) -> tuple[FlextInfraModelsCodegenTransaction.CodegenFilePlan, ...]:
+            return tuple(
+                file
+                for file in files
+                if file.path.is_relative_to(family_root)
+                or file.path == destination.parent / c.Infra.INIT_PY
+                or file.path in consumers
+            )
+
+        return planned.map(family_files)
 
     @override
     def execute(self) -> p.Result[bool]:
@@ -249,39 +270,98 @@ class FlextInfraCodegenLazyInit(
                 )
                 for root in roots
             }
-            targets = self._targets(
-                cast(
-                    Mapping[Path, FlextInfraModelsCodegenLazyInit.RopeWorkspaceIndex],
-                    indexes,
+            return self._indexed_plans(
+                indexes, workspace, scoped=scoped, started=started,
+                make_run=lambda root, providers: FlextInfraUtilitiesLazyInitPlan.lazy_init_run(
+                    view, indexes[root], root=root, scoped=scoped, overrides=(shared, providers)
                 ),
-                scoped=scoped,
             )
-            if targets.failure:
-                return result_type.from_failure(targets)
-            providers = {
-                package: directory / c.Infra.INIT_PY
-                for other_index in indexes.values()
-                for package, directory in other_index.package_dir_by_name.items()
-            }
-            by_path: dict[Path, FlextInfraModelsCodegenTransaction.CodegenFilePlan] = {}
-            for root, target in targets.value.items():
-                planned = self._plan_root(
-                    FlextInfraUtilitiesLazyInitPlan.lazy_init_run(
-                        view,
-                        indexes[root],
-                        root=root,
-                        scoped=scoped,
-                        overrides=(shared, providers),
-                    ),
-                    target,
+
+    def plan_generation(
+        self,
+        *,
+        declared_files: tuple[p.Infra.CodegenFilePlan, ...] = (),
+        inventory: FlextInfraGenerationInventory | None = None,
+    ) -> p.Result[tuple[FlextInfraModelsCodegenTransaction.CodegenFilePlan, ...]]:
+        """Plan initializers from captured declarations and installed import roots."""
+        workspace = self.repository_root.resolve()
+        started = time.monotonic()
+        u.Cli.info(f"stage=lazy-init state=start root={workspace}")
+        roots = tuple(sorted({root.resolve() for root in self.project_scope_roots or ()})) or (workspace,)
+        scoped = self.project_scope_roots is not None
+        if inventory is None:
+            captured = FlextInfraUtilitiesGenerationInventory.generation_inventory(
+                workspace, roots, declared_files=declared_files,
+            )
+            if captured.failure:
+                return r[tuple[FlextInfraModelsCodegenTransaction.CodegenFilePlan, ...]].from_failure(captured)
+            inventory = captured.value
+        indexes = {}
+        for root in roots:
+            entries = []
+            for source in inventory.sources.values():
+                if source.member != root:
+                    continue
+                path = source.path
+                package = FlextInfraUtilitiesProjectDiscovery.package_name_for_dir(
+                    path.parent, project_root=root, source_project=inventory
                 )
-                if planned.failure:
-                    return planned
-                for file_plan in planned.value:
-                    if by_path.setdefault(file_plan.path, file_plan) != file_plan:
-                        return result_type.fail(
-                            message.CONFLICTING_PLANS.format(path=file_plan.path)
-                        )
+                entries.append(m.Infra.RopeModuleIndexEntry(
+                    file_path=path, resource_path=path.relative_to(root).as_posix(),
+                    module_name=source.module_name, package_name=package,
+                    package_dir=path.parent, project_root=root,
+                    is_package_init=path.name in {c.Infra.INIT_PY, c.Infra.INIT_PYI},
+                ))
+            indexes[root] = FlextInfraUtilitiesRopeAnalysisWorkspace.workspace_index_from_entries(root, entries)
+
+        def make_run(root: Path, providers: Mapping[str, Path]) -> FlextInfraModelsCodegenLazyInit.LazyInitRun:
+            model = FlextInfraModelsCodegenLazyInit.PythonModelRun(
+                root=workspace, source_project=inventory,
+                declarations=FlextInfraGenerationPythonModel(inventory, root),
+                module_files={
+                    source.module_name: source.path for source in inventory.sources.values()
+                    if source.member == root and source.module_name and source.path.suffix == c.Infra.EXT_PYTHON
+                },
+                modules={}, project_notices={},
+            )
+            return FlextInfraUtilitiesLazyInitPlan.lazy_init_model_run(
+                model, indexes[root], root=root, scoped=scoped, providers=providers
+            )
+
+        return self._indexed_plans(indexes, workspace, scoped=scoped, started=started, make_run=make_run)
+
+    def _indexed_plans(
+        self, indexes: Mapping[Path, p.Infra.RopeWorkspaceIndex], workspace: Path, *,
+        scoped: bool, started: float,
+        make_run: Callable[[Path, Mapping[str, Path]], FlextInfraModelsCodegenLazyInit.LazyInitRun],
+    ) -> p.Result[tuple[FlextInfraModelsCodegenTransaction.CodegenFilePlan, ...]]:
+        """Render the selected, already-indexed roots in stable order."""
+        result_type = r[tuple[FlextInfraModelsCodegenTransaction.CodegenFilePlan, ...]]
+        message = c.Infra.LazyInitMessage
+        targets = self._targets(
+            cast(
+                Mapping[Path, FlextInfraModelsCodegenLazyInit.RopeWorkspaceIndex],
+                indexes,
+            ),
+            scoped=scoped,
+        )
+        if targets.failure:
+            return result_type.from_failure(targets)
+        providers = {
+            package: directory / c.Infra.INIT_PY
+            for other_index in indexes.values()
+            for package, directory in other_index.package_dir_by_name.items()
+        }
+        by_path: dict[Path, FlextInfraModelsCodegenTransaction.CodegenFilePlan] = {}
+        for root, target in targets.value.items():
+            planned = self._plan_root(make_run(root, providers), target)
+            if planned.failure:
+                return planned
+            for file_plan in planned.value:
+                if by_path.setdefault(file_plan.path, file_plan) != file_plan:
+                    return result_type.fail(
+                        message.CONFLICTING_PLANS.format(path=file_plan.path)
+                    )
         files = tuple(by_path[path] for path in sorted(by_path))
         effects = sum(
             map(

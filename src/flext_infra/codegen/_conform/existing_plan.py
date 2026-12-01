@@ -22,6 +22,10 @@ from flext_infra import (
     u,
     workspace as workspace_services,
 )
+from flext_infra._utilities.generation_inventory import (
+    FlextInfraGenerationInventory,
+    FlextInfraUtilitiesGenerationInventory,
+)
 from flext_infra.codegen import FlextInfraCodegenLazyInit
 from flext_infra.codegen._conform import FlextInfraCodegenConformEditor
 
@@ -32,6 +36,36 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
     _source_views: (
         tuple[ExitStack, MutableMapping[Path, p.Infra.RopeProject]] | None
     ) = m.PrivateAttr(default=None)
+
+    _generation_views: dict[
+        tuple[Path, tuple[Path, ...]],
+        tuple[tuple[p.Infra.CodegenFilePlan, ...], FlextInfraGenerationInventory],
+    ] = m.PrivateAttr(default_factory=dict)
+
+    @contextmanager
+    def _generation_view(
+        self, root: Path, declared_files: tuple[p.Infra.CodegenFilePlan, ...] = (),
+        *, members: tuple[Path, ...] = (),
+    ) -> Generator[FlextInfraGenerationInventory]:
+        """Capture one candidate and retain the witnesses consumed by publication."""
+        key = root, members
+        previous = self._generation_views.get(key)
+        if previous is None or previous[0] != declared_files:
+            captured = FlextInfraUtilitiesGenerationInventory.generation_inventory(
+                root, members, declared_files=declared_files,
+            )
+            if captured.failure:
+                u.Infra.codegen_raise_failure(root, captured)
+            inventory = captured.value
+            self._generation_views[key] = declared_files, inventory
+        else:
+            inventory = previous[1]
+        yield inventory
+        for state in inventory.inputs:
+            existing = self.state.source_inputs.setdefault(state.path, state)
+            if existing.content != state.content:
+                msg = f"generation has conflicting source witnesses: {state.path}"
+                raise ValueError(msg)
 
     @contextmanager
     def shared_source_views(self) -> Generator[None]:
@@ -51,6 +85,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
                 yield
         finally:
             self._source_views = None
+            self._generation_views.clear()
 
     @contextmanager
     def _source_view(
@@ -624,13 +659,10 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         if snapshot is not None and snapshot is not self.state.snapshot:
             message = "component initializer snapshot differs from the run"
             raise ValueError(message)
-        active = self.state.snapshot
-        if active is None:
-            message = "projected exports require the run snapshot"
-            raise RuntimeError(message)
-        return FlextInfraCodegenLazyInit.plan_candidate(
-            root, declared_files=declared_files, snapshot=active, selection=selection
-        )
+        with self._generation_view(root, declared_files) as inventory:
+            return FlextInfraCodegenLazyInit.plan_candidate(
+                root, declared_files=declared_files, inventory=inventory, selection=selection
+            )
 
     def _provided_lazy_sources(
         self,
@@ -811,10 +843,11 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         if snapshot is None:
             msg = "lazy-init planning requires the run's workspace snapshot"
             raise RuntimeError(msg)
-        return FlextInfraCodegenLazyInit(
-            repository_root=root,
-            project_scope_roots=(root,),
-        ).plan_files(source_project=snapshot.engine, snapshot=snapshot)
+        with self._generation_view(root) as inventory:
+            return FlextInfraCodegenLazyInit(
+                repository_root=root,
+                project_scope_roots=(root,),
+            ).plan_generation(inventory=inventory)
 
     @staticmethod
     def _existing_tooling_context(
