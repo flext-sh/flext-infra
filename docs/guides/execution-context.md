@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-11-30.2; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-12-01.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -258,12 +258,29 @@ inherited project/interpreter selectors through `make.native_environment_unset` 
 pass the elected root and interpreter explicitly. Verification does not rewrite locks.
 The new upgrade route remains a target until native help and execution prove it.
 
+Infra maintenance is requested with `/infra-maintain <full PR head SHA>` in
+the PR conversation. The integration branch owns the issue-comment workflow.
+A repository writer can request native generation and upgrade for an open
+same-repository PR at that exact head. The runner builds with read-only
+repository permissions. A separate job constructs an immutable Git candidate
+from the native Makefile, package metadata and locks. The connector compares
+the candidate against the requested parent and advances the PR ref with an
+expected-head lease and `force=false`. This publication triggers ordinary
+PR validation. Approval CI continues to install frozen locks.
+
 Bootstrap rollout uses the existing declared `codegen generate` surfaces for makefile,
 pyproject, mise-config, envrc and workflows. Each retains normal native admission and
 publication. Component publication does not replace full generation acceptance or
 justify a speed claim against a larger workload. The input-stage log includes its
 native PID so profile/process evidence is bound to that invocation, not a shared
 latest-artifact filename.
+
+A read-only conformance CHECK keeps the stale-projection failure and reports each
+pending destination's observed and normalized desired SHA256 digests, modes and
+escaped-byte diff. The diff remains bounded to 40 lines per destination and states
+whether it was truncated; its digests always cover the complete bytes. Absence is
+distinct from an existing empty file. This diagnostic neither publishes a projection
+nor qualifies a partial diff as a complete artifact.
 
 The operator approved one narrow pre-proof QA change: expose a named prerequisite-only
 stage at the existing Docker proof template owner. It contains the declared operating
@@ -3196,6 +3213,9 @@ The generated Makefile verifies the physical GNU Make executable before using
 it for recursion. A bare invocation name selects the first physical GNU Make
 on the caller's `PATH`. An explicit invocation path identifies the candidate
 directly.
+GitHub Actions mode is selected before host admission, including for Make
+invocations launched by test processes. The `--version` identity probe clears
+inherited Make flags so database inspection preserves the native version banner.
 A complete self-pin does not require a host Mise.
 Without that pin, setup stops before provisioning; `make upg` can establish it
 using an available native Mise. Setup qualifies the final self-pin before

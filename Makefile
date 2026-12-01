@@ -12,6 +12,12 @@
 # End SECTION: header
 
 override SHELL := /bin/sh
+
+# Normalize the GitHub Actions environment before host admission or shell probes.
+ifeq ($(GITHUB_ACTIONS),true)
+override CI := Y
+endif
+
 # === SECTION: host admission (managed) ===
 # Source: config:make.admission (ADR-032 host admission and run limits)
 # On the shared host (never on a CI runner) every recipe and $(shell) runs in
@@ -63,6 +69,7 @@ $(error MAKEFILES makes the selected project Makefile ambiguous; invoke one proj
 endif
 # Freeze the physical GNU Make before activating the toolchain. A bare name
 # can resolve through a Mise shim that is not the GNU Make running this file.
+# Only the identity probe discards inherited Make flags: -p prefixes its banner.
 override SELF_MAKE_EXECUTABLE := $(shell \
 	invoker="$(MAKE_COMMAND)"; \
 	case "$$invoker" in (*/*) search= ;; (*) search="$$PATH:" ;; esac; \
@@ -94,7 +101,7 @@ while :; do \
 	link_target="$$(readlink "$${physical_file}")"; \
 	case "$${link_target}" in (/*) physical_file="$${link_target}" ;; (*) physical_file="$${physical_parent}/$${link_target}" ;; esac; \
 done )" || exit; \
-		case "$$(LC_ALL=C "$$physical" --version 2>/dev/null)" in \
+		case "$$(unset MAKEFLAGS MFLAGS GNUMAKEFLAGS; LC_ALL=C "$$physical" --version 2>/dev/null)" in \
 			('GNU Make '*) printf '%s\n' "$$physical"; exit 0 ;; \
 		esac; \
 		fi; \
@@ -108,12 +115,6 @@ $(error Current Make executable has no physical path: $(MAKE_COMMAND))
 endif
 .DEFAULT_GOAL := help
 
-# Detect CI environment internally. The runner provides GITHUB_ACTIONS=true;
-# no caller needs to pass CI=Y.
-ifeq ($(GITHUB_ACTIONS),true)
-override CI := Y
-endif
-
 # Contract display never provisions or requires native workspace tools.
 VERB_CONTRACT := $(filter 1 TRUE Y YES true y yes True Yes,$(OPTIONS) $(HELP))
 
@@ -121,7 +122,9 @@ VERB_CONTRACT := $(filter 1 TRUE Y YES true y yes True Yes,$(OPTIONS) $(HELP))
 ifeq ($(strip $(CI)),Y)
 override APPROVAL_CONTEXT := Y
 ifneq ($(filter $(if $(VERB_CONTRACT),,upg) _upg%,$(MAKECMDGOALS)),)
+ifneq ($(GITHUB_EVENT_NAME)/$(GITHUB_JOB)/$(GITHUB_WORKFLOW_REF),issue_comment/infra-maintenance/$(GITHUB_REPOSITORY)/.github/workflows/ci.yml@$(GITHUB_REF))
 $(error Resolution and member propagation are forbidden in CI)
+endif
 endif
 endif
 
@@ -168,7 +171,7 @@ override PYTEST_TERMINATION_GRACE_SECONDS := 10
 override PYTEST_TIMEOUT_EXIT_CODE := 124
 override PYTEST_ENFORCEMENT_PLUGIN := flext_tests.enforcement_plugin
 override PYTEST_PROGRESS_ARGS := --verbose --failed-first
-override PYTEST_REPORT_ARGS := -raP --durations=25 --durations-min=2.0 --tb=short
+override PYTEST_REPORT_ARGS := -ra --durations=25 --durations-min=2.0 --tb=short
 override PYTEST_DIAG_ARGS := -rA --durations=0 --tb=long --showlocals
 override PYTEST_PARALLEL_WORKERS := 1
 override PYTEST_PARALLEL_WORKER_MEMORY_GB := 4
@@ -670,6 +673,12 @@ _bootstrap_setup_tools:
 	bootstrap_stage=complete; bootstrap_completed=true
 _bootstrap_setup_tools: _builtin_require_workspace _builtin_require_github_credential
 
+# Test and internal repair/format handlers use this scope. ALL=Y extends
+# them to every governed member, processed together by their existing runner
+# (operator rulings 2026-10-25: never member by member; 2026-11-22, bead
+# flext-bga5y: members only with ALL=Y). CI keeps these handlers at scope=self.
+# Workspace check captures its gates with scope=all independently of GATE_SCOPE.
+GATE_SCOPE := self
 # Local and CI consume the same native project/workspace declarations and lock.
 # Setup always bootstraps: `uv sync --frozen` installs exactly the committed
 # uv.lock without re-resolving or rewriting it, so manifest drift never blocks
@@ -936,14 +945,14 @@ VERB_ARGUMENTS_check := CHECK_PHASE
 VERB_DESCRIPTION_check-full := On demand, run the existing check hooks and handler with the complete phase, including the context'"'"'s full gate partition and, outside commit hooks, projection and documentation validation. Local execution first converges generation, repairs and formatting; CI and commit hooks skip convergence.
 VERB_ARGUMENTS_check-full :=
 
-VERB_DESCRIPTION_tests := Run native incremental tests through the persistent Testmon selection.
-VERB_ARGUMENTS_tests :=
+VERB_DESCRIPTION_tests := Run native incremental tests through the persistent Testmon selection; in a workspace root ALL=Y includes every governed member.
+VERB_ARGUMENTS_tests := ALL
 
-VERB_DESCRIPTION_tests-full := Run the complete selected inventory once and record it in Testmon.
-VERB_ARGUMENTS_tests-full :=
+VERB_DESCRIPTION_tests-full := Run the complete selected inventory once and record it in Testmon; in a workspace root ALL=Y includes every governed member.
+VERB_ARGUMENTS_tests-full := ALL
 
-VERB_DESCRIPTION_tests-harness := Run only the harness gate tests, through the persistent Testmon selection, under the harness that provides their inputs; MARKER=<harness gate marker> narrows the run to one.
-VERB_ARGUMENTS_tests-harness := MARKER
+VERB_DESCRIPTION_tests-harness := Run only the harness gate tests, through the persistent Testmon selection, under the harness that provides their inputs; MARKER=<harness gate marker> narrows the run to one; in a workspace root ALL=Y includes every governed member.
+VERB_ARGUMENTS_tests-harness := ALL MARKER
 
 VERB_DESCRIPTION_help := Discover the declared public interface without effects.
 VERB_ARGUMENTS_help :=
@@ -1340,10 +1349,13 @@ _builtin_require_environment: _builtin_require_interpreter
 #   2. the acquired Mise's own TOML reader (`mise fmt --stdin`, which reads no
 #      lock) classifies uv.lock and each governed mise.lock, and an invalid lock
 #      is deleted so its native writer regenerates it;
-#   3. per governed repository, `mise lock --bump` relocks only the tools whose
-#      own dry-run preview is not `[]`, after one whole-lock `[]` gate (an absent
-#      lock previews every tool, so it is regenerated in full);
-#   4. the locked toolchain is installed from that lock, so a missing, bumped
+#   3. the root lock converges once natively: `mise lock --upgrade` migrates
+#      the format and completes every entry, and `mise lock --bump` runs only
+#      when the native `[]` preview reports a request change;
+#   4. each governed member whose Mise manifest is byte-identical to the root's
+#      receives that exact lock, so one resolution serves the fleet; a member
+#      with a different manifest resolves natively on its own and is reported;
+#   5. the locked toolchain is installed from that lock, so a missing, bumped
 #      or newly declared tool (Python and uv included) is the one used next.
 # _upg_lifecycle then runs, in a fresh Make, the isolated executor
 # (make.executor_environment) formed from the committed uv.lock (a project
@@ -1355,11 +1367,10 @@ _builtin_require_environment: _builtin_require_interpreter
 # native `uv lock --upgrade` runs with that Python once per project: each
 # governed member in .gitmodules order forms its own uv.lock, then this
 # project, whose lock is their composition. The executor writes the upg-owned
-# bounds from those locks, the locks record them without upgrading, the frozen
-# installation follows, and last the executor repairs the one gap Mise does
-# not report: a locked tool missing a declared platform. The executor never
-# imports the project, so a project whose source no longer imports still has
-# every lock written. It generates no projection.
+# bounds from those locks, the locks record them without upgrading, and the
+# frozen installation follows. The executor never imports the project, so a
+# project whose source no longer imports still has every lock written. It
+# generates no projection.
 .PHONY: _upg_toolchain _upg_lifecycle
 _upg_toolchain: _builtin_require_workspace _builtin_require_github_credential
 	+@set -eu; \
@@ -1422,38 +1433,48 @@ _upg_toolchain: _builtin_require_workspace _builtin_require_github_credential
 			rm -f "$$uv_lock"; \
 		fi; \
 	fi; \
+	if [ -f "$(PROJECT_ROOT)"/mise.lock ]; then \
+		"$$mise_reader" fmt --stdin < /dev/null >/dev/null; \
+		if "$$mise_reader" fmt --stdin < "$(PROJECT_ROOT)"/mise.lock >/dev/null; then :; else \
+			lint_status=$$?; \
+			if [ "$$lint_status" -ne 1 ]; then exit "$$lint_status"; fi; \
+			printf 'upg: %s is not valid TOML; deleting it so its native writer regenerates it\n' "$(PROJECT_ROOT)"/mise.lock; \
+			rm -f "$(PROJECT_ROOT)"/mise.lock; \
+		fi; \
+	fi; \
+	"$$mise_reader" -C "$(PROJECT_ROOT)" lock --upgrade; \
+	if [ "$$("$$mise_reader" -C "$(PROJECT_ROOT)" lock --bump --dry-run --json)" != "[]" ]; then \
+		"$$mise_reader" -C "$(PROJECT_ROOT)" lock --bump; \
+	fi; \
 	set -f; \
 	$(GOVERNED_CHECKOUTS); \
 	for checkout in $$checkouts; do \
-		case "$$checkout" in .) lock_root="$$root" ;; *) lock_root="$$root/$$checkout" ;; esac; \
-		mise_lock="$$lock_root/mise.lock"; \
-		if [ -f "$$mise_lock" ]; then \
+		case "$$checkout" in .) continue ;; esac; \
+		member="$$root/$$checkout"; \
+		[ -f "$$member/.mise.toml" ] || continue; \
+		if cmp -s "$(PROJECT_ROOT)/.mise.toml" "$$member/.mise.toml"; then \
+			if cmp -s "$(PROJECT_ROOT)/mise.lock" "$$member/mise.lock" 2>/dev/null; then :; else \
+				publish="$$member/.mise.lock.publish.$$$$"; \
+				cp "$(PROJECT_ROOT)/mise.lock" "$$publish"; \
+				mv -f "$$publish" "$$member/mise.lock"; \
+				printf 'upg: %s: published the root Mise lock (identical manifest)\n' "$$member"; \
+			fi; \
+		else \
+			printf 'upg: %s: manifest differs from the root; resolving natively\n' "$$member"; \
+			if [ -f "$$member"/mise.lock ]; then \
 		"$$mise_reader" fmt --stdin < /dev/null >/dev/null; \
-		if "$$mise_reader" fmt --stdin < "$$mise_lock" >/dev/null; then :; else \
+		if "$$mise_reader" fmt --stdin < "$$member"/mise.lock >/dev/null; then :; else \
 			lint_status=$$?; \
 			if [ "$$lint_status" -ne 1 ]; then exit "$$lint_status"; fi; \
-			printf 'upg: %s is not valid TOML; deleting it so its native writer regenerates it\n' "$$mise_lock"; \
-			rm -f "$$mise_lock"; \
+			printf 'upg: %s is not valid TOML; deleting it so its native writer regenerates it\n' "$$member"/mise.lock; \
+			rm -f "$$member"/mise.lock; \
 		fi; \
 	fi; \
-		if [ "$$("$$mise_reader" -C "$$lock_root" lock --bump --dry-run --json)" = "[]" ]; then \
-		printf 'upg: %s: no locked version changes\n' "$$lock_root"; \
-	else \
-		changed_tools=""; \
-		for tool in "python" "github:jdx/mise" "uv" "github:direnv/direnv" "taplo" "aqua:ast-grep/ast-grep" "gitleaks" "aqua:boyter/scc" "github:qltysh/qlty" "github:kucherenko/jscpd" "github:microsoft/waza" "aqua:j178/prek" "gh"; do \
-			"$$mise_reader" config get -f "$$lock_root"/.mise.toml "tools.\"$$tool\"" >/dev/null 2>&1 || continue; \
-			if [ "$$("$$mise_reader" -C "$$lock_root" lock --bump --dry-run --json "$$tool")" != "[]" ]; then changed_tools="$$changed_tools $$tool"; fi; \
-		done; \
-		if [ -n "$$changed_tools" ]; then \
-			printf 'upg: %s: locking%s\n' "$$lock_root" "$$changed_tools"; \
-			"$$mise_reader" -C "$$lock_root" lock --bump $$changed_tools; \
+	"$$mise_reader" -C "$$member" lock --upgrade; \
+	if [ "$$("$$mise_reader" -C "$$member" lock --bump --dry-run --json)" != "[]" ]; then \
+		"$$mise_reader" -C "$$member" lock --bump; \
+	fi; \
 		fi; \
-	fi; \
-	"$$mise_reader" -C "$$lock_root" lock; \
-	if [ "$$("$$mise_reader" -C "$$lock_root" lock --bump --dry-run --json)" != "[]" ]; then \
-		printf 'ERROR[upg] %s: mise still previews a lock change that no declared tool owns\n' "$$lock_root" >&2; \
-		exit 2; \
-	fi; \
 	done; \
 	set +f; \
 	export MISE_LOCKED=1; \
@@ -1538,7 +1559,6 @@ _upg_lifecycle:
 	$(UV) lock --project "$(PROJECT_ROOT)" --python "$$desired_python" --no-python-downloads; \
 	$(INSTALL_RUNTIME_RECIPE); \
 	$(SYNC_UPGRADE_EXECUTOR_RECIPE); \
-	PATH="$$(dirname "$$mise_bin"):$$PATH" $(EXECUTOR_FLEXT_INFRA) deps repair-mise-platforms --repository-root "$(RUNTIME_ROOT)"; \
 	PATH="$$(dirname "$$mise_bin"):$$PATH" $(EXECUTOR_FLEXT_INFRA) deps verify-pin-convergence --repository-root "$(RUNTIME_ROOT)"; \
 	case " $(CUSTOM_DECLARED_TARGETS) " in \
 		*" post-upg "*) $(SELF_MAKE) post-upg ;; \
@@ -1596,23 +1616,23 @@ _builtin_converge_all: _builtin_require_environment
 	done
 
 _builtin_tests_all: _builtin_require_environment
-	@FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/.reports/tests/route.pstats" $(PROJECT_FLEXT_INFRA) workspace tests --repository-root "$(PROJECT_ROOT)" --scope "self"
+	@FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/.reports/tests/route.pstats" $(PROJECT_FLEXT_INFRA) workspace tests --repository-root "$(PROJECT_ROOT)" --scope "$(GATE_SCOPE)"
 
 _builtin_tests_full_all: _builtin_require_environment
-	@FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/.reports/tests/route.pstats" $(PROJECT_FLEXT_INFRA) workspace tests-full --repository-root "$(PROJECT_ROOT)" --scope "self"
+	@FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/.reports/tests/route.pstats" $(PROJECT_FLEXT_INFRA) workspace tests-full --repository-root "$(PROJECT_ROOT)" --scope "$(GATE_SCOPE)"
 
 _builtin_tests_harness_all: _builtin_require_environment
-	@FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/.reports/tests/route.pstats" $(PROJECT_FLEXT_INFRA) workspace tests-harness --repository-root "$(PROJECT_ROOT)" --scope "self"$(if $(MARKER), --marker "$$MARKER")
+	@FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/.reports/tests/route.pstats" $(PROJECT_FLEXT_INFRA) workspace tests-harness --repository-root "$(PROJECT_ROOT)" --scope "$(GATE_SCOPE)"$(if $(MARKER), --marker "$$MARKER")
 
 # The private formatting phase is format-only: ruff formats Python, the
 # fmt_gates formatters run once through the checker's apply mode, and every
 # lint repair belongs to `make check`. Every repair requires read-only native
 # verification; remaining findings and tool failures both fail the verb.
 _builtin_fmt_all: _builtin_require_environment
-	@$(PROJECT_FLEXT_INFRA) check run --repository-root "$(PROJECT_ROOT)" --gate-set fmt --scope self --apply
+	@$(PROJECT_FLEXT_INFRA) check run --repository-root "$(PROJECT_ROOT)" --gate-set fmt --scope $(GATE_SCOPE) --apply
 
 _builtin_fix_all: _builtin_require_environment
-	@$(PROJECT_FLEXT_INFRA) check run --repository-root "$(PROJECT_ROOT)" --gate-set fix --scope self --apply
+	@$(PROJECT_FLEXT_INFRA) check run --repository-root "$(PROJECT_ROOT)" --gate-set fix --scope $(GATE_SCOPE) --apply
 	@$(PROJECT_FLEXT_INFRA) docs fix --repository-root "$(PROJECT_ROOT)" --output-dir ".reports/docs" --projects . --apply
 
 _builtin_clean_generated: _builtin_require_interpreter

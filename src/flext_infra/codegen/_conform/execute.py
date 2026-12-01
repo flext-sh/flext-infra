@@ -599,7 +599,8 @@ class FlextInfraCodegenConformExecute(FlextInfraCodegenConformPlan):
             return result_type.fail(
                 "conformance requires facade-wired file publication"
             )
-        changes = self._admitted_plans(request, plan).flat_map(
+        admitted = self._admitted_plans(request, plan)
+        changes = admitted.flat_map(
             lambda files: u.Cli.atomic_verify_binary_file_states(
                 tuple(file.before for file in files),
                 read_only_states=tuple(
@@ -611,9 +612,24 @@ class FlextInfraCodegenConformExecute(FlextInfraCodegenConformPlan):
             return result_type.from_failure(changes)
         pending = u.Cli.pending_file_changes(changes.value)
         if pending:
+            normalized = {change.path: change for change in pending}
+            drift = u.Infra.codegen_file_drift_report(
+                tuple(
+                    m.Infra.CodegenFilePlan.model_validate(file).model_copy(
+                        update={
+                            "desired_content": normalized[file.path].desired_content,
+                            "desired_mode": normalized[file.path].desired_mode,
+                        }
+                    )
+                    for file in admitted.value
+                    if file.path in normalized
+                )
+            )
             return result_type.fail(
                 "generated projections are stale: "
                 + ", ".join(sorted(str(change.path) for change in pending))
+                + "\n"
+                + drift
             )
         payload: p.Infra.CodegenResult = m.Infra.CodegenResult.model_validate({
             "plan": (plan)

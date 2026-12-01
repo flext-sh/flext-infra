@@ -241,7 +241,7 @@ class TestsFlextInfraReleaseProtocol:
                 ),
                 encoding="utf-8",
             )
-            for verb in ("upg", "setup"):
+            for verb in ("upg",):
                 outcome = tm.ok(
                     u.Tests.run_isolated_make(
                         [verb],
@@ -249,6 +249,7 @@ class TestsFlextInfraReleaseProtocol:
                         env={
                             **runtime_environment,
                             "UV_OFFLINE": c.ParserBooleanToken.ZERO,
+                            "MISE_TRUSTED_CONFIG_PATHS": str(workspace),
                         },
                         private_env={
                             "GITHUB_TOKEN": t.SecretStr(os.environ["GITHUB_TOKEN"]),

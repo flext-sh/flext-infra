@@ -241,6 +241,12 @@ class TestsFlextInfraCodegenFilePlanState:
 
         tm.that(report, has=repr(content))
         tm.that(report, has=repr(desired_content))
+        tm.that(report, has=f"observed_digest=sha256:{u.Cli.sha256_bytes(content)}")
+        tm.that(
+            report,
+            has=f"desired_digest=sha256:{u.Cli.sha256_bytes(desired_content)}",
+        )
+        tm.that(report, has="diff_truncated=false")
         tm.that(report, lacks="mode-only drift")
 
     def test_drift_report_names_mode_only_delta(self, tmp_path: Path) -> None:
@@ -258,6 +264,61 @@ class TestsFlextInfraCodegenFilePlanState:
 
         tm.that(report, has="mode-only drift")
         tm.that(report, has="desired=0o755")
+
+    @c.Tests.MARK.parametrize(
+        "limit, completeness, rendered_lines",
+        [(4, "diff_truncated=true limit=4", 0), (100, "diff_truncated=false", 20)],
+    )
+    def test_drift_report_marks_truncation_without_truncating_digests(
+        self, tmp_path: Path, limit: int, completeness: str, rendered_lines: int
+    ) -> None:
+        """Partial diffs are explicit and retain the complete byte identities."""
+        content = b"observed\n" * 20
+        desired_content = b"rendered\n" * 20
+        before = self._observed_state(tmp_path, content=content)
+        planned = m.Infra.CodegenFilePlan(
+            project=tmp_path,
+            path=before.path,
+            before=before,
+            desired_content=desired_content,
+            desired_mode=before.mode,
+        )
+
+        report = u.Infra.codegen_file_drift_report((planned,), limit=limit)
+
+        tm.that(report, has=f"observed_digest=sha256:{u.Cli.sha256_bytes(content)}")
+        tm.that(
+            report,
+            has=f"desired_digest=sha256:{u.Cli.sha256_bytes(desired_content)}",
+        )
+        tm.that(report, has=completeness)
+        tm.that(report.count("+b'rendered\\n'"), eq=rendered_lines)
+
+    @staticmethod
+    @c.Tests.MARK.parametrize("retire", [False, True])
+    def test_drift_report_distinguishes_absence_from_empty_bytes(
+        tmp_path: Path, *, retire: bool
+    ) -> None:
+        """An absent side never carries the SHA256 of an existing empty file."""
+        target = tmp_path / "empty.txt"
+        if retire:
+            target.write_bytes(b"")
+        before = tm.ok(u.Cli.atomic_read_binary_file_state(target))
+        planned = m.Infra.CodegenFilePlan(
+            project=tmp_path,
+            path=target,
+            before=before,
+            desired_content=None if retire else b"",
+            desired_mode=None if retire else 0o644,
+        )
+
+        report = u.Infra.codegen_file_drift_report((planned,))
+        empty = f"sha256:{u.Cli.sha256_bytes(b'')}"
+
+        tm.that(report, has=f"observed_digest={empty if retire else 'absent'}")
+        tm.that(report, has=f"desired_digest={'absent' if retire else empty}")
+        tm.that(report, has="file presence differs")
+        tm.that(report, lacks="mode-only drift")
 
     @staticmethod
     @c.Tests.MARK.parametrize("limit", [0, -1])

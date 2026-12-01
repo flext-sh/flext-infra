@@ -77,7 +77,13 @@ jobs:
     name: Validate exact release candidate
     needs: identity
     permissions:
+{% if dist == "flext-infra" %}
+      actions: read
+      contents: write
+      pull-requests: read
+{% else %}
       contents: read
+{% endif %}
 {% if packages_read %}
       packages: read
 {% endif %}
@@ -139,7 +145,13 @@ jobs:
     name: Validate release pull request commit
     needs: version
     permissions:
+{% if dist == "flext-infra" %}
+      actions: read
+      contents: write
+      pull-requests: read
+{% else %}
       contents: read
+{% endif %}
 {% if packages_read %}
       packages: read
 {% endif %}

@@ -334,7 +334,7 @@ Infra:
       # override-dependencies bind only this project's own resolution, never
       # the metadata an installer of this distribution resolves.
       uv_override_dependencies:
-      - rope @ git+https://github.com/marlon-costa-dc/rope.git@5cc941b033d49ad710115dd4b2faa352c50b2b7d
+      - rope @ git+https://github.com/marlon-costa-dc/rope.git@1745c16c46142a7580c848d24fe4978c3022bbd9
       # Moving selectors consumed by generated .mise.toml and CI. Only
       # `make upg` resolves them to the newest release and writes mise.lock;
       # setup installs exactly what the committed lock pins, and only these
@@ -1499,7 +1499,10 @@ Infra:
         # re-sync; declared here so every projected project keeps it.
         - editables>=0.6
         - pymdown-extensions
-        - pyrefly>=1.2.0
+        # 1.5.0 is not yet qualified against the FLEXT generic type aliases
+        # (nested RootModel bases, inherited model_validate_json): flext-5dbxq.7
+        # owns the adaptation. Keep the last green checker until then.
+        - pyrefly>=1.2.0,<1.5
         - pytest>=9.1.1
         - hypothesis
         - pytest-asyncio

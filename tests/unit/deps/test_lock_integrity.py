@@ -59,8 +59,10 @@ class TestsFlextInfraDepsLockIntegrity:
         tm.ok(result)
         tm.ok(result.value)
 
-    def test_duplicated_sections_fail_with_file_and_keys(self, tmp_path: Path) -> None:
-        """A merge-concatenated lock fails naming the file and duplicated keys."""
+    def test_duplicated_sections_fail_with_the_native_parser_cause(
+        self, tmp_path: Path
+    ) -> None:
+        """A merge-concatenated lock fails naming the file and duplicate key."""
         (tmp_path / c.Infra.MISE_LOCK_FILENAME).write_text(
             '[tools."github:kucherenko/jscpd".options]\n'
             'asset_pattern = "jscpd-linux-x64-gnu.tar.gz"\n'
@@ -75,8 +77,8 @@ class TestsFlextInfraDepsLockIntegrity:
         )
         error = tm.fail(self._verifier(tmp_path).execute())
         tm.that(error, has=c.Infra.MISE_LOCK_FILENAME)
-        tm.that(error, has="duplicated sections")
-        tm.that(error, has='tools."github:kucherenko/jscpd".options')
+        tm.that(error, has="already exists")
+        tm.that(error, has='"options"')
 
     def test_unparseable_lock_fails_with_parser_cause(self, tmp_path: Path) -> None:
         """A lock that is not TOML fails with the strict parser cause."""

@@ -77,7 +77,6 @@ class TestsFlextInfraCliRepositoryRootContract:
                 for command in (
                     "cooldown-admission",
                     "upg-bounds",
-                    "repair-mise-platforms",
                     "verify-pin-convergence",
                 )
             ],
@@ -117,6 +116,21 @@ class TestsFlextInfraCliRepositoryRootContract:
         # The route model field IS the CLI option (typed contract above); help must
         # render, and its styled text is presentation, never the contract.
         tm.that(FlextInfraCli.infra_main([group, route.name, "--help"]), eq=0)
+
+    @staticmethod
+    def test_repair_mise_platforms_is_a_compatibility_noop(tmp_path: Path) -> None:
+        """Legacy Makefiles still invoke this route; it must exit 0."""
+        tm.that(
+            FlextInfraCli.infra_main(
+                [
+                    c.Infra.CLI_GROUP_DEPS,
+                    "repair-mise-platforms",
+                    "--repository-root",
+                    str(tmp_path),
+                ]
+            ),
+            eq=0,
+        )
 
     @staticmethod
     @c.Tests.MARK.parametrize(
