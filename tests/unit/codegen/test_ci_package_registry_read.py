@@ -22,10 +22,14 @@ class TestsFlextInfraCiPackageRegistryRead:
 
     @classmethod
     def _job_permissions(
-        cls, *, packages_read: bool, template: str = "ci.yml.j2"
+        cls,
+        *,
+        packages_read: bool,
+        template: str = "ci.yml.j2",
+        dist: t.NonEmptyStr = "fixture-registry-consumer",
     ) -> Mapping[str, t.JsonValue]:
         spec = u.CodegenTestSupport.Ci.workflow_spec(
-            dist="fixture-registry-consumer",
+            dist=dist,
             make_profile=c.Infra.MakeProfile.STANDALONE,
             repository_branch="develop",
             ci_trigger_branches=("develop", "main"),
@@ -68,3 +72,36 @@ class TestsFlextInfraCiPackageRegistryRead:
             u.Cli.JSON_MAPPING_ADAPTER.validate_python(undeclared[job]),
             eq={"contents": "read"},
         )
+
+    @c.Tests.MARK.parametrize("dist", ["flext-infra", "fixture-registry-consumer"])
+    @c.Tests.MARK.parametrize("packages_read", [False, True])
+    def test_release_ci_callers_grant_exact_reusable_permissions(
+        self,
+        dist: t.NonEmptyStr,
+        *,
+        packages_read: bool,
+    ) -> None:
+        """Every caller grants exactly the scopes its rendered callee requires."""
+        called = self._job_permissions(packages_read=packages_read, dist=dist)
+        release = self._job_permissions(
+            packages_read=packages_read,
+            dist=dist,
+            template="release.yml.j2",
+        )
+        required: t.MutableJsonMapping = {}
+        for raw_permissions in called.values():
+            permissions = u.Cli.JSON_MAPPING_ADAPTER.validate_python(raw_permissions)
+            for scope, level in permissions.items():
+                if level == "write" or (
+                    level == "read" and required.get(scope) != "write"
+                ):
+                    required[scope] = level
+                elif level != "none" and level != "read":
+                    msg = f"Unsupported GitHub permission level: {level}"
+                    raise ValueError(msg)
+        for name in ("candidate-ci", "version-ci"):
+            tm.that(release[name], eq=required)
+        ci_permissions = u.Cli.JSON_MAPPING_ADAPTER.validate_python(called["ci"])
+        tm.that(ci_permissions["contents"], eq="read")
+        tm.that("actions" in ci_permissions, eq=False)
+        tm.that("pull-requests" in ci_permissions, eq=False)
