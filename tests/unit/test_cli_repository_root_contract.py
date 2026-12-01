@@ -118,19 +118,23 @@ class TestsFlextInfraCliRepositoryRootContract:
         tm.that(FlextInfraCli.infra_main([group, route.name, "--help"]), eq=0)
 
     @staticmethod
-    def test_repair_mise_platforms_is_a_compatibility_noop(tmp_path: Path) -> None:
-        """Legacy Makefiles still invoke this route; it must exit 0."""
-        tm.that(
-            FlextInfraCli.infra_main(
-                [
-                    c.Infra.CLI_GROUP_DEPS,
-                    "repair-mise-platforms",
-                    "--repository-root",
-                    str(tmp_path),
-                ]
-            ),
-            eq=0,
+    @c.Tests.MARK.parametrize("initialized", [False, True])
+    def test_repair_mise_platforms_rejects_missing_inputs(
+        tmp_path: Path, *, initialized: bool
+    ) -> None:
+        """A directory or empty repository cannot report repaired lock platforms."""
+        root = u.Tests.git_repository(tmp_path) if initialized else tmp_path
+        before = frozenset(root.iterdir())
+        exit_code = FlextInfraCli.infra_main(
+            [
+                c.Infra.CLI_GROUP_DEPS,
+                "repair-mise-platforms",
+                "--repository-root",
+                str(root),
+            ]
         )
+        tm.that(exit_code != 0, eq=True)
+        tm.that(frozenset(root.iterdir()), eq=before)
 
     @staticmethod
     @c.Tests.MARK.parametrize(

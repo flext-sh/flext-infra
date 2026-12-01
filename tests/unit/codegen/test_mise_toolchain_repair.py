@@ -18,6 +18,119 @@ pytestmark = c.Tests.MARK.slow
 class TestsFlextInfraMiseToolchainRepair:
     """Exercise process-start settings through the actual public CLI."""
 
+    @u.Tests.fixture
+    @staticmethod
+    def legacy_mise_workspace(
+        tmp_path: Path,
+    ) -> tuple[Path, Path, int, m.Cli.ProcessOptions]:
+        """Publish a real legacy lock before measuring the repair operation.
+
+        Returns:
+            The committed root, qualified reader, legacy format and native scope.
+
+        """
+        source = tm.ok(
+            u.Infra.git_repository_root(
+                m.Infra.GitRepoRequest(repo_root=Path(__file__).parent),
+            ),
+        ).repository_root
+        reader = tm.ok(u.Infra.managed_mise_self(source))
+        u.Tests.standalone_workspace(tmp_path, "flext-mise-repair")
+        u.Tests.copy_tracked_mise_seeds(tmp_path, source_root=source)
+        lock_path = tmp_path / c.Infra.MISE_LOCK_FILENAME
+        legacy_version = 3
+        lock_path.write_text(f"version = {legacy_version}\n", encoding="utf-8")
+        options = m.Cli.ProcessOptions(
+            env={
+                "MISE_TRUSTED_CONFIG_PATHS": str(tmp_path),
+                "MISE_CEILING_PATHS": str(tmp_path.parent),
+            },
+        )
+        generated = tm.ok(
+            u.Cli.run_raw(
+                (str(reader), "-C", str(tmp_path), "lock"),
+                cwd=tmp_path,
+                timeout=c.Infra.TIMEOUT_LONG,
+                options=options,
+            ),
+        )
+        tm.that(
+            u.Cli.process_succeeded(generated.outcome),
+            eq=True,
+            msg=generated.stdout + generated.stderr,
+        )
+        before = tm.ok(u.Cli.toml_read_json(lock_path))
+        tm.that(before["version"], eq=legacy_version)
+        u.Tests.commit_git_changes(tmp_path, "fixture: publish native legacy Mise lock")
+        tm.that(tm.ok(u.Infra.managed_mise_self(tmp_path)), eq=reader)
+        return tmp_path, reader, legacy_version, options
+
+    @staticmethod
+    def test_platform_repair_migrates_a_native_legacy_lock(
+        legacy_mise_workspace: tuple[Path, Path, int, m.Cli.ProcessOptions],
+    ) -> None:
+        """The public repair must migrate all platforms without moving tool pins."""
+        tmp_path, reader, legacy_version, options = legacy_mise_workspace
+        manifest = tmp_path / c.Infra.MISE_TOML_FILENAME
+        declared = manifest.read_bytes()
+        lock_path = tmp_path / c.Infra.MISE_LOCK_FILENAME
+        selectors = tuple(
+            entry.selector or entry.name
+            for entry in config.Infra.codegen.toolchain.tools
+        )
+        previous = lock_path.read_text(encoding=c.DEFAULT_ENCODING)
+        pins = {
+            selector: u.Tests.pinned_mise_version(previous, selector)
+            for selector in selectors
+        }
+        repaired = tm.ok(
+            u.Cli.run_raw(
+                (
+                    sys.executable,
+                    "-m",
+                    "flext_infra",
+                    c.Infra.CLI_GROUP_DEPS,
+                    "repair-mise-platforms",
+                    "--repository-root",
+                    str(tmp_path),
+                ),
+                cwd=tmp_path,
+                timeout=c.Infra.TIMEOUT_LONG,
+                options=options,
+            ),
+        )
+        tm.that(
+            u.Cli.process_succeeded(repaired.outcome),
+            eq=True,
+            msg=repaired.stdout + repaired.stderr,
+        )
+        after = tm.ok(u.Cli.toml_read_json(lock_path))
+        version = u.type_adapter(int).validate_python(after["version"])
+        tm.that(version > legacy_version, eq=True)
+        tm.that(manifest.read_bytes(), eq=declared)
+        current = lock_path.read_text(encoding=c.DEFAULT_ENCODING)
+        tm.that(
+            {
+                selector: u.Tests.pinned_mise_version(current, selector)
+                for selector in selectors
+            },
+            eq=pins,
+        )
+        tm.that(tm.ok(u.Infra.managed_mise_self(tmp_path)), eq=reader)
+        verified = tm.ok(
+            u.Cli.run_raw(
+                (str(reader), "-C", str(tmp_path), "lock", "--check"),
+                cwd=tmp_path,
+                timeout=c.Infra.TIMEOUT_LONG,
+                options=options,
+            ),
+        )
+        tm.that(
+            u.Cli.process_succeeded(verified.outcome),
+            eq=True,
+            msg=verified.stdout + verified.stderr,
+        )
+
     @staticmethod
     def test_dry_run_verifies_without_replacing_the_native_installation() -> None:
         """The shared execution mode retains the selected binary's identity."""

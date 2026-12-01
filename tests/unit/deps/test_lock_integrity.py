@@ -6,15 +6,16 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from pathlib import Path
+from typing import TYPE_CHECKING, override
 
-from flext_infra import m
+from flext_infra import m, p
 from flext_infra.deps import FlextInfraLockIntegrityVerifier
 from flext_infra.workspace import FlextInfraWorkspaceDetector
-from tests import c, tm, u
+from tests import c, t, tm, u
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from collections.abc import Sequence
 
 
 @c.Tests.MARK.usefixtures("repository")
@@ -28,6 +29,121 @@ class TestsFlextInfraDepsLockIntegrity:
     ) -> None:
         """Every lock scenario starts from an initialized Git repository."""
         u.Tests.initialize_git_repo(tmp_path)
+
+    @u.Tests.fixture
+    @staticmethod
+    def governed_mise_workspace(tmp_path: Path) -> tuple[Path, Path]:
+        """Publish the existing native seeds in a real root and attached member.
+
+        Returns:
+            The governed root and its independently committed member.
+
+        """
+        member = u.Tests.WorktreeFixture.governed_workspace_with_member(tmp_path)
+        u.Tests.commit_git_changes(tmp_path, "fixture: publish governed Mise inputs")
+        return tmp_path, member
+
+    @u.Tests.fixture
+    @staticmethod
+    def failed_mise_writer() -> tuple[
+        p.Cli.CommandRunner,
+        list[tuple[t.StrTuple, t.Cli.TextPath | None, int | None]],
+        p.Result[p.Cli.CommandOutput],
+        Path,
+    ]:
+        """Retain a real native failure at the existing injected runner boundary.
+
+        Returns:
+            The rejecting writer, recorded invocations, native failure and reader.
+
+        """
+        source = tm.not_none(u.Infra.project_root(Path(__file__)))
+        reader = tm.ok(u.Infra.managed_mise_self(source))
+        native_failure = u.Cli.run(
+            (str(reader), "lock", "--invalid-repair-option"),
+            cwd=source,
+            timeout=c.Infra.TIMEOUT_SHORT,
+        )
+        tm.fail(native_failure)
+        calls: list[tuple[t.StrTuple, t.Cli.TextPath | None, int | None]] = []
+
+        class NativeFailureRunner(u.Cli):
+            @classmethod
+            @override
+            def run_live(
+                cls,
+                cmd: Sequence[str],
+                cwd: t.Cli.TextPath | None = None,
+                timeout: int | None = None,
+                *,
+                options: p.Cli.ProcessOptions | None = None,
+            ) -> p.Result[p.Cli.CommandOutput]:
+                _ = options
+                calls.append((tuple(cmd), cwd, timeout))
+                return native_failure
+
+        return NativeFailureRunner(), calls, native_failure, reader
+
+    @staticmethod
+    def test_repair_preserves_the_first_native_failure(
+        governed_mise_workspace: tuple[Path, Path],
+        failed_mise_writer: tuple[
+            p.Cli.CommandRunner,
+            list[tuple[t.StrTuple, t.Cli.TextPath | None, int | None]],
+            p.Result[p.Cli.CommandOutput],
+            Path,
+        ],
+    ) -> None:
+        """The native cause and exit metadata survive without a later invocation."""
+        root, member = governed_mise_workspace
+        runner, calls, failure, reader = failed_mise_writer
+        locks = tuple(path / c.Infra.MISE_LOCK_FILENAME for path in (root, member))
+        before = {path: path.read_bytes() for path in locks}
+        result = FlextInfraLockIntegrityVerifier.repair_mise_platforms(
+            m.Infra.WorkspaceRequest(repository_root=root), runner
+        )
+        tm.that(tm.fail(result), eq=tm.fail(failure))
+        tm.that(result.error_data, eq=failure.error_data)
+        tm.that(
+            calls,
+            eq=[
+                (
+                    (str(reader), "-C", str(root), "lock", "--upgrade"),
+                    root,
+                    c.Infra.TIMEOUT_LONG,
+                )
+            ],
+        )
+        tm.that({path: path.read_bytes() for path in locks}, eq=before)
+
+    @staticmethod
+    def test_repair_admits_every_root_before_invoking_the_writer(
+        governed_mise_workspace: tuple[Path, Path],
+        failed_mise_writer: tuple[
+            p.Cli.CommandRunner,
+            list[tuple[t.StrTuple, t.Cli.TextPath | None, int | None]],
+            p.Result[p.Cli.CommandOutput],
+            Path,
+        ],
+    ) -> None:
+        """A later member's missing input prevents writes to the valid root."""
+        root, member = governed_mise_workspace
+        runner, calls, _failure, _reader = failed_mise_writer
+        missing = member / c.Infra.MISE_LOCK_FILENAME
+        missing.unlink()
+        paths = (
+            root / c.Infra.MISE_LOCK_FILENAME,
+            root / c.Infra.MISE_TOML_FILENAME,
+            member / c.Infra.MISE_TOML_FILENAME,
+        )
+        before = {path: path.read_bytes() for path in paths}
+        result = FlextInfraLockIntegrityVerifier.repair_mise_platforms(
+            m.Infra.WorkspaceRequest(repository_root=root), runner
+        )
+        tm.fail(result, has=str(missing))
+        tm.that(calls, empty=True)
+        tm.that({path: path.read_bytes() for path in paths}, eq=before)
+        tm.that(missing.exists(), eq=False)
 
     @staticmethod
     def _write_uv_lock(root: Path, content: str) -> None:
