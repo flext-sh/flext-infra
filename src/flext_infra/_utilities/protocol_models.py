@@ -847,6 +847,7 @@ class FlextInfraUtilitiesModelsProtocol:
             # Invocation-local: a native resource's real path resolves once.
             self.resolved_paths: dict[str, Path] = {}
             self.source_model_protocol_routes: dict[str, str] = {}
+            self.source_protocol_depth = 0
             self.source_protocol_retirements: dict[
                 Path, tuple[tuple[str, str], ...]
             ] = {}
@@ -2695,6 +2696,11 @@ class FlextInfraUtilitiesModelsProtocol:
                 package_dir, package_name
             )
             self._source_unpublished_protocol_owners()
+            routes = self.source_model_protocol_routes.values()
+            self.source_protocol_depth = max(
+                (route.count(".") for route in routes),
+                default=0,
+            )
             self._source_index_model_aliases(grouped)
             self._source_index_module_level_model_aliases(grouped)
             self.source_protocol_retirements = self._source_retired_protocol_owners(
@@ -5167,7 +5173,7 @@ class FlextInfraUtilitiesModelsProtocol:
                     ancestor, declarations
                 )
                 arguments = self._source_ancestor_arguments(
-                    model, ancestor, declarations
+                    model, ancestor, declaration, declarations
                 )
                 for projection in self._source_declared_fields(
                     declaration,
@@ -5195,6 +5201,7 @@ class FlextInfraUtilitiesModelsProtocol:
             self,
             model: p.Infra.RopeSourceClass,
             ancestor: p.Infra.RopeSourceClass,
+            target: ast.ClassDef,
             classes: list[tuple[ast.ClassDef, tuple[str, ...], ast.Module]],
         ) -> tuple[tuple[str, ast.expr], ...]:
             """Bind an ancestor's parameters through authenticated native bases.
@@ -5206,10 +5213,7 @@ class FlextInfraUtilitiesModelsProtocol:
                 TypeError: If a class base has no enclosing source scope.
 
             """
-            if model is ancestor:
-                return ()
-            target, _ = self._source_register_ancestor(ancestor, classes)
-            if not target.type_params:
+            if model is ancestor or not target.type_params:
                 return ()
             definition, tree = self._source_register_ancestor(model, classes)
             scope = model.get_scope().parent
@@ -5256,7 +5260,7 @@ class FlextInfraUtilitiesModelsProtocol:
                 return tuple(
                     (name, self._source_bind_annotation(value, arguments))
                     for name, value in self._source_ancestor_arguments(
-                        parent, ancestor, classes
+                        parent, ancestor, target, classes
                     )
                 )
             return ()
@@ -5602,7 +5606,7 @@ class FlextInfraUtilitiesModelsProtocol:
                         self._source_bind_callable(
                             projected,
                             self._source_ancestor_arguments(
-                                model, ancestor, declarations
+                                model, ancestor, definition, declarations
                             ),
                         )
                         methods[method.name] = projected
@@ -5856,10 +5860,8 @@ class FlextInfraUtilitiesModelsProtocol:
             # and the formatter never rewraps it: a description that cannot fit
             # beside its quotes at the member's depth becomes the description
             # paragraph under the localized catalog summary instead.
-            routes = self.source_model_protocol_routes.values()
-            depth = max((route.count(".") for route in routes), default=0)
             available = FlextInfraUtilitiesLazyInitRender.lazy_init_width() - 4 * (
-                depth + 2
+                self.source_protocol_depth + 2
             )
             if len(summary) + len('""""""') <= available:
                 return ast.Expr(value=ast.Constant(value=summary))
