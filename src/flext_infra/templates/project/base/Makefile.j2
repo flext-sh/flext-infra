@@ -1,5 +1,5 @@
 {% from "submodule_setup_recipe.j2" import submodule_setup_recipe -%}
-{% from "tool_bootstrap_recipe.j2" import bootstrap_operation_report, tool_bootstrap_recipe, mise_network_admission, uv_lock_resolution, direnv_allow_governed, mise_declared_reader, mise_staging_cleanup, mise_acquisition, mise_install, toml_projection_preflight, mise_lock_changed -%}
+{% from "tool_bootstrap_recipe.j2" import bootstrap_operation_report, tool_bootstrap_recipe, mise_network_admission, uv_lock_resolution, direnv_allow_governed, mise_declared_reader, mise_staging_cleanup, mise_acquisition, mise_install, toml_projection_preflight, mise_lock_changed, mise_lock_publish -%}
 {% from "runtime_context_recipe.j2" import physical_file_reader, git_root_reader, bootstrap_root_reader, runtime_root_reader -%}
 {% set direnv_tool = toolchain.tools | selectattr("name", "equalto", "direnv") | first -%}
 {% set uv_tool = toolchain.tools | selectattr("name", "equalto", "uv") | first %}
@@ -1004,10 +1004,13 @@ _builtin_require_environment: _builtin_require_interpreter
 #   2. the acquired Mise's own TOML reader (`mise fmt --stdin`, which reads no
 #      lock) classifies uv.lock and each governed mise.lock, and an invalid lock
 #      is deleted so its native writer regenerates it;
-#   3. per governed repository, `mise lock --bump` relocks only the tools whose
-#      own dry-run preview is not `[]`, after one whole-lock `[]` gate (an absent
-#      lock previews every tool, so it is regenerated in full);
-#   4. the locked toolchain is installed from that lock, so a missing, bumped
+#   3. the root lock converges once natively: `mise lock --upgrade` migrates
+#      the format and completes every entry, and `mise lock --bump` runs only
+#      when the native `[]` preview reports a request change;
+#   4. each governed member whose Mise manifest is byte-identical to the root's
+#      receives that exact lock, so one resolution serves the fleet; a member
+#      with a different manifest resolves natively on its own and is reported;
+#   5. the locked toolchain is installed from that lock, so a missing, bumped
 #      or newly declared tool (Python and uv included) is the one used next.
 # _upg_lifecycle then runs, in a fresh Make, the isolated executor
 # (make.executor_environment) formed from the committed uv.lock (a project
@@ -1019,11 +1022,10 @@ _builtin_require_environment: _builtin_require_interpreter
 # native `uv lock --upgrade` runs with that Python once per project: each
 # governed member in .gitmodules order forms its own uv.lock, then this
 # project, whose lock is their composition. The executor writes the upg-owned
-# bounds from those locks, the locks record them without upgrading, the frozen
-# installation follows, and last the executor repairs the one gap Mise does
-# not report: a locked tool missing a declared platform. The executor never
-# imports the project, so a project whose source no longer imports still has
-# every lock written. It generates no projection.
+# bounds from those locks, the locks record them without upgrading, and the
+# frozen installation follows. The executor never imports the project, so a
+# project whose source no longer imports still has every lock written. It
+# generates no projection.
 .PHONY: _upg_toolchain _upg_lifecycle
 _upg_toolchain: _builtin_require_workspace _builtin_require_github_credential
 	+@set -eu; \
@@ -1040,15 +1042,8 @@ _upg_toolchain: _builtin_require_workspace _builtin_require_github_credential
 	{{ mise_declared_reader("$(PROJECT_ROOT)", toolchain) }}
 	uv_lock="$(RUNTIME_ROOT)/{{ uv_lock_filename }}"; \
 	{{ toml_projection_preflight('$$mise_reader', '"$$uv_lock"') }} \
-	set -f; \
-	$(GOVERNED_CHECKOUTS); \
-	for checkout in $$checkouts; do \
-		case "$$checkout" in .) lock_root="$$root" ;; *) lock_root="$$root/$$checkout" ;; esac; \
-		mise_lock="$$lock_root/{{ mise_lock_filename }}"; \
-		{{ toml_projection_preflight('$$mise_reader', '"$$mise_lock"') }} \
-		{{ mise_lock_changed('$$mise_reader', '"$$lock_root"', mise_install_tools, mise_config_filename, toolchain.mise_platform_tools, '"$(PROJECT_ROOT)"') }} \
-	done; \
-	set +f; \
+	{{ mise_lock_changed('$$mise_reader', '"$(PROJECT_ROOT)"', mise_install_tools, mise_config_filename, toolchain.mise_platform_tools, '"$(PROJECT_ROOT)"', mise_lock_filename) }} \
+	{{ mise_lock_publish('$$mise_reader', '$(PROJECT_ROOT)', mise_config_filename, mise_lock_filename) }} \
 	{{ mise_install("$(PROJECT_ROOT)", mise_install_tools, mise='"$$mise_reader"', platform_tools=toolchain.mise_platform_tools, locked=true) }} \
 	printf 'upg: locks classified, Mise locks current, locked toolchain provisioned\n'
 
@@ -1077,7 +1072,6 @@ _upg_lifecycle:
 	{{ uv_lock_resolution(false) }} \
 	$(INSTALL_RUNTIME_RECIPE); \
 	$(SYNC_UPGRADE_EXECUTOR_RECIPE); \
-	PATH="$$(dirname "$$mise_bin"):$$PATH" $(EXECUTOR_FLEXT_INFRA) deps repair-mise-platforms --repository-root "$(RUNTIME_ROOT)"; \
 	PATH="$$(dirname "$$mise_bin"):$$PATH" $(EXECUTOR_FLEXT_INFRA) deps verify-pin-convergence --repository-root "$(RUNTIME_ROOT)"; \
 	case " $(CUSTOM_DECLARED_TARGETS) " in \
 		*" post-upg "*) $(SELF_MAKE) post-upg ;; \
