@@ -1,4 +1,9 @@
-"""Optional complete checks preserve the mandatory CI approval contract.
+"""CI never runs the operator-reserved complete checker phase.
+
+The complete phase belongs to the on-demand local verb ``make check-full``
+(operator 2026-12-01: it was never authorized for CI). CI keeps the declared
+ci-context rows only: setup, the primary check and the fast tests. The model
+already refuses a complete check row in the CI context.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -13,16 +18,23 @@ from tests import c, e, m, p, t, tm, u
 
 
 class TestsFlextInfraCiCompleteCheck:
-    """The manual port calls the existing complete native check."""
+    """Generated CI carries no complete check and no dispatch opt-in."""
+
+    _CI_TEMPLATE = "src/flext_infra/templates/project/base/.github/workflows/ci.yml.j2"
+    _DOCS_TEMPLATE = (
+        "src/flext_infra/templates/project/base/.github/workflows/docs.yml.j2"
+    )
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
-        "profile", [c.Infra.MakeProfile.STANDALONE, c.Infra.MakeProfile.WORKSPACE]
-    )
-    def test_complete_check_is_optional_and_keeps_required_steps(
+    def _spec(
         profile: c.Infra.MakeProfile,
-    ) -> None:
-        """Render both profiles without changing required CI or gate selection."""
+    ) -> tuple[Path, p.Infra.GithubWorkflowRenderSpec]:
+        """Build one rendered contract carrying the real custom post steps.
+
+        Returns:
+            The repository root and the strictly typed render contract.
+
+        """
         root = Path(__file__).resolve().parents[3]
         spec = u.CodegenTestSupport.Ci.workflow_spec(
             dist=config.Infra.name,
@@ -37,30 +49,56 @@ class TestsFlextInfraCiCompleteCheck:
                 ).read_text(encoding="utf-8"),
             ),
         )
-        template = (
-            root / "src/flext_infra/templates/project/base/.github/workflows/ci.yml.j2"
-        )
-        rendered = tm.ok(u.Cli.template_render(template, spec))
+        return root, spec
+
+    @staticmethod
+    def _render(
+        root: Path, relative: str, spec: p.Infra.GithubWorkflowRenderSpec
+    ) -> str:
+        """Render one workflow template and publish its report artifact.
+
+        Returns:
+            The rendered workflow text.
+
+        """
+        rendered = tm.ok(u.Cli.template_render(root / relative, spec))
         artifact = (
             root
             / c.Infra.REPORTS_DIR_NAME
-            / "ci-qualification"
-            / f"{profile.value}.yml"
+            / "ci-authorized-check"
+            / f"{spec.make_profile.value}-{Path(relative).name}.yml"
         )
         artifact.parent.mkdir(parents=True, exist_ok=True)
         tm.ok(u.Cli.atomic_write_text_file(artifact, rendered))
+        return rendered
+
+    @staticmethod
+    @c.Tests.MARK.parametrize(
+        "profile", [c.Infra.MakeProfile.STANDALONE, c.Infra.MakeProfile.WORKSPACE]
+    )
+    def test_ci_runs_only_the_declared_ci_rows(
+        profile: c.Infra.MakeProfile,
+    ) -> None:
+        """Both profiles render the declared ci-context rows and nothing else."""
+        root, spec = TestsFlextInfraCiCompleteCheck._spec(profile)
+        rendered = TestsFlextInfraCiCompleteCheck._render(
+            root, TestsFlextInfraCiCompleteCheck._CI_TEMPLATE, spec
+        )
+        tm.fail("full_check" in rendered)
+        tm.fail(c.Infra.VERB_CHECK_FULL in rendered)
+        tm.fail("CHECK_PHASE=complete" in rendered)
         payload = u.json_mapping_adapter().validate_python(
             tm.ok(u.Cli.yaml_parse(rendered))
         )
         triggers = u.json_mapping_adapter().validate_python(payload["on"])
         for event in ("workflow_dispatch", "workflow_call"):
             event_spec = u.json_mapping_adapter().validate_python(triggers[event])
-            inputs = u.json_mapping_adapter().validate_python(event_spec["inputs"])
-            full_check = u.json_mapping_adapter().validate_python(inputs["full_check"])
-            tm.that(full_check["default"], eq=False)
-            tm.that(full_check["type"], eq="boolean")
-            tm.that(full_check["required"], eq=False)
+            declared_inputs = u.json_mapping_adapter().validate_python(
+                event_spec.get("inputs", {})
+            )
+            tm.fail("full_check" in declared_inputs)
         steps = u.CodegenTestSupport.Ci.ci_job_steps(rendered)
+        tm.fail(any(step.get("id") == "qualification-check" for step in steps))
         approvals = tuple(step for step in spec.make.workflow if "ci" in step.contexts)
         for step in approvals:
             actual = next(
@@ -70,33 +108,20 @@ class TestsFlextInfraCiCompleteCheck:
                 actual["run"],
                 eq=f"{spec.make.ci.variable}={spec.make.ci.value} {step.make_command}",
             )
-        complete = next(
-            step
-            for step in spec.make.workflow
-            if step.verb in {c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL}
-            and step.phase == c.Infra.CheckPhase.COMPLETE
-        )
-        optional = next(
-            step for step in steps if step.get("id") == "qualification-check"
-        )
-        tm.that(
-            optional["run"],
-            eq=f"{spec.make.ci.variable}={spec.make.ci.value} {complete.make_command}",
-        )
-        tm.that(complete.make_command, eq=f"make {c.Infra.VERB_CHECK_FULL}")
-        tm.that(optional["if"], has="inputs.full_check == true")
-        TestsFlextInfraCiCompleteCheck._assert_full_failure_receipts(
-            spec, steps, approvals, optional
+        commands = [str(step.get("run", "")) for step in steps]
+        tm.fail(any(c.Infra.VERB_CHECK_FULL in command for command in commands))
+        tm.fail(any("CHECK_PHASE=complete" in command for command in commands))
+        TestsFlextInfraCiCompleteCheck._assert_full_test_dispatch(
+            spec, steps, approvals
         )
 
     @staticmethod
-    def _assert_full_failure_receipts(
+    def _assert_full_test_dispatch(
         spec: p.Infra.GithubWorkflowRenderSpec,
         steps: tuple[t.JsonMapping, ...],
         approvals: tuple[p.Infra.MakeWorkflowStepSpec, ...],
-        optional: t.JsonMapping,
     ) -> None:
-        """FULL failures retain declared receipts after the optional qualification."""
+        """The full native test inventory runs only on explicit dispatch."""
         full = next(
             step
             for step in steps
@@ -108,12 +133,14 @@ class TestsFlextInfraCiCompleteCheck:
         )
         tm.that(
             full["if"],
-            eq=(
-                "${{ success() && github.event_name == 'workflow_dispatch' "
-                "&& inputs.full_check == true }}"
-            ),
+            eq="${{ success() && github.event_name == 'workflow_dispatch' }}",
         )
-        tm.that(steps.index(optional), lt=steps.index(full))
+        approvals_ids = tuple(f"approval-{step.identity}" for step in approvals)
+        identifiers = [str(step.get("id", "")) for step in steps]
+        tm.that(
+            tuple(identifiers.index(identity) for identity in approvals_ids),
+            eq=tuple(sorted(identifiers.index(identity) for identity in approvals_ids)),
+        )
         receipts = next(
             step
             for step in steps
@@ -136,6 +163,49 @@ class TestsFlextInfraCiCompleteCheck:
         )
         tm.that(upload["include-hidden-files"], eq=True)
         tm.that(upload["if-no-files-found"], eq="error")
+
+    @staticmethod
+    @c.Tests.MARK.parametrize(
+        "profile", [c.Infra.MakeProfile.STANDALONE, c.Infra.MakeProfile.WORKSPACE]
+    )
+    def test_docs_runs_the_primary_check_once(profile: c.Infra.MakeProfile) -> None:
+        """The docs workflow runs one unconditional primary check."""
+        root, spec = TestsFlextInfraCiCompleteCheck._spec(profile)
+        rendered = TestsFlextInfraCiCompleteCheck._render(
+            root, TestsFlextInfraCiCompleteCheck._DOCS_TEMPLATE, spec
+        )
+        tm.fail("full_check" in rendered)
+        tm.fail(c.Infra.VERB_CHECK_FULL in rendered)
+        tm.fail("CHECK_PHASE=complete" in rendered)
+        workflow = u.json_mapping_adapter().validate_python(
+            tm.ok(u.Cli.yaml_parse(rendered))
+        )
+        triggers = u.Cli.JSON_MAPPING_ADAPTER.validate_python(workflow["on"])
+        tm.that(
+            u.Cli.JSON_MAPPING_ADAPTER.validate_python(triggers["workflow_dispatch"]),
+            eq={},
+        )
+        jobs = u.Cli.JSON_MAPPING_ADAPTER.validate_python(workflow["jobs"])
+        docs_job = u.Cli.JSON_MAPPING_ADAPTER.validate_python(jobs["docs-quality"])
+        steps = [
+            u.Cli.JSON_MAPPING_ADAPTER.validate_python(step)
+            for step in u.Cli.JSON_LIST_ADAPTER.validate_python(docs_job["steps"])
+        ]
+        check_steps = [
+            step
+            for step in steps
+            if str(step.get("run", "")).split()[:2]
+            in (["make", c.Infra.VERB_CHECK], ["make", c.Infra.VERB_CHECK_FULL])
+        ]
+        tm.that(len(check_steps), eq=1)
+        declared = next(
+            step
+            for step in spec.make.workflow
+            if step.verb == c.Infra.VERB_CHECK
+            and step.phase == c.Infra.CheckPhase.PRIMARY
+        )
+        tm.that(check_steps[0]["run"], eq=declared.make_command)
+        tm.that(check_steps[0].get("if"), eq=None)
 
     @staticmethod
     @c.Tests.MARK.parametrize("verb", [c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL])

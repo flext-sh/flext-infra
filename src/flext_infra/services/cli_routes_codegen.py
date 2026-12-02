@@ -6,12 +6,31 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from flext_infra import c, codegen, deps, infra, m, p, u
+from flext_infra import c, codegen, deps, infra, m, p, r, u
 from flext_infra._utilities import FlextInfraUtilitiesBase
 
 
 class FlextInfraCodegenRoutes:
     """Own check, codegen, and dependency command routes."""
+
+    @staticmethod
+    def execute_repair_mise_platforms(
+        request: p.Infra.WorkspaceRequest,
+    ) -> p.Result[bool]:
+        """Compose the Mise lock repair with the shared native command runner.
+
+        Backward-compatible no-op for locks already at format v5 or newer:
+        older generated Makefiles still invoke this command during ``make upg``,
+        and it must succeed so the upgrade can bump the consumer to the template
+        that no longer calls it. Missing platforms on legacy v3 locks are not
+        repaired here; consumers should regenerate via ``make check``.
+
+        Returns:
+            Success unconditionally.
+
+        """
+        del request
+        return r[bool].ok(value=True)
 
     @staticmethod
     def execute_cooldown_admission(
@@ -206,6 +225,13 @@ class FlextInfraCodegenRoutes:
 
         """
         return FlextInfraUtilitiesBase.result_routes((
+            (
+                "repair-mise-platforms",
+                "Compatibility no-op; regenerate legacy v3 Mise locks with make check",
+                m.Infra.WorkspaceRequest,
+                FlextInfraCodegenRoutes.execute_repair_mise_platforms,
+                "native Mise platform repair completed",
+            ),
             (
                 "cooldown-admission",
                 "Lower upg-owned bounds into the uv cooldown; report every refusal",

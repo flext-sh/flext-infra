@@ -18,13 +18,10 @@ name: CI
   issue_comment:
     types: [created]
 {%- endif %}
-  workflow_dispatch:
-    inputs:
-      full_check:
-        description: Run the complete native check in addition to required CI.
-        required: false
-        type: boolean
-        default: false
+  # CI runs the declared ci-context rows only (setup -> primary check -> fast
+  # tests). The complete checker phase is the operator-reserved on-demand local
+  # form and is never a CI step (operator 2026-12-01).
+  workflow_dispatch: {}
   push:
     branches:
 {%- for branch in ci_trigger_branches %}
@@ -40,11 +37,6 @@ name: CI
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_call:
     inputs:
-      full_check:
-        description: Run the complete native check in addition to required CI.
-        required: false
-        type: boolean
-        default: false
       ref:
         description: Exact candidate commit to validate instead of the caller event SHA.
         required: false
@@ -171,14 +163,6 @@ jobs:
         if: {% raw %}${{ !cancelled() && steps.{% endraw %}{{ ci_check.setup_id }}{% raw %}.outcome == 'success'{% endraw %}{% for required in step.requires if "ci" in required.contexts %}{% raw %} && steps.{% endraw %}approval-{{ required.step }}{% raw %}.outcome == 'success'{% endraw %}{% endfor %}{% raw %} }}{% endraw %}
 {%- endif %}
         run: {{ make.ci.variable }}={{ make.ci.value }} {{ step.make_command }}
-{%- endfor %}
-{%- for step in make.workflow if step.verb in ("check", "check-full") and step.phase != "primary" %}
-{%- if loop.first %}
-      - name: Complete check qualification
-        id: qualification-check
-        if: {% raw %}${{ !cancelled() && inputs.full_check == true && steps.{% endraw %}{{ ci_check.setup_id }}{% raw %}.outcome == 'success' }}{% endraw %}
-        run: {{ make.ci.variable }}={{ make.ci.value }} {{ step.make_command }}
-{%- endif %}
 {%- endfor %}
 {%- include "_fragments/custom_post_steps.j2" %}
       # Reports exist once any approval row after setup executed, whichever
