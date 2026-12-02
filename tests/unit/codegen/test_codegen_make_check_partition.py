@@ -85,7 +85,7 @@ class TestsFlextInfraCodegenMakeCheckPartition:
     @staticmethod
     @c.Tests.MARK.parametrize("verb", (c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL))
     def test_complete_check_is_not_a_required_ci_milestone(verb: str) -> None:
-        """Complete checking keeps its explicit qualification demand in CI."""
+        """The model refuses a complete check row in the CI context."""
         payload = config.Infra.codegen.make.model_dump(
             mode="json", exclude_computed_fields=True
         )
@@ -305,8 +305,8 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
     def test_ci_workflow_runs_only_the_ci_partition() -> None:
         """The CI job runs each approval verb once, in order, under the CI token.
 
-        CI never runs the pre-commit hook verb or the local partition. The
-        operator-dispatched complete qualification retains the CI token.
+        CI never runs the pre-commit hook verb, the local partition, or the
+        operator-reserved complete checker phase (operator 2026-12-01).
         """
         make = config.Infra.codegen.make
         steps = u.CodegenTestSupport.Ci.ci_job_steps(
@@ -315,8 +315,7 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
             ),
         )
         commands = [str(step.get("run", "")) for step in steps]
-        # Rows may share a command (complete then incremental tests), so each
-        # approval is located by its unique step id, then checked by command.
+        # Each approval is located by its unique step id, then checked by command.
         identifiers = [str(step.get("id", "")) for step in steps]
         rows = [step for step in make.workflow if "ci" in step.contexts]
         positions = [identifiers.index(f"approval-{row.identity}") for row in rows]
@@ -326,14 +325,9 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
                 commands[position],
                 eq=f"{make.ci.variable}={make.ci.value} {row.make_command}",
             )
-        complete = next(
-            step for step in steps if step.get("id") == "qualification-check"
-        )
-        tm.that(
-            complete["run"],
-            eq=f"{make.ci.variable}={make.ci.value} make {c.Infra.VERB_CHECK_FULL}",
-        )
-        tm.that(complete["if"], has="inputs.full_check == true")
+        tm.fail("qualification-check" in identifiers)
+        tm.fail(any(c.Infra.VERB_CHECK_FULL in command for command in commands))
+        tm.fail(any("CHECK_PHASE=complete" in command for command in commands))
         local = f"{make.ci.variable}={make.ci.local_value} make"
         tm.fail(any(local in command for command in commands))
         tm.fail(any("make pre-commit" in command for command in commands))
