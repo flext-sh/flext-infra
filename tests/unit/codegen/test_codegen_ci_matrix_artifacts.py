@@ -461,7 +461,7 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
     def test_docs_workflow_covers_every_blocking_ci_branch(
         rendered_project: Path,
     ) -> None:
-        """Docs renders PRIMARY by default and COMPLETE only for explicit dispatch."""
+        """Docs renders the primary check once; no complete phase runs in CI."""
         workflow = u.Cli.yaml_load_mapping(
             rendered_project / ".github" / "workflows" / "docs.yml",
         )
@@ -480,12 +480,7 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
         dispatch = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
             triggers["workflow_dispatch"]
         )
-        full_check = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
-            u.Cli.JSON_MAPPING_ADAPTER.validate_python(dispatch["inputs"])["full_check"]
-        )
-        tm.that(full_check["type"], eq="boolean")
-        tm.that(full_check["required"], eq=False)
-        tm.that(full_check["default"], eq=False)
+        tm.that(dispatch, eq={})
         docs_job = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
             u.Cli.JSON_MAPPING_ADAPTER.validate_python(workflow["jobs"])["docs-quality"]
         )
@@ -506,7 +501,7 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
             if str(step.get("run", "")).split()[:2]
             in (["make", c.Infra.VERB_CHECK], ["make", c.Infra.VERB_CHECK_FULL])
         ]
-        tm.that(len(check_steps), eq=2)
+        tm.that(len(check_steps), eq=1)
         build = next(step for step in steps if step.get("run") == "make build")
         tm.that(
             steps.index(
@@ -514,30 +509,15 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
             ),
             lt=steps.index(build),
         )
-        condition = (
-            "github.event_name == 'workflow_dispatch' && inputs.full_check == true"
+        declared = next(
+            step
+            for step in inputs.spec.make.workflow
+            if step.verb == c.Infra.VERB_CHECK
+            and step.phase == c.Infra.CheckPhase.PRIMARY
         )
-        for phase, check_step in zip(
-            (c.Infra.CheckPhase.PRIMARY, c.Infra.CheckPhase.COMPLETE),
-            check_steps,
-            strict=True,
-        ):
-            declared = next(
-                step
-                for step in inputs.spec.make.workflow
-                if step.verb in {c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL}
-                and step.phase == phase
-            )
-            tm.that(check_step["run"], eq=declared.make_command)
-            tm.that(
-                check_step["if"],
-                eq=(
-                    f"${{{{ !({condition}) }}}}"
-                    if phase == c.Infra.CheckPhase.PRIMARY
-                    else f"${{{{ {condition} }}}}"
-                ),
-            )
-            tm.that(steps.index(build), lt=steps.index(check_step))
+        tm.that(check_steps[0]["run"], eq=declared.make_command)
+        tm.that(check_steps[0].get("if"), eq=None)
+        tm.that(steps.index(build), lt=steps.index(check_steps[0]))
 
     @staticmethod
     def test_ci_failure_upload_includes_its_hidden_report_paths(
@@ -601,7 +581,7 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
             if str(step.get("run", "")).split()[:2]
             in (["make", c.Infra.VERB_CHECK], ["make", c.Infra.VERB_CHECK_FULL])
         ]
-        tm.that(len(check_steps), eq=2)
+        tm.that(len(check_steps), eq=1)
         upload = next(
             step
             for step in steps
