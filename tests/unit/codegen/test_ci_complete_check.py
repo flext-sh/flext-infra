@@ -1,4 +1,4 @@
-"""Optional complete checks preserve the mandatory CI approval contract.
+"""CI runs only the declared CI partition: never check-full nor tests-full.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -9,20 +9,20 @@ from __future__ import annotations
 from pathlib import Path
 
 from flext_infra import config
-from tests import c, e, m, p, t, tm, u
+from tests import c, e, m, tm, u
 
 
 class TestsFlextInfraCiCompleteCheck:
-    """The manual port calls the existing complete native check."""
+    """No CI trigger or step reaches the complete (full) verbs."""
 
     @staticmethod
     @c.Tests.MARK.parametrize(
         "profile", [c.Infra.MakeProfile.STANDALONE, c.Infra.MakeProfile.WORKSPACE]
     )
-    def test_complete_check_is_optional_and_keeps_required_steps(
+    def test_ci_never_runs_the_full_verbs(
         profile: c.Infra.MakeProfile,
     ) -> None:
-        """Render both profiles without changing required CI or gate selection."""
+        """Both profiles keep the CI approvals and expose no full-check step."""
         root = Path(__file__).resolve().parents[3]
         spec = u.CodegenTestSupport.Ci.workflow_spec(
             dist=config.Infra.name,
@@ -54,12 +54,14 @@ class TestsFlextInfraCiCompleteCheck:
         )
         triggers = u.json_mapping_adapter().validate_python(payload["on"])
         for event in ("workflow_dispatch", "workflow_call"):
-            event_spec = u.json_mapping_adapter().validate_python(triggers[event])
-            inputs = u.json_mapping_adapter().validate_python(event_spec["inputs"])
-            full_check = u.json_mapping_adapter().validate_python(inputs["full_check"])
-            tm.that(full_check["default"], eq=False)
-            tm.that(full_check["type"], eq="boolean")
-            tm.that(full_check["required"], eq=False)
+            event_spec = triggers[event] or {}
+            inputs = (
+                u.json_mapping_adapter().validate_python(event_spec).get("inputs") or {}
+            )
+            tm.that(
+                "full_check" in u.json_mapping_adapter().validate_python(inputs),
+                eq=False,
+            )
         steps = u.CodegenTestSupport.Ci.ci_job_steps(rendered)
         approvals = tuple(step for step in spec.make.workflow if "ci" in step.contexts)
         for step in approvals:
@@ -70,72 +72,10 @@ class TestsFlextInfraCiCompleteCheck:
                 actual["run"],
                 eq=f"{spec.make.ci.variable}={spec.make.ci.value} {step.make_command}",
             )
-        complete = next(
-            step
-            for step in spec.make.workflow
-            if step.verb in {c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL}
-            and step.phase == c.Infra.CheckPhase.COMPLETE
-        )
-        optional = next(
-            step for step in steps if step.get("id") == "qualification-check"
-        )
-        tm.that(
-            optional["run"],
-            eq=f"{spec.make.ci.variable}={spec.make.ci.value} {complete.make_command}",
-        )
-        tm.that(complete.make_command, eq=f"make {c.Infra.VERB_CHECK_FULL}")
-        tm.that(optional["if"], has="inputs.full_check == true")
-        TestsFlextInfraCiCompleteCheck._assert_full_failure_receipts(
-            spec, steps, approvals, optional
-        )
-
-    @staticmethod
-    def _assert_full_failure_receipts(
-        spec: p.Infra.GithubWorkflowRenderSpec,
-        steps: tuple[t.JsonMapping, ...],
-        approvals: tuple[p.Infra.MakeWorkflowStepSpec, ...],
-        optional: t.JsonMapping,
-    ) -> None:
-        """FULL failures retain declared receipts after the optional qualification."""
-        full = next(
-            step
-            for step in steps
-            if step.get("name") == "Full native test qualification"
-        )
-        tm.that(
-            full["run"],
-            eq=f"{spec.make.ci.variable}={spec.make.ci.value} make tests-full",
-        )
-        tm.that(
-            full["if"],
-            eq=(
-                "${{ success() && github.event_name == 'workflow_dispatch' "
-                "&& inputs.full_check == true }}"
-            ),
-        )
-        tm.that(steps.index(optional), lt=steps.index(full))
-        receipts = next(
-            step
-            for step in steps
-            if step.get("name") == "Upload gate receipts on failure"
-        )
-        tm.that(steps.index(full), lt=steps.index(receipts))
-        ran = " || ".join(
-            f"steps.approval-{step.identity}.outcome == '{outcome}'"
-            for step in approvals[1:]
-            for outcome in ("success", "failure")
-        )
-        tm.that(receipts["if"], eq=f"${{{{ failure() && ({ran}) }}}}")
-        upload = u.json_mapping_adapter().validate_python(receipts["with"])
-        tm.that(
-            str(upload["path"]).splitlines(),
-            eq=[
-                f"{spec.make.gate_receipts_directory}/**",
-                f"{spec.make.testmon_cache.reports_directory}/**",
-            ],
-        )
-        tm.that(upload["include-hidden-files"], eq=True)
-        tm.that(upload["if-no-files-found"], eq="error")
+        commands = [str(item.get("run", "")) for item in steps]
+        for verb in (c.Infra.VERB_CHECK_FULL, "tests-full"):
+            tm.fail(any(f"make {verb}" in command for command in commands))
+        tm.fail(any("full_check" in str(item.get("if", "")) for item in steps))
 
     @staticmethod
     @c.Tests.MARK.parametrize("verb", [c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL])

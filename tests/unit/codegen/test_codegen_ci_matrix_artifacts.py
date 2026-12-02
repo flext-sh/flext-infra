@@ -477,15 +477,7 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
                 ),
                 eq=True,
             )
-        dispatch = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
-            triggers["workflow_dispatch"]
-        )
-        full_check = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
-            u.Cli.JSON_MAPPING_ADAPTER.validate_python(dispatch["inputs"])["full_check"]
-        )
-        tm.that(full_check["type"], eq="boolean")
-        tm.that(full_check["required"], eq=False)
-        tm.that(full_check["default"], eq=False)
+        tm.fail("full_check" in str(triggers["workflow_dispatch"]))
         docs_job = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
             u.Cli.JSON_MAPPING_ADAPTER.validate_python(workflow["jobs"])["docs-quality"]
         )
@@ -506,7 +498,7 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
             if str(step.get("run", "")).split()[:2]
             in (["make", c.Infra.VERB_CHECK], ["make", c.Infra.VERB_CHECK_FULL])
         ]
-        tm.that(len(check_steps), eq=2)
+        tm.that(len(check_steps), eq=1)
         build = next(step for step in steps if step.get("run") == "make build")
         tm.that(
             steps.index(
@@ -514,30 +506,15 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
             ),
             lt=steps.index(build),
         )
-        condition = (
-            "github.event_name == 'workflow_dispatch' && inputs.full_check == true"
+        primary = next(
+            step
+            for step in inputs.spec.make.workflow
+            if step.verb == c.Infra.VERB_CHECK
+            and step.phase == c.Infra.CheckPhase.PRIMARY
         )
-        for phase, check_step in zip(
-            (c.Infra.CheckPhase.PRIMARY, c.Infra.CheckPhase.COMPLETE),
-            check_steps,
-            strict=True,
-        ):
-            declared = next(
-                step
-                for step in inputs.spec.make.workflow
-                if step.verb in {c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL}
-                and step.phase == phase
-            )
-            tm.that(check_step["run"], eq=declared.make_command)
-            tm.that(
-                check_step["if"],
-                eq=(
-                    f"${{{{ !({condition}) }}}}"
-                    if phase == c.Infra.CheckPhase.PRIMARY
-                    else f"${{{{ {condition} }}}}"
-                ),
-            )
-            tm.that(steps.index(build), lt=steps.index(check_step))
+        tm.that(check_steps[0]["run"], eq=primary.make_command)
+        tm.that("if" in check_steps[0], eq=False)
+        tm.that(steps.index(build), lt=steps.index(check_steps[0]))
 
     @staticmethod
     def test_ci_failure_upload_includes_its_hidden_report_paths(

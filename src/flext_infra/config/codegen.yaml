@@ -353,7 +353,7 @@ Infra:
       # from the artifact when the upstream registry publishes none.
       # Base toolchain: only what this generator's own verbs run (python, the
       # self-managed mise, uv, direnv, taplo, ast-grep, gitleaks, scc, qlty,
-      # jscpd, waza, prek, gh). A project that needs more
+      # jscpd, waza, prek, gh, bd). A project that needs more
       # (kubectl, helm, kind, kubeconform, go, ...) declares them as additions
       # in its own config/codegen.yaml under Infra.codegen.toolchain.tools;
       # the config loader concatenates them onto this base. The library never
@@ -460,6 +460,18 @@ Infra:
           binary: gh
           arguments: [ --version ]
           pattern: "^gh version {version} "
+      # The projected .beads hooks (pre-commit, pre-push) run `bd`; without it
+      # in the project toolchain every `git push` under make (release-tag,
+      # wip save) fails at "No version is set for shim: bd".
+      - name: beads
+        selector: github:marlon-costa-dc/beads
+        version: latest
+        form: table
+        bin: bd
+        version_probe:
+          binary: bd
+          arguments: [ version ]
+          pattern: "^bd version {version} "
       # Pins layered over the tools table by the override files.
       tool_version_pins: {}
       # False keeps Python resolution and installation on precompiled builds:
