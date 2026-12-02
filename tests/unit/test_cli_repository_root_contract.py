@@ -11,7 +11,7 @@ from pathlib import Path
 from flext_infra import FlextInfraCli, config
 from flext_infra.codegen import FlextInfraCodegenConform
 from flext_infra.services import FlextInfraCliRouteService
-from tests import c, m, tm, u
+from tests import c, m, t, tm, u
 
 
 class TestsFlextInfraCliRepositoryRootContract:
@@ -118,17 +118,37 @@ class TestsFlextInfraCliRepositoryRootContract:
         tm.that(FlextInfraCli.infra_main([group, route.name, "--help"]), eq=0)
 
     @staticmethod
-    def test_repair_mise_platforms_is_a_compatibility_noop(tmp_path: Path) -> None:
-        """Legacy Makefiles still invoke this route; it must exit 0."""
-        tm.that(
-            FlextInfraCli.infra_main([
+    @c.Tests.MARK.parametrize("initialized", [False, True])
+    def test_repair_mise_platforms_rejects_missing_inputs(
+        tmp_path: Path,
+        capsys: t.Tests.CaptureFixture[str],
+        *,
+        initialized: bool,
+    ) -> None:
+        """A directory or empty repository cannot report repaired lock platforms."""
+        root = u.Tests.git_repository(tmp_path) if initialized else tmp_path
+        before = frozenset(root.iterdir())
+        exit_code = FlextInfraCli.infra_main(
+            [
                 c.Infra.CLI_GROUP_DEPS,
                 "repair-mise-platforms",
                 "--repository-root",
-                str(tmp_path),
-            ]),
-            eq=0,
+                str(root),
+            ]
         )
+        error = capsys.readouterr().err
+        tm.that(exit_code, eq=1)
+        tm.that(
+            error,
+            has=(
+                "missing declared Mise input"
+                if initialized
+                else "cannot open git repository"
+            ),
+        )
+        if initialized:
+            tm.that(error, has=c.Infra.MISE_TOML_FILENAME)
+        tm.that(frozenset(root.iterdir()), eq=before)
 
     @staticmethod
     @c.Tests.MARK.parametrize(
