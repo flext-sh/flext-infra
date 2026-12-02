@@ -728,6 +728,15 @@ class FlextInfraProtocolsConfigMake:
             ...
 
         @property
+        def lints_gates(self) -> tuple[t.NonEmptyStr, ...]:
+            """Structural member projected from the owning model.
+
+            Read-only gates the public lints verb runs on this repository without
+            convergence, generation or tests.
+            """
+            ...
+
+        @property
         def check_prerequisite_pyrefly_workers(self) -> t.PositiveInt:
             """Structural member projected from the owning model.
 

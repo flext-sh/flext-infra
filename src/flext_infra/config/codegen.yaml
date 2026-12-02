@@ -353,7 +353,7 @@ Infra:
       # from the artifact when the upstream registry publishes none.
       # Base toolchain: only what this generator's own verbs run (python, the
       # self-managed mise, uv, direnv, taplo, ast-grep, gitleaks, scc, qlty,
-      # jscpd, waza, prek, gh). A project that needs more
+      # jscpd, waza, prek, gh, bd). A project that needs more
       # (kubectl, helm, kind, kubeconform, go, ...) declares them as additions
       # in its own config/codegen.yaml under Infra.codegen.toolchain.tools;
       # the config loader concatenates them onto this base. The library never
@@ -460,6 +460,20 @@ Infra:
           binary: gh
           arguments: [ --version ]
           pattern: "^gh version {version} "
+      # The projected .beads hooks (pre-commit, pre-push) run `bd`; without it
+      # in the project toolchain every `git push` under make (release-tag,
+      # wip save) fails at "No version is set for shim: bd".
+      - name: beads
+        selector: github:marlon-costa-dc/beads
+        # Exact: our -dc fork is exempt from the cooldown (operator
+        # 2026-11-13) and must match the schema the shared ledgers run (v74).
+        version: 1.3.4-dc.1
+        form: table
+        bin: bd
+        version_probe:
+          binary: bd
+          arguments: [ version ]
+          pattern: "^bd version {version} "
       # Pins layered over the tools table by the override files.
       tool_version_pins: {}
       # False keeps Python resolution and installation on precompiled builds:
@@ -501,8 +515,9 @@ Infra:
       beads:
         ownership_command_prefix: [ direnv, exec, ., bd ]
         # Beads ledger projection (.beads/config.yaml, .beads/metadata.yaml).
-        # The bd and gc binaries are host tools; no project .mise.toml
-        # declares them.
+        # bd is a project tool (toolchain.tools above), because the projected
+        # .beads hooks run it under the project's Mise scope; gc stays a host
+        # tool that no project .mise.toml declares.
         # The city owns the endpoint; a repository declares only that it
         # inherits one. Both values are rendered into .beads/config.yaml as
         # gc.endpoint_origin / gc.endpoint_status.
@@ -703,6 +718,8 @@ Infra:
       # A partial inventory or any diagnostic prevents subsequent phases.
       check_prerequisite_gates: [ lint, pyrefly ]
       check_prerequisite_pyrefly_workers: 4
+      # The public lints verb: read-only Ruff format check, Ruff lint and Pyrefly.
+      lints_gates: [ format, lint, pyrefly ]
       scan_threads: 4
       # Each scan batch persists its cache fragments on completion, so a run
       # killed by its budget keeps its finished batches for the next run.
@@ -963,15 +980,15 @@ Infra:
         arguments: [ CHECK_PHASE ]
       - name: check-full
         description: On demand, run the existing check hooks and handler with the complete phase, including the context's full gate partition and, outside commit hooks, projection and documentation validation. Local execution first converges generation, repairs and formatting; CI and commit hooks skip convergence.
+      - name: lints
+        description: Read-only fast format, lint and type check of this repository (Ruff format check, Ruff lint and Pyrefly) without convergence, generation or tests.
       - name: tests
-        description: Run native incremental tests through the persistent Testmon selection; in a workspace root ALL=Y includes every governed member.
-        arguments: [ ALL ]
+        description: Run native incremental tests through the persistent Testmon selection.
       - name: tests-full
-        description: Run the complete selected inventory once and record it in Testmon; in a workspace root ALL=Y includes every governed member.
-        arguments: [ ALL ]
+        description: Run the complete selected inventory once and record it in Testmon.
       - name: tests-harness
-        description: Run only the harness gate tests, through the persistent Testmon selection, under the harness that provides their inputs; MARKER=<harness gate marker> narrows the run to one; in a workspace root ALL=Y includes every governed member.
-        arguments: [ ALL, MARKER ]
+        description: Run only the harness gate tests, through the persistent Testmon selection, under the harness that provides their inputs; MARKER=<harness gate marker> narrows the run to one.
+        arguments: [ MARKER ]
       - name: help
         description: Discover the declared public interface without effects.
       - name: build

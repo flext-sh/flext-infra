@@ -592,7 +592,9 @@ class TestsFlextInfraCodegenMakeEnvironment:
             u.Tests.run_isolated_make(
                 ["--no-print-directory", "setup"],
                 cwd=project_root,
-                private_env={"GITHUB_TOKEN": t.SecretStr(os.environ["GITHUB_TOKEN"])},
+                private_env={
+                    "GITHUB_TOKEN": t.SecretStr(u.Tests.FIXTURE_GITHUB_CREDENTIAL),
+                },
             ),
         )
         tm.that(

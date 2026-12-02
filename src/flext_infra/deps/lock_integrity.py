@@ -25,6 +25,49 @@ class FlextInfraLockIntegrityVerifier(s[bool]):
     the key and its line); no second TOML scanner re-derives that diagnosis.
     """
 
+    @staticmethod
+    def repair_mise_platforms(
+        request: p.Infra.WorkspaceRequest,
+        runner: p.Cli.CommandRunner,
+    ) -> p.Result[bool]:
+        """Delegate format migration and platform closure to the native lock owner.
+
+        Admit the declared inputs and installed reader of every governed root
+        before effects. Mise owns platform selection, metadata and publication;
+        repair never requests a version bump or rewrites a lock in Python.
+
+        Returns:
+            Success after every native check, or the first original failure.
+
+        """
+        resolved = FlextInfraWorkspaceDetector.resolution_context(
+            request.repository_root
+        )
+        if resolved.failure:
+            return r[bool].from_failure(resolved)
+        options = u.Infra.managed_mise_process_options(resolved.value.runtime_root)
+        plans: list[tuple[Path, Path]] = []
+        for root in u.Infra.governed_project_roots(resolved.value.runtime_root):
+            for name in (c.Infra.MISE_TOML_FILENAME, c.Infra.MISE_LOCK_FILENAME):
+                path = root / name
+                if not path.is_file():
+                    return r[bool].fail(f"{path}: missing declared Mise input")
+            selected = u.Infra.managed_mise_self(root, options=options)
+            if selected.failure:
+                return r[bool].from_failure(selected)
+            plans.append((root, selected.value))
+        for root, mise in plans:
+            for operation in ("--upgrade", "--check"):
+                completed = runner.run_live(
+                    (str(mise), "-C", str(root), "lock", operation),
+                    cwd=root,
+                    timeout=c.Infra.TIMEOUT_LONG,
+                    options=options,
+                )
+                if completed.failure:
+                    return r[bool].from_failure(completed)
+        return r[bool].ok(value=True)
+
     @classmethod
     def verify_pin_convergence(
         cls,

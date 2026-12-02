@@ -42,6 +42,7 @@ class TestsFlextInfraExtendedProjectRunners:
         tm.fail("format" in set(result.value[0].gates))
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("gate_method", ["lint", "format"])
     def test_public_method_returns_gate_result(
         gate_method: str,

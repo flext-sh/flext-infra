@@ -342,6 +342,22 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
+    def test_lints_recipe_runs_exactly_the_declared_gates(tmp_path: Path) -> None:
+        """The fast lints recipe passes one ``--gates`` per typed declared gate."""
+        root, _ = u.Tests.render_make_environment(
+            tmp_path, c.Infra.MakeProfile.STANDALONE
+        )
+        rendered = (root / "Makefile").read_text(encoding="utf-8")
+        recipe = rendered.split("\n_builtin-lints:", 1)[1].splitlines()[1]
+        declared = config.Infra.codegen.make.lints_gates
+        tm.that(recipe.count("--gates "), eq=len(declared))
+        tm.that(
+            recipe.split("--gates ")[1:],
+            eq=[f"{gate} " for gate in declared[:-1]] + [declared[-1]],
+        )
+
+    @staticmethod
     def test_pre_commit_workflow_without_setup_is_refused() -> None:
         """A commit hook that skips setup is refused by the declared model."""
         base = config.Infra.codegen.make.model_dump(

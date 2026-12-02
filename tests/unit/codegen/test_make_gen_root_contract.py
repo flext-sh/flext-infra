@@ -44,7 +44,7 @@ class TestsFlextInfraMakeGenRootContract:
             tm.that(recipe, lacks=["--file", "$${FILE"])
             tm.that(
                 recipe,
-                has='--repository-root "$(PROJECT_ROOT)" --scope "$(GATE_SCOPE)"',
+                has='--repository-root "$(PROJECT_ROOT)" --scope "self"',
             )
 
     @staticmethod
