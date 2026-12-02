@@ -461,7 +461,7 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
     def test_docs_workflow_covers_every_blocking_ci_branch(
         rendered_project: Path,
     ) -> None:
-        """Docs renders PRIMARY by default and COMPLETE only for explicit dispatch."""
+        """Docs renders the primary check once; no complete phase runs in CI."""
         workflow = u.Cli.yaml_load_mapping(
             rendered_project / ".github" / "workflows" / "docs.yml",
         )
@@ -477,7 +477,10 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
                 ),
                 eq=True,
             )
-        tm.fail("full_check" in str(triggers["workflow_dispatch"]))
+        dispatch = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
+            triggers["workflow_dispatch"]
+        )
+        tm.that(dispatch, eq={})
         docs_job = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
             u.Cli.JSON_MAPPING_ADAPTER.validate_python(workflow["jobs"])["docs-quality"]
         )
@@ -506,14 +509,14 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
             ),
             lt=steps.index(build),
         )
-        primary = next(
+        declared = next(
             step
             for step in inputs.spec.make.workflow
             if step.verb == c.Infra.VERB_CHECK
             and step.phase == c.Infra.CheckPhase.PRIMARY
         )
-        tm.that(check_steps[0]["run"], eq=primary.make_command)
-        tm.that("if" in check_steps[0], eq=False)
+        tm.that(check_steps[0]["run"], eq=declared.make_command)
+        tm.that(check_steps[0].get("if"), eq=None)
         tm.that(steps.index(build), lt=steps.index(check_steps[0]))
 
     @staticmethod
@@ -578,7 +581,7 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
             if str(step.get("run", "")).split()[:2]
             in (["make", c.Infra.VERB_CHECK], ["make", c.Infra.VERB_CHECK_FULL])
         ]
-        tm.that(len(check_steps), eq=2)
+        tm.that(len(check_steps), eq=1)
         upload = next(
             step
             for step in steps

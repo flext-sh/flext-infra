@@ -938,9 +938,10 @@ Infra:
         - "*.pstats"
       docs:
         # `make build` renders the MkDocs site into the reports directory.
-        # The docs workflow runs `make check-full` to verify
-        # documentation and projections; main-branch publication uploads
-        # `.reports/docs/site`.
+        # The docs workflow renders the site and then runs the primary
+        # `make check`; the complete checker phase is the on-demand local verb
+        # `make check-full` and never runs in CI (operator 2026-12-01).
+        # Main-branch publication uploads `.reports/docs/site`.
         # `validate` checks structure and blocks when the Markdown set is incomplete.
         actions: [ generate, fix, fmt, build, validate, audit ]
         mutable_actions: [ fix, fmt ]

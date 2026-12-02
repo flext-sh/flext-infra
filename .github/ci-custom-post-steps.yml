@@ -1,3 +1,9 @@
       # Copyright (c) 2026 Datacosmos. All rights reserved.
       # SPDX-License-Identifier: MIT
-      # Revision 2026-11-29.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
+      # Revision 2026-12-01.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
+      # A manual dispatch is the explicit opt-in for the full native test
+      # inventory. The complete checker phase is the operator-reserved
+      # on-demand local form and never runs in CI (operator 2026-12-01).
+      - name: Full native test qualification
+        if: ${{ success() && github.event_name == 'workflow_dispatch' }}
+        run: CI=Y make tests-full
