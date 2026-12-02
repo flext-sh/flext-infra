@@ -271,7 +271,7 @@ class FlextInfraUtilitiesRelease:
             )
         except OSError as exc:
             return r[bool].fail(
-                f"failed to write release document {output_path}: {exc}",
+                f"failed to write release notes {output_path}: {exc}",
                 exception=exc,
             )
         u.fetch_logger(__name__).info("release_notes_written", path=str(output_path))
