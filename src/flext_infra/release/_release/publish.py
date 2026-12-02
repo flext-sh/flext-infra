@@ -180,8 +180,7 @@ class FlextInfraReleaseReleasePublish(FlextInfraReleaseReleaseBuild):
         release = cls._github_release_identity(ctx, forge)
         if release.failure:
             return r[bool].from_failure(release)
-        identity = release.value
-        if identity is None:
+        if not release.value:
             notes = root / c.Infra.DIR_DOCS / "releases" / f"{ctx.tag}.md"
             admitted = u.Infra.release_body_admitted(notes)
             if admitted.failure:
@@ -197,10 +196,9 @@ class FlextInfraReleaseReleasePublish(FlextInfraReleaseReleaseBuild):
             release = cls._github_release_identity(ctx, forge)
             if release.failure:
                 return r[bool].from_failure(release)
-            identity = release.value
-            if identity is None or not identity.draft:
+            if not release.value or not release.value[0].draft:
                 return r[bool].fail(f"draft release was not created: {ctx.tag}")
-        return cls._github_publish_verified(ctx, forge, identity, artifacts)
+        return cls._github_publish_verified(ctx, forge, release.value[0], artifacts)
 
     @classmethod
     def _github_publish_verified(
@@ -270,14 +268,15 @@ class FlextInfraReleaseReleasePublish(FlextInfraReleaseReleaseBuild):
     def _github_release_identity(
         ctx: p.Infra.ReleasePhaseDispatchConfig,
         forge: p.Infra.ReleaseForge,
-    ) -> p.Result[p.Infra.GithubReleaseIdentity | None]:
+    ) -> p.Result[tuple[p.Infra.GithubReleaseIdentity, ...]]:
         """Select the release for the tag only after proving the remote tag.
 
         Returns:
-            The single release for the tag, explicit absence, or the first failure.
+            The release for the tag as a tuple of at most one (empty when absent:
+            a success payload is never None), or the first failure.
 
         """
-        result_type = r[p.Infra.GithubReleaseIdentity | None]
+        result_type = r[tuple[p.Infra.GithubReleaseIdentity, ...]]
         root = ctx.repository_root
         tagged = u.Cli.capture(
             [c.Infra.GIT, "rev-parse", "--verify", f"refs/tags/{ctx.tag}^{{commit}}"],
@@ -302,7 +301,7 @@ class FlextInfraReleaseReleasePublish(FlextInfraReleaseReleaseBuild):
         ]
         if len(existing) > 1:
             return result_type.fail(f"duplicate remote release tag: {ctx.tag}")
-        return result_type.ok(existing[0] if existing else None)
+        return result_type.ok(tuple(existing))
 
     @classmethod
     def _github_missing_assets(
