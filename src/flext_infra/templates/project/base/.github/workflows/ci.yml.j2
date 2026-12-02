@@ -18,7 +18,10 @@ name: CI
   issue_comment:
     types: [created]
 {%- endif %}
-  workflow_dispatch:
+  # CI runs the declared ci-context rows only (setup -> primary check -> fast
+  # tests). The complete checker phase is the operator-reserved on-demand local
+  # form and is never a CI step (operator 2026-12-01).
+  workflow_dispatch: {}
   push:
     branches:
 {%- for branch in ci_trigger_branches %}
@@ -161,7 +164,6 @@ jobs:
 {%- endif %}
         run: {{ make.ci.variable }}={{ make.ci.value }} {{ step.make_command }}
 {%- endfor %}
-
 {%- include "_fragments/custom_post_steps.j2" %}
       # Reports exist once any approval row after setup executed, whichever
       # row failed first (a failed tests row skips every later check row);
