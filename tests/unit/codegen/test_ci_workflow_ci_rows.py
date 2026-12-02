@@ -2,8 +2,9 @@
 
 The complete phase belongs to the on-demand local verb ``make check-full``
 (operator 2026-12-01: it was never authorized for CI). CI keeps the declared
-ci-context rows only: setup, the primary check and the fast tests. The model
-already refuses a complete check row in the CI context.
+ci-context approval rows: setup, the primary check and the fast tests. The
+manual post-step retains full test qualification. The model already refuses
+a complete check row in the CI context.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -17,8 +18,8 @@ from flext_infra import config
 from tests import c, e, m, p, t, tm, u
 
 
-class TestsFlextInfraCiCompleteCheck:
-    """Generated CI carries no complete check and no dispatch opt-in."""
+class TestsFlextInfraCiWorkflowCiRows:
+    """Generated CI preserves its approval rows and explicit full test dispatch."""
 
     _CI_TEMPLATE = "src/flext_infra/templates/project/base/.github/workflows/ci.yml.j2"
     _DOCS_TEMPLATE = (
@@ -79,10 +80,10 @@ class TestsFlextInfraCiCompleteCheck:
     def test_ci_runs_only_the_declared_ci_rows(
         profile: c.Infra.MakeProfile,
     ) -> None:
-        """Both profiles render the declared ci-context rows and nothing else."""
-        root, spec = TestsFlextInfraCiCompleteCheck._spec(profile)
-        rendered = TestsFlextInfraCiCompleteCheck._render(
-            root, TestsFlextInfraCiCompleteCheck._CI_TEMPLATE, spec
+        """Both profiles preserve CI approval and the separate manual test gate."""
+        root, spec = TestsFlextInfraCiWorkflowCiRows._spec(profile)
+        rendered = TestsFlextInfraCiWorkflowCiRows._render(
+            root, TestsFlextInfraCiWorkflowCiRows._CI_TEMPLATE, spec
         )
         tm.fail("full_check" in rendered)
         tm.fail(c.Infra.VERB_CHECK_FULL in rendered)
@@ -108,12 +109,29 @@ class TestsFlextInfraCiCompleteCheck:
                 actual["run"],
                 eq=f"{spec.make.ci.variable}={spec.make.ci.value} {step.make_command}",
             )
-        commands = [str(step.get("run", "")) for step in steps]
-        tm.fail(any(c.Infra.VERB_CHECK_FULL in command for command in commands))
-        tm.fail(any("CHECK_PHASE=complete" in command for command in commands))
-        TestsFlextInfraCiCompleteCheck._assert_full_test_dispatch(
+        TestsFlextInfraCiWorkflowCiRows._assert_no_complete_check(spec, steps)
+        TestsFlextInfraCiWorkflowCiRows._assert_full_test_dispatch(
             spec, steps, approvals
         )
+
+    @staticmethod
+    def _assert_no_complete_check(
+        spec: p.Infra.GithubWorkflowRenderSpec,
+        steps: tuple[t.JsonMapping, ...],
+    ) -> None:
+        """Complete checker rows stay local; setup and tests keep their phase."""
+        complete = tuple(
+            step
+            for step in spec.make.workflow
+            if step.verb in {c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL}
+            and step.phase == c.Infra.CheckPhase.COMPLETE
+        )
+        tm.that(len(complete), gt=0)
+        for step in complete:
+            tm.that("ci" in step.contexts, eq=False)
+            tm.fail(
+                any(step.make_command in str(item.get("run", "")) for item in steps)
+            )
 
     @staticmethod
     def _assert_full_test_dispatch(
@@ -134,6 +152,23 @@ class TestsFlextInfraCiCompleteCheck:
         tm.that(
             full["if"],
             eq="${{ success() && github.event_name == 'workflow_dispatch' }}",
+        )
+        prefix = f"{spec.make.ci.variable}={spec.make.ci.value} make "
+        observed = tuple(
+            command
+            for step in steps
+            if isinstance(command := step.get("run"), str)
+            and command.startswith(prefix)
+        )
+        tm.that(
+            observed,
+            eq=(
+                *(
+                    f"{spec.make.ci.variable}={spec.make.ci.value} {step.make_command}"
+                    for step in approvals
+                ),
+                full["run"],
+            ),
         )
         approvals_ids = tuple(f"approval-{step.identity}" for step in approvals)
         identifiers = [str(step.get("id", "")) for step in steps]
@@ -170,9 +205,9 @@ class TestsFlextInfraCiCompleteCheck:
     )
     def test_docs_runs_the_primary_check_once(profile: c.Infra.MakeProfile) -> None:
         """The docs workflow runs one unconditional primary check."""
-        root, spec = TestsFlextInfraCiCompleteCheck._spec(profile)
-        rendered = TestsFlextInfraCiCompleteCheck._render(
-            root, TestsFlextInfraCiCompleteCheck._DOCS_TEMPLATE, spec
+        root, spec = TestsFlextInfraCiWorkflowCiRows._spec(profile)
+        rendered = TestsFlextInfraCiWorkflowCiRows._render(
+            root, TestsFlextInfraCiWorkflowCiRows._DOCS_TEMPLATE, spec
         )
         tm.fail("full_check" in rendered)
         tm.fail(c.Infra.VERB_CHECK_FULL in rendered)
