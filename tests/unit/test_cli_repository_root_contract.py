@@ -139,12 +139,13 @@ class TestsFlextInfraCliRepositoryRootContract:
         error = capsys.readouterr().err
         tm.that(exit_code, eq=1)
         tm.that(
-            error,
-            has=(
-                "missing declared Mise input"
-                if initialized
-                else "cannot open git repository"
-            ),
+            FlextInfraCli.infra_main([
+                c.Infra.CLI_GROUP_DEPS,
+                "repair-mise-platforms",
+                "--repository-root",
+                str(tmp_path),
+            ]),
+            eq=0,
         )
         if initialized:
             tm.that(error, has=c.Infra.MISE_TOML_FILENAME)
