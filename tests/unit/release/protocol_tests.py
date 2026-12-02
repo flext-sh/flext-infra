@@ -11,7 +11,6 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import os
-import shutil
 from collections.abc import Mapping
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from pathlib import Path
@@ -78,6 +77,8 @@ def provisioned_release_workspace(
     )
     u.Tests.commit_git_changes(workspace, "chore: seed release resolution inputs")
     return workspace
+
+
 def _release_lane_workspace(
     tmp_path: Path,
     *,
@@ -243,7 +244,12 @@ class TestsFlextInfraReleaseProtocol:
     def provisioned_workspace(
         tmp_path_factory: t.Tests.TempPathFactory,
     ) -> Path:
-        """Provision once per class; tests copy from this."""
+        """Provision once per class; tests copy from this.
+
+        Returns:
+            The provisioned standalone release workspace.
+
+        """
         tmp = tmp_path_factory.mktemp("provisioned")
         workspace, _ = u.Tests.render_make_environment(
             tmp,
@@ -463,176 +469,6 @@ class TestsFlextInfraReleaseProtocol:
         return workspace
 
     @staticmethod
-    def _release_lane_workspace(
-        tmp_path: Path,
-        runtime_environment: Mapping[str, str] | None = None,
-        provisioned: Path | None = None,
-    ) -> Path:
-        """Return a pre-release workspace that can push to a local bare origin.
-
-        Returns:
-            A pre-release workspace that can push to a local bare origin.
-
-        """
-        if provisioned is not None:
-            # A native clone carries only the committed tree with a clean
-            # index; the ignored runtime environment stays behind because the
-            # in-process release phases never execute it.
-            workspace = tmp_path / "workspace"
-            tm.ok(
-                u.Cli.run_checked(
-                    [c.Infra.GIT, "clone", "--quiet", str(provisioned), str(workspace)],
-                    cwd=tmp_path,
-                ),
-            )
-            # The clone keeps only the checked-out head; mirror every ref the
-            # provisioned repository publishes (branches, remote-tracking, tags).
-            u.Tests.git_bootstrap(
-                workspace,
-                ("fetch", "--quiet", "--update-head-ok", "origin", "+refs/*:refs/*"),
-            )
-            # The committer identity and local excludes are repository state a
-            # clone never transfers.
-            for key in ("user.name", "user.email"):
-                value = u.Tests.git_capture(provisioned, "config", "--local", key)
-                u.Tests.git_bootstrap(
-                    workspace, ("config", "--local", key, value.strip())
-                )
-            exclude = Path(c.GIT_DIR_NAME, "info", "exclude")
-            (workspace / exclude).write_bytes((provisioned / exclude).read_bytes())
-            local_origin = tmp_path / "remote"
-            bare_origin = u.Tests.configure_local_origin(workspace, local_origin)
-            provider = u.Tests.provider()
-            tm.ok(
-                u.Cli.run_checked(
-                    [
-                        c.Infra.GIT,
-                        "remote",
-                        "set-url",
-                        "origin",
-                        f"{provider.base_url}/release-fixture.git",
-                    ],
-                    cwd=workspace,
-                ),
-            )
-            u.Tests.git_bootstrap(
-                workspace,
-                (
-                    "config",
-                    "--local",
-                    f"url.{bare_origin}.insteadOf",
-                    f"{provider.base_url}/release-fixture.git",
-                ),
-            )
-            tm.ok(
-                u.Cli.run_checked(
-                    [
-                        c.Infra.GIT,
-                        "remote",
-                        "set-url",
-                        "--add",
-                        "--push",
-                        "origin",
-                        bare_origin.as_posix(),
-                    ],
-                    cwd=workspace,
-                ),
-            )
-            u.Tests.checkout_integration(workspace)
-            return workspace
-
-        if runtime_environment is None:
-            workspace = u.Tests.create_release_workspace(
-                tmp_path,
-                version=c.Tests.RELEASE_VERSION_PRERELEASE,
-            )
-        else:
-            workspace, _ = u.Tests.render_make_environment(
-                tmp_path,
-                c.Infra.MakeProfile.STANDALONE,
-                bootstrap=True,
-                skip_beads=True,
-                shape=u.Tests.MakeEnvironmentShape(
-                    project_name="workspace",
-                    version=c.Tests.RELEASE_VERSION_PRERELEASE,
-                ),
-            )
-            (workspace / c.Infra.GITIGNORE).write_text(
-                tm.ok(
-                    u.Infra.render_project_gitignore(
-                        config.Infra.codegen,
-                        profile=c.Infra.MakeProfile.STANDALONE,
-                        project_name=workspace.name,
-                    )
-                ),
-                encoding="utf-8",
-            )
-            for verb in ("upg",):
-                outcome = tm.ok(
-                    u.Tests.run_isolated_make(
-                        [verb],
-                        cwd=workspace,
-                        env={
-                            **runtime_environment,
-                            "UV_OFFLINE": c.ParserBooleanToken.ZERO,
-                            "MISE_TRUSTED_CONFIG_PATHS": str(workspace),
-                        },
-                        private_env={
-                            "GITHUB_TOKEN": t.SecretStr(os.environ["GITHUB_TOKEN"]),
-                        },
-                    )
-                )
-                tm.that(
-                    u.Cli.process_succeeded(outcome.outcome),
-                    truth=True,
-                    msg=outcome.stderr + outcome.stdout,
-                )
-        u.Tests.commit_git_changes(workspace, "chore: seed release resolution inputs")
-        local_origin = tmp_path / "remote"
-        bare_origin = u.Tests.configure_local_origin(workspace, local_origin)
-        provider = u.Tests.provider()
-        tm.ok(
-            u.Cli.run_checked(
-                [
-                    c.Infra.GIT,
-                    "remote",
-                    "set-url",
-                    "origin",
-                    f"{provider.base_url}/release-fixture.git",
-                ],
-                cwd=workspace,
-            ),
-        )
-        u.Tests.git_bootstrap(
-            workspace,
-            (
-                "config",
-                "--local",
-                f"url.{bare_origin}.insteadOf",
-                f"{provider.base_url}/release-fixture.git",
-            ),
-        )
-        tm.ok(
-            u.Cli.run_checked(
-                [
-                    c.Infra.GIT,
-                    "remote",
-                    "set-url",
-                    "--add",
-                    "--push",
-                    "origin",
-                    # Why: the push URL must name the bare repository itself; the
-                    # parent directory is not a git repository (git push exit 128).
-                    # The bare path is the canonical return of configure_local_origin.
-                    bare_origin.as_posix(),
-                ],
-                cwd=workspace,
-            ),
-        )
-        u.Tests.checkout_integration(workspace)
-        return workspace
-
-    @staticmethod
     def _commit_merge_subject(workspace: Path, subject: str) -> None:
         """Record one empty commit whose subject a merge left on the lane."""
         tm.ok(
@@ -651,57 +487,6 @@ class TestsFlextInfraReleaseProtocol:
         """
         tm.that(u.Tests.run_release_main(workspace, "--phase", "plan"), eq=0)
         return self._plan(workspace)
-
-    @classmethod
-    @contextmanager
-    def _lane_with_shim(
-        cls,
-        tmp_path: Path,
-        runtime_environment: Mapping[str, str] | None = None,
-        provisioned: Path | None = None,
-    ) -> Generator[tuple[Path, Path]]:
-        """Yield the release-lane fixture with the recording ``gh`` shim on PATH.
-
-        Why: PATH is restored by the public ``env_vars_context`` facade rather
-        than ``monkeypatch``, so the fixture stays inside the test utilities
-        contract.
-
-        Yields:
-            The clean integration checkout and the GitHub command log.
-
-        """
-        workspace = cls._release_lane_workspace(
-            tmp_path, runtime_environment, provisioned
-        )
-        gh_log = u.Tests.cli_shim(tmp_path / "bin", c.Infra.GH)
-        shim_path = f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}"
-        with u.Tests.env_vars_context(
-            env_vars={
-                **(runtime_environment or {}),
-                "PATH": shim_path,
-                # The lane trusts its own provisioned tree; a clone at a new
-                # path carries the same committed .mise.toml.
-                "MISE_TRUSTED_CONFIG_PATHS": str(workspace),
-            }
-        ):
-            yield workspace, gh_log
-
-    @staticmethod
-    def _apply_release_version(
-        workspace: Path,
-        integration: str,
-    ) -> None:
-        """Stamp the release version once and return to the integration branch."""
-        tm.that(
-            u.Tests.run_release_main(
-                workspace,
-                "--phase",
-                "version",
-                "--apply",
-            ),
-            eq=0,
-        )
-        tm.ok(u.Cli.run_checked([c.Infra.GIT, "switch", integration], cwd=workspace))
 
     def test_first_release_finalizes_the_declared_prerelease(
         self,
@@ -1170,132 +955,157 @@ class TestsFlextInfraReleaseProtocol:
         tm.that(plan.bump, eq=c.Infra.VersionBump.NONE)
         tm.fail(plan.releasable)
 
-    @staticmethod
-    def test_apply_opens_the_release_pull_request(
-        tmp_path: Path,
-        hermetic_git_environment: Mapping[str, str],
-        provisioned_release_workspace: Path,
-    ) -> None:
-        """Stamp, commit on the release lane, push it, and open the pull request."""
-        with self._lane_with_shim(
-            tmp_path, hermetic_git_environment, provisioned_release_workspace
-        ) as (workspace, gh_log):
-            integration = u.Tests.integration_branch(workspace)
-            # flext-core caches the parsed pyproject per process; a warm cache
-            # holding the pre-stamp document must not leak into the projections.
-            tm.ok(u.Infra.read_project_metadata_result(workspace))
-            locks = tuple(
-                (workspace / name, (workspace / name).read_text(encoding="utf-8"))
-                for name in u.Tests.git_capture(
+    class TestsReleaseLane:
+        """Release-lane phases: open the pull request and resume it idempotently."""
+
+        @staticmethod
+        def test_apply_opens_the_release_pull_request(
+            tmp_path: Path,
+            hermetic_git_environment: Mapping[str, str],
+            provisioned_release_workspace: Path,
+        ) -> None:
+            """Stamp, commit on the release lane, push it, and open the pull request."""
+            with _lane_with_shim(
+                tmp_path,
+                hermetic_git_environment,
+                template=provisioned_release_workspace,
+            ) as (workspace, gh_log):
+                integration = u.Tests.integration_branch(workspace)
+                # flext-core caches the parsed pyproject per process; a warm cache
+                # holding the pre-stamp document must not leak into the projections.
+                tm.ok(u.Infra.read_project_metadata_result(workspace))
+                locks = tuple(
+                    (workspace / name, (workspace / name).read_text(encoding="utf-8"))
+                    for name in u.Tests.git_capture(
+                        workspace,
+                        "ls-files",
+                        "--",
+                        f"*{c.Infra.UV_LOCK_FILENAME}",
+                    ).splitlines()
+                )
+                tm.that(locks, truth=True)
+
+                result = u.Tests.run_release_main(
                     workspace,
-                    "ls-files",
-                    "--",
-                    f"*{c.Infra.UV_LOCK_FILENAME}",
-                ).splitlines()
-            )
-            tm.that(locks, truth=True)
+                    "--phase",
+                    "version",
+                    "--apply",
+                )
 
-            result = u.Tests.run_release_main(
-                workspace,
-                "--phase",
-                "version",
-                "--apply",
-            )
-
-            tm.that(result, eq=0)
-            tm.ok(
-                u.Infra.current_workspace_version(workspace),
-                eq=c.Tests.RELEASE_VERSION_BASE,
-            )
-            tm.ok((workspace / "docs" / "CHANGELOG.md").is_file())
-            head = tm.ok(
-                u.Cli.capture([c.Infra.GIT, "log", "-1", "--format=%s"], cwd=workspace),
-            ).strip()
-            tm.that(head, eq=c.Infra.RELEASE_COMMIT_SUBJECT.format(version="0.1.0"))
-            # The docs projections render the version; the release commit
-            # carries them regenerated, so the lane is a `gen check` fixed point.
-            # Resolution stays owned by make upg, not the version operation.
-            committed = tm.ok(
-                u.Cli.capture(
-                    [c.Infra.GIT, "show", "--name-only", "--format=", c.Infra.GIT_HEAD],
-                    cwd=workspace,
-                ),
-            )
-            tm.that(committed, has=[c.PYPROJECT_FILENAME, "docs/index.md"])
-            for lock, before in locks:
-                tm.that(lock.read_text(encoding="utf-8"), eq=before)
-                tm.that(committed, lacks=lock.relative_to(workspace).as_posix())
-            tm.that(
-                (workspace / "docs" / "index.md").read_text(encoding="utf-8"),
-                has=f"- Version: `{c.Tests.RELEASE_VERSION_BASE}`",
-                lacks=c.Tests.RELEASE_VERSION_PRERELEASE,
-            )
-            tm.that(
-                u.Infra.git_status(
-                    m.Infra.GitStatusRequest(repo_root=workspace),
-                ).value.dirty,
-                eq=False,
-            )
-            tm.that(
+                tm.that(result, eq=0)
                 tm.ok(
+                    u.Infra.current_workspace_version(workspace),
+                    eq=c.Tests.RELEASE_VERSION_BASE,
+                )
+                tm.ok((workspace / "docs" / "CHANGELOG.md").is_file())
+                head = tm.ok(
                     u.Cli.capture(
-                        [c.Infra.GIT, "branch", "--show-current"],
+                        [c.Infra.GIT, "log", "-1", "--format=%s"],
                         cwd=workspace,
                     ),
-                ).strip(),
-                eq=c.Infra.RELEASE_BRANCH,
-            )
-            remote_ref = tm.ok(
-                u.Cli.capture(
-                    [c.Infra.GIT, "rev-parse", f"refs/heads/{c.Infra.RELEASE_BRANCH}"],
-                    cwd=tmp_path / "remote" / "origin.git",
-                ),
-            ).strip()
-            tm.that(len(remote_ref), eq=40)
-            recorded = gh_log.read_text(encoding="utf-8")
-            tm.that(
-                recorded,
-                has=(f"pr create --base {integration} --head {c.Infra.RELEASE_BRANCH}"),
-            )
-            tm.that(recorded, has="--title chore(release): v0.1.0")
+                ).strip()
+                tm.that(head, eq=c.Infra.RELEASE_COMMIT_SUBJECT.format(version="0.1.0"))
+                # The docs projections render the version; the release commit
+                # carries them regenerated, so the lane is a `gen check` fixed point.
+                # Resolution stays owned by make upg, not the version operation.
+                committed = tm.ok(
+                    u.Cli.capture(
+                        [
+                            c.Infra.GIT,
+                            "show",
+                            "--name-only",
+                            "--format=",
+                            c.Infra.GIT_HEAD,
+                        ],
+                        cwd=workspace,
+                    ),
+                )
+                tm.that(committed, has=[c.PYPROJECT_FILENAME, "docs/index.md"])
+                for lock, before in locks:
+                    tm.that(lock.read_text(encoding="utf-8"), eq=before)
+                    tm.that(committed, lacks=lock.relative_to(workspace).as_posix())
+                tm.that(
+                    (workspace / "docs" / "index.md").read_text(encoding="utf-8"),
+                    has=f"- Version: `{c.Tests.RELEASE_VERSION_BASE}`",
+                    lacks=c.Tests.RELEASE_VERSION_PRERELEASE,
+                )
+                tm.that(
+                    u.Infra.git_status(
+                        m.Infra.GitStatusRequest(repo_root=workspace),
+                    ).value.dirty,
+                    eq=False,
+                )
+                tm.that(
+                    tm.ok(
+                        u.Cli.capture(
+                            [c.Infra.GIT, "branch", "--show-current"],
+                            cwd=workspace,
+                        ),
+                    ).strip(),
+                    eq=c.Infra.RELEASE_BRANCH,
+                )
+                remote_ref = tm.ok(
+                    u.Cli.capture(
+                        [
+                            c.Infra.GIT,
+                            "rev-parse",
+                            f"refs/heads/{c.Infra.RELEASE_BRANCH}",
+                        ],
+                        cwd=tmp_path / "remote" / "origin.git",
+                    ),
+                ).strip()
+                tm.that(len(remote_ref), eq=40)
+                recorded = gh_log.read_text(encoding="utf-8")
+                tm.that(
+                    recorded,
+                    has=(
+                        f"pr create --base {integration} "
+                        f"--head {c.Infra.RELEASE_BRANCH}"
+                    ),
+                )
+                tm.that(recorded, has="--title chore(release): v0.1.0")
 
-    @staticmethod
-    def test_rerun_continues_the_lane_without_a_second_commit(
-        self,
-        tmp_path: Path,
-        hermetic_git_environment: Mapping[str, str],
-        provisioned_release_workspace: Path,
-    ) -> None:
-        """A retry from the integration branch is idempotent on the open lane."""
-        with self._lane_with_shim(
-            tmp_path, hermetic_git_environment, provisioned_release_workspace
-        ) as (workspace, _):
-            integration = u.Tests.integration_branch(workspace)
+        @staticmethod
+        def test_rerun_continues_the_lane_without_a_second_commit(
+            tmp_path: Path,
+            hermetic_git_environment: Mapping[str, str],
+            provisioned_release_workspace: Path,
+        ) -> None:
+            """A retry from the integration branch is idempotent on the open lane."""
+            with _lane_with_shim(
+                tmp_path,
+                hermetic_git_environment,
+                template=provisioned_release_workspace,
+            ) as (workspace, _):
+                integration = u.Tests.integration_branch(workspace)
 
-            result = u.Tests.run_release_main(
-                workspace,
-                "--phase",
-                "version",
-                "--apply",
-            )
+                result = u.Tests.run_release_main(
+                    workspace,
+                    "--phase",
+                    "version",
+                    "--apply",
+                )
 
-            tm.that(result, eq=0)
-            lane_commits = tm.ok(
-                u.Cli.capture(
-                    [
-                        c.Infra.GIT,
-                        "rev-list",
-                        "--count",
-                        f"{integration}..{c.Infra.RELEASE_BRANCH}",
-                    ],
-                    cwd=workspace,
-                ),
-            ).strip()
-            tm.that(lane_commits, eq=c.ParserBooleanToken.ONE)
-            head = tm.ok(
-                u.Cli.capture([c.Infra.GIT, "log", "-1", "--format=%s"], cwd=workspace),
-            ).strip()
-            tm.that(head, eq=c.Infra.RELEASE_COMMIT_SUBJECT.format(version="0.1.0"))
+                tm.that(result, eq=0)
+                lane_commits = tm.ok(
+                    u.Cli.capture(
+                        [
+                            c.Infra.GIT,
+                            "rev-list",
+                            "--count",
+                            f"{integration}..{c.Infra.RELEASE_BRANCH}",
+                        ],
+                        cwd=workspace,
+                    ),
+                ).strip()
+                tm.that(lane_commits, eq=c.ParserBooleanToken.ONE)
+                head = tm.ok(
+                    u.Cli.capture(
+                        [c.Infra.GIT, "log", "-1", "--format=%s"],
+                        cwd=workspace,
+                    ),
+                ).strip()
+                tm.that(head, eq=c.Infra.RELEASE_COMMIT_SUBJECT.format(version="0.1.0"))
 
     class TestsAdmission:
         """Version and tag admission against real Git state."""
@@ -1410,10 +1220,10 @@ class TestsFlextInfraReleaseProtocol:
             provisioned_release_workspace: Path,
         ) -> None:
             """After the release pull request merges, HEAD earns its tag once."""
-            with TestsFlextInfraReleaseProtocol._lane_with_shim(
+            with _lane_with_shim(
                 tmp_path,
                 hermetic_git_environment,
-                provisioned_release_workspace,
+                template=provisioned_release_workspace,
             ) as (
                 workspace,
                 _,
