@@ -218,7 +218,7 @@ def _provision_consumer_template(
                 if verb == "setup" and superproject
                 else [verb],
                 cwd=root,
-                env={"GITHUB_TOKEN": os.environ["GITHUB_TOKEN"]},
+                env={"GITHUB_TOKEN": u.Tests.FIXTURE_GITHUB_CREDENTIAL},
             ),
         )
         _write_receipt(parent / receipt, output)
@@ -436,7 +436,7 @@ def _provision_make_template(
     # Git inputs remain immutable file-only mirrors. Native registry wheels,
     # build requirements and cold Mise artifacts still require provisioning.
     git_environment = {**git_environment, "UV_OFFLINE": c.ParserBooleanToken.ZERO}
-    credential = {"GITHUB_TOKEN": t.SecretStr(os.environ["GITHUB_TOKEN"])}
+    credential = {"GITHUB_TOKEN": t.SecretStr(u.Tests.FIXTURE_GITHUB_CREDENTIAL)}
     enclosing = parent / profile.value
     u.Tests.WorktreeFixture.write_python_project(enclosing, "upgrade-container")
     u.Tests.copy_tracked_mise_seeds(enclosing)
@@ -577,7 +577,9 @@ def _provision_infra_checkout(run_root: Path, scenario: str) -> None:
         u.Tests.run_isolated_make(
             ["--no-print-directory", "setup"],
             cwd=root,
-            private_env={"GITHUB_TOKEN": t.SecretStr(os.environ["GITHUB_TOKEN"])},
+            private_env={
+                "GITHUB_TOKEN": t.SecretStr(u.Tests.FIXTURE_GITHUB_CREDENTIAL),
+            },
         ),
     )
     _write_receipt(parent / _INFRA_SETUP_RECEIPT, setup)
@@ -701,6 +703,62 @@ def resolved_make_templates(
         )
         templates[profile] = parent / profile.value / _make_template_shape(profile).project_name
     return templates
+
+
+_RELEASE_LANE_TEMPLATE_RECEIPT = "release-lane-upg.json"
+
+
+@pytest.fixture(scope="session")
+def release_lane_template(
+    session_runtime: p.Tests.SessionRuntime,
+    hermetic_git_environment: Mapping[str, str],
+) -> Path:
+    """Resolve the standalone release lane once per session.
+
+    The release scenarios copy this committed template so a real ``make upg``
+    resolves their locks outside the item deadline; only incremental Git work
+    remains in each scenario.
+
+    Returns:
+        The upgraded standalone workspace the release scenarios copy.
+
+    """
+    parent = _run_scoped(session_runtime.directory, "release-lane", "root")
+    parent.mkdir(parents=True, exist_ok=True)
+    receipt = parent / _RELEASE_LANE_TEMPLATE_RECEIPT
+    with u.Cli.file_changes_lock(receipt.with_name(f"{receipt.name}.lock")):
+        if not receipt.is_file():
+            root, _ = u.Tests.render_make_environment(
+                parent,
+                c.Infra.MakeProfile.STANDALONE,
+                bootstrap=True,
+                shape=u.Tests.MakeEnvironmentShape(
+                    project_name=c.Tests.WORKSPACE_PROJECT_NAME,
+                    version=c.Tests.RELEASE_VERSION_PRERELEASE,
+                ),
+            )
+            upgrade = tm.ok(
+                u.Tests.run_isolated_make(
+                    ["--no-print-directory", "upg"],
+                    cwd=root,
+                    env={
+                        **hermetic_git_environment,
+                        "MISE_TRUSTED_CONFIG_PATHS": str(root),
+                    },
+                    private_env={
+                        "GITHUB_TOKEN": t.SecretStr(u.Tests.FIXTURE_GITHUB_CREDENTIAL),
+                    },
+                ),
+            )
+            _write_receipt(receipt, upgrade)
+            tm.that(
+                u.Cli.process_succeeded(upgrade.outcome),
+                truth=True,
+                msg=upgrade.stderr + upgrade.stdout,
+            )
+    return parent / c.Infra.MakeProfile.STANDALONE.value / (
+        c.Tests.WORKSPACE_PROJECT_NAME
+    )
 
 
 @pytest.fixture(params=_INFRA_CHECKOUT_SCENARIOS)

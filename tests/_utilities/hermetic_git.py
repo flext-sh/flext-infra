@@ -20,6 +20,7 @@ import sys
 from collections.abc import Mapping, MutableMapping, Sequence
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import ClassVar
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from flext_infra import u
@@ -33,6 +34,9 @@ from tests._utilities import (
 
 class TestsFlextInfraUtilitiesHermeticGit:
     """Build and route the fixture provider through local Git mirrors."""
+
+    FIXTURE_GITHUB_CREDENTIAL: ClassVar[str] = "fixture-token"
+    """Test-owned credential: hermetic mirrors make the value unreachable."""
 
     @staticmethod
     def write_native_resolution_project(
