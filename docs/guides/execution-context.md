@@ -4742,8 +4742,8 @@ On failure, the existing failure artifact preserves the files produced under
 a post-setup approval row has succeeded or failed. This includes the original suite,
 selection and inventory process outcomes, selection manifests, run context and
 accounting, cache integrity decisions, Markdown reconciliation and raw logs actually
-produced. A later complete-check or custom post-step failure, including FULL
-qualification, retains these diagnostics even when the approval rows succeeded.
+produced. A later custom post-step failure retains these diagnostics even when
+the approval rows succeeded.
 A setup failure alone does not trigger this upload.
 Generation publication receipts include the latest
 receipt and immutable transaction history, retaining written, retained, attempted and
