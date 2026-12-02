@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import time
 from collections.abc import MutableSequence, Sequence
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -45,7 +46,7 @@ class FlextInfraReleaseReleasePublish(FlextInfraReleaseReleaseBuild):
         if receipt.failure:
             return r[bool].from_failure(receipt)
         if not ctx.dry_run:
-            released = self._github_release(ctx, receipt.value, forge)
+            released = self.github_release(ctx, receipt.value, forge)
             if released.failure:
                 return released
             if ctx.index:
@@ -158,7 +159,7 @@ class FlextInfraReleaseReleasePublish(FlextInfraReleaseReleaseBuild):
         return r[bool].ok(value=True)
 
     @classmethod
-    def _github_release(
+    def github_release(
         cls,
         ctx: p.Infra.ReleasePhaseDispatchConfig,
         report: p.Infra.BuildReport,
@@ -180,8 +181,7 @@ class FlextInfraReleaseReleasePublish(FlextInfraReleaseReleaseBuild):
         release = cls._github_release_identity(ctx, forge)
         if release.failure:
             return r[bool].from_failure(release)
-        identity = release.value
-        if identity is None:
+        if not release.value:
             notes = root / c.Infra.DIR_DOCS / "releases" / f"{ctx.tag}.md"
             admitted = u.Infra.release_body_admitted(notes)
             if admitted.failure:
@@ -194,13 +194,16 @@ class FlextInfraReleaseReleasePublish(FlextInfraReleaseReleaseBuild):
             )
             if created.failure:
                 return created
-            release = cls._github_release_identity(ctx, forge)
-            if release.failure:
-                return r[bool].from_failure(release)
-            identity = release.value
-            if identity is None or not identity.draft:
+            for _attempt in range(5):
+                release = cls._github_release_identity(ctx, forge)
+                if release.failure:
+                    return r[bool].from_failure(release)
+                if release.value and release.value[0].draft:
+                    break
+                time.sleep(1)
+            if not release.value or not release.value[0].draft:
                 return r[bool].fail(f"draft release was not created: {ctx.tag}")
-        return cls._github_publish_verified(ctx, forge, identity, artifacts)
+        return cls._github_publish_verified(ctx, forge, release.value[0], artifacts)
 
     @classmethod
     def _github_publish_verified(
@@ -270,14 +273,15 @@ class FlextInfraReleaseReleasePublish(FlextInfraReleaseReleaseBuild):
     def _github_release_identity(
         ctx: p.Infra.ReleasePhaseDispatchConfig,
         forge: p.Infra.ReleaseForge,
-    ) -> p.Result[p.Infra.GithubReleaseIdentity | None]:
+    ) -> p.Result[tuple[p.Infra.GithubReleaseIdentity, ...]]:
         """Select the release for the tag only after proving the remote tag.
 
         Returns:
-            The single release for the tag, explicit absence, or the first failure.
+            The release for the tag as a tuple of at most one (empty when absent:
+            a success payload is never None), or the first failure.
 
         """
-        result_type = r[p.Infra.GithubReleaseIdentity | None]
+        result_type = r[tuple[p.Infra.GithubReleaseIdentity, ...]]
         root = ctx.repository_root
         tagged = u.Cli.capture(
             [c.Infra.GIT, "rev-parse", "--verify", f"refs/tags/{ctx.tag}^{{commit}}"],
@@ -302,7 +306,7 @@ class FlextInfraReleaseReleasePublish(FlextInfraReleaseReleaseBuild):
         ]
         if len(existing) > 1:
             return result_type.fail(f"duplicate remote release tag: {ctx.tag}")
-        return result_type.ok(existing[0] if existing else None)
+        return result_type.ok(tuple(existing))
 
     @classmethod
     def _github_missing_assets(
