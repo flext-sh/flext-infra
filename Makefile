@@ -1444,6 +1444,11 @@ _upg_toolchain: _builtin_require_workspace _builtin_require_github_credential
 	"$$mise_reader" -C "$(PROJECT_ROOT)" lock --upgrade; \
 	if [ "$$("$$mise_reader" -C "$(PROJECT_ROOT)" lock --bump --dry-run --json)" != "[]" ]; then \
 		"$$mise_reader" -C "$(PROJECT_ROOT)" lock --bump; \
+		pending="$$("$$mise_reader" -C "$(PROJECT_ROOT)" lock --bump --dry-run --json)"; \
+		if [ "$$pending" != "[]" ]; then \
+			printf 'upg: %s: mise lock --bump left pending requests: %s\n' ""$(PROJECT_ROOT)"" "$$pending" >&2; \
+			exit 1; \
+		fi; \
 	fi; \
 	set -f; \
 	$(GOVERNED_CHECKOUTS); \
@@ -1472,6 +1477,11 @@ _upg_toolchain: _builtin_require_workspace _builtin_require_github_credential
 	"$$mise_reader" -C "$$member" lock --upgrade; \
 	if [ "$$("$$mise_reader" -C "$$member" lock --bump --dry-run --json)" != "[]" ]; then \
 		"$$mise_reader" -C "$$member" lock --bump; \
+		pending="$$("$$mise_reader" -C "$$member" lock --bump --dry-run --json)"; \
+		if [ "$$pending" != "[]" ]; then \
+			printf 'upg: %s: mise lock --bump left pending requests: %s\n' ""$$member"" "$$pending" >&2; \
+			exit 1; \
+		fi; \
 	fi; \
 		fi; \
 	done; \
