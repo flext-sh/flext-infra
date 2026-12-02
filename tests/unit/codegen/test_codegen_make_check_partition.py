@@ -305,8 +305,8 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
     def test_ci_workflow_runs_only_the_ci_partition() -> None:
         """The CI job runs each approval verb once, in order, under the CI token.
 
-        CI never runs the pre-commit hook verb or the local partition. The
-        operator-dispatched complete qualification retains the CI token.
+        CI never runs the pre-commit hook verb, the local partition or a
+        complete check.
         """
         make = config.Infra.codegen.make
         steps = u.CodegenTestSupport.Ci.ci_job_steps(
@@ -326,14 +326,10 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
                 commands[position],
                 eq=f"{make.ci.variable}={make.ci.value} {row.make_command}",
             )
-        complete = next(
-            step for step in steps if step.get("id") == "qualification-check"
+        tm.fail(
+            any(f"make {c.Infra.VERB_CHECK_FULL}" in command for command in commands)
         )
-        tm.that(
-            complete["run"],
-            eq=f"{make.ci.variable}={make.ci.value} make {c.Infra.VERB_CHECK_FULL}",
-        )
-        tm.that(complete["if"], has="inputs.full_check == true")
+        tm.fail(any("full_check" in str(step.get("if", "")) for step in steps))
         local = f"{make.ci.variable}={make.ci.local_value} make"
         tm.fail(any(local in command for command in commands))
         tm.fail(any("make pre-commit" in command for command in commands))
