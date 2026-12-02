@@ -13,12 +13,6 @@ name: Docs
 
       - ".github/workflows/docs.yml"
   workflow_dispatch:
-    inputs:
-      full_check:
-        description: Run the complete check after building documentation.
-        required: false
-        type: boolean
-        default: false
 
 permissions: {}
 
@@ -59,9 +53,11 @@ jobs:
           fetch-depth: 0
       - name: Pin flext-infra at the tested commit
         working-directory: .
+        env:
+          TESTED_REF: ${{ github.sha }}
         run: |
           set -eu
-          git -C "flext-infra" fetch --no-tags origin "${{ github.sha }}"
+          git -C "flext-infra" fetch --no-tags origin "${TESTED_REF}"
           git -C "flext-infra" checkout --detach FETCH_HEAD
 
       # Why: a cold runner re-downloaded every locked Mise tool
@@ -134,11 +130,7 @@ jobs:
 
       # One check per run, on the tree the site was built from.
       - name: Check documentation sources
-        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.full_check == true) }}
         run: make check CHECK_PHASE=primary
-      - name: Check documentation and projections
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_check == true }}
-        run: make check-full
 
       # The site artifact exists only to feed deploy on main; an integration
       # push proves the build and uploads nothing.

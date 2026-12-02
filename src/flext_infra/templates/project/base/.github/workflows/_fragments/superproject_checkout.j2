@@ -35,9 +35,11 @@
 {%- endif %}
       - name: Pin {{ dist }} at the tested commit
         working-directory: .
+        env:
+          TESTED_REF: {% raw %}${{ {% endraw %}{{ sha_expression }}{% raw %} }}{% endraw %}
         run: |
           set -eu
-          git -C "{{ superproject.path }}" fetch --no-tags origin "{% raw %}${{ {% endraw %}{{ sha_expression }}{% raw %} }}{% endraw %}"
+          git -C "{{ superproject.path }}" fetch --no-tags origin "${TESTED_REF}"
           git -C "{{ superproject.path }}" checkout --detach FETCH_HEAD
 {%- if push %}
       - name: Authorize release pushes to {{ dist }}

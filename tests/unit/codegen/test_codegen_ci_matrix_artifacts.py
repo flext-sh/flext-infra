@@ -477,15 +477,8 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
                 ),
                 eq=True,
             )
-        dispatch = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
-            triggers["workflow_dispatch"]
-        )
-        full_check = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
-            u.Cli.JSON_MAPPING_ADAPTER.validate_python(dispatch["inputs"])["full_check"]
-        )
-        tm.that(full_check["type"], eq="boolean")
-        tm.that(full_check["required"], eq=False)
-        tm.that(full_check["default"], eq=False)
+        # CI never runs the complete check: manual dispatch takes no inputs.
+        tm.that(triggers["workflow_dispatch"], eq=None)
         docs_job = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
             u.Cli.JSON_MAPPING_ADAPTER.validate_python(workflow["jobs"])["docs-quality"]
         )

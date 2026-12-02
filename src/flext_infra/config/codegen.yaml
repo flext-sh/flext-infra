@@ -926,9 +926,8 @@ Infra:
         - "*.pstats"
       docs:
         # `make build` renders the MkDocs site into the reports directory.
-        # The docs workflow runs `make check-full` to verify
-        # documentation and projections; main-branch publication uploads
-        # `.reports/docs/site`.
+        # The docs workflow runs the primary `make check`; main-branch
+        # publication uploads `.reports/docs/site`.
         # `validate` checks structure and blocks when the Markdown set is incomplete.
         actions: [ generate, fix, fmt, build, validate, audit ]
         mutable_actions: [ fix, fmt ]
@@ -962,6 +961,8 @@ Infra:
         arguments: [ CHECK_PHASE ]
       - name: check-full
         description: On demand, run the existing check hooks and handler with the complete phase, including the context's full gate partition and, outside commit hooks, projection and documentation validation. Local execution first converges generation, repairs and formatting; CI and commit hooks skip convergence.
+      - name: lints
+        description: Read-only fast lint and type check of this repository (Ruff and Pyrefly) without convergence, generation or tests.
       - name: tests
         description: Run native incremental tests through the persistent Testmon selection.
       - name: tests-full

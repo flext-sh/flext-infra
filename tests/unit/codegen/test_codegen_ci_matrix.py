@@ -140,8 +140,7 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
         observed = tuple(
             command
             for step in steps
-            if step.get("id") != "qualification-check"
-            and isinstance(command := step.get("run"), str)
+            if isinstance(command := step.get("run"), str)
             and command.startswith(prefix)
         )
         tm.that(observed, eq=expected)
