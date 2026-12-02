@@ -220,6 +220,28 @@ class TestsFlextInfraReleaseHelpers:
             tm.that(result.error or "", has="failed to write release notes")
 
         @staticmethod
+        def test_generate_pull_request_body_failure_names_the_body(
+            tmp_path: Path,
+        ) -> None:
+            """A failed PR-body write is reported as the body, not the notes."""
+            body_path = tmp_path / "release" / "pull-request-body.md"
+            body_path.mkdir(parents=True, exist_ok=True)
+
+            result = u.Infra.generate_pull_request_body(
+                c.Tests.RELEASE_VERSION_TARGET,
+                c.Tests.RELEASE_TAG_TARGET,
+                [],
+                0,
+                body_path,
+            )
+
+            tm.fail(result)
+            tm.that(
+                result.error or "",
+                has="failed to write release pull request body",
+            )
+
+        @staticmethod
         def test_generate_notes_escapes_subject_markdown(tmp_path: Path) -> None:
             """Escape inline punctuation so an untrusted subject stays literal."""
             notes_path = tmp_path / "release" / c.Infra.RELEASE_NOTES_FILENAME
