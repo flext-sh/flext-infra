@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import time
 from collections.abc import MutableSequence, Sequence
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -194,10 +195,15 @@ class FlextInfraReleaseReleasePublish(FlextInfraReleaseReleaseBuild):
             )
             if created.failure:
                 return created
-            release = cls._github_release_identity(ctx, forge)
-            if release.failure:
-                return r[bool].from_failure(release)
-            identity = release.value
+            identity = None
+            for _attempt in range(5):
+                release = cls._github_release_identity(ctx, forge)
+                if release.failure:
+                    return r[bool].from_failure(release)
+                identity = release.value
+                if identity is not None and identity.draft:
+                    break
+                time.sleep(1)
             if identity is None or not identity.draft:
                 return r[bool].fail(f"draft release was not created: {ctx.tag}")
         return cls._github_publish_verified(ctx, forge, identity, artifacts)
