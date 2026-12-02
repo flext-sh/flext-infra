@@ -718,6 +718,8 @@ Infra:
       # A partial inventory or any diagnostic prevents subsequent phases.
       check_prerequisite_gates: [ lint, pyrefly ]
       check_prerequisite_pyrefly_workers: 4
+      # The public lints verb: read-only Ruff format check, Ruff lint and Pyrefly.
+      lints_gates: [ format, lint, pyrefly ]
       scan_threads: 4
       # Each scan batch persists its cache fragments on completion, so a run
       # killed by its budget keeps its finished batches for the next run.
@@ -979,7 +981,7 @@ Infra:
       - name: check-full
         description: On demand, run the existing check hooks and handler with the complete phase, including the context's full gate partition and, outside commit hooks, projection and documentation validation. Local execution first converges generation, repairs and formatting; CI and commit hooks skip convergence.
       - name: lints
-        description: Read-only fast lint and type check of this repository (Ruff and Pyrefly) without convergence, generation or tests.
+        description: Read-only fast format, lint and type check of this repository (Ruff format check, Ruff lint and Pyrefly) without convergence, generation or tests.
       - name: tests
         description: Run native incremental tests through the persistent Testmon selection.
       - name: tests-full

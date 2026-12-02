@@ -384,11 +384,13 @@ bootstrap scope without the native workspace reader, so neither a missing
 toolchain nor a corrupt lock stops it:
 
 1. Acquire the pinned Mise through the official installer.
+
 2. The acquired Mise's own TOML reader, `mise fmt --stdin`, which reads no lock,
    first proves itself on an empty document and then reads `uv.lock` and each
    governed `mise.lock`. A lock it classifies as invalid TOML (exit 1) is
    deleted, and its native writer regenerates it in full in the next stage. This
    is a syntax classification, not a provisioning or lock parser.
+
 3. The current generator resolves the root once with `mise lock --upgrade`,
    then runs `mise lock --bump` only when its native JSON preview differs from
    `[]`. A governed member with a byte-identical manifest receives that exact
@@ -396,38 +398,41 @@ toolchain nor a corrupt lock stops it:
    following per-tool sequence and measurements describe the earlier lifecycle
    and remain historical evidence, not the current implementation.
 
-   Per governed repository (the runtime root and every gitlink its
-   `.gitmodules` governs), one `mise lock --bump --dry-run --json` must print
-   exactly `[]`. Otherwise each declared tool previews alone, and
-   `mise lock --bump <tool>…` locks and verifies provenance only for the tools
-   whose own preview is not `[]`; an absent lock previews every tool and is
-   regenerated in full. The previews resolve versions only; the lock of a
-   changed tool downloads its provenance artifacts for every declared platform.
-   Plain `mise lock` (no `--bump`, locked versions kept) then always runs. The
-   JSON preview reports version changes only, so an entry whose version is
-   current but whose checksum or URL is missing prints `[]`; the locked install
-   refuses that entry. Plain `mise lock` fills those fields, prunes entries for
-   tools the configuration no longer declares, and downloads nothing for a
-   complete entry. A whole preview still not `[]` afterwards fails the upgrade.
-   Measured 2026-11-27 with mise 2026.11.14: over a complete lock (13 tools,
-   4 platforms) it checked 52 targets, downloaded nothing and left the lock
-   byte-identical; over a lock whose `taplo` entry lacked its checksums, the
-   dry run reported each platform as `checksum filled`.
-   Regenerating an invalid or absent lock is a repair path with no native
-   shortcut: every declared tool is locked again, and Mise downloads each tool's
-   provenance artifact for every declared platform to verify its attestation
-   (disabling that verification is not an option: Mise then fails closed on the
-   bumped tools). Measured 2026-10-31 (mise 2026.10.3, 13 tools, 4 platforms): the
-   relock takes 43.6 s, and a `make upg` that cures a corrupt root `mise.lock`
-   takes 63.4 s.
+    Per governed repository (the runtime root and every gitlink its
+    `.gitmodules` governs), one `mise lock --bump --dry-run --json` must print
+    exactly `[]`. Otherwise each declared tool previews alone, and
+    `mise lock --bump <tool>…` locks and verifies provenance only for the tools
+    whose own preview is not `[]`; an absent lock previews every tool and is
+    regenerated in full. The previews resolve versions only; the lock of a
+    changed tool downloads its provenance artifacts for every declared platform.
+    Plain `mise lock` (no `--bump`, locked versions kept) then always runs. The
+    JSON preview reports version changes only, so an entry whose version is
+    current but whose checksum or URL is missing prints `[]`; the locked install
+    refuses that entry. Plain `mise lock` fills those fields, prunes entries for
+    tools the configuration no longer declares, and downloads nothing for a
+    complete entry. A whole preview still not `[]` afterwards fails the upgrade.
+    Measured 2026-11-27 with mise 2026.11.14: over a complete lock (13 tools,
+    4 platforms) it checked 52 targets, downloaded nothing and left the lock
+    byte-identical; over a lock whose `taplo` entry lacked its checksums, the
+    dry run reported each platform as `checksum filled`.
+    Regenerating an invalid or absent lock is a repair path with no native
+    shortcut: every declared tool is locked again, and Mise downloads each tool's
+    provenance artifact for every declared platform to verify its attestation
+    (disabling that verification is not an option: Mise then fails closed on the
+    bumped tools). Measured 2026-10-31 (mise 2026.10.3, 13 tools, 4 platforms): the
+    relock takes 43.6 s, and a `make upg` that cures a corrupt root `mise.lock`
+    takes 63.4 s.
+
 4. The locked `mise install` of the declared toolchain, from that lock, so a
    missing, bumped or newly declared tool (Python and uv included) is the one
    the UV stage uses.
+
 5. `_upg_lifecycle`: the executor formed from the committed lock (a project
    without one forms it first through native `uv lock`) runs
    `deps cooldown-admission`; then native `uv lock --upgrade` with that Python,
    `deps upg-bounds` and a native `uv lock` that records the written bounds,
    then the setup installation of exactly that lock.
+
 6. Earlier generated recipes invoked `deps repair-mise-platforms` from the
    isolated upgrade executor (`make.executor_environment`, a declared ignored
    artifact of the `.gitignore` projection). Current generated recipes complete
@@ -442,6 +447,7 @@ toolchain nor a corrupt lock stops it:
    editable installs, and runs it with `python -I`, so the step never imports
    the project's source. Bytecode follows uv's native default: Python compiles
    it on first import.
+
 7. A project verb removes no host-wide cache or tool version. The uv cache
    and the Mise installs are shared by every project on the host:
    `uv cache prune` needs an exclusive lock on the shared cache and fails after

@@ -1184,7 +1184,7 @@ _builtin-check-full:
 	+@$(SELF_MAKE) _activated-check CHECK_PHASE=complete
 
 _builtin-lints: _builtin_require_environment
-	@{{ check_run("check", " --scope self --gates lint --gates pyrefly") }}
+	@{{ check_run("check", " --scope self --gates " ~ make.lints_gates | join(" --gates ")) }}
 
 _builtin-tests: _builtin_tests_all
 _builtin-tests-full: _builtin_tests_full_all
