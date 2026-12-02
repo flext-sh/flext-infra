@@ -96,7 +96,7 @@ class TestsFlextInfraUtilitiesRelease:
             profile=c.Infra.MakeProfile.STANDALONE,
             project_name=workspace.name,
         ).unwrap()
-        (workspace / ".ignore").write_text(ignore, encoding="utf-8")
+        (workspace / c.Infra.GITIGNORE).write_text(ignore, encoding="utf-8")
         # Gitleaks is a codegen projection; build constraints render from the
         # typed config SSOT at release time and have no repository projection.
         gitleaks_source = (

@@ -6,10 +6,12 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from json import dumps
 from pathlib import Path
 
-from flext_infra import config
+from flext_infra import config, p, r
+from flext_infra.release import FlextInfraReleaseRelease
 from tests import c, m, t, tm, u
 
 pytestmark = c.Tests.MARK.slow
@@ -147,3 +149,187 @@ class TestsFlextInfraReleasePublish:
             in captured.out + captured.err,
             eq=not config.Infra.release.publish_index,
         )
+
+
+class _RecordingReleaseForge:
+    """Serve draft identities from a scripted sequence and record effects."""
+
+    def __init__(
+        self,
+        identities: tuple[tuple[m.Infra.GithubReleaseIdentity, ...], ...],
+        head: str,
+    ) -> None:
+        self._identities = list(identities)
+        self._head = head
+        self.created = 0
+        self.release_reads = 0
+
+    def release_forge_tag_commit(self, root: Path, tag: str) -> p.Result[str]:
+        """Return the candidate commit the remote tag resolves to."""
+        _ = root, tag
+        return r[str].ok(self._head)
+
+    def release_forge_releases(
+        self,
+        root: Path,
+    ) -> p.Result[m.Infra.GithubReleaseInventory]:
+        """Return the next scripted release inventory."""
+        _ = root
+        self.release_reads += 1
+        releases = self._identities.pop(0) if self._identities else ()
+        return r[m.Infra.GithubReleaseInventory].ok(
+            m.Infra.GithubReleaseInventory(releases=releases),
+        )
+
+    @staticmethod
+    def release_forge_assets(
+        root: Path,
+        release_id: int,
+    ) -> p.Result[m.Infra.GithubReleaseAssets]:
+        """Return a draft with no uploaded assets.
+
+        Returns:
+            An empty asset inventory.
+
+        """
+        _ = root, release_id
+        return r[m.Infra.GithubReleaseAssets].ok(
+            m.Infra.GithubReleaseAssets(assets=()),
+        )
+
+    @staticmethod
+    def release_forge_download(
+        root: Path,
+        tag: str,
+        name: str,
+        destination: Path,
+    ) -> p.Result[bool]:
+        """Downloading is not exercised by an asset-free receipt.
+
+        Returns:
+            Success without writing.
+
+        """
+        _ = root, tag, name, destination
+        return r[bool].ok(value=True)
+
+    def release_forge_create_draft(
+        self,
+        root: Path,
+        tag: str,
+        title: str,
+        notes: Path,
+    ) -> p.Result[bool]:
+        """Record the single draft creation.
+
+        Returns:
+            Success after the draft is recorded.
+
+        """
+        _ = root, tag, title, notes
+        self.created += 1
+        return r[bool].ok(value=True)
+
+    @staticmethod
+    def release_forge_upload(
+        root: Path,
+        tag: str,
+        paths: Sequence[str],
+    ) -> p.Result[bool]:
+        """Accept the upload of an asset-free receipt.
+
+        Returns:
+            Success without a remote effect.
+
+        """
+        _ = root, tag, paths
+        return r[bool].ok(value=True)
+
+    @staticmethod
+    def release_forge_publish(root: Path, tag: str) -> p.Result[bool]:
+        """Publish the draft once its identity is observed.
+
+        Returns:
+            Success without a remote effect.
+
+        """
+        _ = root, tag
+        return r[bool].ok(value=True)
+
+
+def _publish_fixture(tmp_path: Path) -> tuple[Path, m.Infra.ReleasePhaseDispatchConfig]:
+    """Return a tagged repository and its publish dispatch context."""
+    repository = u.Tests.git_repository(tmp_path / "repository")
+    tm.ok(
+        u.Cli.run_checked(
+            [c.Infra.GIT, "tag", "-a", "v0.1.0", "-m", "v0.1.0"],
+            cwd=repository,
+        ),
+    )
+    notes = repository / "docs" / "releases" / "v0.1.0.md"
+    notes.parent.mkdir(parents=True)
+    notes.write_text("# Release v0.1.0\n", encoding="utf-8")
+    context = m.Infra.ReleasePhaseDispatchConfig(
+        repository_root=repository,
+        version=c.Tests.RELEASE_VERSION_BASE,
+        tag="v0.1.0",
+        phase=c.Infra.ReleasePhase.PUBLISH,
+    )
+    return repository, context
+
+
+def _empty_build_report() -> m.Infra.BuildReport:
+    """Return a receipt with no artifacts, enough to exercise the release flow."""
+    return m.Infra.BuildReport.model_construct(
+        version=c.Tests.RELEASE_VERSION_BASE,
+        total=1,
+        failures=0,
+        records=(),
+        dry_run=True,
+        build_constraints_sha256="0" * 64,
+        gitleaks_policy_sha256="0" * 64,
+    )
+
+
+class TestsFlextInfraReleaseDraftIdentity:
+    """The publish phase re-reads a draft identity until GitHub reports it."""
+
+    @staticmethod
+    def test_draft_identity_is_re_read_until_github_reports_it(
+        tmp_path: Path,
+    ) -> None:
+        """A draft visible after an initial miss is published exactly once."""
+        repository, context = _publish_fixture(tmp_path)
+        head = u.Tests.git_capture(repository, "rev-parse", "HEAD")
+        draft = m.Infra.GithubReleaseIdentity(id=7, tag_name="v0.1.0", draft=True)
+        forge = _RecordingReleaseForge(((), (), (draft,)), head)
+
+        result = FlextInfraReleaseRelease.github_release(
+            context,
+            _empty_build_report(),
+            forge,
+        )
+
+        tm.ok(result)
+        tm.that(forge.created, eq=1)
+        tm.that(forge.release_reads, eq=3)
+
+    @staticmethod
+    def test_missing_draft_identity_exhausts_the_retry_budget(
+        tmp_path: Path,
+    ) -> None:
+        """A draft GitHub never reports fails after the bounded re-read."""
+        repository, context = _publish_fixture(tmp_path)
+        head = u.Tests.git_capture(repository, "rev-parse", "HEAD")
+        forge = _RecordingReleaseForge(((), (), (), (), (), ()), head)
+
+        result = FlextInfraReleaseRelease.github_release(
+            context,
+            _empty_build_report(),
+            forge,
+        )
+
+        tm.fail(result)
+        tm.that(result.error or "", has="draft release was not created")
+        tm.that(forge.created, eq=1)
+        tm.that(forge.release_reads, eq=6)

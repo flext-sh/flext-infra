@@ -255,7 +255,12 @@ class FlextInfraUtilitiesRelease:
         return lines
 
     @staticmethod
-    def _write_document(output_path: Path, lines: Sequence[str]) -> p.Result[bool]:
+    def _write_document(
+        output_path: Path,
+        lines: Sequence[str],
+        *,
+        kind: str = "release notes",
+    ) -> p.Result[bool]:
         """Write one release markdown document.
 
         Returns:
@@ -271,7 +276,7 @@ class FlextInfraUtilitiesRelease:
             )
         except OSError as exc:
             return r[bool].fail(
-                f"failed to write release document {output_path}: {exc}",
+                f"failed to write {kind} {output_path}: {exc}",
                 exception=exc,
             )
         u.fetch_logger(__name__).info("release_notes_written", path=str(output_path))
@@ -361,7 +366,11 @@ class FlextInfraUtilitiesRelease:
             f"{merged} pull requests merged since the previous release; this pull "
             f"request carries the full list in `docs/releases/{tag}.md`.",
         )
-        return FlextInfraUtilitiesRelease._write_document(output_path, lines)
+        return FlextInfraUtilitiesRelease._write_document(
+            output_path,
+            lines,
+            kind="release pull request body",
+        )
 
     @staticmethod
     def _markdown_changelog(changes: str) -> str:
