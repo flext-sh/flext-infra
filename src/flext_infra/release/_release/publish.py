@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import time
 from collections.abc import MutableSequence, Sequence
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -45,7 +46,7 @@ class FlextInfraReleaseReleasePublish(FlextInfraReleaseReleaseBuild):
         if receipt.failure:
             return r[bool].from_failure(receipt)
         if not ctx.dry_run:
-            released = self._github_release(ctx, receipt.value, forge)
+            released = self.github_release(ctx, receipt.value, forge)
             if released.failure:
                 return released
             if ctx.index:
@@ -158,7 +159,7 @@ class FlextInfraReleaseReleasePublish(FlextInfraReleaseReleaseBuild):
         return r[bool].ok(value=True)
 
     @classmethod
-    def _github_release(
+    def github_release(
         cls,
         ctx: p.Infra.ReleasePhaseDispatchConfig,
         report: p.Infra.BuildReport,
@@ -193,9 +194,13 @@ class FlextInfraReleaseReleasePublish(FlextInfraReleaseReleaseBuild):
             )
             if created.failure:
                 return created
-            release = cls._github_release_identity(ctx, forge)
-            if release.failure:
-                return r[bool].from_failure(release)
+            for _attempt in range(5):
+                release = cls._github_release_identity(ctx, forge)
+                if release.failure:
+                    return r[bool].from_failure(release)
+                if release.value and release.value[0].draft:
+                    break
+                time.sleep(1)
             if not release.value or not release.value[0].draft:
                 return r[bool].fail(f"draft release was not created: {ctx.tag}")
         return cls._github_publish_verified(ctx, forge, release.value[0], artifacts)
