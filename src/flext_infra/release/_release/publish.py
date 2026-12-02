@@ -178,11 +178,10 @@ class FlextInfraReleaseReleasePublish(FlextInfraReleaseReleaseBuild):
         """
         root = ctx.repository_root
         artifacts = [a for record in report.records for a in record.artifacts]
-        matched = cls._github_release_identity(ctx, forge)
-        if matched.failure:
-            return r[bool].from_failure(matched)
-        identity = matched.value[0] if matched.value else None
-        if identity is None:
+        release = cls._github_release_identity(ctx, forge)
+        if release.failure:
+            return r[bool].from_failure(release)
+        if not release.value:
             notes = root / c.Infra.DIR_DOCS / "releases" / f"{ctx.tag}.md"
             admitted = u.Infra.release_body_admitted(notes)
             if admitted.failure:
@@ -195,18 +194,16 @@ class FlextInfraReleaseReleasePublish(FlextInfraReleaseReleaseBuild):
             )
             if created.failure:
                 return created
-            identity = None
             for _attempt in range(5):
-                reread = cls._github_release_identity(ctx, forge)
-                if reread.failure:
-                    return r[bool].from_failure(reread)
-                identity = reread.value[0] if reread.value else None
-                if identity is not None and identity.draft:
+                release = cls._github_release_identity(ctx, forge)
+                if release.failure:
+                    return r[bool].from_failure(release)
+                if release.value and release.value[0].draft:
                     break
                 time.sleep(1)
-            if identity is None or not identity.draft:
+            if not release.value or not release.value[0].draft:
                 return r[bool].fail(f"draft release was not created: {ctx.tag}")
-        return cls._github_publish_verified(ctx, forge, identity, artifacts)
+        return cls._github_publish_verified(ctx, forge, release.value[0], artifacts)
 
     @classmethod
     def _github_publish_verified(
@@ -277,10 +274,11 @@ class FlextInfraReleaseReleasePublish(FlextInfraReleaseReleaseBuild):
         ctx: p.Infra.ReleasePhaseDispatchConfig,
         forge: p.Infra.ReleaseForge,
     ) -> p.Result[tuple[p.Infra.GithubReleaseIdentity, ...]]:
-        """Select the releases for the tag only after proving the remote tag.
+        """Select the release for the tag only after proving the remote tag.
 
         Returns:
-            The matching releases (at most one), or the first failure.
+            The release for the tag as a tuple of at most one (empty when absent:
+            a success payload is never None), or the first failure.
 
         """
         result_type = r[tuple[p.Infra.GithubReleaseIdentity, ...]]

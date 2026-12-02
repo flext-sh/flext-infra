@@ -117,7 +117,46 @@ class FlextInfraUtilitiesMiseBinary:
         return r[bool].ok(bool(requested.value))
 
     @staticmethod
-    def managed_mise_self(owner_root: Path) -> p.Result[Path]:
+    def managed_mise_process_options(runtime_root: Path) -> m.Cli.ProcessOptions:
+        """Bind native discovery to the admitted runtime, as generated Make does.
+
+        Project manifests keep project scope. The optional global and system
+        configuration stays below the runtime's own ``.mise`` directory.
+        Explicit removals prevent inherited discovery selectors from surviving
+        the runner's environment overlay; cache, data and provider inputs remain.
+
+        Returns:
+            One scope shared by reader admission and native lock operations.
+
+        """
+        config_root = runtime_root / ".mise"
+        return m.Cli.ProcessOptions(
+            env={
+                c.Infra.MISE_CEILING_PATHS: str(runtime_root.parent),
+                "MISE_OVERRIDE_CONFIG_FILENAMES": c.Infra.MISE_TOML_FILENAME,
+                "MISE_CONFIG_DIR": str(config_root),
+                "MISE_GLOBAL_CONFIG_FILE": str(config_root / "config.toml"),
+                "MISE_SYSTEM_CONFIG_DIR": str(config_root),
+                "MISE_AUTO_INSTALL": c.ParserBooleanToken.ZERO,
+            },
+            remove_env_keys=(
+                "MISE_SYSTEM_CONFIG_FILE",
+                "MISE_ENV",
+                "MISE_ENV_FILE",
+                "MISE_NO_CONFIG",
+                "MISE_IGNORED_CONFIG_PATHS",
+                "MISE_DEFAULT_CONFIG_FILENAME",
+                "MISE_DEFAULT_TOOL_VERSIONS_FILENAME",
+                "MISE_OVERRIDE_TOOL_VERSIONS_FILENAMES",
+                "MISE_AUTO_ENV",
+                "MISE_ENV_CONF_D",
+            ),
+        )
+
+    @staticmethod
+    def managed_mise_self(
+        owner_root: Path, *, options: p.Cli.ProcessOptions | None = None
+    ) -> p.Result[Path]:
         """Qualify the physical Mise reader before it loads project locks.
 
         The reader is the release the committed tree pins: the self-managed
@@ -143,6 +182,7 @@ class FlextInfraUtilitiesMiseBinary:
                 reader,
                 owner_root,
                 declared,
+                options=options,
             ),
         )
 
@@ -151,6 +191,8 @@ class FlextInfraUtilitiesMiseBinary:
         reader: Path,
         owner_root: Path,
         declared: tuple[str] | tuple[()],
+        *,
+        options: p.Cli.ProcessOptions | None = None,
     ) -> p.Result[Path]:
         """Authenticate the installed self-managed release against the lock pin.
 
@@ -177,6 +219,7 @@ class FlextInfraUtilitiesMiseBinary:
                 c.Infra.MISE,
                 owner_root,
                 reader.resolve(strict=True),
+                options=options,
             ).flat_map(
                 lambda installed: FlextInfraUtilitiesMiseBinary.mise_self_identity(
                     installed,
@@ -277,13 +320,23 @@ class FlextInfraUtilitiesMiseBinary:
         return r[Path].ok(binary)
 
     @staticmethod
-    def _managed_mise_path(name: str, owner_root: Path, reader: Path) -> p.Result[Path]:
+    def _managed_mise_path(
+        name: str,
+        owner_root: Path,
+        reader: Path,
+        *,
+        options: p.Cli.ProcessOptions | None = None,
+    ) -> p.Result[Path]:
         located = u.Cli.run_raw(
             (str(reader), "-C", str(owner_root), "which", name),
             cwd=owner_root,
             timeout=c.Infra.TIMEOUT_SHORT,
-            options=m.Cli.ProcessOptions(
-                env={c.Infra.MISE_CEILING_PATHS: str(owner_root.parent)},
+            options=(
+                options
+                if options is not None
+                else m.Cli.ProcessOptions(
+                    env={c.Infra.MISE_CEILING_PATHS: str(owner_root.parent)},
+                )
             ),
         )
         if located.failure:

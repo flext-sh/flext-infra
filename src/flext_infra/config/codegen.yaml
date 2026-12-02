@@ -353,7 +353,7 @@ Infra:
       # from the artifact when the upstream registry publishes none.
       # Base toolchain: only what this generator's own verbs run (python, the
       # self-managed mise, uv, direnv, taplo, ast-grep, gitleaks, scc, qlty,
-      # jscpd, waza, prek, gh). A project that needs more
+      # jscpd, waza, prek, gh, bd). A project that needs more
       # (kubectl, helm, kind, kubeconform, go, ...) declares them as additions
       # in its own config/codegen.yaml under Infra.codegen.toolchain.tools;
       # the config loader concatenates them onto this base. The library never
@@ -460,6 +460,20 @@ Infra:
           binary: gh
           arguments: [ --version ]
           pattern: "^gh version {version} "
+      # The projected .beads hooks (pre-commit, pre-push) run `bd`; without it
+      # in the project toolchain every `git push` under make (release-tag,
+      # wip save) fails at "No version is set for shim: bd".
+      - name: beads
+        selector: github:marlon-costa-dc/beads
+        # Exact: our -dc fork is exempt from the cooldown (operator
+        # 2026-11-13) and must match the schema the shared ledgers run (v74).
+        version: 1.3.4-dc.1
+        form: table
+        bin: bd
+        version_probe:
+          binary: bd
+          arguments: [ version ]
+          pattern: "^bd version {version} "
       # Pins layered over the tools table by the override files.
       tool_version_pins: {}
       # False keeps Python resolution and installation on precompiled builds:
@@ -501,8 +515,9 @@ Infra:
       beads:
         ownership_command_prefix: [ direnv, exec, ., bd ]
         # Beads ledger projection (.beads/config.yaml, .beads/metadata.yaml).
-        # The bd and gc binaries are host tools; no project .mise.toml
-        # declares them.
+        # bd is a project tool (toolchain.tools above), because the projected
+        # .beads hooks run it under the project's Mise scope; gc stays a host
+        # tool that no project .mise.toml declares.
         # The city owns the endpoint; a repository declares only that it
         # inherits one. Both values are rendered into .beads/config.yaml as
         # gc.endpoint_origin / gc.endpoint_status.
@@ -926,9 +941,10 @@ Infra:
         - "*.pstats"
       docs:
         # `make build` renders the MkDocs site into the reports directory.
-        # The docs workflow runs `make check-full` to verify
-        # documentation and projections; main-branch publication uploads
-        # `.reports/docs/site`.
+        # The docs workflow renders the site and then runs the primary
+        # `make check`; the complete checker phase is the on-demand local verb
+        # `make check-full` and never runs in CI (operator 2026-12-01).
+        # Main-branch publication uploads `.reports/docs/site`.
         # `validate` checks structure and blocks when the Markdown set is incomplete.
         actions: [ generate, fix, fmt, build, validate, audit ]
         mutable_actions: [ fix, fmt ]

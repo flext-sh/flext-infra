@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-12-01.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-12-02.1; supersedes 2026-12-01.3; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -248,10 +248,23 @@ written. After resolution,
 `flext-infra deps upg-bounds --repository-root <root>` writes each upg-owned
 floor (`floors = [...]`) or pin (`pins = [...]`) from the project's own
 `uv.lock`, so an owned bound is always inside the window, and the locks record
-it without upgrading. Last,
-`flext-infra deps repair-mise-platforms --repository-root <root>` delegates
-version-3 lock migration to native `mise lock --upgrade`, keeping the locked
-tool versions, before repairing any remaining missing platforms.
+it without upgrading. Current generated `make upg` repairs Mise locks before
+this Python lifecycle through native `mise lock --upgrade`, followed by the
+existing conditional version bump. The public
+`flext-infra deps repair-mise-platforms --repository-root <root>` route also
+performs real native repair: it admits each governed root's own manifest, lock
+and installed reader, runs `mise lock --upgrade` without `--bump`, and requires
+`mise lock --check` to prove the configured platform coverage, metadata and
+sidecars. Native Mise owns these formats and every write; an absent input or
+the first native failure remains a failure. Completion requires invoking and
+verifying the native owner; an already-valid lock may complete without changes.
+Reader admission and both lock commands share the existing Mise executable
+owner's runtime scope: the declared project filename, the runtime discovery
+ceiling and runtime-local global/system configuration, as generated Make uses.
+The repair route explicitly removes inherited profile, alternate-file and
+config-disabling selectors because process environment mappings are overlays.
+Native project configuration and tool data/cache/provider inputs retain their
+existing owners; other Mise routes keep their current selection behavior.
 Installed `workspace verify-lock` delegates freshness and closure checks to native
 `uv lock --check`, not an Infra marker evaluator or graph walker. These commands remove
 inherited project/interpreter selectors through `make.native_environment_unset` and
@@ -376,7 +389,14 @@ toolchain nor a corrupt lock stops it:
    governed `mise.lock`. A lock it classifies as invalid TOML (exit 1) is
    deleted, and its native writer regenerates it in full in the next stage. This
    is a syntax classification, not a provisioning or lock parser.
-3. Per governed repository (the runtime root and every gitlink its
+3. The current generator resolves the root once with `mise lock --upgrade`,
+   then runs `mise lock --bump` only when its native JSON preview differs from
+   `[]`. A governed member with a byte-identical manifest receives that exact
+   lock; a different manifest resolves natively in its own checkout. The
+   following per-tool sequence and measurements describe the earlier lifecycle
+   and remain historical evidence, not the current implementation.
+
+   Per governed repository (the runtime root and every gitlink its
    `.gitmodules` governs), one `mise lock --bump --dry-run --json` must print
    exactly `[]`. Otherwise each declared tool previews alone, and
    `mise lock --bump <tool>…` locks and verifies provenance only for the tools
@@ -408,12 +428,15 @@ toolchain nor a corrupt lock stops it:
    `deps cooldown-admission`; then native `uv lock --upgrade` with that Python,
    `deps upg-bounds` and a native `uv lock` that records the written bounds,
    then the setup installation of exactly that lock.
-6. Last, the isolated upgrade executor (`make.executor_environment`, a declared
-   ignored artifact of the `.gitignore` projection) runs
-   `deps repair-mise-platforms`. An explicit version-3 lock runs one native
-   format upgrade over the declared platform set. Only tools still missing a
-   platform from `toolchain.mise_lockfile_platforms` are relocked. The earlier
-   version-resolution step can still emit a format warning on the migration run.
+6. Earlier generated recipes invoked `deps repair-mise-platforms` from the
+   isolated upgrade executor (`make.executor_environment`, a declared ignored
+   artifact of the `.gitignore` projection). Current generated recipes complete
+   Mise repair in `_upg_toolchain` before Python. The public repair route retains
+   its real operation for callers: native `lock --upgrade` processes all declared
+   tools without requesting a version bump, and native `lock --check` must then
+   accept every platform selected by the committed manifest. The configured
+   platform set remains intact; no Python version parser or per-tool repair loop
+   competes with Mise. Missing inputs and native failures never report completion.
    Native uv syncs the executor from the project's frozen lock, only the
    dependency group that pins flext-infra, without the project and without
    editable installs, and runs it with `python -I`, so the step never imports
@@ -1902,8 +1925,9 @@ entry for complete validation through the same checker, activation and
 `pre-check`, `_custom-check` and `post-check` extension contract. Its checker phase
 is complete even when the invoking Make environment selects primary. It retains
 the full form's existing host admission, local convergence and read-only CI and
-commit behavior. Ordinary `check` and `tests` selection stays unchanged, and CI's
-`full_check` input remains opt-in. Existing callers may continue to use
+commit behavior. Ordinary `check` and `tests` selection stays unchanged; generated
+CI and documentation workflows run only the primary checker phase and expose no
+`full_check` input (operator order 2026-12-01, flext-512yn.6). Existing callers may use
 `CHECK_PHASE=complete`; the internal phase and receipt identities remain unchanged.
 CI applies the check wrapper-parity requirement to `_custom-check-full` as well:
 an extension must chain `_builtin-check-full`, which enters the existing checker
@@ -1946,28 +1970,24 @@ validation/audit for the invoked root after the captured gates. These additional
 root checks have their own target selection. A primary receipt does not include
 those additional checks.
 Full operations run when explicitly requested by the operator; invoking bare
-`make check` or `make tests` does not select them. The documentation workflow
-retains `make setup`, `make build` and one check of the tree used to build the site.
-Its `full_check` boolean on `workflow_dispatch` is optional and defaults to false.
-Automatic pushes and dispatches with that default select the typed primary check
-row. Only `workflow_dispatch` with `full_check=true` selects the complete row,
-rendered as `make check-full`; the primary step uses the exact complementary
-condition. Both checks inherit `make.ci.value` from the Docs job environment,
-preserve the original failure and scoped report uploads, and run only after a
-successful build. Docs retains its `push` and `workflow_dispatch` triggers and
-does not select `tests-full`. A primary Docs result proves only its declared phase.
-The CI workflow also exposes an optional `full_check` boolean on
-`workflow_dispatch` and `workflow_call`, defaulting to false. It runs
-`make check-full` with `make.ci.value`, in addition to the unchanged required CI
-operations. It preserves read-only CI execution and the CI gate partition while
-adding conformance and documentation validation; it does not attest the complete
-local gate inventory. The workflow records the candidate SHA and uploads that
-check's receipts through the same artifact owner; a primary-only result is
-not complete-check evidence.
+`make check` or `make tests` does not select them. Generated workflows render
+approval rows only when their declared `contexts` include `ci`; the complete
+checker phase remains the on-demand local form. The CI workflow retains setup,
+the primary check and incremental fast tests with `make.ci.value`.
+The documentation workflow retains `make setup`, `make build` and one typed
+primary check of the tree used to build the site. The check inherits
+`make.ci.value`, preserves its original failure and scoped report uploads, and
+runs after a successful build and before any site upload. Site publication depends
+on `docs-quality`, so its primary check remains a prerequisite independently of
+the separate CI workflow. Docs retains its `push` and `workflow_dispatch` triggers
+and selects neither `check-full` nor `tests-full`. Neither workflow declares a
+`full_check` input. A primary result proves only its declared checker phase.
 Infra's authored `Full native test qualification` post-step runs
-`CI=Y make tests-full` after successful prior steps on `workflow_dispatch` with
-`full_check=true`. Its event guard excludes `workflow_call`. Ordinary push and
-pull-request approval retain setup, primary checking and incremental fast tests.
+`CI=Y make tests-full` after successful prior steps when `github.event_name` is
+`workflow_dispatch`, without a `full_check` input. Reusable workflows retain the
+caller's event context, so a manually dispatched caller can also satisfy this
+condition. Ordinary push and pull-request approval retain setup, primary checking
+and incremental fast tests.
 Native checks emit bounded progress at selection, identity/report preparation,
 and prerequisite-wave boundaries before per-gate completion messages. These
 messages identify the stage reached by an interrupted producer; they do not
