@@ -11,6 +11,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import os
+import shutil
 from collections.abc import Mapping
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from pathlib import Path
@@ -236,6 +237,54 @@ def _apply_release_version(workspace: Path, integration: str) -> None:
 @c.Tests.MARK.slow
 class TestsFlextInfraReleaseProtocol:
     """Behavior contract for the release protocol."""
+
+    @u.Tests.fixture(scope="class")
+    @staticmethod
+    def provisioned_workspace(
+        tmp_path_factory: t.Tests.TempPathFactory,
+    ) -> Path:
+        """Provision once per class; tests copy from this."""
+        tmp = tmp_path_factory.mktemp("provisioned")
+        workspace, _ = u.Tests.render_make_environment(
+            tmp,
+            c.Infra.MakeProfile.STANDALONE,
+            bootstrap=True,
+            skip_beads=True,
+            shape=u.Tests.MakeEnvironmentShape(
+                project_name="workspace",
+                version=c.Tests.RELEASE_VERSION_PRERELEASE,
+            ),
+        )
+        (workspace / ".ignore").write_text(
+            tm.ok(
+                u.Infra.render_project_gitignore(
+                    config.Infra.codegen,
+                    profile=c.Infra.MakeProfile.STANDALONE,
+                    project_name=workspace.name,
+                )
+            ),
+            encoding="utf-8",
+        )
+        outcome = tm.ok(
+            u.Tests.run_isolated_make(
+                ["upg"],
+                cwd=workspace,
+                env={
+                    "UV_OFFLINE": c.ParserBooleanToken.ZERO,
+                    "MISE_TRUSTED_CONFIG_PATHS": str(workspace),
+                },
+                private_env={
+                    "GITHUB_TOKEN": t.SecretStr(os.environ["GITHUB_TOKEN"]),
+                },
+            )
+        )
+        tm.that(
+            u.Cli.process_succeeded(outcome.outcome),
+            truth=True,
+            msg=outcome.stderr + outcome.stdout,
+        )
+        u.Tests.commit_git_changes(workspace, "chore: seed release resolution inputs")
+        return workspace
 
     class TestsDefaultMergeMessage:
         """A GitHub default merge message states its title in the body."""
@@ -502,6 +551,7 @@ class TestsFlextInfraReleaseProtocol:
                 tmp_path,
                 c.Infra.MakeProfile.STANDALONE,
                 bootstrap=True,
+                skip_beads=True,
                 shape=u.Tests.MakeEnvironmentShape(
                     project_name="workspace",
                     version=c.Tests.RELEASE_VERSION_PRERELEASE,
