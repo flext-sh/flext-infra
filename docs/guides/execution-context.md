@@ -384,11 +384,13 @@ bootstrap scope without the native workspace reader, so neither a missing
 toolchain nor a corrupt lock stops it:
 
 1. Acquire the pinned Mise through the official installer.
+
 2. The acquired Mise's own TOML reader, `mise fmt --stdin`, which reads no lock,
    first proves itself on an empty document and then reads `uv.lock` and each
    governed `mise.lock`. A lock it classifies as invalid TOML (exit 1) is
    deleted, and its native writer regenerates it in full in the next stage. This
    is a syntax classification, not a provisioning or lock parser.
+
 3. The current generator resolves the root once with `mise lock --upgrade`,
    then runs `mise lock --bump` only when its native JSON preview differs from
    `[]`. A governed member with a byte-identical manifest receives that exact
@@ -396,38 +398,41 @@ toolchain nor a corrupt lock stops it:
    following per-tool sequence and measurements describe the earlier lifecycle
    and remain historical evidence, not the current implementation.
 
-   Per governed repository (the runtime root and every gitlink its
-   `.gitmodules` governs), one `mise lock --bump --dry-run --json` must print
-   exactly `[]`. Otherwise each declared tool previews alone, and
-   `mise lock --bump <tool>…` locks and verifies provenance only for the tools
-   whose own preview is not `[]`; an absent lock previews every tool and is
-   regenerated in full. The previews resolve versions only; the lock of a
-   changed tool downloads its provenance artifacts for every declared platform.
-   Plain `mise lock` (no `--bump`, locked versions kept) then always runs. The
-   JSON preview reports version changes only, so an entry whose version is
-   current but whose checksum or URL is missing prints `[]`; the locked install
-   refuses that entry. Plain `mise lock` fills those fields, prunes entries for
-   tools the configuration no longer declares, and downloads nothing for a
-   complete entry. A whole preview still not `[]` afterwards fails the upgrade.
-   Measured 2026-11-27 with mise 2026.11.14: over a complete lock (13 tools,
-   4 platforms) it checked 52 targets, downloaded nothing and left the lock
-   byte-identical; over a lock whose `taplo` entry lacked its checksums, the
-   dry run reported each platform as `checksum filled`.
-   Regenerating an invalid or absent lock is a repair path with no native
-   shortcut: every declared tool is locked again, and Mise downloads each tool's
-   provenance artifact for every declared platform to verify its attestation
-   (disabling that verification is not an option: Mise then fails closed on the
-   bumped tools). Measured 2026-10-31 (mise 2026.10.3, 13 tools, 4 platforms): the
-   relock takes 43.6 s, and a `make upg` that cures a corrupt root `mise.lock`
-   takes 63.4 s.
+    Per governed repository (the runtime root and every gitlink its
+    `.gitmodules` governs), one `mise lock --bump --dry-run --json` must print
+    exactly `[]`. Otherwise each declared tool previews alone, and
+    `mise lock --bump <tool>…` locks and verifies provenance only for the tools
+    whose own preview is not `[]`; an absent lock previews every tool and is
+    regenerated in full. The previews resolve versions only; the lock of a
+    changed tool downloads its provenance artifacts for every declared platform.
+    Plain `mise lock` (no `--bump`, locked versions kept) then always runs. The
+    JSON preview reports version changes only, so an entry whose version is
+    current but whose checksum or URL is missing prints `[]`; the locked install
+    refuses that entry. Plain `mise lock` fills those fields, prunes entries for
+    tools the configuration no longer declares, and downloads nothing for a
+    complete entry. A whole preview still not `[]` afterwards fails the upgrade.
+    Measured 2026-11-27 with mise 2026.11.14: over a complete lock (13 tools,
+    4 platforms) it checked 52 targets, downloaded nothing and left the lock
+    byte-identical; over a lock whose `taplo` entry lacked its checksums, the
+    dry run reported each platform as `checksum filled`.
+    Regenerating an invalid or absent lock is a repair path with no native
+    shortcut: every declared tool is locked again, and Mise downloads each tool's
+    provenance artifact for every declared platform to verify its attestation
+    (disabling that verification is not an option: Mise then fails closed on the
+    bumped tools). Measured 2026-10-31 (mise 2026.10.3, 13 tools, 4 platforms): the
+    relock takes 43.6 s, and a `make upg` that cures a corrupt root `mise.lock`
+    takes 63.4 s.
+
 4. The locked `mise install` of the declared toolchain, from that lock, so a
    missing, bumped or newly declared tool (Python and uv included) is the one
    the UV stage uses.
+
 5. `_upg_lifecycle`: the executor formed from the committed lock (a project
    without one forms it first through native `uv lock`) runs
    `deps cooldown-admission`; then native `uv lock --upgrade` with that Python,
    `deps upg-bounds` and a native `uv lock` that records the written bounds,
    then the setup installation of exactly that lock.
+
 6. Earlier generated recipes invoked `deps repair-mise-platforms` from the
    isolated upgrade executor (`make.executor_environment`, a declared ignored
    artifact of the `.gitignore` projection). Current generated recipes complete
@@ -442,6 +447,7 @@ toolchain nor a corrupt lock stops it:
    editable installs, and runs it with `python -I`, so the step never imports
    the project's source. Bytecode follows uv's native default: Python compiles
    it on first import.
+
 7. A project verb removes no host-wide cache or tool version. The uv cache
    and the Mise installs are shared by every project on the host:
    `uv cache prune` needs an exclusive lock on the shared cache and fails after
@@ -1519,8 +1525,8 @@ Generation is also the single writer under deletion (`flext-b4gw3.6`): a
 contract carrying the projection docstring whose model is gone retires from its
 authored holder, and a generated protocol module left without models retires
 whole. The retirement is hidden from the rest of the same candidate, so the `p`
-facade and the `_protocols` lazy exports drop the retired holder in that run and
-a second `make check` writes nothing. Authored contracts are never retired.
+facade and the `_protocols` lazy exports drop the retired holder in that run.
+Authored contracts are never retired.
 Persisted model fields name their concrete model directly (ADR-018 amendment
 2026-11-09), and consumers receive the `p` contract; the deferred
 `t.schema_for_model` form is no longer used at the field boundary. This is
@@ -1949,9 +1955,9 @@ checkout's runtime. The staged gate run produces candidate verdicts, while
 Git identity and integration coverage receipts belong to the checkout gate run.
 Candidate gate artifacts remain in the producer checkout's report directory when
 the temporary staged tree is removed.
-The Make check handler does not forward `ALL` as a checking scope. Test and internal
-repair/format handlers use `GATE_SCOPE`, which selects governed members with `ALL=Y`
-in a workspace profile outside CI (ADR-038 decision 9, flext-bga5y).
+Test and internal repair/format handlers always run with `--scope self`: a
+workspace-root `make tests` covers the workspace project only (operator order
+2026-11-30, superseding flext-bga5y).
 The generated Make transport selects the check root before the
 checker reads repository governance; it does not substitute workspace policy
 or bypass the selected project's declaration. The primary phase

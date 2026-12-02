@@ -929,6 +929,16 @@ class FlextInfraModelsConfigMake(
                 ),
             ),
         ]
+        lints_gates: Annotated[
+            tuple[t.NonEmptyStr, ...],
+            m.Field(
+                min_length=1,
+                description=(
+                    "Read-only gates the public lints verb runs on this "
+                    "repository without convergence, generation or tests"
+                ),
+            ),
+        ]
         check_prerequisite_pyrefly_workers: Annotated[
             t.PositiveInt,
             m.Field(
@@ -985,17 +995,17 @@ class FlextInfraModelsConfigMake(
                     f"{', '.join(shadowed)}"
                 )
                 raise ValueError(msg)
-            prerequisites = self.check_prerequisite_gates
-            if len(set(prerequisites)) != len(prerequisites):
-                msg = "make check_prerequisite_gates must be unique"
-                raise ValueError(msg)
-            unknown = set(prerequisites).difference(self.check_gates_allowed)
-            if unknown:
-                msg = (
-                    "make check_prerequisite_gates name unknown gates: "
-                    f"{', '.join(sorted(unknown))}"
-                )
-                raise ValueError(msg)
+            for key, gates in (
+                ("check_prerequisite_gates", self.check_prerequisite_gates),
+                ("lints_gates", self.lints_gates),
+            ):
+                if len(set(gates)) != len(gates):
+                    msg = f"make {key} must be unique"
+                    raise ValueError(msg)
+                unknown = set(gates).difference(self.check_gates_allowed)
+                if unknown:
+                    msg = f"make {key} name unknown gates: {', '.join(sorted(unknown))}"
+                    raise ValueError(msg)
             return self
 
         @m.model_validator(mode="after")

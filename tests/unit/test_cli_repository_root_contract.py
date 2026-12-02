@@ -128,14 +128,12 @@ class TestsFlextInfraCliRepositoryRootContract:
         """A directory or empty repository cannot report repaired lock platforms."""
         root = u.Tests.git_repository(tmp_path) if initialized else tmp_path
         before = frozenset(root.iterdir())
-        exit_code = FlextInfraCli.infra_main(
-            [
-                c.Infra.CLI_GROUP_DEPS,
-                "repair-mise-platforms",
-                "--repository-root",
-                str(root),
-            ]
-        )
+        exit_code = FlextInfraCli.infra_main([
+            c.Infra.CLI_GROUP_DEPS,
+            "repair-mise-platforms",
+            "--repository-root",
+            str(root),
+        ])
         error = capsys.readouterr().err
         tm.that(exit_code, eq=1)
         tm.that(
