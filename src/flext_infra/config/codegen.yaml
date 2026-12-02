@@ -465,7 +465,9 @@ Infra:
       # wip save) fails at "No version is set for shim: bd".
       - name: beads
         selector: github:marlon-costa-dc/beads
-        version: latest
+        # Exact: our -dc fork is exempt from the cooldown (operator
+        # 2026-11-13) and must match the schema the shared ledgers run (v74).
+        version: 1.3.4-dc.1
         form: table
         bin: bd
         version_probe:
@@ -513,8 +515,9 @@ Infra:
       beads:
         ownership_command_prefix: [ direnv, exec, ., bd ]
         # Beads ledger projection (.beads/config.yaml, .beads/metadata.yaml).
-        # The bd and gc binaries are host tools; no project .mise.toml
-        # declares them.
+        # bd is a project tool (toolchain.tools above), because the projected
+        # .beads hooks run it under the project's Mise scope; gc stays a host
+        # tool that no project .mise.toml declares.
         # The city owns the endpoint; a repository declares only that it
         # inherits one. Both values are rendered into .beads/config.yaml as
         # gc.endpoint_origin / gc.endpoint_status.
