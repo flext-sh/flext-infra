@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-12-01.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-12-01.3; supersedes 2026-12-01.2; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -248,10 +248,23 @@ written. After resolution,
 `flext-infra deps upg-bounds --repository-root <root>` writes each upg-owned
 floor (`floors = [...]`) or pin (`pins = [...]`) from the project's own
 `uv.lock`, so an owned bound is always inside the window, and the locks record
-it without upgrading. Last,
-`flext-infra deps repair-mise-platforms --repository-root <root>` delegates
-version-3 lock migration to native `mise lock --upgrade`, keeping the locked
-tool versions, before repairing any remaining missing platforms.
+it without upgrading. Current generated `make upg` repairs Mise locks before
+this Python lifecycle through native `mise lock --upgrade`, followed by the
+existing conditional version bump. The public
+`flext-infra deps repair-mise-platforms --repository-root <root>` route also
+performs real native repair: it admits each governed root's own manifest, lock
+and installed reader, runs `mise lock --upgrade` without `--bump`, and requires
+`mise lock --check` to prove the configured platform coverage, metadata and
+sidecars. Native Mise owns these formats and every write; an absent input or
+the first native failure remains a failure. Completion requires invoking and
+verifying the native owner; an already-valid lock may complete without changes.
+Reader admission and both lock commands share the existing Mise executable
+owner's runtime scope: the declared project filename, the runtime discovery
+ceiling and runtime-local global/system configuration, as generated Make uses.
+The repair route explicitly removes inherited profile, alternate-file and
+config-disabling selectors because process environment mappings are overlays.
+Native project configuration and tool data/cache/provider inputs retain their
+existing owners; other Mise routes keep their current selection behavior.
 Installed `workspace verify-lock` delegates freshness and closure checks to native
 `uv lock --check`, not an Infra marker evaluator or graph walker. These commands remove
 inherited project/interpreter selectors through `make.native_environment_unset` and
@@ -376,7 +389,14 @@ toolchain nor a corrupt lock stops it:
    governed `mise.lock`. A lock it classifies as invalid TOML (exit 1) is
    deleted, and its native writer regenerates it in full in the next stage. This
    is a syntax classification, not a provisioning or lock parser.
-3. Per governed repository (the runtime root and every gitlink its
+3. The current generator resolves the root once with `mise lock --upgrade`,
+   then runs `mise lock --bump` only when its native JSON preview differs from
+   `[]`. A governed member with a byte-identical manifest receives that exact
+   lock; a different manifest resolves natively in its own checkout. The
+   following per-tool sequence and measurements describe the earlier lifecycle
+   and remain historical evidence, not the current implementation.
+
+   Per governed repository (the runtime root and every gitlink its
    `.gitmodules` governs), one `mise lock --bump --dry-run --json` must print
    exactly `[]`. Otherwise each declared tool previews alone, and
    `mise lock --bump <tool>…` locks and verifies provenance only for the tools
@@ -408,12 +428,15 @@ toolchain nor a corrupt lock stops it:
    `deps cooldown-admission`; then native `uv lock --upgrade` with that Python,
    `deps upg-bounds` and a native `uv lock` that records the written bounds,
    then the setup installation of exactly that lock.
-6. Last, the isolated upgrade executor (`make.executor_environment`, a declared
-   ignored artifact of the `.gitignore` projection) runs
-   `deps repair-mise-platforms`. An explicit version-3 lock runs one native
-   format upgrade over the declared platform set. Only tools still missing a
-   platform from `toolchain.mise_lockfile_platforms` are relocked. The earlier
-   version-resolution step can still emit a format warning on the migration run.
+6. Earlier generated recipes invoked `deps repair-mise-platforms` from the
+   isolated upgrade executor (`make.executor_environment`, a declared ignored
+   artifact of the `.gitignore` projection). Current generated recipes complete
+   Mise repair in `_upg_toolchain` before Python. The public repair route retains
+   its real operation for callers: native `lock --upgrade` processes all declared
+   tools without requesting a version bump, and native `lock --check` must then
+   accept every platform selected by the committed manifest. The configured
+   platform set remains intact; no Python version parser or per-tool repair loop
+   competes with Mise. Missing inputs and native failures never report completion.
    Native uv syncs the executor from the project's frozen lock, only the
    dependency group that pins flext-infra, without the project and without
    editable installs, and runs it with `python -I`, so the step never imports
