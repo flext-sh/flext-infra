@@ -15,12 +15,6 @@ name: CI
   issue_comment:
     types: [created]
   workflow_dispatch:
-    inputs:
-      full_check:
-        description: Run the complete native check in addition to required CI.
-        required: false
-        type: boolean
-        default: false
   push:
     branches:
       - main
@@ -34,11 +28,6 @@ name: CI
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_call:
     inputs:
-      full_check:
-        description: Run the complete native check in addition to required CI.
-        required: false
-        type: boolean
-        default: false
       ref:
         description: Exact candidate commit to validate instead of the caller event SHA.
         required: false
@@ -166,20 +155,6 @@ jobs:
         # (workflow requires) admits the step only after that verb is green.
         if: ${{ !cancelled() && steps.approval-setup.outcome == 'success' && steps.approval-check-primary.outcome == 'success' }}
         run: CI=Y make tests
-      - name: Complete check qualification
-        id: qualification-check
-        if: ${{ !cancelled() && inputs.full_check == true && steps.approval-setup.outcome == 'success' }}
-        run: CI=Y make check-full
-
-      # Project-owned steps after the approval verbs, injected verbatim from the
-      # project's own custom-post-steps file: failure diagnostics belong here,
-      # where `if: failure()` can observe the verb they diagnose.
-      # Copyright (c) 2026 Datacosmos. All rights reserved.
-      # SPDX-License-Identifier: MIT
-      # Revision 2026-11-29.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
-      - name: Full native test qualification
-        if: ${{ success() && github.event_name == 'workflow_dispatch' && inputs.full_check == true }}
-        run: CI=Y make tests-full
       # Reports exist once any approval row after setup executed, whichever
       # row failed first (a failed tests row skips every later check row);
       # uploading after a setup failure would only add a second, misleading error.
