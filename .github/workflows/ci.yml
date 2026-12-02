@@ -14,7 +14,10 @@ name: CI
 "on":
   issue_comment:
     types: [created]
-  workflow_dispatch:
+  # CI runs the declared ci-context rows only (setup -> primary check -> fast
+  # tests). The complete checker phase is the operator-reserved on-demand local
+  # form and is never a CI step (operator 2026-12-01).
+  workflow_dispatch: {}
   push:
     branches:
       - main
@@ -155,6 +158,19 @@ jobs:
         # (workflow requires) admits the step only after that verb is green.
         if: ${{ !cancelled() && steps.approval-setup.outcome == 'success' && steps.approval-check-primary.outcome == 'success' }}
         run: CI=Y make tests
+
+      # Project-owned steps after the approval verbs, injected verbatim from the
+      # project's own custom-post-steps file: failure diagnostics belong here,
+      # where `if: failure()` can observe the verb they diagnose.
+      # Copyright (c) 2026 Datacosmos. All rights reserved.
+      # SPDX-License-Identifier: MIT
+      # Revision 2026-12-01.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
+      # A manual dispatch is the explicit opt-in for the full native test
+      # inventory. The complete checker phase is the operator-reserved
+      # on-demand local form and never runs in CI (operator 2026-12-01).
+      - name: Full native test qualification
+        if: ${{ success() && github.event_name == 'workflow_dispatch' }}
+        run: CI=Y make tests-full
       # Reports exist once any approval row after setup executed, whichever
       # row failed first (a failed tests row skips every later check row);
       # uploading after a setup failure would only add a second, misleading error.
