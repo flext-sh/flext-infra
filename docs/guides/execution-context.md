@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-12-01.3; supersedes 2026-12-01.2; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-12-02.1; supersedes 2026-12-01.3; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -1925,8 +1925,9 @@ entry for complete validation through the same checker, activation and
 `pre-check`, `_custom-check` and `post-check` extension contract. Its checker phase
 is complete even when the invoking Make environment selects primary. It retains
 the full form's existing host admission, local convergence and read-only CI and
-commit behavior. Ordinary `check` and `tests` selection stays unchanged, and CI's
-`full_check` input remains opt-in. Existing callers may continue to use
+commit behavior. Ordinary `check` and `tests` selection stays unchanged; generated
+CI and documentation workflows run only the primary checker phase and expose no
+`full_check` input (operator order 2026-12-01, flext-512yn.6). Existing callers may use
 `CHECK_PHASE=complete`; the internal phase and receipt identities remain unchanged.
 CI applies the check wrapper-parity requirement to `_custom-check-full` as well:
 an extension must chain `_builtin-check-full`, which enters the existing checker
@@ -1969,28 +1970,24 @@ validation/audit for the invoked root after the captured gates. These additional
 root checks have their own target selection. A primary receipt does not include
 those additional checks.
 Full operations run when explicitly requested by the operator; invoking bare
-`make check` or `make tests` does not select them. The documentation workflow
-retains `make setup`, `make build` and one check of the tree used to build the site.
-Its `full_check` boolean on `workflow_dispatch` is optional and defaults to false.
-Automatic pushes and dispatches with that default select the typed primary check
-row. Only `workflow_dispatch` with `full_check=true` selects the complete row,
-rendered as `make check-full`; the primary step uses the exact complementary
-condition. Both checks inherit `make.ci.value` from the Docs job environment,
-preserve the original failure and scoped report uploads, and run only after a
-successful build. Docs retains its `push` and `workflow_dispatch` triggers and
-does not select `tests-full`. A primary Docs result proves only its declared phase.
-The CI workflow also exposes an optional `full_check` boolean on
-`workflow_dispatch` and `workflow_call`, defaulting to false. It runs
-`make check-full` with `make.ci.value`, in addition to the unchanged required CI
-operations. It preserves read-only CI execution and the CI gate partition while
-adding conformance and documentation validation; it does not attest the complete
-local gate inventory. The workflow records the candidate SHA and uploads that
-check's receipts through the same artifact owner; a primary-only result is
-not complete-check evidence.
+`make check` or `make tests` does not select them. Generated workflows render
+approval rows only when their declared `contexts` include `ci`; the complete
+checker phase remains the on-demand local form. The CI workflow retains setup,
+the primary check and incremental fast tests with `make.ci.value`.
+The documentation workflow retains `make setup`, `make build` and one typed
+primary check of the tree used to build the site. The check inherits
+`make.ci.value`, preserves its original failure and scoped report uploads, and
+runs after a successful build and before any site upload. Site publication depends
+on `docs-quality`, so its primary check remains a prerequisite independently of
+the separate CI workflow. Docs retains its `push` and `workflow_dispatch` triggers
+and selects neither `check-full` nor `tests-full`. Neither workflow declares a
+`full_check` input. A primary result proves only its declared checker phase.
 Infra's authored `Full native test qualification` post-step runs
-`CI=Y make tests-full` after successful prior steps on `workflow_dispatch` with
-`full_check=true`. Its event guard excludes `workflow_call`. Ordinary push and
-pull-request approval retain setup, primary checking and incremental fast tests.
+`CI=Y make tests-full` after successful prior steps when `github.event_name` is
+`workflow_dispatch`, without a `full_check` input. Reusable workflows retain the
+caller's event context, so a manually dispatched caller can also satisfy this
+condition. Ordinary push and pull-request approval retain setup, primary checking
+and incremental fast tests.
 Native checks emit bounded progress at selection, identity/report preparation,
 and prerequisite-wave boundaries before per-gate completion messages. These
 messages identify the stage reached by an interrupted producer; they do not
