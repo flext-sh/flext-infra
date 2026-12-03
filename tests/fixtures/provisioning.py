@@ -715,7 +715,7 @@ def resolved_make_templates(
     return templates
 
 
-_RELEASE_LANE_TEMPLATE_RECEIPT = "release-lane-upg.json"
+_RELEASE_LANE_SETUP_RECEIPT = "release-lane-setup.json"
 
 
 @pytest.fixture(scope="session")
@@ -736,7 +736,7 @@ def release_lane_template(
     """
     parent = _run_scoped(session_runtime.directory, "release-lane", "root")
     parent.mkdir(parents=True, exist_ok=True)
-    receipt = parent / _RELEASE_LANE_TEMPLATE_RECEIPT
+    receipt = parent / _RELEASE_LANE_SETUP_RECEIPT
     profile = c.Infra.MakeProfile.STANDALONE
     with u.Cli.file_changes_lock(receipt.with_name(f"{receipt.name}.lock")):
         if not receipt.is_file():
