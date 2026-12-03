@@ -365,21 +365,29 @@ class TestsFlextInfraGitSweepSemantics:
         tm.ok(activity.epoch_seconds >= committed)
 
     @staticmethod
-    def test_commit_hook_runs_under_the_caller_locale(
-        tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """The pre-commit hook sees the caller's locale, not GitPython's C."""
-        monkeypatch.delenv("LC_ALL", raising=False)
-        monkeypatch.setenv("LANG", "C.UTF-8")
-        repository = u.Tests.git_repository(tmp_path)
+    def _install_pre_commit_hook(repository: Path, script: str) -> None:
+        """Install ``script`` as the repository's executable pre-commit hook."""
         hook = repository / c.GIT_DIR_NAME / "hooks" / "pre-commit"
         hook.parent.mkdir(parents=True, exist_ok=True)
-        hook.write_text(
-            '#!/bin/sh\ntest "$LC_ALL" = C.UTF-8 || '
-            "{ printf '%s\\n' \"locale $LC_ALL\" >&2; exit 1; }\n",
-            encoding="utf-8",
-        )
+        hook.write_text(script, encoding="utf-8")
         hook.chmod(0o755)
+
+    @classmethod
+    @c.Tests.MARK.parametrize("category", ["LANG", "LC_CTYPE"])
+    def test_commit_hook_runs_under_the_caller_locale(
+        cls, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, category: str
+    ) -> None:
+        """The pre-commit hook sees the caller's locale, not GitPython's C."""
+        for name in ("LC_ALL", "LANG", "LC_CTYPE", "LANGUAGE"):
+            monkeypatch.delenv(name, raising=False)
+        monkeypatch.setenv(category, "C.UTF-8")
+        repository = u.Tests.git_repository(tmp_path)
+        cls._install_pre_commit_hook(
+            repository,
+            '#!/bin/sh\ntest -z "$LC_ALL" && test -z "$LANGUAGE" && '
+            f'test "${category}" = C.UTF-8 || '
+            "{ printf '%s\\n' \"locale $LC_ALL $LANGUAGE\" >&2; exit 1; }\n",
+        )
         (repository / "locale.txt").write_text("utf-8\n", encoding="utf-8")
         _ = u.Tests.git_run(repository, "add", "locale.txt")
 
@@ -389,21 +397,18 @@ class TestsFlextInfraGitSweepSemantics:
             ),
         )
 
-    @staticmethod
+    @classmethod
     @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("linked", [False, True])
     def test_commit_rejected_by_a_hook_is_a_failure(
-        tmp_path: Path, *, linked: bool
+        cls, tmp_path: Path, *, linked: bool
     ) -> None:
         """A rejecting pre-commit hook yields a failed result, never an exception."""
         repository = u.Tests.git_repository(tmp_path)
-        hook = repository / c.GIT_DIR_NAME / "hooks" / "pre-commit"
-        hook.parent.mkdir(parents=True, exist_ok=True)
-        hook.write_text(
+        cls._install_pre_commit_hook(
+            repository,
             "#!/bin/sh\nprintf '%s\\n' 'refused by the common Git hook' >&2\nexit 73\n",
-            encoding="utf-8",
         )
-        hook.chmod(0o755)
         worktree = repository
         if linked:
             worktree = tmp_path / "linked"
@@ -427,10 +432,10 @@ class TestsFlextInfraGitSweepSemantics:
             u.Tests.git_capture(worktree, "diff", "--cached", "--name-only"),
             eq="gated.txt",
         )
-        hook.write_text(
+        cls._install_pre_commit_hook(
+            repository,
             "#!/bin/sh\nprintf '%s\\n' 'hook output'\n"
             "printf '%s\\n' qualified > gated.txt\ngit add -- gated.txt\n",
-            encoding="utf-8",
         )
         committed = tm.ok(
             u.Infra.git_commit(
