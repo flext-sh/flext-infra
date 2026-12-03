@@ -488,9 +488,7 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
                 if str(step.get("id", "")).startswith("approval-")
             ),
             eq=tuple(
-                step.make_command
-                for step in active.workflow
-                if "ci" in step.contexts
+                step.make_command for step in active.workflow if "ci" in step.contexts
             ),
         )
 

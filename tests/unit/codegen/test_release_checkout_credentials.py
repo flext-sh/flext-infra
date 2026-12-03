@@ -239,10 +239,7 @@ class TestsFlextInfraReleaseCheckoutCredentials:
         for step in spec.make.workflow:
             if "ci" not in step.contexts:
                 continue
-            tm.that(
-                step.make_command
-                in commands
-            )
+            tm.that(step.make_command in commands)
 
     def test_version_admits_detached_candidate_without_moving_its_sha(
         self,

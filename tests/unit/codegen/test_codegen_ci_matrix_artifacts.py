@@ -369,9 +369,7 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
         make = config.Infra.codegen.make
         prefix = "make "
         expected = tuple(
-            step.make_command
-            for step in make.lifecycle_steps
-            if "ci" in step.contexts
+            step.make_command for step in make.lifecycle_steps if "ci" in step.contexts
         )
         for host in (macos, windows):
             commands = tuple(

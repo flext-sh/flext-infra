@@ -13,9 +13,17 @@
 
 override SHELL := /bin/sh
 
-# Normalize the GitHub Actions environment before host admission or shell probes.
+# The verb detects its context natively before host admission or shell
+# probes (ADR-037): GitHub Actions exports GITHUB_ACTIONS=true and prek
+# exports PREK_HOOK_STAGE to every Git hook it runs. Callers pass no context
+# parameter; a bare `make <verb>` verifies in CI, runs the commit-stage gates
+# in the pre-commit hook and the complete local gates in the pre-push hook.
 ifeq ($(GITHUB_ACTIONS),true)
 override CI := Y
+else ifeq ($(PREK_HOOK_STAGE),pre-commit)
+override CI := C
+else ifeq ($(PREK_HOOK_STAGE),pre-push)
+override CI := N
 endif
 
 # === SECTION: host admission (managed) ===
@@ -482,11 +490,7 @@ override GITHUB_AUTH_DIAGNOSTIC := github-auth source=$(subst command,gh,$(subst
 	extraction-exit=$(if $(filter command,$(GITHUB_AUTH_SOURCE)),$(or $(GITHUB_CREDENTIAL_STATUS),not-selected),not-selected) \
 	present=$(if $(GITHUB_TOKEN),yes,no) \
 	ci=$(if $(filter Y,$(CI)),ci,$(if $(filter N,$(CI)),local,unset))
-ifeq ($(MAKECMDGOALS),status)
-ifneq ($(filter status,$(PUBLIC_VERBS)),)
-$(info $(GITHUB_AUTH_DIAGNOSTIC))
-endif
-endif
+
 
 # Git and Mise discovery share the runtime boundary: an attached member's
 # verbs read workspace paths through the workspace runtime.
@@ -617,6 +621,13 @@ _bootstrap_setup_tools:
 			*) printf 'ERROR: bootstrap candidate has an invalid object ID length\n' >&2; exit 2 ;; \
 		esac; \
 	else bootstrap_git_status=$$?; fi; \
+	if [ "$(GITHUB_CREDENTIAL_SOURCE)" = command ] && { [ "$(GITHUB_CREDENTIAL_STATUS)" != 0 ] || [ -z "$${GITHUB_TOKEN:-}" ]; }; then \
+		bootstrap_stage=network-auth; \
+		printf '%s\n' '$(GITHUB_AUTH_DIAGNOSTIC)' >&2; \
+		printf 'ERROR: the declared GitHub credential command %s exited %s without a token; refusing anonymous network access\n' 'gh auth token' '$(GITHUB_CREDENTIAL_STATUS)' >&2; \
+		[ "$(GITHUB_CREDENTIAL_STATUS)" = 0 ] || exit "$(GITHUB_CREDENTIAL_STATUS)"; \
+		exit 2; \
+	fi; \
 	bootstrap_stage=network-auth; \
 	if git config --global --get-regexp '^url\.https?://[^ /]+:[^ /]+@.*\.insteadof$$' >/dev/null; then \
 		printf 'ERROR: Global Git URL rewrite configuration embeds credentials and shadows the fleet SSH route; correct that configuration at its owner\n' >&2; \
@@ -627,24 +638,6 @@ _bootstrap_setup_tools:
 			printf 'ERROR: Cannot inspect the global Git URL rewrite configuration\n' >&2; \
 			exit "$$rewrite_status"; \
 		fi; \
-	fi; \
-	bootstrap_stage=acquisition; \
-	mise_acquired=; \
-	if [ -x "$(BOOTSTRAP_MISE)" ]; then mise_acquired="$$("$(BOOTSTRAP_MISE)" --version)"; mise_acquired="$${mise_acquired%% *}"; fi; \
-	if [ -z "$${mise_acquired}" ] || [ "$$(printf '%s\n%s\n' "2026.12.1" "$${mise_acquired}" | sort -V | head -n 1)" != "2026.12.1" ]; then \
-	export MISE_VERSION="2026.12.1"; \
-	export MISE_INSTALL_FROM_GITHUB=1 MISE_INSTALL_HELP=0; \
-	case "$${OS:-}" in \
-		(Windows_NT) \
-			mkdir -p "$(dir $(BOOTSTRAP_MISE))"; \
-			MISE_INSTALL_PATH="$$(cygpath -w "$(BOOTSTRAP_MISE)")" powershell.exe -NoProfile -Command '$$ErrorActionPreference = "Stop"; Invoke-RestMethod https://mise.run/powershell | Invoke-Expression' ;; \
-		(*) \
-			mkdir -p "$(dir $(BOOTSTRAP_MISE))"; \
-			mise_stage="$$(mktemp -d "$(dir $(BOOTSTRAP_MISE)).mise-stage.XXXXXX")"; \
-			curl --proto '=https' --tlsv1.2 -fsSL -o "$${mise_stage}/install.sh" https://mise.run; \
-			MISE_INSTALL_PATH="$${mise_stage}/mise" sh "$${mise_stage}/install.sh"; \
-			mv -f "$${mise_stage}/mise" "$(BOOTSTRAP_MISE)" ;; \
-	esac; \
 	fi; \
 	bootstrap_stage=lock-pin; \
 	if MISE_LOCKED=1 "$(BOOTSTRAP_MISE)" -C "$(PROJECT_ROOT)" install --yes "github:jdx/mise"; then :; else \
@@ -686,7 +679,7 @@ _bootstrap_setup_tools:
 	bootstrap_stage=lifecycle; \
 	MISE_AUTO_INSTALL=0 "$${mise_binary}" -C "$(PROJECT_ROOT)" exec -- env "CI=$(CI)" $(SELF_MAKE) $(TOOL_BOOTSTRAP_LIFECYCLE); \
 	bootstrap_stage=complete; bootstrap_completed=true
-_bootstrap_setup_tools: _builtin_require_workspace _builtin_require_github_credential
+_bootstrap_setup_tools: _builtin_require_workspace
 
 # Local and CI consume the same native project/workspace declarations and lock.
 # Setup always bootstraps: `uv sync --frozen` installs exactly the committed
@@ -901,10 +894,10 @@ SYNC_UPGRADE_EXECUTOR_WITH = $(call TARGET_ENVIRONMENT,$(FLEXT_INFRA_EXECUTOR_VE
 # the compilation inside a test's time limit.
 
 
-override SETUP_SYNC_ARGS := --all-extras --all-groups --link-mode clone
+override SETUP_SYNC_ARGS := --all-extras --all-groups --compile-bytecode --link-mode clone
 
 ifeq ($(CI),Y)
-override SETUP_SYNC_ARGS := --all-extras --all-groups --link-mode clone --no-editable
+override SETUP_SYNC_ARGS := --all-extras --all-groups --compile-bytecode --link-mode clone --no-editable
 endif
 
 # Custom hooks are declared in CI too; load their selected physical Makefile.
@@ -1056,7 +1049,7 @@ _setup_trust: _builtin_require_workspace
 	trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM; \
 	bootstrap_stage=acquisition; \
 	mise_acquired=; \
-	if [ -x "$(BOOTSTRAP_MISE)" ]; then mise_acquired="$$("$(BOOTSTRAP_MISE)" --version)"; mise_acquired="$${mise_acquired%% *}"; fi; \
+	if [ -x "$(BOOTSTRAP_MISE)" ]; then mise_acquired="$$("$(BOOTSTRAP_MISE)" --version)" || mise_acquired=; mise_acquired="$${mise_acquired%% *}"; fi; \
 	if [ -z "$${mise_acquired}" ] || [ "$$(printf '%s\n%s\n' "2026.12.1" "$${mise_acquired}" | sort -V | head -n 1)" != "2026.12.1" ]; then \
 	export MISE_VERSION="2026.12.1"; \
 	export MISE_INSTALL_FROM_GITHUB=1 MISE_INSTALL_HELP=0; \
@@ -1310,7 +1303,7 @@ _builtin_require_github_credential:
 		printf 'ERROR: the declared GitHub credential command %s exited %s without a token; refusing anonymous network access\n' 'gh auth token' '$(GITHUB_CREDENTIAL_STATUS)' >&2; \
 		[ "$(GITHUB_CREDENTIAL_STATUS)" = 0 ] || exit "$(GITHUB_CREDENTIAL_STATUS)"; \
 		exit 2; \
-	fi
+	fi;
 
 # Native Mise, not a shell parser, resolves the declared locked self entry.
 .PHONY: _builtin_require_mise
@@ -1414,7 +1407,7 @@ _upg_toolchain: _builtin_require_workspace _builtin_require_github_credential
 	esac; \
 	bootstrap_stage=acquisition; \
 	mise_acquired=; \
-	if [ -x "$(BOOTSTRAP_MISE)" ]; then mise_acquired="$$("$(BOOTSTRAP_MISE)" --version)"; mise_acquired="$${mise_acquired%% *}"; fi; \
+	if [ -x "$(BOOTSTRAP_MISE)" ]; then mise_acquired="$$("$(BOOTSTRAP_MISE)" --version)" || mise_acquired=; mise_acquired="$${mise_acquired%% *}"; fi; \
 	if [ -z "$${mise_acquired}" ] || [ "$$(printf '%s\n%s\n' "2026.12.1" "$${mise_acquired}" | sort -V | head -n 1)" != "2026.12.1" ]; then \
 	export MISE_VERSION="2026.12.1"; \
 	export MISE_INSTALL_FROM_GITHUB=1 MISE_INSTALL_HELP=0; \
@@ -1719,7 +1712,7 @@ _builtin-check-full:
 	+@$(SELF_MAKE) _activated-check CHECK_PHASE=complete
 
 _builtin-lints: _builtin_require_environment
-	@$(PROJECT_FLEXT_INFRA) check run --repository-root "$(PROJECT_ROOT)" --gate-set check --scope self --gates format --gates lint --gates pyrefly
+	@$(PROJECT_FLEXT_INFRA) check run --repository-root "$(PROJECT_ROOT)" --gate-set check --scope self --gates format,lint,pyrefly
 
 _builtin-tests: _builtin_tests_all
 _builtin-tests-full: _builtin_tests_full_all

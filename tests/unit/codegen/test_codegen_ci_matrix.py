@@ -133,9 +133,7 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
         make = config.Infra.codegen.make
         prefix = "make "
         expected = tuple(
-            step.make_command
-            for step in make.workflow
-            if "ci" in step.contexts
+            step.make_command for step in make.workflow if "ci" in step.contexts
         )
         observed = tuple(
             command

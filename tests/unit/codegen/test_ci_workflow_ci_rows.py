@@ -163,10 +163,7 @@ class TestsFlextInfraCiWorkflowCiRows:
         tm.that(
             observed,
             eq=(
-                *(
-                    step.make_command
-                    for step in approvals
-                ),
+                *(step.make_command for step in approvals),
                 full["run"],
             ),
         )
