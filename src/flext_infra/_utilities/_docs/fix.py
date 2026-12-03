@@ -64,15 +64,17 @@ class FlextInfraUtilitiesDocsFix:
     ) -> str:
         """Plan fenced-code lint repairs against one captured Markdown source.
 
-        Apply only fixes that ``ruff`` resolves completely. An unfixable
-        diagnostic fails this phase with the original process detail so the
-        authored Markdown can be corrected before publication.
+        Apply every repair ``ruff`` resolves. Residual findings are the
+        audit's input, never a reason to abort the repair phase: the fixer
+        publishes its resolved repairs and the audit reports what remains.
+        A fence that is not valid Python, or a ruff process failure, raises:
+        ruff reports syntax errors with the same exit status as findings.
 
         Returns:
             Repaired source bytes without publishing the source file.
 
         Raises:
-            RuntimeError: If ruff cannot fix or verify a fenced block.
+            RuntimeError: If a fenced block does not parse or ruff fails.
 
         """
         rel = path.relative_to(scope.path).as_posix()
@@ -92,12 +94,17 @@ class FlextInfraUtilitiesDocsFix:
             FlextInfraUtilitiesDocsBase.docs_is_python_fence,
             u.Cli.markdown_fences(content),
         ):
+            try:
+                compile(fence.code, f"{rel}#block.py", "exec", dont_inherit=True)
+            except SyntaxError as exc:
+                msg = f"Ruff could not fix {rel}: {exc}"
+                raise RuntimeError(msg) from exc
             fixed = u.Cli.run_raw(
                 (*common, *config.Infra.codegen.make.ruff.lint_fix),
                 cwd=scope.path,
                 options=m.Cli.ProcessOptions(input_data=fence.code.encode()),
             ).unwrap()
-            if not u.Cli.process_succeeded(fixed.outcome):
+            if fixed.outcome.raw_return_code not in c.Infra.RUFF_COMPLETED_EXIT_CODES:
                 msg = f"Ruff could not fix {rel}: {fixed.stdout}\n{fixed.stderr}"
                 raise RuntimeError(msg)
             verified = u.Cli.run_raw(
@@ -105,7 +112,10 @@ class FlextInfraUtilitiesDocsFix:
                 cwd=scope.path,
                 options=m.Cli.ProcessOptions(input_data=fixed.stdout.encode()),
             ).unwrap()
-            if not u.Cli.process_succeeded(verified.outcome) or verified.stderr:
+            if (
+                verified.outcome.raw_return_code
+                not in c.Infra.RUFF_COMPLETED_EXIT_CODES
+            ):
                 msg = (
                     f"Ruff could not verify {rel}: {verified.stdout}\n{verified.stderr}"
                 )
@@ -139,6 +149,28 @@ class FlextInfraUtilitiesDocsFix:
         )
 
     @staticmethod
+    def docs_promote_hidden_python_fences(content: str) -> tuple[str, int]:
+        """Relabel every fence the audit reports as hidden Python.
+
+        Promotion uses the same predicate as the ``python-fence-language``
+        audit, so the fixer repairs exactly what the audit flags. It keeps the
+        rest of the info string (``notest``) and leaves prose and data as written.
+
+        Returns:
+            The rewritten document and the number of promoted fences.
+
+        """
+        replacements: MutableMapping[p.Cli.MarkdownFence, tuple[str, str]] = {}
+        for fence in u.Cli.markdown_fences(content):
+            if not FlextInfraUtilitiesDocsBase.docs_fence_hides_python(fence):
+                continue
+            replacements[fence] = (
+                FlextInfraUtilitiesDocsBase.docs_python_info(fence),
+                fence.code,
+            )
+        return u.Cli.markdown_rewrite_fences(content, replacements), len(replacements)
+
+    @staticmethod
     def docs_process_markdown_file(
         md_file: Path,
         *,
@@ -161,6 +193,9 @@ class FlextInfraUtilitiesDocsFix:
             updated,
             c.Infra.DOCS_NOTEST_ATTR_INFO_FORMAT,
         )
+        updated, promoted = (
+            FlextInfraUtilitiesDocsFix.docs_promote_hidden_python_fences(updated)
+        )
         updated, toc_changed = FlextInfraUtilitiesDocsContract.contract_update_toc(
             updated,
         )
@@ -171,6 +206,7 @@ class FlextInfraUtilitiesDocsFix:
                 file=md_file.as_posix(),
                 links=link_count + fence_count,
                 toc=toc_changed,
+                codeblocks=promoted,
             ),
         )
 

@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import ast
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
@@ -62,15 +63,79 @@ class FlextInfraUtilitiesDocsBase(FlextInfraUtilitiesDocsScopeBuild):
 
     @staticmethod
     def docs_is_python_fence(fence: p.Cli.MarkdownFence) -> bool:
-        """Select Python fences governed by executable documentation checks.
+        """Select every Python fence for static validation.
+
+        The ``notest`` marker opts a fence out of execution by the pytest
+        Markdown collector; it never opts it out of syntax, format or lint
+        validation. A fence is Python and is governed here by its language
+        alone, so code cannot hide behind a flag.
 
         Returns:
             The resulting ``bool``.
 
         """
-        return (
-            fence.language.startswith(c.Infra.MARKDOWN_CODE_LANGUAGE)
-            and c.Infra.MARKDOWN_CODE_SKIP_MARKER not in fence.info
+        return FlextInfraUtilitiesDocsBase.docs_fence_language(fence).startswith(
+            c.Infra.MARKDOWN_CODE_LANGUAGE
+        )
+
+    @staticmethod
+    def docs_fence_language(fence: p.Cli.MarkdownFence) -> str:
+        """Return the fence language in plain and ``attr_list`` info forms.
+
+        ``{.python .notest}`` and ``python notest`` name the same language;
+        the ``attr_list`` class prefix never hides a fence from its gates.
+
+        Returns:
+            The language without the ``{.`` attribute-list prefix.
+
+        """
+        return fence.language.lstrip("{").lstrip(".")
+
+    @staticmethod
+    def docs_python_info(fence: p.Cli.MarkdownFence) -> str:
+        """Return the fence info relabeled ``python``, keeping every marker.
+
+        Plain (``text notest``) and ``attr_list`` (``{.text .notest}``) info
+        strings keep their form and markers; a Python fence keeps its info.
+
+        Returns:
+            The governed info string.
+
+        """
+        if FlextInfraUtilitiesDocsBase.docs_is_python_fence(fence):
+            return fence.info
+        language = FlextInfraUtilitiesDocsBase.docs_fence_language(fence)
+        info = fence.info.strip()
+        if info.startswith("{"):
+            return info.replace(f".{language}", f".{c.Infra.MARKDOWN_CODE_LANGUAGE}", 1)
+        return f"{c.Infra.MARKDOWN_CODE_LANGUAGE}{info[len(language) :]}"
+
+    @staticmethod
+    def docs_fence_hides_python(fence: p.Cli.MarkdownFence) -> bool:
+        """Return whether a non-Python fence language hides Python source.
+
+        A neutral language (``text``, empty) or a malformed variant naming
+        Python removes a block from every format, lint and execution gate.
+        The body counts as Python only when it parses and declares Python
+        behavior (import, function or class), never for prose or data.
+
+        Returns:
+            Whether the fence must carry the ``python`` language.
+
+        """
+        language = FlextInfraUtilitiesDocsBase.docs_fence_language(fence)
+        malformed = c.Infra.MARKDOWN_CODE_LANGUAGE in language and not (
+            language.startswith(c.Infra.MARKDOWN_CODE_LANGUAGE)
+        )
+        if language not in c.Infra.MARKDOWN_CODE_HIDDEN_LANGUAGES and not malformed:
+            return False
+        try:
+            tree = ast.parse(fence.code)
+        except SyntaxError:
+            return False
+        return any(
+            isinstance(node, c.Infra.MARKDOWN_CODE_PYTHON_DECLARATIONS)
+            for node in ast.walk(tree)
         )
 
     @staticmethod

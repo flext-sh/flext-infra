@@ -58,23 +58,77 @@ class FlextInfraMarkdownCodeSources:
 
     @staticmethod
     @cache
-    def formattable_fences(
+    def broken_fences(
         content: str,
         origin: Path,
     ) -> tuple[tuple[int, p.Cli.MarkdownFence], ...]:
-        """Index governed ``python`` fences and keep those that compile.
+        """Index governed Python fences that do not compile.
 
-        A pure function of the document text: extraction and write-back of
-        one run share a single parse of each unchanged document.
+        A fence written as Python is Python: an unparseable block is a defect
+        in the documentation, never an invisible fragment. The caller reports
+        each pair at its documentation location.
 
         Returns:
-            The ``(index, fence)`` pairs; the index counts every governed fence.
+            The ``(index, fence)`` pairs of unparseable Python fences.
 
         """
         return tuple(
             (index, fence)
             for index, fence in enumerate(
                 filter(u.Infra.docs_is_python_fence, u.Cli.markdown_fences(content)),
+            )
+            if FlextInfraMarkdownCodeSources.syntax_broken(fence.code, origin)
+        )
+
+    @staticmethod
+    @cache
+    def hidden_fences(
+        content: str,
+        origin: Path,
+    ) -> tuple[tuple[int, p.Cli.MarkdownFence], ...]:
+        """Index neutral-language fences whose body is compiling Python.
+
+        Selection is the shared ``docs_fence_hides_python`` predicate, so the
+        gate, the ``python-fence-language`` audit and ``docs fix`` agree on
+        exactly which neutral fences hide Python; the compile check keeps the
+        gate's own syntax contract.
+
+        Returns:
+            The ``(index, fence)`` pairs in document order.
+
+        """
+        return tuple(
+            (index, fence)
+            for index, fence in enumerate(u.Cli.markdown_fences(content))
+            if u.Infra.docs_fence_hides_python(fence)
+            and not FlextInfraMarkdownCodeSources.syntax_broken(fence.code, origin)
+        )
+
+    @staticmethod
+    @cache
+    def formattable_fences(
+        content: str,
+        origin: Path,
+        *,
+        include_hidden: bool = False,
+    ) -> tuple[tuple[int, p.Cli.MarkdownFence], ...]:
+        """Index governed ``python`` fences and keep those that compile.
+
+        A pure function of the document text: extraction and write-back of
+        one run share a single parse of each unchanged document. The repair
+        pass selects hidden Python too, so one pass relabels and formats it.
+
+        Returns:
+            The ``(index, fence)`` pairs; the index counts every selected fence.
+
+        """
+        return tuple(
+            (index, fence)
+            for index, fence in enumerate(
+                fence
+                for fence in u.Cli.markdown_fences(content)
+                if u.Infra.docs_is_python_fence(fence)
+                or (include_hidden and u.Infra.docs_fence_hides_python(fence))
             )
             if not FlextInfraMarkdownCodeSources.syntax_broken(fence.code, origin)
         )
@@ -83,13 +137,17 @@ class FlextInfraMarkdownCodeSources:
     def fenced_block_sources(
         project_dir: Path,
         markdown_files: Sequence[Path],
+        *,
+        include_hidden: bool = False,
     ) -> Iterator[tuple[str, str, tuple[str, int]]]:
         """Yield one named source per parseable fenced ``python`` block.
 
-        Blocks carrying the ``notest`` fence marker and unparseable fragments
-        are excluded. The Markdown validator owns syntax errors; this gate owns
-        only formatting of Python blocks that compile. Sources are produced
-        lazily, so a presence query stops at the first one.
+        Governed Python fences (``notest`` included) take part; unparseable
+        fragments are excluded. The Markdown validator owns syntax errors; this
+        gate owns only formatting of Python blocks that compile. The repair
+        pass includes the fences ``docs_fence_hides_python`` selects, so a
+        hidden block is relabeled and formatted in the same effect. Sources are
+        produced lazily, so a presence query stops at the first one.
 
         Yields:
             ``(source name, code, (relative path, opening line))`` triples.
@@ -103,6 +161,7 @@ class FlextInfraMarkdownCodeSources:
             for index, fence in FlextInfraMarkdownCodeSources.formattable_fences(
                 content,
                 md_path,
+                include_hidden=include_hidden,
             ):
                 yield (
                     FlextInfraMarkdownCodeSources.source_name(relative_posix, index),

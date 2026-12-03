@@ -206,7 +206,7 @@ class TestsFlextInfraDocsGenerator:
     def test_root_generated_catalog_survives_project_pass_and_required_indexes_validate(
         tmp_path: Path,
     ) -> None:
-        """Preserve root output while leaving optional curated indexes unowned."""
+        """Preserve root output and the authored root guides index."""
         workspace = u.Tests.create_docs_workspace(tmp_path, project_names=("flext-a",))
         request = m.Infra.DocsGenerateRequest(
             repository_root=workspace,
@@ -217,9 +217,17 @@ class TestsFlextInfraDocsGenerator:
             selected_projects=["flext-a"],
         )
 
+        root_index = workspace / "docs/guides/README.md"
+        root_index.parent.mkdir(parents=True, exist_ok=True)
+        authored = "# Guides Index\n\nCurated workspace guides.\n"
+        root_index.write_text(authored, encoding="utf-8")
+
         _ = u.Tests.publish_docs_bundle(generator)
         catalog = workspace / "docs/projects/generated/catalog.md"
         tm.ok(catalog.exists())
+        # The root authors its guides index; members receive the generated one.
+        tm.that(root_index.read_text(encoding="utf-8"), eq=authored)
+        tm.ok((workspace / "flext-a/docs/guides/README.md").exists())
 
         _ = u.Tests.publish_docs_bundle(generator)
         tm.ok(catalog.exists())
