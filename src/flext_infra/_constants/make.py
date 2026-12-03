@@ -30,11 +30,10 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
     class PytestExecutionMode(StrEnum):
         """Keep test inventory scope distinct from dependency selection.
 
-        GLOBAL_INCREMENTAL shares FULL's marker scope, but uses Testmon to
-        select impacted cases. INCREMENTAL retains the local/slow partition.
-        FULL executes the complete inventory once and records it in Testmon
-        under its own marker scope, which locally is GLOBAL_INCREMENTAL's, so
-        one FULL run warms a cold database for the next incremental run.
+        GLOBAL_INCREMENTAL is FULL's scope without slow items (operator order
+        2026-12-02) and uses Testmon to select impacted cases. INCREMENTAL
+        retains the local/slow partition. FULL executes the complete inventory
+        once and records it in Testmon under its own marker scope.
         HARNESS selects only the harness gates the other scopes deselect,
         through Testmon, under the harness that provides their inputs.
         """
