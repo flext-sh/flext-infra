@@ -323,7 +323,7 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
         for position, row in zip(positions, rows, strict=True):
             tm.that(
                 commands[position],
-                eq=f"{make.ci.variable}={make.ci.value} {row.make_command}",
+                eq=row.make_command,
             )
         tm.fail("qualification-check" in identifiers)
         tm.fail(any(c.Infra.VERB_CHECK_FULL in command for command in commands))
@@ -488,7 +488,7 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
                 if str(step.get("id", "")).startswith("approval-")
             ),
             eq=tuple(
-                f"{active.ci.variable}={active.ci.value} {step.make_command}"
+                step.make_command
                 for step in active.workflow
                 if "ci" in step.contexts
             ),

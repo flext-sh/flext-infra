@@ -288,11 +288,9 @@ class FlextInfraModelsConfigMake(
         @property
         def make_command(self) -> str:
             """Canonical Make transport for this typed workflow operation."""
-            return f"make {self.make_verb}" + (
-                f" CHECK_PHASE={self.phase}"
-                if self.make_verb == c.Infra.VERB_CHECK
-                else ""
-            )
+            # The primary phase is the Makefile default (CHECK_PHASE ?= primary)
+            # and the complete phase is its own verb, so no parameter is passed.
+            return f"make {self.make_verb}"
 
         @m.model_validator(mode="after")
         def _validate_phase(self) -> Self:

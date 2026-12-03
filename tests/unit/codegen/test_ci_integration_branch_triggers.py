@@ -217,8 +217,7 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
         tm.that(
             tuple(step["run"] for step in approval),
             eq=tuple(
-                f"{codegen.make.ci.variable}={codegen.make.ci.value} "
-                f"{step.make_command}"
+                step.make_command
                 for step in codegen.make.workflow
                 if "ci" in step.contexts
             ),
@@ -242,7 +241,8 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
                 ),
             ),
         )
-        commit_token = f"{codegen.make.ci.variable}={codegen.make.ci.pre_commit_value}"
+        # The hook passes no context token: the verb reads PREK_HOOK_STAGE.
+        hook_prelude = "unset MAKEFLAGS;"
         commit_steps = tuple(
             step for step in codegen.make.workflow if "pre_commit" in step.contexts
         )
@@ -256,8 +256,8 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
             hook.index(f"flext-pre-commit-{step.identity}") for step in commit_steps
         ]
         tm.that(positions, eq=sorted(positions))
-        tm.that(hook, has=f"{commit_token} {commit_steps[0].make_command}")
-        tm.that(hook, has=f"{commit_token} {commit_steps[1].make_command}")
+        tm.that(hook, has=f"{hook_prelude} {commit_steps[0].make_command}")
+        tm.that(hook, has=f"{hook_prelude} {commit_steps[1].make_command}")
         tm.that(hook, lacks=['"$FLEXT"', ".venv/bin"])
         # Comments may name other verbs; no hook command runs them.
         for line in hook.splitlines():

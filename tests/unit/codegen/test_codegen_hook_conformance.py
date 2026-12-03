@@ -277,8 +277,10 @@ class TestsFlextInfraCodegenHookConformance:
         )
         tm.that(
             entry,
-            has=f"{make.ci.variable}={make.ci.pre_commit_value} {check.make_command}",
+            has=f"unset MAKEFLAGS; {check.make_command}'",
         )
+        # The verb reads prek's PREK_HOOK_STAGE; the hook passes no CI token.
+        tm.that(entry, lacks=f"{make.ci.variable}=")
         tm.that(entry, lacks=['"$FLEXT"', ".venv/bin", "rumdl"])
 
     @staticmethod

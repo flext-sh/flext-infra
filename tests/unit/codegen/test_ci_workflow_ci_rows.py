@@ -107,7 +107,7 @@ class TestsFlextInfraCiWorkflowCiRows:
             )
             tm.that(
                 actual["run"],
-                eq=f"{spec.make.ci.variable}={spec.make.ci.value} {step.make_command}",
+                eq=step.make_command,
             )
         TestsFlextInfraCiWorkflowCiRows._assert_no_complete_check(spec, steps)
         TestsFlextInfraCiWorkflowCiRows._assert_full_test_dispatch(
@@ -147,13 +147,13 @@ class TestsFlextInfraCiWorkflowCiRows:
         )
         tm.that(
             full["run"],
-            eq=f"{spec.make.ci.variable}={spec.make.ci.value} make tests-full",
+            eq="make tests-full",
         )
         tm.that(
             full["if"],
             eq="${{ success() && github.event_name == 'workflow_dispatch' }}",
         )
-        prefix = f"{spec.make.ci.variable}={spec.make.ci.value} make "
+        prefix = "make "
         observed = tuple(
             command
             for step in steps
@@ -164,7 +164,7 @@ class TestsFlextInfraCiWorkflowCiRows:
             observed,
             eq=(
                 *(
-                    f"{spec.make.ci.variable}={spec.make.ci.value} {step.make_command}"
+                    step.make_command
                     for step in approvals
                 ),
                 full["run"],

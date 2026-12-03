@@ -50,9 +50,17 @@ FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/{{ make.tests_profile_path }}" $(PRO
 
 override SHELL := /bin/sh
 
-# Normalize the GitHub Actions environment before host admission or shell probes.
+# The verb detects its context natively before host admission or shell
+# probes (ADR-037): GitHub Actions exports GITHUB_ACTIONS=true and prek
+# exports PREK_HOOK_STAGE to every Git hook it runs. Callers pass no context
+# parameter; a bare `make <verb>` verifies in CI, runs the commit-stage gates
+# in the pre-commit hook and the complete local gates in the pre-push hook.
 ifeq ($(GITHUB_ACTIONS),true)
-override CI := Y
+override {{ make.ci.variable }} := {{ make.ci.value }}
+else ifeq ($(PREK_HOOK_STAGE),pre-commit)
+override {{ make.ci.variable }} := {{ make.ci.pre_commit_value }}
+else ifeq ($(PREK_HOOK_STAGE),pre-push)
+override {{ make.ci.variable }} := {{ make.ci.local_value }}
 endif
 
 # === SECTION: host admission (managed) ===

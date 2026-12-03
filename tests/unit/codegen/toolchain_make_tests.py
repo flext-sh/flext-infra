@@ -11,6 +11,7 @@ import shutil
 import sys
 from pathlib import Path
 
+from flext_infra import config
 from tests import c, m, tm, u
 
 
@@ -66,3 +67,44 @@ class TestsFlextInfraToolchainMake:
             tm.that(process.stdout, has=f"SELF_MAKE_EXECUTABLE := {native_make}")
             tm.that(process.stdout, lacks="ADMISSION_SYSTEMD_RUN :=")
         tm.that(shim.resolve(), eq=Path(sys.executable).resolve())
+
+    @staticmethod
+    @c.Tests.MARK.parametrize(
+        ("signal", "token"),
+        [
+            ({"GITHUB_ACTIONS": "true"}, "value"),
+            ({"PREK_HOOK_STAGE": "pre-commit"}, "pre_commit_value"),
+            ({"PREK_HOOK_STAGE": "pre-push"}, "local_value"),
+        ],
+    )
+    def test_bare_verb_detects_its_context_natively(
+        tmp_path: Path,
+        signal: dict[str, str],
+        token: str,
+    ) -> None:
+        """A bare verb derives its CI context from native signals (ADR-037)."""
+        project = tmp_path / "project"
+        workspace = u.Tests.standalone_workspace(project)
+        u.Tests.copy_tracked_mise_seeds(project)
+        (project / c.Infra.MAKEFILE_FILENAME).write_text(
+            u.Tests.conform_makefile_text(project, workspace),
+            encoding=c.DEFAULT_ENCODING,
+        )
+        ci = config.Infra.codegen.make.ci
+        process = tm.ok(
+            u.Cli.run_raw(
+                [c.Infra.MAKE, "-pn", "help"],
+                cwd=project,
+                options=m.Cli.ProcessOptions(
+                    env={ci.variable: "caller-value", **signal},
+                    remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
+                ),
+            )
+        )
+
+        tm.that(
+            u.Cli.process_succeeded(process.outcome),
+            eq=True,
+            msg=process.stdout + process.stderr,
+        )
+        tm.that(process.stdout, has=f"{ci.variable} := {getattr(ci, token)}\n")

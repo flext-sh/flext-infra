@@ -465,9 +465,14 @@ post-render cleanup is pending removal, not implementation proof.
 
 ### Prerequisite and Full Check Execution
 
-`make check` defaults to `CHECK_PHASE=primary`. With `CI` absent or set to its
-local token `N`, either phase first converges generation, repairs and formatting.
-The CI token `Y` and commit-hook token `C` skip that private convergence. Hooks
+`make check` defaults to `CHECK_PHASE=primary`. Callers pass no context or phase
+parameter: generated workflows and Git hooks run the bare public verb
+(`make setup`, `make check`, `make tests`), and the verb detects its context
+natively (ADR-037). `GITHUB_ACTIONS=true` selects the CI token `Y`; prek's
+`PREK_HOOK_STAGE=pre-commit` selects the commit-hook token `C` and
+`PREK_HOOK_STAGE=pre-push` the local token `N`. With `CI` absent or `N`, either
+phase first converges generation, repairs and formatting. The CI token `Y` and
+commit-hook token `C` skip that private convergence and only verify. Hooks
 retain their own declared context guards.
 
 `make check-full` explicitly selects the complete phase through the same native

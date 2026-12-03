@@ -240,7 +240,7 @@ class TestsFlextInfraReleaseCheckoutCredentials:
             if "ci" not in step.contexts:
                 continue
             tm.that(
-                f"{spec.make.ci.variable}={spec.make.ci.value} {step.make_command}"
+                step.make_command
                 in commands
             )
 
