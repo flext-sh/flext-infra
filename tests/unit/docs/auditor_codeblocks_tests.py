@@ -19,28 +19,32 @@ class TestsFlextInfraAuditorCodeblocks:
     """Regression tests for docs codeblock and exported-docstring auditing."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize("first_party", ["flext_infra", "pydantic"])
+    @c.Tests.MARK.parametrize(
+        ("style", "preferred", "other"),
+        [("single", "'a'", '"a"'), ("double", '"a"', "'a'")],
+    )
     def test_codeblocks_use_the_declared_scope_configuration(
         tmp_path: Path,
-        first_party: str,
+        style: str,
+        preferred: str,
+        other: str,
     ) -> None:
-        """Audit and repair consume the target policy outside the caller's root."""
-        imports = {"flext_infra": "m", "pydantic": "BaseModel"}
-        third_party = next(name for name in imports if name != first_party)
+        """Audit and repair consume the target policy outside the caller's root.
+
+        Quote style is the observable policy: it is configured by the target
+        and its repair never deletes, merges or reorders example lines.
+        """
         u.Tests.standalone_workspace(tmp_path)
         with (tmp_path / c.PYPROJECT_FILENAME).open("a", encoding="utf-8") as manifest:
             manifest.write(
-                '[tool.ruff.lint]\nselect = ["I"]\n'
-                "[tool.ruff.lint.isort]\n"
-                f'known-first-party = ["{first_party}"]\n'
-                f'known-third-party = ["{third_party}"]\n',
+                '[tool.ruff.lint]\nselect = ["Q"]\n'
+                "[tool.ruff.lint.flake8-quotes]\n"
+                f'inline-quotes = "{style}"\n',
             )
         docs = tmp_path / "docs"
         docs.mkdir()
-        snippet = docs / "imports.md"
-        first = f"from {first_party} import {imports[first_party]}\n"
-        third = f"from {third_party} import {imports[third_party]}\n"
-        snippet.write_text(f"```python\n{third}\n{first}```\n", encoding="utf-8")
+        snippet = docs / "quotes.md"
+        snippet.write_text(f"```python\nvalue = {preferred}\n```\n", encoding="utf-8")
         scope = m.Infra.DocScope(
             name="scoped-policy",
             path=tmp_path,
@@ -48,12 +52,12 @@ class TestsFlextInfraAuditorCodeblocks:
         )
 
         tm.that(u.Infra.docs_python_codeblock_issues(scope), eq=[])
-        snippet.write_text(f"```python\n{first}\n{third}```\n", encoding="utf-8")
+        snippet.write_text(f"```python\nvalue = {other}\n```\n", encoding="utf-8")
         tm.ok(bool(u.Infra.docs_python_codeblock_issues(scope)))
 
         original = snippet.read_text(encoding="utf-8")
         repaired = u.Infra.fix_python_codeblocks(scope, path=snippet, content=original)
-        tm.that(repaired, ne=original)
+        tm.that(repaired, eq=f"```python\nvalue = {preferred}\n```\n")
         snippet.write_text(repaired, encoding="utf-8")
         tm.that(u.Infra.docs_python_codeblock_issues(scope), eq=[])
         tm.that(
@@ -121,7 +125,7 @@ class TestsFlextInfraAuditorCodeblocks:
         docs_dir.mkdir(parents=True, exist_ok=True)
         (docs_dir / "isolation.md").write_text(
             "```python\n"
-            "import json\n"
+            "print(json.dumps({}))\n"
             "```\n\n"
             "```python\n"
             "import json\n"
@@ -356,7 +360,7 @@ class TestsFlextInfraAuditorCodeblocks:
         """Ruff exit 1 repairs what it can; the audit still fails on the rest."""
         scope = TestsFlextInfraAuditorCodeblocks._fence_scope(
             tmp_path,
-            "```python\nresult = unavailable_name();\n```\n",
+            '```python\nresult = unavailable_name(f"x")\n```\n',
         )
         snippet = tmp_path / "docs/snippet.md"
         original = snippet.read_text(encoding="utf-8")
@@ -364,8 +368,8 @@ class TestsFlextInfraAuditorCodeblocks:
         repaired = u.Infra.fix_python_codeblocks(scope, path=snippet, content=original)
         snippet.write_text(repaired, encoding="utf-8")
 
-        tm.that(repaired, has="result = unavailable_name()\n")
-        tm.that(repaired, lacks="unavailable_name();")
+        tm.that(repaired, has='result = unavailable_name("x")\n')
+        tm.that(repaired, lacks='f"x"')
         issues = u.Infra.docs_python_codeblock_issues(scope)
         tm.that(len(issues), eq=1)
         tm.that(issues[0].issue_type, eq="python_codeblock")
