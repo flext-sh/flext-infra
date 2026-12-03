@@ -202,5 +202,7 @@ class TestsFlextInfraToolchainMake:
             eq=True,
             msg=process.stdout + process.stderr,
         )
+        tm.that(process.stdout, has=f"{ci.variable} = caller-value\n")
+        tm.that(process.stdout, has="CHECK_PHASE = complete\n")
         tm.that(process.stdout, lacks=f"{ci.variable} := ")
         tm.that(process.stdout, lacks="CHECK_PHASE := primary\n")

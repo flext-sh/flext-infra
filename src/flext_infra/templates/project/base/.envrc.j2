@@ -73,7 +73,7 @@ if [[ ! -x "${environment_python}" ]]; then
   log_error "workspace interpreter is not provisioned: ${environment_python}; run make setup"
   return 1
 fi
-readonly PROJECT_ROOT BOOTSTRAP_ROOT RUNTIME_ROOT VENV_DIR environment_bin environment_python bootstrap_mise runtime_parent
+readonly PROJECT_ROOT BOOTSTRAP_ROOT RUNTIME_ROOT VENV_DIR environment_bin environment_python runtime_parent
 export PROJECT_ROOT RUNTIME_ROOT
 export PYTHON_KEYRING_BACKEND="keyring.backends.null.Keyring"
 export PYTHONUNBUFFERED=1
@@ -83,6 +83,7 @@ export PYTHONUNBUFFERED=1
 # Source: existing local settings; physical ownership is not an override.
 source_env_if_exists "${PROJECT_ROOT}/.envrc.local"
 resolve_mise_paths
+readonly bootstrap_mise
 # End SECTION: local overrides
 
 # === SECTION: mise activation (managed) ===
