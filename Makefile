@@ -659,6 +659,8 @@ _bootstrap_setup_tools:
 				*) printf 'ERROR: installed Mise %s still does not report the locked %s after the locked reinstall\n' "$$mise_reader" "$$mise_pin" >&2; exit 2 ;; \
 			esac ;; \
 	esac; \
+	bootstrap_stage=reader-trust; \
+	"$$mise_reader" trust "$(PROJECT_ROOT)/.mise.toml"; \
 	export MISE_LOCKED=1; \
 	bootstrap_stage=tool-install; \
 	mkdir -p "$(dir $(MISE_SHIMS_DIR))"; \
@@ -1422,6 +1424,7 @@ _upg_toolchain: _builtin_require_workspace _builtin_require_github_credential
 		"2026.11.11 "*) : ;; \
 		*) printf 'ERROR: the resolved Mise reader %s does not report the declared 2026.11.11; run make upg\n' "$$mise_reader" >&2; exit 2 ;; \
 	esac; \
+	"$$mise_reader" trust "$(PROJECT_ROOT)/.mise.toml"; \
 	uv_lock="$(RUNTIME_ROOT)/uv.lock"; \
 	if [ -f "$$uv_lock" ]; then \
 		"$$mise_reader" fmt --stdin < /dev/null >/dev/null; \
