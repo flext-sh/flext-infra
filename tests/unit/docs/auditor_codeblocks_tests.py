@@ -265,10 +265,10 @@ class TestsFlextInfraAuditorCodeblocks:
         tmp_path: Path,
         check: str,
     ) -> None:
-        """Python behind a ``text`` fence fails the selected and ``all`` audits."""
+        """Python behind an unlabeled fence fails the selected and ``all`` audits."""
         scope = TestsFlextInfraAuditorCodeblocks._fence_scope(
             tmp_path,
-            "# Doc\n\n```text\ndef ready():\n    return True\n```\n",
+            "# Doc\n\n```\ndef ready():\n    return True\n```\n",
         )
 
         issues = u.Infra.docs_python_fence_language_issues(scope)
@@ -331,27 +331,42 @@ class TestsFlextInfraAuditorCodeblocks:
         ],
         ids=["clean-architecture-59", "contributing-327"],
     )
-    def test_promoted_documentation_examples_keep_every_line(
+    def test_documentation_examples_keep_every_line(
         tmp_path: Path,
         example: str,
     ) -> None:
-        """A promoted ``text`` example survives promotion and the fixer verbatim.
+        """Both real examples survive promotion and the fixer verbatim.
 
         Premise (flext-s2ugf.3.13): both flext-core blocks lost their import
-        lines to Ruff's unused-import fix after promotion to ``python``.
+        lines to Ruff's unused-import fix after promotion to ``python``. A
+        declared ``text`` fence is never promoted (#3003); a ``python`` fence
+        keeps every example line through the fixer.
         """
         scope = TestsFlextInfraAuditorCodeblocks._fence_scope(
             tmp_path,
-            f"```text\n{example}```\n",
+            f"```python\n{example}```\n",
         )
         snippet = tmp_path / "docs/snippet.md"
         original = snippet.read_text(encoding="utf-8")
+        declared_text = f"```text\n{example}```\n"
 
-        promoted, count = u.Infra.docs_promote_hidden_python_fences(original)
-        repaired = u.Infra.fix_python_codeblocks(scope, path=snippet, content=promoted)
+        promoted, count = u.Infra.docs_promote_hidden_python_fences(declared_text)
+        repaired = u.Infra.fix_python_codeblocks(scope, path=snippet, content=original)
 
-        tm.that(count, eq=1)
-        tm.that(repaired, eq=f"```python\n{example}```\n")
+        tm.that(count, eq=0)
+        tm.that(promoted, eq=declared_text)
+        tm.that(repaired, eq=original)
+
+    @staticmethod
+    @c.Tests.MARK.parametrize("info", ["text", "text notest", "{.text .notest}"])
+    def test_promotion_keeps_declared_text_language(info: str) -> None:
+        """An author-declared ``text`` fence keeps its language and markers."""
+        source = f"```{info}\ndef ready():\n    return True\n```\n"
+
+        content, count = u.Infra.docs_promote_hidden_python_fences(source)
+
+        tm.that(count, eq=0)
+        tm.that(content, eq=source)
 
     @staticmethod
     def test_fixer_publishes_partial_repair_and_audit_keeps_residue(
@@ -378,9 +393,8 @@ class TestsFlextInfraAuditorCodeblocks:
     @c.Tests.MARK.parametrize(
         ("info", "promoted"),
         [
-            ("text notest", "python notest"),
-            ("{.text .notest}", "{.python .notest}"),
             ("tex", "python"),
+            ("{.tex .notest}", "{.python .notest}"),
             ("", "python"),
         ],
     )
