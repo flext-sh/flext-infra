@@ -26,7 +26,7 @@ class TestsFlextInfraCodegenMakeCheckPartition:
         [
             (
                 c.Infra.CheckPhase.PRIMARY,
-                f"make {c.Infra.VERB_CHECK} CHECK_PHASE={c.Infra.CheckPhase.PRIMARY}",
+                f"make {c.Infra.VERB_CHECK}",
             ),
             (c.Infra.CheckPhase.COMPLETE, f"make {c.Infra.VERB_CHECK_FULL}"),
         ],
@@ -35,7 +35,11 @@ class TestsFlextInfraCodegenMakeCheckPartition:
         phase: c.Infra.CheckPhase,
         command: str,
     ) -> None:
-        """Neither checker phase may inherit the Makefile's ambient default."""
+        """Each phase renders a bare public verb: primary is the Makefile default.
+
+        The complete phase is its own verb, so no caller spells ``CHECK_PHASE``
+        (operator order 2026-12-03, ADR-037).
+        """
         operation = m.Infra.MakeOperationSpec(
             verb=c.Infra.VERB_CHECK,
             phase=phase,
