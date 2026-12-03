@@ -11,7 +11,7 @@
 {% if toolchain.mise_version == "latest" %}	if [ ! -x "$(BOOTSTRAP_MISE)" ]; then \
 	unset MISE_VERSION; \
 {% else %}	mise_acquired=; \
-	if [ -x "$(BOOTSTRAP_MISE)" ]; then mise_acquired="$$("$(BOOTSTRAP_MISE)" --version)"; mise_acquired="$${mise_acquired%% *}"; fi; \
+	if [ -x "$(BOOTSTRAP_MISE)" ]; then mise_acquired="$$("$(BOOTSTRAP_MISE)" --version)" || mise_acquired=; mise_acquired="$${mise_acquired%% *}"; fi; \
 	if [ -z "$${mise_acquired}" ] || [ "$$(printf '%s\n%s\n' "{{ toolchain.mise_version }}" "$${mise_acquired}" | sort -V | head -n 1)" != "{{ toolchain.mise_version }}" ]; then \
 	export MISE_VERSION="{{ toolchain.mise_version }}"; \
 {% endif %}	export MISE_INSTALL_FROM_GITHUB=1 MISE_INSTALL_HELP=0; \
@@ -36,6 +36,21 @@
 				if [ "$${bootstrap_status}" -eq 0 ]; then bootstrap_status=$${mise_cleanup_status}; fi; \
 			fi; \
 		fi;
+{%- endmacro %}
+
+{#- A selected credential command that failed or printed nothing refuses
+    anonymous network access. Setup's bootstrap recipe has its report open
+    already; the standalone network-verb prerequisite passes ``report`` so
+    the report opens only on refusal. -#}
+{% macro github_credential_refusal(make, report="") -%}
+if [ "$(GITHUB_CREDENTIAL_SOURCE)" = command ] && { [ "$(GITHUB_CREDENTIAL_STATUS)" != 0 ] || [ -z "$${GITHUB_TOKEN:-}" ]; }; then \
+{% if report %}		{{ report }} \
+{% endif %}		bootstrap_stage=network-auth; \
+		printf '%s\n' '$(GITHUB_AUTH_DIAGNOSTIC)' >&2; \
+		printf 'ERROR: the declared GitHub credential command %s exited %s without a token; refusing anonymous network access\n' '{{ make.github_credential_command | join(" ") }}' '$(GITHUB_CREDENTIAL_STATUS)' >&2; \
+		[ "$(GITHUB_CREDENTIAL_STATUS)" = 0 ] || exit "$(GITHUB_CREDENTIAL_STATUS)"; \
+		exit 2; \
+	fi;
 {%- endmacro %}
 
 {% macro mise_network_admission() -%}
@@ -159,9 +174,11 @@
 
 {#- Setup acquires the declared Mise, provisions the committed self pin, and
     installs the declared toolchain from that pin before the lifecycle. -#}
+{#- Acquisition and checkout trust belong to the caller's earlier stage
+    (setup's _setup_trust); provisioning only reads the locked self pin
+    and installs from it. -#}
 {% macro mise_toolchain_provision(project_root, toolchain, install_tools) -%}
-{{ mise_acquisition(project_root, toolchain) }} \
-	{{ mise_locked_reader(project_root, toolchain) }}
+{{ mise_locked_reader(project_root, toolchain) }}
 	{{ mise_install(project_root, install_tools, locked=true, mise='"$$mise_reader"', platform_tools=toolchain.mise_platform_tools) }}
 {%- endmacro %}
 
@@ -286,6 +303,7 @@ set -f; \
 {{ target }}:
 	+@set -eu; \
 	{{ bootstrap_operation_report(project_root, toolchain, report_literal, report_relative_path) }} \
+	{{ github_credential_refusal(make) }} \
 	{{ mise_network_admission() }} \
 	{{ mise_toolchain_provision(project_root, toolchain, install_tools) }} \
 	mise_active="$$(MISE_LOCKED=1 "$${mise_reader}" -C "{{ project_root }}" tool "{{ mise_selector }}" --active)"; \

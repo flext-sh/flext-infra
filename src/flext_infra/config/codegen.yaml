@@ -1025,6 +1025,9 @@ Infra:
     # Historical evidence trees (AGENTS.md law: archives are evidence only,
     # never live authority) are not production input to any analyzer.
     - { name: .archive, source_scan_ignore: true, analysis_exclude: true }
+    # Retired physical backup trees may still exist in operator checkouts;
+    # they stay outside analyzers, rumdl, editors and Git.
+    - { name: .bkp, analysis_exclude: true }
     - { name: .cache, source_scan_ignore: true, analysis_exclude: true }
     # Agent worktrees are duplicate repositories, never production input.
     - { name: .claude, source_scan_ignore: true, vscode_exclude: false, watch_exclude: false }
@@ -1821,6 +1824,10 @@ Infra:
         - "*/.hooks.json.agents-governance.json"
         - ".claude/*.agents-governance.json"
         - ".gemini/*.agents-governance.json"
+        # AI Hub declares these per-machine agent wiring, never source
+        # (ai-hub config/managed-artifacts.yaml, ADR-0018 file ownership).
+        - ".gemini/settings.json"
+        - ".gemini/hooks/"
         - ".claude/settings.local.json"
         - ".claude/scheduled_tasks.lock"
       # The repository loader merges config/<file>.local.yaml after the
@@ -2032,6 +2039,8 @@ Infra:
         # .gitignore of sixteen repositories; the pattern belongs here, where
         # every repository inherits it.
         - "**/*.bak.*"
+        - "**/*.bkp"
+        - "**/*.bkp?"
         - "**/*.backup"
         - "**/*.orig"
         - "**/*.md.backup"
