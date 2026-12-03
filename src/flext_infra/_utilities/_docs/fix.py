@@ -6,7 +6,6 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import ast
 import sys
 from collections.abc import MutableMapping, Sequence
 from typing import TYPE_CHECKING
@@ -96,7 +95,7 @@ class FlextInfraUtilitiesDocsFix:
             u.Cli.markdown_fences(content),
         ):
             try:
-                ast.parse(fence.code)
+                compile(fence.code, f"{rel}#block.py", "exec", dont_inherit=True)
             except SyntaxError as exc:
                 msg = f"Ruff could not fix {rel}: {exc}"
                 raise RuntimeError(msg) from exc
