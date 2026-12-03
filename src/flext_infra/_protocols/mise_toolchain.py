@@ -71,6 +71,27 @@ class FlextInfraProtocolsMiseToolchain:
             ...
 
     @runtime_checkable
+    class MiseBootstrapSpec(
+        FlextInfraProtocolsMiseToolchainBase.SchemaRecord, Protocol
+    ):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def posix_data_home(self) -> t.NonEmptyStr:
+            """HOME-relative XDG data home used when XDG_DATA_HOME is unset."""
+            ...
+
+        @property
+        def data_dir_name(self) -> t.NonEmptyStr:
+            """Mise data directory name under the data home."""
+            ...
+
+        @property
+        def windows_data_env(self) -> t.NonEmptyStr:
+            """Windows environment variable holding Mise's native data home."""
+            ...
+
+    @runtime_checkable
     class BeadsToolSpec(FlextInfraProtocolsMiseToolchainBase.SchemaRecord, Protocol):
         """Structural data contract projected from the owning model."""
 
@@ -675,6 +696,11 @@ class FlextInfraProtocolsMiseToolchain:
             ...
 
         @property
+        def mise_bootstrap(self) -> FlextInfraProtocolsMiseToolchain.MiseBootstrapSpec:
+            """Data-dir location of the pinned Mise release."""
+            ...
+
+        @property
         def beads(self) -> FlextInfraProtocolsMiseToolchain.BeadsToolSpec:
             """Beads ledger projection (.beads config)."""
             ...
@@ -684,6 +710,11 @@ class FlextInfraProtocolsMiseToolchain:
             self,
         ) -> FlextInfraProtocolsMiseToolchain.NativeIsolationSetup | None:
             """Explicit native setup qualification request."""
+            ...
+
+        @property
+        def mise_bootstrap_binary(self) -> str:
+            """Data-dir relative path of the pinned Mise release's executable."""
             ...
 
         @property

@@ -25,9 +25,18 @@ PROJECT_ROOT="${PROJECT_ROOT%/*}"
 PROJECT_ROOT="$(cd "${PROJECT_ROOT}" && pwd -P)" || return $?
 # The shared native reader authenticates Git scope and asks governed UV about
 # membership. Activation observes the reader; it never provisions it.
+# The executed Mise is the pinned release in Mise's own data directory
+# (toolchain.mise_bootstrap); ~/.local/bin/mise belongs to another owner.
+if [[ "${OS:-}" == Windows_NT ]]; then
+  mise_data_root="$(cygpath --unix "${MISE_DATA_DIR:-{{ "${" ~ toolchain.mise_bootstrap.windows_data_env ~ "}" }}/{{ toolchain.mise_bootstrap.data_dir_name }}}")"
+  bootstrap_mise="${mise_data_root}/{{ toolchain.mise_bootstrap_binary }}.exe"
+else
+  mise_data_root="${MISE_DATA_DIR:-${XDG_DATA_HOME:-${HOME}/{{ toolchain.mise_bootstrap.posix_data_home }}}/{{ toolchain.mise_bootstrap.data_dir_name }}}"
+  bootstrap_mise="${mise_data_root}/{{ toolchain.mise_bootstrap_binary }}"
+fi
 GIT_DISCOVERY_ROOT="$( {{ git_root_reader('"${PROJECT_ROOT}"') }} )"
 BOOTSTRAP_ROOT="$( {{ bootstrap_root_reader('"${PROJECT_ROOT}"', '"${GIT_DISCOVERY_ROOT}"') }} )"
-RUNTIME_ROOT="$( {{ runtime_root_reader('"${PROJECT_ROOT}"', '"${BOOTSTRAP_ROOT}"', uv_tool, native_environment_unset, mise_config_filename) }} )"
+RUNTIME_ROOT="$( {{ runtime_root_reader('"${PROJECT_ROOT}"', '"${BOOTSTRAP_ROOT}"', uv_tool, native_environment_unset, mise_config_filename, reader_mise='"${bootstrap_mise}"') }} )"
 watch_file "${PROJECT_ROOT}/pyproject.toml"
 watch_file "${RUNTIME_ROOT}/pyproject.toml"
 watch_file "${RUNTIME_ROOT}/uv.lock"
@@ -50,11 +59,9 @@ for environment_path in "${VENV_DIR%/*}" "${VENV_DIR}" "${VENV_DIR}/bin" "${VENV
 done
 if [[ "${OS:-}" == Windows_NT ]]; then
   environment_bin="${VENV_DIR}/Scripts"
-  bootstrap_mise="${HOME}/.local/bin/mise.exe"
   environment_python="${environment_bin}/python.exe"
 else
   environment_bin="${VENV_DIR}/bin"
-  bootstrap_mise="${HOME}/.local/bin/mise"
   environment_python="${environment_bin}/python"
 fi
 if [[ ! -x "${environment_python}" ]]; then
@@ -89,7 +96,7 @@ unset MISE_CONFIG_DIR MISE_GLOBAL_CONFIG_FILE MISE_SYSTEM_CONFIG_DIR MISE_SYSTEM
 # inherited system roots. Re-appending it after the evaluation put it behind
 # /usr/sbin, where a same-named system binary (Graphviz `gc`) shadowed the
 # managed tool in every governed checkout and worktree.
-host_shims="${MISE_DATA_DIR:-${XDG_DATA_HOME:-${HOME}/.local/share}/mise}/shims"
+host_shims="${mise_data_root}/shims"
 PATH_rm "${host_shims}"
 PATH_add "${host_shims}"
 mise_environment="$(
@@ -104,7 +111,7 @@ mise_environment="$(
   MISE_LOCKED=1 "${mise_binary}" -C "${RUNTIME_ROOT}" env --shell bash
 )" || return $?
 eval "${mise_environment}"
-unset mise_environment host_shims
+unset mise_environment host_shims mise_data_root
 # The project registry belongs to the native environment evaluation above.
 unset MISE_CONFIG_DIR MISE_GLOBAL_CONFIG_FILE MISE_SYSTEM_CONFIG_DIR
 # End SECTION: mise activation

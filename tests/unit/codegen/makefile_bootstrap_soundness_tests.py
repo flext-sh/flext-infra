@@ -25,6 +25,55 @@ class TestsFlextInfraMakefileBootstrapSoundness:
 
     @staticmethod
     @c.Tests.MARK.parametrize("profile", list(c.Infra.MakeProfile))
+    def test_make_trusts_exactly_the_checkout_mise_config(
+        tmp_path: Path,
+        profile: c.Infra.MakeProfile,
+    ) -> None:
+        """Make-run Mise trusts only the checkout's own .mise.toml, never a tree.
+
+        Premise (flext-s2ugf.2.5): Make reads the config by setting instead of
+        running ``mise trust`` through the PATH Mise, so the evaluated variable
+        Make exports must name each config file itself.
+        """
+        root, _ = u.Tests.render_make_environment(tmp_path, profile)
+        inputs = tm.ok(u.Infra.load_codegen_inputs(root))
+        (root / c.Infra.CUSTOM_MAKE_FILENAME).write_text(
+            "$(info mise-trusted=$(MISE_TRUSTED_CONFIG_PATHS))\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        process = tm.ok(
+            u.Tests.run_isolated_make(
+                ["help"],
+                cwd=root,
+                env={
+                    inputs.spec.make.ci.variable: inputs.spec.make.ci.local_value,
+                },
+            )
+        )
+        tm.that(
+            u.Cli.process_succeeded(process.outcome),
+            eq=True,
+            msg=process.stdout + process.stderr,
+        )
+        trusted = next(
+            line.removeprefix("mise-trusted=")
+            for line in process.stdout.splitlines()
+            if line.startswith("mise-trusted=")
+        )
+        entries = [Path(entry) for entry in trusted.split(os.pathsep)]
+        tm.that(
+            all(entry.name == c.Infra.MISE_TOML_FILENAME for entry in entries),
+            eq=True,
+            msg=trusted,
+        )
+        tm.that(
+            any(entry.parent.resolve() == root.resolve() for entry in entries),
+            eq=True,
+            msg=trusted,
+        )
+
+    @staticmethod
+    @c.Tests.MARK.parametrize("profile", list(c.Infra.MakeProfile))
     def test_install_recipe_survives_template_conditionals(
         tmp_path: Path,
         profile: c.Infra.MakeProfile,
@@ -1095,13 +1144,34 @@ class TestsFlextInfraHookRetirement:
     """Setup retires only its managed hook section when the validator is absent."""
 
     @staticmethod
+    def _bootstrap_stub(fake_home: Path, mise: Path) -> dict[str, str]:
+        """Place the bootstrap Mise stand-in where the Makefile resolves it.
+
+        Returns:
+            The HOME and MISE_DATA_DIR overrides that select the stand-in.
+
+        """
+        mise_data = fake_home / "mise-data"
+        suffix = ".exe" if os.name == "nt" else ""
+        bootstrap = mise_data / (
+            config.Infra.codegen.toolchain.mise_bootstrap_binary + suffix
+        )
+        bootstrap.parent.mkdir(parents=True)
+        bootstrap.write_text(
+            f"#!/bin/sh\nprintf '%s\\n' '{mise.as_posix()}'\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        bootstrap.chmod(0o755)
+        return {"HOME": str(fake_home), "MISE_DATA_DIR": str(mise_data)}
+
+    @staticmethod
     def test_setup_resolves_prek_through_mise_exec(tmp_path: Path) -> None:
         """Prek is resolved in the activated Mise environment, never a bare shim."""
         root, _ = u.Tests.render_make_environment(
             tmp_path / "prek-resolution", c.Infra.MakeProfile.STANDALONE
         )
         fake_home = tmp_path / "home"
-        (fake_home / ".local" / "bin").mkdir(parents=True)
+        fake_home.mkdir(parents=True)
         prek = fake_home / "fake-prek"
         prek.write_text("#!/bin/sh\nexit 0\n", encoding=c.DEFAULT_ENCODING)
         prek.chmod(0o755)
@@ -1119,20 +1189,19 @@ class TestsFlextInfraHookRetirement:
             encoding=c.DEFAULT_ENCODING,
         )
         mise.chmod(0o755)
-        bootstrap = fake_home / ".local" / "bin" / "mise"
-        bootstrap.write_text(
-            '#!/bin/sh\nprintf \'%s\\n\' "$(dirname "$0")/../../fake-mise"\n',
-            encoding=c.DEFAULT_ENCODING,
-        )
-        bootstrap.chmod(0o755)
+        bootstrap_env = TestsFlextInfraHookRetirement._bootstrap_stub(fake_home, mise)
         (root / c.Infra.CUSTOM_MAKE_FILENAME).write_text(
             "$(file >hooks-recipe.sh,$(INSTALL_GIT_HOOKS_RECIPE))\n",
             encoding=c.DEFAULT_ENCODING,
         )
         tm.ok(
-            u.Tests.run_isolated_make(["help"], cwd=root, env={"HOME": str(fake_home)}),
+            u.Tests.run_isolated_make(
+                ["help"],
+                cwd=root,
+                env=bootstrap_env,
+            ),
         )
-        env = {**os.environ, "HOME": str(fake_home), "CI": ""}
+        env = {**os.environ, **bootstrap_env, "CI": ""}
         process = tm.ok(
             u.Cli.run_raw(
                 ("sh", "hooks-recipe.sh"),
@@ -1163,7 +1232,7 @@ class TestsFlextInfraHookRetirement:
         )
         hook.chmod(0o755)
         fake_home = tmp_path / "home"
-        (fake_home / ".local" / "bin").mkdir(parents=True)
+        fake_home.mkdir(parents=True)
         prek = fake_home / "fake-prek"
         prek.write_text("#!/bin/sh\nexit 0\n", encoding=c.DEFAULT_ENCODING)
         prek.chmod(0o755)
@@ -1178,23 +1247,22 @@ class TestsFlextInfraHookRetirement:
         )
         mise.chmod(0o755)
         (mise.with_name("fake-mise.fake-prek")).symlink_to(prek)
-        bootstrap = fake_home / ".local" / "bin" / "mise"
-        bootstrap.write_text(
-            '#!/bin/sh\nprintf \'%s\\n\' "$(dirname "$0")/../../fake-mise"\n',
-            encoding=c.DEFAULT_ENCODING,
-        )
-        bootstrap.chmod(0o755)
+        bootstrap_env = TestsFlextInfraHookRetirement._bootstrap_stub(fake_home, mise)
         tm.fail((root / ".github" / "scripts" / "validate-git-hook.sh").exists())
         (root / c.Infra.CUSTOM_MAKE_FILENAME).write_text(
             "$(file >hooks-recipe.sh,$(INSTALL_GIT_HOOKS_RECIPE))\n",
             encoding=c.DEFAULT_ENCODING,
         )
         tm.ok(
-            u.Tests.run_isolated_make(["help"], cwd=root, env={"HOME": str(fake_home)})
+            u.Tests.run_isolated_make(
+                ["help"],
+                cwd=root,
+                env=bootstrap_env,
+            )
         )
         recipe = root / "hooks-recipe.sh"
         tm.ok(recipe.is_file())
-        env = {**os.environ, "HOME": str(fake_home), "CI": ""}
+        env = {**os.environ, **bootstrap_env, "CI": ""}
         process = tm.ok(
             u.Cli.run_raw(
                 ("sh", "hooks-recipe.sh"),

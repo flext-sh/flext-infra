@@ -135,6 +135,7 @@ class TestsFlextInfraMisePinBootstrap:
         (tmp_path / "Makefile").write_text(
             "PROJECT_ROOT := $(CURDIR)\n"
             "BOOTSTRAP_MISE := $(HOME)/.local/bin/mise\n"
+            "export MISE_TRUSTED_CONFIG_PATHS := $(PROJECT_ROOT)/.mise.toml\n"
             "setup: bootstrap\n" + recipe,
             encoding="utf-8",
         )
@@ -395,12 +396,13 @@ class TestsFlextInfraMisePinBootstrap:
         self,
         installed_mise_with_excluded_tool: Path,
     ) -> None:
-        """The pinned reader trusts the checkout, not only the acquisition Mise.
+        """Only the pinned reader writes trust; the acquisition Mise never does.
 
-        Premise (algar-oud-mig, 2026-12-03): acquisition Mise 2026.12.0 records
-        trust in a format the pinned 2026.11.11 reader cannot see, so .envrc and
-        every verb found the checkout untrusted after setup. The acquisition
-        stand-in trusts only by setting and records no trust entry.
+        Premise (flext-s2ugf.2.5, 2026-12-03): acquisition Mise 2026.12 replaces
+        the pinned 2026.11.11 reader's trust entry whenever it trusts, so every
+        setup un-trusted the checkout for .envrc and Make. The acquisition
+        stand-in refuses ``trust`` and receives no trusted path from the test:
+        setup must hand it MISE_TRUSTED_CONFIG_PATHS itself.
         """
         tmp_path = installed_mise_with_excluded_tool
         environment = self.environment(tmp_path)
@@ -414,8 +416,9 @@ class TestsFlextInfraMisePinBootstrap:
             ),
         )
         bootstrap.write_text(
-            '#!/bin/sh\n[ "$1" = trust ] && exit 0\n'
-            f'MISE_TRUSTED_CONFIG_PATHS="{tmp_path}" exec "{acquired}" "$@"\n',
+            '#!/bin/sh\nfor argument in "$@"; do\n'
+            '  [ "$argument" = trust ] && exit 97\ndone\n'
+            f'exec "{acquired}" "$@"\n',
             encoding=c.DEFAULT_ENCODING,
         )
         bootstrap.chmod(0o755)
@@ -455,7 +458,10 @@ class TestsFlextInfraMisePinBootstrap:
         root, _ = u.Tests.render_make_environment(
             tmp_path, c.Infra.MakeProfile.STANDALONE
         )
-        bootstrap_mise = tmp_path / "home/.local/bin/mise"
+        bootstrap_mise = (
+            Path(self.environment(tmp_path)["MISE_DATA_DIR"])
+            / config.Infra.codegen.toolchain.mise_bootstrap_binary
+        )
         bootstrap_mise.parent.mkdir(parents=True)
         bootstrap_mise.symlink_to(tm.not_none(shutil.which("mise")))
         environment = {
@@ -1154,3 +1160,90 @@ class TestsFlextInfraMisePinBootstrap:
         )
         for path, content in locks.items():
             tm.that(path.read_bytes(), eq=content)
+
+
+class TestsFlextInfraMiseAcquisitionPublication:
+    """Acquisition publishes the installed Mise with one rename."""
+
+    FAKE_CURL = r"""#!/bin/sh
+while [ "$#" -gt 0 ]; do
+  if [ "$1" = -o ]; then output="$2"; shift; fi
+  shift
+done
+cat > "$output" <<'INSTALLER'
+#!/bin/sh
+printf '#!/bin/sh\necho 9999.1.1\n' > "$MISE_INSTALL_PATH"
+chmod +x "$MISE_INSTALL_PATH"
+INSTALLER
+"""
+
+    def test_acquisition_publishes_the_staged_binary(self, tmp_path: Path) -> None:
+        """The installer writes into a stage and the binary is renamed into place.
+
+        Premise (flext-s2ugf.2.5): the upstream installer deletes its target
+        before writing it, so concurrent verbs found ~/.local/bin/mise missing.
+        A controlled installer (no network) writes only to MISE_INSTALL_PATH.
+        """
+        bin_dir = tmp_path / "home" / ".local" / "bin"
+        tools = tmp_path / "tools"
+        tools.mkdir()
+        curl = tools / "curl"
+        curl.write_text(self.FAKE_CURL, encoding=c.DEFAULT_ENCODING)
+        curl.chmod(0o755)
+        toolchain = config.Infra.codegen.toolchain.model_copy(
+            update={"mise_version": "9999.1.1"},
+        )
+        shutil.copyfile(
+            u.Infra.codegen_templates_root(config.Infra.codegen)
+            / "base"
+            / "tool_bootstrap_recipe.j2",
+            tmp_path / "tool_bootstrap_recipe.j2",
+        )
+        template = tmp_path / "acquisition.j2"
+        template.write_text(
+            '{% from "tool_bootstrap_recipe.j2" import mise_acquisition, '
+            "mise_staging_cleanup %}"
+            "BOOTSTRAP_MISE := $(HOME)/.local/bin/mise\n"
+            "PROJECT_ROOT := $(CURDIR)\n"
+            "setup:\n"
+            "\t+@set -eu; \\\n"
+            "\tbootstrap_status=0; mise_stage=; \\\n"
+            "\ttrap 'bootstrap_status=$$?; trap - EXIT; \\\n"
+            "\t\t{{ mise_staging_cleanup() }} \\\n"
+            '\t\texit "$${bootstrap_status}"\' EXIT; \\\n'
+            '\t{{ mise_acquisition("$(PROJECT_ROOT)", toolchain) }}\n',
+            encoding=c.DEFAULT_ENCODING,
+        )
+        (tmp_path / "Makefile").write_text(
+            tm.ok(
+                u.Cli.template_render(
+                    template,
+                    TestsFlextInfraMisePinBootstrap.WriterRenderContext(
+                        toolchain=toolchain,
+                        install_tools=(),
+                    ),
+                ),
+            ),
+            encoding=c.DEFAULT_ENCODING,
+        )
+        environment = {
+            **TestsFlextInfraMisePinBootstrap.environment(tmp_path),
+            "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}",
+        }
+
+        setup = tm.ok(
+            u.Tests.run_isolated_make(
+                ["--no-print-directory", "setup"], cwd=tmp_path, env=environment
+            ),
+        )
+
+        tm.that(
+            u.Cli.process_succeeded(setup.outcome),
+            eq=True,
+            msg=setup.stdout + setup.stderr,
+        )
+        published = bin_dir / "mise"
+        tm.that(published.is_file(), eq=True)
+        tm.that(published.is_symlink(), eq=False)
+        tm.that(published.read_text(encoding=c.DEFAULT_ENCODING), has="9999.1.1")
+        tm.that(sorted(entry.name for entry in bin_dir.iterdir()), eq=["mise"])

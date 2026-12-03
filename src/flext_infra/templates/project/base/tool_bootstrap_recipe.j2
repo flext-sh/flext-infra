@@ -2,8 +2,15 @@
     places Mise at its default $(BOOTSTRAP_MISE), shared by every checkout. It
     runs when that executable is absent or, under a pinned mise_version, older
     than the pin (the committed min_version would make it refuse every later
-    command); a newer one is kept. The checkout's own config is then trusted,
-    so a new worktree provisions through `make setup`/`make upg` alone. Native
+    command); a newer one is kept. It reads the checkout's config through the
+    Makefile's MISE_TRUSTED_CONFIG_PATHS and never writes the trust store.
+    The POSIX installer deletes its target before extracting, so it installs
+    into a stage beside $(BOOTSTRAP_MISE) and one rename publishes the binary:
+    concurrent verbs never find the path missing. The Windows installer already
+    renames the running binary aside before copying, and places mise-shim.exe.
+    Both installers target $(BOOTSTRAP_MISE), the pinned release inside Mise's
+    own data directory; ~/.local/bin/mise belongs to ai-hub and is never
+    written (flext-s2ugf.2.5). Native
     `mise install` provisions the pinned self-managed release, which execution
     resolves through `mise which`. -#}
 {% macro mise_acquisition(project_root, toolchain) -%}
@@ -17,15 +24,16 @@
 {% endif %}	export MISE_INSTALL_FROM_GITHUB=1 MISE_INSTALL_HELP=0; \
 	case "$${OS:-}" in \
 		(Windows_NT) \
-			powershell.exe -NoProfile -Command '$$ErrorActionPreference = "Stop"; Invoke-RestMethod https://mise.run/powershell | Invoke-Expression' ;; \
+			mkdir -p "$(dir $(BOOTSTRAP_MISE))"; \
+			MISE_INSTALL_PATH="$$(cygpath -w "$(BOOTSTRAP_MISE)")" powershell.exe -NoProfile -Command '$$ErrorActionPreference = "Stop"; Invoke-RestMethod https://mise.run/powershell | Invoke-Expression' ;; \
 		(*) \
-			mise_stage="$$(mktemp -d)"; \
+			mkdir -p "$(dir $(BOOTSTRAP_MISE))"; \
+			mise_stage="$$(mktemp -d "$(dir $(BOOTSTRAP_MISE)).mise-stage.XXXXXX")"; \
 			curl --proto '=https' --tlsv1.2 -fsSL -o "$${mise_stage}/install.sh" https://mise.run; \
-			sh "$${mise_stage}/install.sh" ;; \
+			MISE_INSTALL_PATH="$${mise_stage}/mise" sh "$${mise_stage}/install.sh"; \
+			mv -f "$${mise_stage}/mise" "$(BOOTSTRAP_MISE)" ;; \
 	esac; \
-	fi; \
-	bootstrap_stage=trust; \
-	"$(BOOTSTRAP_MISE)" trust "{{ project_root }}/.mise.toml";
+	fi;
 {%- endmacro %}
 
 {% macro mise_staging_cleanup() -%}
@@ -174,9 +182,8 @@ if [ "$(GITHUB_CREDENTIAL_SOURCE)" = command ] && { [ "$(GITHUB_CREDENTIAL_STATU
 
 {#- Setup acquires the declared Mise, provisions the committed self pin, and
     installs the declared toolchain from that pin before the lifecycle. -#}
-{#- Acquisition and checkout trust belong to the caller's earlier stage
-    (setup's _setup_trust); provisioning only reads the locked self pin
-    and installs from it. -#}
+{#- Acquisition belongs to setup's earlier _setup_trust stage, which runs it
+    once; provisioning only reads the locked self pin and installs from it. -#}
 {% macro mise_toolchain_provision(project_root, toolchain, install_tools) -%}
 {{ mise_locked_reader(project_root, toolchain) }}
 	{{ mise_install(project_root, install_tools, locked=true, mise='"$$mise_reader"', platform_tools=toolchain.mise_platform_tools) }}

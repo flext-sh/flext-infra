@@ -634,3 +634,79 @@ class TestsFlextInfraGitWorktreePreservation:
 
         tm.fail(u.Infra.git_remove_clean_worktree(repository, lane), has=str(retained))
         tm.that(retained.read_bytes(), eq=b"only copy")
+
+
+class TestsFlextInfraGitWorktreeRetirementReceipt:
+    """Worktree retirement accounts for every ignored path it removes."""
+
+    @staticmethod
+    @c.Tests.MARK.parametrize("blocking", [False, True])
+    def test_remove_clean_worktree_receipt_balances_every_ignored_path(
+        tmp_path: Path,
+        *,
+        blocking: bool,
+    ) -> None:
+        """Every ignored path is counted per class, or every blocker is listed."""
+        repository = u.Tests.git_repository(tmp_path)
+        (repository / ".gitignore").write_text(
+            "__pycache__/\ntool-cache/\n*.local\n", encoding="utf-8"
+        )
+        (repository / "mod.py").write_text("VALUE = 1\n", encoding="utf-8")
+        u.Tests.git_run(repository, "add", ".gitignore", "mod.py")
+        u.Tests.git_run(repository, "commit", "-m", "Add a module")
+        lane = u.Tests.git_linked_lane(tmp_path, repository, "balance-lane")
+        (lane / "__pycache__").mkdir()
+        for name in ("mod.cpython-313.pyc", "mod.cpython-313-pytest-9.2.0.pyc"):
+            (lane / "__pycache__" / name).write_bytes(b"bytecode")
+        cache = lane / "tool-cache"
+        cache.mkdir()
+        (cache / "CACHEDIR.TAG").write_bytes(
+            b"Signature: 8a477f597d28d172789f06886806bc55\n"
+        )
+        (cache / "index").write_bytes(b"derived")
+        if blocking:
+            for name in ("a.local", "b.local"):
+                (lane / name).write_text("operator data\n", encoding="utf-8")
+
+        result = u.Infra.git_remove_clean_worktree(repository, lane)
+
+        if blocking:
+            tm.fail(result, has="2 of 6 ignored files require preservation")
+            tm.that(tm.not_none(result.error), has=str(lane / "a.local"))
+            tm.that(tm.not_none(result.error), has=str(lane / "b.local"))
+            tm.that(lane.exists(), eq=True)
+            return
+        (receipt,) = tm.ok(result)
+        tm.that(receipt.ignored, eq=4)
+        tm.that(receipt.regenerable_bytecode, eq=2)
+        tm.that(receipt.regenerable_cache, eq=2)
+        tm.that(receipt.preserved, eq=())
+        tm.that(
+            receipt.summary,
+            eq=f"{lane}: 4 ignored = 2 bytecode + 2 cache-tag removed + 0 preserved",
+        )
+        tm.that(lane.exists(), truth=False)
+
+    @staticmethod
+    def test_retirement_receipt_refuses_an_unbalanced_account(tmp_path: Path) -> None:
+        """A receipt whose classes do not sum to the ignored total cannot exist."""
+        with u.Tests.raises(m.ValidationError, match="unbalanced retirement receipt"):
+            m.Infra.GitIgnoredRetirementReceipt(
+                root=tmp_path,
+                ignored=3,
+                regenerable_bytecode=1,
+                regenerable_cache=1,
+                preserved=(),
+            )
+
+    @staticmethod
+    def test_retirement_receipt_refuses_a_repeated_blocker(tmp_path: Path) -> None:
+        """A repeated blocker cannot stand in for an ignored path left unclassified."""
+        with u.Tests.raises(m.ValidationError, match="duplicate preserved path"):
+            m.Infra.GitIgnoredRetirementReceipt(
+                root=tmp_path,
+                ignored=2,
+                regenerable_bytecode=0,
+                regenerable_cache=0,
+                preserved=("a.local", "a.local"),
+            )

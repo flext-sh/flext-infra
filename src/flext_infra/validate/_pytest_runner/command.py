@@ -39,26 +39,27 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
 
         The budgeted incremental phase deselects the slow marker and the slow
         phase selects it: each is its own process on its own clock
-        (gate-budget law). A declared file runs its slow items. The coverage
-        operation and both global modes include slow items. One predicate
+        (gate-budget law). A declared file runs its slow items. The coverage,
+        full and harness operations include slow items. One predicate
         drives both the marker expression and the stop reserve, so an in-flight
-        slow item always has its slow drain. Under the Make CI token the global
-        incremental run is the fast tier (operator decision 2026-11-22): CI
-        runs the fast tests, so slow items stay out of it.
+        slow item always has its slow drain. The global incremental run
+        (``make tests``) is the fast tier everywhere (operator order
+        2026-12-02, superseding the CI-only decision of 2026-11-22): slow
+        items run only in the full and slow-phase invocations.
 
         Returns:
             The resulting ``bool``.
 
         """
-        fast_ci = (
-            self.ci_context
-            and execution_mode == c.Infra.PytestExecutionMode.GLOBAL_INCREMENTAL
-        )
         return (
             self.slow_phase
             or self.target_file is not None
-            or (execution_mode.is_global and not fast_ci)
-            or execution_mode == c.Infra.PytestExecutionMode.COVERAGE
+            or execution_mode
+            in {
+                c.Infra.PytestExecutionMode.FULL,
+                c.Infra.PytestExecutionMode.HARNESS,
+                c.Infra.PytestExecutionMode.COVERAGE,
+            }
         )
 
     def suite_stop_monotonic(
