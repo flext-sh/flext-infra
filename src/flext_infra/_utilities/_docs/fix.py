@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import ast
 import sys
 from collections.abc import MutableMapping, Sequence
 from typing import TYPE_CHECKING
@@ -67,13 +68,14 @@ class FlextInfraUtilitiesDocsFix:
         Apply every repair ``ruff`` resolves. Residual findings are the
         audit's input, never a reason to abort the repair phase: the fixer
         publishes its resolved repairs and the audit reports what remains.
-        Only a tool failure (ruff crash or unreadable source) raises.
+        A fence that is not valid Python, or a ruff process failure, raises:
+        ruff reports syntax errors with the same exit status as findings.
 
         Returns:
             Repaired source bytes without publishing the source file.
 
         Raises:
-            RuntimeError: If ruff cannot run over a fenced block.
+            RuntimeError: If a fenced block does not parse or ruff fails.
 
         """
         rel = path.relative_to(scope.path).as_posix()
@@ -93,6 +95,11 @@ class FlextInfraUtilitiesDocsFix:
             FlextInfraUtilitiesDocsBase.docs_is_python_fence,
             u.Cli.markdown_fences(content),
         ):
+            try:
+                ast.parse(fence.code)
+            except SyntaxError as exc:
+                msg = f"Ruff could not fix {rel}: {exc}"
+                raise RuntimeError(msg) from exc
             fixed = u.Cli.run_raw(
                 (*common, *config.Infra.codegen.make.ruff.lint_fix),
                 cwd=scope.path,
