@@ -231,6 +231,12 @@ ifneq ($(.SHELLSTATUS),0)
 $(error Cannot resolve selected Makefile directory: $(SELF_MAKEFILE))
 endif
 override export PROJECT_ROOT := $(MAKEFILE_ROOT)
+# Make-run Mise reads exactly this checkout's .mise.toml as trusted, never a
+# whole tree, and never writes the shared trust store: a newer PATH Mise rewrites
+# entries the locked reader needs (flext-s2ugf.2.5). The locked reader alone
+# records trust for .envrc. Set before any parse-time Mise read.
+override MISE_PATH_LIST_SEPARATOR := $(if $(filter Windows_NT,$(OS)),;,:)
+override export MISE_TRUSTED_CONFIG_PATHS := $(PROJECT_ROOT)/.mise.toml
 # The common tests verb always runs the complete configured target. Its suite
 # cannot be narrowed by a caller's environment or command-line assignment.
 override export FLEXT_PYTEST_TARGET_RAW := {{ make.testmon_cache.target_directory }}
@@ -338,6 +344,7 @@ CALLER_VIRTUAL_ENV := $(patsubst %/,%,$(VIRTUAL_ENV))
 ifneq ($(origin RUNTIME_ROOT),command line)
 override RUNTIME_ROOT := $(REPOSITORY_ROOT)
 endif
+override export MISE_TRUSTED_CONFIG_PATHS := $(PROJECT_ROOT)/.mise.toml$(MISE_PATH_LIST_SEPARATOR)$(RUNTIME_ROOT)/.mise.toml
 {% if not runtime_supplies_infra %}
 override MEMBER_PROVISIONING_VERB := $(firstword $(filter setup upg,$(MAKECMDGOALS)))
 ifeq ($(VERB_CONTRACT),)

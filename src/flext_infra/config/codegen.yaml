@@ -511,7 +511,11 @@ Infra:
       # runs it and lockfile_version 4 written by it must be readable by every
       # governed shell (ai-hub aihub-vkb1j.14).
       mise_selector: github:jdx/mise
-      mise_version: "2026.11.11"
+      # 2026.12.1 enters before the 10-day dependency cooldown by operator
+      # decision 2026-12-03 (cooldown exception, then "move to 2026.12.1"):
+      # trust format skew between 2026.11.11 and 2026.12.x broke every
+      # governed shell; writer and reader must run one release (flext-s2ugf.2.5).
+      mise_version: "2026.12.1"
       beads:
         ownership_command_prefix: [ direnv, exec, ., bd ]
         # Beads ledger projection (.beads/config.yaml, .beads/metadata.yaml).

@@ -344,9 +344,7 @@ class TestsFlextInfraReleaseDraftIdentity:
         """A release GitHub already reports is never re-created."""
         repository, context = _publish_fixture(tmp_path)
         head = u.Tests.git_capture(repository, "rev-parse", "HEAD")
-        existing = m.Infra.GithubReleaseIdentity(
-            id=7, tag_name="v0.1.0", draft=draft
-        )
+        existing = m.Infra.GithubReleaseIdentity(id=7, tag_name="v0.1.0", draft=draft)
         forge = _RecordingReleaseForge(((existing,), (existing,)), head)
 
         result = FlextInfraReleaseRelease.github_release(

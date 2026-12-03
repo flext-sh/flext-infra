@@ -2,8 +2,12 @@
     places Mise at its default $(BOOTSTRAP_MISE), shared by every checkout. It
     runs when that executable is absent or, under a pinned mise_version, older
     than the pin (the committed min_version would make it refuse every later
-    command); a newer one is kept. The checkout's own config is then trusted,
-    so a new worktree provisions through `make setup`/`make upg` alone. Native
+    command); a newer one is kept. It reads the checkout's config through the
+    Makefile's MISE_TRUSTED_CONFIG_PATHS and never writes the trust store.
+    The POSIX installer deletes its target before extracting, so it installs
+    into a stage beside $(BOOTSTRAP_MISE) and one rename publishes the binary:
+    concurrent verbs never find the path missing. The Windows installer already
+    renames the running binary aside before copying, and places mise-shim.exe. Native
     `mise install` provisions the pinned self-managed release, which execution
     resolves through `mise which`. -#}
 {% macro mise_acquisition(project_root, toolchain) -%}
@@ -19,13 +23,13 @@
 		(Windows_NT) \
 			powershell.exe -NoProfile -Command '$$ErrorActionPreference = "Stop"; Invoke-RestMethod https://mise.run/powershell | Invoke-Expression' ;; \
 		(*) \
-			mise_stage="$$(mktemp -d)"; \
+			mkdir -p "$(dir $(BOOTSTRAP_MISE))"; \
+			mise_stage="$$(mktemp -d "$(dir $(BOOTSTRAP_MISE)).mise-stage.XXXXXX")"; \
 			curl --proto '=https' --tlsv1.2 -fsSL -o "$${mise_stage}/install.sh" https://mise.run; \
-			sh "$${mise_stage}/install.sh" ;; \
+			MISE_INSTALL_PATH="$${mise_stage}/mise" sh "$${mise_stage}/install.sh"; \
+			mv -f "$${mise_stage}/mise" "$(BOOTSTRAP_MISE)" ;; \
 	esac; \
-	fi; \
-	bootstrap_stage=trust; \
-	"$(BOOTSTRAP_MISE)" trust "{{ project_root }}/.mise.toml";
+	fi;
 {%- endmacro %}
 
 {% macro mise_staging_cleanup() -%}
