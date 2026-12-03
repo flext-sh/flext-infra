@@ -46,8 +46,9 @@ helps = [
     subprocess.Popen([str(Path(sysconfig.get_path("scripts")) / entry.name), "--help"])
     for entry in scripts
 ]
-for entry, process in zip(scripts, helps, strict=True):
-    assert process.wait() == 0, entry
+codes = [process.wait() for process in helps]
+for entry, code in zip(scripts, codes, strict=True):
+    assert code == 0, entry
 core = importlib.import_module("flext_core")
 assert core.r[str].ok("runtime").map(str.upper).value == "RUNTIME"
 assert core.r[str].fail("expected-runtime-failure").failure
