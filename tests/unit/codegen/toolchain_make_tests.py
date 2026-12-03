@@ -173,3 +173,36 @@ class TestsFlextInfraToolchainMake:
         tm.that(process.stdout, has=f"{ci.variable} := {getattr(ci, token)}\n")
         # An inherited phase never selects the complete check in these contexts.
         tm.that(process.stdout, has="CHECK_PHASE := primary\n")
+
+    @staticmethod
+    @c.Tests.MARK.slow
+    def test_unrelated_hook_stage_keeps_caller_context(tmp_path: Path) -> None:
+        """A hook stage that selects no CI token leaves the caller's phase alone."""
+        project = tmp_path / "project"
+        TestsFlextInfraToolchainMake._render_project(project)
+        ci = config.Infra.codegen.make.ci
+        process = tm.ok(
+            u.Cli.run_raw(
+                [c.Infra.MAKE, "-pn", "help"],
+                cwd=project,
+                options=m.Cli.ProcessOptions(
+                    env={
+                        ci.variable: "caller-value",
+                        "GITHUB_ACTIONS": "",
+                        "PREK_HOOK_STAGE": "commit-msg",
+                        "CHECK_PHASE": "complete",
+                    },
+                    remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
+                ),
+            )
+        )
+
+        tm.that(
+            u.Cli.process_succeeded(process.outcome),
+            eq=True,
+            msg=process.stdout + process.stderr,
+        )
+        tm.that(process.stdout, has=f"{ci.variable} = caller-value\n")
+        tm.that(process.stdout, has="CHECK_PHASE = complete\n")
+        tm.that(process.stdout, lacks=f"{ci.variable} := ")
+        tm.that(process.stdout, lacks="CHECK_PHASE := primary\n")
