@@ -104,7 +104,6 @@ jobs:
       contents: write  # Push the release/next lane.
       pull-requests: write  # Open or update the release pull request.
     env:
-      {{ make.ci.variable }}: {{ make.ci.value }}
       # GitHub standard: the built-in GITHUB_TOKEN with the declared job
       # permissions (contents: write, pull-requests: write) opens and updates
       # the release pull request. version-ci validates its resulting HEAD
@@ -172,7 +171,6 @@ jobs:
       id-token: write # Trusted publishing to the package index.
 {% endif %}
     env:
-      {{ make.ci.variable }}: {{ make.ci.value }}
       GH_TOKEN: {% raw %}${{ github.token }}{% endraw %}
 {%- if superproject %}
     defaults:

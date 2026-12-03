@@ -278,7 +278,7 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
                 root / "tests" / "fixtures" / "ci" / "docker" / f"{distro}.Dockerfile"
             ).read_text(encoding="utf-8")
             tm.that(content, has="make setup")
-            tm.that(content, has="ENV CI=Y")
+            tm.that(content, has="ARG GITHUB_ACTIONS")
             tm.that(content, lacks="UV_UNMANAGED_INSTALL")
             tm.that(content, lacks="uv python install")
             if distro == "alpine":
@@ -367,11 +367,9 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
         )[0]
         windows = content.split("\n  windows:", maxsplit=1)[1]
         make = config.Infra.codegen.make
-        prefix = f"{make.ci.variable}={make.ci.value} make "
+        prefix = "make "
         expected = tuple(
-            f"{make.ci.variable}={make.ci.value} {step.make_command}"
-            for step in make.lifecycle_steps
-            if "ci" in step.contexts
+            step.make_command for step in make.lifecycle_steps if "ci" in step.contexts
         )
         for host in (macos, windows):
             commands = tuple(
@@ -664,7 +662,8 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
             "# End SECTION: distro-matrix",
             maxsplit=1,
         )[0]
-        tm.that(smoke, has=f"-e {ci.variable}={ci.value}")
+        tm.that(smoke, has="-e GITHUB_ACTIONS\n")
+        tm.that(smoke, lacks=f"-e {ci.variable}=")
         tm.that(smoke, has="-e GITHUB_TOKEN")
         tm.that(smoke, lacks="-e GITHUB_TOKEN=")
         tm.that(
@@ -682,7 +681,7 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
         tm.ok(len(dockerfiles) > 0)
         for dockerfile in dockerfiles:
             body = dockerfile.read_text(encoding="utf-8")
-            tm.that(body, has="ENV CI=Y")
+            tm.that(body, has="ARG GITHUB_ACTIONS")
             tm.that(body, has="make setup")
             tm.that(body, has="RUN --mount=type=secret")
 

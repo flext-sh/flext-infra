@@ -131,11 +131,9 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
             for value in u.Cli.JSON_LIST_ADAPTER.validate_python(ci_job["steps"])
         ]
         make = config.Infra.codegen.make
-        prefix = f"{make.ci.variable}={make.ci.value} make "
+        prefix = "make "
         expected = tuple(
-            f"{make.ci.variable}={make.ci.value} {step.make_command}"
-            for step in make.workflow
-            if "ci" in step.contexts
+            step.make_command for step in make.workflow if "ci" in step.contexts
         )
         observed = tuple(
             command
@@ -195,7 +193,7 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
         tm.that(workflow, lacks="GH_TOKEN: ${{ github.token }}")
         tm.that(workflow, lacks="run: gh auth setup-git")
         steps_index = workflow.index("    steps:")
-        setup_index = workflow.index("run: CI=Y make setup")
+        setup_index = workflow.index("run: make setup")
         tm.ok(steps_index < setup_index)
 
     @staticmethod
@@ -259,10 +257,11 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
             [hook["id"] for hook in commits],
             eq=[f"flext-pre-commit-{step.identity}" for step in commit_steps],
         )
-        token = f"{make.ci.variable}={make.ci.pre_commit_value}"
+        # The hook passes no context token: the verb reads PREK_HOOK_STAGE.
+        hook_prelude = "unset MAKEFLAGS;"
         for hook, step in zip(commits, commit_steps, strict=True):
             # Every commit row runs its declared verb through Make.
-            tm.that(hook["entry"], has=f"{token} {step.make_command}")
+            tm.that(hook["entry"], has=f"{hook_prelude} {step.make_command}")
             tm.that(hook["pass_filenames"], eq=False)
         pushes = [hook for hook in hooks if hook.get("stages") == ["pre-push"]]
         expected = tuple(

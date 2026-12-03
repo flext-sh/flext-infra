@@ -1,7 +1,6 @@
 {% from "_fragments/superproject_checkout.j2" import superproject_checkout with context %}
 {% macro docs_job_checkout() %}
     env:
-      {{ make.ci.variable }}: {{ make.ci.value }}
       GITHUB_TOKEN: {% raw %}${{ github.token }}{% endraw %}
 {%- if superproject %}
     defaults:

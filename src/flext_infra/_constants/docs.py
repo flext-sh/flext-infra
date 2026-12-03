@@ -368,6 +368,17 @@ class FlextInfraConstantsDocs:
     )
     "First line of a member guide projected from the workspace source."
     PYTHON_FENCE_RUFF_EXTEND_IGNORE: ClassVar[Sequence[str]] = (
+        # A documentation example's lines are its content: an import-only block
+        # shows the API to use or avoid, a repeated name contrasts good and bad.
+        # The fence fixer never deletes, merges or reorders example code
+        # (flext-s2ugf.3.13, flext-core clean-architecture and contributing).
+        "unused-import",
+        "redefined-while-unused",
+        "unused-variable",
+        "commented-out-code",
+        "unnecessary-placeholder",
+        "unsorted-imports",
+        "single-line-implicit-string-concatenation",
         "undocumented-public-module",
         "undocumented-public-function",
         "undocumented-public-class",
@@ -405,8 +416,12 @@ class FlextInfraConstantsDocs:
     unused receiver, and magic-value-comparison is inapplicable because a
     fence's concrete
     literals are narrative data illustrating one scenario, never
-    config-owned values. All names, behavior, types, and security rules
-    remain active and require correction in the authored source."""
+    config-owned values. Example lines are content: unused and redefined
+    imports or variables, commented-out code, placeholders, import order and
+    implicit string concatenation are not reported or fixed in a fence, so the
+    fixer never deletes, merges or reorders example code (flext-s2ugf.3.13).
+    Every other name, behavior, type and security rule remains active and
+    requires correction in the authored source."""
     MACHINE_PATH_RE: ClassVar[t.RegexPattern] = re.compile(
         r"(?<![\w./-])/(?:home|Users)/(?P<user>[A-Za-z0-9_.-]+)(?=/|\b)",
     )

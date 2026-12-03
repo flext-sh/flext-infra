@@ -19,28 +19,32 @@ class TestsFlextInfraAuditorCodeblocks:
     """Regression tests for docs codeblock and exported-docstring auditing."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize("first_party", ["flext_infra", "pydantic"])
+    @c.Tests.MARK.parametrize(
+        ("style", "preferred", "other"),
+        [("single", "'a'", '"a"'), ("double", '"a"', "'a'")],
+    )
     def test_codeblocks_use_the_declared_scope_configuration(
         tmp_path: Path,
-        first_party: str,
+        style: str,
+        preferred: str,
+        other: str,
     ) -> None:
-        """Audit and repair consume the target policy outside the caller's root."""
-        imports = {"flext_infra": "m", "pydantic": "BaseModel"}
-        third_party = next(name for name in imports if name != first_party)
+        """Audit and repair consume the target policy outside the caller's root.
+
+        Quote style is the observable policy: it is configured by the target
+        and its repair never deletes, merges or reorders example lines.
+        """
         u.Tests.standalone_workspace(tmp_path)
         with (tmp_path / c.PYPROJECT_FILENAME).open("a", encoding="utf-8") as manifest:
             manifest.write(
-                '[tool.ruff.lint]\nselect = ["I"]\n'
-                "[tool.ruff.lint.isort]\n"
-                f'known-first-party = ["{first_party}"]\n'
-                f'known-third-party = ["{third_party}"]\n',
+                '[tool.ruff.lint]\nselect = ["Q"]\n'
+                "[tool.ruff.lint.flake8-quotes]\n"
+                f'inline-quotes = "{style}"\n',
             )
         docs = tmp_path / "docs"
         docs.mkdir()
-        snippet = docs / "imports.md"
-        first = f"from {first_party} import {imports[first_party]}\n"
-        third = f"from {third_party} import {imports[third_party]}\n"
-        snippet.write_text(f"```python\n{third}\n{first}```\n", encoding="utf-8")
+        snippet = docs / "quotes.md"
+        snippet.write_text(f"```python\nvalue = {preferred}\n```\n", encoding="utf-8")
         scope = m.Infra.DocScope(
             name="scoped-policy",
             path=tmp_path,
@@ -48,12 +52,12 @@ class TestsFlextInfraAuditorCodeblocks:
         )
 
         tm.that(u.Infra.docs_python_codeblock_issues(scope), eq=[])
-        snippet.write_text(f"```python\n{first}\n{third}```\n", encoding="utf-8")
+        snippet.write_text(f"```python\nvalue = {other}\n```\n", encoding="utf-8")
         tm.ok(bool(u.Infra.docs_python_codeblock_issues(scope)))
 
         original = snippet.read_text(encoding="utf-8")
         repaired = u.Infra.fix_python_codeblocks(scope, path=snippet, content=original)
-        tm.that(repaired, ne=original)
+        tm.that(repaired, eq=f"```python\nvalue = {preferred}\n```\n")
         snippet.write_text(repaired, encoding="utf-8")
         tm.that(u.Infra.docs_python_codeblock_issues(scope), eq=[])
         tm.that(
@@ -121,7 +125,7 @@ class TestsFlextInfraAuditorCodeblocks:
         docs_dir.mkdir(parents=True, exist_ok=True)
         (docs_dir / "isolation.md").write_text(
             "```python\n"
-            "import json\n"
+            "print(json.dumps({}))\n"
             "```\n\n"
             "```python\n"
             "import json\n"
@@ -261,10 +265,10 @@ class TestsFlextInfraAuditorCodeblocks:
         tmp_path: Path,
         check: str,
     ) -> None:
-        """Python behind a ``text`` fence fails the selected and ``all`` audits."""
+        """Python behind an unlabeled fence fails the selected and ``all`` audits."""
         scope = TestsFlextInfraAuditorCodeblocks._fence_scope(
             tmp_path,
-            "# Doc\n\n```text\ndef ready():\n    return True\n```\n",
+            "# Doc\n\n```\ndef ready():\n    return True\n```\n",
         )
 
         issues = u.Infra.docs_python_fence_language_issues(scope)
@@ -296,13 +300,82 @@ class TestsFlextInfraAuditorCodeblocks:
         tm.ok(report.passed)
 
     @staticmethod
+    @c.Tests.MARK.parametrize(
+        "example",
+        [
+            # flext-core docs/architecture/clean-architecture.md:59
+            (
+                "# \u2705 Correct: application layer depends on domain + foundation\n"
+                "from flext_core import FlextDispatcher, r\n"
+                "\n"
+                "# \u274c Forbidden: foundation pulling from application\n"
+                "from flext_core import FlextDispatcher"
+                "  # not allowed inside result.py\n"
+            ),
+            # flext-core docs/development/contributing.md:327
+            (
+                "# \u2705 Good - Direct imports\n"
+                "from flext_core import FlextContainer\n"
+                "from flext_core import FlextContext\n"
+                "from flext_core import FlextDispatcher\n"
+                "from flext_core import FlextModels\n"
+                "from flext_core import FlextSettings\n"
+                "from flext_core import d, e, h, p, r, s, t, u, x\n"
+                "\n"
+                "# \u274c Bad - Star imports in production code\n"
+                "from flext_core import *\n"
+                "\n"
+                "# \u274c Bad - Relative imports in public APIs\n"
+                "from .result import r, p\n"
+            ),
+        ],
+        ids=["clean-architecture-59", "contributing-327"],
+    )
+    def test_documentation_examples_keep_every_line(
+        tmp_path: Path,
+        example: str,
+    ) -> None:
+        """Both real examples survive promotion and the fixer verbatim.
+
+        Premise (flext-s2ugf.3.13): both flext-core blocks lost their import
+        lines to Ruff's unused-import fix after promotion to ``python``. A
+        declared ``text`` fence is never promoted (#3003); a ``python`` fence
+        keeps every example line through the fixer.
+        """
+        scope = TestsFlextInfraAuditorCodeblocks._fence_scope(
+            tmp_path,
+            f"```python\n{example}```\n",
+        )
+        snippet = tmp_path / "docs/snippet.md"
+        original = snippet.read_text(encoding="utf-8")
+        declared_text = f"```text\n{example}```\n"
+
+        promoted, count = u.Infra.docs_promote_hidden_python_fences(declared_text)
+        repaired = u.Infra.fix_python_codeblocks(scope, path=snippet, content=original)
+
+        tm.that(count, eq=0)
+        tm.that(promoted, eq=declared_text)
+        tm.that(repaired, eq=original)
+
+    @staticmethod
+    @c.Tests.MARK.parametrize("info", ["text", "text notest", "{.text .notest}"])
+    def test_promotion_keeps_declared_text_language(info: str) -> None:
+        """An author-declared ``text`` fence keeps its language and markers."""
+        source = f"```{info}\ndef ready():\n    return True\n```\n"
+
+        content, count = u.Infra.docs_promote_hidden_python_fences(source)
+
+        tm.that(count, eq=0)
+        tm.that(content, eq=source)
+
+    @staticmethod
     def test_fixer_publishes_partial_repair_and_audit_keeps_residue(
         tmp_path: Path,
     ) -> None:
         """Ruff exit 1 repairs what it can; the audit still fails on the rest."""
         scope = TestsFlextInfraAuditorCodeblocks._fence_scope(
             tmp_path,
-            "```python\nimport os\nresult = unavailable_name()\n```\n",
+            '```python\nresult = unavailable_name(f"x")\n```\n',
         )
         snippet = tmp_path / "docs/snippet.md"
         original = snippet.read_text(encoding="utf-8")
@@ -310,8 +383,8 @@ class TestsFlextInfraAuditorCodeblocks:
         repaired = u.Infra.fix_python_codeblocks(scope, path=snippet, content=original)
         snippet.write_text(repaired, encoding="utf-8")
 
-        tm.that(repaired, lacks="import os")
-        tm.that(repaired, has="unavailable_name()")
+        tm.that(repaired, has='result = unavailable_name("x")\n')
+        tm.that(repaired, lacks='f"x"')
         issues = u.Infra.docs_python_codeblock_issues(scope)
         tm.that(len(issues), eq=1)
         tm.that(issues[0].issue_type, eq="python_codeblock")
@@ -320,9 +393,8 @@ class TestsFlextInfraAuditorCodeblocks:
     @c.Tests.MARK.parametrize(
         ("info", "promoted"),
         [
-            ("text notest", "python notest"),
-            ("{.text .notest}", "{.python .notest}"),
             ("tex", "python"),
+            ("{.tex .notest}", "{.python .notest}"),
             ("", "python"),
         ],
     )
