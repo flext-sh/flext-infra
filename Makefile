@@ -227,9 +227,9 @@ $(error Cannot resolve selected Makefile directory: $(SELF_MAKEFILE))
 endif
 override export PROJECT_ROOT := $(MAKEFILE_ROOT)
 # Make-run Mise reads exactly this checkout's .mise.toml as trusted, never a
-# whole tree, and never writes the shared trust store: a newer PATH Mise rewrites
-# entries the locked reader needs (flext-s2ugf.2.5). The locked reader alone
-# records trust for .envrc. Set before any parse-time Mise read.
+# whole tree. Only the locked reader's reader-trust step writes the shared trust
+# store, recording this checkout for .envrc: a newer PATH Mise rewrites entries
+# the locked reader needs (flext-s2ugf.2.5). Set before any parse-time Mise read.
 override MISE_PATH_LIST_SEPARATOR := $(if $(filter Windows_NT,$(OS)),;,:)
 override export MISE_TRUSTED_CONFIG_PATHS := $(PROJECT_ROOT)/.mise.toml
 # The common tests verb always runs the complete configured target. Its suite
@@ -634,13 +634,14 @@ _bootstrap_setup_tools:
 	if [ -z "$${mise_acquired}" ] || [ "$$(printf '%s\n%s\n' "2026.12.1" "$${mise_acquired}" | sort -V | head -n 1)" != "2026.12.1" ]; then \
 	export MISE_VERSION="2026.12.1"; \
 	export MISE_INSTALL_FROM_GITHUB=1 MISE_INSTALL_HELP=0; \
+	mise_dir="$$(dirname -- "$(BOOTSTRAP_MISE)")"; \
 	case "$${OS:-}" in \
 		(Windows_NT) \
-			mkdir -p "$(dir $(BOOTSTRAP_MISE))"; \
+			mkdir -p "$${mise_dir}"; \
 			MISE_INSTALL_PATH="$$(cygpath -w "$(BOOTSTRAP_MISE)")" powershell.exe -NoProfile -Command '$$ErrorActionPreference = "Stop"; Invoke-RestMethod https://mise.run/powershell | Invoke-Expression' ;; \
 		(*) \
-			mkdir -p "$(dir $(BOOTSTRAP_MISE))"; \
-			mise_stage="$$(mktemp -d "$(dir $(BOOTSTRAP_MISE)).mise-stage.XXXXXX")"; \
+			mkdir -p "$${mise_dir}"; \
+			mise_stage="$$(mktemp -d "$${mise_dir}/.mise-stage.XXXXXX")"; \
 			curl --proto '=https' --tlsv1.2 -fsSL -o "$${mise_stage}/install.sh" https://mise.run; \
 			MISE_INSTALL_PATH="$${mise_stage}/mise" sh "$${mise_stage}/install.sh"; \
 			mv -f "$${mise_stage}/mise" "$(BOOTSTRAP_MISE)" ;; \
@@ -1060,13 +1061,14 @@ _setup_trust: _builtin_require_workspace
 	if [ -z "$${mise_acquired}" ] || [ "$$(printf '%s\n%s\n' "2026.12.1" "$${mise_acquired}" | sort -V | head -n 1)" != "2026.12.1" ]; then \
 	export MISE_VERSION="2026.12.1"; \
 	export MISE_INSTALL_FROM_GITHUB=1 MISE_INSTALL_HELP=0; \
+	mise_dir="$$(dirname -- "$(BOOTSTRAP_MISE)")"; \
 	case "$${OS:-}" in \
 		(Windows_NT) \
-			mkdir -p "$(dir $(BOOTSTRAP_MISE))"; \
+			mkdir -p "$${mise_dir}"; \
 			MISE_INSTALL_PATH="$$(cygpath -w "$(BOOTSTRAP_MISE)")" powershell.exe -NoProfile -Command '$$ErrorActionPreference = "Stop"; Invoke-RestMethod https://mise.run/powershell | Invoke-Expression' ;; \
 		(*) \
-			mkdir -p "$(dir $(BOOTSTRAP_MISE))"; \
-			mise_stage="$$(mktemp -d "$(dir $(BOOTSTRAP_MISE)).mise-stage.XXXXXX")"; \
+			mkdir -p "$${mise_dir}"; \
+			mise_stage="$$(mktemp -d "$${mise_dir}/.mise-stage.XXXXXX")"; \
 			curl --proto '=https' --tlsv1.2 -fsSL -o "$${mise_stage}/install.sh" https://mise.run; \
 			MISE_INSTALL_PATH="$${mise_stage}/mise" sh "$${mise_stage}/install.sh"; \
 			mv -f "$${mise_stage}/mise" "$(BOOTSTRAP_MISE)" ;; \
@@ -1418,13 +1420,14 @@ _upg_toolchain: _builtin_require_workspace _builtin_require_github_credential
 	if [ -z "$${mise_acquired}" ] || [ "$$(printf '%s\n%s\n' "2026.12.1" "$${mise_acquired}" | sort -V | head -n 1)" != "2026.12.1" ]; then \
 	export MISE_VERSION="2026.12.1"; \
 	export MISE_INSTALL_FROM_GITHUB=1 MISE_INSTALL_HELP=0; \
+	mise_dir="$$(dirname -- "$(BOOTSTRAP_MISE)")"; \
 	case "$${OS:-}" in \
 		(Windows_NT) \
-			mkdir -p "$(dir $(BOOTSTRAP_MISE))"; \
+			mkdir -p "$${mise_dir}"; \
 			MISE_INSTALL_PATH="$$(cygpath -w "$(BOOTSTRAP_MISE)")" powershell.exe -NoProfile -Command '$$ErrorActionPreference = "Stop"; Invoke-RestMethod https://mise.run/powershell | Invoke-Expression' ;; \
 		(*) \
-			mkdir -p "$(dir $(BOOTSTRAP_MISE))"; \
-			mise_stage="$$(mktemp -d "$(dir $(BOOTSTRAP_MISE)).mise-stage.XXXXXX")"; \
+			mkdir -p "$${mise_dir}"; \
+			mise_stage="$$(mktemp -d "$${mise_dir}/.mise-stage.XXXXXX")"; \
 			curl --proto '=https' --tlsv1.2 -fsSL -o "$${mise_stage}/install.sh" https://mise.run; \
 			MISE_INSTALL_PATH="$${mise_stage}/mise" sh "$${mise_stage}/install.sh"; \
 			mv -f "$${mise_stage}/mise" "$(BOOTSTRAP_MISE)" ;; \
