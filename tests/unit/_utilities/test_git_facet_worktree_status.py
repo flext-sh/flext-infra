@@ -698,3 +698,15 @@ class TestsFlextInfraGitWorktreeRetirementReceipt:
                 regenerable_cache=1,
                 preserved=(),
             )
+
+    @staticmethod
+    def test_retirement_receipt_refuses_a_repeated_blocker(tmp_path: Path) -> None:
+        """A repeated blocker cannot stand in for an ignored path left unclassified."""
+        with u.Tests.raises(m.ValidationError, match="duplicate preserved path"):
+            m.Infra.GitIgnoredRetirementReceipt(
+                root=tmp_path,
+                ignored=2,
+                regenerable_bytecode=0,
+                regenerable_cache=0,
+                preserved=("a.local", "a.local"),
+            )

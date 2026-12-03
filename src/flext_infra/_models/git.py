@@ -354,6 +354,9 @@ class FlextInfraModelsGit(
 
         @m.model_validator(mode="after")
         def _balanced(self) -> FlextInfraModelsGit.GitIgnoredRetirementReceipt:
+            if len(set(self.preserved)) != len(self.preserved):
+                msg = f"duplicate preserved path in receipt for {self.root}"
+                raise ValueError(msg)
             classified = (
                 self.regenerable_bytecode + self.regenerable_cache + len(self.preserved)
             )
