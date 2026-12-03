@@ -114,8 +114,9 @@ class FlextInfraUtilitiesDocsBase(FlextInfraUtilitiesDocsScopeBuild):
     def docs_fence_hides_python(fence: p.Cli.MarkdownFence) -> bool:
         """Return whether a non-Python fence language hides Python source.
 
-        A neutral language (``text``, empty) or a malformed variant naming
-        Python removes a block from every format, lint and execution gate.
+        A missing language, the ``tex`` typo or a malformed variant naming
+        Python removes a block from every format, lint and execution gate. A
+        declared ``text`` fence is the author's choice and is never relabeled.
         The body counts as Python only when it parses and declares Python
         behavior (import, function or class), never for prose or data.
 

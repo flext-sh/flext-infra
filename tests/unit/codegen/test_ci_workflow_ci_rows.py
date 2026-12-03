@@ -107,7 +107,7 @@ class TestsFlextInfraCiWorkflowCiRows:
             )
             tm.that(
                 actual["run"],
-                eq=f"{spec.make.ci.variable}={spec.make.ci.value} {step.make_command}",
+                eq=step.make_command,
             )
         TestsFlextInfraCiWorkflowCiRows._assert_no_complete_check(spec, steps)
         TestsFlextInfraCiWorkflowCiRows._assert_full_test_dispatch(
@@ -147,13 +147,13 @@ class TestsFlextInfraCiWorkflowCiRows:
         )
         tm.that(
             full["run"],
-            eq=f"{spec.make.ci.variable}={spec.make.ci.value} make tests-full",
+            eq="make tests-full",
         )
         tm.that(
             full["if"],
             eq="${{ success() && github.event_name == 'workflow_dispatch' }}",
         )
-        prefix = f"{spec.make.ci.variable}={spec.make.ci.value} make "
+        prefix = "make "
         observed = tuple(
             command
             for step in steps
@@ -163,10 +163,7 @@ class TestsFlextInfraCiWorkflowCiRows:
         tm.that(
             observed,
             eq=(
-                *(
-                    f"{spec.make.ci.variable}={spec.make.ci.value} {step.make_command}"
-                    for step in approvals
-                ),
+                *(step.make_command for step in approvals),
                 full["run"],
             ),
         )
@@ -193,7 +190,7 @@ class TestsFlextInfraCiWorkflowCiRows:
             str(upload["path"]).splitlines(),
             eq=[
                 f"{spec.make.gate_receipts_directory}/**",
-                f"{spec.make.testmon_cache.reports_directory}/**",
+                f"{spec.make.testmon_cache.reports_directory}/**/junit.xml",
             ],
         )
         tm.that(upload["include-hidden-files"], eq=True)

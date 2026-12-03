@@ -1960,7 +1960,7 @@ the separate CI workflow. Docs retains its `push` and `workflow_dispatch` trigge
 and selects neither `check-full` nor `tests-full`. Neither workflow declares a
 `full_check` input. A primary result proves only its declared checker phase.
 Infra's authored `Full native test qualification` post-step runs
-`CI=Y make tests-full` after successful prior steps when `github.event_name` is
+`make tests-full` after successful prior steps when `github.event_name` is
 `workflow_dispatch`, without a `full_check` input. Reusable workflows retain the
 caller's event context, so a manually dispatched caller can also satisfy this
 condition. Ordinary push and pull-request approval retain setup, primary checking

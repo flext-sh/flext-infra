@@ -81,7 +81,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      {{ make.ci.variable }}: {{ make.ci.value }}
       GITHUB_TOKEN: {% raw %}${{ github.token }}{% endraw %}
 {%- if superproject %}
     defaults:
@@ -162,7 +161,7 @@ jobs:
         # (workflow requires) admits the step only after that verb is green.
         if: {% raw %}${{ !cancelled() && steps.{% endraw %}{{ ci_check.setup_id }}{% raw %}.outcome == 'success'{% endraw %}{% for required in step.requires if "ci" in required.contexts %}{% raw %} && steps.{% endraw %}approval-{{ required.step }}{% raw %}.outcome == 'success'{% endraw %}{% endfor %}{% raw %} }}{% endraw %}
 {%- endif %}
-        run: {{ make.ci.variable }}={{ make.ci.value }} {{ step.make_command }}
+        run: {{ step.make_command }}
 {%- endfor %}
 {%- include "_fragments/custom_post_steps.j2" %}
       # Reports exist once any approval row after setup executed, whichever

@@ -35,6 +35,7 @@
 {%- endif %}
       - name: Pin {{ dist }} at the tested commit
         working-directory: .
+        shell: bash
         env:
           TESTED_REF: {% raw %}${{ {% endraw %}{{ sha_expression }}{% raw %} }}{% endraw %}
         run: |
@@ -44,6 +45,7 @@
 {%- if push %}
       - name: Authorize release pushes to {{ dist }}
         working-directory: .
+        shell: bash
         env:
           PUSH_TOKEN: {% raw %}${{ github.token }}{% endraw %}
         run: |

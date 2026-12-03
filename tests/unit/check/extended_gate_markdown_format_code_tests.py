@@ -486,17 +486,17 @@ class TestsFlextInfraMarkdownFormatAndCodeGates:
 class TestsFlextInfraMarkdownCodeHiddenPythonGate:
     """Public contract for Python hidden behind a neutral fence language."""
 
-    HIDDEN_PYTHON = "# Test\n\n```text\ndef ready():\n  return True\n```\n"
+    HIDDEN_PYTHON = "# Test\n\n```\ndef ready():\n  return True\n```\n"
     PROMOTED_PYTHON = "# Test\n\n```python\ndef ready():\n    return True\n```\n"
-    HIDDEN_NOTEST = "# Test\n\n```text notest\ndef ready():\n  return True\n```\n"
+    HIDDEN_NOTEST = "# Test\n\n```tex notest\ndef ready():\n  return True\n```\n"
     PROMOTED_NOTEST = "# Test\n\n```python notest\ndef ready():\n    return True\n```\n"
     TEXT_FRAGMENT = "# Test\n\n```text\nsrc/\n├── example.py\n└── target.py\n```\n"
 
-    def test_code_gate_reports_python_hidden_behind_text_fence(
+    def test_code_gate_reports_python_hidden_behind_unlabeled_fence(
         self,
         tmp_path: Path,
     ) -> None:
-        """Compiling Python under a ``text`` flag is a finding, never invisible."""
+        """Compiling Python under no language is a finding, never invisible."""
         project_dir = u.Tests.mk_project(tmp_path, "markdown-code-hidden")
         (project_dir / "README.md").write_text(self.HIDDEN_PYTHON, encoding="utf-8")
         u.Tests.initialize_git_repo(project_dir)
@@ -551,7 +551,7 @@ class TestsFlextInfraMarkdownCodeHiddenPythonGate:
         self,
         tmp_path: Path,
     ) -> None:
-        """A ``text notest`` fence becomes ``python notest`` and is formatted."""
+        """A ``tex notest`` fence becomes ``python notest`` and is formatted."""
         project_dir = u.Tests.mk_project(tmp_path, "markdown-code-promote-notest")
         readme = project_dir / "README.md"
         readme.write_text(self.HIDDEN_NOTEST, encoding="utf-8")

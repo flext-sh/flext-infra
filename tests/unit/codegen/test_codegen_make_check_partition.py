@@ -26,7 +26,7 @@ class TestsFlextInfraCodegenMakeCheckPartition:
         [
             (
                 c.Infra.CheckPhase.PRIMARY,
-                f"make {c.Infra.VERB_CHECK} CHECK_PHASE={c.Infra.CheckPhase.PRIMARY}",
+                f"make {c.Infra.VERB_CHECK}",
             ),
             (c.Infra.CheckPhase.COMPLETE, f"make {c.Infra.VERB_CHECK_FULL}"),
         ],
@@ -35,7 +35,11 @@ class TestsFlextInfraCodegenMakeCheckPartition:
         phase: c.Infra.CheckPhase,
         command: str,
     ) -> None:
-        """Neither checker phase may inherit the Makefile's ambient default."""
+        """Each phase renders a bare public verb: primary is the Makefile default.
+
+        The complete phase is its own verb, so no caller spells ``CHECK_PHASE``
+        (operator order 2026-12-03, ADR-037).
+        """
         operation = m.Infra.MakeOperationSpec(
             verb=c.Infra.VERB_CHECK,
             phase=phase,
@@ -323,7 +327,7 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
         for position, row in zip(positions, rows, strict=True):
             tm.that(
                 commands[position],
-                eq=f"{make.ci.variable}={make.ci.value} {row.make_command}",
+                eq=row.make_command,
             )
         tm.fail("qualification-check" in identifiers)
         tm.fail(any(c.Infra.VERB_CHECK_FULL in command for command in commands))
@@ -488,9 +492,7 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
                 if str(step.get("id", "")).startswith("approval-")
             ),
             eq=tuple(
-                f"{active.ci.variable}={active.ci.value} {step.make_command}"
-                for step in active.workflow
-                if "ci" in step.contexts
+                step.make_command for step in active.workflow if "ci" in step.contexts
             ),
         )
 

@@ -97,7 +97,6 @@ jobs:
       contents: write  # Push the release/next lane.
       pull-requests: write  # Open or update the release pull request.
     env:
-      CI: Y
       # GitHub standard: the built-in GITHUB_TOKEN with the declared job
       # permissions (contents: write, pull-requests: write) opens and updates
       # the release pull request. version-ci validates its resulting HEAD
@@ -181,7 +180,6 @@ jobs:
       contents: write # Push the release tag and create the GitHub release.
 
     env:
-      CI: Y
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Checkout release commit
