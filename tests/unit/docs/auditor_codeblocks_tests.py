@@ -296,13 +296,35 @@ class TestsFlextInfraAuditorCodeblocks:
         tm.ok(report.passed)
 
     @staticmethod
+    def test_fixer_keeps_import_only_documentation_examples(tmp_path: Path) -> None:
+        """An example made of imports keeps every line through the fixer.
+
+        Premise (flext-s2ugf.3.13): a promoted ``text`` fence showing the allowed
+        and forbidden imports lost both lines to Ruff's unused-import fix.
+        """
+        example = (
+            "```python\n"
+            "# Allowed: application layer depends on domain + foundation\n"
+            "from flext_core import FlextDispatcher, r\n"
+            "```\n"
+        )
+        scope = TestsFlextInfraAuditorCodeblocks._fence_scope(tmp_path, example)
+        snippet = tmp_path / "docs/snippet.md"
+        original = snippet.read_text(encoding="utf-8")
+
+        repaired = u.Infra.fix_python_codeblocks(scope, path=snippet, content=original)
+
+        tm.that(repaired, has="from flext_core import FlextDispatcher, r\n")
+
+    @staticmethod
     def test_fixer_publishes_partial_repair_and_audit_keeps_residue(
         tmp_path: Path,
     ) -> None:
         """Ruff exit 1 repairs what it can; the audit still fails on the rest."""
         scope = TestsFlextInfraAuditorCodeblocks._fence_scope(
             tmp_path,
-            "```python\nimport os\nresult = unavailable_name()\n```\n",
+            "```python\nimport sys\nimport os\n\n"
+            "result = unavailable_name(os, sys)\n```\n",
         )
         snippet = tmp_path / "docs/snippet.md"
         original = snippet.read_text(encoding="utf-8")
@@ -310,8 +332,8 @@ class TestsFlextInfraAuditorCodeblocks:
         repaired = u.Infra.fix_python_codeblocks(scope, path=snippet, content=original)
         snippet.write_text(repaired, encoding="utf-8")
 
-        tm.that(repaired, lacks="import os")
-        tm.that(repaired, has="unavailable_name()")
+        tm.that(repaired, has="import os\nimport sys\n")
+        tm.that(repaired, has="unavailable_name(os, sys)")
         issues = u.Infra.docs_python_codeblock_issues(scope)
         tm.that(len(issues), eq=1)
         tm.that(issues[0].issue_type, eq="python_codeblock")

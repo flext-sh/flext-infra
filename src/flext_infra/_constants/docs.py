@@ -368,6 +368,10 @@ class FlextInfraConstantsDocs:
     )
     "First line of a member guide projected from the workspace source."
     PYTHON_FENCE_RUFF_EXTEND_IGNORE: ClassVar[Sequence[str]] = (
+        # A documentation example's imports are its content (an import-only
+        # block shows the public API to use or avoid); the fixer must never
+        # delete them (flext-s2ugf.3.13, flext-core docs).
+        "unused-import",
         "undocumented-public-module",
         "undocumented-public-function",
         "undocumented-public-class",
