@@ -489,6 +489,40 @@ class FlextInfraProtocolsGit(
             ...
 
     @runtime_checkable
+    class GitIgnoredRetirementReceipt(FlextCliProtocols.BaseModel, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def root(self) -> Path:
+            """Checkout whose paths were read."""
+            ...
+
+        @property
+        def ignored(self) -> int:
+            """Ignored paths Git reported."""
+            ...
+
+        @property
+        def regenerable_bytecode(self) -> int:
+            """Bytecode removed beside its tracked source."""
+            ...
+
+        @property
+        def regenerable_cache(self) -> int:
+            """Files removed under an authenticated cache tag."""
+            ...
+
+        @property
+        def preserved(self) -> tuple[str, ...]:
+            """Paths that block retirement until preserved."""
+            ...
+
+        @property
+        def summary(self) -> str:
+            """One line that shows the balance of this receipt."""
+            ...
+
+    @runtime_checkable
     class GitFingerprintInputsReport(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 

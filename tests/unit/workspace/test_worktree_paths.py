@@ -67,7 +67,10 @@ class TestsFlextInfraWorktreePaths(u.Tests.WorktreeFixture):
             apply_changes=True,
         ).execute()
 
-        tm.that(tm.ok(removed), eq=str(lane))
+        tm.that(
+            tm.ok(removed),
+            eq=f"{lane}: 0 ignored = 0 bytecode + 0 cache-tag removed + 0 preserved",
+        )
         tm.fail(lane.exists())
         tm.that(u.Tests.git_ref_exists(repository, f"refs/heads/{branch}"), eq=True)
 

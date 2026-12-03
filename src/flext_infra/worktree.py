@@ -468,7 +468,7 @@ class FlextInfraWorktreeService(s[str]):
                 f"registered: {nested}",
             )
         return u.Infra.git_remove_clean_worktree(primary_root, lane).map(
-            lambda _: str(lane),
+            lambda receipts: "; ".join(receipt.summary for receipt in receipts),
         )
 
     def _update(self, primary_root: Path, branch: str, base: str) -> p.Result[str]:
