@@ -192,6 +192,11 @@ if [ -f {{ lock_path }} ]; then \
 	"{{ mise }}" -C {{ lock_root }} lock --upgrade; \
 	if [ "$$("{{ mise }}" -C {{ lock_root }} lock --bump --dry-run --json)" != "[]" ]; then \
 		"{{ mise }}" -C {{ lock_root }} lock --bump; \
+		pending="$$("{{ mise }}" -C {{ lock_root }} lock --bump --dry-run --json)"; \
+		if [ "$$pending" != "[]" ]; then \
+			printf 'upg: %s: mise lock --bump left pending requests: %s\n' "{{ lock_root }}" "$$pending" >&2; \
+			exit 1; \
+		fi; \
 	fi;
 {%- endmacro %}
 

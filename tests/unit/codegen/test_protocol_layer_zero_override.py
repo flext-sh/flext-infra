@@ -88,9 +88,7 @@ class TestsProtocolLayerZeroOverride:
         endpoints = [node for node in contracts if node.name == "Endpoint"]
         tm.that(len(endpoints), eq=1)
         members = {
-            node.name
-            for node in endpoints[0].body
-            if isinstance(node, ast.FunctionDef)
+            node.name for node in endpoints[0].body if isinstance(node, ast.FunctionDef)
         } | {
             node.target.id
             for node in endpoints[0].body
