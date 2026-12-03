@@ -12,6 +12,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from flext_cli import FlextCliSettings
 
 from flext_infra import config
 from flext_infra.services import FlextInfraCliModProgress
@@ -42,7 +43,8 @@ def suite_cache_home(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]
     Gates resolve their native persistent caches below ``XDG_CACHE_HOME``; a
     unit test writes only inside session-owned storage, so each worker's cache
     home is a directory of pytest's own basetemp, kept under pytest's native
-    retention. The native UV source cache selected
+    retention. Unit trees are throwaway, so file-change publication is
+    declared SCRATCH through the typed CLI setting. The native UV source cache selected
     before that isolation is preserved, so hermetic Git fixtures can read the
     provisioned objects.
 
@@ -53,11 +55,15 @@ def suite_cache_home(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]
     spec = config.Infra.codegen.make.ruff_cache
     uv_cache = u.Cli.capture([c.Infra.UV, "cache", "dir"]).unwrap().strip()
     cache_home = tmp_path_factory.mktemp("xdg-cache")
-    with u.Tests.env_vars_context({
-        "UV_CACHE_DIR": uv_cache,
-        spec.data_home_environment_variable: str(cache_home),
-    }):
-        yield cache_home
+    try:
+        with u.Tests.env_vars_context({
+            "UV_CACHE_DIR": uv_cache,
+            spec.data_home_environment_variable: str(cache_home),
+        }):
+            FlextCliSettings.update_global(cli_publish_durable=False)
+            yield cache_home
+    finally:
+        FlextCliSettings.reset_for_testing()
 
 
 @pytest.fixture
