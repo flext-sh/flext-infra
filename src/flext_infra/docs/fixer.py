@@ -31,8 +31,9 @@ class FlextInfraDocFixer(FlextInfraDocServiceBase):
             The resulting ``p.Result[Sequence[p.Infra.DocsPhaseReport]]``.
 
         Raises:
-            ValueError: When a managed merge-policy file owns a selected path or a
-                planned repair carries no proposed bytes.
+            ValueError: When a managed merge-policy file owns a selected path, a
+                planned repair carries no proposed bytes, or two scopes plan
+                different bytes for one path.
 
         """
         root = repository_root.expanduser().absolute()
@@ -96,15 +97,9 @@ class FlextInfraDocFixer(FlextInfraDocServiceBase):
                     else c.Infra.CONFIG_SPEC[1]
                 ),
             )
-            for _scope, files, _items in plans
-            for file in files
-            if apply and file.desired_content is not None
+            for file in self._one_plan_per_path(plans, apply=apply)
+            if file.desired_content is not None
         )
-        for _scope, files, _items in plans:
-            for file in files:
-                if apply and file.desired_content is None:
-                    msg = f"docs repair has no proposed bytes: {file.path}"
-                    raise ValueError(msg)
         if changes:
             u.Cli.publish_file_changes(
                 changes,
@@ -134,6 +129,51 @@ class FlextInfraDocFixer(FlextInfraDocServiceBase):
             ),
             failure_predicate=lambda report: not report.passed,
         )
+
+    @staticmethod
+    def _one_plan_per_path(
+        plans: Sequence[
+            tuple[
+                p.Infra.DocScope,
+                Sequence[p.Infra.SemanticFilePlan],
+                Sequence[p.Infra.DocsPhaseItemModel],
+            ]
+        ],
+        *,
+        apply: bool,
+    ) -> Sequence[p.Infra.SemanticFilePlan]:
+        """Elect one repair per path across overlapping scopes.
+
+        Scopes overlap when ``--projects .`` selects the root beside the root
+        scope; identical plans for one path publish once.
+
+        Returns:
+            The repairs to publish, one per path; empty when not applying.
+
+        Raises:
+            ValueError: When a repair has no proposed bytes or two scopes plan
+                different bytes for one path.
+
+        """
+        if not apply:
+            return ()
+        elected: dict[Path, p.Infra.SemanticFilePlan] = {}
+        for _scope, files, _items in plans:
+            for file in files:
+                if file.desired_content is None:
+                    msg = f"docs repair has no proposed bytes: {file.path}"
+                    raise ValueError(msg)
+                first = elected.setdefault(file.path, file)
+                if (first.desired_content, first.desired_mode) != (
+                    file.desired_content,
+                    file.desired_mode,
+                ):
+                    msg = (
+                        f"docs repair plans conflict for {file.path}: "
+                        f"{first.project} and {file.project}"
+                    )
+                    raise ValueError(msg)
+        return tuple(elected.values())
 
     @staticmethod
     def _plan_scope(
