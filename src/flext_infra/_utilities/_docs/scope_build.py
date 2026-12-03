@@ -216,10 +216,11 @@ class FlextInfraUtilitiesDocsScopeBuild(
                 for scope in selected
             ):
                 scopes.clear()
+            has_root_scope = bool(scopes)
             scopes.extend(
                 scope
                 for scope in selected
-                if not (scopes and scope.path == repository_root)
+                if not (has_root_scope and scope.path == repository_root)
             )
             return tuple(scopes)
         scopes.extend(
