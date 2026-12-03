@@ -299,9 +299,7 @@ class FlextInfraWorkspaceCheckGates(FlextInfraWorkspaceCheckUnion):
             receipt = gate_ctx.reports_dir / (
                 f"{gate_id}{config.Infra.tooling.raw_check_receipt_suffix}"
             )
-            u.Cli.atomic_write_text_file(
-                receipt, message, durability=c.Cli.WriteDurability.SCRATCH
-            ).unwrap()
+            u.Cli.atomic_write_text_file(receipt, message).unwrap()
             return m.Infra.GateExecution(
                 result=m.Infra.GateResult(
                     gate=gate_id,

@@ -193,7 +193,6 @@ class FlextInfraGatesDuplication(FlextInfraDuplicationReport, FlextInfraGates):
         u.Cli.atomic_write_text_file(
             evidence.path.with_suffix(".assessment.json"),
             assessment.model_dump_json(indent=2),
-            durability=c.Cli.WriteDurability.SCRATCH,
         ).unwrap()
         analysis_failures: tuple[p.Infra.Issue, ...] = ()
         if assessment.counts.get("analysis_error", 0):
@@ -652,10 +651,7 @@ class FlextInfraGatesDuplication(FlextInfraDuplicationReport, FlextInfraGates):
         )
         u.Cli.ensure_dir(config_path.parent).unwrap()
         rendered = jscpd_config.model_dump_json(by_alias=True, exclude_none=True)
-        # Rendered per run and never recovered after a crash.
-        u.Cli.atomic_write_text_file(
-            config_path, rendered, durability=c.Cli.WriteDurability.SCRATCH
-        ).unwrap()
+        u.Cli.atomic_write_text_file(config_path, rendered).unwrap()
         return r[Path].ok(config_path)
 
     @staticmethod

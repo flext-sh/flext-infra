@@ -334,7 +334,7 @@ class FlextInfraModelsScan:
         ]
 
     class ModScanReport(ModOccurrenceReport[ModScanFinding]):
-        """Native scan inventory with complete atomically published output receipts."""
+        """Native scan inventory with complete durable output receipts."""
 
         repository_root: Path | None = m.Field(
             default=None, description="Repository elected by the original native scan"
