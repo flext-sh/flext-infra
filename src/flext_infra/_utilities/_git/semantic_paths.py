@@ -446,15 +446,18 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
         """
         expected_ref = cls._commit_head_reference(repo)
         expected_parent = repo.head.commit.hexsha if repo.head.is_valid() else None
-        # GitPython forces LC_ALL=C on every git child; the hooks it runs
-        # inherit the caller's locale instead (inline env is applied last).
-        locale = os.environ.get("LC_ALL") or os.environ.get("LANG") or "C"
+        # GitPython forces LC_ALL=C and LANGUAGE=C on every git child; the
+        # hooks it runs get the caller's own values back (inline env is applied
+        # last). An empty LC_ALL is ignored, so LANG and LC_* still apply.
         output = repo.git(c=("core.abbrev=no", "color.ui=false")).commit(
             "--allow-empty",
             "--cleanup=verbatim",
             "-m",
             message,
-            env={"LC_ALL": locale, "LANGUAGE": locale},
+            env={
+                "LC_ALL": os.environ.get("LC_ALL", ""),
+                "LANGUAGE": os.environ.get("LANGUAGE", ""),
+            },
         )
         oid = cls._commit_output_oid(output)
         if not oid:
