@@ -186,6 +186,7 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
                 "printf '%s\\0' \"$displaypath\"",
             )
         receipts: list[p.Infra.GitIgnoredRetirementReceipt] = []
+        blockers: list[str] = []
         for relative in (*reversed(tuple(filter(None, members.split("\0")))), ""):
             root = worktree_root / relative
             with (
@@ -204,13 +205,10 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
                         f"dirty {scope}: {root}"
                     )
                 receipt = cls._ignored_receipt(repo, root)
-                if receipt.preserved:
-                    listed = ", ".join(str(root / raw) for raw in receipt.preserved)
-                    return r[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]].fail(
-                        f"{len(receipt.preserved)} of {receipt.ignored} ignored "
-                        f"files require preservation: {listed}"
-                    )
+                blockers.extend(str(root / raw) for raw in receipt.preserved)
                 receipts.append(receipt)
+                if blockers:
+                    continue  # Retirement is refused; list every checkout's blockers.
                 exclusive = (
                     cls._unretained_submodule(
                         repo, source_root / relative, removed_roots
@@ -222,6 +220,12 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
                     return r[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]].fail(
                         f"commit requires a surviving ref: {exclusive} in {root}"
                     )
+        if blockers:
+            ignored = sum(receipt.ignored for receipt in receipts)
+            return r[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]].fail(
+                f"{len(blockers)} of {ignored} ignored files require "
+                f"preservation: {', '.join(blockers)}"
+            )
         return r[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]].ok(tuple(receipts))
 
     @classmethod
