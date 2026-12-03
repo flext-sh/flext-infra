@@ -50,6 +50,33 @@ class TestsFlextInfraDocsFixer:
         tm.ok((workspace / ".reports/docs/fix-report.md").exists())
 
     @staticmethod
+    def test_fix_apply_root_selected_as_project_writes_each_path_once(
+        tmp_path: Path,
+    ) -> None:
+        """``--projects .`` beside the root scope publishes one repair per path."""
+        workspace = u.Tests.create_docs_workspace(
+            tmp_path, project_names=("flext-a",), include_fixable_link=True
+        )
+
+        result = FlextInfraDocFixer().fix(workspace, projects=["."], apply=True)
+
+        tm.ok(result)
+        tm.that((workspace / "docs/README.md").read_text(), has="guides/setup.md")
+
+    @staticmethod
+    def test_fix_apply_keeps_declared_text_fence_language(tmp_path: Path) -> None:
+        """A Python-shaped body under an explicit ``text`` fence stays ``text``."""
+        workspace = u.Tests.create_docs_workspace(tmp_path, project_names=("flext-a",))
+        document = workspace / "docs/guides/shape.md"
+        fence = "```text\nclass Shape(Base):\n    class Tests: ...\n```\n"
+        document.write_text(f"# Shape\n\n{fence}", encoding="utf-8")
+
+        result = FlextInfraDocFixer().fix(workspace, projects=["."], apply=True)
+
+        tm.ok(result)
+        tm.that(document.read_text(encoding="utf-8"), has=fence, lacks="```python")
+
+    @staticmethod
     def test_fix_check_apply_check_converges(tmp_path: Path) -> None:
         """Fail on unapplied drift, apply it, then pass at the fixed point."""
         workspace = u.Tests.create_docs_workspace(tmp_path, include_fixable_link=True)

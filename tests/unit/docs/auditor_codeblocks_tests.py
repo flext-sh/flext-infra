@@ -261,10 +261,10 @@ class TestsFlextInfraAuditorCodeblocks:
         tmp_path: Path,
         check: str,
     ) -> None:
-        """Python behind a ``text`` fence fails the selected and ``all`` audits."""
+        """Python behind an unlabeled fence fails the selected and ``all`` audits."""
         scope = TestsFlextInfraAuditorCodeblocks._fence_scope(
             tmp_path,
-            "# Doc\n\n```text\ndef ready():\n    return True\n```\n",
+            "# Doc\n\n```\ndef ready():\n    return True\n```\n",
         )
 
         issues = u.Infra.docs_python_fence_language_issues(scope)
@@ -296,6 +296,17 @@ class TestsFlextInfraAuditorCodeblocks:
         tm.ok(report.passed)
 
     @staticmethod
+    @c.Tests.MARK.parametrize("info", ["text", "text notest", "{.text .notest}"])
+    def test_promotion_keeps_declared_text_language(info: str) -> None:
+        """An author-declared ``text`` fence keeps its language and markers."""
+        source = f"```{info}\ndef ready():\n    return True\n```\n"
+
+        content, count = u.Infra.docs_promote_hidden_python_fences(source)
+
+        tm.that(count, eq=0)
+        tm.that(content, eq=source)
+
+    @staticmethod
     def test_fixer_publishes_partial_repair_and_audit_keeps_residue(
         tmp_path: Path,
     ) -> None:
@@ -320,9 +331,8 @@ class TestsFlextInfraAuditorCodeblocks:
     @c.Tests.MARK.parametrize(
         ("info", "promoted"),
         [
-            ("text notest", "python notest"),
-            ("{.text .notest}", "{.python .notest}"),
             ("tex", "python"),
+            ("{.tex .notest}", "{.python .notest}"),
             ("", "python"),
         ],
     )

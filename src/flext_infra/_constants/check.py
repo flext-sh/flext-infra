@@ -520,12 +520,8 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
     "Ruff exit statuses of a completed run (clean, or diagnostics reported)."
     MARKDOWN_CODE_LANGUAGE: ClassVar[str] = "python"
     "Fence language prefix (``python``, ``python3``) the embedded-code gates own."
-    MARKDOWN_CODE_HIDDEN_LANGUAGES: ClassVar[frozenset[str]] = frozenset({
-        "",
-        "text",
-        "tex",
-    })
-    "Neutral fence languages that hide a Python body from the embedded-code gates."
+    MARKDOWN_CODE_HIDDEN_LANGUAGES: ClassVar[frozenset[str]] = frozenset({"", "tex"})
+    "Unlabeled or mistyped fence languages hiding Python; a declared ``text`` stays."
     MARKDOWN_CODE_PYTHON_DECLARATIONS: ClassVar[tuple[type[ast.AST], ...]] = (
         ast.Import,
         ast.ImportFrom,
