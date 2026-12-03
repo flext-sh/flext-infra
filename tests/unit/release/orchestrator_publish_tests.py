@@ -333,3 +333,27 @@ class TestsFlextInfraReleaseDraftIdentity:
         tm.that(result.error or "", has="draft release was not created")
         tm.that(forge.created, eq=1)
         tm.that(forge.release_reads, eq=6)
+
+    @staticmethod
+    @c.Tests.MARK.parametrize("draft", [True, False])
+    def test_existing_release_is_completed_without_a_new_draft(
+        tmp_path: Path,
+        *,
+        draft: bool,
+    ) -> None:
+        """A release GitHub already reports is never re-created."""
+        repository, context = _publish_fixture(tmp_path)
+        head = u.Tests.git_capture(repository, "rev-parse", "HEAD")
+        existing = m.Infra.GithubReleaseIdentity(
+            id=7, tag_name="v0.1.0", draft=draft
+        )
+        forge = _RecordingReleaseForge(((existing,), (existing,)), head)
+
+        result = FlextInfraReleaseRelease.github_release(
+            context,
+            _empty_build_report(),
+            forge,
+        )
+
+        tm.ok(result)
+        tm.that(forge.created, eq=0)

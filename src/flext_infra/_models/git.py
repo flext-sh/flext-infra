@@ -334,6 +334,47 @@ class FlextInfraModelsGit(
         subject: Annotated[str, m.Field(description="HEAD commit subject")]
         numstat: Annotated[str, m.Field(description="git diff --numstat HEAD~1 HEAD")]
 
+    class GitIgnoredRetirementReceipt(m.ContractModel):
+        """Every ignored path of one retiring checkout, each in exactly one class."""
+
+        root: Annotated[Path, m.Field(description="Checkout whose paths were read")]
+        ignored: Annotated[int, m.Field(ge=0, description="Ignored paths Git reported")]
+        regenerable_bytecode: Annotated[
+            int,
+            m.Field(ge=0, description="Bytecode removed beside its tracked source"),
+        ]
+        regenerable_cache: Annotated[
+            int,
+            m.Field(ge=0, description="Files removed under an authenticated cache tag"),
+        ]
+        preserved: Annotated[
+            tuple[str, ...],
+            m.Field(description="Paths that block retirement until preserved"),
+        ]
+
+        @m.model_validator(mode="after")
+        def _balanced(self) -> FlextInfraModelsGit.GitIgnoredRetirementReceipt:
+            classified = (
+                self.regenerable_bytecode + self.regenerable_cache + len(self.preserved)
+            )
+            if classified != self.ignored:
+                msg = (
+                    f"unbalanced retirement receipt for {self.root}: "
+                    f"{self.ignored} ignored, {classified} classified"
+                )
+                raise ValueError(msg)
+            return self
+
+        @property
+        def summary(self) -> str:
+            """One line that shows the balance of this receipt."""
+            return (
+                f"{self.root}: {self.ignored} ignored = "
+                f"{self.regenerable_bytecode} bytecode + "
+                f"{self.regenerable_cache} cache-tag removed + "
+                f"{len(self.preserved)} preserved"
+            )
+
     class GitFingerprintInputsReport(m.ContractModel):
         """Byte-exact inputs for workspace fingerprinting."""
 
