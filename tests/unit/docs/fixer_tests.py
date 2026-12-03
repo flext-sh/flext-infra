@@ -37,6 +37,18 @@ class TestsFlextInfraDocsFixer:
         tm.that([report.scope for report in result.value], eq=["root", "flext-a"])
 
     @staticmethod
+    def test_fix_root_selected_as_project_reports_one_scope(tmp_path: Path) -> None:
+        """``--projects .`` names the workspace root once, never a second scope."""
+        workspace = u.Tests.create_docs_workspace(
+            tmp_path, project_names=("flext-a",), include_fixable_link=True
+        )
+
+        result = FlextInfraDocFixer().fix(workspace, projects=["."], apply=False)
+
+        tm.ok(result)
+        tm.that([report.scope for report in result.value], eq=["root"])
+
+    @staticmethod
     def test_fix_apply_updates_docs_file_and_writes_reports(
         tmp_path: Path,
     ) -> None:

@@ -1177,14 +1177,19 @@ chmod +x "$MISE_INSTALL_PATH"
 INSTALLER
 """
 
-    def test_acquisition_publishes_the_staged_binary(self, tmp_path: Path) -> None:
+    @c.Tests.MARK.parametrize("home_name", ["home", "home with spaces"])
+    def test_acquisition_publishes_the_staged_binary(
+        self, tmp_path: Path, home_name: str
+    ) -> None:
         """The installer writes into a stage and the binary is renamed into place.
 
         Premise (flext-s2ugf.2.5): the upstream installer deletes its target
         before writing it, so concurrent verbs found ~/.local/bin/mise missing.
         A controlled installer (no network) writes only to MISE_INSTALL_PATH.
+        A home containing spaces stays one path (cubic, flext#787).
         """
-        bin_dir = tmp_path / "home" / ".local" / "bin"
+        home = tmp_path / home_name
+        bin_dir = home / ".local" / "bin"
         tools = tmp_path / "tools"
         tools.mkdir()
         curl = tools / "curl"
@@ -1228,6 +1233,7 @@ INSTALLER
         )
         environment = {
             **TestsFlextInfraMisePinBootstrap.environment(tmp_path),
+            "HOME": str(home),
             "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}",
         }
 
@@ -1247,3 +1253,56 @@ INSTALLER
         tm.that(published.is_symlink(), eq=False)
         tm.that(published.read_text(encoding=c.DEFAULT_ENCODING), has="9999.1.1")
         tm.that(sorted(entry.name for entry in bin_dir.iterdir()), eq=["mise"])
+
+    @staticmethod
+    @c.Tests.MARK.parametrize("data_name", ["data", "data with spaces"])
+    def test_install_tags_the_shims_parent_as_one_path(
+        tmp_path: Path, data_name: str
+    ) -> None:
+        """The shims parent receives CACHEDIR.TAG even when its path has spaces.
+
+        Make's ``$(dir ...)`` splits on whitespace (cubic, flext#787); the
+        parent comes from a quoted shell dirname instead.
+        """
+        shutil.copyfile(
+            u.Infra.codegen_templates_root(config.Infra.codegen)
+            / "base"
+            / "tool_bootstrap_recipe.j2",
+            tmp_path / "tool_bootstrap_recipe.j2",
+        )
+        template = tmp_path / "install.j2"
+        template.write_text(
+            '{% from "tool_bootstrap_recipe.j2" import mise_install %}'
+            f"MISE_SHIMS_DIR := $(CURDIR)/{data_name}/shims\n"
+            "setup:\n"
+            "\t@set -eu; \\\n"
+            '\t{{ mise_install("$(CURDIR)", (), "true") }}\n',
+            encoding=c.DEFAULT_ENCODING,
+        )
+        (tmp_path / "Makefile").write_text(
+            tm.ok(
+                u.Cli.template_render(
+                    template,
+                    TestsFlextInfraMisePinBootstrap.WriterRenderContext(
+                        toolchain=config.Infra.codegen.toolchain,
+                        install_tools=(),
+                    ),
+                ),
+            ),
+            encoding=c.DEFAULT_ENCODING,
+        )
+
+        setup = tm.ok(
+            u.Tests.run_isolated_make(
+                ["--no-print-directory", "setup"],
+                cwd=tmp_path,
+                env=TestsFlextInfraMisePinBootstrap.environment(tmp_path),
+            ),
+        )
+
+        tm.that(
+            u.Cli.process_succeeded(setup.outcome),
+            eq=True,
+            msg=setup.stdout + setup.stderr,
+        )
+        tm.that((tmp_path / data_name / "CACHEDIR.TAG").is_file(), eq=True)
