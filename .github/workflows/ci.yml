@@ -292,9 +292,10 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: native-output-${{ github.run_attempt }}
+          name: native-output
           path: ${{ runner.temp }}/native-output/
           if-no-files-found: error
+          overwrite: true
 
   prepare-maintenance-commit:
     needs: infra-maintenance
@@ -316,7 +317,7 @@ jobs:
           gh api "$api/pulls/$number" |
             jq -e --arg repo "$GITHUB_REPOSITORY" --arg parent "$parent" '
               .state == "open" and .head.repo.full_name == $repo and .head.sha == $parent'
-          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n "native-output-$GITHUB_RUN_ATTEMPT" -D native
+          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n native-output -D native
           base=$(gh api "$api/git/commits/$parent" --jq .tree.sha)
           for path in Makefile pyproject.toml uv.lock mise.lock; do
             test -f "native/$path" && test ! -L "native/$path" || exit 1
