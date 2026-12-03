@@ -6,7 +6,6 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from importlib.util import source_from_cache
 from pathlib import Path
 
 from git import GitCommandError, Repo
@@ -48,7 +47,11 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
                 if (
                     not path.is_symlink()
                     and path.parent.name == c.Infra.DUNDER_PYCACHE
-                    and Path(source_from_cache(str(path))).is_file()
+                    # The module name precedes the first dot in every PEP 3147
+                    # and pytest assertion-rewrite cache name.
+                    and path.parent.parent.joinpath(
+                        f"{path.name.partition('.')[0]}.py",
+                    ).is_file()
                 ):
                     continue
                 return raw

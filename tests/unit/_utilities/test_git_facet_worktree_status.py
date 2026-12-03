@@ -345,6 +345,30 @@ class TestsFlextInfraGitFacetWorktreeStatus:
         )
 
     @staticmethod
+    @c.Tests.MARK.parametrize(
+        "bytecode",
+        ["mod.cpython-313.pyc", "mod.cpython-313-pytest-9.2.0.pyc"],
+    )
+    def test_remove_clean_worktree_retires_bytecode_of_tracked_source(
+        tmp_path: Path,
+        bytecode: str,
+    ) -> None:
+        """Interpreter and pytest-rewritten bytecode of a tracked module regenerate."""
+        repository = u.Tests.git_repository(tmp_path)
+        (repository / ".gitignore").write_text("__pycache__/\n", encoding="utf-8")
+        (repository / "mod.py").write_text("VALUE = 1\n", encoding="utf-8")
+        u.Tests.git_run(repository, "add", ".gitignore", "mod.py")
+        u.Tests.git_run(repository, "commit", "-m", "Add a module")
+        lane = u.Tests.git_linked_lane(tmp_path, repository, "bytecode-lane")
+        cache = lane / "__pycache__"
+        cache.mkdir()
+        (cache / bytecode).write_bytes(b"bytecode")
+
+        tm.ok(u.Infra.git_remove_clean_worktree(repository, lane))
+
+        tm.that(lane.exists(), truth=False)
+
+    @staticmethod
     @c.Tests.MARK.parametrize("layer", ["untracked", "staged", "ignored"])
     def test_remove_clean_worktree_refuses_dirty_worktree(
         tmp_path: Path,
