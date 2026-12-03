@@ -27,13 +27,18 @@ PROJECT_ROOT="$(cd "${PROJECT_ROOT}" && pwd -P)" || return $?
 # membership. Activation observes the reader; it never provisions it.
 # The executed Mise is the pinned release in Mise's own data directory
 # (toolchain.mise_bootstrap); ~/.local/bin/mise belongs to another owner.
-if [[ "${OS:-}" == Windows_NT ]]; then
-  mise_data_root="$(cygpath --unix "${MISE_DATA_DIR:-{{ "${" ~ toolchain.mise_bootstrap.windows_data_env ~ "}" }}/{{ toolchain.mise_bootstrap.data_dir_name }}}")"
-  bootstrap_mise="${mise_data_root}/{{ toolchain.mise_bootstrap_binary }}.exe"
-else
-  mise_data_root="${MISE_DATA_DIR:-${XDG_DATA_HOME:-${HOME}/{{ toolchain.mise_bootstrap.posix_data_home }}}/{{ toolchain.mise_bootstrap.data_dir_name }}}"
-  bootstrap_mise="${mise_data_root}/{{ toolchain.mise_bootstrap_binary }}"
-fi
+# Resolved again after .envrc.local, so a MISE_DATA_DIR set there governs
+# the bootstrap binary and the host shims exactly as it governs mise.
+resolve_mise_paths() {
+  if [[ "${OS:-}" == Windows_NT ]]; then
+    mise_data_root="$(cygpath --unix "${MISE_DATA_DIR:-{{ "${" ~ toolchain.mise_bootstrap.windows_data_env ~ "}" }}/{{ toolchain.mise_bootstrap.data_dir_name }}}")"
+    bootstrap_mise="${mise_data_root}/{{ toolchain.mise_bootstrap_binary }}.exe"
+  else
+    mise_data_root="${MISE_DATA_DIR:-${XDG_DATA_HOME:-${HOME}/{{ toolchain.mise_bootstrap.posix_data_home }}}/{{ toolchain.mise_bootstrap.data_dir_name }}}"
+    bootstrap_mise="${mise_data_root}/{{ toolchain.mise_bootstrap_binary }}"
+  fi
+}
+resolve_mise_paths
 GIT_DISCOVERY_ROOT="$( {{ git_root_reader('"${PROJECT_ROOT}"') }} )"
 BOOTSTRAP_ROOT="$( {{ bootstrap_root_reader('"${PROJECT_ROOT}"', '"${GIT_DISCOVERY_ROOT}"') }} )"
 RUNTIME_ROOT="$( {{ runtime_root_reader('"${PROJECT_ROOT}"', '"${BOOTSTRAP_ROOT}"', uv_tool, native_environment_unset, mise_config_filename, reader_mise='"${bootstrap_mise}"') }} )"
@@ -77,6 +82,7 @@ export PYTHONUNBUFFERED=1
 # === SECTION: local overrides (managed) ===
 # Source: existing local settings; physical ownership is not an override.
 source_env_if_exists "${PROJECT_ROOT}/.envrc.local"
+resolve_mise_paths
 # End SECTION: local overrides
 
 # === SECTION: mise activation (managed) ===
@@ -112,6 +118,7 @@ mise_environment="$(
 )" || return $?
 eval "${mise_environment}"
 unset mise_environment host_shims mise_data_root
+unset -f resolve_mise_paths
 # The project registry belongs to the native environment evaluation above.
 unset MISE_CONFIG_DIR MISE_GLOBAL_CONFIG_FILE MISE_SYSTEM_CONFIG_DIR
 # End SECTION: mise activation
