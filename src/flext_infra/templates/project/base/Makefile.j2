@@ -54,13 +54,22 @@ override SHELL := /bin/sh
 # probes (ADR-037): GitHub Actions exports GITHUB_ACTIONS=true and prek
 # exports PREK_HOOK_STAGE to every Git hook it runs. Callers pass no context
 # parameter; a bare `make <verb>` verifies in CI, runs the commit-stage gates
-# in the pre-commit hook and the complete local gates in the pre-push hook.
+# in the pre-commit hook and the local gate set in the pre-push hook, always
+# in the primary check phase.
 ifeq ($(GITHUB_ACTIONS),true)
 override {{ make.ci.variable }} := {{ make.ci.value }}
 else ifeq ($(PREK_HOOK_STAGE),pre-commit)
 override {{ make.ci.variable }} := {{ make.ci.pre_commit_value }}
 else ifeq ($(PREK_HOOK_STAGE),pre-push)
 override {{ make.ci.variable }} := {{ make.ci.local_value }}
+endif
+# A phase inherited from the caller's environment never selects the complete
+# check in a natively detected CI or hook context; check-full passes its phase
+# on the private submake's command line, which this does not touch.
+ifneq ($(GITHUB_ACTIONS)$(PREK_HOOK_STAGE),)
+ifeq ($(origin CHECK_PHASE),environment)
+override CHECK_PHASE := primary
+endif
 endif
 
 # === SECTION: host admission (managed) ===

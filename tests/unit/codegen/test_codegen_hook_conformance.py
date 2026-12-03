@@ -234,10 +234,11 @@ class TestsFlextInfraCodegenHookConformance:
     def test_commit_hook_checks_through_the_make_runtime_route(
         tmp_path: Path,
     ) -> None:
-        """The commit check runs its Make verb with the commit-stage CI value.
+        """The commit check runs the bare Make verb with no CI token.
 
-        Make forces the runtime environment and selects the commit-stage gates,
-        so the hook never picks an interpreter or engine path by itself.
+        Make detects the commit stage from prek's PREK_HOOK_STAGE, forces the
+        runtime environment and selects the commit-stage gates, so the hook
+        never picks an interpreter or engine path by itself.
         """
         make = config.Infra.codegen.make.model_copy(update={"pre_commit": True})
         hook_config = tmp_path / c.Infra.PRE_COMMIT_CONFIG_FILENAME

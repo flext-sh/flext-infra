@@ -19,6 +19,16 @@ class TestsFlextInfraToolchainMake:
     """The generated Makefile recurses through the system-owned GNU Make."""
 
     @staticmethod
+    def _render_project(project: Path) -> None:
+        """Render the canonical standalone Makefile into ``project``."""
+        workspace = u.Tests.standalone_workspace(project)
+        u.Tests.copy_tracked_mise_seeds(project)
+        (project / c.Infra.MAKEFILE_FILENAME).write_text(
+            u.Tests.conform_makefile_text(project, workspace),
+            encoding=c.DEFAULT_ENCODING,
+        )
+
+    @staticmethod
     @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("database_inspection", [False, True])
     def test_public_make_keeps_native_recursion_when_path_shadows_bare_invoker(
@@ -28,12 +38,7 @@ class TestsFlextInfraToolchainMake:
     ) -> None:
         """A bare MAKE_COMMAND must not recurse into a tool-manager shim."""
         project = tmp_path / "shadowed project"
-        workspace = u.Tests.standalone_workspace(project)
-        u.Tests.copy_tracked_mise_seeds(project)
-        (project / c.Infra.MAKEFILE_FILENAME).write_text(
-            u.Tests.conform_makefile_text(project, workspace),
-            encoding=c.DEFAULT_ENCODING,
-        )
+        TestsFlextInfraToolchainMake._render_project(project)
         native_make = Path(
             tm.not_none(shutil.which(c.Infra.MAKE, path=os.defpath))
         ).resolve()
@@ -81,12 +86,7 @@ class TestsFlextInfraToolchainMake:
         shared ~/.local/bin/mise (flext-s2ugf.2.5).
         """
         project = tmp_path / "project"
-        workspace = u.Tests.standalone_workspace(project)
-        u.Tests.copy_tracked_mise_seeds(project)
-        (project / c.Infra.MAKEFILE_FILENAME).write_text(
-            u.Tests.conform_makefile_text(project, workspace),
-            encoding=c.DEFAULT_ENCODING,
-        )
+        TestsFlextInfraToolchainMake._render_project(project)
         toolchain = config.Infra.codegen.toolchain
         home = tmp_path / "home"
         environment = {"HOME": str(home), "MISE_DATA_DIR": ""}
@@ -146,19 +146,20 @@ class TestsFlextInfraToolchainMake:
     ) -> None:
         """A bare verb derives its CI context from native signals (ADR-037)."""
         project = tmp_path / "project"
-        workspace = u.Tests.standalone_workspace(project)
-        u.Tests.copy_tracked_mise_seeds(project)
-        (project / c.Infra.MAKEFILE_FILENAME).write_text(
-            u.Tests.conform_makefile_text(project, workspace),
-            encoding=c.DEFAULT_ENCODING,
-        )
+        TestsFlextInfraToolchainMake._render_project(project)
         ci = config.Infra.codegen.make.ci
         process = tm.ok(
             u.Cli.run_raw(
                 [c.Infra.MAKE, "-pn", "help"],
                 cwd=project,
                 options=m.Cli.ProcessOptions(
-                    env={ci.variable: "caller-value", **signal},
+                    env={
+                        ci.variable: "caller-value",
+                        "GITHUB_ACTIONS": "",
+                        "PREK_HOOK_STAGE": "",
+                        "CHECK_PHASE": "complete",
+                        **signal,
+                    },
                     remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                 ),
             )
@@ -170,3 +171,5 @@ class TestsFlextInfraToolchainMake:
             msg=process.stdout + process.stderr,
         )
         tm.that(process.stdout, has=f"{ci.variable} := {getattr(ci, token)}\n")
+        # An inherited phase never selects the complete check in these contexts.
+        tm.that(process.stdout, has="CHECK_PHASE := primary\n")

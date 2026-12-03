@@ -1039,7 +1039,7 @@ Infra:
     - { name: .archive, source_scan_ignore: true, analysis_exclude: true }
     # Retired physical backup trees may still exist in operator checkouts;
     # they stay outside analyzers, rumdl, editors and Git.
-    - { name: .bkp, analysis_exclude: true }
+    - { name: .bkp, source_scan_ignore: true, analysis_exclude: true }
     - { name: .cache, source_scan_ignore: true, analysis_exclude: true }
     # Agent worktrees are duplicate repositories, never production input.
     - { name: .claude, source_scan_ignore: true, vscode_exclude: false, watch_exclude: false }
@@ -1826,9 +1826,10 @@ Infra:
       # machine-written settings/hooks surface and its digest sidecar is
       # blocked by name. No profiles key: this holds for every role.
       - name: "Agent hooks and machine-local config (runtime state, never source)"
-        # settings.json projections are portable governance and stay
-        # trackable; settings.local.json and the digest sidecars wire
-        # machine-absolute paths, so they are named here. This block follows
+        # Portable settings.json projections stay trackable, except Gemini's
+        # settings.json, which is per-machine agent wiring; settings.local.json
+        # and the digest sidecars wire machine-absolute paths, so they are
+        # named here. This block follows
         # the provider-tree whitelists and the last matching gitignore rule
         # wins.
         patterns:

@@ -190,7 +190,7 @@ class TestsFlextInfraCiWorkflowCiRows:
             str(upload["path"]).splitlines(),
             eq=[
                 f"{spec.make.gate_receipts_directory}/**",
-                f"{spec.make.testmon_cache.reports_directory}/**",
+                f"{spec.make.testmon_cache.reports_directory}/**/junit.xml",
             ],
         )
         tm.that(upload["include-hidden-files"], eq=True)
