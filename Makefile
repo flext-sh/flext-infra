@@ -17,13 +17,22 @@ override SHELL := /bin/sh
 # probes (ADR-037): GitHub Actions exports GITHUB_ACTIONS=true and prek
 # exports PREK_HOOK_STAGE to every Git hook it runs. Callers pass no context
 # parameter; a bare `make <verb>` verifies in CI, runs the commit-stage gates
-# in the pre-commit hook and the complete local gates in the pre-push hook.
+# in the pre-commit hook and the local gate set in the pre-push hook, always
+# in the primary check phase.
 ifeq ($(GITHUB_ACTIONS),true)
 override CI := Y
 else ifeq ($(PREK_HOOK_STAGE),pre-commit)
 override CI := C
 else ifeq ($(PREK_HOOK_STAGE),pre-push)
 override CI := N
+endif
+# A phase inherited from the caller's environment never selects the complete
+# check in a natively detected CI or hook context; check-full passes its phase
+# on the private submake's command line, which this does not touch.
+ifneq ($(filter true,$(GITHUB_ACTIONS))$(filter pre-commit pre-push,$(PREK_HOOK_STAGE)),)
+ifeq ($(origin CHECK_PHASE),environment)
+override CHECK_PHASE := primary
+endif
 endif
 
 # === SECTION: host admission (managed) ===
@@ -638,25 +647,6 @@ _bootstrap_setup_tools:
 			printf 'ERROR: Cannot inspect the global Git URL rewrite configuration\n' >&2; \
 			exit "$$rewrite_status"; \
 		fi; \
-	fi; \
-	bootstrap_stage=acquisition; \
-	mise_acquired=; \
-	if [ -x "$(BOOTSTRAP_MISE)" ]; then mise_acquired="$$("$(BOOTSTRAP_MISE)" --version)"; mise_acquired="$${mise_acquired%% *}"; fi; \
-	if [ -z "$${mise_acquired}" ] || [ "$$(printf '%s\n%s\n' "2026.12.1" "$${mise_acquired}" | sort -V | head -n 1)" != "2026.12.1" ]; then \
-	export MISE_VERSION="2026.12.1"; \
-	export MISE_INSTALL_FROM_GITHUB=1 MISE_INSTALL_HELP=0; \
-	mise_dir="$$(dirname -- "$(BOOTSTRAP_MISE)")"; \
-	case "$${OS:-}" in \
-		(Windows_NT) \
-			mkdir -p "$${mise_dir}"; \
-			MISE_INSTALL_PATH="$$(cygpath -w "$(BOOTSTRAP_MISE)")" powershell.exe -NoProfile -Command '$$ErrorActionPreference = "Stop"; Invoke-RestMethod https://mise.run/powershell | Invoke-Expression' ;; \
-		(*) \
-			mkdir -p "$${mise_dir}"; \
-			mise_stage="$$(mktemp -d "$${mise_dir}/.mise-stage.XXXXXX")"; \
-			curl --proto '=https' --tlsv1.2 -fsSL -o "$${mise_stage}/install.sh" https://mise.run; \
-			MISE_INSTALL_PATH="$${mise_stage}/mise" sh "$${mise_stage}/install.sh"; \
-			mv -f "$${mise_stage}/mise" "$(BOOTSTRAP_MISE)" ;; \
-	esac; \
 	fi; \
 	bootstrap_stage=lock-pin; \
 	if MISE_LOCKED=1 "$(BOOTSTRAP_MISE)" -C "$(PROJECT_ROOT)" install --yes "github:jdx/mise"; then :; else \
