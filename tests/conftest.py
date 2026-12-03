@@ -139,8 +139,16 @@ def pytest_sessionstart(session: pytest.Session) -> None:
     mise_state = Path(tempfile.mkdtemp(prefix="flext-infra-mise-state-"))
     session.stash[_MISE_STATE] = mise_state
     os.environ["MISE_STATE_DIR"] = str(mise_state)
-    os.environ["MISE_TRUSTED_CONFIG_PATHS"] = str(
-        Path(__file__).resolve().parent.parent / c.Infra.MISE_TOML_FILENAME
+    os.environ["MISE_TRUSTED_CONFIG_PATHS"] = os.pathsep.join(
+        filter(
+            None,
+            (
+                os.environ.get("MISE_TRUSTED_CONFIG_PATHS"),
+                str(
+                    Path(__file__).resolve().parent.parent / c.Infra.MISE_TOML_FILENAME
+                ),
+            ),
+        )
     )
     FlextCliSettings.reset_for_testing()
     if FlextCliSettings.fetch_global().cli_publish_durable:
