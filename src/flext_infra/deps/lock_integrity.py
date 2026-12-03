@@ -20,9 +20,10 @@ class FlextInfraLockIntegrityVerifier(s[bool]):
     Generated locks (``mise.lock``, ``uv.lock``) are projections that must
     never be merge-resolved: a textual merge concatenates tables and re-creates
     duplicate keys that surface far from the merge as cryptic resolver errors.
-    The verifier parses each committed lock with the flext-cli TOML reader and
-    fails naming the file and the native parser cause (a duplicate key names
-    the key and its line); no second TOML scanner re-derives that diagnosis.
+    The verifier parses each committed lock with the flext-cli strict TOML
+    reader and fails naming the file and the native parser cause (a duplicate
+    table names its full key path and position); no second TOML scanner
+    re-derives that diagnosis.
     """
 
     @staticmethod
@@ -156,8 +157,9 @@ class FlextInfraLockIntegrityVerifier(s[bool]):
             return r[bool].fail(f"{lock_path.name}: missing committed generated lock")
         return (
             u.Cli
-            .toml_read_document(lock_path)
-            .map(lambda _document: True)
+            .files_read_text(lock_path)
+            .flat_map(u.Cli.toml_mapping_from_text_result)
+            .map(lambda _mapping: True)
             .map_error(lambda error: f"{lock_path.name}: {error}")
         )
 
