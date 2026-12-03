@@ -6,7 +6,8 @@
     Makefile's MISE_TRUSTED_CONFIG_PATHS and never writes the trust store.
     The POSIX installer deletes its target before extracting, so it installs
     into a stage beside $(BOOTSTRAP_MISE) and one rename publishes the binary:
-    concurrent verbs never find the path missing. The Windows installer already
+    concurrent verbs never find the path missing. Its directory comes from a
+    quoted shell dirname, so a path with spaces stays one word. The Windows installer already
     renames the running binary aside before copying, and places mise-shim.exe.
     Both installers target $(BOOTSTRAP_MISE), the pinned release inside Mise's
     own data directory; ~/.local/bin/mise belongs to ai-hub and is never
@@ -22,13 +23,14 @@
 	if [ -z "$${mise_acquired}" ] || [ "$$(printf '%s\n%s\n' "{{ toolchain.mise_version }}" "$${mise_acquired}" | sort -V | head -n 1)" != "{{ toolchain.mise_version }}" ]; then \
 	export MISE_VERSION="{{ toolchain.mise_version }}"; \
 {% endif %}	export MISE_INSTALL_FROM_GITHUB=1 MISE_INSTALL_HELP=0; \
+	mise_dir="$$(dirname -- "$(BOOTSTRAP_MISE)")"; \
 	case "$${OS:-}" in \
 		(Windows_NT) \
-			mkdir -p "$(dir $(BOOTSTRAP_MISE))"; \
+			mkdir -p "$${mise_dir}"; \
 			MISE_INSTALL_PATH="$$(cygpath -w "$(BOOTSTRAP_MISE)")" powershell.exe -NoProfile -Command '$$ErrorActionPreference = "Stop"; Invoke-RestMethod https://mise.run/powershell | Invoke-Expression' ;; \
 		(*) \
-			mkdir -p "$(dir $(BOOTSTRAP_MISE))"; \
-			mise_stage="$$(mktemp -d "$(dir $(BOOTSTRAP_MISE)).mise-stage.XXXXXX")"; \
+			mkdir -p "$${mise_dir}"; \
+			mise_stage="$$(mktemp -d "$${mise_dir}/.mise-stage.XXXXXX")"; \
 			curl --proto '=https' --tlsv1.2 -fsSL -o "$${mise_stage}/install.sh" https://mise.run; \
 			MISE_INSTALL_PATH="$${mise_stage}/mise" sh "$${mise_stage}/install.sh"; \
 			mv -f "$${mise_stage}/mise" "$(BOOTSTRAP_MISE)" ;; \
