@@ -29,7 +29,7 @@ endif
 # A phase inherited from the caller's environment never selects the complete
 # check in a natively detected CI or hook context; check-full passes its phase
 # on the private submake's command line, which this does not touch.
-ifneq ($(GITHUB_ACTIONS)$(PREK_HOOK_STAGE),)
+ifneq ($(filter true,$(GITHUB_ACTIONS))$(filter pre-commit pre-push,$(PREK_HOOK_STAGE)),)
 ifeq ($(origin CHECK_PHASE),environment)
 override CHECK_PHASE := primary
 endif
