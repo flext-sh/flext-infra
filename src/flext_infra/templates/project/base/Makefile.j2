@@ -344,7 +344,7 @@ CALLER_VIRTUAL_ENV := $(patsubst %/,%,$(VIRTUAL_ENV))
 ifneq ($(origin RUNTIME_ROOT),command line)
 override RUNTIME_ROOT := $(REPOSITORY_ROOT)
 endif
-override export MISE_TRUSTED_CONFIG_PATHS := $(subst $(FLEXT_MAKE_SPACE),$(MISE_PATH_LIST_SEPARATOR),$(sort $(PROJECT_ROOT)/.mise.toml $(RUNTIME_ROOT)/.mise.toml))
+override export MISE_TRUSTED_CONFIG_PATHS := $(PROJECT_ROOT)/.mise.toml$(MISE_PATH_LIST_SEPARATOR)$(RUNTIME_ROOT)/.mise.toml
 {% if not runtime_supplies_infra %}
 override MEMBER_PROVISIONING_VERB := $(firstword $(filter setup upg,$(MAKECMDGOALS)))
 ifeq ($(VERB_CONTRACT),)

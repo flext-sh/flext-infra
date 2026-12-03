@@ -426,7 +426,7 @@ CALLER_VIRTUAL_ENV := $(patsubst %/,%,$(VIRTUAL_ENV))
 ifneq ($(origin RUNTIME_ROOT),command line)
 override RUNTIME_ROOT := $(REPOSITORY_ROOT)
 endif
-override export MISE_TRUSTED_CONFIG_PATHS := $(subst $(FLEXT_MAKE_SPACE),$(MISE_PATH_LIST_SEPARATOR),$(sort $(PROJECT_ROOT)/.mise.toml $(RUNTIME_ROOT)/.mise.toml))
+override export MISE_TRUSTED_CONFIG_PATHS := $(PROJECT_ROOT)/.mise.toml$(MISE_PATH_LIST_SEPARATOR)$(RUNTIME_ROOT)/.mise.toml
 
 
 # Resolve the approved invocation's GitHub credential before network effects.
@@ -633,10 +633,7 @@ _bootstrap_setup_tools:
 	export MISE_INSTALL_FROM_GITHUB=1 MISE_INSTALL_HELP=0; \
 	case "$${OS:-}" in \
 		(Windows_NT) \
-			mkdir -p "$(dir $(BOOTSTRAP_MISE))"; \
-			mise_stage="$$(mktemp -d "$(dir $(BOOTSTRAP_MISE)).mise-stage.XXXXXX")"; \
-			MISE_INSTALL_PATH="$$(cygpath -w "$${mise_stage}/mise.exe")" powershell.exe -NoProfile -Command '$$ErrorActionPreference = "Stop"; Invoke-RestMethod https://mise.run/powershell | Invoke-Expression'; \
-			mv -f "$${mise_stage}/mise.exe" "$(BOOTSTRAP_MISE)" ;; \
+			powershell.exe -NoProfile -Command '$$ErrorActionPreference = "Stop"; Invoke-RestMethod https://mise.run/powershell | Invoke-Expression' ;; \
 		(*) \
 			mkdir -p "$(dir $(BOOTSTRAP_MISE))"; \
 			mise_stage="$$(mktemp -d "$(dir $(BOOTSTRAP_MISE)).mise-stage.XXXXXX")"; \
@@ -1061,10 +1058,7 @@ _setup_trust: _builtin_require_workspace
 	export MISE_INSTALL_FROM_GITHUB=1 MISE_INSTALL_HELP=0; \
 	case "$${OS:-}" in \
 		(Windows_NT) \
-			mkdir -p "$(dir $(BOOTSTRAP_MISE))"; \
-			mise_stage="$$(mktemp -d "$(dir $(BOOTSTRAP_MISE)).mise-stage.XXXXXX")"; \
-			MISE_INSTALL_PATH="$$(cygpath -w "$${mise_stage}/mise.exe")" powershell.exe -NoProfile -Command '$$ErrorActionPreference = "Stop"; Invoke-RestMethod https://mise.run/powershell | Invoke-Expression'; \
-			mv -f "$${mise_stage}/mise.exe" "$(BOOTSTRAP_MISE)" ;; \
+			powershell.exe -NoProfile -Command '$$ErrorActionPreference = "Stop"; Invoke-RestMethod https://mise.run/powershell | Invoke-Expression' ;; \
 		(*) \
 			mkdir -p "$(dir $(BOOTSTRAP_MISE))"; \
 			mise_stage="$$(mktemp -d "$(dir $(BOOTSTRAP_MISE)).mise-stage.XXXXXX")"; \
@@ -1421,10 +1415,7 @@ _upg_toolchain: _builtin_require_workspace _builtin_require_github_credential
 	export MISE_INSTALL_FROM_GITHUB=1 MISE_INSTALL_HELP=0; \
 	case "$${OS:-}" in \
 		(Windows_NT) \
-			mkdir -p "$(dir $(BOOTSTRAP_MISE))"; \
-			mise_stage="$$(mktemp -d "$(dir $(BOOTSTRAP_MISE)).mise-stage.XXXXXX")"; \
-			MISE_INSTALL_PATH="$$(cygpath -w "$${mise_stage}/mise.exe")" powershell.exe -NoProfile -Command '$$ErrorActionPreference = "Stop"; Invoke-RestMethod https://mise.run/powershell | Invoke-Expression'; \
-			mv -f "$${mise_stage}/mise.exe" "$(BOOTSTRAP_MISE)" ;; \
+			powershell.exe -NoProfile -Command '$$ErrorActionPreference = "Stop"; Invoke-RestMethod https://mise.run/powershell | Invoke-Expression' ;; \
 		(*) \
 			mkdir -p "$(dir $(BOOTSTRAP_MISE))"; \
 			mise_stage="$$(mktemp -d "$(dir $(BOOTSTRAP_MISE)).mise-stage.XXXXXX")"; \
