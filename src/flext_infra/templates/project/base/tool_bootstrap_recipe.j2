@@ -109,6 +109,14 @@
 {%- endif %}
 {%- endmacro %}
 
+{#- The reader that executes holds its own trust: Mise releases key the trust
+    store differently (2026.12.0 writes a full-hash entry that 2026.11.11 does
+    not read), so a newer host bootstrap's trust leaves the pinned reader
+    refusing the checkout's config. -#}
+{% macro mise_reader_trust(project_root) -%}
+	MISE_LOCKFILE=0 "$$mise_reader" trust "{{ project_root }}/.mise.toml";
+{%- endmacro %}
+
 {#- Setup never writes a lock: the committed mise.lock is the only authority.
     The self-managed entry is provisioned from that pin, and a lock that pins
     none stops before provisioning with the upgrade remedy. The resolved reader
@@ -139,6 +147,7 @@
 				*) printf 'ERROR: installed Mise %s still does not report the locked %s after the locked reinstall\n' "$$mise_reader" "$$mise_pin" >&2; exit 2 ;; \
 			esac ;; \
 	esac; \
+	{{ mise_reader_trust(project_root) }} \
 {%- endmacro %}
 
 {% macro mise_declared_reader(project_root, toolchain) -%}
@@ -149,7 +158,9 @@
 		"{{ toolchain.mise_version }} "*) : ;; \
 		*) printf 'ERROR: the resolved Mise reader %s does not report the declared {{ toolchain.mise_version }}; run make upg\n' "$$mise_reader" >&2; exit 2 ;; \
 	esac; \
-{%- endif %}{%- endmacro %}
+{%- endif %}
+	{{ mise_reader_trust(project_root) }} \
+{%- endmacro %}
 
 {#- Setup acquires the declared Mise, provisions the committed self pin, and
     installs the declared toolchain from that pin before the lifecycle. -#}
