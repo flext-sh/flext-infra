@@ -113,7 +113,10 @@
     The self-managed entry is provisioned from that pin, and a lock that pins
     none stops before provisioning with the upgrade remedy. The resolved reader
     must report the release that lock pins; a genuine release that does not is
-    replaced from that same pin before any tool install or lifecycle. -#}
+    replaced from that same pin before any tool install or lifecycle. That
+    reader then trusts the checkout itself: a newer acquisition Mise records
+    trust in a format the pinned reader (and so .envrc) cannot see, and
+    replaces the reader's entry whenever it trusts. -#}
 {% macro mise_locked_reader(project_root, toolchain) -%}
 	bootstrap_stage=lock-pin; \
 	if MISE_LOCKED=1 "$(BOOTSTRAP_MISE)" -C "{{ project_root }}" install --yes "{{ toolchain.mise_selector }}"; then :; else \
@@ -139,12 +142,15 @@
 				*) printf 'ERROR: installed Mise %s still does not report the locked %s after the locked reinstall\n' "$$mise_reader" "$$mise_pin" >&2; exit 2 ;; \
 			esac ;; \
 	esac; \
+	bootstrap_stage=reader-trust; \
+	"$$mise_reader" trust "{{ project_root }}/.mise.toml"; \
 {%- endmacro %}
 
 {% macro mise_declared_reader(project_root, toolchain) -%}
 	MISE_LOCKFILE=0 "$(BOOTSTRAP_MISE)" -C "{{ project_root }}" install --yes "{{ toolchain.mise_selector }}"; \
 	mise_reader="$$(MISE_LOCKFILE=0 "$(BOOTSTRAP_MISE)" -C "{{ project_root }}" which mise)"; \
 	if [ "$${OS:-}" = Windows_NT ]; then mise_reader="$$(cygpath --unix "$$mise_reader")"; fi; \
+	"$$mise_reader" trust "{{ project_root }}/.mise.toml"; \
 {% if toolchain.mise_version != "latest" %}	case "$$(MISE_LOCKFILE=0 "$$mise_reader" --version)" in \
 		"{{ toolchain.mise_version }} "*) : ;; \
 		*) printf 'ERROR: the resolved Mise reader %s does not report the declared {{ toolchain.mise_version }}; run make upg\n' "$$mise_reader" >&2; exit 2 ;; \
