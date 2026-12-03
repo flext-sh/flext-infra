@@ -296,25 +296,58 @@ class TestsFlextInfraAuditorCodeblocks:
         tm.ok(report.passed)
 
     @staticmethod
-    def test_fixer_keeps_import_only_documentation_examples(tmp_path: Path) -> None:
-        """An example made of imports keeps every line through the fixer.
+    @c.Tests.MARK.parametrize(
+        "example",
+        [
+            # flext-core docs/architecture/clean-architecture.md:59
+            (
+                "# \u2705 Correct: application layer depends on domain + foundation\n"
+                "from flext_core import FlextDispatcher, r\n"
+                "\n"
+                "# \u274c Forbidden: foundation pulling from application\n"
+                "from flext_core import FlextDispatcher"
+                "  # not allowed inside result.py\n"
+            ),
+            # flext-core docs/development/contributing.md:327
+            (
+                "# \u2705 Good - Direct imports\n"
+                "from flext_core import FlextContainer\n"
+                "from flext_core import FlextContext\n"
+                "from flext_core import FlextDispatcher\n"
+                "from flext_core import FlextModels\n"
+                "from flext_core import FlextSettings\n"
+                "from flext_core import d, e, h, p, r, s, t, u, x\n"
+                "\n"
+                "# \u274c Bad - Star imports in production code\n"
+                "from flext_core import *\n"
+                "\n"
+                "# \u274c Bad - Relative imports in public APIs\n"
+                "from .result import r, p\n"
+            ),
+        ],
+        ids=["clean-architecture-59", "contributing-327"],
+    )
+    def test_promoted_documentation_examples_keep_every_line(
+        tmp_path: Path,
+        example: str,
+    ) -> None:
+        """A promoted ``text`` example survives promotion and the fixer verbatim.
 
-        Premise (flext-s2ugf.3.13): a promoted ``text`` fence showing the allowed
-        and forbidden imports lost both lines to Ruff's unused-import fix.
+        Premise (flext-s2ugf.3.13): both flext-core blocks lost their import
+        lines to Ruff's unused-import fix after promotion to ``python``.
         """
-        example = (
-            "```python\n"
-            "# Allowed: application layer depends on domain + foundation\n"
-            "from flext_core import FlextDispatcher, r\n"
-            "```\n"
+        scope = TestsFlextInfraAuditorCodeblocks._fence_scope(
+            tmp_path,
+            f"```text\n{example}```\n",
         )
-        scope = TestsFlextInfraAuditorCodeblocks._fence_scope(tmp_path, example)
         snippet = tmp_path / "docs/snippet.md"
         original = snippet.read_text(encoding="utf-8")
 
-        repaired = u.Infra.fix_python_codeblocks(scope, path=snippet, content=original)
+        promoted, count = u.Infra.docs_promote_hidden_python_fences(original)
+        repaired = u.Infra.fix_python_codeblocks(scope, path=snippet, content=promoted)
 
-        tm.that(repaired, has="from flext_core import FlextDispatcher, r\n")
+        tm.that(count, eq=1)
+        tm.that(repaired, eq=f"```python\n{example}```\n")
 
     @staticmethod
     def test_fixer_publishes_partial_repair_and_audit_keeps_residue(
@@ -323,8 +356,7 @@ class TestsFlextInfraAuditorCodeblocks:
         """Ruff exit 1 repairs what it can; the audit still fails on the rest."""
         scope = TestsFlextInfraAuditorCodeblocks._fence_scope(
             tmp_path,
-            "```python\nimport sys\nimport os\n\n"
-            "result = unavailable_name(os, sys)\n```\n",
+            "```python\nresult = unavailable_name();\n```\n",
         )
         snippet = tmp_path / "docs/snippet.md"
         original = snippet.read_text(encoding="utf-8")
@@ -332,8 +364,8 @@ class TestsFlextInfraAuditorCodeblocks:
         repaired = u.Infra.fix_python_codeblocks(scope, path=snippet, content=original)
         snippet.write_text(repaired, encoding="utf-8")
 
-        tm.that(repaired, has="import os\nimport sys\n")
-        tm.that(repaired, has="unavailable_name(os, sys)")
+        tm.that(repaired, has="result = unavailable_name()\n")
+        tm.that(repaired, lacks="unavailable_name();")
         issues = u.Infra.docs_python_codeblock_issues(scope)
         tm.that(len(issues), eq=1)
         tm.that(issues[0].issue_type, eq="python_codeblock")
