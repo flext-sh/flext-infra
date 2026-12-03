@@ -265,12 +265,9 @@ class TestsFlextInfraMarkdownFormatAndCodeGates:
         tm.that(execution.issues[0].message, has=c.Infra.MARKDOWN_CONFIG_FILENAME)
         tm.that(document.read_text(encoding="utf-8"), eq=content)
 
-    def test_code_gate_notest_only_blocks_are_examined_clean(
-        self,
-        tmp_path: Path,
-    ) -> None:
-        """A ``notest`` fence is not embedded code to check (#1223 selection)."""
-        project_dir = u.Tests.mk_project(tmp_path, "markdown-code-notest")
+    def test_code_gate_reports_broken_python_fence(self, tmp_path: Path) -> None:
+        """A fence written as Python is Python: broken syntax fails loudly."""
+        project_dir = u.Tests.mk_project(tmp_path, "markdown-code-broken")
         (project_dir / "README.md").write_text(self.NOTEST_PSEUDO, encoding="utf-8")
         # Gates select a checkout by its tracked files.
         u.Tests.initialize_git_repo(project_dir)
@@ -278,8 +275,9 @@ class TestsFlextInfraMarkdownFormatAndCodeGates:
 
         tm.ok(gate.selected_for(project_dir, u.Tests.gate_context(project_dir)))
         result = gate.check(project_dir, u.Tests.gate_context(tmp_path))
-        tm.ok(result.result.passed)
-        tm.that(result.issues, empty=True)
+        tm.fail(result.result.passed)
+        tm.that(len(result.issues), eq=1)
+        tm.that(result.issues[0].message, has="does not compile")
 
     def test_code_gate_fix_splices_formatted_block_back(self, tmp_path: Path) -> None:
         """`make check` formats fenced blocks whose round-trip recompiles cleanly."""
@@ -301,10 +299,11 @@ class TestsFlextInfraMarkdownFormatAndCodeGates:
         tm.that(readme.read_text(encoding="utf-8"), eq=self.FORMATTED)
 
     def test_code_gate_fix_splices_block_after_fragment(self, tmp_path: Path) -> None:
-        """A parseable block keeps its extractor index after a ``notest`` fragment.
+        """A parseable block keeps its extractor index after a broken fragment.
 
         Regression: enumerating only parseable blocks shifted every later
-        source name, so a valid block after a fragment was never spliced.
+        source name, so a valid block after a fragment was never spliced. The
+        fragment still fails the run: formatting cannot repair Python syntax.
         """
         project_dir = u.Tests.mk_project(tmp_path, "markdown-code-fix-after-fragment")
         readme = project_dir / "README.md"
@@ -318,7 +317,8 @@ class TestsFlextInfraMarkdownFormatAndCodeGates:
 
         result = FlextInfraGatesMarkdownCode(tmp_path).fix(project_dir, context)
 
-        tm.ok(result.result.passed)
+        tm.fail(result.result.passed)
+        tm.that(len(result.issues), eq=1)
         tm.that(readme.read_text(encoding="utf-8"), eq=self.FRAGMENT_THEN_FORMATTED)
 
     def test_code_gate_fix_preserves_fragment_for_syntax_owner(
@@ -481,3 +481,66 @@ class TestsFlextInfraMarkdownFormatAndCodeGates:
                 project_dir, u.Tests.gate_context(project_dir)
             )
         )
+
+
+class TestsFlextInfraMarkdownCodeHiddenPythonGate:
+    """Public contract for Python hidden behind a neutral fence language."""
+
+    HIDDEN_PYTHON = "# Test\n\n```text\nx=1\n```\n"
+    PROMOTED_PYTHON = "# Test\n\n```python\nx = 1\n```\n"
+    TEXT_FRAGMENT = "# Test\n\n```text\nsrc/\n├── example.py\n└── target.py\n```\n"
+
+    def test_code_gate_reports_python_hidden_behind_text_fence(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """Compiling Python under a ``text`` flag is a finding, never invisible."""
+        project_dir = u.Tests.mk_project(tmp_path, "markdown-code-hidden")
+        (project_dir / "README.md").write_text(self.HIDDEN_PYTHON, encoding="utf-8")
+        u.Tests.initialize_git_repo(project_dir)
+
+        result = FlextInfraGatesMarkdownCode(tmp_path).check(
+            project_dir,
+            u.Tests.gate_context(tmp_path),
+        )
+
+        tm.fail(result.result.passed)
+        tm.that(len(result.issues), eq=1)
+        tm.that(result.issues[0].message, has="hidden")
+
+    def test_code_gate_fix_promotes_hidden_python(self, tmp_path: Path) -> None:
+        """The repair pass relabels the fence and formats the block in one effect."""
+        project_dir = u.Tests.mk_project(tmp_path, "markdown-code-promote")
+        readme = project_dir / "README.md"
+        readme.write_text(self.HIDDEN_PYTHON, encoding="utf-8")
+        u.Tests.initialize_git_repo(project_dir)
+        context = m.Infra.GateContext(
+            repository_root=tmp_path,
+            reports_dir=tmp_path,
+            apply_fixes=True,
+        )
+
+        result = FlextInfraGatesMarkdownCode(tmp_path).fix(project_dir, context)
+
+        tm.ok(result.result.passed)
+        tm.that(result.outcome, eq=c.Infra.ToolOutcome.CLEAN)
+        tm.that(readme.read_text(encoding="utf-8"), eq=self.PROMOTED_PYTHON)
+
+    def test_code_gate_keeps_non_python_text_fence(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """A text fence that does not compile is prose and stays byte-identical."""
+        project_dir = u.Tests.mk_project(tmp_path, "markdown-code-text-prose")
+        readme = project_dir / "README.md"
+        readme.write_text(self.TEXT_FRAGMENT, encoding="utf-8")
+        u.Tests.initialize_git_repo(project_dir)
+
+        result = FlextInfraGatesMarkdownCode(tmp_path).check(
+            project_dir,
+            u.Tests.gate_context(tmp_path),
+        )
+
+        tm.ok(result.result.passed)
+        tm.that(result.issues, empty=True)
+        tm.that(readme.read_text(encoding="utf-8"), eq=self.TEXT_FRAGMENT)

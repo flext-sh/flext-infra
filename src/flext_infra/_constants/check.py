@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import ast
 import re
 from collections.abc import Mapping, Sequence
 from enum import StrEnum, unique
@@ -515,8 +516,24 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
         "``rumdl fmt --check`` unified-diff header pair naming one file the "
         "formatter would rewrite; consecutive lines carry the same path."
     )
+    RUFF_COMPLETED_EXIT_CODES: ClassVar[frozenset[int]] = frozenset({0, 1})
+    "Ruff exit statuses of a completed run (clean, or diagnostics reported)."
     MARKDOWN_CODE_LANGUAGE: ClassVar[str] = "python"
     "Fence language prefix (``python``, ``python3``) the embedded-code gates own."
+    MARKDOWN_CODE_HIDDEN_LANGUAGES: ClassVar[frozenset[str]] = frozenset({
+        "",
+        "text",
+        "tex",
+    })
+    "Neutral fence languages that hide a Python body from the embedded-code gates."
+    MARKDOWN_CODE_PYTHON_DECLARATIONS: ClassVar[tuple[type[ast.AST], ...]] = (
+        ast.Import,
+        ast.ImportFrom,
+        ast.FunctionDef,
+        ast.AsyncFunctionDef,
+        ast.ClassDef,
+    )
+    "AST nodes that make a fence body Python source rather than prose or data."
     MARKDOWN_CODE_DOCTEST_PROMPT: ClassVar[str] = ">>>"
     "Interactive prompt every stdlib doctest example starts with."
     MARKDOWN_CODE_SOURCE_FORMAT: ClassVar[str] = "{}_b{}.py"
