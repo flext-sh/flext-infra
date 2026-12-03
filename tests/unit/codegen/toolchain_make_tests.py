@@ -11,6 +11,7 @@ import shutil
 import sys
 from pathlib import Path
 
+from flext_infra import config
 from tests import c, m, tm, u
 
 
@@ -66,3 +67,64 @@ class TestsFlextInfraToolchainMake:
             tm.that(process.stdout, has=f"SELF_MAKE_EXECUTABLE := {native_make}")
             tm.that(process.stdout, lacks="ADMISSION_SYSTEMD_RUN :=")
         tm.that(shim.resolve(), eq=Path(sys.executable).resolve())
+
+    @staticmethod
+    @c.Tests.MARK.slow
+    @c.Tests.MARK.parametrize("source", ["xdg", "home"])
+    def test_bootstrap_mise_follows_the_mise_data_dir_fallbacks(
+        tmp_path: Path,
+        source: str,
+    ) -> None:
+        """Without MISE_DATA_DIR the pinned release lives under Mise's default data dir.
+
+        XDG_DATA_HOME/mise when set, else HOME/<posix_data_home>/mise; never the
+        shared ~/.local/bin/mise (flext-s2ugf.2.5).
+        """
+        project = tmp_path / "project"
+        workspace = u.Tests.standalone_workspace(project)
+        u.Tests.copy_tracked_mise_seeds(project)
+        (project / c.Infra.MAKEFILE_FILENAME).write_text(
+            u.Tests.conform_makefile_text(project, workspace),
+            encoding=c.DEFAULT_ENCODING,
+        )
+        toolchain = config.Infra.codegen.toolchain
+        home = tmp_path / "home"
+        environment = {"HOME": str(home), "MISE_DATA_DIR": ""}
+        if source == "xdg":
+            data_home = tmp_path / "xdg-data"
+            environment["XDG_DATA_HOME"] = str(data_home)
+        else:
+            data_home = home / toolchain.mise_bootstrap.posix_data_home
+            environment["XDG_DATA_HOME"] = ""
+        process = tm.ok(
+            u.Cli.run_raw(
+                [c.Infra.MAKE, "-pn", "help"],
+                cwd=project,
+                options=m.Cli.ProcessOptions(
+                    env=environment,
+                    remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
+                ),
+            )
+        )
+
+        expected = (
+            data_home
+            / toolchain.mise_bootstrap.data_dir_name
+            / toolchain.mise_bootstrap_binary
+        )
+        tm.that(
+            process.stdout,
+            has=f"BOOTSTRAP_MISE := {expected}\n",
+            msg=process.stdout[-2000:] + process.stderr,
+        )
+        tm.that(process.stdout, lacks="/.local/bin/mise")
+
+    @staticmethod
+    @c.Tests.MARK.parametrize("version", ["../../escape", "a/b", ".."])
+    def test_bootstrap_binary_rejects_path_traversal(version: str) -> None:
+        """A version that would leave the data dir is rejected before rendering."""
+        toolchain = config.Infra.codegen.toolchain.model_copy(
+            update={"mise_version": version},
+        )
+        with u.Tests.raises(ValueError, match="must not traverse"):
+            _ = toolchain.mise_bootstrap_binary

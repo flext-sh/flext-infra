@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import importlib
 import os
+import shutil
 import sys
+import tempfile
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -35,6 +37,7 @@ _TRACKED_CODEGEN_CONFIG_PATH = (
     / c.Infra.CODEGEN_CONFIG_FILENAME
 )
 _TRACKED_CODEGEN_CONFIG_BYTES = pytest.StashKey[bytes]()
+_MISE_STATE = pytest.StashKey[Path]()
 _SCRATCH_PUBLICATION_VARIABLE = (
     f"{FlextCliSettings.model_config.get('env_prefix')}CLI_PUBLISH_DURABLE"
 )
@@ -129,6 +132,24 @@ def pytest_sessionstart(session: pytest.Session) -> None:
 
     """
     os.environ[_SCRATCH_PUBLICATION_VARIABLE] = c.ParserBooleanToken.FALSE
+    # Tests trust throwaway checkouts; in the user's Mise store those entries
+    # outlived their directories by the tens of thousands (flext-0eo4p). Every
+    # trust write stays in session-owned state; the repository's own config is
+    # read by setting, never by a trust write.
+    mise_state = Path(tempfile.mkdtemp(prefix="flext-infra-mise-state-"))
+    session.stash[_MISE_STATE] = mise_state
+    os.environ["MISE_STATE_DIR"] = str(mise_state)
+    os.environ["MISE_TRUSTED_CONFIG_PATHS"] = os.pathsep.join(
+        filter(
+            None,
+            (
+                os.environ.get("MISE_TRUSTED_CONFIG_PATHS"),
+                str(
+                    Path(__file__).resolve().parent.parent / c.Infra.MISE_TOML_FILENAME
+                ),
+            ),
+        )
+    )
     FlextCliSettings.reset_for_testing()
     if FlextCliSettings.fetch_global().cli_publish_durable:
         msg = f"{_SCRATCH_PUBLICATION_VARIABLE} did not select SCRATCH"
@@ -140,6 +161,7 @@ def pytest_sessionstart(session: pytest.Session) -> None:
 
 def pytest_sessionfinish(session: pytest.Session) -> None:
     """Fail loud on a tracked config write."""
+    shutil.rmtree(session.stash[_MISE_STATE])
     if (
         _TRACKED_CODEGEN_CONFIG_PATH.read_bytes()
         != session.stash[_TRACKED_CODEGEN_CONFIG_BYTES]
