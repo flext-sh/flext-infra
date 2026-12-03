@@ -395,7 +395,7 @@ wheels = [
 [[package]]
 name = "flext-cli"
 version = "0.12.1"
-source = { git = "https://github.com/flext-sh/flext-cli.git?rev=0.12.0-dev#c91364342cdb8e51016534e2c58323296ccc8083" }
+source = { git = "https://github.com/flext-sh/flext-cli.git?rev=0.12.0-dev#d47f96341d0caf971f53ebe051efcf440f59ccf6" }
 dependencies = [
     { name = "click" },
     { name = "defusedxml" },
@@ -417,7 +417,7 @@ dependencies = [
 [[package]]
 name = "flext-core"
 version = "0.12.1"
-source = { git = "https://github.com/flext-sh/flext-core.git?rev=0.12.0-dev#17b82960084cabcdb94645978ddad1de8472237b" }
+source = { git = "https://github.com/flext-sh/flext-core.git?rev=0.12.0-dev#4ef2138a824cc0ff2949614b05df1f567a993559" }
 dependencies = [
     { name = "annotated-types" },
     { name = "packaging" },
@@ -604,7 +604,7 @@ dev = [
 [[package]]
 name = "flext-tests"
 version = "0.12.0"
-source = { git = "https://github.com/flext-sh/flext-tests.git?rev=0.12.0-dev#9e1e204698a8cba6c5468b4e35177fc565d72d83" }
+source = { git = "https://github.com/flext-sh/flext-tests.git?rev=0.12.0-dev#b3282c2527d659fb313da7565d3f6fb7c311d89a" }
 dependencies = [
     { name = "docker" },
     { name = "flext-cli" },

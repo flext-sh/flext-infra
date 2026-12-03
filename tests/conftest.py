@@ -7,11 +7,13 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import importlib
+import os
 import sys
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from flext_cli import FlextCliSettings
 
 from flext_infra import config
 from flext_infra.services import FlextInfraCliModProgress
@@ -33,6 +35,9 @@ _TRACKED_CODEGEN_CONFIG_PATH = (
     / c.Infra.CODEGEN_CONFIG_FILENAME
 )
 _TRACKED_CODEGEN_CONFIG_BYTES = pytest.StashKey[bytes]()
+_SCRATCH_PUBLICATION_VARIABLE = (
+    f"{FlextCliSettings.model_config.get('env_prefix')}CLI_PUBLISH_DURABLE"
+)
 
 
 @pytest.fixture(scope="session")
@@ -111,12 +116,23 @@ def real_git_repo(tmp_path: Path) -> Path:
 
 
 def pytest_sessionstart(session: pytest.Session) -> None:
-    """Snapshot the tracked codegen config.
+    """Snapshot the tracked codegen config and declare SCRATCH publication.
 
     The session snapshot of the tracked codegen config lets
     ``pytest_sessionfinish`` prove no test writes the real file
-    (flext-eles2).
+    (flext-eles2). Unit trees are throwaway: file-change publication is
+    declared SCRATCH through the typed CLI setting's environment source,
+    which every per-test settings reset reloads.
+
+    Raises:
+        RuntimeError: If the environment does not select SCRATCH publication.
+
     """
+    os.environ[_SCRATCH_PUBLICATION_VARIABLE] = c.ParserBooleanToken.FALSE
+    FlextCliSettings.reset_for_testing()
+    if FlextCliSettings.fetch_global().cli_publish_durable:
+        msg = f"{_SCRATCH_PUBLICATION_VARIABLE} did not select SCRATCH"
+        raise RuntimeError(msg)
     session.stash[_TRACKED_CODEGEN_CONFIG_BYTES] = (
         _TRACKED_CODEGEN_CONFIG_PATH.read_bytes()
     )
@@ -144,10 +160,14 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
         ValueError: If requires_engine arguments must be canonical engine names.
 
     """
+    # A usefixtures marker added here is too late for the computed fixture
+    # closure; pytest resolves the closure list itself at setup.
+    suite_fixtures = ("suite_cache_home", "runner_ci_context_cleared")
     for item in items:
-        item.add_marker(
-            pytest.mark.usefixtures("suite_cache_home", "runner_ci_context_cleared")
-        )
+        if isinstance(item, pytest.Function):
+            item.fixturenames[:0] = [
+                name for name in suite_fixtures if name not in item.fixturenames
+            ]
     make = config.Infra.codegen.make
     policy = make.ci
     if u.Infra.env_value(policy.variable).strip() != policy.value:
