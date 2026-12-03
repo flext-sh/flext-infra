@@ -1,5 +1,5 @@
 {% from "submodule_setup_recipe.j2" import submodule_setup_recipe -%}
-{% from "tool_bootstrap_recipe.j2" import bootstrap_operation_report, tool_bootstrap_recipe, mise_network_admission, uv_lock_resolution, direnv_allow_governed, mise_declared_reader, mise_staging_cleanup, mise_acquisition, mise_install, toml_projection_preflight, mise_lock_changed, mise_lock_publish -%}
+{% from "tool_bootstrap_recipe.j2" import bootstrap_operation_report, github_credential_refusal, tool_bootstrap_recipe, mise_network_admission, uv_lock_resolution, direnv_allow_governed, mise_declared_reader, mise_staging_cleanup, mise_acquisition, mise_install, toml_projection_preflight, mise_lock_changed, mise_lock_publish -%}
 {% from "runtime_context_recipe.j2" import physical_file_reader, git_root_reader, bootstrap_root_reader, runtime_root_reader -%}
 {% set direnv_tool = toolchain.tools | selectattr("name", "equalto", "direnv") | first -%}
 {% set uv_tool = toolchain.tools | selectattr("name", "equalto", "uv") | first %}
@@ -50,9 +50,26 @@ FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/{{ make.tests_profile_path }}" $(PRO
 
 override SHELL := /bin/sh
 
-# Normalize the GitHub Actions environment before host admission or shell probes.
+# The verb detects its context natively before host admission or shell
+# probes (ADR-037): GitHub Actions exports GITHUB_ACTIONS=true and prek
+# exports PREK_HOOK_STAGE to every Git hook it runs. Callers pass no context
+# parameter; a bare `make <verb>` verifies in CI, runs the commit-stage gates
+# in the pre-commit hook and the local gate set in the pre-push hook, always
+# in the primary check phase.
 ifeq ($(GITHUB_ACTIONS),true)
-override CI := Y
+override {{ make.ci.variable }} := {{ make.ci.value }}
+else ifeq ($(PREK_HOOK_STAGE),pre-commit)
+override {{ make.ci.variable }} := {{ make.ci.pre_commit_value }}
+else ifeq ($(PREK_HOOK_STAGE),pre-push)
+override {{ make.ci.variable }} := {{ make.ci.local_value }}
+endif
+# A phase inherited from the caller's environment never selects the complete
+# check in a natively detected CI or hook context; check-full passes its phase
+# on the private submake's command line, which this does not touch.
+ifneq ($(GITHUB_ACTIONS)$(PREK_HOOK_STAGE),)
+ifeq ($(origin CHECK_PHASE),environment)
+override CHECK_PHASE := primary
+endif
 endif
 
 # === SECTION: host admission (managed) ===
@@ -409,11 +426,13 @@ override GITHUB_AUTH_DIAGNOSTIC := github-auth source=$(subst command,{{ make.gi
 	extraction-exit=$(if $(filter command,$(GITHUB_AUTH_SOURCE)),$(or $(GITHUB_CREDENTIAL_STATUS),not-selected),not-selected) \
 	present=$(if $(GITHUB_TOKEN),yes,no) \
 	ci=$(if $(filter {{ make.ci.value }},$({{ make.ci.variable }})),ci,$(if $(filter {{ make.ci.local_value }},$({{ make.ci.variable }})),local,unset))
+{% if "status" in ((profile.verbs + (extra_verbs | list)) | map(attribute="name") | list) %}
 ifeq ($(MAKECMDGOALS),status)
 ifneq ($(filter status,$(PUBLIC_VERBS)),)
 $(info $(GITHUB_AUTH_DIAGNOSTIC))
 endif
 endif
+{% endif %}
 
 # Git and Mise discovery share the runtime boundary: an attached member's
 # verbs read workspace paths through the workspace runtime.
@@ -503,7 +522,7 @@ export FLEXT_INFRA_PYTHON UV_PROJECT_ENVIRONMENT VIRTUAL_ENV PATH RUNTIME_ROOT
 # the locked toolchain (_upg_toolchain) before any stage resolves through it.
 TOOL_BOOTSTRAP_LIFECYCLE := _setup_native_prepare
 {{ tool_bootstrap_recipe("_bootstrap_setup_tools", "$(PROJECT_ROOT)", toolchain, mise_install_tools, "$(SELF_MAKE) $(TOOL_BOOTSTRAP_LIFECYCLE)", make, bootstrap_report_shell_literal, bootstrap_report_relative_path) }}
-_bootstrap_setup_tools: _builtin_require_workspace _builtin_require_github_credential
+_bootstrap_setup_tools: _builtin_require_workspace
 
 # Local and CI consume the same native project/workspace declarations and lock.
 # Setup always bootstraps: `uv sync --frozen` installs exactly the committed
@@ -721,7 +740,7 @@ SYNC_UPGRADE_EXECUTOR_WITH = $(call TARGET_ENVIRONMENT,$(FLEXT_INFRA_EXECUTOR_VE
 # every member's declared extras and groups, without copying dependency graphs,
 # and compiles the bytecode once, so the first import in a new lane never pays
 # the compilation inside a test's time limit.
-{% set setup_sync_arguments = ["--all-extras", "--all-groups", "--link-mode", uv_link_mode] %}
+{% set setup_sync_arguments = ["--all-extras", "--all-groups", "--compile-bytecode", "--link-mode", uv_link_mode] %}
 {% if make_profile == "workspace" %}{% set setup_sync_arguments = setup_sync_arguments + ["--all-packages"] %}{% endif %}
 {% if toolchain.native_isolation -%}
 override SETUP_SYNC_ARGS := {{ (setup_sync_arguments + ["--no-editable"]) | join(" ") }}
@@ -945,14 +964,7 @@ _builtin_setup_submodules: _builtin_require_workspace
 .PHONY: _builtin_require_github_credential
 _builtin_require_github_credential:
 	@set -eu; \
-	if [ "$(GITHUB_CREDENTIAL_SOURCE)" = command ] && { [ "$(GITHUB_CREDENTIAL_STATUS)" != 0 ] || [ -z "$${GITHUB_TOKEN:-}" ]; }; then \
-		{{ bootstrap_operation_report("$(PROJECT_ROOT)", toolchain, bootstrap_report_shell_literal, bootstrap_report_relative_path) }} \
-		bootstrap_stage=network-auth; \
-		printf '%s\n' '$(GITHUB_AUTH_DIAGNOSTIC)' >&2; \
-		printf 'ERROR: the declared GitHub credential command %s exited %s without a token; refusing anonymous network access\n' '{{ make.github_credential_command | join(" ") }}' '$(GITHUB_CREDENTIAL_STATUS)' >&2; \
-		[ "$(GITHUB_CREDENTIAL_STATUS)" = 0 ] || exit "$(GITHUB_CREDENTIAL_STATUS)"; \
-		exit 2; \
-	fi
+	{{ github_credential_refusal(make, bootstrap_operation_report("$(PROJECT_ROOT)", toolchain, bootstrap_report_shell_literal, bootstrap_report_relative_path)) }}
 
 # Native Mise, not a shell parser, resolves the declared locked self entry.
 .PHONY: _builtin_require_mise
@@ -1194,7 +1206,7 @@ _builtin-check-full:
 	+@$(SELF_MAKE) _activated-check CHECK_PHASE=complete
 
 _builtin-lints: _builtin_require_environment
-	@{{ check_run("check", " --scope self --gates " ~ make.lints_gates | join(" --gates ")) }}
+	@{{ check_run("check", " --scope self --gates " ~ make.lints_gates | join(",")) }}
 
 _builtin-tests: _builtin_tests_all
 _builtin-tests-full: _builtin_tests_full_all

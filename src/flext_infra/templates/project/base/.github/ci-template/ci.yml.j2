@@ -16,8 +16,6 @@ jobs:
     name: ci
     runs-on: ubuntu-latest
     timeout-minutes: 120
-    env:
-      {{ make.ci.variable }}: {{ make.ci.value }}
     steps:
       - name: Checkout repository
         uses: {{ github_actions["checkout"].repository }}@{{ github_actions["checkout"].version }}

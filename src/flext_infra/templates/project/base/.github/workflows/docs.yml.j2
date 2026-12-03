@@ -70,7 +70,7 @@ jobs:
       # (operator 2026-12-01).
 {%- for step in make.workflow if step.verb == "check" and step.phase == "primary" %}
 {%- if loop.first %}
-      - name: Check documentation sources
+      - name: {{ step.make_command }} (blocking)
         run: {{ step.make_command }}
 {%- endif %}
 {%- endfor %}
