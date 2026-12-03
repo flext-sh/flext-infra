@@ -248,8 +248,8 @@ written. After resolution,
 `flext-infra deps upg-bounds --repository-root <root>` writes each upg-owned
 floor (`floors = [...]`) or pin (`pins = [...]`) from the project's own
 `uv.lock`, so an owned bound is always inside the window, and the locks record
-it without upgrading. Current generated `make upg` converges the root Mise lock before this Python
-lifecycle: native `mise lock --upgrade`, then `mise lock --bump` only when its
+it without upgrading. Current generated `make upg` converges the root Mise
+lock before this Python lifecycle: native `mise lock --upgrade`, then `mise lock --bump` only when its
 JSON preview is not `[]`. A governed member whose Mise manifest is
 byte-identical to the root's receives that exact lock, published by atomic
 rename; a member whose manifest differs resolves natively in its own checkout,

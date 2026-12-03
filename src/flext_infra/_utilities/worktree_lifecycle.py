@@ -47,6 +47,7 @@ class FlextInfraWorktreeLifecycle:
         )
         if cleanup.failure:
             return r[str].from_failure(cleanup)
+        removed = "; ".join(receipt.summary for receipt in cleanup.value)
         if created_branch_oid is not None:
             branch_cleanup = FlextInfraUtilitiesGitSemanticPublish.git_delete_ref(
                 m.Infra.GitDeleteRefRequest(
@@ -56,8 +57,10 @@ class FlextInfraWorktreeLifecycle:
                 ),
             )
             if branch_cleanup.failure:
-                return r[str].from_failure(branch_cleanup)
-        removed = "; ".join(receipt.summary for receipt in cleanup.value)
+                return r[str].fail(
+                    f"worktree setup failed: {setup_error}; lane removed ({removed}) "
+                    f"but branch cleanup failed: {branch_cleanup.error}",
+                )
         return r[str].fail(
             f"worktree setup failed: {setup_error}; clean lane rolled back ({removed})",
         )
