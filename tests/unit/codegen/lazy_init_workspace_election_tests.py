@@ -60,12 +60,14 @@ class TestsFlextInfraLazyInitWorkspaceElection:
 
     @staticmethod
     def _run_plan(
-        workspace: Path, repository: Path, *, check_only: bool = False
+        workspace: Path, *repositories: Path, check_only: bool = False
     ) -> int:
         """Plan with installed providers and publish through the shared owner.
 
         Returns:
-            The number of remaining effects, or zero after publication.
+            The effects fresh plans still require across ``repositories``,
+            processed in order; after publication the same process re-plans,
+            so zero is the fixed point.
 
         """
         output = u.Tests.run_lazy_init_probe(
@@ -73,15 +75,21 @@ class TestsFlextInfraLazyInitWorkspaceElection:
             "from flext_infra import u\n"
             "from flext_infra.codegen import FlextInfraCodegenLazyInit\n"
             "import sys\n"
-            "root = Path(sys.argv[1])\n"
-            "service = FlextInfraCodegenLazyInit(repository_root=root)\n"
-            "plans = service.plan_files().unwrap()\n"
-            "if sys.argv[2] == 'check':\n"
-            "    print(sum(u.Infra.codegen_file_requires_effect(p) for p in plans))\n"
-            "else:\n"
-            "    u.Infra.publish_codegen_plans(root, plans).unwrap()\n"
-            "    print(0)\n",
-            arguments=(str(repository), "check" if check_only else "publish"),
+            "remaining = 0\n"
+            "for root in map(Path, sys.argv[2:]):\n"
+            "    plans = FlextInfraCodegenLazyInit(repository_root=root)"
+            ".plan_files().unwrap()\n"
+            "    if sys.argv[1] == 'publish':\n"
+            "        u.Infra.publish_codegen_plans(root, plans).unwrap()\n"
+            "        plans = FlextInfraCodegenLazyInit(repository_root=root)"
+            ".plan_files().unwrap()\n"
+            "    remaining += sum("
+            "u.Infra.codegen_file_requires_effect(p) for p in plans)\n"
+            "print(remaining)\n",
+            arguments=(
+                "check" if check_only else "publish",
+                *(str(repository) for repository in repositories),
+            ),
             runtime_root=workspace,
         )
         return int(output[-1])
@@ -166,10 +174,9 @@ class TestsFlextInfraLazyInitWorkspaceElection:
             (str(owner_repo), str(middle_repo), str(child_repo)),
             session_runtime,
         )
-        tm.that(self._run_plan(workspace, middle_repo), eq=0)
-        tm.that(self._run_plan(workspace, middle_repo, check_only=True), eq=0)
-        tm.that(self._run_plan(workspace, child_repo), eq=0)
-        tm.that(self._run_plan(workspace, child_repo, check_only=True), eq=0)
+        # Planning reads sources from disk, so the child plan sees the
+        # middle publication from the same interpreter, in dependency order.
+        tm.that(self._run_plan(workspace, middle_repo, child_repo), eq=0)
         tm.that(
             u.Tests.run_lazy_init_probe(
                 "import flext_ws_child as child\n"
