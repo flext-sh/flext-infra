@@ -1,0 +1,6 @@
+{#- The structured gate receipts both CI uploads archive: original receipts and
+    check SARIF/Markdown, never raw logs. One definition, so the success and
+    failure uploads cannot drift. -#}
+{% macro gate_receipt_globs(report_root, receipts_dir, original_receipt) %}            {{ report_root }}{{ receipts_dir }}/**/{{ original_receipt }}
+            {{ report_root }}{{ receipts_dir }}/**/check/**/*.sarif
+            {{ report_root }}{{ receipts_dir }}/**/check/**/*.md{% endmacro %}

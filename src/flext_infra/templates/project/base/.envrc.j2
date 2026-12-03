@@ -38,6 +38,8 @@ else
   mise_data_root="${MISE_DATA_DIR:-${XDG_DATA_HOME:-${HOME}/{{ toolchain.mise_bootstrap.posix_data_home }}}/{{ toolchain.mise_bootstrap.data_dir_name }}}"
   bootstrap_mise="${mise_data_root}/{{ toolchain.mise_bootstrap_binary }}"
 fi
+export MISE_DATA_DIR="${mise_data_root}"
+readonly MISE_DATA_DIR mise_data_root
 GIT_DISCOVERY_ROOT="$( {{ git_root_reader('"${PROJECT_ROOT}"') }} )"
 BOOTSTRAP_ROOT="$( {{ bootstrap_root_reader('"${PROJECT_ROOT}"', '"${GIT_DISCOVERY_ROOT}"') }} )"
 RUNTIME_ROOT="$( {{ runtime_root_reader('"${PROJECT_ROOT}"', '"${BOOTSTRAP_ROOT}"', uv_tool, native_environment_unset, mise_config_filename, reader_mise='"${bootstrap_mise}"') }} )"
@@ -115,7 +117,7 @@ mise_environment="$(
   MISE_LOCKED=1 "${mise_binary}" -C "${RUNTIME_ROOT}" env --shell bash
 )" || return $?
 eval "${mise_environment}"
-unset mise_environment host_shims mise_data_root
+unset mise_environment host_shims
 # The project registry belongs to the native environment evaluation above.
 unset MISE_CONFIG_DIR MISE_GLOBAL_CONFIG_FILE MISE_SYSTEM_CONFIG_DIR
 # End SECTION: mise activation

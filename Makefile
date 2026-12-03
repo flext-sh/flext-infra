@@ -476,7 +476,10 @@ endif
 endif
 ifneq ($(GITHUB_CREDENTIAL_EXECUTABLE),)
 override GITHUB_CREDENTIAL_SOURCE := command
-override GITHUB_TOKEN := $(shell $(HOST_MISE_SCOPE) MISE_AUTO_INSTALL=0 "$(BOOTSTRAP_MISE)" -C "$$HOME" exec -- gh auth token)
+# Before acquisition the pinned Mise does not exist yet (fresh machine); the
+# credential command found on PATH then answers directly, so `make upg` can
+# still authenticate the download that installs Mise.
+override GITHUB_TOKEN := $(shell if [ -x "$(BOOTSTRAP_MISE)" ]; then $(HOST_MISE_SCOPE) MISE_AUTO_INSTALL=0 "$(BOOTSTRAP_MISE)" -C "$$HOME" exec -- gh auth token; else gh auth token; fi)
 override GITHUB_CREDENTIAL_STATUS := $(.SHELLSTATUS)
 endif
 endif
