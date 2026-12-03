@@ -208,13 +208,19 @@ class FlextInfraUtilitiesDocsScopeBuild(
                 selected_names,
                 output_dir,
             )
+            # The root has one scope: a curated site replaces the root scope,
+            # and a governed "." selection is the root scope itself.
             if any(
                 scope.path == repository_root
                 and FlextInfraUtilitiesDocsScope.is_curated_docs_scope(scope)
                 for scope in selected
             ):
                 scopes.clear()
-            scopes.extend(selected)
+            scopes.extend(
+                scope
+                for scope in selected
+                if not (scopes and scope.path == repository_root)
+            )
             return tuple(scopes)
         scopes.extend(
             FlextInfraUtilitiesDocsScopeBuild._doc_scope(
