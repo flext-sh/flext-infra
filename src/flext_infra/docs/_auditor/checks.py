@@ -89,6 +89,10 @@ class FlextInfraDocsAuditorChecks:
             ("command-contract", u.Infra.docs_command_contract_issues),
             ("docstrings", u.Infra.docs_public_docstring_issues),
             ("python-codeblocks", u.Infra.docs_python_codeblock_issues),
+            (
+                "python-fence-language",
+                u.Infra.docs_python_fence_language_issues,
+            ),
         )
         checks = {part.strip() for part in check.split(",") if part.strip()}
         if not checks or "all" in checks:

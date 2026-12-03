@@ -484,10 +484,17 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
             return cls._checkout_origin_source(repository_root, policy_branch)
         configured_runtime = settings.Infra.runtime_root
         candidates = [repository_root / c.PYPROJECT_FILENAME]
-        if configured_runtime:
-            candidates.append(
-                Path(configured_runtime).expanduser() / c.PYPROJECT_FILENAME
-            )
+        # The declared runtime root only speaks for a checkout it contains;
+        # an ambient runtime of another checkout is never this line's source.
+        runtime_root = (
+            Path(configured_runtime).expanduser().resolve()
+            if configured_runtime
+            else None
+        )
+        if runtime_root is not None and repository_root.resolve().is_relative_to(
+            runtime_root
+        ):
+            candidates.append(runtime_root / c.PYPROJECT_FILENAME)
         superproject = repository_root.parent
         if (
             superproject != repository_root

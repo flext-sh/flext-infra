@@ -294,6 +294,48 @@ class FlextInfraUtilitiesDocsAuditDetectors:
             )
 
     @staticmethod
+    def docs_python_fence_language_issues(
+        scope: p.Infra.DocScope,
+    ) -> Sequence[p.Infra.AuditIssue]:
+        """Report Python code hidden under a non-Python fence language.
+
+        A block written as Python is Python. Tagging it ``text`` (or a
+        malformed language such as ````` `python``) removes it from every
+        execution, format and lint check; this detector makes that hiding
+        visible so the block is retagged with its real language. Only
+        candidate languages are inspected: ``text``, an empty info string and
+        malformed variants that name Python, never legitimate ``bash``,
+        ``yaml`` or diagram fences.
+
+        Returns:
+            The resulting ``Sequence[p.Infra.AuditIssue]``.
+
+        """
+        findings: MutableSequence[p.Infra.AuditIssue] = []
+        for md_file in FlextInfraUtilitiesDocsBase.iter_scope_markdown_files(scope):
+            content = md_file.read_text(encoding=c.DEFAULT_ENCODING)
+            if content.startswith(c.Infra.DOCS_PROJECTION_MARKER):
+                continue
+            rel = md_file.relative_to(scope.path).as_posix()
+            for index, fence in enumerate(u.Cli.markdown_fences(content)):
+                if not FlextInfraUtilitiesDocsBase.docs_fence_hides_python(fence):
+                    continue
+                findings.append(
+                    m.Infra.AuditIssue(
+                        file=rel,
+                        issue_type="python_fence_language",
+                        severity="medium",
+                        message=(
+                            f"block #{index}: Python code is fenced as "
+                            f"{fence.language or 'no language'!r}; tag it "
+                            "`python` (or `python notest` when it cannot run) so "
+                            "it is format, lint and execution governed"
+                        ),
+                    ),
+                )
+        return findings
+
+    @staticmethod
     def docs_python_codeblock_issues(
         scope: p.Infra.DocScope,
     ) -> Sequence[p.Infra.AuditIssue]:

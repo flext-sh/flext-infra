@@ -160,6 +160,24 @@ class FlextInfraUtilitiesDocsGenerateProject(
             metadata_projection=scope.metadata_projection,
         )
         module_names = FlextInfraUtilitiesDocsGenerateProject._module_names(scope)
+        # The workspace root authors its guides index; member projects receive
+        # the generated index. Rendering the root index would overwrite the
+        # curated source that every member projection derives from.
+        guides_index: list[tuple[Path, str]] = (
+            []
+            if scope.name == c.Infra.RK_ROOT
+            else [
+                (
+                    scope.path / "docs/guides/README.md",
+                    FlextInfraUtilitiesDocsRender.docs_guides_index(
+                        scope,
+                        guide_paths=tuple(sorted(guide_paths)),
+                        guide_titles=guide_titles,
+                        width=width,
+                    ),
+                )
+            ]
+        )
         rendered: list[tuple[Path, str]] = [
             (
                 scope.path / "README.md",
@@ -173,15 +191,7 @@ class FlextInfraUtilitiesDocsGenerateProject(
                     scope, contract, width=width
                 ),
             ),
-            (
-                scope.path / "docs/guides/README.md",
-                FlextInfraUtilitiesDocsRender.docs_guides_index(
-                    scope,
-                    guide_paths=tuple(sorted(guide_paths)),
-                    guide_titles=guide_titles,
-                    width=width,
-                ),
-            ),
+            *guides_index,
             (
                 scope.path / "docs/api-reference/README.md",
                 FlextInfraUtilitiesDocsRender.api_readme(

@@ -183,7 +183,7 @@ class FlextInfraDocFixer(FlextInfraDocServiceBase):
                     update={
                         "file": before.path.relative_to(scope.path).as_posix(),
                         "toc": int(bool(item.toc or toc_changed)),
-                        "codeblocks": int(fixed != updated),
+                        "codeblocks": item.codeblocks + int(fixed != updated),
                     }
                 )
             )
