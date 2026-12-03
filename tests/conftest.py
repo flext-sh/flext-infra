@@ -160,10 +160,14 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
         ValueError: If requires_engine arguments must be canonical engine names.
 
     """
+    # A usefixtures marker added here is too late for the computed fixture
+    # closure; pytest resolves the closure list itself at setup.
+    suite_fixtures = ("suite_cache_home", "runner_ci_context_cleared")
     for item in items:
-        item.add_marker(
-            pytest.mark.usefixtures("suite_cache_home", "runner_ci_context_cleared")
-        )
+        if isinstance(item, pytest.Function):
+            item.fixturenames[:0] = [
+                name for name in suite_fixtures if name not in item.fixturenames
+            ]
     make = config.Infra.codegen.make
     policy = make.ci
     if u.Infra.env_value(policy.variable).strip() != policy.value:
