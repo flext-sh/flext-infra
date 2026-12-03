@@ -7200,6 +7200,12 @@ class FlextInfraUtilitiesModelsProtocol:
                 )
                 if declared is None:
                     continue
+                if member is not None and self._source_retired_member(
+                    member, declared[1]
+                ):
+                    # This run retires the bound authored Protocol: the
+                    # route belongs to the holder the projection plans.
+                    return None
                 if not self._source_within_package(
                     declared[0], self.source_package_name
                 ):
@@ -7227,6 +7233,26 @@ class FlextInfraUtilitiesModelsProtocol:
                     node,
                 )
             return None
+
+        def _source_retired_member(
+            self, member: p.Infra.RopePyName, path: tuple[str, ...] | None
+        ) -> bool:
+            """Whether this run retires the authored Protocol a binding declares.
+
+            Returns:
+                True when the declaring holder member is planned for retirement.
+
+            """
+            if path is None:
+                return False
+            module = member.get_object().get_module()
+            resource = module.get_resource() if module is not None else None
+            if resource is None:
+                return False
+            retired = self.source_protocol_retirements.get(
+                Path(resource.real_path).resolve(), ()
+            )
+            return (path[0], path[-1]) in retired
 
         def _source_planned_family_reference(
             self, node: ast.Attribute, *, foreign_bound: bool
