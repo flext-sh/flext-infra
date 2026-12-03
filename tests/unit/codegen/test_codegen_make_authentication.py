@@ -115,6 +115,49 @@ class TestsFlextInfraCodegenMakeAuthentication:
         )
 
     @staticmethod
+    def test_credential_command_answers_before_mise_is_acquired(
+        tmp_path: Path,
+    ) -> None:
+        """A fresh machine reads gh's token directly; the pinned Mise is absent.
+
+        Premise (flext-s2ugf.3.13): the pinned Mise lives in Mise's data dir and
+        exists only after acquisition; routing the credential command through it
+        made `make upg` refuse before it could install Mise.
+        """
+        selected = "fixture-fresh-gh-token"
+        gh_config = tmp_path / "gh-config"
+        gh_config.mkdir()
+        (gh_config / "hosts.yml").write_text(
+            "github.com:\n"
+            f"    oauth_token: {selected}\n"
+            "    user: fixture\n"
+            "    git_protocol: https\n",
+            encoding="utf-8",
+        )
+        empty_data = tmp_path / "empty-mise-data"
+        empty_data.mkdir()
+        project_root, _ = u.Tests.render_make_environment(
+            tmp_path / "project",
+            c.Infra.MakeProfile.STANDALONE,
+            shape=u.Tests.MakeEnvironmentShape(package=False, extra_verbs=(_STATUS,)),
+        )
+        process = tm.ok(
+            u.Tests.run_isolated_make(
+                ["--no-print-directory", "-pn", "status"],
+                cwd=project_root,
+                env={
+                    c.Infra.ENV_VAR_GITHUB_ACTIONS: "",
+                    config.Infra.codegen.make.ci.variable: "",
+                    "GH_CONFIG_DIR": str(gh_config),
+                    "MISE_DATA_DIR": str(empty_data),
+                },
+            ),
+        )
+
+        tm.that(process.stdout, has=f"GITHUB_TOKEN := {selected}\n")
+        tm.that(process.stdout, has="GITHUB_CREDENTIAL_STATUS := 0\n")
+
+    @staticmethod
     def test_make_reads_the_declared_credential_command(tmp_path: Path) -> None:
         """Without a caller credential, gh's stored token authenticates every tool."""
         selected = "fixture-gh-stored-token"

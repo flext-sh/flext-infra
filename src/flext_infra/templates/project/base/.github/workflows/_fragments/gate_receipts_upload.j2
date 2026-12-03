@@ -10,7 +10,9 @@
         with:
           name: flext-gate-receipts-{% raw %}${{ github.job }}-${{ github.run_id }}{% endraw %}
           path: |
-            {{ report_root }}{{ make.gate_receipts_directory }}/**
+            {{ report_root }}{{ make.gate_receipts_directory }}/**/{{ gate_original_receipt_filename }}
+            {{ report_root }}{{ make.gate_receipts_directory }}/**/check/**/*.sarif
+            {{ report_root }}{{ make.gate_receipts_directory }}/**/check/**/*.md
             {{ report_root }}{{ make.testmon_cache.reports_directory }}/**/junit.xml
           include-hidden-files: true
           if-no-files-found: error

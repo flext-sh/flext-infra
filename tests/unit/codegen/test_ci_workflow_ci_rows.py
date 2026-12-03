@@ -189,7 +189,12 @@ class TestsFlextInfraCiWorkflowCiRows:
         tm.that(
             str(upload["path"]).splitlines(),
             eq=[
-                f"{spec.make.gate_receipts_directory}/**",
+                (
+                    f"{spec.make.gate_receipts_directory}/**/"
+                    f"{c.Infra.GATE_ORIGINAL_RECEIPT_FILENAME}"
+                ),
+                f"{spec.make.gate_receipts_directory}/**/check/**/*.sarif",
+                f"{spec.make.gate_receipts_directory}/**/check/**/*.md",
                 f"{spec.make.testmon_cache.reports_directory}/**/junit.xml",
             ],
         )
