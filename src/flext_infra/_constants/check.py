@@ -515,8 +515,14 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
         "``rumdl fmt --check`` unified-diff header pair naming one file the "
         "formatter would rewrite; consecutive lines carry the same path."
     )
+    RUFF_EXIT_CLEAN: ClassVar[int] = 0
+    "Ruff exit status when the run holds no diagnostic."
+    RUFF_EXIT_FINDINGS: ClassVar[int] = 1
+    "Ruff exit status when the run holds diagnostics but completed normally."
     MARKDOWN_CODE_LANGUAGE: ClassVar[str] = "python"
     "Fence language prefix (``python``, ``python3``) the embedded-code gates own."
+    MARKDOWN_CODE_HIDDEN_LANGUAGES: ClassVar[tuple[str, ...]] = ("text",)
+    "Neutral fence languages whose compiling body is Python hidden from the gate."
     MARKDOWN_CODE_DOCTEST_PROMPT: ClassVar[str] = ">>>"
     "Interactive prompt every stdlib doctest example starts with."
     MARKDOWN_CODE_SOURCE_FORMAT: ClassVar[str] = "{}_b{}.py"

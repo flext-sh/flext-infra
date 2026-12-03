@@ -132,6 +132,8 @@ class FlextInfraGatesMarkdownCode(FlextInfraGates):
     def _embedded_sources(
         project_dir: Path,
         scope_facts: p.Infra.GitScopeFacts | None,
+        *,
+        include_hidden: bool = False,
     ) -> Mapping[str, tuple[str, tuple[str, int]]]:
         """Name every embedded source with its text and documentation origin.
 
@@ -148,6 +150,7 @@ class FlextInfraGatesMarkdownCode(FlextInfraGates):
                 *FlextInfraMarkdownCodeSources.fenced_block_sources(
                     project_dir,
                     markdown_files,
+                    include_hidden=include_hidden,
                 ),
                 *FlextInfraMarkdownCodeSources.docstring_sources(
                     project_dir,
@@ -185,20 +188,26 @@ class FlextInfraGatesMarkdownCode(FlextInfraGates):
     ) -> tuple[bool, bool, Sequence[p.Infra.Issue]]:
         """Run the single format operation over extracted sources.
 
-        Returns ``(ran, passed, issues)``: ``ran`` is False when the project
-        carries no parseable embedded documentation code, which the checker
-        never selects. Only the format contract lives here — syntax ownership
-        belongs to the flext-tests markdown validator, so unparseable fragments
-        never enter the extracted tree and cannot turn into gate findings.
+        Returns ``(ran, passed, issues)``: ``ran`` is False only when the
+        project carries no governed Python fence and no docstring example.
+        Unparseable Python fences are findings here, never invisible
+        fragments: a block written as Python is Python.
 
         Returns:
             The resulting ``tuple[bool, bool, Sequence[p.Infra.Issue]]``.
 
         """
-        findings: MutableSequence[p.Infra.Issue] = []
-        embedded = self._embedded_sources(project_dir, ctx.scope_facts)
+        findings: MutableSequence[p.Infra.Issue] = [
+            *self._broken_fence_issues(project_dir, ctx.scope_facts),
+            *(() if fix else self._hidden_fence_issues(project_dir, ctx.scope_facts)),
+        ]
+        embedded = self._embedded_sources(
+            project_dir,
+            ctx.scope_facts,
+            include_hidden=fix,
+        )
         if not embedded:
-            return False, False, ()
+            return bool(findings), not findings, tuple(findings)
         with tempfile.TemporaryDirectory(prefix="flext-markdown-code-") as tmp:
             sources_dir = Path(tmp)
             origin: MutableMapping[str, tuple[str, int]] = {}
@@ -262,8 +271,85 @@ class FlextInfraGatesMarkdownCode(FlextInfraGates):
                         ),
                     ),
                 )
-            passed = format_ok
+            passed = format_ok and not findings
         return ran, passed, findings
+
+    def _hidden_fence_issues(
+        self,
+        project_dir: Path,
+        scope_facts: p.Infra.GitScopeFacts | None,
+    ) -> Sequence[p.Infra.Issue]:
+        """Report every compiling Python block hidden behind a neutral language.
+
+        Returns:
+            The resulting ``Sequence[p.Infra.Issue]``.
+
+        """
+        issues: MutableSequence[p.Infra.Issue] = []
+        for md_path in FlextInfraMarkdownGateBase.collect_markdown_files(
+            project_dir,
+            scope_facts,
+        ):
+            if not md_path.is_file():
+                continue
+            content = md_path.read_text(c.DEFAULT_ENCODING)
+            for _index, fence in FlextInfraMarkdownCodeSources.hidden_fences(
+                content,
+                md_path,
+            ):
+                issues.append(
+                    m.Infra.Issue(
+                        file=md_path.relative_to(project_dir).as_posix(),
+                        line=fence.opening_line,
+                        column=1,
+                        code=self.gate_id,
+                        message=(
+                            "compiling Python is hidden behind a "
+                            f"`{fence.language or 'untagged'}` fence; label it "
+                            "`python` so this gate validates it (fix via "
+                            "`make check`)"
+                        ),
+                    ),
+                )
+        return issues
+
+    def _broken_fence_issues(
+        self,
+        project_dir: Path,
+        scope_facts: p.Infra.GitScopeFacts | None,
+    ) -> Sequence[p.Infra.Issue]:
+        """Report every Python fence that does not compile at its origin.
+
+        Returns:
+            The resulting ``Sequence[p.Infra.Issue]``.
+
+        """
+        issues: MutableSequence[p.Infra.Issue] = []
+        for md_path in FlextInfraMarkdownGateBase.collect_markdown_files(
+            project_dir,
+            scope_facts,
+        ):
+            if not md_path.is_file():
+                continue
+            content = md_path.read_text(c.DEFAULT_ENCODING)
+            for _index, fence in FlextInfraMarkdownCodeSources.broken_fences(
+                content,
+                md_path,
+            ):
+                issues.append(
+                    m.Infra.Issue(
+                        file=md_path.relative_to(project_dir).as_posix(),
+                        line=fence.opening_line,
+                        column=1,
+                        code=self.gate_id,
+                        message=(
+                            "embedded Python fence does not compile; fix the "
+                            "example or tag a non-Python fragment with its real "
+                            "language"
+                        ),
+                    ),
+                )
+        return issues
 
     def _splice_formatted_blocks(
         self,
@@ -302,11 +388,18 @@ class FlextInfraGatesMarkdownCode(FlextInfraGates):
         Returns:
             The document's change, or ``None`` when it stayed identical.
 
+        Raises:
+            ValueError: If a staged block does not survive the round trip.
+
         """
         before = u.Cli.atomic_read_binary_file_state(md_path, required=True).unwrap()
         content = (before.content or b"").decode(c.DEFAULT_ENCODING)
         relative_posix = md_path.relative_to(project_dir).as_posix()
-        staged = FlextInfraMarkdownCodeSources.formattable_fences(content, md_path)
+        staged = FlextInfraMarkdownCodeSources.formattable_fences(
+            content,
+            md_path,
+            include_hidden=True,
+        )
         if not staged:
             return None
         blocks, round_trips = self._formatted_blocks(
@@ -316,15 +409,19 @@ class FlextInfraGatesMarkdownCode(FlextInfraGates):
             md_path,
         )
         if not round_trips:
+            msg = (
+                f"formatted block round-trip failed for {relative_posix}; "
+                "the repair cannot publish a partial document"
+            )
+            raise ValueError(msg)
+        replacements = {
+            fence: (self._governed_info(fence), block)
+            for (_index, fence), block in zip(staged, blocks, strict=True)
+            if block != fence.code or not u.Infra.docs_is_python_fence(fence)
+        }
+        if not replacements:
             return None
-        updated = u.Cli.markdown_rewrite_fences(
-            content,
-            {
-                fence: (fence.info, block)
-                for (_index, fence), block in zip(staged, blocks, strict=True)
-                if block != fence.code
-            },
-        )
+        updated = u.Cli.markdown_rewrite_fences(content, replacements)
         if updated == content:
             return None
         return m.Cli.FileChange(
@@ -335,6 +432,22 @@ class FlextInfraGatesMarkdownCode(FlextInfraGates):
                 before.mode if before.mode is not None else c.Infra.CONFIG_SPEC[1]
             ),
         )
+
+    @staticmethod
+    def _governed_info(fence: p.Cli.MarkdownFence) -> str:
+        """Return the fence info the embedded-code gate governs.
+
+        A compiling neutral fence is relabeled ``python`` while preserving the
+        markers (``notest``) that follow the language token.
+
+        Returns:
+            The resulting ``str``.
+
+        """
+        if u.Infra.docs_is_python_fence(fence):
+            return fence.info
+        tail = fence.info[len(fence.language) :]
+        return f"{c.Infra.MARKDOWN_CODE_LANGUAGE}{tail}"
 
     @staticmethod
     def _formatted_blocks(
@@ -438,16 +551,9 @@ class FlextInfraGatesMarkdownCode(FlextInfraGates):
         return self._build_gate_execution(
             m.Infra.GateExecutionParams.model_validate({
                 "project_dir": (project_dir),
-                "verdict": (passed and not issues),
+                "verdict": (passed),
                 "issues": (tuple(issues)),
                 "raw_output": ("\n".join(issue.formatted for issue in issues)),
-                "outcome": (
-                    c.Infra.ToolOutcome.ERROR
-                    if not passed
-                    else c.Infra.ToolOutcome.FINDINGS
-                    if issues
-                    else c.Infra.ToolOutcome.CLEAN
-                ),
                 "started": (started),
             }),
             ctx=ctx,

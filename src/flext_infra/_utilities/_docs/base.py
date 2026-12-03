@@ -62,16 +62,18 @@ class FlextInfraUtilitiesDocsBase(FlextInfraUtilitiesDocsScopeBuild):
 
     @staticmethod
     def docs_is_python_fence(fence: p.Cli.MarkdownFence) -> bool:
-        """Select Python fences governed by executable documentation checks.
+        """Select every Python fence for static validation.
+
+        The ``notest`` marker opts a fence out of execution by the pytest
+        Markdown collector; it never opts it out of syntax, format or lint
+        validation. A fence is Python and is governed here by its language
+        alone, so code cannot hide behind a flag.
 
         Returns:
             The resulting ``bool``.
 
         """
-        return (
-            fence.language.startswith(c.Infra.MARKDOWN_CODE_LANGUAGE)
-            and c.Infra.MARKDOWN_CODE_SKIP_MARKER not in fence.info
-        )
+        return fence.language.startswith(c.Infra.MARKDOWN_CODE_LANGUAGE)
 
     @staticmethod
     def docs_is_external(target: str) -> bool:
