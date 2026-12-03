@@ -25,6 +25,55 @@ class TestsFlextInfraMakefileBootstrapSoundness:
 
     @staticmethod
     @c.Tests.MARK.parametrize("profile", list(c.Infra.MakeProfile))
+    def test_make_trusts_exactly_the_checkout_mise_config(
+        tmp_path: Path,
+        profile: c.Infra.MakeProfile,
+    ) -> None:
+        """Make-run Mise trusts only the checkout's own .mise.toml, never a tree.
+
+        Premise (flext-s2ugf.2.5): Make reads the config by setting instead of
+        running ``mise trust`` through the PATH Mise, so the evaluated variable
+        Make exports must name each config file itself.
+        """
+        root, _ = u.Tests.render_make_environment(tmp_path, profile)
+        inputs = tm.ok(u.Infra.load_codegen_inputs(root))
+        (root / c.Infra.CUSTOM_MAKE_FILENAME).write_text(
+            "$(info mise-trusted=$(MISE_TRUSTED_CONFIG_PATHS))\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        process = tm.ok(
+            u.Tests.run_isolated_make(
+                ["help"],
+                cwd=root,
+                env={
+                    inputs.spec.make.ci.variable: inputs.spec.make.ci.local_value,
+                },
+            )
+        )
+        tm.that(
+            u.Cli.process_succeeded(process.outcome),
+            eq=True,
+            msg=process.stdout + process.stderr,
+        )
+        trusted = next(
+            line.removeprefix("mise-trusted=")
+            for line in process.stdout.splitlines()
+            if line.startswith("mise-trusted=")
+        )
+        entries = [Path(entry) for entry in trusted.split(os.pathsep)]
+        tm.that(
+            all(entry.name == c.Infra.MISE_TOML_FILENAME for entry in entries),
+            eq=True,
+            msg=trusted,
+        )
+        tm.that(
+            any(entry.parent.resolve() == root.resolve() for entry in entries),
+            eq=True,
+            msg=trusted,
+        )
+
+    @staticmethod
+    @c.Tests.MARK.parametrize("profile", list(c.Infra.MakeProfile))
     def test_install_recipe_survives_template_conditionals(
         tmp_path: Path,
         profile: c.Infra.MakeProfile,

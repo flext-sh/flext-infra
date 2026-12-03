@@ -232,46 +232,45 @@ ADR-010](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr
 retains the common lifecycle contract. Reuse existing public operations and their
 typed owners, not raw tools, private-module execution or a second dispatcher.
 
-The only UV lock writer is generated `make upg`, which runs native
-`uv lock --upgrade` at the dependency composition root. Its FLEXT Python steps
-run from the isolated upgrade executor. Before resolution,
-`flext-infra deps cooldown-admission --repository-root <root>` asks native
-`uv pip compile`, under each project's own `[tool.uv] exclude-newer` cooldown
-(ADR-030 release eligibility), which registry requirement lines it refuses. A
-refused floor or pin that `[tool.flext.upg]` records as upg-owned is dropped,
-so the native `uv lock --upgrade` chooses the newest release the cooldown
-admits. Every other refused line (authored, or projected by a named SSOT key)
-and every dev-group pin of a FLEXT-managed tool of
-`Infra.codegen.scaffold.project.dev` is reported at once, with its owner and
-uv's own explanation (cutoff and newest admitted release), before any lock is
-written. After resolution,
-`flext-infra deps upg-bounds --repository-root <root>` writes each upg-owned
-floor (`floors = [...]`) or pin (`pins = [...]`) from the project's own
-`uv.lock`, so an owned bound is always inside the window, and the locks record
-it without upgrading. Current generated `make upg` converges the root Mise
-lock before this Python lifecycle: native `mise lock --upgrade`, then `mise lock --bump` only when its
+The only UV lock writer is generated `make upg`, which runs native `uv lock
+--upgrade` at the dependency composition root. Its FLEXT Python steps run from
+the isolated upgrade executor. Before resolution, `flext-infra deps
+cooldown-admission --repository-root <root>` asks native `uv pip compile`, under
+each project's own `[tool.uv] exclude-newer` cooldown (ADR-030 release
+eligibility), which registry requirement lines it refuses. A refused floor or
+pin that `[tool.flext.upg]` records as upg-owned is dropped, so the native `uv
+lock --upgrade` chooses the newest release the cooldown admits. Every other
+refused line (authored, or projected by a named SSOT key) and every dev-group
+pin of a FLEXT-managed tool of `Infra.codegen.scaffold.project.dev` is reported
+at once, with its owner and uv's own explanation (cutoff and newest admitted
+release), before any lock is written. After resolution, `flext-infra deps
+upg-bounds --repository-root <root>` writes each upg-owned floor (`floors =
+[...]`) or pin (`pins = [...]`) from the project's own `uv.lock`, so an owned
+bound is always inside the window, and the locks record it without upgrading.
+Current generated `make upg` converges the root Mise lock before this Python
+lifecycle: native `mise lock --upgrade`, then `mise lock --bump` only when its
 JSON preview is not `[]`. A governed member whose Mise manifest is
 byte-identical to the root's receives that exact lock, published by atomic
 rename; a member whose manifest differs resolves natively in its own checkout,
 and its failure fails `make upg` with the member's committed lock left in place.
 No final `deps repair-mise-platforms` pass runs. That public route remains for
 direct callers: it admits each governed root's own manifest, lock and installed
-reader, runs `mise lock --upgrade` without `--bump`, and requires
-`mise lock --check` to prove the configured platform coverage, metadata and
-sidecars. Native Mise owns these formats and every write; an absent input or
-the first native failure remains a failure.
-Reader admission and both lock commands share the existing Mise executable
-owner's runtime scope: the declared project filename, the runtime discovery
-ceiling and runtime-local global/system configuration, as generated Make uses.
-The repair route explicitly removes inherited profile, alternate-file and
-config-disabling selectors because process environment mappings are overlays.
-Native project configuration and tool data/cache/provider inputs retain their
-existing owners; other Mise routes keep their current selection behavior.
-Installed `workspace verify-lock` delegates freshness and closure checks to native
-`uv lock --check`, not an Infra marker evaluator or graph walker. These commands remove
-inherited project/interpreter selectors through `make.native_environment_unset` and
-pass the elected root and interpreter explicitly. Verification does not rewrite locks.
-The new upgrade route remains a target until native help and execution prove it.
+reader, runs `mise lock --upgrade` without `--bump`, and requires `mise lock
+--check` to prove the configured platform coverage, metadata and sidecars.
+Native Mise owns these formats and every write; an absent input or the first
+native failure remains a failure. Reader admission and both lock commands share
+the existing Mise executable owner's runtime scope: the declared project
+filename, the runtime discovery ceiling and runtime-local global/system
+configuration, as generated Make uses. The repair route explicitly removes
+inherited profile, alternate-file and config-disabling selectors because process
+environment mappings are overlays. Native project configuration and tool
+data/cache/provider inputs retain their existing owners; other Mise routes keep
+their current selection behavior. Installed `workspace verify-lock` delegates
+freshness and closure checks to native `uv lock --check`, not an Infra marker
+evaluator or graph walker. These commands remove inherited project/interpreter
+selectors through `make.native_environment_unset` and pass the elected root and
+interpreter explicitly. Verification does not rewrite locks. The new upgrade
+route remains a target until native help and execution prove it.
 
 Infra maintenance is requested with `/infra-maintain <full PR head SHA>` in
 the PR conversation. The integration branch owns the issue-comment workflow.

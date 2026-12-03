@@ -20,7 +20,10 @@
 {% endif %}	export MISE_INSTALL_FROM_GITHUB=1 MISE_INSTALL_HELP=0; \
 	case "$${OS:-}" in \
 		(Windows_NT) \
-			powershell.exe -NoProfile -Command '$$ErrorActionPreference = "Stop"; Invoke-RestMethod https://mise.run/powershell | Invoke-Expression' ;; \
+			mkdir -p "$(dir $(BOOTSTRAP_MISE))"; \
+			mise_stage="$$(mktemp -d "$(dir $(BOOTSTRAP_MISE)).mise-stage.XXXXXX")"; \
+			MISE_INSTALL_PATH="$$(cygpath -w "$${mise_stage}/mise.exe")" powershell.exe -NoProfile -Command '$$ErrorActionPreference = "Stop"; Invoke-RestMethod https://mise.run/powershell | Invoke-Expression'; \
+			mv -f "$${mise_stage}/mise.exe" "$(BOOTSTRAP_MISE)" ;; \
 		(*) \
 			mkdir -p "$(dir $(BOOTSTRAP_MISE))"; \
 			mise_stage="$$(mktemp -d "$(dir $(BOOTSTRAP_MISE)).mise-stage.XXXXXX")"; \

@@ -24,9 +24,7 @@ class TestsFlextInfraMiseLockPublish:
         """Declared inputs of the publication stage."""
 
         mise: Annotated[str, m.Field(description="Native Mise executable")]
-        checkouts: Annotated[
-            str, m.Field(description="Governed checkouts, root first")
-        ]
+        checkouts: Annotated[str, m.Field(description="Governed checkouts, root first")]
 
     ROOT_MANIFEST = '[settings]\nlockfile = true\n[env]\nFLEXT_ROOT = "1"\n'
     DIFFERING_MANIFEST = '[settings]\nlockfile = true\n[env]\nFLEXT_MEMBER = "1"\n'
@@ -96,9 +94,7 @@ class TestsFlextInfraMiseLockPublish:
         recipe = tm.ok(
             u.Cli.template_render(
                 template,
-                self.PublishRenderContext(
-                    mise=mise, checkouts=" ".join(manifests)
-                ),
+                self.PublishRenderContext(mise=mise, checkouts=" ".join(manifests)),
             ),
         )
         (root / "Makefile").write_text(recipe, encoding=c.DEFAULT_ENCODING)

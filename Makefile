@@ -223,6 +223,12 @@ ifneq ($(.SHELLSTATUS),0)
 $(error Cannot resolve selected Makefile directory: $(SELF_MAKEFILE))
 endif
 override export PROJECT_ROOT := $(MAKEFILE_ROOT)
+# Make-run Mise reads exactly this checkout's .mise.toml as trusted, never a
+# whole tree, and never writes the shared trust store: a newer PATH Mise rewrites
+# entries the locked reader needs (flext-s2ugf.2.5). The locked reader alone
+# records trust for .envrc. Set before any parse-time Mise read.
+override MISE_PATH_LIST_SEPARATOR := $(if $(filter Windows_NT,$(OS)),;,:)
+override export MISE_TRUSTED_CONFIG_PATHS := $(PROJECT_ROOT)/.mise.toml
 # The common tests verb always runs the complete configured target. Its suite
 # cannot be narrowed by a caller's environment or command-line assignment.
 override export FLEXT_PYTEST_TARGET_RAW := tests
@@ -420,10 +426,7 @@ CALLER_VIRTUAL_ENV := $(patsubst %/,%,$(VIRTUAL_ENV))
 ifneq ($(origin RUNTIME_ROOT),command line)
 override RUNTIME_ROOT := $(REPOSITORY_ROOT)
 endif
-# Every make-run Mise reads this checkout's config as trusted without writing
-# the shared trust store: a newer PATH Mise rewrites entries the locked reader
-# needs (flext-s2ugf.2.5). The locked reader alone records trust for .envrc.
-override export MISE_TRUSTED_CONFIG_PATHS := $(PROJECT_ROOT):$(RUNTIME_ROOT)
+override export MISE_TRUSTED_CONFIG_PATHS := $(subst $(FLEXT_MAKE_SPACE),$(MISE_PATH_LIST_SEPARATOR),$(sort $(PROJECT_ROOT)/.mise.toml $(RUNTIME_ROOT)/.mise.toml))
 
 
 # Resolve the approved invocation's GitHub credential before network effects.
@@ -630,7 +633,10 @@ _bootstrap_setup_tools:
 	export MISE_INSTALL_FROM_GITHUB=1 MISE_INSTALL_HELP=0; \
 	case "$${OS:-}" in \
 		(Windows_NT) \
-			powershell.exe -NoProfile -Command '$$ErrorActionPreference = "Stop"; Invoke-RestMethod https://mise.run/powershell | Invoke-Expression' ;; \
+			mkdir -p "$(dir $(BOOTSTRAP_MISE))"; \
+			mise_stage="$$(mktemp -d "$(dir $(BOOTSTRAP_MISE)).mise-stage.XXXXXX")"; \
+			MISE_INSTALL_PATH="$$(cygpath -w "$${mise_stage}/mise.exe")" powershell.exe -NoProfile -Command '$$ErrorActionPreference = "Stop"; Invoke-RestMethod https://mise.run/powershell | Invoke-Expression'; \
+			mv -f "$${mise_stage}/mise.exe" "$(BOOTSTRAP_MISE)" ;; \
 		(*) \
 			mkdir -p "$(dir $(BOOTSTRAP_MISE))"; \
 			mise_stage="$$(mktemp -d "$(dir $(BOOTSTRAP_MISE)).mise-stage.XXXXXX")"; \
@@ -1055,7 +1061,10 @@ _setup_trust: _builtin_require_workspace
 	export MISE_INSTALL_FROM_GITHUB=1 MISE_INSTALL_HELP=0; \
 	case "$${OS:-}" in \
 		(Windows_NT) \
-			powershell.exe -NoProfile -Command '$$ErrorActionPreference = "Stop"; Invoke-RestMethod https://mise.run/powershell | Invoke-Expression' ;; \
+			mkdir -p "$(dir $(BOOTSTRAP_MISE))"; \
+			mise_stage="$$(mktemp -d "$(dir $(BOOTSTRAP_MISE)).mise-stage.XXXXXX")"; \
+			MISE_INSTALL_PATH="$$(cygpath -w "$${mise_stage}/mise.exe")" powershell.exe -NoProfile -Command '$$ErrorActionPreference = "Stop"; Invoke-RestMethod https://mise.run/powershell | Invoke-Expression'; \
+			mv -f "$${mise_stage}/mise.exe" "$(BOOTSTRAP_MISE)" ;; \
 		(*) \
 			mkdir -p "$(dir $(BOOTSTRAP_MISE))"; \
 			mise_stage="$$(mktemp -d "$(dir $(BOOTSTRAP_MISE)).mise-stage.XXXXXX")"; \
@@ -1412,7 +1421,10 @@ _upg_toolchain: _builtin_require_workspace _builtin_require_github_credential
 	export MISE_INSTALL_FROM_GITHUB=1 MISE_INSTALL_HELP=0; \
 	case "$${OS:-}" in \
 		(Windows_NT) \
-			powershell.exe -NoProfile -Command '$$ErrorActionPreference = "Stop"; Invoke-RestMethod https://mise.run/powershell | Invoke-Expression' ;; \
+			mkdir -p "$(dir $(BOOTSTRAP_MISE))"; \
+			mise_stage="$$(mktemp -d "$(dir $(BOOTSTRAP_MISE)).mise-stage.XXXXXX")"; \
+			MISE_INSTALL_PATH="$$(cygpath -w "$${mise_stage}/mise.exe")" powershell.exe -NoProfile -Command '$$ErrorActionPreference = "Stop"; Invoke-RestMethod https://mise.run/powershell | Invoke-Expression'; \
+			mv -f "$${mise_stage}/mise.exe" "$(BOOTSTRAP_MISE)" ;; \
 		(*) \
 			mkdir -p "$(dir $(BOOTSTRAP_MISE))"; \
 			mise_stage="$$(mktemp -d "$(dir $(BOOTSTRAP_MISE)).mise-stage.XXXXXX")"; \
