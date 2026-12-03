@@ -127,7 +127,6 @@ jobs:
             .pyrefly_cache
             .benchmarks
             .hypothesis
-            ~/.local/bin/mise
             ~/.cache/uv
             ~/.local/share/mise
             !~/.local/share/mise/shims
@@ -234,7 +233,6 @@ jobs:
             .pyrefly_cache
             .benchmarks
             .hypothesis
-            ~/.local/bin/mise
             ~/.cache/uv
             ~/.local/share/mise
             !~/.local/share/mise/shims

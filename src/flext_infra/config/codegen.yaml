@@ -516,6 +516,14 @@ Infra:
       # trust format skew between 2026.11.11 and 2026.12.x broke every
       # governed shell; writer and reader must run one release (flext-s2ugf.2.5).
       mise_version: "2026.12.1"
+      # Generated verbs execute the pinned release from Mise's own data dir
+      # (MISE_DATA_DIR, else XDG_DATA_HOME or HOME/posix_data_home, joined
+      # with data_dir_name; %LOCALAPPDATA%\\mise on Windows). ~/.local/bin/mise
+      # belongs to ai-hub and is never written (flext-s2ugf.2.5).
+      mise_bootstrap:
+        posix_data_home: .local/share
+        data_dir_name: mise
+        windows_data_env: LOCALAPPDATA
       beads:
         ownership_command_prefix: [ direnv, exec, ., bd ]
         # Beads ledger projection (.beads/config.yaml, .beads/metadata.yaml).
