@@ -338,6 +338,10 @@ CALLER_VIRTUAL_ENV := $(patsubst %/,%,$(VIRTUAL_ENV))
 ifneq ($(origin RUNTIME_ROOT),command line)
 override RUNTIME_ROOT := $(REPOSITORY_ROOT)
 endif
+# Every make-run Mise reads this checkout's config as trusted without writing
+# the shared trust store: a newer PATH Mise rewrites entries the locked reader
+# needs (flext-s2ugf.2.5). The locked reader alone records trust for .envrc.
+override export MISE_TRUSTED_CONFIG_PATHS := $(PROJECT_ROOT):$(RUNTIME_ROOT)
 {% if not runtime_supplies_infra %}
 override MEMBER_PROVISIONING_VERB := $(firstword $(filter setup upg,$(MAKECMDGOALS)))
 ifeq ($(VERB_CONTRACT),)
