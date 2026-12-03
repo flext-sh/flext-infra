@@ -65,7 +65,8 @@ class TestsFlextInfraLazyInitWorkspaceElection:
         """Plan with installed providers and publish through the shared owner.
 
         Returns:
-            The number of remaining effects, or zero after publication.
+            The number of effects a fresh plan still requires; after
+            publication the same process re-plans, so zero is the fixed point.
 
         """
         output = u.Tests.run_lazy_init_probe(
@@ -76,11 +77,11 @@ class TestsFlextInfraLazyInitWorkspaceElection:
             "root = Path(sys.argv[1])\n"
             "service = FlextInfraCodegenLazyInit(repository_root=root)\n"
             "plans = service.plan_files().unwrap()\n"
-            "if sys.argv[2] == 'check':\n"
-            "    print(sum(u.Infra.codegen_file_requires_effect(p) for p in plans))\n"
-            "else:\n"
+            "if sys.argv[2] == 'publish':\n"
             "    u.Infra.publish_codegen_plans(root, plans).unwrap()\n"
-            "    print(0)\n",
+            "    plans = FlextInfraCodegenLazyInit(repository_root=root)"
+            ".plan_files().unwrap()\n"
+            "print(sum(u.Infra.codegen_file_requires_effect(p) for p in plans))\n",
             arguments=(str(repository), "check" if check_only else "publish"),
             runtime_root=workspace,
         )
@@ -167,9 +168,7 @@ class TestsFlextInfraLazyInitWorkspaceElection:
             session_runtime,
         )
         tm.that(self._run_plan(workspace, middle_repo), eq=0)
-        tm.that(self._run_plan(workspace, middle_repo, check_only=True), eq=0)
         tm.that(self._run_plan(workspace, child_repo), eq=0)
-        tm.that(self._run_plan(workspace, child_repo, check_only=True), eq=0)
         tm.that(
             u.Tests.run_lazy_init_probe(
                 "import flext_ws_child as child\n"
