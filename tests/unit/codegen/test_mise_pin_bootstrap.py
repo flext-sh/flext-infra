@@ -1177,14 +1177,19 @@ chmod +x "$MISE_INSTALL_PATH"
 INSTALLER
 """
 
-    def test_acquisition_publishes_the_staged_binary(self, tmp_path: Path) -> None:
+    @c.Tests.MARK.parametrize("home_name", ["home", "home with spaces"])
+    def test_acquisition_publishes_the_staged_binary(
+        self, tmp_path: Path, home_name: str
+    ) -> None:
         """The installer writes into a stage and the binary is renamed into place.
 
         Premise (flext-s2ugf.2.5): the upstream installer deletes its target
         before writing it, so concurrent verbs found ~/.local/bin/mise missing.
         A controlled installer (no network) writes only to MISE_INSTALL_PATH.
+        A home containing spaces stays one path (cubic, flext#787).
         """
-        bin_dir = tmp_path / "home" / ".local" / "bin"
+        home = tmp_path / home_name
+        bin_dir = home / ".local" / "bin"
         tools = tmp_path / "tools"
         tools.mkdir()
         curl = tools / "curl"
@@ -1228,6 +1233,7 @@ INSTALLER
         )
         environment = {
             **TestsFlextInfraMisePinBootstrap.environment(tmp_path),
+            "HOME": str(home),
             "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}",
         }
 
