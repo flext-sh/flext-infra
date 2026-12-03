@@ -4844,8 +4844,19 @@ capture and report-binding owner. The regular structured CI artifact preserves t
 public original receipts and their required structured reports, while omitting private
 checkpoints, commands and capture errors. The Make policy and receipt directory come
 from the typed codegen specification.
-CI signing/restore wiring, zero-execution cache evidence and other stage adapters remain
-required integration work. Verifying a setup proof never provisions a fresh runner.
+A CLEAN `make check` or `make tests` run on an unchanged clean commit signs its own
+receipt (`git_attest_receipt`) with the native Git SSH identity (`gpg.format=ssh`,
+`user.signingkey`, `gpg.ssh.allowedSignersFile`, signer `user.email`); any other run
+reports `attestation: NOT CREATED: <cause>` and stays execution evidence. The phase
+recorded in the receipt is the phase the verb ran, so the bare primary `make check`
+(the single gate) is attestable. `workspace verify-tree-attestation` proves one tree
+from signed tags alone: it selects `attest/gates/v3/*` tags whose receipt tree equals
+the revision's tree, verifies each signature against the given allowed_signers,
+recomputes only the repository-portable toolchain digest (host facts stay signed
+evidence), requires a clean CLEAN execution and reads the receipt from the tag's blob,
+never from `.reports/`. It fails loudly naming every gate without a valid proof. This
+is the verifier the projected CI runs instead of executing the gates (operator order
+2026-12-03). Verifying a setup proof never provisions a fresh runner.
 
 Capture receives the selected repository's full `CodegenInputs` through the canonical
 layer loader. Its policy and report directory come from that typed target specification.

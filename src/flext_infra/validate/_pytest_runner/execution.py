@@ -22,6 +22,7 @@ from flext_infra.validate._pytest_runner import (
     FlextInfraPytestRunnerCommand,
     FlextInfraPytestRunnerReports,
 )
+from flext_infra.workspace import FlextInfraWorkspaceDetector
 
 
 class FlextInfraPytestRunnerExecution(
@@ -988,7 +989,7 @@ class FlextInfraPytestRunnerExecution(
         if selection is None:
             msg = "original suite checkpoint has no native test selection"
             raise ValueError(msg)
-        u.Infra.git_finish_gate_capture(
+        captured = u.Infra.git_finish_gate_capture(
             m.Infra.GateCaptureFinishRequest.model_validate({
                 "started": start,
                 "process": outcome,
@@ -998,6 +999,22 @@ class FlextInfraPytestRunnerExecution(
             }),
             inputs=u.Infra.load_codegen_inputs(self.repository_root),
         ).unwrap()
+        if captured.receipt is not None:
+            context = FlextInfraWorkspaceDetector.resolution_context(
+                start.repository_root
+            )
+            attested = (
+                u.Infra.git_attest_receipt(
+                    start.repository_root, captured.receipt, context.value
+                )
+                if context.success
+                else r[str].from_failure(context)
+            )
+            sys.stderr.write(
+                f"attestation: {attested.value}\n"
+                if attested.success
+                else f"attestation: NOT CREATED: {attested.error}\n"
+            )
 
     def _external_gate_markers(self, context: p.Infra.PytestRunContext) -> str:
         """Return the not-executed external gate marker list of one run.

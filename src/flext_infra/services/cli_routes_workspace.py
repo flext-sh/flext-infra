@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -326,8 +327,9 @@ class FlextInfraWorkspaceRoutes:
                 return r[bool].from_failure(documented)
         return r[bool].ok(value=True)
 
-    @staticmethod
+    @classmethod
     def _captured_gate_status(
+        cls,
         params: p.Infra.GateCaptureRequest,
         inputs: p.Infra.CodegenInputs,
     ) -> p.Result[int]:
@@ -356,12 +358,33 @@ class FlextInfraWorkspaceRoutes:
                 ),
             )
 
-        return u.Infra.git_capture_gate(
+        captured = u.Infra.git_capture_gate(
             request,
             inputs=inputs,
             load_inputs=u.Infra.load_codegen_inputs,
             read_runtime_identity=runtime_identity,
-        ).map(lambda captured: captured.process.raw_return_code)
+        )
+        if captured.success and captured.value.receipt is not None:
+            cls._attest_receipt(request.repository_root, captured.value.receipt)
+        return captured.map(lambda report: report.process.raw_return_code)
+
+    @classmethod
+    def _attest_receipt(cls, root: Path, receipt: Path) -> None:
+        """Sign a just-captured receipt, reporting loudly when it cannot.
+
+        A missing attestation never changes the gate's own outcome: the CI
+        verifier refuses the unattested tree with the cause.
+        """
+        context = cls._attestation_context(str(root))
+        attested = (
+            u.Infra.git_attest_receipt(root, receipt, context.value)
+            if context.success
+            else r[str].from_failure(context)
+        )
+        if attested.success:
+            sys.stderr.write(f"attestation: {attested.value}\n")
+        else:
+            sys.stderr.write(f"attestation: NOT CREATED: {attested.error}\n")
 
     @staticmethod
     def _attestation_context(
@@ -408,6 +431,22 @@ class FlextInfraWorkspaceRoutes:
         if context.failure:
             return r[p.Infra.GateAttestationReport].from_failure(context)
         return u.Infra.git_verify_gate_attestation(params, context.value)
+
+    @classmethod
+    def _verify_tree_attestation(
+        cls,
+        params: p.Infra.GateTreeAttestationVerifyRequest,
+    ) -> p.Result[p.Infra.GateTreeAttestationReport]:
+        """Verify that signed proofs cover every required gate of one tree.
+
+        Returns:
+            One verified proof per gate, or every refusal reason.
+
+        """
+        context = cls._attestation_context(params.workspace)
+        if context.failure:
+            return r[p.Infra.GateTreeAttestationReport].from_failure(context)
+        return u.Infra.git_verify_tree_attestation(params, context.value)
 
     @classmethod
     def _admit_gate_candidate(
@@ -480,6 +519,13 @@ class FlextInfraWorkspaceRoutes:
                 help_text="Verify one signed stage proof against the live runtime",
                 model_cls=m.Infra.GateAttestationVerifyRequest,
                 handler=cls._verify_gate_attestation,
+                success_formatter=cls._payload_json_formatter,
+            ),
+            m.Cli.ResultCommandRoute(
+                name="verify-tree-attestation",
+                help_text="Prove every required gate of one tree from signed tags",
+                model_cls=m.Infra.GateTreeAttestationVerifyRequest,
+                handler=cls._verify_tree_attestation,
                 success_formatter=cls._payload_json_formatter,
             ),
             m.Cli.ResultCommandRoute(

@@ -1295,3 +1295,97 @@ class TestsFlextInfraGithubGateCandidateAdmission(FlextInfraGitAttestationFixtur
             ),
             truth=True,
         )
+
+
+class TestsFlextInfraGithubTreeAttestation(FlextInfraGitAttestationFixtures):
+    """A tree is proven from signed Git objects alone, never from local reports."""
+
+    @classmethod
+    def _verify_tree(
+        cls,
+        root: Path,
+        allowed_signers: Path,
+    ) -> p.Result[p.Infra.GateTreeAttestationReport]:
+        return u.Infra.git_verify_tree_attestation(
+            m.Infra.GateTreeAttestationVerifyRequest(
+                workspace=str(root),
+                allowed_signers=str(allowed_signers),
+                expected_gates=(c.Infra.VERB_CHECK,),
+            ),
+            cls._context(root),
+        )
+
+    def test_signed_tags_prove_the_tree_without_local_reports(
+        self,
+        tmp_path: Path,
+        signed_repository_factory: Callable[[Path], Path],
+    ) -> None:
+        """Verification reads only the tag and its receipt blob."""
+        allowed = signed_repository_factory(tmp_path)
+        request = self._request(tmp_path)
+        created = tm.ok(
+            u.Infra.git_create_gate_attestation(request, self._context(tmp_path))
+        )
+        reports = request.receipt.parent
+        for report in reports.iterdir():
+            report.unlink()
+        reports.rmdir()
+
+        proven = tm.ok(self._verify_tree(tmp_path, allowed))
+
+        tm.that(proven.tree_sha, eq=self._rev_parse(tmp_path, "HEAD^{tree}"))
+        tm.that([item.tag for item in proven.attestations], eq=[created.tag])
+
+    def test_a_new_tree_has_no_proof_until_its_gates_run(
+        self,
+        tmp_path: Path,
+        signed_repository_factory: Callable[[Path], Path],
+    ) -> None:
+        """A committed change invalidates the earlier tree's proof."""
+        allowed = signed_repository_factory(tmp_path)
+        tm.ok(
+            u.Infra.git_create_gate_attestation(
+                self._request(tmp_path), self._context(tmp_path)
+            )
+        )
+        changed = tmp_path / "tracked.txt"
+        changed.write_text("changed after the proof\n", encoding=c.DEFAULT_ENCODING)
+        tm.ok(
+            u.Infra.git_add_paths(
+                m.Infra.GitPathsRequest(repo_root=tmp_path, paths=(changed.name,))
+            )
+        )
+        tm.ok(
+            u.Infra.git_commit(
+                m.Infra.GitCommitRequest(repo_root=tmp_path, message="test: change")
+            )
+        )
+
+        tm.fail(self._verify_tree(tmp_path, allowed), has="no valid signed proof")
+
+    def test_untrusted_signer_cannot_prove_a_tree(
+        self,
+        tmp_path: Path,
+        signed_repository_factory: Callable[[Path], Path],
+    ) -> None:
+        """Only keys in the projected allowed_signers prove a tree."""
+        allowed = signed_repository_factory(tmp_path)
+        tm.ok(
+            u.Infra.git_create_gate_attestation(
+                self._request(tmp_path), self._context(tmp_path)
+            )
+        )
+        foreign = tmp_path / "foreign-signing-key"
+        tm.ok(
+            u.Cli.run_raw(
+                ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(foreign)],
+                cwd=tmp_path,
+            ),
+        )
+        allowed.write_text(
+            "attester@example.test "
+            + foreign.with_suffix(".pub").read_text(encoding="utf-8"),
+            encoding="utf-8",
+        )
+
+        tm.fail(self._verify_tree(tmp_path, allowed), has="refused")

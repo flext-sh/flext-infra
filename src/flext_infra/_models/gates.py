@@ -683,12 +683,6 @@ class FlextInfraModelsGates(FlextInfraModelsDuplication):
             ):
                 msg = "covered_gates and command evidence must match one-to-one"
                 raise ValueError(msg)
-            if any(
-                item.intent.phase == c.Infra.CheckPhase.PRIMARY
-                for item in self.commands
-            ):
-                msg = "primary source admission cannot attest complete stage acceptance"
-                raise ValueError(msg)
             return self
 
     class GateAttestationCreateRequest(m.ContractModel):
@@ -801,6 +795,39 @@ class FlextInfraModelsGates(FlextInfraModelsDuplication):
         reused: Annotated[
             bool, m.Field(description="Existing immutable proof was reused")
         ] = False
+
+    class GateTreeAttestationVerifyRequest(m.ContractModel):
+        """Verify that signed original receipts cover one exact Git tree."""
+
+        workspace: Annotated[str, m.Field(description="Git repository root")] = "."
+        allowed_signers: Annotated[
+            t.NonEmptyStr,
+            m.Field(description="OpenSSH allowed_signers file of trusted signers"),
+        ]
+        expected_gates: Annotated[
+            Sequence[str],
+            m.Field(min_length=1, description="Gates whose proof the tree requires"),
+        ]
+        revision: Annotated[
+            t.NonEmptyStr,
+            m.Field(description="Revision whose tree must be attested"),
+        ] = "HEAD"
+
+        @m.model_validator(mode="after")
+        def _validate_expected_gates(self) -> Self:
+            if len(self.expected_gates) != len(set(self.expected_gates)):
+                msg = "expected attestation gates must be unique"
+                raise ValueError(msg)
+            return self
+
+    class GateTreeAttestationReport(m.ContractModel):
+        """Signed proofs that together cover every required gate of one tree."""
+
+        tree_sha: Annotated[t.NonEmptyStr, m.Field(description="Attested Git tree")]
+        attestations: Annotated[
+            Sequence[FlextInfraModelsGates.GateAttestationReport],
+            m.Field(description="One verified proof per required gate"),
+        ]
 
     class GateCandidateIdentity(m.ContractModel):
         """Exact Git candidate identity for admission decisions."""
