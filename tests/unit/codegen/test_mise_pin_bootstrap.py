@@ -391,6 +391,55 @@ class TestsFlextInfraMisePinBootstrap:
         )
 
     @c.Tests.MARK.slow
+    def test_setup_trusts_the_checkout_for_the_pinned_reader(
+        self,
+        installed_mise_with_excluded_tool: Path,
+    ) -> None:
+        """The pinned reader trusts the checkout, not only the acquisition Mise.
+
+        Premise (algar-oud-mig, 2026-12-03): acquisition Mise 2026.12.0 records
+        trust in a format the pinned 2026.11.11 reader cannot see, so .envrc and
+        every verb found the checkout untrusted after setup. The acquisition
+        stand-in trusts only by setting and records no trust entry.
+        """
+        tmp_path = installed_mise_with_excluded_tool
+        environment = self.environment(tmp_path)
+        bootstrap = tmp_path / "home" / ".local" / "bin" / "mise"
+        acquired = bootstrap.with_name("mise-acquired")
+        bootstrap.rename(acquired)
+        tm.ok(
+            u.Cli.run_checked(
+                [str(acquired), "trust", "--untrust", str(tmp_path / ".mise.toml")],
+                options=m.Cli.ProcessOptions(env=environment),
+            ),
+        )
+        bootstrap.write_text(
+            '#!/bin/sh\n[ "$1" = trust ] && exit 0\n'
+            f'MISE_TRUSTED_CONFIG_PATHS="{tmp_path}" exec "{acquired}" "$@"\n',
+            encoding=c.DEFAULT_ENCODING,
+        )
+        bootstrap.chmod(0o755)
+
+        setup = tm.ok(
+            u.Tests.run_isolated_make(["setup"], cwd=tmp_path, env=environment)
+        )
+
+        tm.that(
+            u.Cli.process_succeeded(setup.outcome),
+            eq=True,
+            msg=setup.stdout + setup.stderr,
+        )
+        reader = (tmp_path / "runtime-mise-path.txt").read_text().strip()
+        shown = tm.ok(
+            u.Cli.run_raw(
+                [reader, "trust", "--show"],
+                cwd=tmp_path,
+                options=m.Cli.ProcessOptions(env=environment),
+            ),
+        )
+        tm.that(shown.stdout, has=": trusted")
+
+    @c.Tests.MARK.slow
     def test_fresh_setup_provisions_before_the_native_workspace_reader(
         self,
         tmp_path: Path,

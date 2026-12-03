@@ -1103,10 +1103,10 @@ class FlextInfraPytestRunnerExecution(
     ) -> p.Result[int]:
         """Select impacted global cases independently of quality checks.
 
-        Explicit FULL executes its complete inventory once and records it
-        under its own Testmon environment, which locally is the global
-        incremental one, so one FULL run warms a cold lane. Both operations
-        retain the same marker inventory and native execution evidence.
+        Explicit FULL executes its complete inventory once, slow items
+        included, and records it under its own Testmon environment; the global
+        incremental run is the fast tier without slow items. Both operations
+        retain native execution evidence.
 
         Returns:
             The native status with selection, inventory and execution evidence.

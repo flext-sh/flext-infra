@@ -248,16 +248,18 @@ written. After resolution,
 `flext-infra deps upg-bounds --repository-root <root>` writes each upg-owned
 floor (`floors = [...]`) or pin (`pins = [...]`) from the project's own
 `uv.lock`, so an owned bound is always inside the window, and the locks record
-it without upgrading. Current generated `make upg` repairs Mise locks before
-this Python lifecycle through native `mise lock --upgrade`, followed by the
-existing conditional version bump. The public
-`flext-infra deps repair-mise-platforms --repository-root <root>` route also
-performs real native repair: it admits each governed root's own manifest, lock
-and installed reader, runs `mise lock --upgrade` without `--bump`, and requires
+it without upgrading. Current generated `make upg` converges the root Mise
+lock before this Python lifecycle: native `mise lock --upgrade`, then `mise lock --bump` only when its
+JSON preview is not `[]`. A governed member whose Mise manifest is
+byte-identical to the root's receives that exact lock, published by atomic
+rename; a member whose manifest differs resolves natively in its own checkout,
+and its failure fails `make upg` with the member's committed lock left in place.
+No final `deps repair-mise-platforms` pass runs. That public route remains for
+direct callers: it admits each governed root's own manifest, lock and installed
+reader, runs `mise lock --upgrade` without `--bump`, and requires
 `mise lock --check` to prove the configured platform coverage, metadata and
 sidecars. Native Mise owns these formats and every write; an absent input or
-the first native failure remains a failure. Completion requires invoking and
-verifying the native owner; an already-valid lock may complete without changes.
+the first native failure remains a failure.
 Reader admission and both lock commands share the existing Mise executable
 owner's runtime scope: the declared project filename, the runtime discovery
 ceiling and runtime-local global/system configuration, as generated Make uses.
@@ -394,34 +396,11 @@ toolchain nor a corrupt lock stops it:
 3. The current generator resolves the root once with `mise lock --upgrade`,
    then runs `mise lock --bump` only when its native JSON preview differs from
    `[]`. A governed member with a byte-identical manifest receives that exact
-   lock; a different manifest resolves natively in its own checkout. The
-   following per-tool sequence and measurements describe the earlier lifecycle
-   and remain historical evidence, not the current implementation.
-
-    Per governed repository (the runtime root and every gitlink its
-    `.gitmodules` governs), one `mise lock --bump --dry-run --json` must print
-    exactly `[]`. Otherwise each declared tool previews alone, and
-    `mise lock --bump <tool>…` locks and verifies provenance only for the tools
-    whose own preview is not `[]`; an absent lock previews every tool and is
-    regenerated in full. The previews resolve versions only; the lock of a
-    changed tool downloads its provenance artifacts for every declared platform.
-    Plain `mise lock` (no `--bump`, locked versions kept) then always runs. The
-    JSON preview reports version changes only, so an entry whose version is
-    current but whose checksum or URL is missing prints `[]`; the locked install
-    refuses that entry. Plain `mise lock` fills those fields, prunes entries for
-    tools the configuration no longer declares, and downloads nothing for a
-    complete entry. A whole preview still not `[]` afterwards fails the upgrade.
-    Measured 2026-11-27 with mise 2026.11.14: over a complete lock (13 tools,
-    4 platforms) it checked 52 targets, downloaded nothing and left the lock
-    byte-identical; over a lock whose `taplo` entry lacked its checksums, the
-    dry run reported each platform as `checksum filled`.
-    Regenerating an invalid or absent lock is a repair path with no native
-    shortcut: every declared tool is locked again, and Mise downloads each tool's
-    provenance artifact for every declared platform to verify its attestation
-    (disabling that verification is not an option: Mise then fails closed on the
-    bumped tools). Measured 2026-10-31 (mise 2026.10.3, 13 tools, 4 platforms): the
-    relock takes 43.6 s, and a `make upg` that cures a corrupt root `mise.lock`
-    takes 63.4 s.
+   lock, published by atomic rename; a different manifest resolves natively in
+   its own checkout, and a failed member resolution fails the upgrade with that
+   member's committed lock unchanged. Regenerating an invalid or absent lock has
+   no native shortcut: Mise locks every declared tool again and verifies each
+   provenance artifact for every declared platform.
 
 4. The locked `mise install` of the declared toolchain, from that lock, so a
    missing, bumped or newly declared tool (Python and uv included) is the one
@@ -433,15 +412,8 @@ toolchain nor a corrupt lock stops it:
    `deps upg-bounds` and a native `uv lock` that records the written bounds,
    then the setup installation of exactly that lock.
 
-6. Earlier generated recipes invoked `deps repair-mise-platforms` from the
-   isolated upgrade executor (`make.executor_environment`, a declared ignored
-   artifact of the `.gitignore` projection). Current generated recipes complete
-   Mise repair in `_upg_toolchain` before Python. The public repair route retains
-   its real operation for callers: native `lock --upgrade` processes all declared
-   tools without requesting a version bump, and native `lock --check` must then
-   accept every platform selected by the committed manifest. The configured
-   platform set remains intact; no Python version parser or per-tool repair loop
-   competes with Mise. Missing inputs and native failures never report completion.
+6. Mise convergence completes in `_upg_toolchain` before Python; no generated
+   recipe invokes `deps repair-mise-platforms`.
    Native uv syncs the executor from the project's frozen lock, only the
    dependency group that pins flext-infra, without the project and without
    editable installs, and runs it with `python -I`, so the step never imports
