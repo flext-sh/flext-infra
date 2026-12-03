@@ -242,7 +242,8 @@ def _provision_consumer_template(
         if verb == "check":
             u.Tests.git_bootstrap(root, ("add", "--", c.Infra.DIR_DOCS))
             u.Tests.git_bootstrap(
-                root, ("commit", "-q", "-m", "check: materialize consumer documentation")
+                root,
+                ("commit", "-q", "-m", "check: materialize consumer documentation"),
             )
     environment = u.Infra.runtime_environment_dir(root)
     tm.fail(environment.is_symlink())
@@ -411,7 +412,12 @@ def _write_receipt(path: Path, output: p.Cli.CommandOutput) -> None:
 
 
 def _make_template_shape(profile: c.Infra.MakeProfile) -> u.Tests.MakeEnvironmentShape:
-    """Declare the candidate provenance probe for both generated consumers."""
+    """Declare the candidate provenance probe for both generated consumers.
+
+    Returns:
+        The profile's environment shape carrying the provenance probe verb.
+
+    """
     verbs = (m.Infra.MakeVerbSpec(name="status", description="Probe activation."),)
     if profile is c.Infra.MakeProfile.WORKSPACE:
         return u.Tests.MakeEnvironmentShape(
@@ -473,7 +479,9 @@ def _provision_make_template(
     hostile_venv = parent / c.Tests.MAKE_TEMPLATE_HOSTILE_VENV
     (hostile_venv / "bin").mkdir(parents=True)
     (hostile_venv / "sentinel").write_text("untouched\n", encoding="utf-8")
-    system_tools = u.Tests.system_path_without_mise(parent, search_path=os.get_exec_path())
+    system_tools = u.Tests.system_path_without_mise(
+        parent, search_path=os.get_exec_path()
+    )
     credential_provider = (
         system_tools / config.Infra.codegen.make.github_credential_command[0]
     )
@@ -701,7 +709,9 @@ def resolved_make_templates(
             eq=True,
             msg=upgrade.stdout + upgrade.stderr,
         )
-        templates[profile] = parent / profile.value / _make_template_shape(profile).project_name
+        templates[profile] = (
+            parent / profile.value / _make_template_shape(profile).project_name
+        )
     return templates
 
 
@@ -713,24 +723,26 @@ def release_lane_template(
     session_runtime: p.Tests.SessionRuntime,
     hermetic_git_environment: Mapping[str, str],
 ) -> Path:
-    """Resolve the standalone release lane once per session.
+    """Resolve and set up the standalone release lane once per session.
 
-    The release scenarios copy this committed template so a real ``make upg``
-    resolves their locks outside the item deadline; only incremental Git work
-    remains in each scenario.
+    A real ``make upg`` resolves the locks, and a frozen ``make setup`` in a
+    fresh checkout of them provisions the environment, both outside the item
+    deadline. The release scenarios copy the set-up checkout, so only their
+    incremental Git and release work remains in each scenario.
 
     Returns:
-        The upgraded standalone workspace the release scenarios copy.
+        The set-up standalone checkout the release scenarios copy.
 
     """
     parent = _run_scoped(session_runtime.directory, "release-lane", "root")
     parent.mkdir(parents=True, exist_ok=True)
     receipt = parent / _RELEASE_LANE_TEMPLATE_RECEIPT
+    profile = c.Infra.MakeProfile.STANDALONE
     with u.Cli.file_changes_lock(receipt.with_name(f"{receipt.name}.lock")):
         if not receipt.is_file():
             root, _ = u.Tests.render_make_environment(
                 parent,
-                c.Infra.MakeProfile.STANDALONE,
+                profile,
                 bootstrap=True,
                 shape=u.Tests.MakeEnvironmentShape(
                     project_name=c.Tests.WORKSPACE_PROJECT_NAME,
@@ -750,15 +762,48 @@ def release_lane_template(
                     },
                 ),
             )
-            _write_receipt(receipt, upgrade)
             tm.that(
                 u.Cli.process_succeeded(upgrade.outcome),
                 truth=True,
                 msg=upgrade.stderr + upgrade.stdout,
             )
-    return parent / c.Infra.MakeProfile.STANDALONE.value / (
-        c.Tests.WORKSPACE_PROJECT_NAME
-    )
+            lane = u.Tests.resolved_make_checkout(root, parent / "lane", profile)
+            tm.ok(
+                u.Infra.replace_project_version(
+                    lane,
+                    c.Tests.RELEASE_VERSION_PRERELEASE,
+                ),
+            )
+            (lane / c.Infra.GITIGNORE).write_text(
+                tm.ok(
+                    u.Infra.render_project_gitignore(
+                        config.Infra.codegen,
+                        profile=profile,
+                        project_name=lane.name,
+                    )
+                ),
+                encoding="utf-8",
+            )
+            setup = tm.ok(
+                u.Tests.run_isolated_make(
+                    ["--no-print-directory", "setup"],
+                    cwd=lane,
+                    env={
+                        **hermetic_git_environment,
+                        "MISE_TRUSTED_CONFIG_PATHS": str(lane),
+                    },
+                    private_env={
+                        "GITHUB_TOKEN": t.SecretStr(u.Tests.FIXTURE_GITHUB_CREDENTIAL),
+                    },
+                ),
+            )
+            tm.that(
+                u.Cli.process_succeeded(setup.outcome),
+                truth=True,
+                msg=setup.stderr + setup.stdout,
+            )
+            _write_receipt(receipt, setup)
+    return parent / "lane" / profile.value / c.Tests.WORKSPACE_PROJECT_NAME
 
 
 @pytest.fixture(params=_INFRA_CHECKOUT_SCENARIOS)

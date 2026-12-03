@@ -16,7 +16,6 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from flext_infra import config
 from tests import c, m, p, t, tm, u
 
 if TYPE_CHECKING:
@@ -27,12 +26,11 @@ def _release_lane_workspace(
     tmp_path: Path,
     *,
     template: Path | None = None,
-    runtime_environment: Mapping[str, str] | None = None,
 ) -> Path:
     """Return a pre-release workspace that can push to a local bare origin.
 
-    A template resolved once per session keeps ``make upg`` outside the
-    item deadline; the lane copies its committed locks and projections.
+    A template resolved and set up once per session keeps ``make upg`` and
+    ``make setup`` outside the item deadline; the lane copies that checkout.
 
     Returns:
         A pre-release workspace that can push to a local bare origin.
@@ -44,45 +42,8 @@ def _release_lane_workspace(
             version=c.Tests.RELEASE_VERSION_PRERELEASE,
         )
     else:
-        workspace = u.Tests.resolved_make_checkout(
-            template,
-            tmp_path,
-            c.Infra.MakeProfile.STANDALONE,
-        )
-        tm.ok(
-            u.Infra.replace_project_version(
-                workspace,
-                c.Tests.RELEASE_VERSION_PRERELEASE,
-            ),
-        )
-        (workspace / c.Infra.GITIGNORE).write_text(
-            tm.ok(
-                u.Infra.render_project_gitignore(
-                    config.Infra.codegen,
-                    profile=c.Infra.MakeProfile.STANDALONE,
-                    project_name=workspace.name,
-                )
-            ),
-            encoding="utf-8",
-        )
-        provisioned = tm.ok(
-            u.Tests.run_isolated_make(
-                ["setup"],
-                cwd=workspace,
-                env={
-                    **(runtime_environment or {}),
-                    "MISE_TRUSTED_CONFIG_PATHS": str(workspace),
-                },
-                private_env={
-                    "GITHUB_TOKEN": t.SecretStr(u.Tests.FIXTURE_GITHUB_CREDENTIAL),
-                },
-            ),
-        )
-        tm.that(
-            u.Cli.process_succeeded(provisioned.outcome),
-            truth=True,
-            msg=provisioned.stderr + provisioned.stdout,
-        )
+        workspace = tmp_path / template.name
+        u.Tests.reflink_copy_tree(template, workspace)
     u.Tests.commit_git_changes(workspace, "chore: seed release resolution inputs")
     local_origin = tmp_path / "remote"
     bare_origin = u.Tests.configure_local_origin(workspace, local_origin)
@@ -146,11 +107,7 @@ def _lane_with_shim(
         The clean integration checkout and the GitHub command log.
 
     """
-    workspace = _release_lane_workspace(
-        tmp_path,
-        template=template,
-        runtime_environment=runtime_environment,
-    )
+    workspace = _release_lane_workspace(tmp_path, template=template)
     gh_log = u.Tests.cli_shim(tmp_path / "bin", c.Infra.GH)
     shim_path = f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}"
     with u.Tests.env_vars_context(
