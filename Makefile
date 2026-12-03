@@ -1420,11 +1420,11 @@ _upg_toolchain: _builtin_require_workspace _builtin_require_github_credential
 	MISE_LOCKFILE=0 "$(BOOTSTRAP_MISE)" -C "$(PROJECT_ROOT)" install --yes "github:jdx/mise"; \
 	mise_reader="$$(MISE_LOCKFILE=0 "$(BOOTSTRAP_MISE)" -C "$(PROJECT_ROOT)" which mise)"; \
 	if [ "$${OS:-}" = Windows_NT ]; then mise_reader="$$(cygpath --unix "$$mise_reader")"; fi; \
-	"$$mise_reader" trust "$(PROJECT_ROOT)/.mise.toml"; \
 	case "$$(MISE_LOCKFILE=0 "$$mise_reader" --version)" in \
 		"2026.11.11 "*) : ;; \
 		*) printf 'ERROR: the resolved Mise reader %s does not report the declared 2026.11.11; run make upg\n' "$$mise_reader" >&2; exit 2 ;; \
 	esac; \
+	"$$mise_reader" trust "$(PROJECT_ROOT)/.mise.toml"; \
 	uv_lock="$(RUNTIME_ROOT)/uv.lock"; \
 	if [ -f "$$uv_lock" ]; then \
 		"$$mise_reader" fmt --stdin < /dev/null >/dev/null; \

@@ -150,12 +150,12 @@
 	MISE_LOCKFILE=0 "$(BOOTSTRAP_MISE)" -C "{{ project_root }}" install --yes "{{ toolchain.mise_selector }}"; \
 	mise_reader="$$(MISE_LOCKFILE=0 "$(BOOTSTRAP_MISE)" -C "{{ project_root }}" which mise)"; \
 	if [ "$${OS:-}" = Windows_NT ]; then mise_reader="$$(cygpath --unix "$$mise_reader")"; fi; \
-	"$$mise_reader" trust "{{ project_root }}/.mise.toml"; \
 {% if toolchain.mise_version != "latest" %}	case "$$(MISE_LOCKFILE=0 "$$mise_reader" --version)" in \
 		"{{ toolchain.mise_version }} "*) : ;; \
 		*) printf 'ERROR: the resolved Mise reader %s does not report the declared {{ toolchain.mise_version }}; run make upg\n' "$$mise_reader" >&2; exit 2 ;; \
 	esac; \
-{%- endif %}{%- endmacro %}
+{% endif %}	"$$mise_reader" trust "{{ project_root }}/.mise.toml"; \
+{%- endmacro %}
 
 {#- Setup acquires the declared Mise, provisions the committed self pin, and
     installs the declared toolchain from that pin before the lifecycle. -#}
