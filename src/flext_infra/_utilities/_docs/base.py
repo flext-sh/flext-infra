@@ -74,7 +74,41 @@ class FlextInfraUtilitiesDocsBase(FlextInfraUtilitiesDocsScopeBuild):
             The resulting ``bool``.
 
         """
-        return fence.language.startswith(c.Infra.MARKDOWN_CODE_LANGUAGE)
+        return FlextInfraUtilitiesDocsBase.docs_fence_language(fence).startswith(
+            c.Infra.MARKDOWN_CODE_LANGUAGE
+        )
+
+    @staticmethod
+    def docs_fence_language(fence: p.Cli.MarkdownFence) -> str:
+        """Return the fence language in plain and ``attr_list`` info forms.
+
+        ``{.python .notest}`` and ``python notest`` name the same language;
+        the ``attr_list`` class prefix never hides a fence from its gates.
+
+        Returns:
+            The language without the ``{.`` attribute-list prefix.
+
+        """
+        return fence.language.lstrip("{").lstrip(".")
+
+    @staticmethod
+    def docs_python_info(fence: p.Cli.MarkdownFence) -> str:
+        """Return the fence info relabeled ``python``, keeping every marker.
+
+        Plain (``text notest``) and ``attr_list`` (``{.text .notest}``) info
+        strings keep their form and markers; a Python fence keeps its info.
+
+        Returns:
+            The governed info string.
+
+        """
+        if FlextInfraUtilitiesDocsBase.docs_is_python_fence(fence):
+            return fence.info
+        language = FlextInfraUtilitiesDocsBase.docs_fence_language(fence)
+        info = fence.info.strip()
+        if info.startswith("{"):
+            return info.replace(f".{language}", f".{c.Infra.MARKDOWN_CODE_LANGUAGE}", 1)
+        return f"{c.Infra.MARKDOWN_CODE_LANGUAGE}{info[len(language) :]}"
 
     @staticmethod
     def docs_fence_hides_python(fence: p.Cli.MarkdownFence) -> bool:
@@ -89,7 +123,7 @@ class FlextInfraUtilitiesDocsBase(FlextInfraUtilitiesDocsScopeBuild):
             Whether the fence must carry the ``python`` language.
 
         """
-        language = fence.language.strip().lower()
+        language = FlextInfraUtilitiesDocsBase.docs_fence_language(fence)
         malformed = c.Infra.MARKDOWN_CODE_LANGUAGE in language and not (
             language.startswith(c.Infra.MARKDOWN_CODE_LANGUAGE)
         )

@@ -486,8 +486,10 @@ class TestsFlextInfraMarkdownFormatAndCodeGates:
 class TestsFlextInfraMarkdownCodeHiddenPythonGate:
     """Public contract for Python hidden behind a neutral fence language."""
 
-    HIDDEN_PYTHON = "# Test\n\n```text\nx=1\n```\n"
-    PROMOTED_PYTHON = "# Test\n\n```python\nx = 1\n```\n"
+    HIDDEN_PYTHON = "# Test\n\n```text\ndef ready():\n  return True\n```\n"
+    PROMOTED_PYTHON = "# Test\n\n```python\ndef ready():\n    return True\n```\n"
+    HIDDEN_NOTEST = "# Test\n\n```text notest\ndef ready():\n  return True\n```\n"
+    PROMOTED_NOTEST = "# Test\n\n```python notest\ndef ready():\n    return True\n```\n"
     TEXT_FRAGMENT = "# Test\n\n```text\nsrc/\n├── example.py\n└── target.py\n```\n"
 
     def test_code_gate_reports_python_hidden_behind_text_fence(
@@ -544,3 +546,23 @@ class TestsFlextInfraMarkdownCodeHiddenPythonGate:
         tm.ok(result.result.passed)
         tm.that(result.issues, empty=True)
         tm.that(readme.read_text(encoding="utf-8"), eq=self.TEXT_FRAGMENT)
+
+    def test_code_gate_fix_promotes_notest_fence_and_keeps_marker(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """A ``text notest`` fence becomes ``python notest`` and is formatted."""
+        project_dir = u.Tests.mk_project(tmp_path, "markdown-code-promote-notest")
+        readme = project_dir / "README.md"
+        readme.write_text(self.HIDDEN_NOTEST, encoding="utf-8")
+        u.Tests.initialize_git_repo(project_dir)
+        context = m.Infra.GateContext(
+            repository_root=tmp_path,
+            reports_dir=tmp_path,
+            apply_fixes=True,
+        )
+
+        result = FlextInfraGatesMarkdownCode(tmp_path).fix(project_dir, context)
+
+        tm.ok(result.result.passed)
+        tm.that(readme.read_text(encoding="utf-8"), eq=self.PROMOTED_NOTEST)

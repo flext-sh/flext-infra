@@ -88,10 +88,10 @@ class FlextInfraMarkdownCodeSources:
     ) -> tuple[tuple[int, p.Cli.MarkdownFence], ...]:
         """Index neutral-language fences whose body is compiling Python.
 
-        A ``text`` fence that compiles as Python is Python hidden from the
-        embedded-code gate by its language flag. The block is a defect, never
-        a look-alike: detection is the same parser and the same compile the
-        governed Python blocks use.
+        Selection is the shared ``docs_fence_hides_python`` predicate, so the
+        gate, the ``python-fence-language`` audit and ``docs fix`` agree on
+        exactly which neutral fences hide Python; the compile check keeps the
+        gate's own syntax contract.
 
         Returns:
             The ``(index, fence)`` pairs in document order.
@@ -100,8 +100,7 @@ class FlextInfraMarkdownCodeSources:
         return tuple(
             (index, fence)
             for index, fence in enumerate(u.Cli.markdown_fences(content))
-            if fence.language in c.Infra.MARKDOWN_CODE_HIDDEN_LANGUAGES
-            and fence.code.strip()
+            if u.Infra.docs_fence_hides_python(fence)
             and not FlextInfraMarkdownCodeSources.syntax_broken(fence.code, origin)
         )
 
@@ -129,11 +128,7 @@ class FlextInfraMarkdownCodeSources:
                 fence
                 for fence in u.Cli.markdown_fences(content)
                 if u.Infra.docs_is_python_fence(fence)
-                or (
-                    include_hidden
-                    and fence.language in c.Infra.MARKDOWN_CODE_HIDDEN_LANGUAGES
-                    and fence.code.strip()
-                )
+                or (include_hidden and u.Infra.docs_fence_hides_python(fence))
             )
             if not FlextInfraMarkdownCodeSources.syntax_broken(fence.code, origin)
         )
@@ -147,12 +142,12 @@ class FlextInfraMarkdownCodeSources:
     ) -> Iterator[tuple[str, str, tuple[str, int]]]:
         """Yield one named source per parseable fenced ``python`` block.
 
-        Blocks carrying the ``notest`` fence marker and unparseable fragments
-        are excluded. The Markdown validator owns syntax errors; this gate owns
-        only formatting of Python blocks that compile. The repair pass includes
-        compiling ``text`` fences, so a hidden block is relabeled and formatted
-        in the same effect. Sources are produced lazily, so a presence query
-        stops at the first one.
+        Governed Python fences (``notest`` included) take part; unparseable
+        fragments are excluded. The Markdown validator owns syntax errors; this
+        gate owns only formatting of Python blocks that compile. The repair
+        pass includes the fences ``docs_fence_hides_python`` selects, so a
+        hidden block is relabeled and formatted in the same effect. Sources are
+        produced lazily, so a presence query stops at the first one.
 
         Yields:
             ``(source name, code, (relative path, opening line))`` triples.

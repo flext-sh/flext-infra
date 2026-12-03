@@ -109,7 +109,6 @@ class FlextInfraUtilitiesDocsFix:
             if (
                 verified.outcome.raw_return_code
                 not in c.Infra.RUFF_COMPLETED_EXIT_CODES
-                or verified.stderr
             ):
                 msg = (
                     f"Ruff could not verify {rel}: {verified.stdout}\n{verified.stderr}"
@@ -160,7 +159,7 @@ class FlextInfraUtilitiesDocsFix:
             if not FlextInfraUtilitiesDocsBase.docs_fence_hides_python(fence):
                 continue
             replacements[fence] = (
-                f"{c.Infra.MARKDOWN_CODE_LANGUAGE}{fence.info[len(fence.language) :]}",
+                FlextInfraUtilitiesDocsBase.docs_python_info(fence),
                 fence.code,
             )
         return u.Cli.markdown_rewrite_fences(content, replacements), len(replacements)

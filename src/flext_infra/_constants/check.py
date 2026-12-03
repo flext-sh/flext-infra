@@ -534,6 +534,16 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
         ast.ClassDef,
     )
     "AST nodes that make a fence body Python source rather than prose or data."
+    MARKDOWN_CODE_HIDDEN_FENCE_MESSAGE: ClassVar[str] = (
+        "compiling Python is hidden behind a `{language}` fence; label it "
+        "`python` so this gate validates it (fix via `make check`)"
+    )
+    "Gate diagnostic for Python hidden behind a neutral fence language."
+    MARKDOWN_CODE_BROKEN_FENCE_MESSAGE: ClassVar[str] = (
+        "embedded Python fence does not compile; fix the example or tag a "
+        "non-Python fragment with its real language"
+    )
+    "Gate diagnostic for a Python fence that does not compile."
     MARKDOWN_CODE_DOCTEST_PROMPT: ClassVar[str] = ">>>"
     "Interactive prompt every stdlib doctest example starts with."
     MARKDOWN_CODE_SOURCE_FORMAT: ClassVar[str] = "{}_b{}.py"
