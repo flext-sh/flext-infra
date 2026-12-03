@@ -19,7 +19,7 @@ from itertools import islice
 from pathlib import Path
 from typing import ClassVar
 
-from flext_cli import u
+from flext_cli import FlextCliSettings, u
 
 from flext_infra import c, codegen, config, gates, m, p, r, t
 from flext_infra._utilities import (
@@ -519,7 +519,8 @@ class FlextInfraUtilitiesProtectedEditLinting:
                     if directory_state.failure:
                         return r[bool].from_failure(directory_state)
                     removed = u.Cli.atomic_delete_empty_directory_guarded(
-                        directory_state.value
+                        directory_state.value,
+                        durable=FlextCliSettings.fetch_global().cli_publish_durable,
                     )
                     if removed.failure:
                         return removed
