@@ -7,6 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import importlib
+import os
 import sys
 from collections.abc import Iterator
 from pathlib import Path
@@ -34,6 +35,9 @@ _TRACKED_CODEGEN_CONFIG_PATH = (
     / c.Infra.CODEGEN_CONFIG_FILENAME
 )
 _TRACKED_CODEGEN_CONFIG_BYTES = pytest.StashKey[bytes]()
+_SCRATCH_PUBLICATION_VARIABLE = (
+    f"{FlextCliSettings.model_config.get('env_prefix')}CLI_PUBLISH_DURABLE"
+)
 
 
 @pytest.fixture(scope="session")
@@ -43,8 +47,7 @@ def suite_cache_home(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]
     Gates resolve their native persistent caches below ``XDG_CACHE_HOME``; a
     unit test writes only inside session-owned storage, so each worker's cache
     home is a directory of pytest's own basetemp, kept under pytest's native
-    retention. Unit trees are throwaway, so file-change publication is
-    declared SCRATCH through the typed CLI setting. The native UV source cache selected
+    retention. The native UV source cache selected
     before that isolation is preserved, so hermetic Git fixtures can read the
     provisioned objects.
 
@@ -55,15 +58,11 @@ def suite_cache_home(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]
     spec = config.Infra.codegen.make.ruff_cache
     uv_cache = u.Cli.capture([c.Infra.UV, "cache", "dir"]).unwrap().strip()
     cache_home = tmp_path_factory.mktemp("xdg-cache")
-    try:
-        with u.Tests.env_vars_context({
-            "UV_CACHE_DIR": uv_cache,
-            spec.data_home_environment_variable: str(cache_home),
-        }):
-            FlextCliSettings.update_global(cli_publish_durable=False)
-            yield cache_home
-    finally:
-        FlextCliSettings.reset_for_testing()
+    with u.Tests.env_vars_context({
+        "UV_CACHE_DIR": uv_cache,
+        spec.data_home_environment_variable: str(cache_home),
+    }):
+        yield cache_home
 
 
 @pytest.fixture
@@ -117,12 +116,23 @@ def real_git_repo(tmp_path: Path) -> Path:
 
 
 def pytest_sessionstart(session: pytest.Session) -> None:
-    """Snapshot the tracked codegen config.
+    """Snapshot the tracked codegen config and declare SCRATCH publication.
 
     The session snapshot of the tracked codegen config lets
     ``pytest_sessionfinish`` prove no test writes the real file
-    (flext-eles2).
+    (flext-eles2). Unit trees are throwaway: file-change publication is
+    declared SCRATCH through the typed CLI setting's environment source,
+    which every per-test settings reset reloads.
+
+    Raises:
+        RuntimeError: If the environment does not select SCRATCH publication.
+
     """
+    os.environ[_SCRATCH_PUBLICATION_VARIABLE] = c.ParserBooleanToken.FALSE
+    FlextCliSettings.reset_for_testing()
+    if FlextCliSettings.fetch_global().cli_publish_durable:
+        msg = f"{_SCRATCH_PUBLICATION_VARIABLE} did not select SCRATCH"
+        raise RuntimeError(msg)
     session.stash[_TRACKED_CODEGEN_CONFIG_BYTES] = (
         _TRACKED_CODEGEN_CONFIG_PATH.read_bytes()
     )

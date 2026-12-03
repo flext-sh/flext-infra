@@ -36,13 +36,18 @@ distribution = importlib.metadata.distribution(distribution_name)
 package = importlib.import_module(package_name)
 for facade in json.loads(facade_json):
     assert getattr(package, facade) is not None, facade
-for entry in distribution.entry_points:
-    if entry.group == "console_scripts":
-        assert callable(entry.load()), entry
-        subprocess.run(
-            [str(Path(sysconfig.get_path("scripts")) / entry.name), "--help"],
-            check=True,
-        )
+scripts = [
+    entry for entry in distribution.entry_points if entry.group == "console_scripts"
+]
+for entry in scripts:
+    assert callable(entry.load()), entry
+# Each script imports the package cold; their --help runs are independent.
+helps = [
+    subprocess.Popen([str(Path(sysconfig.get_path("scripts")) / entry.name), "--help"])
+    for entry in scripts
+]
+for entry, process in zip(scripts, helps, strict=True):
+    assert process.wait() == 0, entry
 core = importlib.import_module("flext_core")
 assert core.r[str].ok("runtime").map(str.upper).value == "RUNTIME"
 assert core.r[str].fail("expected-runtime-failure").failure
@@ -323,6 +328,21 @@ class TestsArtifactRuntime:
             archive_kind,
         )
         TestsArtifactRuntime._verified_wheel_requires_dist(wheel, excluded)
+        if archive_kind == "sdist":
+            # Builds are reproducible: a wheel built from the sdist that is
+            # byte-identical to the direct wheel carries the wheel's runtime
+            # proof, so it is not installed and probed a second time.
+            tm.that(
+                wheel.read_bytes(),
+                eq=TestsArtifactRuntime._built_wheel_artifact(
+                    uv, repository, options, tmp_path / "direct", "wheel"
+                )[0].read_bytes(),
+            )
+            tm.that(
+                (repository / c.PYPROJECT_FILENAME).read_bytes(),
+                eq=manifest_before,
+            )
+            return
         consumer, python, consumer_options = (
             TestsArtifactRuntime._synced_consumer_runtime(
                 tmp_path,
