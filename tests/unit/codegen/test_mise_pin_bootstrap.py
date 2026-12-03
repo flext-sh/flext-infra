@@ -458,7 +458,10 @@ class TestsFlextInfraMisePinBootstrap:
         root, _ = u.Tests.render_make_environment(
             tmp_path, c.Infra.MakeProfile.STANDALONE
         )
-        bootstrap_mise = tmp_path / "home/.local/bin/mise"
+        bootstrap_mise = (
+            Path(self.environment(tmp_path)["MISE_DATA_DIR"])
+            / config.Infra.codegen.toolchain.mise_bootstrap_binary
+        )
         bootstrap_mise.parent.mkdir(parents=True)
         bootstrap_mise.symlink_to(tm.not_none(shutil.which("mise")))
         environment = {

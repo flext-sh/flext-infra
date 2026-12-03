@@ -128,12 +128,15 @@ endif
 endif
 endif
 
-# The acquisition Mise is the official installer's default executable, shared by
-# every checkout; the committed min_version makes Mise refuse an older one.
+# The executed Mise is the pinned release inside Mise's own data directory
+# (toolchain.mise_bootstrap); the shared ~/.local/bin/mise belongs to another
+# owner and is never read or written here (flext-s2ugf.2.5).
 ifeq ($(OS),Windows_NT)
-override BOOTSTRAP_MISE := $(HOME)/.local/bin/mise.exe
+override MISE_DATA_ROOT := $(shell cygpath --unix "$(or $(MISE_DATA_DIR),$(LOCALAPPDATA)/mise)")
+override BOOTSTRAP_MISE := $(MISE_DATA_ROOT)/installs/github-jdx-mise/2026.12.1/bin/mise.exe
 else
-override BOOTSTRAP_MISE := $(HOME)/.local/bin/mise
+override MISE_DATA_ROOT := $(or $(MISE_DATA_DIR),$(or $(XDG_DATA_HOME),$(HOME)/.local/share)/mise)
+override BOOTSTRAP_MISE := $(MISE_DATA_ROOT)/installs/github-jdx-mise/2026.12.1/bin/mise
 endif
 
 # Git 2.38+ refuses the local file protocol uv uses to materialize its cached
@@ -314,7 +317,7 @@ MISE_CEILING_PATHS="$$(dirname "$${reader_root}")"; \
 MISE_AUTO_INSTALL=0; \
 MISE_OVERRIDE_CONFIG_FILENAMES=".mise.toml"; \
 export MISE_CONFIG_DIR MISE_SYSTEM_CONFIG_DIR MISE_GLOBAL_CONFIG_FILE MISE_CEILING_PATHS MISE_AUTO_INSTALL MISE_OVERRIDE_CONFIG_FILENAMES; \
-case "$${OS:-}" in (Windows_NT) reader_mise="$${HOME}/.local/bin/mise.exe" ;; (*) reader_mise="$${HOME}/.local/bin/mise" ;; esac; \
+reader_mise="$(BOOTSTRAP_MISE)"; \
 reader_mise="$$(MISE_LOCKED=1 "$${reader_mise}" -C "$${reader_root}" which mise)"; \
 if [ "$${OS:-}" = Windows_NT ]; then reader_mise="$$(cygpath --unix "$${reader_mise}")"; fi; \
 if [ "$${reader_root}" != "$${project_root}" ]; then \
@@ -633,7 +636,8 @@ _bootstrap_setup_tools:
 	export MISE_INSTALL_FROM_GITHUB=1 MISE_INSTALL_HELP=0; \
 	case "$${OS:-}" in \
 		(Windows_NT) \
-			powershell.exe -NoProfile -Command '$$ErrorActionPreference = "Stop"; Invoke-RestMethod https://mise.run/powershell | Invoke-Expression' ;; \
+			mkdir -p "$(dir $(BOOTSTRAP_MISE))"; \
+			MISE_INSTALL_PATH="$$(cygpath -w "$(BOOTSTRAP_MISE)")" powershell.exe -NoProfile -Command '$$ErrorActionPreference = "Stop"; Invoke-RestMethod https://mise.run/powershell | Invoke-Expression' ;; \
 		(*) \
 			mkdir -p "$(dir $(BOOTSTRAP_MISE))"; \
 			mise_stage="$$(mktemp -d "$(dir $(BOOTSTRAP_MISE)).mise-stage.XXXXXX")"; \
@@ -1058,7 +1062,8 @@ _setup_trust: _builtin_require_workspace
 	export MISE_INSTALL_FROM_GITHUB=1 MISE_INSTALL_HELP=0; \
 	case "$${OS:-}" in \
 		(Windows_NT) \
-			powershell.exe -NoProfile -Command '$$ErrorActionPreference = "Stop"; Invoke-RestMethod https://mise.run/powershell | Invoke-Expression' ;; \
+			mkdir -p "$(dir $(BOOTSTRAP_MISE))"; \
+			MISE_INSTALL_PATH="$$(cygpath -w "$(BOOTSTRAP_MISE)")" powershell.exe -NoProfile -Command '$$ErrorActionPreference = "Stop"; Invoke-RestMethod https://mise.run/powershell | Invoke-Expression' ;; \
 		(*) \
 			mkdir -p "$(dir $(BOOTSTRAP_MISE))"; \
 			mise_stage="$$(mktemp -d "$(dir $(BOOTSTRAP_MISE)).mise-stage.XXXXXX")"; \
@@ -1415,7 +1420,8 @@ _upg_toolchain: _builtin_require_workspace _builtin_require_github_credential
 	export MISE_INSTALL_FROM_GITHUB=1 MISE_INSTALL_HELP=0; \
 	case "$${OS:-}" in \
 		(Windows_NT) \
-			powershell.exe -NoProfile -Command '$$ErrorActionPreference = "Stop"; Invoke-RestMethod https://mise.run/powershell | Invoke-Expression' ;; \
+			mkdir -p "$(dir $(BOOTSTRAP_MISE))"; \
+			MISE_INSTALL_PATH="$$(cygpath -w "$(BOOTSTRAP_MISE)")" powershell.exe -NoProfile -Command '$$ErrorActionPreference = "Stop"; Invoke-RestMethod https://mise.run/powershell | Invoke-Expression' ;; \
 		(*) \
 			mkdir -p "$(dir $(BOOTSTRAP_MISE))"; \
 			mise_stage="$$(mktemp -d "$(dir $(BOOTSTRAP_MISE)).mise-stage.XXXXXX")"; \
