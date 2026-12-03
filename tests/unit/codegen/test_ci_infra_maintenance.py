@@ -33,6 +33,7 @@ class TestsFlextInfraCiInfraMaintenance:
         rendered = tm.ok(u.Cli.template_render(self.ci_template, spec))
         tm.that(rendered, has="prepare-maintenance-commit:")
         tm.that(rendered, has="name: native-output\n")
+        tm.that(rendered, has="overwrite: true\n")
         tm.that(rendered, has="-n native-output -D native")
         tm.that(rendered, lacks="run_attempt")
         tm.that(rendered, lacks="RUN_ATTEMPT")
