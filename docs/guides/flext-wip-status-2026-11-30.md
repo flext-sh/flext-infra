@@ -1015,7 +1015,7 @@ supplier | native Make + installed-wheel contracts | Rope dc-use/isolated wheel 
 adoption | catalogue/generation/upg/setup | historical Infra PR2948 | not executed | proposal prepared;writer route unavailable;installed supplier unchanged | 0a345aa8/5cc941b0 | Makefile.j2:135-150;execution-context.md:4069-4075
 full | GitHub dispatch inventory and workflow read | flext-sh/flext-infra remote | API success | latest dispatch historical;no current COMPLETE/FULL/harness proof | 46296681511/bd898497 | .github/workflows/ci.yml:167-180
 sonar | GitHub check-runs read | Infra integration043a52a0 | failure | ReliabilityE;SecurityC;causal findings unverified | check141631165263/043a52a0 | .sonarcloud.properties:6
-handoff | update Markdown via connector | docs after merged PR2948 | recorded in PR | one doc path;source merges preserved;runtime open | new commit+CI in PR | operator;AGENTS.md:121-126
+handoff | update this requested Markdown via connector | documentation continuation after merged PR2948 | recorded in PR | one documentation path;all source merges preserved;runtime acceptance open | new documentation commit and CI linked in PR | operator request;AGENTS.md:121-126,275-312
 ```
 
 ##### 11. Continuation prompt
