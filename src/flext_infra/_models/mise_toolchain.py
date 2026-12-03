@@ -96,6 +96,26 @@ class FlextInfraModelsMiseToolchain:
             ),
         ]
 
+        @m.model_validator(mode="after")
+        def _plain_segments(self) -> Self:
+            """Keep the data-dir name and Windows variable one plain segment.
+
+            Returns:
+                The validated spec.
+
+            Raises:
+                ValueError: If a component traverses or separates directories.
+
+            """
+            for segment in (self.data_dir_name, self.windows_data_env):
+                if segment in {".", ".."} or "/" in segment or "\\" in segment:
+                    msg = f"mise bootstrap segment must be plain: {segment!r}"
+                    raise ValueError(msg)
+            if ".." in self.posix_data_home.replace("\\", "/").split("/"):
+                msg = f"posix_data_home must not traverse: {self.posix_data_home!r}"
+                raise ValueError(msg)
+            return self
+
     class BeadsToolSpec(FlextInfraModelsMiseToolchainBase.SchemaRecord):
         """Beads ledger and Gas City projection contract."""
 
@@ -784,8 +804,18 @@ class FlextInfraModelsMiseToolchain:
                 ``installs/<backend-dir>/<mise_version>/bin/mise``, the layout
                 Mise itself uses for ``<mise_selector>@<mise_version>``.
 
+            Raises:
+                ValueError: If a path segment traverses or separates directories.
+
             """
             backend = self.mise_selector.replace(":", "-").replace("/", "-")
+            for segment in (backend, self.mise_version):
+                if segment in {".", ".."} or "/" in segment or "\\" in segment:
+                    msg = (
+                        "mise bootstrap path segment must not traverse or "
+                        f"separate directories: {segment!r}"
+                    )
+                    raise ValueError(msg)
             return f"installs/{backend}/{self.mise_version}/bin/mise"
 
         @m.computed_field
