@@ -337,12 +337,12 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
         tm.fail(any("make pre-commit" in command for command in commands))
 
     @staticmethod
-    def test_pre_commit_runs_setup_then_check() -> None:
-        """The commit hook runs what CI runs, setup first (ADR-038 d7)."""
+    def test_pre_commit_runs_setup_then_check_then_tests() -> None:
+        """The commit hook provisions, checks and tests the index tree (ADR-038 d7)."""
         make = config.Infra.codegen.make
         tm.that(
             tuple(step.verb for step in make.workflow if "pre_commit" in step.contexts),
-            eq=(c.Infra.VERB_SETUP, c.Infra.VERB_CHECK),
+            eq=(c.Infra.VERB_SETUP, c.Infra.VERB_CHECK, c.Infra.VERB_TEST),
         )
 
     @staticmethod
