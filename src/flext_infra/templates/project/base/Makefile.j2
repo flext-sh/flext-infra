@@ -252,9 +252,10 @@ $(error Cannot resolve selected Makefile directory: $(SELF_MAKEFILE))
 endif
 override export PROJECT_ROOT := $(MAKEFILE_ROOT)
 # Make-run Mise reads exactly this checkout's .mise.toml as trusted, never a
-# whole tree. Only the locked reader's reader-trust step writes the shared trust
-# store, recording this checkout for .envrc: a newer PATH Mise rewrites entries
-# the locked reader needs (flext-s2ugf.2.5). Set before any parse-time Mise read.
+# whole tree. The shared trust store is written only by the pinned readers'
+# `mise trust` of this .mise.toml: setup's locked reader (reader-trust) and
+# upg's declared reader; a newer PATH Mise rewrites entries the pinned reader
+# needs (flext-s2ugf.2.5). Set before any parse-time Mise read.
 override MISE_PATH_LIST_SEPARATOR := $(if $(filter Windows_NT,$(OS)),;,:)
 override export MISE_TRUSTED_CONFIG_PATHS := $(PROJECT_ROOT)/.mise.toml
 # The common tests verb always runs the complete configured target. Its suite
