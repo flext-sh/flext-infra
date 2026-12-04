@@ -848,6 +848,46 @@ class FlextInfraProtocolsGates:
             ...
 
     @runtime_checkable
+    class GateTreeAttestationVerifyRequest(FlextCliProtocols.BaseModel, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def workspace(self) -> str:
+            """Git repository root."""
+            ...
+
+        @property
+        def allowed_signers(self) -> t.NonEmptyStr:
+            """OpenSSH allowed_signers file of trusted signers."""
+            ...
+
+        @property
+        def expected_gates(self) -> Sequence[str]:
+            """Gates whose proof the tree requires."""
+            ...
+
+        @property
+        def revision(self) -> t.NonEmptyStr:
+            """Revision whose tree must be attested."""
+            ...
+
+    @runtime_checkable
+    class GateTreeAttestationReport(FlextCliProtocols.BaseModel, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def tree_sha(self) -> t.NonEmptyStr:
+            """Attested Git tree."""
+            ...
+
+        @property
+        def attestations(
+            self,
+        ) -> Sequence[FlextInfraProtocolsGates.GateAttestationReport]:
+            """One verified proof per required gate."""
+            ...
+
+    @runtime_checkable
     class GateCandidateIdentity(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 

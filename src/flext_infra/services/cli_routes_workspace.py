@@ -326,8 +326,9 @@ class FlextInfraWorkspaceRoutes:
                 return r[bool].from_failure(documented)
         return r[bool].ok(value=True)
 
-    @staticmethod
+    @classmethod
     def _captured_gate_status(
+        cls,
         params: p.Infra.GateCaptureRequest,
         inputs: p.Infra.CodegenInputs,
     ) -> p.Result[int]:
@@ -361,7 +362,7 @@ class FlextInfraWorkspaceRoutes:
             inputs=inputs,
             load_inputs=u.Infra.load_codegen_inputs,
             read_runtime_identity=runtime_identity,
-        ).map(lambda captured: captured.process.raw_return_code)
+        ).map(lambda report: report.process.raw_return_code)
 
     @staticmethod
     def _attestation_context(
@@ -408,6 +409,22 @@ class FlextInfraWorkspaceRoutes:
         if context.failure:
             return r[p.Infra.GateAttestationReport].from_failure(context)
         return u.Infra.git_verify_gate_attestation(params, context.value)
+
+    @classmethod
+    def _verify_tree_attestation(
+        cls,
+        params: p.Infra.GateTreeAttestationVerifyRequest,
+    ) -> p.Result[p.Infra.GateTreeAttestationReport]:
+        """Verify that signed proofs cover every required gate of one tree.
+
+        Returns:
+            One verified proof per gate, or every refusal reason.
+
+        """
+        context = cls._attestation_context(params.workspace)
+        if context.failure:
+            return r[p.Infra.GateTreeAttestationReport].from_failure(context)
+        return u.Infra.git_verify_tree_attestation(params, context.value)
 
     @classmethod
     def _admit_gate_candidate(
@@ -480,6 +497,13 @@ class FlextInfraWorkspaceRoutes:
                 help_text="Verify one signed stage proof against the live runtime",
                 model_cls=m.Infra.GateAttestationVerifyRequest,
                 handler=cls._verify_gate_attestation,
+                success_formatter=cls._payload_json_formatter,
+            ),
+            m.Cli.ResultCommandRoute(
+                name="verify-tree-attestation",
+                help_text="Prove every required gate of one tree from signed tags",
+                model_cls=m.Infra.GateTreeAttestationVerifyRequest,
+                handler=cls._verify_tree_attestation,
                 success_formatter=cls._payload_json_formatter,
             ),
             m.Cli.ResultCommandRoute(

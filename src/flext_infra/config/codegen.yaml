@@ -909,11 +909,13 @@ Infra:
       # the fast tests after the primary check, with no external infrastructure
       # and no Docker; the runner deselects the docker, remote and slow markers.
       # A project that opts into the pre-push stage runs them there too.
+      # The commit hook runs them on the index tree and records their receipt
+      # (ADR-038 decision 7, attestation amendment 2026-12-04).
       - identity: tests-primary
         verb: tests
-        contexts: [ local, ci, pre_push ]
+        contexts: [ local, ci, pre_commit, pre_push ]
         requires:
-        - { step: check-primary, contexts: [ local, ci, pre_push ] }
+        - { step: check-primary, contexts: [ local, ci, pre_commit, pre_push ] }
       - identity: check-complete
         verb: check
         phase: complete
