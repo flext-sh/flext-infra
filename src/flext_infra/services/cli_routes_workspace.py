@@ -6,7 +6,6 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import sys
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -358,33 +357,12 @@ class FlextInfraWorkspaceRoutes:
                 ),
             )
 
-        captured = u.Infra.git_capture_gate(
+        return u.Infra.git_capture_gate(
             request,
             inputs=inputs,
             load_inputs=u.Infra.load_codegen_inputs,
             read_runtime_identity=runtime_identity,
-        )
-        if captured.success and captured.value.receipt is not None:
-            cls._attest_receipt(request.repository_root, captured.value.receipt)
-        return captured.map(lambda report: report.process.raw_return_code)
-
-    @classmethod
-    def _attest_receipt(cls, root: Path, receipt: Path) -> None:
-        """Sign a just-captured receipt, reporting loudly when it cannot.
-
-        A missing attestation never changes the gate's own outcome: the CI
-        verifier refuses the unattested tree with the cause.
-        """
-        context = cls._attestation_context(str(root))
-        attested = (
-            u.Infra.git_attest_receipt(root, receipt, context.value)
-            if context.success
-            else r[str].from_failure(context)
-        )
-        if attested.success:
-            sys.stderr.write(f"attestation: {attested.value}\n")
-        else:
-            sys.stderr.write(f"attestation: NOT CREATED: {attested.error}\n")
+        ).map(lambda report: report.process.raw_return_code)
 
     @staticmethod
     def _attestation_context(

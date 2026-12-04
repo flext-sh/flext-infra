@@ -355,6 +355,54 @@ class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
                 tuple(summary.requested_gates), eq=first_evidence.intent.requested_gates
             )
 
+    def _capture_receipt(self, root: Path) -> p.Infra.GateCommandEvidence:
+        captured = tm.ok(
+            u.Infra.git_capture_gate(
+                m.Infra.GateCaptureRequest(repository_root=root),
+                inputs=tm.ok(u.Infra.load_codegen_inputs(root)),
+                load_inputs=u.Infra.load_codegen_inputs,
+                read_runtime_identity=self._runtime_identity,
+            )
+        )
+        return m.Infra.GateCommandEvidence.model_validate_json(
+            tm.not_none(captured.receipt).read_bytes(),
+        )
+
+    def test_receipt_records_index_tree(
+        self,
+        tmp_path: Path,
+        signed_repository_factory: Callable[[Path], Path],
+    ) -> None:
+        """A staged change is tested and recorded as the tree it will commit."""
+        signed_repository_factory(tmp_path)
+        (tmp_path / "tracked.txt").write_text("staged\n", encoding="utf-8")
+        tm.ok(
+            u.Infra.git_add_paths(
+                m.Infra.GitPathsRequest(repo_root=tmp_path, paths=("tracked.txt",)),
+            ),
+        )
+        evidence = self._capture_receipt(tmp_path)
+        tm.ok(
+            u.Infra.git_commit(
+                m.Infra.GitCommitRequest(repo_root=tmp_path, message="test: commit"),
+            ),
+        )
+        committed = self._rev_parse(tmp_path, "HEAD^{tree}")
+        tm.that(evidence.tree_sha, eq=committed)
+        tm.that(evidence.after_tree_sha, eq=committed)
+
+    def test_unstaged_source_change_refuses_receipt(
+        self,
+        tmp_path: Path,
+        signed_repository_factory: Callable[[Path], Path],
+    ) -> None:
+        """A change outside the index is not what the commit will contain."""
+        signed_repository_factory(tmp_path)
+        (tmp_path / "tracked.txt").write_text("unstaged\n", encoding="utf-8")
+        evidence = self._capture_receipt(tmp_path)
+        tm.that(evidence.dirty, eq=True)
+        tm.that(evidence.tree_sha, eq=self._rev_parse(tmp_path, "HEAD^{tree}"))
+
     @staticmethod
     @c.Tests.MARK.parametrize("literal_prefix", [None, "", "key::"])
     def test_signing_identity_reads_only_native_public_references(

@@ -313,6 +313,36 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
         )
 
     @classmethod
+    def _index_tree(cls, root: Path) -> str:
+        """Return the tree the next commit records: the index, not ``HEAD``.
+
+        The commit hook tests the staged candidate, so the receipt binds the
+        tree ``git commit`` is about to write; on a clean checkout it equals
+        ``HEAD^{tree}``.
+
+        Returns:
+            The object id of the tree written from the current index.
+
+        """
+        return str(cls._repo(root).git.write_tree())
+
+    @staticmethod
+    def _outside_index(porcelain: str) -> bool:
+        """Report whether any change lies outside the index.
+
+        A staged change (worktree column blank) is part of the candidate; an
+        unstaged or untracked change is not, so the tested bytes would differ
+        from the committed tree.
+
+        Returns:
+            Whether any porcelain entry has a worktree-side change.
+
+        """
+        return any(
+            line[1:2] != " " for line in porcelain.splitlines() if line.strip()
+        )
+
+    @classmethod
     def git_begin_gate_capture(
         cls,
         request: p.Infra.GateCaptureBeginRequest,
@@ -337,12 +367,12 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             "intent": (request.intent),
             "repository": (identity.value.origin_remote if identity.success else None),
             "commit_sha": (identity.value.head_oid if identity.success else None),
-            "tree_sha": (
-                cls._repo(root).commit(identity.value.head_oid).tree.hexsha
-                if identity.success and identity.value.head_oid is not None
+            "tree_sha": (cls._index_tree(root) if identity.success else None),
+            "dirty": (
+                cls._outside_index(identity.value.porcelain)
+                if identity.success
                 else None
             ),
-            "dirty": (identity.value.dirty if identity.success else None),
             "runtime_identity": (request.runtime_identity),
             "issue": (identity.error if identity.failure else None),
             "context_digest": (
@@ -571,11 +601,11 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             "after_repository": (after.origin_remote if after is not None else None),
             "after_commit_sha": (after.head_oid if after is not None else None),
             "after_tree_sha": (
-                cls._repo(started.repository_root).commit(after.head_oid).tree.hexsha
-                if after is not None and after.head_oid is not None
-                else None
+                cls._index_tree(started.repository_root) if after is not None else None
             ),
-            "after_dirty": (after.dirty if after is not None else None),
+            "after_dirty": (
+                cls._outside_index(after.porcelain) if after is not None else None
+            ),
         })
         classified = cls._original_report_outcome(started.repository_root, evidence)
         if classified.failure:
@@ -1126,66 +1156,6 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
                 f"{verification.value.stderr}",
             )
         return r[p.Cli.CommandOutput].ok(verification.value)
-
-    @classmethod
-    def git_attest_receipt(
-        cls,
-        root: Path,
-        receipt: Path,
-        context: p.Infra.GateAttestationRuntimeContext,
-    ) -> p.Result[str]:
-        """Sign one just-captured original receipt with the operator's SSH key.
-
-        Only a CLEAN execution of an unchanged clean commit is attested; any
-        other receipt stays execution evidence. The signer is the native Git
-        identity (``user.email``) under ``gpg.format=ssh``; key material is
-        only ever touched by Git itself.
-
-        Returns:
-            The created or reused tag, or why no attestation was made.
-
-        """
-        try:
-            evidence = m.Infra.GateCommandEvidence.model_validate_json(
-                receipt.read_bytes()
-            )
-        except (OSError, ValueError) as exc:
-            return r[str].fail(str(exc), exception=exc)
-        identity = cls.git_signing_identity(m.Infra.GitRepoRequest(repo_root=root))
-        if identity.failure:
-            return r[str].from_failure(identity)
-        signing = identity.value
-        email = u.Cli.run_raw(("git", "config", "get", "user.email"), cwd=root)
-        refusal: str | None = None
-        if signing.signing_format != "ssh" or signing.allowed_signers_path is None:
-            refusal = (
-                "no SSH signing identity: set gpg.format=ssh, user.signingkey and "
-                "gpg.ssh.allowedSignersFile"
-            )
-        elif email.failure or not email.value.stdout.strip():
-            refusal = "no native Git user.email names the signer"
-        elif evidence.native_outcome != c.Infra.ToolOutcome.CLEAN:
-            refusal = f"outcome {evidence.native_outcome} is not CLEAN"
-        elif evidence.dirty is not False or evidence.after_dirty is not False:
-            refusal = "the workspace was dirty; commit before running the gate"
-        elif evidence.after_tree_sha != evidence.tree_sha:
-            refusal = "the tree changed during execution"
-        if refusal is not None:
-            return r[str].fail(f"gate {evidence.gate} not attested: {refusal}")
-        created = cls.git_create_gate_attestation(
-            m.Infra.GateAttestationCreateRequest(
-                workspace=str(root),
-                signer=email.value.stdout.strip(),
-                gates=(evidence.gate,),
-                receipt=receipt,
-                allowed_signers=str(signing.allowed_signers_path),
-                context_digest=evidence.context_digest,
-                policy=evidence.policy,
-                policy_digest=evidence.policy_digest,
-            ),
-            context,
-        )
-        return created.map(lambda report: report.tag)
 
     @classmethod
     def git_verify_tree_attestation(

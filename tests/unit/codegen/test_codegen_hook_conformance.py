@@ -345,6 +345,29 @@ class TestsFlextInfraCodegenHookConformance:
         tm.that(tests > check, truth=True)
 
     @staticmethod
+    def test_pre_commit_runs_the_incremental_tests_after_the_primary_check() -> None:
+        """The commit hook proves the index tree with check, then tests.
+
+        ADR-038 decision 7 (attestation amendment 2026-12-04): the hook records
+        one receipt per gate for the tree it is about to commit.
+        """
+        rendered = tm.ok(
+            u.Cli.template_render(
+                _HOOK_TEMPLATE,
+                m.Infra.MakeWorkflowRenderSpec(
+                    dist="flext-demo",
+                    make=config.Infra.codegen.make.model_copy(
+                        update={"pre_commit": True},
+                    ),
+                ),
+            ),
+        )
+        check = rendered.find("id: flext-pre-commit-check-primary")
+        tests = rendered.find("id: flext-pre-commit-tests-primary")
+        tm.that(check, ne=-1)
+        tm.that(tests > check, truth=True)
+
+    @staticmethod
     def test_enabled_gates_render_exactly_the_declared_stages() -> None:
         """Each gate renders exactly its configured workflow rows, no more."""
         make = config.Infra.codegen.make
