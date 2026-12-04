@@ -265,7 +265,8 @@ class TestsFlextInfraCodegenMakeMemberRuntime:
         """
         other = tmp_path / "other mise data"
         real_mise = tm.not_none(shutil.which(c.Infra.MISE))
-        binary = config.Infra.codegen.toolchain.mise_bootstrap_binary
+        bootstrap = config.Infra.codegen.toolchain.mise_bootstrap_binary
+        binary = f"{bootstrap}.exe" if os.name == "nt" else bootstrap
         if not foreign:
             # The same install reached through another path: the reader chain
             # is read again and names the same owner, so activation continues.
@@ -282,7 +283,7 @@ class TestsFlextInfraCodegenMakeMemberRuntime:
             fake_uv.chmod(0o755)
             # A working install whose reader names another runtime owner; every
             # other call reaches the real Mise, so only the owner check stops it.
-            stub = other / (f"{binary}.exe" if os.name == "nt" else binary)
+            stub = other / binary
             stub.parent.mkdir(parents=True)
             stub.write_text(
                 "#!/bin/sh\n"
