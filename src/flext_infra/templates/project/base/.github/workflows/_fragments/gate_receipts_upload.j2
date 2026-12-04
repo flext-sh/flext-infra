@@ -1,3 +1,4 @@
+{% from "_fragments/gate_receipt_globs.j2" import gate_receipt_globs %}
 
       # Preserve the declared gate receipts and the JUnit test receipt after
       # the primary check or a custom step fails. Only these structured
@@ -10,7 +11,7 @@
         with:
           name: flext-gate-receipts-{% raw %}${{ github.job }}-${{ github.run_id }}{% endraw %}
           path: |
-            {{ report_root }}{{ make.gate_receipts_directory }}/**
+{{ gate_receipt_globs(report_root, make.gate_receipts_directory, gate_original_receipt_filename) }}
             {{ report_root }}{{ make.testmon_cache.reports_directory }}/**/junit.xml
           include-hidden-files: true
           if-no-files-found: error
