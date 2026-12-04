@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import os
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -20,6 +21,25 @@ _STATUS = m.Infra.MakeVerbSpec(name="status", description="Probe the active runt
 
 class TestsFlextInfraCodegenMakeAuthentication:
     """Prove the one credential reaches tools and local operations need none."""
+
+    @staticmethod
+    def _write_gh_config(tmp_path: Path, token: str) -> Path:
+        """Write a gh config directory whose stored token is ``token``.
+
+        Returns:
+            The ``GH_CONFIG_DIR`` path.
+
+        """
+        gh_config = tmp_path / "gh-config"
+        gh_config.mkdir()
+        (gh_config / "hosts.yml").write_text(
+            "github.com:\n"
+            f"    oauth_token: {token}\n"
+            "    user: fixture\n"
+            "    git_protocol: https\n",
+            encoding="utf-8",
+        )
+        return gh_config
 
     @staticmethod
     def _probe_credential(
@@ -115,17 +135,66 @@ class TestsFlextInfraCodegenMakeAuthentication:
         )
 
     @staticmethod
+    def test_credential_command_answers_before_mise_is_acquired(
+        tmp_path: Path,
+    ) -> None:
+        """A fresh machine reads gh's token directly; the pinned Mise is absent.
+
+        Premise (flext-s2ugf.3.13): the pinned Mise lives in Mise's data dir and
+        exists only after acquisition; routing the credential command through it
+        made `make upg` refuse before it could install Mise.
+        """
+        selected = "fixture-fresh-gh-token"
+        gh_config = TestsFlextInfraCodegenMakeAuthentication._write_gh_config(
+            tmp_path, selected
+        )
+        empty_data = tmp_path / "empty-mise-data"
+        empty_data.mkdir()
+        fresh_bin = tmp_path / "fresh-bin"
+        fresh_bin.mkdir()
+        fresh_gh = fresh_bin / "gh"
+        fresh_gh.write_text(f"#!/bin/sh\nprintf '%s\\n' {selected}\n", encoding="utf-8")
+        fresh_gh.chmod(0o755)
+        project_root, _ = u.Tests.render_make_environment(
+            tmp_path / "project",
+            c.Infra.MakeProfile.STANDALONE,
+            shape=u.Tests.MakeEnvironmentShape(package=False, extra_verbs=(_STATUS,)),
+        )
+        credential_line = next(
+            line
+            for line in (project_root / "Makefile")
+            .read_text(encoding="utf-8")
+            .splitlines()
+            if line.startswith("override GITHUB_TOKEN := $(shell ")
+        )
+        probe = tmp_path / "credential.mk"
+        probe.write_text(
+            f"BOOTSTRAP_MISE := {empty_data}/bin/mise\n"
+            f"{credential_line}\n"
+            "$(info fresh-token=$(GITHUB_TOKEN))\n"
+            "all: ;\n",
+            encoding="utf-8",
+        )
+        process = tm.ok(
+            u.Tests.run_isolated_make(
+                ["--no-print-directory", "-f", str(probe)],
+                cwd=tmp_path,
+                env={
+                    "GH_CONFIG_DIR": str(gh_config),
+                    "MISE_DATA_DIR": str(empty_data),
+                    "PATH": f"{fresh_bin}{os.pathsep}{os.environ['PATH']}",
+                },
+            ),
+        )
+
+        tm.that(process.stdout, has=f"fresh-token={selected}\n", msg=process.stderr)
+
+    @staticmethod
     def test_make_reads_the_declared_credential_command(tmp_path: Path) -> None:
         """Without a caller credential, gh's stored token authenticates every tool."""
         selected = "fixture-gh-stored-token"
-        gh_config = tmp_path / "gh-config"
-        gh_config.mkdir()
-        (gh_config / "hosts.yml").write_text(
-            "github.com:\n"
-            f"    oauth_token: {selected}\n"
-            "    user: fixture\n"
-            "    git_protocol: https\n",
-            encoding="utf-8",
+        gh_config = TestsFlextInfraCodegenMakeAuthentication._write_gh_config(
+            tmp_path, selected
         )
         TestsFlextInfraCodegenMakeAuthentication._probe_credential(
             tmp_path / "project",

@@ -27,18 +27,23 @@ PROJECT_ROOT="$(cd "${PROJECT_ROOT}" && pwd -P)" || return $?
 # membership. Activation observes the reader; it never provisions it.
 # The executed Mise is the pinned release in Mise's own data directory
 # (toolchain.mise_bootstrap); ~/.local/bin/mise belongs to another owner.
-# Resolved again after .envrc.local, so a MISE_DATA_DIR set there governs
-# the bootstrap binary and the host shims exactly as it governs mise.
-resolve_mise_paths() {
-  if [[ "${OS:-}" == Windows_NT ]]; then
-    mise_data_root="$(cygpath --unix "${MISE_DATA_DIR:-{{ "${" ~ toolchain.mise_bootstrap.windows_data_env ~ "}" }}/{{ toolchain.mise_bootstrap.data_dir_name }}}")"
-    bootstrap_mise="${mise_data_root}/{{ toolchain.mise_bootstrap_binary }}.exe"
-  else
-    mise_data_root="${MISE_DATA_DIR:-${XDG_DATA_HOME:-${HOME}/{{ toolchain.mise_bootstrap.posix_data_home }}}/{{ toolchain.mise_bootstrap.data_dir_name }}}"
-    bootstrap_mise="${mise_data_root}/{{ toolchain.mise_bootstrap_binary }}"
-  fi
-}
-resolve_mise_paths
+# Resolved once, before workspace discovery: the native reader, the bootstrap
+# binary and the host shims share one data root. MISE_DATA_DIR therefore comes
+# from the caller's environment, as Mise itself reads it; .envrc.local is
+# sourced after discovery and cannot move the data root.
+if [[ "${OS:-}" == Windows_NT ]]; then
+  mise_data_root="$(cygpath --unix "${MISE_DATA_DIR:-{{ "${" ~ toolchain.mise_bootstrap.windows_data_env ~ "}" }}/{{ toolchain.mise_bootstrap.data_dir_name }}}")"
+  bootstrap_mise="${mise_data_root}/{{ toolchain.mise_bootstrap_binary }}.exe"
+else
+  mise_data_root="${MISE_DATA_DIR:-${XDG_DATA_HOME:-${HOME}/{{ toolchain.mise_bootstrap.posix_data_home }}}/{{ toolchain.mise_bootstrap.data_dir_name }}}"
+  bootstrap_mise="${mise_data_root}/{{ toolchain.mise_bootstrap_binary }}"
+fi
+if [[ "${OS:-}" == Windows_NT ]]; then
+  export MISE_DATA_DIR="${MISE_DATA_DIR:-${LOCALAPPDATA}/mise}"
+else
+  export MISE_DATA_DIR="${mise_data_root}"
+fi
+readonly MISE_DATA_DIR mise_data_root
 GIT_DISCOVERY_ROOT="$( {{ git_root_reader('"${PROJECT_ROOT}"') }} )"
 BOOTSTRAP_ROOT="$( {{ bootstrap_root_reader('"${PROJECT_ROOT}"', '"${GIT_DISCOVERY_ROOT}"') }} )"
 RUNTIME_ROOT="$( {{ runtime_root_reader('"${PROJECT_ROOT}"', '"${BOOTSTRAP_ROOT}"', uv_tool, native_environment_unset, mise_config_filename, reader_mise='"${bootstrap_mise}"') }} )"
@@ -73,7 +78,7 @@ if [[ ! -x "${environment_python}" ]]; then
   log_error "workspace interpreter is not provisioned: ${environment_python}; run make setup"
   return 1
 fi
-readonly PROJECT_ROOT BOOTSTRAP_ROOT RUNTIME_ROOT VENV_DIR environment_bin environment_python runtime_parent
+readonly PROJECT_ROOT BOOTSTRAP_ROOT RUNTIME_ROOT VENV_DIR environment_bin environment_python bootstrap_mise runtime_parent
 export PROJECT_ROOT RUNTIME_ROOT
 export PYTHON_KEYRING_BACKEND="keyring.backends.null.Keyring"
 export PYTHONUNBUFFERED=1
@@ -81,8 +86,21 @@ export PYTHONUNBUFFERED=1
 
 # === SECTION: local overrides (managed) ===
 # Source: existing local settings; physical ownership is not an override.
+reader_mise_before_local="${bootstrap_mise}"
 source_env_if_exists "${PROJECT_ROOT}/.envrc.local"
 resolve_mise_paths
+# A MISE_DATA_DIR set in .envrc.local selects another Mise install; the reader
+# chain above ran with the earlier one, so it is read again with this one and
+# must name the same runtime owner, or activation stops instead of mixing both.
+if [[ "${bootstrap_mise}" != "${reader_mise_before_local}" ]]; then
+  local_runtime_root="$( {{ runtime_root_reader('"${PROJECT_ROOT}"', '"${BOOTSTRAP_ROOT}"', uv_tool, native_environment_unset, mise_config_filename, reader_mise='"${bootstrap_mise}"') }} )"
+  if [[ "${local_runtime_root}" != "${RUNTIME_ROOT}" ]]; then
+    log_error "MISE_DATA_DIR from .envrc.local resolves runtime owner ${local_runtime_root}, not ${RUNTIME_ROOT}; set it before activation"
+    return 1
+  fi
+  unset local_runtime_root
+fi
+unset reader_mise_before_local
 readonly bootstrap_mise
 # End SECTION: local overrides
 
@@ -118,8 +136,7 @@ mise_environment="$(
   MISE_LOCKED=1 "${mise_binary}" -C "${RUNTIME_ROOT}" env --shell bash
 )" || return $?
 eval "${mise_environment}"
-unset mise_environment host_shims mise_data_root
-unset -f resolve_mise_paths
+unset mise_environment host_shims
 # The project registry belongs to the native environment evaluation above.
 unset MISE_CONFIG_DIR MISE_GLOBAL_CONFIG_FILE MISE_SYSTEM_CONFIG_DIR
 # End SECTION: mise activation

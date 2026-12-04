@@ -1081,6 +1081,8 @@ Infra:
     - { name: "*.orig", is_dir: false, analysis_exclude: true }
     - { name: "*.rej", is_dir: false, analysis_exclude: true }
     - { name: "*.swp", is_dir: false, analysis_exclude: true }
+    - { name: "*.bkp", is_dir: false, gitignore: false, analysis_exclude: true }
+    - { name: "*.bkp.*", is_dir: false, gitignore: false, analysis_exclude: true }
     - { name: build, source_scan_ignore: true, analysis_exclude: true }
     - { name: dist, source_scan_ignore: true, analysis_exclude: true }
     - { name: node_modules, source_scan_ignore: true, analysis_exclude: true }

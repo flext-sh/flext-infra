@@ -374,6 +374,28 @@ class TestsFlextInfraCodegenBeadsProjection:
         tm.that(rendered_envrc, lacks="BEADS_DOLT_")
         tm.that(rendered_envrc, lacks="BEADS_DIR")
 
+    def test_generated_envrc_freezes_one_mise_data_root(self, tmp_path: Path) -> None:
+        """Reader, bootstrap binary and shims share a data root frozen early.
+
+        MISE_DATA_DIR is exported and readonly before ``.envrc.local`` is
+        sourced, so a local override fails loudly instead of splitting the
+        reader from the shims (flext-s2ugf.3.13).
+        """
+        plan = self._standalone_governed_plan(tmp_path / "project")
+        rendered_envrc = u.Tests.planned_text(plan, ".envrc")
+
+        if rendered_envrc is None:
+            pytest.fail("standalone identity must produce the managed .envrc")
+        frozen = rendered_envrc.index("readonly MISE_DATA_DIR mise_data_root\n")
+        reader = rendered_envrc.index('\nRUNTIME_ROOT="$(')
+        local = rendered_envrc.index(
+            'source_env_if_exists "${PROJECT_ROOT}/.envrc.local"'
+        )
+        shims = rendered_envrc.index('host_shims="${mise_data_root}/shims"')
+        tm.that(frozen, lt=reader)
+        tm.that(reader, lt=local)
+        tm.that(local, lt=shims)
+
     def test_generated_envrc_places_the_host_shims_before_mise(
         self, tmp_path: Path
     ) -> None:

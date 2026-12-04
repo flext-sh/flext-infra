@@ -244,9 +244,10 @@ $(error Cannot resolve selected Makefile directory: $(SELF_MAKEFILE))
 endif
 override export PROJECT_ROOT := $(MAKEFILE_ROOT)
 # Make-run Mise reads exactly this checkout's .mise.toml as trusted, never a
-# whole tree. Only the locked reader's reader-trust step writes the shared trust
-# store, recording this checkout for .envrc: a newer PATH Mise rewrites entries
-# the locked reader needs (flext-s2ugf.2.5). Set before any parse-time Mise read.
+# whole tree. The shared trust store is written only by the selected readers'
+# `mise trust` of this .mise.toml: setup's lock-pinned reader (reader-trust) and
+# upg's declared reader; a newer PATH Mise rewrites entries the lock-pinned
+# reader needs (flext-s2ugf.2.5). Set before any parse-time Mise read.
 override MISE_PATH_LIST_SEPARATOR := $(if $(filter Windows_NT,$(OS)),;,:)
 override export MISE_TRUSTED_CONFIG_PATHS := $(PROJECT_ROOT)/.mise.toml
 # The common tests verb always runs the complete configured target. Its suite
@@ -476,7 +477,10 @@ endif
 endif
 ifneq ($(GITHUB_CREDENTIAL_EXECUTABLE),)
 override GITHUB_CREDENTIAL_SOURCE := command
-override GITHUB_TOKEN := $(shell $(HOST_MISE_SCOPE) MISE_AUTO_INSTALL=0 "$(BOOTSTRAP_MISE)" -C "$$HOME" exec -- gh auth token)
+# Before acquisition the pinned Mise does not exist yet (fresh machine); the
+# credential command found on PATH then answers directly, so `make upg` can
+# still authenticate the download that installs Mise.
+override GITHUB_TOKEN := $(shell if [ -x "$(BOOTSTRAP_MISE)" ]; then $(HOST_MISE_SCOPE) MISE_AUTO_INSTALL=0 "$(BOOTSTRAP_MISE)" -C "$$HOME" exec -- gh auth token; else gh auth token; fi)
 override GITHUB_CREDENTIAL_STATUS := $(.SHELLSTATUS)
 endif
 endif
