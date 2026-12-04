@@ -6,11 +6,8 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import os
-import shutil
 from pathlib import Path
 
-from flext_infra import config
 from tests import c, m, p, t, tm, u
 
 pytestmark = c.Tests.MARK.slow
@@ -247,75 +244,27 @@ class TestsFlextInfraCodegenMakeMemberRuntime:
             )
         return process
 
-    @c.Tests.MARK.parametrize("foreign", [False, True])
-    def test_local_mise_data_dir_never_splits_the_reader_chain(
+    def test_local_mise_data_dir_cannot_move_the_data_root(
         self,
         tmp_path: Path,
         runtime_reader: Path,
-        *,
-        foreign: bool,
     ) -> None:
-        """A MISE_DATA_DIR from .envrc.local re-reads the chain or stops.
+        """A MISE_DATA_DIR assigned in .envrc.local stops activation.
 
-        Premise (cubic, flext#790): the reader chain resolved RUNTIME_ROOT with
-        the Mise install chosen before .envrc.local, while activation used the
-        install .envrc.local selected. Another install that reads the same
-        runtime owner keeps activation running; one that names another owner
-        stops it instead of mixing both.
+        The data root is resolved once and made read-only before .envrc.local
+        is sourced, so the reader chain and activation can never use two Mise
+        installs; an assignment there fails instead of being ignored.
         """
         other = tmp_path / "other mise data"
-        real_mise = tm.not_none(shutil.which(c.Infra.MISE))
-        bootstrap = config.Infra.codegen.toolchain.mise_bootstrap_binary
-        binary = f"{bootstrap}.exe" if os.name == "nt" else bootstrap
-        if not foreign:
-            # The same install reached through another path: the reader chain
-            # is read again and names the same owner, so activation continues.
-            installed = Path(real_mise).resolve().as_posix()
-            tm.that(installed.endswith(binary), eq=True, msg=installed)
-            other.symlink_to(installed.removesuffix(binary), target_is_directory=True)
-        else:
-            foreign_owner = tmp_path / "foreign-owner"
-            foreign_owner.mkdir()
-            fake_uv = tmp_path / "fake-uv"
-            fake_uv.write_text(
-                f'#!/bin/sh\nprintf "%s\\n" "{foreign_owner}"\n', encoding="utf-8"
-            )
-            fake_uv.chmod(0o755)
-            # A working install whose reader names another runtime owner; every
-            # other call reaches the real Mise, so only the owner check stops it.
-            stub = other / binary
-            stub.parent.mkdir(parents=True)
-            stub.write_text(
-                "#!/bin/sh\n"
-                'case "$*" in\n'
-                f'  *"which uv"*) printf "%s\\n" "{fake_uv}" ;;\n'
-                '  *"which mise"*) printf "%s\\n" "$0" ;;\n'
-                f'  *) exec "{real_mise}" "$@" ;;\n'
-                "esac\n",
-                encoding="utf-8",
-            )
-            stub.chmod(0o755)
         process = self._direnv_run(
             runtime_reader,
-            f'export MISE_DATA_DIR="{other}"\n'
-            'export OBSERVED_VENV_DIR="${VENV_DIR}"\n',
+            f'export MISE_DATA_DIR="{other}"\n',
             "printenv",
-            "OBSERVED_VENV_DIR",
+            "MISE_DATA_DIR",
         )
 
-        tm.that(
-            u.Cli.process_succeeded(process.outcome),
-            eq=not foreign,
-            msg=process.stdout + process.stderr,
-        )
-        tm.that(
-            process.stdout.strip(),
-            eq=(
-                ""
-                if foreign
-                else str(u.Infra.runtime_environment_dir(runtime_reader.resolve()))
-            ),
-        )
+        tm.that(u.Cli.process_succeeded(process.outcome), eq=False)
+        tm.that(process.stderr, has="MISE_DATA_DIR")
 
     @c.Tests.MARK.parametrize("linked", [False, True])
     def test_checkout_without_superproject_owns_its_runtime(
