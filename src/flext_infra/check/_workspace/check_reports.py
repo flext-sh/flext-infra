@@ -223,6 +223,11 @@ class FlextInfraCheckWorkspaceCheckReports:
     ) -> p.Result[bool]:
         """Publish this invocation's Markdown and SARIF without console repetition.
 
+        The aggregate reports are rewritten on every progress update inside
+        the run's own report directory, beside the gate receipts: like them
+        they are scratch for durability (atomic replace, no ``fsync``), since
+        a crashed run's directory is never read back.
+
         Returns:
             Success after both current aggregate reports have been published.
 
@@ -232,6 +237,7 @@ class FlextInfraCheckWorkspaceCheckReports:
         md_write_result = u.Cli.atomic_write_text_file(
             md_path,
             cls._generate_markdown(summary, timestamp),
+            durability=c.Cli.WriteDurability.SCRATCH,
         )
         if md_write_result.failure:
             return r[bool].from_failure(md_write_result)
@@ -242,6 +248,7 @@ class FlextInfraCheckWorkspaceCheckReports:
         sarif_write_result = u.Cli.atomic_write_text_file(
             sarif_path,
             sarif_report.model_dump_json(indent=2, round_trip=True),
+            durability=c.Cli.WriteDurability.SCRATCH,
         )
         if sarif_write_result.failure:
             return r[bool].from_failure(sarif_write_result)

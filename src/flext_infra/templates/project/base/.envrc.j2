@@ -38,11 +38,15 @@ else
   mise_data_root="${MISE_DATA_DIR:-${XDG_DATA_HOME:-${HOME}/{{ toolchain.mise_bootstrap.posix_data_home }}}/{{ toolchain.mise_bootstrap.data_dir_name }}}"
   bootstrap_mise="${mise_data_root}/{{ toolchain.mise_bootstrap_binary }}"
 fi
+# Native mise.exe does not convert POSIX environment paths: on Windows the
+# exported data root is the Windows form of the same directory, while the
+# shell keeps the POSIX form for its own paths.
 if [[ "${OS:-}" == Windows_NT ]]; then
-  export MISE_DATA_DIR="${MISE_DATA_DIR:-${LOCALAPPDATA}/mise}"
+  MISE_DATA_DIR="$(cygpath --windows "${mise_data_root}")" || return $?
 else
-  export MISE_DATA_DIR="${mise_data_root}"
+  MISE_DATA_DIR="${mise_data_root}"
 fi
+export MISE_DATA_DIR
 readonly MISE_DATA_DIR mise_data_root
 GIT_DISCOVERY_ROOT="$( {{ git_root_reader('"${PROJECT_ROOT}"') }} )"
 BOOTSTRAP_ROOT="$( {{ bootstrap_root_reader('"${PROJECT_ROOT}"', '"${GIT_DISCOVERY_ROOT}"') }} )"
