@@ -88,7 +88,7 @@ resolve_mise_paths
 # chain above ran with the earlier one, so it is read again with this one and
 # must name the same runtime owner, or activation stops instead of mixing both.
 if [[ "${bootstrap_mise}" != "${reader_mise_before_local}" ]]; then
-  local_runtime_root="$( {{ runtime_root_reader('"${PROJECT_ROOT}"', '"${BOOTSTRAP_ROOT}"', uv_tool, native_environment_unset, mise_config_filename, reader_mise='"${bootstrap_mise}"') }} )" || return $?
+  local_runtime_root="$( {{ runtime_root_reader('"${PROJECT_ROOT}"', '"${BOOTSTRAP_ROOT}"', uv_tool, native_environment_unset, mise_config_filename, reader_mise='"${bootstrap_mise}"') }} )"
   if [[ "${local_runtime_root}" != "${RUNTIME_ROOT}" ]]; then
     log_error "MISE_DATA_DIR from .envrc.local resolves runtime owner ${local_runtime_root}, not ${RUNTIME_ROOT}; set it before activation"
     return 1
