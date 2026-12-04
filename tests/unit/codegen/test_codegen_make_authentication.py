@@ -145,14 +145,12 @@ class TestsFlextInfraCodegenMakeAuthentication:
         made `make upg` refuse before it could install Mise.
         """
         selected = "fixture-fresh-gh-token"
-        gh_config = TestsFlextInfraCodegenMakeAuthentication._write_gh_config(
-            tmp_path, selected
-        )
         empty_data = tmp_path / "empty-mise-data"
         empty_data.mkdir()
         fresh_bin = tmp_path / "fresh-bin"
         fresh_bin.mkdir()
-        fresh_gh = fresh_bin / "gh"
+        credential_executable = config.Infra.codegen.make.github_credential_command[0]
+        fresh_gh = fresh_bin / credential_executable
         fresh_gh.write_text(f"#!/bin/sh\nprintf '%s\\n' {selected}\n", encoding="utf-8")
         fresh_gh.chmod(0o755)
         project_root, _ = u.Tests.render_make_environment(
@@ -160,34 +158,42 @@ class TestsFlextInfraCodegenMakeAuthentication:
             c.Infra.MakeProfile.STANDALONE,
             shape=u.Tests.MakeEnvironmentShape(package=False, extra_verbs=(_STATUS,)),
         )
-        credential_line = next(
-            line
-            for line in (project_root / "Makefile")
-            .read_text(encoding="utf-8")
-            .splitlines()
-            if line.startswith("override GITHUB_TOKEN := $(shell ")
-        )
-        probe = tmp_path / "credential.mk"
-        probe.write_text(
-            f"BOOTSTRAP_MISE := {empty_data}/bin/mise\n"
-            f"{credential_line}\n"
-            "$(info fresh-token=$(GITHUB_TOKEN))\n"
-            "all: ;\n",
+        tm.ok(u.Tests.create_python_environment(project_root))
+        (project_root / "custom.mk").write_text(
+            "_custom-status:\n"
+            '\t@test "$${GITHUB_TOKEN}" = "$${EXPECTED_CREDENTIAL}"\n'
+            "\t@printf '%s\\n' fresh-credential-selected\n",
             encoding="utf-8",
         )
         process = tm.ok(
             u.Tests.run_isolated_make(
-                ["--no-print-directory", "-f", str(probe)],
-                cwd=tmp_path,
+                ["--no-print-directory", "status"],
+                cwd=project_root,
                 env={
-                    "GH_CONFIG_DIR": str(gh_config),
+                    c.Infra.ENV_VAR_GITHUB_ACTIONS: "",
+                    config.Infra.codegen.make.ci.variable: "",
+                    "EXPECTED_CREDENTIAL": selected,
                     "MISE_DATA_DIR": str(empty_data),
                     "PATH": f"{fresh_bin}{os.pathsep}{os.environ['PATH']}",
                 },
             ),
         )
 
-        tm.that(process.stdout, has=f"fresh-token={selected}\n", msg=process.stderr)
+        tm.that(
+            u.Cli.process_succeeded(process.outcome),
+            eq=True,
+            msg=process.stdout + process.stderr,
+        )
+        lines = process.stdout.splitlines()
+        tm.that(lines.count("fresh-credential-selected"), eq=1)
+        tm.that(
+            lines.count(
+                f"github-auth source={credential_executable} extraction-exit=0 "
+                "present=yes ci=unset"
+            ),
+            eq=1,
+        )
+        tm.that(process.stdout + process.stderr, lacks=selected)
 
     @staticmethod
     def test_make_reads_the_declared_credential_command(tmp_path: Path) -> None:
