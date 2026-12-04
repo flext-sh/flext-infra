@@ -1327,9 +1327,7 @@ class TestsFlextInfraGithubTreeAttestation(FlextInfraGitAttestationFixtures):
             u.Infra.git_create_gate_attestation(request, self._context(tmp_path))
         )
         reports = request.receipt.parent
-        for report in reports.iterdir():
-            report.unlink()
-        reports.rmdir()
+        shutil.rmtree(reports)
 
         proven = tm.ok(self._verify_tree(tmp_path, allowed))
 

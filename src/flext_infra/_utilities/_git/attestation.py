@@ -1313,12 +1313,14 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             refusal = f"original outcome is {facts.native_outcome}, not CLEAN"
         if refusal is not None:
             return refusal
-        anchor = cls._repo(repo_root).rev_parse(predicate.anchor_oid)
         try:
+            anchor = cls._repo(repo_root).rev_parse(predicate.anchor_oid)
+            if anchor.type != "blob":
+                return "signed summary differs from its original receipt blob"
             original = m.Infra.GateCommandEvidence.model_validate_json(
                 anchor.data_stream.read()
             )
-        except ValueError as exc:
+        except (GitCommandError, OSError, ValueError) as exc:
             return str(exc)
         if anchor.type != "blob" or original != facts:
             return "signed summary differs from its original receipt blob"

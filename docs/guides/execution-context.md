@@ -4855,7 +4855,7 @@ the revision's tree, verifies each signature against the given allowed_signers,
 recomputes only the repository-portable toolchain digest (host facts stay signed
 evidence), requires a clean CLEAN execution and reads the receipt from the tag's blob,
 never from `.reports/`. It fails loudly naming every gate without a valid proof. This
-is the verifier the projected CI runs instead of executing the gates (operator order
+is the verifier CI will run instead of executing the gates; the CI wiring that invokes it remains required integration work (operator order
 2026-12-03). Verifying a setup proof never provisions a fresh runner.
 
 Capture receives the selected repository's full `CodegenInputs` through the canonical

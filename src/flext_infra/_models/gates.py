@@ -826,7 +826,7 @@ class FlextInfraModelsGates(FlextInfraModelsDuplication):
         tree_sha: Annotated[t.NonEmptyStr, m.Field(description="Attested Git tree")]
         attestations: Annotated[
             Sequence[FlextInfraModelsGates.GateAttestationReport],
-            m.Field(description="One verified proof per required gate"),
+            m.Field(min_length=1, description="One verified proof per required gate"),
         ]
 
     class GateCandidateIdentity(m.ContractModel):

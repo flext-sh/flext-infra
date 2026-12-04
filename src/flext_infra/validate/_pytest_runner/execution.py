@@ -1003,13 +1003,16 @@ class FlextInfraPytestRunnerExecution(
             context = FlextInfraWorkspaceDetector.resolution_context(
                 start.repository_root
             )
-            attested = (
-                u.Infra.git_attest_receipt(
-                    start.repository_root, captured.receipt, context.value
+            try:
+                attested = (
+                    u.Infra.git_attest_receipt(
+                        start.repository_root, captured.receipt, context.value
+                    )
+                    if context.success
+                    else r[str].from_failure(context)
                 )
-                if context.success
-                else r[str].from_failure(context)
-            )
+            except Exception as exc:
+                attested = r[str].fail(str(exc), exception=exc)
             sys.stderr.write(
                 f"attestation: {attested.value}\n"
                 if attested.success
