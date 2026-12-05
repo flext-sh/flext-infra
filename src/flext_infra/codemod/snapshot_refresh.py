@@ -35,7 +35,9 @@ class FlextInfraCodemodSnapshotRefresh(s[t.Cli.ResultValue]):
         """
         resources: set[Path] = set()
         for project in u.Infra.governed_project_roots(self.repository_root):
-            planned = u.Infra.codemod_compose_rule_plan(project, {project: None})
+            planned = u.Infra.codemod_compose_rule_plan(
+                project, {project: None}, catalogs={}
+            )
             if planned.failure:
                 return r[t.Cli.ResultValue].from_failure(planned)
             resources.update(u.Infra.codemod_fixture_resources(planned.value))

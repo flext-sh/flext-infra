@@ -779,7 +779,7 @@ class FlextInfraModHandlers:
             return r[t.Infra.ModOperation].from_failure(text_rules)
         inputs.extend(text_inputs)
         ast_rules = u.Infra.codemod_compose_rule_plan(
-            root, {root: None}, rule_ids=(selector,)
+            root, {root: None}, rule_ids=(selector,), catalogs={}
         )
         if ast_rules.failure and ast_rules.error_code != c.ErrorCode.NOT_FOUND:
             return r[t.Infra.ModOperation].from_failure(ast_rules)

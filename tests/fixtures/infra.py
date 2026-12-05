@@ -16,7 +16,10 @@ from pathlib import Path
 import pytest
 
 from flext_infra import config, settings, workspace
-from tests import c, infra, p, t, tm, u
+from flext_infra.codegen import FlextInfraCodegenConform
+from flext_infra.codemod.loop import FlextInfraCodemodLoopPhaseImportNormalization
+from flext_infra.deps import FlextInfraPyprojectModernizer
+from tests import c, infra, m, p, t, tm, u
 
 _PROJECT_ROOT = tm.not_none(u.Infra.project_root(Path(__file__)))
 
@@ -33,6 +36,105 @@ def semantic_cutover_runtime(tmp_path_factory: pytest.TempPathFactory) -> None:
     _ = u.Infra.relocate_declared_exports
     with infra.rope_workspace(tmp_path_factory.mktemp("rope-runtime")):
         pass
+
+
+@pytest.fixture(scope="session")
+def codemod_rule_plan_runtime(tmp_path_factory: pytest.TempPathFactory) -> None:
+    """Compose one codemod rule plan per worker, at session setup.
+
+    The first composition probes the target interpreter (~1.4 s cold) and
+    parses the governed rule catalog (~0.5 s); both are memoized per process
+    and a warm composition costs ~0.1 s. Session setup belongs to the suite
+    deadline, so no ordinary item budget pays that one-time cost
+    (docs/guides/testing.md, execution budgets).
+    """
+    root, _package = u.Tests.create_lazy_init_workspace(
+        tmp_path_factory.mktemp("rule-plan-runtime")
+    )
+    tm.ok(u.Infra.codemod_compose_rule_plan(root, {root: None}, catalogs={}))
+
+
+@pytest.fixture(scope="session")
+def import_normalization_runtime(tmp_path_factory: pytest.TempPathFactory) -> None:
+    """Normalize one lazy-package checkout per worker, at session setup.
+
+    The first normalization loads the graph engine behind import-cycle
+    detection (networkx, ~0.3 s cold), resolves the deferred lazy members and
+    builds the deferred models it reads; all are memoized per process and a
+    warm normalization costs ~0.6 s. Session setup belongs to the suite
+    deadline, so no ordinary item budget pays that one-time cost
+    (docs/guides/testing.md, execution budgets).
+    """
+    root, package = u.Tests.create_lazy_init_workspace(
+        tmp_path_factory.mktemp("import-normalization-runtime")
+    )
+    u.Tests.initialize_git_repo(root)
+    _ = FlextInfraCodemodLoopPhaseImportNormalization.apply_files(
+        root, (package / "__init__.py",)
+    )
+
+
+@pytest.fixture(scope="session")
+def codegen_render_runtime(tmp_path_factory: pytest.TempPathFactory) -> None:
+    """Render one Git project's codegen projections per worker, at session setup.
+
+    The first codegen-input load imports the Rope project-kind probe, builds
+    the deferred codegen models and proves the Git binary (~1.5 s cold); the
+    first VS Code render and template compile add ~0.7 s. All are memoized
+    per process and a warm load and render cost ~0.3 s. Session setup belongs
+    to the suite deadline, so no ordinary item budget pays that one-time cost
+    (docs/guides/testing.md, execution budgets).
+    """
+    project = u.Tests.mk_project(
+        tmp_path_factory.mktemp("codegen-render-runtime"),
+        "codegen-render-runtime",
+        pyproject='[project]\nname = "codegen-render-runtime"\nversion = "0.1.0"\n',
+        with_src=True,
+    )
+    u.Tests.initialize_git_repo(project)
+    inputs = tm.ok(u.Infra.load_codegen_inputs(project))
+    tm.ok(
+        u.Cli.template_render(
+            u.Infra.codegen_templates_root(inputs.spec)
+            / "base"
+            / f"{c.Infra.MISE_TOML_FILENAME}.j2",
+            inputs.spec.toolchain,
+        )
+    )
+    tm.ok(FlextInfraCodegenConform.Generate.render_vscode_settings(project))
+
+
+@pytest.fixture(scope="session")
+def pyproject_conform_runtime(tmp_path_factory: pytest.TempPathFactory) -> None:
+    """Conform one Git project's pyproject per worker, at session setup.
+
+    The first ``conform_source`` call loads the codegen inputs, the tooling
+    context and the pyproject phase pipeline (~2.3 s cold); all are memoized
+    per process and a warm conform costs ~0.25 s. Session setup belongs to the
+    suite deadline, so no ordinary item budget pays that one-time cost
+    (docs/guides/testing.md, execution budgets).
+    """
+    project = u.Tests.mk_project(
+        tmp_path_factory.mktemp("pyproject-conform-runtime"),
+        "pyproject-conform-runtime",
+        pyproject='[project]\nname = "pyproject-conform-runtime"\nversion = "0.1.0"\n',
+        with_src=True,
+    )
+    u.Tests.initialize_git_repo(project)
+    u.Tests.copy_tracked_mise_seeds(project)
+    pyproject = project / c.PYPROJECT_FILENAME
+    tm.ok(
+        FlextInfraPyprojectModernizer(
+            repository_root=project,
+            skip_comments=True,
+            skip_check=True,
+        ).conform_source(
+            pyproject.read_text(encoding=c.DEFAULT_ENCODING),
+            path=pyproject,
+            topology=m.Infra.PyprojectDeclaredTopology(),
+            codegen=tm.ok(u.Infra.load_codegen_inputs(project)).spec,
+        )
+    )
 
 
 @pytest.fixture

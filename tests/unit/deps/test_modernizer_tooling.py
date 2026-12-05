@@ -717,6 +717,7 @@ class TestsFlextInfraDepsModernizerTooling:
 
         tm.fail(u.Infra.load_project_managed_artifacts(project_dir), has="Ruff")
 
+    @c.Tests.MARK.slow
     def test_ruff_phase_skips_nonmember_workspace_namespaces(
         self,
         tmp_path: Path,

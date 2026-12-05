@@ -137,6 +137,7 @@ class TestsFlextInfraCodemodModuleMemberImportHeader:
         return consumer, catalog
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_member_and_header_rewrite_a_child_package_object(
         child_package_catalog: tuple[Path, Path],
     ) -> None:
@@ -180,6 +181,7 @@ class TestsFlextInfraCodemodModuleMemberImportHeader:
         return consumer, catalog
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_provider_root_object_read_imports_the_name(
         provider_root_catalog: tuple[Path, Path],
     ) -> None:
@@ -219,6 +221,7 @@ class TestsFlextInfraCodemodModuleMemberImportHeader:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_type_parameter_bound_imports_its_free_member(
         project_tree: tuple[Path, Path],
     ) -> None:
@@ -241,6 +244,7 @@ class TestsFlextInfraCodemodModuleMemberImportHeader:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_header_preserves_names_bound_by_another_owner(
         project_tree: tuple[Path, Path],
     ) -> None:

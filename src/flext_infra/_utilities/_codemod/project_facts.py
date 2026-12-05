@@ -24,8 +24,6 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import cast
 
-from packaging.utils import canonicalize_name
-
 from flext_infra import FlextInfraConfig, c, config, m, p, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
@@ -1224,33 +1222,14 @@ class FlextInfraUtilitiesCodemodProjectFacts:
     @staticmethod
     def _infra_catalog(
         snapshot: p.Infra.WorkspaceSnapshot,
-    ) -> tuple[
-        Sequence[p.Infra.CodemodRule],
-        Mapping[Path, Sequence[t.JsonMapping]],
-    ]:
-        """Read the packaged catalog's validated rules and parsed documents.
+    ) -> t.Infra.CodemodCatalogRead:
+        """Return the packaged catalog's single snapshot read.
 
         Returns:
             The catalog rules and every catalog file's documents.
 
         """
-        catalog = (
-            FlextInfraConfig.ssot_config_dir().parent / c.Infra.CODEMOD_CONFIG_RELPATH
-        )
-        provider = canonicalize_name(c.Infra.PKG_INFRA_UNDERSCORE)
-        key = (provider, catalog.resolve())
-        observed = snapshot.codemod_catalogs.get(key)
-        if observed is not None:
-            return observed
-        documents: dict[Path, Sequence[t.JsonMapping]] = {}
-        rules = FlextInfraUtilitiesCodemodRules.codemod_catalog_rules(
-            provider,
-            catalog,
-            documents=documents,
-        ).unwrap()
-        observed = (rules, documents)
-        snapshot.codemod_catalogs[key] = observed
-        return observed
+        return FlextInfraUtilitiesCodemodRules.codemod_infra_catalog(snapshot).unwrap()
 
     @classmethod
     def codemod_partitioned_rules(

@@ -196,7 +196,7 @@ class FlextInfraUtilitiesDocsBuild:
         report: p.Infra.DocsPhaseReport,
     ) -> None:
         """Persist the standard build summary and markdown report."""
-        _ = u.Cli.json_write(
+        _ = FlextInfraUtilitiesDocsBase.write_json_report(
             scope.report_dir / "build-summary.json",
             {c.Infra.RK_SUMMARY: report.model_dump(mode="json")},
         ).unwrap()

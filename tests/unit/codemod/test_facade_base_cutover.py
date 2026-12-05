@@ -107,6 +107,7 @@ class TestsFlextInfraFacadeBaseCutover:
         tm.that(updated, has=f"    base = {self.PARENT_CLASS}.BaseModel\n")
         tm.that(updated, has="        return m.BaseModel\n")
 
+    @c.Tests.MARK.slow
     def test_module_alias_uses_the_binding_before_assignment(
         self,
         tmp_path: Path,

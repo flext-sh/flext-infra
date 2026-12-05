@@ -16,6 +16,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
+@c.Tests.MARK.usefixtures("codemod_rule_plan_runtime")
 class TestsFlextInfraModSelectionPreflight:
     """Unknown authored rule IDs fail at once; catalog IDs are accepted."""
 
@@ -29,6 +30,7 @@ class TestsFlextInfraModSelectionPreflight:
         )
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_unknown_rule_id_fails_before_any_run(cls, tmp_path: Path) -> None:
         """A rule ID no governed catalog declares is refused by name."""
         root = cls._project(tmp_path)
@@ -49,7 +51,9 @@ class TestsFlextInfraModSelectionPreflight:
 
         """
         root = TestsFlextInfraModSelectionPreflight._project(tmp_path)
-        authored = tm.ok(u.Infra.codemod_compose_rule_plan(root, {root: None}))
+        authored = tm.ok(
+            u.Infra.codemod_compose_rule_plan(root, {root: None}, catalogs={})
+        )
         return root, authored.rules[0].id
 
     @staticmethod
@@ -89,7 +93,7 @@ class TestsFlextInfraModSelectionPreflight:
         try:
             generated = f"renderer{c.Infra.CODEMOD_GENERATED_ID_SEPARATOR}fixture"
             authored = u.Infra.codemod_compose_rule_plan(
-                root, {root: None}, rule_ids=(generated,)
+                root, {root: None}, rule_ids=(generated,), catalogs={}
             )
             tm.fail(authored)
             tm.that(authored.error_code, eq=c.ErrorCode.NOT_FOUND)
@@ -100,6 +104,7 @@ class TestsFlextInfraModSelectionPreflight:
             )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_generated_id_is_deferred_when_authored_catalogue_has_no_match(
         generated_rule_checkout: tuple[Path, str],
     ) -> None:
@@ -150,6 +155,7 @@ class TestsFlextInfraModSelectionPreflight:
         tm.that(inspected, eq=[valid])
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_prepared_text_write_requires_the_same_request(cls, tmp_path: Path) -> None:
         """A prepared write cannot run with another mode, root or project selection."""
         root = cls._project(tmp_path)

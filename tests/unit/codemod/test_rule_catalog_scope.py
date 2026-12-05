@@ -1,4 +1,4 @@
-"""The parsed rule catalog is cached by content and never served stale.
+"""Catalog rewrites honor generated utilities, declared scope and fresh runtimes.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-class TestsFlextInfraRuleCatalogCache:
+class TestsFlextInfraRuleCatalogScope:
     """Drive the public rule plan against a real local provider."""
 
     @staticmethod
@@ -31,6 +31,7 @@ class TestsFlextInfraRuleCatalogCache:
                     )
                 },
                 rule_ids=("cache-only",),
+                catalogs={},
             )
         )
         staged = u.Infra.codemod_stage_scan_ruleset(
@@ -82,58 +83,6 @@ class TestsFlextInfraRuleCatalogCache:
         project, rule = self._project(tmp_path, "before")
         tm.ok(u.Infra.codemod_target_environment(project))
         return project, rule
-
-    @staticmethod
-    def test_unchanged_catalog_preserves_the_public_plan(
-        prepared_catalog_checkout: tuple[Path, Path],
-    ) -> None:
-        """Preserve rule identity across independently captured snapshots."""
-        project, _ = prepared_catalog_checkout
-
-        with u.Infra.codemod_workspace_snapshot(project) as snapshot:
-            first = tm.ok(
-                u.Infra.codemod_compose_rule_plan(
-                    project, {project: None}, snapshot=snapshot
-                )
-            )
-        with u.Infra.codemod_workspace_snapshot(project) as snapshot:
-            again = tm.ok(
-                u.Infra.codemod_compose_rule_plan(
-                    project, {project: None}, snapshot=snapshot
-                )
-            )
-
-        tm.that(
-            tuple(rule.model_dump(mode="json") for rule in again.rules),
-            eq=tuple(rule.model_dump(mode="json") for rule in first.rules),
-        )
-
-    @staticmethod
-    def test_an_edited_rule_is_a_new_key_never_the_stale_rule(
-        prepared_catalog_checkout: tuple[Path, Path],
-    ) -> None:
-        """Changing a rule's text re-parses it under a new content key."""
-        project, rule = prepared_catalog_checkout
-        with u.Infra.codemod_workspace_snapshot(project) as snapshot:
-            first = tm.ok(
-                u.Infra.codemod_compose_rule_plan(
-                    project, {project: None}, snapshot=snapshot
-                )
-            )
-        rule.write_text(
-            rule.read_text(encoding="utf-8").replace("before", "after"),
-            encoding="utf-8",
-        )
-        with u.Infra.codemod_workspace_snapshot(project) as snapshot:
-            second = tm.ok(
-                u.Infra.codemod_compose_rule_plan(
-                    project, {project: None}, snapshot=snapshot
-                )
-            )
-
-        local = {rule.id: rule.digest for rule in first.rules}
-        edited = {rule.id: rule.digest for rule in second.rules}
-        tm.that(edited["cache-only"], ne=local["cache-only"])
 
     def test_utility_only_generated_provider_drives_catalog_scope(
         self, prepared_catalog_checkout: tuple[Path, Path]

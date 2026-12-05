@@ -32,10 +32,7 @@ from flext_infra._utilities._codemod import (
     FlextInfraUtilitiesCodemodRules,
 )
 from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
-from flext_infra._utilities._rope import (
-    FlextInfraUtilitiesRopeCore,
-    FlextInfraUtilitiesRopeSourceBasesRuntime,
-)
+from flext_infra._utilities._rope import FlextInfraUtilitiesRopeSourceBasesRuntime
 from flext_infra._utilities._rope._analysis import (
     FlextInfraUtilitiesRopeAnalysisSourceScan,
 )
@@ -365,7 +362,7 @@ class FlextInfraUtilitiesCodemodImportLawRules:
             {path: trees[path] for path, rank in ranks.items() if rank == other},
             trees,
         )
-        for path in cls._service_modules(root, sources, candidates, trees):
+        for path in cls._service_modules(snapshot, root, sources, candidates, trees):
             ranks[path] = order.index("services")
         return {
             found[1]: (path.relative_to(root).as_posix(), ranks[path])
@@ -427,6 +424,7 @@ class FlextInfraUtilitiesCodemodImportLawRules:
     @classmethod
     def _service_modules(
         cls,
+        snapshot: p.Infra.WorkspaceSnapshot,
         root: Path,
         sources: Mapping[Path, str],
         candidates: frozenset[Path],
@@ -478,16 +476,12 @@ class FlextInfraUtilitiesCodemodImportLawRules:
         )
         if not roots or not declared:
             return frozenset()
-        with (
-            FlextInfraUtilitiesRopeCore.open_project(root) as project,
-            project.frozen_layout(),
-        ):
-            reached = FlextInfraUtilitiesRopeSourceBasesRuntime.source_class_reaches(
-                project,
-                modules,
-                tuple(reference for _path, reference in declared),
-                roots,
-            )
+        reached = FlextInfraUtilitiesRopeSourceBasesRuntime.source_class_reaches(
+            snapshot.engine,
+            modules,
+            tuple(reference for _path, reference in declared),
+            roots,
+        )
         return frozenset(
             path
             for (path, _reference), anchors in zip(declared, reached, strict=True)
