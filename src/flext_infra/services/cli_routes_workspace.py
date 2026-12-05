@@ -85,24 +85,7 @@ class FlextInfraWorkspaceRoutes:
             )
         if result.failure:
             return r[int].from_failure(result)
-        outcome = result.value.outcome
-        status, classification = outcome.raw_return_code, "failure"
-        if outcome.timed_out:
-            status, classification = c.Infra.PROCESS_TIMEOUT_EXIT_CODE, "timeout"
-        elif status < 0:
-            status, classification = (
-                c.Infra.PROCESS_SIGNAL_EXIT_OFFSET - status,
-                "signal",
-            )
-        if status:
-            return r[int].fail(
-                f"Native gate exited with code {status}",
-                error_code=c.Infra.PROCESS_EXIT_ERROR_CODE,
-                error_data=m.Infra.ProcessExit(
-                    exit_code=status, classification=classification
-                ).model_dump(),
-            )
-        return r[int].ok(0)
+        return u.Infra.process_exit_result(result.value.outcome)
 
     @staticmethod
     def _tests(
@@ -249,31 +232,50 @@ class FlextInfraWorkspaceRoutes:
             params.phase == c.Infra.CheckPhase.COMPLETE
             and u.Infra.env_value(make.ci.variable) != make.ci.pre_commit_value
         )
+        # Local convergence (gen, fix, fmt) runs inside the same admission
+        # ticket as the verification, so the whole check holds one queue slot
+        # (operator order 2026-12-05); CI and the commit hook converge nothing.
+        converge = u.Infra.env_value(make.ci.variable) not in {
+            make.ci.value,
+            make.ci.pre_commit_value,
+        }
         # The gate registry bounds the captured gate phase, gate by gate. A
         # complete run then composes conform and documentation phases
         # whose owners carry their own native limits, so the route must not
         # inherit the largest single-gate budget as a total deadline: doing so
         # truncates a healthy complete run after the gates already passed.
+        # A converging local check adds the declared ``converge`` budget to the
+        # check gates' own.
         budget = (
             None
             if complete
-            else m.Infra.RouteBudgetSpec(
-                budget_seconds=check.FlextInfraGateRegistry(
+            else u.Infra.gate_admission_check_budget(
+                check.FlextInfraGateRegistry(
                     project_gates=make.project_check_gates
                 ).check_budget_seconds(
                     make.check_gates_default,
                     (root, *(root / member.path for member in members)),
-                )
-                + 2 * grace,
-                grace_seconds=grace,
+                ),
+                grace,
+                converge=converge,
             )
+        )
+        # A converging check writes the workspace, so its admission gate is a
+        # mutating one and serializes with other mutating routes per workspace.
+        admission_gate = u.Infra.gate_admission_check_gate(
+            complete=complete, converge=converge
         )
         if complete:
             u.Infra.gate_repeat_refuse(
-                c.Infra.VERB_CHECK, root, config.Infra.gate_admission.repeat.check
+                admission_gate, root, config.Infra.gate_admission.repeat.check
             )
-        with u.Infra.gate_admitted(c.Infra.VERB_CHECK, root, budget) as ticket:
-            result = cls._check_admitted(params, root, inputs)
+        with u.Infra.gate_admitted(admission_gate, root, budget) as ticket:
+            converged = cls._converge(root) if converge else r[int].ok(0)
+            result = (
+                r[bool].from_failure(converged)
+                if converged.failure
+                else cls._check_admitted(params, root, inputs)
+            )
         if complete and result.success:
             u.Infra.gate_repeat_record(ticket)
         # A workspace check proves every repository it covered, so each one's
@@ -281,6 +283,33 @@ class FlextInfraWorkspaceRoutes:
         for covered in (root, *(root / member.path for member in members)):
             u.Infra.gate_health_record(covered, "check", success=result.success)
         return result
+
+    @staticmethod
+    def _converge(root: Path) -> p.Result[int]:
+        """Run the private generation, repair and formatting convergence.
+
+        The child ``make`` inherits the admitted ticket, so every route it
+        starts runs inside the check's own queue slot. It runs under its own
+        deadline (the declared ``converge`` budget plus the kill grace), so a
+        complete check, which carries no route budget, still bounds it.
+
+        Returns:
+            The convergence exit status, or its original failure with the
+            timeout or signal preserved.
+
+        """
+        outcome = u.Cli.run_raw(
+            (c.Infra.MAKE, "-C", str(root), c.Infra.MAKE_TARGET_CONVERGE_ALL),
+            cwd=root,
+            timeout=(
+                config.Infra.gate_admission.converge.budget_seconds
+                + c.Infra.TIMEOUT_KILL_AFTER_SECONDS
+            ),
+            capture=False,
+        )
+        if outcome.failure:
+            return r[int].from_failure(outcome)
+        return u.Infra.process_exit_result(outcome.value.outcome)
 
     @classmethod
     def _check_admitted(

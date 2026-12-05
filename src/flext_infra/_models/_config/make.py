@@ -351,6 +351,29 @@ class FlextInfraModelsConfigMake(
                 description="Execution contexts consuming this single workflow row",
             ),
         ]
+        pre_commit_files: Annotated[
+            tuple[t.NonEmptyStr, ...],
+            m.Field(
+                description=(
+                    "Regexes (pre-commit native files) admitting this row in the "
+                    "pre_commit context (ADR-038 decision 7 amended 2026-12-05); "
+                    "empty means every commit"
+                ),
+            ),
+        ] = ()
+
+        @m.model_validator(mode="after")
+        def compile_pre_commit_files(self) -> Self:
+            """Fail loud on a ``pre_commit_files`` entry that is not a regex.
+
+            Returns:
+                The validated step.
+
+            """
+            for pattern in self.pre_commit_files:
+                re.compile(pattern)
+            return self
+
         requires: Annotated[
             tuple[
                 FlextInfraModelsConfigMake.MakeWorkflowRequirementSpec,

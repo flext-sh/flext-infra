@@ -16,6 +16,7 @@ class TestsFlextInfraSuiteMiseStateIsolation:
     """A trust write inside a test never reaches the user's Mise store."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_trust_written_by_a_test_stays_in_session_state(tmp_path: Path) -> None:
         """A trust write lands in the session state, never in the user's store.
 

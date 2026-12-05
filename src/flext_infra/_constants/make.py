@@ -68,6 +68,8 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
     MAKE_CONDITIONAL_RE: ClassVar[t.RegexPattern] = re.compile(
         r"^(?:else\b|endif\b|ifeq\b|ifneq\b|ifdef\b|ifndef\b)",
     )
+    MAKE_TARGET_CONVERGE_ALL: ClassVar[str] = "_builtin_converge_all"
+    "Private Make target running generation, repair and formatting to a fixed point."
     MAKE_REPOSITORY_ROOT: ClassVar[str] = "REPOSITORY_ROOT"
     "Make variable the workspace orchestrator passes to attached members."
     VERB_CLEAN: ClassVar[str] = "clean"
@@ -113,9 +115,21 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
     GATE_ADMISSION_TICKET_ENV: ClassVar[str] = "FLEXT_GATE_ADMISSION_TICKET"
     GATE_ADMISSION_GENERATION: ClassVar[str] = "gen"
     GATE_ADMISSION_MODIFICATION: ClassVar[str] = "mod"
+    GATE_ADMISSION_MODIFICATION_FULL: ClassVar[str] = "mod-full"
+    GATE_ADMISSION_CHECK_CONVERGING: ClassVar[str] = "check-converge"
+    GATE_ADMISSION_CHECK_FULL_CONVERGING: ClassVar[str] = "check-full-converge"
     GATE_ADMISSION_MUTATING_GATES: ClassVar[frozenset[str]] = frozenset({
         GATE_ADMISSION_GENERATION,
         GATE_ADMISSION_MODIFICATION,
+        GATE_ADMISSION_MODIFICATION_FULL,
+        GATE_ADMISSION_CHECK_CONVERGING,
+        GATE_ADMISSION_CHECK_FULL_CONVERGING,
+    })
+    GATE_ADMISSION_FULL_GATES: ClassVar[frozenset[str]] = frozenset({
+        VERB_CHECK_FULL,
+        VERB_TEST_FULL,
+        GATE_ADMISSION_MODIFICATION_FULL,
+        GATE_ADMISSION_CHECK_FULL_CONVERGING,
     })
     GATE_ADMISSION_PRESSURE_FILE_ENV: ClassVar[str] = (
         "FLEXT_GATE_ADMISSION_PRESSURE_FILE"

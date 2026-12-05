@@ -26,6 +26,7 @@ class TestsFlextInfraDistributionIdentity:
             encoding="utf-8",
         )
 
+    @c.Tests.MARK.slow
     def test_repeated_directory_is_one_installation(
         self,
         tmp_path: Path,
@@ -47,6 +48,7 @@ class TestsFlextInfraDistributionIdentity:
             )
         tm.that(planned.success, truth=True, msg=planned.error)
 
+    @c.Tests.MARK.slow
     def test_distinct_duplicate_installations_are_rejected(
         self,
         tmp_path: Path,
@@ -70,6 +72,7 @@ class TestsFlextInfraDistributionIdentity:
             )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_selected_provider_cycle_escapes_without_normalization(
         tmp_path: Path,
         target_site_packages: Path,
