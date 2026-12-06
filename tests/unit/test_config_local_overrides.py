@@ -10,7 +10,7 @@ from pathlib import Path
 from zipfile import ZipFile
 
 from flext_infra import FlextInfraConfig
-from tests import c, e, m, tm, u
+from tests import c, e, m, p, tm, u
 
 
 class TestsFlextInfraConfigLocalOverrides:
@@ -254,24 +254,25 @@ class TestsFlextInfraConfigLocalOverrides:
         tm.that(inputs.error, has="providers")
 
     @staticmethod
-    def test_packaged_config_rejects_zip_resources(tmp_path: Path) -> None:
+    def test_packaged_config_rejects_zip_resources(
+        tmp_path: Path,
+        fixture_tree: p.Tests.FixtureTree,
+    ) -> None:
         """A ZIP resource never becomes a filesystem config directory."""
+        fixture = fixture_tree("config-zip-resources")
         archive_path = tmp_path / "config-fixture.zip"
         with ZipFile(archive_path, "w") as archive:
-            archive.writestr(
+            archive.write(
+                fixture / "package_init.py",
                 "zip_config_fixture/__init__.py",
-                "from flext_infra import FlextInfraConfig\n"
-                "class FixtureConfig(FlextInfraConfig):\n"
-                "    pass\n",
             )
             archive.writestr(
                 "zip_config_fixture/config/example.yaml", "fixture: true\n"
             )
         u.Tests.run_lazy_init_probe(
-            "import pytest\n"
-            "from zip_config_fixture import FixtureConfig\n"
-            "with pytest.raises(TypeError, match='requires a filesystem package'):\n"
-            "    FixtureConfig.ssot_config_dir()\n",
+            (fixture / "reject_zip_resources.py").read_text(
+                encoding=c.DEFAULT_ENCODING,
+            ),
             python_paths=(str(archive_path),),
             cwd=tmp_path,
         )
