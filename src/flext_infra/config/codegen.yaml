@@ -299,13 +299,12 @@ Infra:
       # (mappings merge). Remove an entry once its fix ages past the cooldown.
       dependency_cooldown_exceptions:
         soupsieve: GHSA-mmhr-3c5m-f64f
-      # Copy owns independent inodes, isolating runtime read receipts from
-      # concurrent installs that share uv's cache. uv 0.13.9 falls back from
-      # clone to hardlink before copy when reflink is unavailable; each new
-      # hard link changes the installed file's link count and ctime.
-      # On btrfs, clone avoided copying about 1 GB per environment, twice per
-      # upg, and setup overruns under load (flext-r3rs4). That optimization
-      # cannot guarantee inode isolation across the supported filesystems.
+      # Copy keeps each environment's package inodes independent of the uv cache.
+      # uv clone may fall back to hardlinks, so another install can change
+      # nlink/ctime during an authenticated read. Copy previously duplicated
+      # about 1 GB per environment, twice per upg, on the shared btrfs cache
+      # and exceeded setup's bound under load (flext-r3rs4). Keep the cache
+      # and existing bounds; qualify the copy cost through native setup.
       uv_link_mode: copy
       editable_sources: {}
       uv_environments: [ "sys_platform == 'linux'", "sys_platform == 'darwin'" ]
