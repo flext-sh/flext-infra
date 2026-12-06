@@ -1,7 +1,7 @@
 # Execution context
 
 <!--
-Revision 2026-12-06.5; supersedes 2026-12-06.4.
+Revision 2026-12-06.6; supersedes 2026-12-06.5.
 Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 -->
 
@@ -3719,8 +3719,10 @@ or link them into published documentation without explicit publication authoriza
 
 `flext-infra refactor mod --check` inspects the governed source inventory without
 rewriting it. Its typed rule and law selectors retain their declared scope.
-The elected `TEST_ASSERT_TO_MATCHER` phase covers all test asserts as logical
-statements ([PR #2195](https://github.com/flext-sh/flext-infra/pull/2195)).
+The elected `TEST_ASSERT_TO_MATCHER` phase plans matcher rewrites from logical
+assertion statements ([PR #2195](https://github.com/flext-sh/flext-infra/pull/2195)).
+Multi-line asserts with an internal comment remain for review to preserve their
+content.
 Checks of function-local names use `name = tm.instance(name, Type)` for a
 single `isinstance` type and `name = tm.not_none(name)` for `name is not None`,
 preserving the typed return. Global and nonlocal names remain observations

@@ -388,19 +388,20 @@ class FlextInfraUtilitiesSemanticCutoverTestAssertions(
                     bound.setdefault(function, set()),
                     outer.setdefault(function, set()),
                 )
-            if cls.SCOPE_OPENER.match(text) is not None:
-                definition = cls.DEFINITION.match(text)
-                if definition is None:
-                    scopes.append((statement.indent, None))
-                    continue
-                bound[index] = cls._assert_parameters(definition.group("params"))
-                if walrus:
-                    context = bindings.context_at(
-                        statement.start_offset + statement.indent
-                    )
-                    bound[index].update(walrus.get(context.environment, ()))
-                    bound[index].update(walrus.get(context.structural_scope, ()))
-                scopes.append((statement.indent, index))
+            if cls.SCOPE_OPENER.match(text) is None:
+                continue
+            definition = cls.DEFINITION.match(text)
+            if definition is None:
+                scopes.append((statement.indent, None))
+                continue
+            bound[index] = cls._assert_parameters(definition.group("params"))
+            if walrus:
+                context = bindings.context_at(
+                    statement.start_offset + statement.indent
+                )
+                bound[index].update(walrus.get(context.environment, ()))
+                bound[index].update(walrus.get(context.structural_scope, ()))
+            scopes.append((statement.indent, index))
         return [
             frozenset()
             if function is None
