@@ -15,6 +15,7 @@ from tests import (
     FlextInfraFlextInfraPytest,
     FlextInfraSettings,
     c,
+    config,
     tm,
     u,
 )
@@ -144,5 +145,45 @@ class TestsFlextInfraProfileDestinationAdmission:
         tm.that(tuple(relocated.glob("*.summary.txt")), eq=())
         tm.that(
             pstats.Stats(str(output)).get_stats_profile().func_profiles,
+            truth=True,
+        )
+
+    @staticmethod
+    def test_report_returns_failure_after_capture_directory_relocation(
+        profile_cli_project: Path,
+    ) -> None:
+        """Return the native path refusal after an admitted directory moves."""
+        root = profile_cli_project
+        directory = root / c.Infra.REPORTS_DIR_NAME / "capture"
+        directory.mkdir(parents=True)
+        profile = directory / "profile.pstats"
+        tm.that(
+            FlextInfraFlextInfraPytest.profile_command(lambda: 0, profile),
+            eq=0,
+        )
+        policy = config.Infra.tooling.tools.pytest
+        report = FlextInfraCProfileReport(
+            repository_root=root,
+            profile=profile,
+            output=profile.with_suffix(".summary.txt"),
+            sort=policy.profile_sort,
+            limit=policy.profile_limit,
+        )
+        relocated = root / "relocated-capture"
+        directory.rename(relocated)
+        directory.symlink_to(relocated, target_is_directory=True)
+
+        result = report.execute()
+
+        tm.fail(result)
+        tm.that(result.error, has="cProfile path must stay under")
+        with u.Tests.raises(
+            ValueError, match="cProfile path must stay under"
+        ) as caught:
+            result.unwrap()
+        tm.ok(caught.value is result.exception)
+        tm.that(tuple(relocated.glob("*.summary.txt")), eq=())
+        tm.that(
+            pstats.Stats(str(profile)).get_stats_profile().func_profiles,
             truth=True,
         )
