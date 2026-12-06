@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import site
 import sys
 from collections.abc import Mapping, MutableSequence, Sequence
 from functools import lru_cache
@@ -1044,7 +1045,7 @@ class FlextInfraWorkspaceEnvironmentProvenance(
                 line = raw_line.rstrip()
                 if not line or line.startswith(("#", "import ", "import\t")):
                     continue
-                candidate = Path(os.path.abspath(path.parent / line))
+                candidate = Path(site.makepath(path.parent, line)[0])
                 if (
                     cls._locked_pth_path(
                         candidate,
@@ -1168,9 +1169,10 @@ class FlextInfraWorkspaceEnvironmentProvenance(
             The absolute path, preserving an existing extended namespace.
 
         """
+        path = path.absolute()
         if isinstance(path, PureWindowsPath) and not path.drive.startswith("\\\\?\\"):
-            return Path(os.path.abspath(path))
-        return path.absolute()
+            return Path(site.makepath(path)[0])
+        return path
 
     @staticmethod
     def _locked_pth_observation_path(path: Path) -> Path:
@@ -1187,12 +1189,10 @@ class FlextInfraWorkspaceEnvironmentProvenance(
             return path
         if drive.startswith("\\\\"):
             drive = "\\\\?\\UNC\\" + drive[2:]
-        elif (
-            len(drive) == 2
-            and drive.endswith(":")
-            and drive[0].isascii()
-            and drive[0].isalpha()
-        ):
+        elif drive.endswith(":"):
+            letter = drive[:-1]
+            if len(letter) != 1 or not (letter.isascii() and letter.isalpha()):
+                return path
             drive = "\\\\?\\" + drive
         else:
             return path
