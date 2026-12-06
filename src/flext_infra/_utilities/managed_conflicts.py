@@ -6,12 +6,12 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import MutableMapping, Sequence
+from collections.abc import Mapping, MutableMapping, Sequence
 from functools import lru_cache
 
 from flext_cli import u
 
-from flext_infra import c, config, p, r
+from flext_infra import c, config, p, r, t
 from flext_infra._utilities import FlextInfraUtilitiesBase
 
 
@@ -69,11 +69,99 @@ class FlextInfraUtilitiesManagedConflicts:
         return quote
 
     @classmethod
+    def _toml_paths(
+        cls,
+        payload: t.JsonMapping,
+        prefix: tuple[str, ...] = (),
+    ) -> tuple[tuple[str, ...], ...]:
+        """Read semantic key paths already decoded by the native TOML parser."""
+        paths: list[tuple[str, ...]] = []
+        for key, value in payload.items():
+            path = (*prefix, key)
+            if isinstance(value, Mapping) and value:
+                paths.extend(cls._toml_paths(value, path))
+            elif isinstance(value, list) and value:
+                for item in value:
+                    if isinstance(item, Mapping) and item:
+                        paths.extend(cls._toml_paths(item, path))
+                    else:
+                        paths.append(path)
+            else:
+                paths.append(path)
+        return tuple(paths)
+
+    @classmethod
+    def _header_path(cls, line: str) -> p.Result[tuple[str, ...]]:
+        """Decode a complete native table/AoT header without a parallel grammar."""
+        if not line.lstrip().startswith("["):
+            return r[tuple[str, ...]].ok(())
+        parsed = u.Cli.toml_mapping_from_text_result(line)
+        if parsed.failure:
+            return r[tuple[str, ...]].from_failure(parsed)
+        paths = cls._toml_paths(parsed.value)
+        if len(paths) != 1:
+            return r[tuple[str, ...]].fail("TOML header has no unique table path")
+        return r[tuple[str, ...]].ok(paths[0])
+
+    @classmethod
+    def _section_path(cls, section: str) -> tuple[str, ...] | None:
+        """Decode a declared source section without splitting quoted native keys."""
+        if not section:
+            return ()
+        parsed = cls._header_path(f"[{section}]\n")
+        return None if parsed.failure else parsed.value
+
+    @staticmethod
+    def _paths_are_owned(
+        paths: Sequence[tuple[str, ...]],
+        owned: Sequence[str],
+    ) -> bool:
+        """Compare native key segments with the catalog's declared dotted paths."""
+        declared = tuple(tuple(item.split(".")) for item in owned)
+        return all(
+            any(path[: len(owner)] == owner for owner in declared)
+            for path in paths
+        )
+
+    @classmethod
+    def _assignment_paths(
+        cls,
+        source: str,
+        section: tuple[str, tuple[str, ...]],
+    ) -> p.Result[tuple[tuple[str, ...], ...]]:
+        """Keep value paths and explicit headers of a complete native unit."""
+        prefix = f"{section[0]}\n" if section[0] else ""
+        parsed = u.Cli.toml_mapping_from_text_result(prefix + source)
+        if parsed.failure:
+            return r[tuple[tuple[str, ...], ...]].from_failure(parsed)
+        paths = [path for path in cls._toml_paths(parsed.value) if path != section[1]]
+        pending: list[str] = []
+        quote: str | None = None
+        for line in source.splitlines(keepends=True):
+            if not pending and quote is None:
+                header = cls._header_path(line)
+                if header.failure:
+                    return r[tuple[tuple[str, ...], ...]].from_failure(header)
+                if header.value:
+                    paths.append(header.value)
+                    continue
+                if not line.strip() or line.lstrip().startswith("#"):
+                    continue
+            pending.append(line)
+            quote = cls._toml_quote_after_line(line, quote)
+            if (
+                quote is None
+                and u.Cli.toml_mapping_from_text("".join(pending)) is not None
+            ):
+                pending.clear()
+        return r[tuple[tuple[str, ...], ...]].ok(tuple(paths))
+
+    @classmethod
     def pyproject_regeneration_source(cls, source: str) -> p.Result[str]:
         """Keep custom TOML while declared tool tables regenerate from their owner.
 
         Returns:
-            Custom source bytes, or the original ownership declaration failure.
+            Custom source bytes, or the native parsing/ownership failure.
 
         """
         spec = cls.pyproject_managed_file()
@@ -81,19 +169,29 @@ class FlextInfraUtilitiesManagedConflicts:
             return r[str].from_failure(spec)
         owned = tuple(f"tool.{name}" for name in spec.value.managed_tool_tables)
         preserved: list[str] = []
-        quote: str | None = None
+        pending: list[str] = []
         managed = False
         for line in source.splitlines(keepends=True):
-            header = c.Infra.TOML_SECTION_HEADER_RE.match(line)
-            if quote is None and header is not None:
-                managed = cls.toml_section_is_owned(header.group(1), owned)
+            header = cls._header_path(line) if not pending else r[tuple[str, ...]].ok(())
+            if header.failure:
+                return r[str].from_failure(header)
+            if header.value:
+                managed = cls._paths_are_owned((header.value,), owned)
             if not managed:
                 preserved.append(line)
-            quote = cls._toml_quote_after_line(line, quote)
-        return r[str].ok("".join(preserved))
+            if not header.value and (
+                pending or (line.strip() and not line.lstrip().startswith("#"))
+            ):
+                pending.append(line)
+                if u.Cli.toml_mapping_from_text("".join(pending)) is not None:
+                    pending.clear()
+        return u.Cli.toml_mapping_from_text_result(source if pending else "").map(
+            lambda _payload: "".join(preserved),
+        )
 
-    @staticmethod
+    @classmethod
     def recover_managed_assignments(
+        cls,
         content: str,
         *,
         conflict_sections: Sequence[str],
@@ -101,62 +199,77 @@ class FlextInfraUtilitiesManagedConflicts:
         """Recover identical generated assignments without choosing between values.
 
         Returns:
-            The resulting ``p.Result[str]``.
+            Original custom bytes and deduplicated generated assignments.
 
         """
-        if FlextInfraUtilitiesManagedConflicts._valid_toml(content):
+        if cls._valid_toml(content):
             return r[str].ok(content)
         recovered: list[str] = []
         pending: list[str] = []
-        assignments: MutableMapping[str, str] = {}
-        section = ""
+        assignments: MutableMapping[tuple[tuple[str, ...], ...], str] = {}
+        section: tuple[str, tuple[str, ...]] = ("", ())
+        quote: str | None = None
         for line in content.splitlines(keepends=True):
-            header = c.Infra.TOML_SECTION_HEADER_RE.fullmatch(line.rstrip("\r\n"))
-            array_header = line.strip()
-            is_array_header = array_header.startswith("[[") and array_header.endswith(
-                "]]",
+            header = (
+                cls._header_path(line)
+                if not pending and quote is None
+                else r[tuple[str, ...]].ok(())
             )
-            if not pending and (header is not None or is_array_header):
-                section = header.group(1) if header is not None else array_header[2:-2]
+            if header.failure:
+                return r[str].from_failure(header)
+            if header.value:
+                section = (line.rstrip("\r\n"), header.value)
                 assignments.clear()
                 recovered.append(line)
                 continue
-            if not FlextInfraUtilitiesManagedConflicts.toml_section_is_owned(
-                section,
-                conflict_sections,
-            ) or (not pending and (not line.strip() or line.lstrip().startswith("#"))):
+            if not pending and (not line.strip() or line.lstrip().startswith("#")):
                 recovered.append(line)
                 continue
             pending.append(line)
+            quote = cls._toml_quote_after_line(line, quote)
             assignment = "".join(pending)
-            parsed = u.Cli.toml_mapping_from_text(assignment)
-            if parsed is None:
+            parsed = cls._assignment_paths(assignment, section)
+            if parsed.failure:
                 continue
-            if len(parsed) != 1:
-                return r[str].fail(f"invalid managed TOML assignment in {section}")
-            key = next(iter(parsed))
-            previous = assignments.get(key)
+            if not cls._paths_are_owned(parsed.value, conflict_sections):
+                recovered.extend(pending)
+                pending.clear()
+                continue
+            previous = next(
+                (
+                    value
+                    for seen, value in assignments.items()
+                    if any(
+                        path[: len(other)] == other or other[: len(path)] == path
+                        for path in parsed.value
+                        for other in seen
+                    )
+                ),
+                None,
+            )
             if previous is not None and previous != assignment:
                 return r[str].fail(
-                    f"divergent managed TOML assignment: {section}.{key}",
+                    "divergent managed TOML assignment in "
+                    + u.Cli.toml_dot_path(*section[1]),
                 )
             if previous is None:
-                assignments[key] = assignment
+                assignments[parsed.value] = assignment
                 recovered.extend(pending)
             pending.clear()
-        if pending:
-            return r[str].fail(f"incomplete managed TOML assignment in {section}")
-        return r[str].ok("".join(recovered))
+        return cls._assignment_paths("".join(pending), section).map(
+            lambda _paths: "".join((*recovered, *pending)),
+        )
 
-    @staticmethod
-    def toml_section_is_owned(section: str, owned: Sequence[str]) -> bool:
-        """True when ``section`` is an owned table or a child of one.
+    @classmethod
+    def toml_section_is_owned(cls, section: str, owned: Sequence[str]) -> bool:
+        """True when the native source section is owned or a child of one.
 
         Returns:
-            The resulting ``bool``.
+            Whether every decoded key segment belongs to the declared owner.
 
         """
-        return any(section == item or section.startswith(f"{item}.") for item in owned)
+        path = cls._section_path(section)
+        return path is not None and cls._paths_are_owned((path,), owned)
 
     @staticmethod
     def pyproject_managed_file() -> p.Result[p.Infra.ManagedFileSpec]:
@@ -214,155 +327,205 @@ class FlextInfraUtilitiesManagedConflicts:
             return r[Sequence[str]].ok((f"# [CUSTOM] {tool_table}",))
         return r[Sequence[str]].ok(())
 
-    @staticmethod
+    @classmethod
     def recover_managed_toml(
+        cls,
         content: str,
         *,
         conflict_sections: Sequence[str],
     ) -> p.Result[str]:
-        """Choose current TOML bytes only inside explicitly owned sections.
+        """Choose current bytes only for complete, explicitly owned native units.
 
         Returns:
-            The resulting ``p.Result[str]``.
+            Recovered bytes or the original native parsing/ownership failure.
 
         """
-        if FlextInfraUtilitiesBase.first_merge_conflict_marker(content) is None:
-            return FlextInfraUtilitiesManagedConflicts.recover_managed_assignments(
-                content,
-                conflict_sections=conflict_sections,
-            )
-        lines = content.splitlines(keepends=True)
-        recovered: list[str] = []
-        section = ""
-        index = 0
-        while index < len(lines):
-            line = lines[index]
-            control = FlextInfraUtilitiesBase.merge_conflict_control(line)
-            if control is None:
-                section = FlextInfraUtilitiesManagedConflicts._advanced_section(
-                    section,
-                    line,
-                )
-                recovered.append(line)
-                index += 1
-                continue
-            if control != c.Infra.MergeConflictControl.CURRENT:
-                return r[str].fail("orphan TOML merge-control marker")
-            if not FlextInfraUtilitiesManagedConflicts.toml_section_is_owned(
-                section,
-                conflict_sections,
-            ):
-                return r[str].fail(
-                    "merge conflict is outside owner-declared TOML sections: "
-                    f"{section or '<document-root>'}",
-                )
-            resolved = FlextInfraUtilitiesManagedConflicts._resolved_conflict_block(
-                lines,
-                index + 1,
-            )
+        if cls._valid_toml(content):
+            return r[str].ok(content)
+        while True:
+            resolved = cls._recover_first_conflict(content, conflict_sections)
             if resolved.failure:
                 return r[str].from_failure(resolved)
-            current, index = resolved.value
-            for current_line in current:
-                section = FlextInfraUtilitiesManagedConflicts._advanced_section(
-                    section,
-                    current_line,
+            content, changed = resolved.value
+            if not changed:
+                return cls.recover_managed_assignments(
+                    content,
+                    conflict_sections=conflict_sections,
                 )
-            recovered.extend(current)
-        return FlextInfraUtilitiesManagedConflicts.recover_managed_assignments(
-            "".join(recovered),
-            conflict_sections=conflict_sections,
-        )
 
-    @staticmethod
-    def _advanced_section(section: str, line: str) -> str:
-        """Return the owning section after one content line.
-
-        Returns:
-            The resulting ``str``.
-
-        """
-        section_match = c.Infra.TOML_SECTION_HEADER_RE.fullmatch(
-            line.rstrip("\r\n"),
-        )
-        if section_match is not None:
-            return section_match.group(1)
-        return section
-
-    @staticmethod
-    def _skipped_ancestor_side(lines: Sequence[str], index: int) -> p.Result[int]:
-        """Skip the ancestor side of a diff3 conflict to its separator.
-
-        Returns:
-            The resulting index of the separator line.
-
-        """
-        while index < len(lines):
-            control = FlextInfraUtilitiesBase.merge_conflict_control(lines[index])
-            if control == c.Infra.MergeConflictControl.SEPARATOR:
-                return r[int].ok(index)
+    @classmethod
+    def _recover_first_conflict(
+        cls,
+        content: str,
+        owned: Sequence[str],
+    ) -> p.Result[tuple[str, bool]]:
+        """Return source and progress for one actual block outside native strings."""
+        lines = content.splitlines(keepends=True)
+        recovered: list[str] = []
+        pending: list[str] = []
+        section: tuple[str, tuple[str, ...]] = ("", ())
+        quote: str | None = None
+        for index, line in enumerate(lines):
+            control = (
+                FlextInfraUtilitiesBase.merge_conflict_control(line)
+                if quote is None
+                else None
+            )
             if control is not None:
-                return r[int].fail("nested or malformed TOML merge conflict")
-            index += 1
-        return r[int].fail("TOML merge conflict has no separator")
+                if control != c.Infra.MergeConflictControl.CURRENT:
+                    return r[tuple[str, bool]].fail("orphan TOML merge-control marker")
+                resolved = cls._resolved_conflict_unit(
+                    lines,
+                    index,
+                    pending,
+                    section,
+                    owned,
+                )
+                if resolved.failure:
+                    return r[tuple[str, bool]].from_failure(resolved)
+                current, following = resolved.value
+                return r[tuple[str, bool]].ok((
+                    "".join((*recovered, *current, *lines[following:])),
+                    True,
+                ))
+            header = (
+                cls._header_path(line)
+                if not pending and quote is None
+                else r[tuple[str, ...]].ok(())
+            )
+            if header.failure:
+                return r[tuple[str, bool]].from_failure(header)
+            if header.value:
+                section = (line.rstrip("\r\n"), header.value)
+                recovered.append(line)
+                continue
+            if not pending and (not line.strip() or line.lstrip().startswith("#")):
+                recovered.append(line)
+                continue
+            pending.append(line)
+            quote = cls._toml_quote_after_line(line, quote)
+            if (
+                quote is None
+                and u.Cli.toml_mapping_from_text("".join(pending)) is not None
+            ):
+                recovered.extend(pending)
+                pending.clear()
+        return r[tuple[str, bool]].ok((content, False))
 
-    @staticmethod
-    def _resolved_conflict_block(
+    @classmethod
+    def _resolved_conflict_unit(
+        cls,
         lines: Sequence[str],
         index: int,
+        prefix: Sequence[str],
+        section: tuple[str, tuple[str, ...]],
+        owned: Sequence[str],
     ) -> p.Result[tuple[list[str], int]]:
-        """Consume one full conflict block; return its current side and cursor.
-
-        Returns:
-            The resulting ``(current lines, next index)`` pair.
-
-        """
-        pair = r[tuple[list[str], int]]
-        current: list[str] = []
-        control = ""
+        """Validate every side with the shared prefix and suffix of its TOML unit."""
+        alternatives = ["".join(prefix)]
+        current = list(prefix)
+        quote: str | None = None
         while index < len(lines):
-            control = FlextInfraUtilitiesBase.merge_conflict_control(lines[index])
-            if control in c.Infra.MERGE_CONFLICT_BRANCH_BOUNDARIES:
-                break
-            if control is not None:
-                return pair.fail("nested or malformed TOML merge conflict")
-            current.append(lines[index])
-            index += 1
-        if index >= len(lines):
-            return pair.fail("TOML merge conflict has no separator")
-        if control == c.Infra.MergeConflictControl.ANCESTOR:
-            skipped = FlextInfraUtilitiesManagedConflicts._skipped_ancestor_side(
-                lines,
-                index + 1,
+            control = (
+                FlextInfraUtilitiesBase.merge_conflict_control(lines[index])
+                if quote is None
+                else None
             )
-            if skipped.failure:
-                return pair.from_failure(skipped)
-            index = skipped.value
-        index += 1
-        scanned = FlextInfraUtilitiesManagedConflicts._incoming_side_end(
-            lines,
-            index,
+            if control == c.Infra.MergeConflictControl.CURRENT:
+                block = cls._resolved_conflict_block(lines, index + 1)
+                if block.failure:
+                    return r[tuple[list[str], int]].from_failure(block)
+                sides, index = block.value
+                if len(alternatives) == 1:
+                    alternatives *= len(sides)
+                if len(alternatives) != len(sides):
+                    return r[tuple[list[str], int]].fail(
+                        "TOML assignment mixes conflict blocks with and without "
+                        "an ancestor",
+                    )
+                alternatives = [
+                    start + "".join(side)
+                    for start, side in zip(alternatives, sides, strict=True)
+                ]
+                current.extend(sides[0])
+            elif control is not None:
+                return r[tuple[list[str], int]].fail(
+                    "orphan TOML merge-control marker",
+                )
+            else:
+                alternatives = [start + lines[index] for start in alternatives]
+                current.append(lines[index])
+                quote = cls._toml_quote_after_line(lines[index], quote)
+                index += 1
+            parsed = tuple(
+                cls._assignment_paths(alternative, section)
+                for alternative in alternatives
+            )
+            if all(not item.failure for item in parsed):
+                paths = tuple(path for item in parsed for path in item.value)
+                if not cls._paths_are_owned(paths, owned) or (
+                    not paths and not cls._paths_are_owned((section[1],), owned)
+                ):
+                    return r[tuple[list[str], int]].fail(
+                        "merge conflict is outside owner-declared TOML sections: "
+                        f"{u.Cli.toml_dot_path(*section[1]) or '<document-root>'}",
+                    )
+                return r[tuple[list[str], int]].ok((current, index))
+            if index >= len(lines):
+                return r[tuple[list[str], int]].from_failure(
+                    next(item for item in parsed if item.failure),
+                )
+        return r[tuple[list[str], int]].fail(
+            "TOML merge conflict has no complete assignment",
         )
-        if scanned.failure:
-            return pair.from_failure(scanned)
-        return pair.ok((current, scanned.value + 1))
 
-    @staticmethod
-    def _incoming_side_end(lines: Sequence[str], index: int) -> p.Result[int]:
-        """Scan the incoming side to its closing marker.
-
-        Returns:
-            The resulting index of the closing ``incoming`` marker line.
-
-        """
+    @classmethod
+    def _resolved_conflict_block(
+        cls,
+        lines: Sequence[str],
+        index: int,
+    ) -> p.Result[tuple[list[list[str]], int]]:
+        """Keep all conflict alternatives, including the optional diff3 ancestor."""
+        sides: list[list[str]] = [[]]
+        incoming = False
+        quote: str | None = None
         while index < len(lines):
-            control = FlextInfraUtilitiesBase.merge_conflict_control(lines[index])
-            if control == c.Infra.MergeConflictControl.INCOMING:
-                return r[int].ok(index)
-            if control is not None:
-                return r[int].fail("nested or malformed TOML merge conflict")
+            line = lines[index]
+            control = (
+                FlextInfraUtilitiesBase.merge_conflict_control(line)
+                if quote is None
+                else None
+            )
+            if control == c.Infra.MergeConflictControl.ANCESTOR:
+                if incoming or len(sides) != 1:
+                    return r[tuple[list[list[str]], int]].fail(
+                        "nested or malformed TOML merge conflict",
+                    )
+                sides.append([])
+            elif control == c.Infra.MergeConflictControl.SEPARATOR:
+                if incoming:
+                    return r[tuple[list[list[str]], int]].fail(
+                        "nested or malformed TOML merge conflict",
+                    )
+                incoming = True
+                sides.append([])
+            elif control == c.Infra.MergeConflictControl.INCOMING:
+                if not incoming:
+                    return r[tuple[list[list[str]], int]].fail(
+                        "TOML merge conflict has no separator",
+                    )
+                return r[tuple[list[list[str]], int]].ok((sides, index + 1))
+            elif control is not None:
+                return r[tuple[list[list[str]], int]].fail(
+                    "nested or malformed TOML merge conflict",
+                )
+            else:
+                sides[-1].append(line)
+                quote = cls._toml_quote_after_line(line, quote)
             index += 1
-        return r[int].fail("TOML merge conflict has no closing marker")
+        return r[tuple[list[list[str]], int]].fail(
+            "TOML merge conflict has no closing marker",
+        )
 
 
 __all__: tuple[str, ...] = ("FlextInfraUtilitiesManagedConflicts",)
