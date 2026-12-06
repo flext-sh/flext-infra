@@ -81,10 +81,17 @@ class FlextInfraCProfileReport(s[bool]):
 
     @m.model_validator(mode="after")
     def _validate_report_paths(self) -> Self:
-        """Confine report paths to their repository or authenticated Git owner.
+        """Admit report paths after native model validation.
 
         Returns:
             The resulting ``Self``.
+
+        """
+        self._admit_report_paths()
+        return self
+
+    def _admit_report_paths(self) -> None:
+        """Confine report paths to their repository or authenticated Git owner.
 
         Raises:
             ValueError: If cProfile path must stay under.
@@ -110,7 +117,6 @@ class FlextInfraCProfileReport(s[bool]):
             except ValueError as exc:
                 msg = f"cProfile input must stay under {profile_root}: {self.profile}"
                 raise ValueError(msg) from exc
-        return self
 
     def _run_profiles(self) -> tuple[Path, ...]:
         """Validate run identity and artifact digests without consulting latest.
@@ -378,7 +384,7 @@ class FlextInfraCProfileReport(s[bool]):
             The resulting ``p.Result[bool]``.
 
         """
-        self._validate_report_paths()
+        self._admit_report_paths()
         if not self.profile.is_file():
             return r[bool].fail(f"cProfile artifact does not exist: {self.profile}")
         stream = io.StringIO()
