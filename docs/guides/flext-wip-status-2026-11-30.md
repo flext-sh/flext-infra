@@ -66,6 +66,16 @@ Revision 1.7 and earlier records remain below as SHA-bound history.
 | `08e0bf44` | [47660223980/job146115833076][v18-concurrent-ci] | SUCCESS: setup/check and 2,674 tests in 131.00 s; zero warnings. Five public profiling cases, three first-cause cases and seven Git composition cases passed; FULL skipped. |
 | `c33f9b69` | [47660597956/job146116997854][v18-integrated-ci] | Integrated SUCCESS: setup/check and 2,674 tests in 118.21 s; zero warnings. The same five public profiling cases, first-cause cases and seven Git composition cases passed; FULL skipped. [Integrated Docs][v18-integrated-docs] also succeeded. |
 
+**Separate integrated quality and Release receipts.** The existing
+[Release workflow][v18-integrated-release] succeeded. Both qualification jobs
+passed (146117045788 and 146118478839), with FULL skipped; tag/build/publish
+job146118246518 was skipped. This does not prove a new package publication.
+The [SonarCloud check][v18-integrated-sonar] for the same integrated SHA
+failed: **C Security Rating on New Code; required ≥ A**.
+Its GitHub output contains no annotation or file/line; the underlying finding
+and causal attribution remain **unverified**. Native CI success does not erase
+this independent RED or establish that all integration gates are green.
+
 **Exact source and consumer proof.** The candidate CI executed preview
 `c75ca09d775bd5079699504e87ec8d99545119a6`, not the later merge.
 The preview, candidate `08e0bf44` and integrated `c33f9b69` share tree
@@ -96,33 +106,40 @@ or of which component consumed the elapsed time. The cause of that latency
 remains **unverified**.
 
 Concurrent `08e0bf44` changes only that declarations scenario to a real
-repository and physical `.gitmodules`. Independent review confirmed the
-declared input contract: the public reader uses Git's parser on that file and
-does not consume member checkouts or gitlinks. The native boolean operation,
-all assertions and measured two-second call remain. Gitlink and dependency
+repository and physical `.gitmodules`. The Lead Architect and the session's
+independent consumer-audit agent checked the [public reader][v18-declarations]
+and [native manifest parser][v18-gitmodules-parser], as recorded in the
+[source review checkpoint][v18-source-review]. The declared input contract
+reads that file through Git and does not consume member checkouts or gitlinks.
+The native boolean operation, all assertions and measured two-second call remain. Gitlink and dependency
 graph scenarios still create real submodules and also passed the integrated CI.
 This removes construction not consumed by that specific query. It does not
 establish the clone's latency cause or qualify the original facade performance.
 
 | item | command | directory | exit | decisive output | receipt/SHA | file:line |
 | --- | --- | --- | --- | --- | --- | --- |
-| Independent Git RED | `make tests` | `/home/runner/work/flext-infra/flext-infra` | 2 | Native submodule addition exceeded the unchanged 2 s test budget | [47659554901/job146113802542][v18-git-timeout], `52652f62` | test_git_submodule_composition.py:61; log:756–783,844,851 |
+| Independent Git RED | `make tests` | `/home/runner/work/flext-infra/flext-infra` | 2 | Test call exceeded the unchanged 2 s budget while awaiting native submodule addition | [47659554901/job146113802542][v18-git-timeout], `52652f62` | test_git_submodule_composition.py:61; log:756–783,844,851 |
 | Qualified delivery | `make setup` / `make check` / `make tests` | same native checkout | 0 | 2,674 passed; five public profiling cases and retained Git consumers passed | [47660223980/job146115833076][v18-concurrent-ci], `08e0bf44` | log:5443,5445,5451,5456,5462,5899 |
 | Integrated runtime | `make setup` / `make check` / `make tests` | same native checkout | 0 | 2,674 passed in 118.21 s; zero warnings; first cause preserved | [47660597956/job146116997854][v18-integrated-ci], `c33f9b69` | log:181,5277,5285,5287,5437–5455,5881,5890 |
-| Documentary continuation | GitHub authored Markdown commit/ref | `flext-sh/flext-infra` | unverified until publication | Preserve terminal receipts and older records; no runtime or projection change | New documentary SHA and subsequent CI recorded in its PR checkpoint | docs/guides/flext-wip-status-2026-11-30.md:35 |
+| Documentary continuation | GitHub authored Markdown commit/ref; native CI | `flext-sh/flext-infra` | 0 at `2c70f010`; subsequent HEAD unverified | 2,674 passed in 100.36 s; zero warnings; review corrections require a new receipt | [47661439518/job146119638880][v18-document-ci], `2c70f010` | docs/guides/flext-wip-status-2026-11-30.md:42; log:5891,5900 |
 
 **Remaining acceptance and next unit.** A later green does not erase the
 `52652f62` timeout or establish its cause. These five public publication
 cases do not close the original facade/init acceptance, valid cProfile
 baseline, cross-thread attribution, full/harness qualification or the
-original public facade consumer in the integrated environment. Keep every
-earlier failure separate and retain the original two-second criterion.
+original public facade consumer in the integrated environment. The integrated
+Sonar security gate recorded above also remains unresolved. Keep every earlier failure
+separate and retain the original two-second criterion.
 
-After this documentary continuation, adopt the qualified Infra child in the
-parent through a separate gitlink commit, preserving its other gitlinks.
+After this documentary continuation, prepare a separate parent gitlink
+candidate, preserving its other gitlinks. Resolve the integrated security
+finding or establish its gate applicability before claiming qualified
+parent integration.
 The reviewed Infra metadata did not change dependencies, so the parent can
-first validate that candidate through its existing frozen CI. The observed
-filelock resolution difference alone does not prove a stale lock or authorize
+first validate that candidate through its existing frozen CI. The parent's
+[`make setup` receipt][v18-parent-baseline] installed filelock 4.3.0 (log714);
+the [integrated child's setup][v18-integrated-ci] installed 4.3.1 (log328).
+That resolution difference alone does not prove a stale lock or authorize
 relocking. If native evidence requires generation or upgrade, use only the
 admitted canonical writer; do not create a maintenance trigger or edit a
 projection/lock by hand. Beads, OpenViking, native coordination,
@@ -138,8 +155,9 @@ e o cenário de declarações Git revisado. Os consumidores de gitlinks
 e dependências continuam reais. Mantenha separado o timeout 52652f62.
 O CI integrado passou 2674/118.21s, warnings 0; FULL foi pulado.
 Esse recibo não fecha o aceite original da fachada/init nem o cProfile.
-Conclua esta documentação; depois adote o filho qualificado no pai em
-commit de gitlink separado, mantendo os outros membros e lock congelado.
+Conclua esta documentação; preserve o Sonar integrado vermelho e identifique
+o achado e a aplicabilidade do gate antes de afirmar integração qualificada.
+Prepare o gitlink do pai em commit separado, mantendo membros e lock congelado.
 Use a primeira falha real do consumidor para selecionar o próximo reparo.
 Conector GitHub e CI apenas. Trackers ausentes: unverified. IN PROGRESS.
 ```
@@ -1593,3 +1611,11 @@ Declare DONE apenas após todo o aceite integrado; até lá, IN PROGRESS.
 [v18-concurrent-ci]: https://github.com/flext-sh/flext-infra/actions/runs/47660223980/job/146115833076
 [v18-integrated-ci]: https://github.com/flext-sh/flext-infra/actions/runs/47660597956/job/146116997854
 [v18-integrated-docs]: https://github.com/flext-sh/flext-infra/actions/runs/47660597897
+
+[v18-integrated-release]: https://github.com/flext-sh/flext-infra/actions/runs/47660597932
+[v18-integrated-sonar]: https://github.com/flext-sh/flext-infra/runs/146117747671
+[v18-document-ci]: https://github.com/flext-sh/flext-infra/actions/runs/47661439518/job/146119638880
+[v18-parent-baseline]: https://github.com/flext-sh/flext/actions/runs/47657123628/job/146106019679
+[v18-source-review]: https://github.com/flext-sh/flext-infra/pull/3034#issuecomment-7459180202
+[v18-declarations]: https://github.com/flext-sh/flext-infra/blob/08e0bf4486521d24c50a7849913966715f464dd7/src/flext_infra/_utilities/_git/worktree_roots.py#L88-L104
+[v18-gitmodules-parser]: https://github.com/flext-sh/flext-infra/blob/08e0bf4486521d24c50a7849913966715f464dd7/src/flext_infra/_utilities/_git/worktree_roots.py#L237-L245
