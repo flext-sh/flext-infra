@@ -430,7 +430,7 @@ class FlextInfraUtilitiesManagedConflicts:
         alternatives = ["".join(prefix)]
         current = list(prefix)
         quote: str | None = None
-        while index < len(lines):
+        while True:
             control = (
                 FlextInfraUtilitiesBase.merge_conflict_control(lines[index])
                 if quote is None
@@ -480,9 +480,6 @@ class FlextInfraUtilitiesManagedConflicts:
                 return r[tuple[list[str], int]].from_failure(
                     next(item for item in parsed if item.failure),
                 )
-        return r[tuple[list[str], int]].fail(
-            "TOML merge conflict has no complete assignment",
-        )
 
     @classmethod
     def _resolved_conflict_block(
