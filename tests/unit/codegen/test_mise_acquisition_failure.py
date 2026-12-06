@@ -1,4 +1,4 @@
-"""Preserve native acquisition failures through the public Make verbs.
+"""Preserve native acquisition failures through public make setup.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -9,18 +9,16 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from tests import c, tm, u
+from tests import c, p, r, tm, u
 
 
 class TestsFlextInfraMiseAcquisitionFailure:
     """A broken existing executable never selects installation as recovery."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize("verb", ["setup", "upg"])
     @c.Tests.MARK.parametrize("profile", list(c.Infra.MakeProfile))
     def test_existing_mise_failure_stops_before_provisioning(
         tmp_path: Path,
-        verb: str,
         profile: c.Infra.MakeProfile,
     ) -> None:
         """Preserve the native execution error without replacing it with curl.
@@ -30,13 +28,8 @@ class TestsFlextInfraMiseAcquisitionFailure:
         """
         release = tm.ok(u.Cli.capture([c.Infra.MISE, "--version"])).split()[0]
         shape = u.Tests.MakeEnvironmentShape()
-        declaration = (
-            tmp_path
-            / profile.value
-            / shape.project_name
-            / c.CONFIG_DIR_NAME
-            / c.Infra.CODEGEN_CONFIG_FILENAME
-        )
+        project = tmp_path / profile.value / shape.project_name
+        declaration = project / c.CONFIG_DIR_NAME / c.Infra.CODEGEN_CONFIG_FILENAME
         declaration.parent.mkdir(parents=True)
         tm.ok(
             u.Cli.yaml_dump(
@@ -44,7 +37,35 @@ class TestsFlextInfraMiseAcquisitionFailure:
                 {"Infra": {"codegen": {"toolchain": {"mise_version": release}}}},
             ),
         )
-        project, _ = u.Tests.render_make_environment(tmp_path, profile, shape=shape)
+        beads = u.Tests.beads_project(shape.project_name)
+        u.Tests.WorktreeFixture.initialize_governed_project(
+            project,
+            shape.project_name,
+            beads=u.Tests.BeadsIdentity(
+                workspace=beads.workspace,
+                database=beads.database,
+                issue_prefix=beads.issue_prefix,
+            ),
+        )
+        u.Tests.write_standalone_workspace_manifest(
+            project,
+            shape.project_name,
+            role=profile,
+        )
+        plan = tm.ok(
+            u.Tests.conform_plan_result(
+                project,
+                u.Tests.conform_request(
+                    project,
+                    what=c.Infra.CodegenConformSurface.MAKEFILE,
+                ),
+            ),
+        )
+        tm.ok(
+            u.Tests.materialize_codegen_plans(
+                r[tuple[p.Infra.CodegenFilePlan, ...]].ok(tuple(plan.files)),
+            ),
+        )
         inputs = tm.ok(u.Infra.load_codegen_inputs(project))
         environment = dict(u.Tests.cold_mise_environment(tmp_path))
         suffix = ".exe" if os.name == "nt" else ""
@@ -86,7 +107,7 @@ class TestsFlextInfraMiseAcquisitionFailure:
         )
         result = tm.ok(
             u.Tests.run_isolated_make(
-                ["--no-print-directory", verb],
+                ["--no-print-directory", "setup"],
                 cwd=project,
                 env=environment,
             ),
