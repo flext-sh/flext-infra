@@ -121,12 +121,47 @@ class TestsFlextInfraEnvironmentPthPaths:
 
     @staticmethod
     @c.Tests.MARK.parametrize(
+        ("case", "accepted"),
+        [("inside", True), ("outside", False), ("cycle", False)],
+    )
+    def test_path_hooks_resolve_external_alias_chains(
+        tmp_path: Path, case: str, *, accepted: bool
+    ) -> None:
+        """Follow returning external chains and refuse external targets or cycles."""
+        environment = u.Infra.runtime_environment_dir(tmp_path, runtime_root=tmp_path)
+        internal = environment / "owned"
+        internal.mkdir(parents=True)
+        external = tmp_path / "external"
+        external.mkdir()
+        alias = external / "alias"
+        link = environment / "link"
+        target = internal if accepted else external
+        if case == "cycle":
+            target = link
+        alias.symlink_to(target, target_is_directory=True)
+        link.symlink_to(alias, target_is_directory=True)
+        site_packages = environment / "site-packages"
+        site_packages.mkdir()
+        (site_packages / "owned.pth").write_text(f"{link}\n", encoding="utf-8")
+
+        result = TestsFlextInfraEnvironmentPthPaths._local_verdict(
+            tmp_path, environment, record_path="owned.pth"
+        )
+        if accepted:
+            tm.ok(result)
+        else:
+            tm.that(tm.fail(result), has="CI artifact exposes an external source path")
+
+    @staticmethod
+    @c.Tests.MARK.parametrize(
         ("route", "accepted"),
         [
             ("absolute", False),
             ("relative", False),
             ("symlink_outside", False),
             ("symlink_inside", True),
+            ("external_alias_inside", True),
+            ("external_alias_outside", False),
         ],
     )
     def test_record_path_hooks_remain_inside_the_declared_environment(
@@ -147,7 +182,11 @@ class TestsFlextInfraEnvironmentPthPaths:
                 (fixture_tree("environment-pth-paths") / "hooks.pth").read_text(
                     encoding="utf-8"
                 )
-                + "../owned\n",
+                + (
+                    f"{environment / 'owned'}\n"
+                    if route == "external_alias_inside"
+                    else "../owned\n"
+                ),
                 encoding="utf-8",
             )
         else:
@@ -155,6 +194,10 @@ class TestsFlextInfraEnvironmentPthPaths:
         if route.startswith("symlink_"):
             (site_packages / "owned.pth").symlink_to(hook)
             record_path = "owned.pth"
+        elif route.startswith("external_alias_"):
+            alias = tmp_path / "external-alias.pth"
+            alias.symlink_to(hook)
+            record_path = str(alias)
         elif route == "relative":
             record_path = os.path.relpath(hook, site_packages)
         else:
