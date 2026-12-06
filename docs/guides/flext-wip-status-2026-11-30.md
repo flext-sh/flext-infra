@@ -111,7 +111,8 @@ independent consumer-audit agent checked the [public reader][v18-declarations]
 and [native manifest parser][v18-gitmodules-parser], as recorded in the
 [source review checkpoint][v18-source-review]. The declared input contract
 reads that file through Git and does not consume member checkouts or gitlinks.
-The native boolean operation, all assertions and measured two-second call remain. Gitlink and dependency
+The native boolean operation, all assertions and measured two-second call remain.
+Gitlink and dependency
 graph scenarios still create real submodules and also passed the integrated CI.
 This removes construction not consumed by that specific query. It does not
 establish the clone's latency cause or qualify the original facade performance.
