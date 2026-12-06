@@ -96,3 +96,38 @@ class TestsFlextInfraManagedConflictAuthorialBoundaries:
         tm.fail(result)
         tm.that(result.error, eq=expected.error)
         tm.that(result.exception, none=False)
+
+    @staticmethod
+    def test_valid_managed_array_preserves_an_embedded_header_lookalike() -> None:
+        """A native nested array cannot change the surrounding table ownership."""
+        spec = tm.ok(u.Infra.pyproject_managed_file())
+        owned = u.Cli.toml_dot_path(*c.Infra.CONFORM_NAMESPACE_TABLE)
+        parent = u.Cli.toml_dot_path(*c.Infra.CONFORM_NAMESPACE_TABLE[:-1])
+        tm.that(u.Infra.toml_section_is_owned(owned, spec.conflict_sections), eq=True)
+        tm.that(u.Infra.toml_section_is_owned(parent, spec.conflict_sections), eq=False)
+        authored = (
+            f"[{parent}]\n"
+            "  # Authored explanation.\n"
+            'authored = "keep"  # Keep spacing.\n'
+        )
+        source = f'[{owned}]\nvalues = [\n["tool.uv.sources"]\n]\n' + authored
+        tm.that(u.Cli.toml_mapping_from_text(source), none=False)
+        recovered = tm.ok(u.Infra.pyproject_regeneration_source(source))
+        tm.that(recovered, eq=authored)
+        tm.that(u.Cli.toml_mapping_from_text(recovered), none=False)
+
+    @staticmethod
+    def test_incomplete_managed_array_retains_the_original_native_failure() -> None:
+        """An unfinished value cannot prove that an apparent header starts a table."""
+        spec = tm.ok(u.Infra.pyproject_managed_file())
+        owned = u.Cli.toml_dot_path(*c.Infra.CONFORM_NAMESPACE_TABLE)
+        parent = u.Cli.toml_dot_path(*c.Infra.CONFORM_NAMESPACE_TABLE[:-1])
+        tm.that(u.Infra.toml_section_is_owned(owned, spec.conflict_sections), eq=True)
+        tm.that(u.Infra.toml_section_is_owned(parent, spec.conflict_sections), eq=False)
+        source = f'[{owned}]\nvalues = [\n[{parent}]\nauthored = "keep"\n'
+        expected = u.Cli.toml_mapping_from_text_result(source)
+        tm.fail(expected)
+        result = u.Infra.pyproject_regeneration_source(source)
+        tm.fail(result)
+        tm.that(result.error, eq=expected.error)
+        tm.that(result.exception, none=False)
