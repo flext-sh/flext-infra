@@ -7,12 +7,13 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import hashlib
+import os
 import sys
 from collections.abc import Mapping, MutableSequence, Sequence
 from functools import lru_cache
 from importlib.metadata import Distribution
 from json import dumps
-from pathlib import Path
+from pathlib import Path, PurePath, PureWindowsPath
 from sys import modules
 from urllib.parse import unquote, urlparse
 from urllib.request import url2pathname
@@ -1001,14 +1002,18 @@ class FlextInfraWorkspaceEnvironmentProvenance(
                 )
         return r[bool].ok(value=True)
 
-    @staticmethod
+    @classmethod
     def _locked_pth_verdict(
+        cls,
         name: str,
         distribution: Distribution,
         *,
         environment_root: Path,
     ) -> p.Result[bool]:
         """Prove one installed artifact's path inventory stays environment-owned.
+
+        Relative entries use the path file's directory. Literal paths are checked
+        even when their targets do not exist.
 
         Returns:
             The resulting ``p.Result[bool]``.
@@ -1017,19 +1022,130 @@ class FlextInfraWorkspaceEnvironmentProvenance(
         files = distribution.files
         if files is None:
             return r[bool].fail(f"installed artifact has no file inventory: {name}")
-        for file in files:
-            if str(file).endswith(".pth"):
-                path = Path(str(distribution.locate_file(file)))
-                for line in path.read_text(encoding="utf-8").splitlines():
-                    if Path(line).is_absolute() and not Path(
-                        line,
-                    ).resolve().is_relative_to(
-                        environment_root.resolve(),
-                    ):
-                        return r[bool].fail(
-                            f"CI artifact exposes an external source path: {name}",
-                        )
+        root = environment_root.resolve()
+        declared_root = Path(os.path.normpath(environment_root.absolute()))
+        pth_files = (file for file in files if str(file).endswith(".pth"))
+        for file in pth_files:
+            path = Path(str(distribution.locate_file(file))).absolute()
+            hook = cls._locked_pth_path(
+                path,
+                environment_root=root,
+                declared_root=declared_root,
+            )
+            if hook is None:
+                return r[bool].fail(
+                    f"CI artifact records an external path hook: {name}",
+                )
+            for raw_line in hook.read_text(encoding="utf-8-sig").splitlines():
+                line = raw_line.rstrip()
+                if not line or line.startswith(("#", "import ", "import\t")):
+                    continue
+                candidate = Path(os.path.normpath(path.parent / line))
+                if (
+                    cls._locked_pth_path(
+                        candidate,
+                        environment_root=root,
+                        declared_root=declared_root,
+                    )
+                    is None
+                ):
+                    return r[bool].fail(
+                        f"CI artifact exposes an external source path: {name}",
+                    )
         return r[bool].ok(value=True)
+
+    @classmethod
+    def _locked_pth_path(
+        cls,
+        path: Path,
+        *,
+        environment_root: Path,
+        declared_root: Path,
+    ) -> Path | None:
+        """Resolve a path without probing beyond its declared environment.
+
+        The caller normalizes the .pth entry lexically, as ``site.makepath``
+        does. Resolve symlink targets using filesystem component order after
+        that normalization. This checks an observed environment; it does not
+        freeze its directories against concurrent mutation.
+
+        Returns:
+            The environment-owned path, or None for an escape or a link cycle.
+
+        """
+        parts = cls._locked_pth_components(path, environment_root, declared_root)
+        if parts is None:
+            return None
+        current = environment_root
+        pending: list[str | Path] = list(reversed(parts))
+        active_links: set[Path] = set()
+        resolved_links: dict[Path, Path] = {}
+        while pending:
+            part = pending.pop()
+            if isinstance(part, Path):
+                active_links.remove(part)
+                resolved_links[part] = current
+                continue
+            current = Path(os.path.normpath(current / part))
+            if not current.is_relative_to(environment_root) or current in active_links:
+                return None
+            if not (current.is_symlink() or current.is_junction()):
+                continue
+            resolved = resolved_links.get(current)
+            if resolved is not None:
+                current = resolved
+                continue
+            parts = cls._locked_pth_components(
+                current.parent / current.readlink(),
+                environment_root,
+                declared_root,
+            )
+            if parts is None:
+                return None
+            active_links.add(current)
+            pending.append(current)
+            pending.extend(reversed(parts))
+            current = environment_root
+        return current
+
+    @classmethod
+    def _locked_pth_components(
+        cls, path: PurePath, environment_root: PurePath, declared_root: PurePath
+    ) -> tuple[str, ...] | None:
+        """Select owned components without normalizing parents or querying paths.
+
+        Returns:
+            Components under the physical root, or None for an external spelling.
+
+        """
+        comparison_path = cls._locked_pth_comparison_path(path)
+        for root in (declared_root, environment_root):
+            comparison_root = cls._locked_pth_comparison_path(root)
+            if comparison_path.is_relative_to(comparison_root):
+                return comparison_path.relative_to(comparison_root).parts
+        return None
+
+    @staticmethod
+    def _locked_pth_comparison_path(path: PurePath) -> PurePath:
+        """Compare documented Windows device roots without filesystem access.
+
+        Returns:
+            A lexical comparison copy, preserving unknown namespaces.
+
+        """
+        if not isinstance(path, PureWindowsPath) or not path.is_absolute():
+            return path
+        drive = path.drive
+        if drive.casefold().startswith("\\\\?\\unc\\"):
+            drive = "\\\\" + drive[8:]
+        elif drive.startswith("\\\\?\\") and drive.endswith(":"):
+            letter = drive[4:-1]
+            if len(letter) != 1 or not (letter.isascii() and letter.isalpha()):
+                return path
+            drive = drive[4:]
+        else:
+            return path
+        return path.with_segments(drive + path.root, *path.parts[1:])
 
 
 __all__: list[str] = ["FlextInfraWorkspaceEnvironmentProvenance"]
