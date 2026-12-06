@@ -29,7 +29,12 @@ class TestsFlextInfraDocsBuildReceipts:
 
     @staticmethod
     def _assert_failure_receipts(repository: Path, exit_code: int) -> set[Path]:
-        """Check bounded evidence produced by a real failed build."""
+        """Check bounded evidence produced by a real failed build.
+
+        Returns:
+            The paths of the JSON and Markdown receipts.
+
+        """
         reports = repository / c.Infra.DEFAULT_DOCS_OUTPUT_DIR
         summary_path = reports / c.Infra.DOCS_BUILD_SUMMARY_FILENAME
         markdown_path = reports / c.Infra.DOCS_BUILD_REPORT_FILENAME
