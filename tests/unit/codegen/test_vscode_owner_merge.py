@@ -822,17 +822,20 @@ class TestsFlextInfraVscodeOwnerMergePublication:
             FlextInfraCodegenConform.Generate.render_vscode_settings(member)
         )
         doc = u.Cli.JSON_MAPPING_ADAPTER.validate_json(rendered)
-        for key, expected in FlextInfraCodegenConform.Generate.vscode_settings(
-            config.Infra.codegen.vscode
-        ).items():
+        declared = dict(
+            FlextInfraCodegenConform.Generate.vscode_settings(
+                config.Infra.codegen.vscode
+            )
+        )
+        member_expected = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
+            TestsFlextInfraVscodeOwnerMergePublication._bound_declaration(
+                member, declared
+            )
+        )
+        for key, expected in member_expected.items():
             if key in config.Infra.codegen.vscode.stripped_keys:
                 continue
-            tm.that(
-                doc[key],
-                eq=TestsFlextInfraVscodeOwnerMergePublication._bound_declaration(
-                    member, expected
-                ),
-            )
+            tm.that(doc[key], eq=expected)
         tm.that(
             doc["operator.note"],
             eq="${workspaceFolder}/.venv-is-not-the-environment",
@@ -865,23 +868,18 @@ class TestsFlextInfraVscodeOwnerMergePublication:
             ),
         )
         standalone_doc = u.Cli.JSON_MAPPING_ADAPTER.validate_json(standalone_rendered)
+        standalone_expected = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
+            TestsFlextInfraVscodeOwnerMergePublication._bound_declaration(
+                standalone, declared
+            )
+        )
         tm.that(
             standalone_doc["terminal.integrated.env.linux"],
-            eq=TestsFlextInfraVscodeOwnerMergePublication._bound_declaration(
-                standalone,
-                FlextInfraCodegenConform.Generate.vscode_settings(
-                    config.Infra.codegen.vscode
-                )["terminal.integrated.env.linux"],
-            ),
+            eq=standalone_expected["terminal.integrated.env.linux"],
         )
         tm.that(
             standalone_doc["ruff.interpreter"],
-            eq=TestsFlextInfraVscodeOwnerMergePublication._bound_declaration(
-                standalone,
-                FlextInfraCodegenConform.Generate.vscode_settings(
-                    config.Infra.codegen.vscode
-                )["ruff.interpreter"],
-            ),
+            eq=standalone_expected["ruff.interpreter"],
         )
         tm.that(standalone_doc["operator.note"], eq=doc["operator.note"])
         tm.that(
