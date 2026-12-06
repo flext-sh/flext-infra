@@ -21,6 +21,8 @@ from tests import (
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from tests import p
+
 
 class TestsFlextInfraProfileDestinationAdmission:
     """Admit CLI profile paths before replacing or publishing capture files."""
@@ -98,10 +100,13 @@ class TestsFlextInfraProfileDestinationAdmission:
             Infra={"profile": True, "profile_output": str(ignored)}
         )
 
+        def is_failure(captured: p.Cli.CommandOutput) -> bool:
+            return not u.Cli.process_succeeded(captured.outcome)
+
         result = FlextInfraFlextInfraPytest.profile_operation(
             lambda: u.Tests.cli_in_process(FlextInfraCli.infra_main, ["--help"]),
             output,
-            is_failure=lambda captured: not u.Cli.process_succeeded(captured.outcome),
+            is_failure=is_failure,
         )
 
         tm.ok(u.Cli.process_succeeded(result.outcome), msg=result.stderr)
