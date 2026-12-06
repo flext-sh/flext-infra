@@ -12,6 +12,7 @@ from pathlib import Path
 
 from flext_infra import c, config, deps, m, p, r, t, u
 from flext_infra.codegen._conform import FlextInfraCodegenConformContextRender
+from flext_infra.codemod import FlextInfraCodemodSnapshotReconciler
 from flext_infra.deps.phases import FlextInfraToolTablesPhase
 
 
@@ -720,15 +721,25 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
             # Why: conform itself projects managed tests/fixtures/ci/docker files
             # into every profile, so the tests directory always exists and
             # sonar.tests never names an absent directory.
+            members = (
+                tuple(item.path.as_posix() for item in workspace.subprojects)
+                if target.make_profile is c.Infra.MakeProfile.WORKSPACE
+                else ()
+            )
             return r[p.BaseModel].ok(
                 m.Infra.SonarcloudRenderSpec.model_validate({
                     "sonarcloud": (codegen.sonarcloud),
                     "tests_dir": (c.Infra.DIR_TESTS),
-                    "workspace_subprojects": (
-                        tuple(item.path.as_posix() for item in workspace.subprojects)
-                        if target.make_profile is c.Infra.MakeProfile.WORKSPACE
-                        else ()
+                    "rule_test_dirs": (
+                        FlextInfraCodemodSnapshotReconciler.project_test_directories(
+                            target.root,
+                            project=target.project,
+                            excluded_roots=tuple(
+                                target.root / member for member in members
+                            ),
+                        )
                     ),
+                    "workspace_subprojects": members,
                 }),
             )
         if destination == (
