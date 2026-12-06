@@ -68,7 +68,7 @@ class TestsFlextInfraModuleAllEntry:
             "incomplete-annotation",
         )
         first_line = source.splitlines()[0]
-        tm.that(len(first_line) - len(first_line.rstrip(" ")), eq=32_768)
+        tm.that(len(first_line) - len(first_line.rstrip(" ")), eq=1_048_576)
 
         rewritten = u.Infra.strip_module_all_entry(source, "beta")
 
