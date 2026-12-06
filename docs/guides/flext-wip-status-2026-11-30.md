@@ -32,17 +32,152 @@ SPDX-License-Identifier: MIT
 
 ### Document control
 
-- Version: **1.7**.
+- Version: **1.8**.
 - Date: **2026-12-06**, America/Sao_Paulo.
 - Author: **Marlon Costa <marlon.costa@datacosmos.com.br>**, Datacosmos.
 - Delivery status: **IN PROGRESS**.
 - Repository: `flext-sh/flext-infra`.
-- Current bounded continuation: [PR #3034][v16-profile-pr], branch
-  `fix/profile-destination-admission-20261206`, against `0.12.0-dev`.
+- Current bounded continuation: [PR #3041][v18-adoption-pr], branch
+  `fix/rope-tip-adoption-20261206`, against `0.12.0-dev`.
   Preserve the original facade acceptance and every concurrent contribution.
-  Documentary #2950, continuation #2960 and historical #2948/#2949 are merged.
+  Profiling repair #3034, documentary #2950, continuation #2960 and
+  historical #2948/#2949 are merged.
 - Publication scope: refresh the requested handoff with exact current receipts;
   preserve earlier revision-bound records and their unresolved acceptances.
+
+<!-- checkpoint-v1.8:start -->
+
+**Current execution checkpoint — revision 1.8, 2026-12-06.**
+
+The bounded continuation is [Infra #3041][v18-adoption-pr]. Delivery remains
+**IN PROGRESS**. The integration tip read for this unit is
+`c33f9b697c11899cb213fa6ae5e6e24b59994fce`, which integrates #3034.
+The authorial pin commit is `d60bd6386025ad9b8af313fd955924c16cc31fbd`.
+Its native output commit is `65d00f7f6c522dbd032ce54a89ccb2f1d7771344`.
+Normal merge `128dacb22c17ef9aadd130bdce1ac362f2caa05d` incorporates
+c33f9b69 into that feature ancestry. Revalidate the final documentary HEAD
+and integration ref; none of these identities substitutes for another.
+
+**Native supplier adoption.** The current Rope `dc-use` revision
+`9f799f0f7be5c4ae9827ea22ce179d6737e22ffa` remains version
+**1.15.2+dc.11** and contains merged #72. Its [exact supplier CI][v18-rope-ci]
+built the wheel, ran 53 installed-wheel contracts outside the checkout,
+then reported **3,530 passed, 56 skipped and 269 subtests in 51.89 s**.
+This is build/test evidence, not proof of a published dc.11 release.
+The 102 runtime files under `rope/` match the earlier 1745c16c revision;
+this adoption advances authenticated provenance and ancestry, not a
+claimed runtime optimization.
+
+The catalogue elects 9f799f0f at `codegen.yaml:337`. Existing command
+`/infra-maintain d60bd6386025ad9b8af313fd955924c16cc31fbd` ran the
+admitted lifecycle and produced the original candidate 65d00f7f.
+Only pyproject.toml, uv.lock and mise.lock changed; Makefile was identical.
+Two independent material reviewers compared the complete Git trees and
+generated blobs, correlating the artifact identity and producer/preparer
+receipts. The four-output contract was not broadened.
+No generated file or lock was written or merged by hand.
+
+The native lock retains 160 packages and their dependency graph. It
+advances ten registry versions, Rope/CLI/Core Git origins and four Mise
+tools. Python remains 3.13.18. The installed sources are:
+
+| Consumer dependency | Version | Resolved source |
+| --- | --- | --- |
+| Rope | 1.15.2+dc.11 | `9f799f0f7be5c4ae9827ea22ce179d6737e22ffa` |
+| CLI | 0.12.1 | `715c696098932cf39a3cac7ce02146dc08da48f2` |
+| Core | 0.12.1 | `55f5a2e23a6b07463cc0330485afa2ee188232ea` |
+| Tests | 0.12.0 | `93c78fd22f332acf5bfc708f4721d9c0f05ef9e4` |
+
+**Consumer receipt and its limits.** [CI 47660645609][v18-consumer-ci]
+checked out preview `927a77b7a14e719dc3ed379ab611aaaba59933ba`, whose
+parents are c33f9b69 and 65d00f7f. Its tree
+`058bfbf210b5e7bdc668d6fc34908d72f8aca607` is the exact disjoint union:
+eight preserved #3034 files and four adoption files, with no other
+changed leaf. Setup installed the Rope version and SHA above.
+Check passed; **2,674 tests passed in 94.38 s**, with zero captured runtime
+warnings and the ordinary two-second limit. The real public semantic
+cutover case `test_composed_facade_keeps_the_wrapper_callers_still_use`
+passed. FULL was skipped.
+
+That case proves its stated public Rope-backed behavior. It does not
+replace the original provider-removal or init consumer. Both original
+cases carried slow markers at those SHAs and were absent from this run.
+This continuation removes only those two markers to restore the current
+operator's original two-second acceptance in ordinary CI. Fixtures,
+assertions, test bodies, all other markers and timeout policy remain
+unchanged. The budget applies to the test call; setup and teardown retain
+the suite budget. This is selection restoration, not a performance result.
+The resulting HEAD must execute both original nodeids and qualify their
+actual outcomes. Its eventual integration SHA also needs its own receipts.
+
+**Red gate at the resolved Core owner.** The Core SHA above has green
+[native CI][v18-core-ci]: **2,513 passed, 13 deselected in 21.52 s**.
+Its [Sonar check 146108620299][v18-core-checks] is nevertheless
+**failure**: Reliability Rating on New Code E, required A. The accessible
+GitHub output contains no rule, source location or issue identifier and
+reports zero annotations. The integration finding is not cleared by a
+PR-level zero-new-issues result or by the native CI. Publication for
+inspection is allowed; landing and full delivery closure remain pending
+the actual owner finding and a qualified correction. No quality rule,
+severity, exclusion or required gate was changed.
+
+**Other completed source work and preserved WIP.** CLI #507 integrated
+at `b773667236be5b6ae7eec421a4f9a0f8d529f82c`. It preserves the original
+XLSX load exception in the existing failure result. A real malformed
+workbook regression verifies the public renderer, native KeyError,
+traceback and identity on value access; it uses no mock or private seam.
+[Post-merge CI][v18-cli-ci] passed **1,442 tests, 70 deselected in 29.74 s**.
+The newly resolved CLI 715c6960 contains that integration. This does not
+claim repair of every snapshot or defined-name failure boundary.
+The current native Makefile uses `-ra` at line 197; the historical
+`-raP` projection divergence is no longer current. Preserve the earlier
+diagnostic-retirement receipts and the permanent execution-context fix.
+
+Rope #72 remains merged at 50a8207a with auto-merge null. Parent #769
+remains merged at 0641b490 with auto-merge null. Parent #772 remains merged
+at 97c59aa3; its returned auto-merge metadata still records method merge.
+Parent #773 remains closed and unmerged at 35d2e9d1 with auto-merge null.
+These states were reread through GitHub. No parent gitlink, branch or
+worktree cleanup is claimed by this unit.
+
+**Remaining #2949 acceptance.** Its source merge remains complete.
+The current `test_codegen_beads_projection.py:16` still marks the entire
+module slow. No case from that module appeared in the consumer run above.
+Generated publication, two-pass convergence, installed consumer/store
+checks and Beads identity remain unverified. Do not repeat the merge or
+count the ordinary suite as projection acceptance.
+
+| item | command | directory | exit | decisive output | receipt/SHA | file:line |
+| --- | --- | --- | --- | --- | --- | --- |
+| Native adoption | `make setup`; `.venv/bin/flext-infra codegen generate --root "$PWD" --scope self --what "$component"` for makefile and pyproject; `make upg`; `make setup`; `make check` | /home/runner/work/flext-infra/flext-infra | 0 | 160 packages; Rope9f799f0f installed; lint/Pyrefly zero errors | [47659913205/job146114847406][v18-maintenance-ci], d60bd638 | log:492–547,647–865,902–916 |
+| Native publication | Existing preparer, then GitHub ref update with expected SHA | PR #3041 | success | Candidate65d00f7f; artifact15991518859, digest679eea31c6dc34e6cac07b897da6e78b82711ab60c241e676efa156e7b57a283 | [job146115360047][v18-prepare-ci] | log:62 |
+| Real consumer | `make setup`; `make check`; `make tests` | /home/runner/work/flext-infra/flext-infra | 0 | 2674 passed/94.38s; zero warnings; composed facade case passed | [47660645609/job146117143492][v18-consumer-ci], preview927a77b7 | log:200,473,576,2717,5940–5949 |
+| Core owner gate | Read exact commit checks and native CI | flext-sh/flext-core | failure at Sonar | Reliability E; occurrence unavailable; native2513/13 green | 55f5a2e2; check146108620299 | check output.summary |
+| Integrated XLSX cause | `make setup`; `make check`; `make tests` | /home/runner/work/flext-cli/flext-cli | 0 | 1442 passed/70 deselected/29.74s | [47659241296/job146112723248][v18-cli-ci], b7736672 | log:1288,2706 |
+
+**Next admissible criteria.** Finish the exact continuation HEAD review
+and CI, including both original consumers under the two-second call budget. Obtain the Core Sonar occurrence through authorized feedback,
+repair its responsible owner, and qualify that child before final
+consumer landing. A subsequent normal merge must preserve the current
+Infra tip and receive its own setup/check/test and build receipts.
+
+The existing CI exposes tests-full only through workflow_dispatch.
+This connector exposes reruns, not dispatch with a selected ref or new
+inputs. FULL retains the 20-second budget for tests that remain marked
+slow. The two restored consumers use the ordinary two-second call budget;
+any FULL receipt must identify their actual execution and outcomes.
+Current COMPLETE validation is reserved to the admitted local route.
+The existing Docs push workflow will run make build when this pyproject
+change integrates; no build receipt is yet claimed for the candidate.
+No new execution route is introduced here. Harness, original two-second
+consumer acceptance, native cProfile baseline and published runtime proof
+remain open. The native profiling/binary proposal in
+revision1.5 still requires its explicit operator decision. Latencies,
+counts and crossed-thread cumulative rankings do not replace cProfile.
+Beads, OpenViking, native coordination, code-review-graph and unpublished
+local WIP remain unverified. No tracker is closed.
+
+<!-- checkpoint-v1.8:end -->
 
 <!-- checkpoint-v1.7:start -->
 
@@ -1360,6 +1495,7 @@ Declare DONE apenas após todo o aceite integrado; até lá, IN PROGRESS.
 | 1.5     | 2026-12-01 | Marlon Costa, Datacosmos | Reconciled Infra/Release/fleet receipts and concurrent population/diagnostic retirement; preserved history; recorded the native cProfile/toolchain decision, maintenance boundary and current continuation. |
 | 1.6     | 2026-12-06 | Marlon Costa, Datacosmos | Preserved the concurrent profiling repair and compatibility retirement; recorded exact RED, cancelled and green receipts, installed dc.11, parent ancestry, remaining original acceptance and current continuation. |
 | 1.7     | 2026-12-06 | Marlon Costa, Datacosmos | Preserved the four-case green and direct-consumer RED; extended the existing Result failure boundary; clarified integration tip versus delivery HEAD and refreshed continuation. |
+| 1.8     | 2026-12-06 | Marlon Costa, Datacosmos | Recorded native Rope tip adoption and exact consumer receipts; restored selection of the two original acceptances without raising their budget; preserved #3034/XLSX and the red Core, profiling and projection gates. |
 
 [old-pr]: https://github.com/flext-sh/flext-infra/pull/2942
 [parent-pr]: https://github.com/flext-sh/flext/pull/769
@@ -1483,3 +1619,12 @@ Declare DONE apenas após todo o aceite integrado; até lá, IN PROGRESS.
 [v17-result-adr]: https://github.com/flext-sh/flext/blob/6d4dc1e4c767848b1d23345e9e8679efc71a6886/docs/architecture/adr/001-railway-oriented-programming.md#L25
 [v17-document-ci]: https://github.com/flext-sh/flext-infra/actions/runs/47658121254/job/146109294610
 [v17-direct-red]: https://github.com/flext-sh/flext-infra/actions/runs/47658492516/job/146110370496
+
+[v18-adoption-pr]: https://github.com/flext-sh/flext-infra/pull/3041
+[v18-rope-ci]: https://github.com/marlon-costa-dc/rope/actions/runs/46781845776/job/143121765023
+[v18-maintenance-ci]: https://github.com/flext-sh/flext-infra/actions/runs/47659913205/job/146114847406
+[v18-prepare-ci]: https://github.com/flext-sh/flext-infra/actions/runs/47659913205/job/146115360047
+[v18-consumer-ci]: https://github.com/flext-sh/flext-infra/actions/runs/47660645609/job/146117143492
+[v18-core-ci]: https://github.com/flext-sh/flext-core/actions/runs/47657854127/job/146108327713
+[v18-core-checks]: https://github.com/flext-sh/flext-core/commit/55f5a2e23a6b07463cc0330485afa2ee188232ea/checks
+[v18-cli-ci]: https://github.com/flext-sh/flext-cli/actions/runs/47659241296/job/146112723248
