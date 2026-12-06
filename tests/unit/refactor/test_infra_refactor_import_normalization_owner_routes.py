@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from flext_infra.codemod.loop import FlextInfraCodemodLoopPhaseImportNormalization
-from tests import tm, u
+from tests import c, tm, u
 from tests.unit.refactor.import_normalization_support import (
     TestsFlextInfraRefactorImportNormalizationSupport,
 )
@@ -18,6 +18,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
+@c.Tests.MARK.usefixtures("import_normalization_runtime")
 class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
     TestsFlextInfraRefactorImportNormalizationSupport,
 ):
@@ -56,6 +57,7 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
         return project, consumer
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_foreign_reexport_moves_to_its_declaring_distribution(
         foreign_reexport_checkout: tuple[Path, Path],
     ) -> None:

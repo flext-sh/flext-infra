@@ -7,16 +7,16 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, MutableMapping, Sequence
+from collections.abc import Callable, Mapping, MutableMapping, Sequence
 from contextlib import closing
-from functools import cache
+from functools import cache, partial
 from pathlib import Path, PurePosixPath
 
 from flext_cli import u
 from packaging.utils import canonicalize_name
 
 import flext_infra
-from flext_infra import c, config, m, p, r, settings, t
+from flext_infra import FlextInfraConfig, c, config, m, p, r, settings, t
 from flext_infra._utilities._codemod import (
     FlextInfraUtilitiesCodemodRulesDistributions,
     FlextInfraUtilitiesCodemodScopes,
@@ -869,14 +869,19 @@ class FlextInfraUtilitiesCodemodRules(
         *,
         rule_ids: Sequence[str] | None = None,
         snapshot: p.Infra.WorkspaceSnapshot | None = None,
+        catalogs: t.Infra.CodemodCatalogLedger,
     ) -> p.Result[p.Infra.CodemodRulePlan]:
         """Compose one repository's catalogs and generated provider.
 
         An independent plan reads current rule files. A plan with an injected
         snapshot can reuse its already authenticated catalogs. ``generated``
         contains only the selected repository and its materialized provider,
-        elected after the catalogs. Workspace orchestration visits each
-        repository separately as required by ADR-028 Decision 17.
+        elected after the catalogs. ``catalogs`` is the caller's read ledger:
+        every provider catalog it holds is reused, and every catalog read here
+        is recorded with its parsed documents, so compositions sharing one
+        ledger elect from one read of each catalog.
+        Workspace orchestration visits each repository separately as required
+        by ADR-028 Decision 17.
 
         Returns:
             The resulting ``p.Result[p.Infra.CodemodRulePlan]``.
@@ -888,7 +893,7 @@ class FlextInfraUtilitiesCodemodRules(
                 "rule plan requires exactly the selected repository root"
             )
         composed = cls._project_rule_plan(
-            resolved_root, generated[resolved_root], snapshot
+            resolved_root, generated[resolved_root], snapshot, catalogs
         )
         if composed.failure or rule_ids is None:
             return composed
@@ -900,6 +905,7 @@ class FlextInfraUtilitiesCodemodRules(
         root: Path,
         generated: tuple[str, Path] | None,
         snapshot: p.Infra.WorkspaceSnapshot | None,
+        catalogs: t.Infra.CodemodCatalogLedger,
     ) -> p.Result[p.Infra.CodemodRulePlan]:
         """Elect providers against one project's declared runtime dependencies.
 
@@ -962,7 +968,11 @@ class FlextInfraUtilitiesCodemodRules(
         if generated is not None:
             providers.append(generated)
         return cls._compose(
-            tuple(providers), root_name, runtime_closure, root, snapshot
+            tuple(providers),
+            root_name,
+            runtime_closure,
+            root,
+            partial(cls._provider_catalog, snapshot, catalogs),
         )
 
     @staticmethod
@@ -1034,14 +1044,100 @@ class FlextInfraUtilitiesCodemodRules(
             )
         return None
 
+    @staticmethod
+    def _infra_catalog_key() -> tuple[str, Path]:
+        """Identify the packaged catalog as a ``(provider, config)`` key.
+
+        Returns:
+            The packaged provider name and its resolved catalog config.
+
+        """
+        return (
+            canonicalize_name(c.Infra.PKG_INFRA_UNDERSCORE),
+            (
+                FlextInfraConfig.ssot_config_dir().parent
+                / c.Infra.CODEMOD_CONFIG_RELPATH
+            ).resolve(),
+        )
+
+    @classmethod
+    def codemod_infra_catalog(
+        cls, snapshot: p.Infra.WorkspaceSnapshot
+    ) -> p.Result[t.Infra.CodemodCatalogRead]:
+        """Read the packaged catalog once per snapshot.
+
+        The snapshot holds the only read: rule plans and every catalog
+        renderer of that snapshot share it.
+
+        Returns:
+            The packaged catalog's rules and parsed documents.
+
+        """
+        provider, catalog = cls._infra_catalog_key()
+        return cls._read_catalog(snapshot.codemod_catalogs, provider, catalog)
+
+    @classmethod
+    def _read_catalog(
+        cls,
+        reads: t.Infra.CodemodCatalogLedger,
+        provider: str,
+        provider_config: Path,
+    ) -> p.Result[t.Infra.CodemodCatalogRead]:
+        """Serve one catalog from ``reads``, reading and recording it once.
+
+        Returns:
+            The catalog's rules and parsed documents.
+
+        """
+        key = (provider, provider_config.resolve())
+        observed = reads.get(key)
+        if observed is None:
+            documents: dict[Path, Sequence[t.JsonMapping]] = {}
+            parsed = cls.codemod_catalog_rules(
+                provider, provider_config, documents=documents
+            )
+            if parsed.failure:
+                return r[t.Infra.CodemodCatalogRead].from_failure(parsed)
+            observed = reads[key] = (parsed.value, documents)
+        return r[t.Infra.CodemodCatalogRead].ok(observed)
+
+    @classmethod
+    def _provider_catalog(
+        cls,
+        snapshot: p.Infra.WorkspaceSnapshot | None,
+        catalogs: t.Infra.CodemodCatalogLedger,
+        provider: str,
+        provider_config: Path,
+    ) -> p.Result[Sequence[p.Infra.CodemodRule]]:
+        """Read one provider's catalog once for this composition.
+
+        Returns:
+            The provider's rules: the packaged catalog from the injected
+            snapshot's single read, every other catalog from the caller's
+            ledger, read once from current bytes and recorded there.
+
+        """
+        key = (provider, provider_config.resolve())
+        from_snapshot = snapshot is not None and key == cls._infra_catalog_key()
+        read = (
+            cls.codemod_infra_catalog(snapshot)
+            if from_snapshot
+            else cls._read_catalog(catalogs, provider, provider_config)
+        )
+        if read.failure:
+            return r[Sequence[p.Infra.CodemodRule]].from_failure(read)
+        if from_snapshot:
+            catalogs[key] = read.value
+        return r[Sequence[p.Infra.CodemodRule]].ok(read.value[0])
+
     @classmethod
     def _provider_ruleset(
         cls,
         source: tuple[str, Path],
+        parsed: p.Result[Sequence[p.Infra.CodemodRule]],
         selected: MutableMapping[str, p.Infra.CodemodRule],
         root_name: str,
         runtime_closure: frozenset[str],
-        snapshot: p.Infra.WorkspaceSnapshot | None,
     ) -> p.Result[Sequence[p.Infra.CodemodRuleset]]:
         """Elect one provider's rules into its zero-or-one ruleset sequence.
 
@@ -1050,16 +1146,6 @@ class FlextInfraUtilitiesCodemodRules(
 
         """
         provider, provider_config = source
-        observed = (
-            snapshot.codemod_catalogs.get((provider, provider_config.resolve()))
-            if snapshot is not None
-            else None
-        )
-        parsed = (
-            cls.codemod_catalog_rules(provider, provider_config)
-            if observed is None
-            else r[Sequence[p.Infra.CodemodRule]].ok(observed[0])
-        )
         if parsed.failure:
             return r[Sequence[p.Infra.CodemodRuleset]].from_failure(parsed)
         elected: list[str] = []
@@ -1097,7 +1183,7 @@ class FlextInfraUtilitiesCodemodRules(
         root_name: str,
         runtime_closure: frozenset[str],
         root: Path,
-        snapshot: p.Infra.WorkspaceSnapshot | None,
+        catalog: Callable[[str, Path], p.Result[Sequence[p.Infra.CodemodRule]]],
     ) -> p.Result[p.Infra.CodemodRulePlan]:
         """Elect every provider rule once, honouring each rule's declared scope.
 
@@ -1116,10 +1202,10 @@ class FlextInfraUtilitiesCodemodRules(
             provider_order.append(provider)
             ruleset = cls._provider_ruleset(
                 (provider, provider_config),
+                catalog(provider, provider_config),
                 selected,
                 root_name,
                 runtime_closure,
-                snapshot,
             )
             if ruleset.failure:
                 return r[p.Infra.CodemodRulePlan].from_failure(ruleset)

@@ -56,7 +56,7 @@ class FlextInfraDocAuditorMixin:
             c.Infra.RK_SUMMARY: summary,
             "issues": issues_payload,
         }
-        u.Cli.json_write(
+        u.Infra.write_json_report(
             scope.report_dir / c.Infra.DOCS_AUDIT_SUMMARY_FILENAME,
             summary_payload,
         ).unwrap()

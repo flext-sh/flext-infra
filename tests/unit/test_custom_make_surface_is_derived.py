@@ -77,6 +77,7 @@ class TestsFlextInfraCustomMakeSurfaceIsDerived:
             eq=True,
         )
 
+    @c.Tests.MARK.slow
     def test_no_engine_module_retypes_the_custom_surface_literal(self) -> None:
         """Only the constants SSOT may contain the literal filename."""
         package_root = Path(flext_infra.__file__).resolve().parent

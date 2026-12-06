@@ -46,9 +46,67 @@ class TestsFlextInfraSuiteMiseStateIsolation:
         ]
         tm.that(len(session_entries), eq=1)
         tm.that(state.is_relative_to(user_store.parent), eq=False)
+        # Mise names a trust entry after the trusted path, so a leak can only
+        # land under the session entry's own name; reading that name keeps the
+        # check independent of how many entries the user's store holds.
         leaked = [
-            entry
-            for entry in (user_store.iterdir() if user_store.is_dir() else ())
-            if entry.is_symlink() and entry.readlink().is_relative_to(tmp_path)
+            user_store / entry.name
+            for entry in session_entries
+            if (user_store / entry.name).is_symlink()
         ]
         tm.that(leaked, eq=[])
+
+    @staticmethod
+    def test_session_trust_admits_the_checkout_runtime_election() -> None:
+        """The isolated session still elects this checkout's native runtime.
+
+        Premise (flext-0eo4p): session state hid the user's trust in the
+        enclosing workspace manifest that a nested checkout's election reads.
+        """
+        repository = Path(__file__).resolve().parents[2]
+
+        tm.ok(u.Infra.runtime_owner_root(repository))
+
+    @staticmethod
+    def test_trust_stops_at_the_enclosing_project(tmp_path: Path) -> None:
+        """Ancestor configs beyond the enclosing project are never trusted.
+
+        Premise (flext-0eo4p): trusting every ancestor up to ``/`` admitted
+        configs the native election never reads.
+        """
+        outer = tmp_path / "outer"
+        owner = outer / "owner"
+        nested = owner / "nested"
+        nested.mkdir(parents=True)
+        for directory in (outer, owner, nested):
+            (directory / c.Infra.MISE_TOML_FILENAME).write_text(
+                "[tools]\n", encoding=c.DEFAULT_ENCODING
+            )
+        (owner / c.PYPROJECT_FILENAME).write_text(
+            "[project]\n", encoding=c.DEFAULT_ENCODING
+        )
+
+        trusted = u.Tests.mise_trusted_configs(nested, tmp_path / "home")
+
+        tm.that(
+            trusted,
+            eq=(
+                str(nested / c.Infra.MISE_TOML_FILENAME),
+                str(owner / c.Infra.MISE_TOML_FILENAME),
+            ),
+        )
+
+    @staticmethod
+    def test_trust_never_admits_home_or_its_ancestors(tmp_path: Path) -> None:
+        """HOME and its ancestors are excluded even below no project manifest."""
+        home = tmp_path / "home"
+        repository = home / "repo"
+        repository.mkdir(parents=True)
+        for directory in (tmp_path, home, repository):
+            (directory / c.Infra.MISE_TOML_FILENAME).write_text(
+                "[tools]\n", encoding=c.DEFAULT_ENCODING
+            )
+
+        trusted = u.Tests.mise_trusted_configs(repository, home)
+
+        tm.that(trusted, eq=(str(repository / c.Infra.MISE_TOML_FILENAME),))

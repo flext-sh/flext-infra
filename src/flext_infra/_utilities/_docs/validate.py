@@ -216,7 +216,7 @@ class FlextInfraUtilitiesDocsValidate:
         report: p.Infra.DocsPhaseReport,
     ) -> None:
         """Persist the standard validate summary and markdown report."""
-        _ = u.Cli.json_write(
+        _ = FlextInfraUtilitiesDocsBase.write_json_report(
             scope.report_dir / c.Infra.DOCS_VALIDATE_SUMMARY_FILENAME,
             {c.Infra.RK_SUMMARY: report.model_dump(mode="json")},
         ).unwrap()

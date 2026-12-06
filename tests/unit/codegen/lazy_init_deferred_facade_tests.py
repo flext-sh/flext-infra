@@ -51,6 +51,7 @@ class TestsFlextInfraCodegenLazyInitDeferredFacade:
         )
         return repository, package
 
+    @c.Tests.MARK.slow
     def test_declared_facade_defers_its_parts(self, tmp_path: Path) -> None:
         """Importing the facade loads no part; the first member read loads it."""
         repository, package = self._workspace(tmp_path)

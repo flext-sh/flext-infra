@@ -32,7 +32,9 @@ class TestsFlextInfraRulePlanTargetEnvironment:
             "from pathlib import Path\n"
             "from flext_infra import u\n"
             "root = Path.cwd()\n"
-            "result = u.Infra.codemod_compose_rule_plan(root, {root: None})\n"
+            "result = u.Infra.codemod_compose_rule_plan(\n"
+            "    root, {root: None}, catalogs={}\n"
+            ")\n"
             "assert result.failure\n"
             "print(result.error)\n"
         )
@@ -54,4 +56,6 @@ class TestsFlextInfraRulePlanTargetEnvironment:
             observation.prefix.resolve(),
             eq=u.Infra.runtime_environment_dir(root).resolve(),
         )
-        tm.ok(u.Infra.codemod_compose_rule_plan(root, {root.resolve(): None}))
+        tm.ok(
+            u.Infra.codemod_compose_rule_plan(root, {root.resolve(): None}, catalogs={})
+        )

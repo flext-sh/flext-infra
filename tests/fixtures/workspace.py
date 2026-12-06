@@ -134,8 +134,14 @@ def rope_workspace(tmp_path: Path) -> Iterator[p.Infra.RopeWorkspaceDsl]:
 
 
 @pytest.fixture
-def constants_workspace(tmp_path: Path) -> tuple[Path, Path]:
+def constants_workspace(
+    tmp_path: Path,
+    codemod_rule_plan_runtime: None,
+) -> tuple[Path, Path]:
     """Use the shared real project factory for constants phase consumers.
+
+    The constants phase composes the codemod rule plan, whose one-time
+    runtime cost ``codemod_rule_plan_runtime`` pays at session setup.
 
     Returns:
         The governed workspace root and its package directory.

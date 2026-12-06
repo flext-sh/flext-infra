@@ -44,7 +44,7 @@ class TestsFlextInfraDistributionIdentity:
         tm.that(set(observed.import_paths), has=[site, alias])
         with u.Infra.codemod_workspace_snapshot(tmp_path) as snapshot:
             planned = u.Infra.codemod_compose_rule_plan(
-                tmp_path, {tmp_path: None}, snapshot=snapshot
+                tmp_path, {tmp_path: None}, snapshot=snapshot, catalogs={}
             )
         tm.that(planned.success, truth=True, msg=planned.error)
 
@@ -68,7 +68,7 @@ class TestsFlextInfraDistributionIdentity:
             u.Infra.codemod_workspace_snapshot(tmp_path) as snapshot,
         ):
             _ = u.Infra.codemod_compose_rule_plan(
-                tmp_path, {tmp_path: None}, snapshot=snapshot
+                tmp_path, {tmp_path: None}, snapshot=snapshot, catalogs={}
             )
 
     @staticmethod
@@ -110,7 +110,7 @@ class TestsFlextInfraDistributionIdentity:
             u.Infra.codemod_workspace_snapshot(tmp_path) as snapshot,
         ):
             _ = u.Infra.codemod_compose_rule_plan(
-                tmp_path, {tmp_path: None}, snapshot=snapshot
+                tmp_path, {tmp_path: None}, snapshot=snapshot, catalogs={}
             )
 
     @staticmethod

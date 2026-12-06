@@ -291,6 +291,7 @@ class FlextInfraUtilitiesCodemodNative:
         spec: p.Infra.CodegenAstGrepSpec,
         *,
         rule_ids: Sequence[str] | None = None,
+        catalogs: t.Infra.CodemodCatalogLedger,
     ) -> p.Infra.CodemodNativeGenerated:
         """Render the generated file scopes, rule documents and utilities in memory.
 
@@ -304,14 +305,21 @@ class FlextInfraUtilitiesCodemodNative:
 
         The rendering is a pure function of the member's sources, its manifest
         and the declared spec, so the injected snapshot keeps one rendering
-        per member and render-input digest.
+        per member and render-input digest. A selection reads its catalog
+        documents through ``catalogs``, the caller's composition ledger, so
+        the key digests the very catalog read the caller's plan elects.
 
         Returns:
             The project's generated utility and rule documents keyed by id.
 
         """
         root = project.resolve()
-        key = (root, cls._generated_key(snapshot, root, spec, rule_ids))
+        catalog = (
+            ()
+            if rule_ids is None
+            else cls._selected_catalog_documents(snapshot, root, rule_ids, catalogs)
+        )
+        key = (root, cls._generated_key(snapshot, root, spec, rule_ids, catalog))
         rendered = snapshot.codemod_renderings.get(key)
         if rendered is None:
             cache_path = cls._rendering_cache_path(key[1])
@@ -325,11 +333,6 @@ class FlextInfraUtilitiesCodemodNative:
             if rendered is not None:
                 snapshot.codemod_renderings[key] = rendered
                 return rendered
-            catalog = (
-                ()
-                if rule_ids is None
-                else cls._selected_catalog_documents(root, rule_ids)
-            )
             scopes: Mapping[str, t.StrTuple] = (
                 cls.codemod_native_scopes(snapshot, root, spec.scopes)
                 if rule_ids is None
@@ -398,12 +401,17 @@ class FlextInfraUtilitiesCodemodNative:
 
     @staticmethod
     def _selected_catalog_documents(
-        root: Path, rule_ids: Sequence[str]
+        snapshot: p.Infra.WorkspaceSnapshot,
+        root: Path,
+        rule_ids: Sequence[str],
+        catalogs: t.Infra.CodemodCatalogLedger,
     ) -> tuple[t.JsonMapping, ...]:
         """Read the authored catalog documents of an exact rule selection.
 
         Generated identities are not catalog rules and yield nothing here;
-        their renderers produce them.
+        their renderers produce them. Every catalog is read through the
+        ``catalogs`` ledger, which records it for the caller's later
+        composition.
 
         Returns:
             The authored document of every selected catalog rule.
@@ -411,12 +419,14 @@ class FlextInfraUtilitiesCodemodNative:
         """
         selected = frozenset(rule_ids)
         owner = FlextInfraUtilitiesCodemodRules
-        plan = owner.codemod_compose_rule_plan(root, {root: None}).unwrap()
-        documents: dict[Path, Sequence[t.JsonMapping]] = {}
-        for ruleset in plan.rulesets:
-            owner.codemod_catalog_rules(
-                ruleset.provider, ruleset.config, documents=documents
-            ).unwrap()
+        plan = owner.codemod_compose_rule_plan(
+            root, {root: None}, catalogs=catalogs, snapshot=snapshot
+        ).unwrap()
+        documents = {
+            path: parsed
+            for _rules, read in catalogs.values()
+            for path, parsed in read.items()
+        }
         return tuple(
             document
             for rule in plan.rules
@@ -512,6 +522,7 @@ class FlextInfraUtilitiesCodemodNative:
         root: Path,
         spec: p.Infra.CodegenAstGrepSpec,
         rule_ids: Sequence[str] | None,
+        selected_catalog: Sequence[t.JsonMapping],
     ) -> str:
         """Digest every input a generated rendering reads, from the snapshot.
 
@@ -539,10 +550,7 @@ class FlextInfraUtilitiesCodemodNative:
         # consumes file scopes is read from them), so an edited catalog rule
         # must never reuse the rendering of its previous text.
         if rule_ids is not None:
-            selected = FlextInfraUtilitiesCodemodNative._selected_catalog_documents(
-                root, rule_ids
-            )
-            catalog: t.JsonValue = [dict(document) for document in selected]
+            catalog: t.JsonValue = [dict(document) for document in selected_catalog]
             digest.update(
                 u.Cli
                 .json_dumps(catalog, sort_keys=True)
@@ -700,11 +708,16 @@ class FlextInfraUtilitiesCodemodNative:
         project = FlextInfraUtilitiesCodemodRules.project_requirements(root)
         if project.failure:
             return r[p.Infra.CodemodRulePlan].from_failure(project)
+        catalogs: t.Infra.CodemodCatalogLedger = {}
         provider = cls.codemod_generated_provider(
-            snapshot, root, spec, rule_ids=rule_ids
+            snapshot, root, spec, rule_ids=rule_ids, catalogs=catalogs
         )
         return FlextInfraUtilitiesCodemodRules.codemod_compose_rule_plan(
-            root, {root: provider}, rule_ids=rule_ids, snapshot=snapshot
+            root,
+            {root: provider},
+            rule_ids=rule_ids,
+            snapshot=snapshot,
+            catalogs=catalogs,
         )
 
     @classmethod
@@ -731,15 +744,17 @@ class FlextInfraUtilitiesCodemodNative:
         outcome = r[t.StrTuple]
         root = snapshot.workspace_root.resolve()
         owner = FlextInfraUtilitiesCodemodRules
-        composed = owner.codemod_compose_rule_plan(root, {root: None})
+        catalogs: t.Infra.CodemodCatalogLedger = {}
+        composed = owner.codemod_compose_rule_plan(
+            root, {root: None}, snapshot=snapshot, catalogs=catalogs
+        )
         if composed.failure:
             return outcome.from_failure(composed)
-        catalog: dict[str, frozenset[str]] = {}
-        for ruleset in composed.value.rulesets:
-            parsed = owner.codemod_catalog_rules(ruleset.provider, ruleset.config)
-            if parsed.failure:
-                return outcome.from_failure(parsed)
-            catalog.update({rule.id: frozenset(rule.enforce) for rule in parsed.value})
+        catalog = {
+            rule.id: frozenset(rule.enforce)
+            for ruleset in composed.value.rulesets
+            for rule in catalogs[ruleset.provider, ruleset.config.resolve()][0]
+        }
         generated = cls._rendered_rules(
             snapshot,
             root,
@@ -796,6 +811,7 @@ class FlextInfraUtilitiesCodemodNative:
         spec: p.Infra.CodegenAstGrepSpec,
         *,
         rule_ids: Sequence[str] | None = None,
+        catalogs: t.Infra.CodemodCatalogLedger,
     ) -> tuple[str, Path] | None:
         """Materialize the project's rendered rules as one native provider root.
 
@@ -817,7 +833,7 @@ class FlextInfraUtilitiesCodemodNative:
 
         """
         rendered = cls.codemod_native_generated(
-            snapshot, project, spec, rule_ids=rule_ids
+            snapshot, project, spec, rule_ids=rule_ids, catalogs=catalogs
         )
         if not rendered.rules and not rendered.utilities and not rendered.scopes:
             return None

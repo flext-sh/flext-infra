@@ -13,6 +13,7 @@ from flext_infra.codegen import FlextInfraCodegenConform
 from tests import c, p, tm, u
 
 
+@c.Tests.MARK.usefixtures("codegen_render_runtime")
 class TestsFlextInfraCodegenRenderPurityGolden:
     """Render remains f(SSOT, templates, PINS) across three host shapes."""
 
@@ -49,6 +50,7 @@ class TestsFlextInfraCodegenRenderPurityGolden:
             ("commit", "--no-verify", "-m", "commit managed artifacts"),
         )
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "environment",
         ["runner-clean", "host-runtime", "host-concurrent-wip"],

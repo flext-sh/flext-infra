@@ -122,6 +122,7 @@ class TestsFlextInfraRopeAnalysis:
                 )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_namespace_policy_retains_inherited_public_payload(tmp_path: Path) -> None:
         """The real policy consumer publishes inherited names without changing MRO."""
         project, package = u.Tests.demo_project(tmp_path)

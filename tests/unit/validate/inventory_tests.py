@@ -9,7 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from flext_infra.validate import FlextInfraInventoryService
-from tests import m, p, tm, u
+from tests import c, m, p, tm, u
 
 
 class TestsFlextInfraInventory:
@@ -24,6 +24,7 @@ class TestsFlextInfraInventory:
         tm.that(report.total_scripts, eq=0)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_generate_with_output_dir(tmp_path: Path) -> None:
         """Generate creates reports in output directory."""
         service = FlextInfraInventoryService()
@@ -85,6 +86,7 @@ class TestsFlextInfraInventory:
         tm.that(report.total_scripts, eq=1)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_generate_missing_scripts_dir(tmp_path: Path) -> None:
         """Missing scripts directory returns zero scripts."""
         service = FlextInfraInventoryService()
