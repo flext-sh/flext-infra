@@ -3552,46 +3552,13 @@ level, the divergence remains a failure.
 
 ## Bootstrap credentials
 
-The GitHub credential is selected once per public Make operation: the first
-non-empty of the caller's exported `GITHUB_TOKEN`, `GH_TOKEN`, `MISE_GITHUB_TOKEN`,
-then the installed `gh auth token` producer in the declared local or unset CI
-context. The command runs from the host home with Mise tool auto-install
-disabled. Internal recursive entries retain that selection and its extraction
-status. A producer absent at election leaves the operation anonymous even when
-tool provisioning or activation later exposes it. A new public entry elects again
-and ignores caller-supplied internal selection state. `setup` first trusts the
-checkout and elects in `_setup_provision`; attached members delegate `setup` and
-`upg` before the physical workspace owner elects.
+Local tools inherit the checkout environment prepared by the host. Make runs
+the requested operation using that environment. Each tool reports its own
+authentication errors when an operation needs network access. An offline verb
+does not require authentication.
 
-Make exports the selected value as `GITHUB_TOKEN`, `GH_TOKEN`, and
-`MISE_GITHUB_TOKEN`, so gh, uv, and mise read the same credential and no inherited
-alias can shadow it; `GITHUB_API_TOKEN` is unexported. Credentials remain in the
-environment, never recursive Make arguments. Only the non-secret source and
-extraction status travel with internal Make dispatch. Native Mise inherits the
-credential exports. The generated Make and direnv owners isolate global/system
-configuration discovery; other caller environment values remain inherited.
-When declared by the repository, `make status` reports the elected source, native
-extraction status, token presence and CI context once.
-The workspace-environment and network-credential
-guards report the same metadata on refusal, to stderr. If the checkout
-defers election, the diagnostic reports the known caller alias or `none`
-with extraction `not-selected`. An environment credential never reports a
-command extraction. A successful bootstrap adds no such diagnostic.
-
-Optional credentials do not block offline verbs. In `setup` and `upg`, a selected
-gh producer's failure retains its native diagnostic and exit status before the
-first Mise lock or install; success with an empty credential also fails with exit 2
-before provisioning. The shared guard records the refusal in the existing typed
-bootstrap operation report as `network-auth`, with the original exit status
-and no provisioned files.
-CI classification and caller precedence are unchanged. An invalid supplied token
-preserves the backend's native error, without an
-anonymous retry or source switch. CI jobs inject `GITHUB_TOKEN`; containers receive
-the variable or a BuildKit secret explicitly.
-
-The Make test launcher strips inherited GitHub credential aliases. The caller
-credential test supplies one alias explicitly. The host credential test supplies
-only its own `gh` configuration and lets Make select the declared host producer.
+Hosted workflows provide the job identity declared in their workflow. Tests
+that exercise authenticated jobs supply credentials explicitly.
 
 ## Evidence and checkpoints
 

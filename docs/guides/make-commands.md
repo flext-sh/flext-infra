@@ -158,7 +158,7 @@ Setup provisions governed gitlinks before creating the runtime environment. Its 
 owner is `flext-infra/src/flext_infra/templates/project/base/submodule_setup_recipe.j2`;
 `config.Infra.codegen.make.submodule_jobs` limits the clones in each wave,
 `config.Infra.codegen.make.submodule_timeout_seconds` bounds each wave, and
-the root credential contract supplies authentication without logging the token.
+Git authenticates through the credential configuration of the checkout or CI job.
 The recorded gitlink is the parent index entry, not the origin's moving branch tip.
 Setup initializes only governed gitlinks that `git submodule status` reports as
 uninitialized, at depth 1 and without recursion; submodules marked

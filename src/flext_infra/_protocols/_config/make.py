@@ -397,16 +397,6 @@ class FlextInfraProtocolsConfigMake:
             ...
 
         @property
-        def github_credential_command(self) -> tuple[t.NonEmptyStr, ...]:
-            """Structural member projected from the owning model.
-
-            Declared local GitHub credential command: selected once, outside CI,
-            when the caller exports no GitHub token and its executable is installed;
-            its failure stops the verb.
-            """
-            ...
-
-        @property
         def setup_timeout_seconds(self) -> int:
             """Native environment installation wall-time budget."""
             ...

@@ -6,7 +6,6 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import shutil
 from pathlib import Path
 
 from flext_infra import config, m
@@ -54,9 +53,8 @@ class TestsFlextInfraMakeGenRootContract:
     ) -> None:
         """A member checkout that is its own runtime has no flext-infra supplier.
 
-        The credential command is available on PATH, but the cold checkout's
-        home has no acquisition Mise. Refusal precedes both credential and
-        tool discovery and leaves the runtime and executor absent.
+        The cold checkout has no acquisition Mise. Refusal precedes tool
+        discovery and leaves the runtime and executor absent.
         """
         shape = u.Tests.MakeEnvironmentShape()
         root, _ = u.Tests.render_make_environment(
@@ -66,9 +64,6 @@ class TestsFlextInfraMakeGenRootContract:
         )
         home = tmp_path / "cold-home"
         home.mkdir()
-        tm.not_none(
-            shutil.which(config.Infra.codegen.make.github_credential_command[0])
-        )
         for verb in (c.Infra.VERB_SETUP, "upg"):
             process = tm.ok(
                 u.Tests.run_isolated_make(
@@ -109,10 +104,7 @@ class TestsFlextInfraMakeGenRootContract:
         tm.that(rendered, has="_setup_provision: _bootstrap_setup_tools\n")
         tm.that(
             rendered,
-            has=(
-                "_bootstrap_setup_tools: _builtin_require_workspace "
-                "_builtin_require_github_credential\n"
-            ),
+            has=("_bootstrap_setup_tools: _builtin_require_workspace\n"),
         )
 
     @staticmethod

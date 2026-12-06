@@ -453,60 +453,7 @@ endif
 override export MISE_TRUSTED_CONFIG_PATHS := $(PROJECT_ROOT)/.mise.toml$(MISE_PATH_LIST_SEPARATOR)$(RUNTIME_ROOT)/.mise.toml
 
 
-# Resolve the approved invocation's GitHub credential before network effects.
-# Outside CI, an absent caller token selects the configured command when
-# installed. A failing command is surfaced by _builtin_require_github_credential.
-# Bare setup trusts the checkout before its provisioning rerun selects a token.
-# Public entries ignore inherited selection state; internal dispatch retains it.
-# Use the acquisition Mise in host scope to avoid runtime-scoped config and shims.
 override HOST_MISE_SCOPE := env -u MISE_CONFIG_DIR -u MISE_OVERRIDE_CONFIG_FILENAMES -u MISE_GLOBAL_CONFIG_FILE -u MISE_SYSTEM_CONFIG_DIR -u MISE_CEILING_PATHS -u MISE_AUTO_INSTALL
-ifneq ($(filter $(PUBLIC_VERBS),$(or $(MAKECMDGOALS),$(.DEFAULT_GOAL))),)
-override GITHUB_CREDENTIAL_SOURCE :=
-override GITHUB_CREDENTIAL_STATUS :=
-endif
-override GITHUB_CREDENTIAL_INPUT := $(firstword $(foreach alias,GITHUB_TOKEN GH_TOKEN MISE_GITHUB_TOKEN,$(if $($(alias)),$(alias))))
-override GITHUB_TOKEN := $(firstword $($(GITHUB_CREDENTIAL_INPUT)))
-ifeq ($(GITHUB_CREDENTIAL_SOURCE),)
-override GITHUB_CREDENTIAL_SOURCE := $(or $(GITHUB_CREDENTIAL_INPUT),anonymous)
-override GITHUB_CREDENTIAL_STATUS :=
-ifeq ($(GITHUB_TOKEN),)
-ifneq ($(strip $(CI)),Y)
-ifneq ($(MAKECMDGOALS),setup)
-override GITHUB_CREDENTIAL_EXECUTABLE := $(shell command -v gh)
-ifneq ($(PROJECT_ROOT),$(RUNTIME_ROOT))
-ifeq ($(MAKECMDGOALS),upg)
-override GITHUB_CREDENTIAL_EXECUTABLE :=
-endif
-endif
-ifneq ($(GITHUB_CREDENTIAL_EXECUTABLE),)
-override GITHUB_CREDENTIAL_SOURCE := command
-# Before acquisition the pinned Mise does not exist yet (fresh machine); the
-# credential command found on PATH then answers directly, so `make upg` can
-# still authenticate the download that installs Mise.
-override GITHUB_TOKEN := $(shell if [ -x "$(BOOTSTRAP_MISE)" ]; then $(HOST_MISE_SCOPE) MISE_AUTO_INSTALL=0 "$(BOOTSTRAP_MISE)" -C "$$HOME" exec -- gh auth token; else gh auth token; fi)
-override GITHUB_CREDENTIAL_STATUS := $(.SHELLSTATUS)
-endif
-endif
-endif
-endif
-endif
-ifeq ($(MAKECMDGOALS),setup)
-override GITHUB_CREDENTIAL_SOURCE :=
-endif
-ifneq ($(GITHUB_TOKEN),)
-override GH_TOKEN := $(GITHUB_TOKEN)
-override MISE_GITHUB_TOKEN := $(GITHUB_TOKEN)
-export GITHUB_TOKEN GH_TOKEN MISE_GITHUB_TOKEN
-else
-unexport GITHUB_TOKEN GH_TOKEN MISE_GITHUB_TOKEN
-endif
-unexport GITHUB_API_TOKEN
-override GITHUB_AUTH_SOURCE := $(or $(GITHUB_CREDENTIAL_SOURCE),$(GITHUB_CREDENTIAL_INPUT),anonymous)
-override GITHUB_AUTH_DIAGNOSTIC := github-auth source=$(subst command,gh,$(subst anonymous,none,$(GITHUB_AUTH_SOURCE))) \
-	extraction-exit=$(if $(filter command,$(GITHUB_AUTH_SOURCE)),$(or $(GITHUB_CREDENTIAL_STATUS),not-selected),not-selected) \
-	present=$(if $(GITHUB_TOKEN),yes,no) \
-	ci=$(if $(filter Y,$(CI)),ci,$(if $(filter N,$(CI)),local,unset))
-
 
 # Git and Mise discovery share the runtime boundary: an attached member's
 # verbs read workspace paths through the workspace runtime.
@@ -637,13 +584,6 @@ _bootstrap_setup_tools:
 			*) printf 'ERROR: bootstrap candidate has an invalid object ID length\n' >&2; exit 2 ;; \
 		esac; \
 	else bootstrap_git_status=$$?; fi; \
-	if [ "$(GITHUB_CREDENTIAL_SOURCE)" = command ] && { [ "$(GITHUB_CREDENTIAL_STATUS)" != 0 ] || [ -z "$${GITHUB_TOKEN:-}" ]; }; then \
-		bootstrap_stage=network-auth; \
-		printf '%s\n' '$(GITHUB_AUTH_DIAGNOSTIC)' >&2; \
-		printf 'ERROR: the declared GitHub credential command %s exited %s without a token; refusing anonymous network access\n' 'gh auth token' '$(GITHUB_CREDENTIAL_STATUS)' >&2; \
-		[ "$(GITHUB_CREDENTIAL_STATUS)" = 0 ] || exit "$(GITHUB_CREDENTIAL_STATUS)"; \
-		exit 2; \
-	fi; \
 	bootstrap_stage=network-auth; \
 	if git config --global --get-regexp '^url\.https?://[^ /]+:[^ /]+@.*\.insteadof$$' >/dev/null; then \
 		printf 'ERROR: Global Git URL rewrite configuration embeds credentials and shadows the fleet SSH route; correct that configuration at its owner\n' >&2; \
@@ -862,12 +802,10 @@ INSTALL_GIT_HOOKS_RECIPE = set -eu; \
 # Members may use their containing workspace, never an unrelated checkout.
 REQUIRE_WORKSPACE_ENVIRONMENT = case "$(PROJECT_ROOT)/" in \
 	"$(RUNTIME_ROOT)/"*) ;; \
-	*) printf '%s\n' '$(GITHUB_AUTH_DIAGNOSTIC)' >&2; \
-		printf 'ERROR: runtime workspace does not contain this project: %s\n' "$(RUNTIME_ROOT)" >&2; exit 2 ;; \
+	*) printf 'ERROR: runtime workspace does not contain this project: %s\n' "$(RUNTIME_ROOT)" >&2; exit 2 ;; \
 	esac; \
 	for environment_path in "$$(dirname "$(RUNTIME_VENV)")" "$(RUNTIME_VENV)" "$(RUNTIME_BIN)" "$(PROJECT_ROOT)/.venv" "$(PROJECT_ROOT)/.venv/bin" "$(PROJECT_ROOT)/.venv/Scripts" "$$(dirname "$(FLEXT_INFRA_EXECUTOR_VENV)")" "$(FLEXT_INFRA_EXECUTOR_VENV)"; do \
 		if [ -L "$$environment_path" ]; then \
-			printf '%s\n' '$(GITHUB_AUTH_DIAGNOSTIC)' >&2; \
 			printf 'ERROR: workspace environment must be physical, not a symlink: %s\n' "$$environment_path" >&2; exit 2; \
 		fi; \
 	done
@@ -924,7 +862,7 @@ override CI := Y
 export CI
 override TOOL_BOOTSTRAP_LIFECYCLE := _setup_native_prepare
 endif
-override SELF_MAKE := "$(SELF_MAKE_EXECUTABLE)" --no-print-directory -f "$(SELF_MAKEFILE)" "GITHUB_CREDENTIAL_SOURCE=$(GITHUB_CREDENTIAL_SOURCE)" "GITHUB_CREDENTIAL_STATUS=$(GITHUB_CREDENTIAL_STATUS)"
+override SELF_MAKE := "$(SELF_MAKE_EXECUTABLE)" --no-print-directory -f "$(SELF_MAKEFILE)"
 
 define RUN_PUBLIC_POST
 	$(if $(filter post-$(1),$(CUSTOM_DECLARED_TARGETS)),+@$(SELF_MAKE) post-$(1))
@@ -1043,9 +981,7 @@ endif
 # `setup` keeps its own recipe (it must not require the environment it is about
 # to build), but it still runs the pre-/post-setup lifecycle hooks so a project
 # declaring them in the custom handler surface is actually honoured.
-# A fresh checkout is trusted first; the provisioning half then reruns Make so
-# the credential command resolves inside the trusted checkout, in the host
-# Mise scope (the rerun re-exports the runtime-scoped Mise variables itself).
+# A fresh checkout is trusted before provisioning uses its Mise configuration.
 ifeq ($(PROJECT_ROOT),$(RUNTIME_ROOT))
 
 .PHONY: _setup_trust _setup_provision
@@ -1097,7 +1033,7 @@ endif
 # operation to their physical workspace owner before resolving anything.
 ifeq ($(PROJECT_ROOT),$(RUNTIME_ROOT))
 
-upg: _builtin_require_workspace _builtin_require_github_credential _upg_toolchain
+upg: _builtin_require_workspace _upg_toolchain
 	+@$(SELF_MAKE) _upg_lifecycle
 
 else
@@ -1262,66 +1198,10 @@ _builtin_setup_submodules:
 	if [ -z "$${absent}" ]; then exit 0; fi; \
 	set -- $${absent}; \
 	clone_waves=$$(( ($$# + 2 - 1) / 2 )); \
-	credential_helper='!f() { if [ "$$1" = get ]; then printf "username=x-access-token\npassword=%s\n" "$${GITHUB_TOKEN}"; fi; }; f'; \
 	GIT_TERMINAL_PROMPT=0 timeout --signal=TERM --kill-after=5s "$$(( clone_waves * 120 ))s" \
-		git -C "$${root}" -c credential.helper= \
-		-c "credential.https://$${GH_HOST:-github.com}.helper=$${credential_helper}" \
+		git -C "$${root}" \
 		submodule update --init --checkout --depth 1 --jobs "2" -- "$$@"
 _builtin_setup_submodules: _builtin_require_workspace
-
-# A provisioned local setup needs no GitHub credential. Mise and Git receive
-# only the explicit process credential above; an operation that actually needs
-# network access reports its own failure without a preflight or fallback.
-
-# The network verbs refuse a selected credential command that failed or printed
-# nothing; the caller's token and anonymous access need no further check.
-.PHONY: _builtin_require_github_credential
-_builtin_require_github_credential:
-	@set -eu; \
-	if [ "$(GITHUB_CREDENTIAL_SOURCE)" = command ] && { [ "$(GITHUB_CREDENTIAL_STATUS)" != 0 ] || [ -z "$${GITHUB_TOKEN:-}" ]; }; then \
-		bootstrap_stage=source-identity; bootstrap_completed=false; bootstrap_sha=null; bootstrap_git_status=null; mise_stage=; \
-	bootstrap_report="$(PROJECT_ROOT)/.reports/setup-operations/tool-bootstrap.json"; \
-	bootstrap_publish_report() { \
-		mkdir -p "$$(dirname "$${bootstrap_report}")" || return $$?; \
-		if printf '%s\n' '{"root":".","operation":"tool-bootstrap","scope":["."],"receipts":[{"native_tool_qualifications":[],"runtime_context":null,"root":".","executed":true,"outcome":null,"native_exit_code":@@EXIT@@,"stage":"@@STAGE@@","completed":@@COMPLETE@@,"applicability":"","files":[],"issues":[]}],"candidate_read_exit_code":@@GIT_EXIT@@,"candidate_sha":@@SHA@@}' | sed \
-			-e "s/@@SHA@@/$${bootstrap_sha}/" \
-			-e "s/@@GIT_EXIT@@/$${bootstrap_git_status}/" \
-			-e "s/@@EXIT@@/$${bootstrap_status}/" \
-			-e "s/@@STAGE@@/$${bootstrap_stage}/" \
-			-e "s/@@COMPLETE@@/$${bootstrap_completed}/" > "$${bootstrap_report}.pending"; then :; else return $$?; fi; \
-		mv "$${bootstrap_report}.pending" "$${bootstrap_report}"; \
-	}; \
-	trap 'bootstrap_status=$$?; trap - EXIT; \
-		if [ -n "$${mise_stage}" ]; then \
-			if rm -rf "$${mise_stage}"; then :; else \
-				mise_cleanup_status=$$?; \
-				printf "ERROR: bootstrap staging cleanup failed (exit %s); original exit %s\n" "$${mise_cleanup_status}" "$${bootstrap_status}" >&2; \
-				if [ "$${bootstrap_status}" -eq 0 ]; then bootstrap_status=$${mise_cleanup_status}; fi; \
-			fi; \
-		fi; \
-		if bootstrap_publish_report; then :; else \
-			bootstrap_report_status=$$?; \
-			printf "ERROR: bootstrap evidence publication failed (exit %s); original exit %s\n" "$${bootstrap_report_status}" "$${bootstrap_status}" >&2; \
-			if [ "$${bootstrap_status}" -eq 0 ]; then bootstrap_status=$${bootstrap_report_status}; fi; \
-		fi; \
-		exit "$${bootstrap_status}"' EXIT; \
-	trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM; \
-	if bootstrap_candidate="$$(git -C "$(PROJECT_ROOT)" rev-parse --verify HEAD)"; then \
-		bootstrap_git_status=0; \
-		case "$${bootstrap_candidate}" in \
-			*[!0-9a-f]*) printf 'ERROR: bootstrap candidate is not a Git object ID\n' >&2; exit 2 ;; \
-		esac; \
-		case "$${#bootstrap_candidate}" in \
-			40|64) bootstrap_sha="\"$${bootstrap_candidate}\"" ;; \
-			*) printf 'ERROR: bootstrap candidate has an invalid object ID length\n' >&2; exit 2 ;; \
-		esac; \
-	else bootstrap_git_status=$$?; fi; \
-		bootstrap_stage=network-auth; \
-		printf '%s\n' '$(GITHUB_AUTH_DIAGNOSTIC)' >&2; \
-		printf 'ERROR: the declared GitHub credential command %s exited %s without a token; refusing anonymous network access\n' 'gh auth token' '$(GITHUB_CREDENTIAL_STATUS)' >&2; \
-		[ "$(GITHUB_CREDENTIAL_STATUS)" = 0 ] || exit "$(GITHUB_CREDENTIAL_STATUS)"; \
-		exit 2; \
-	fi;
 
 # Native Mise, not a shell parser, resolves the declared locked self entry.
 .PHONY: _builtin_require_mise
@@ -1396,7 +1276,7 @@ _builtin_require_environment: _builtin_require_interpreter
 # project whose source no longer imports still has every lock written. It
 # generates no projection.
 .PHONY: _upg_toolchain _upg_lifecycle
-_upg_toolchain: _builtin_require_workspace _builtin_require_github_credential
+_upg_toolchain: _builtin_require_workspace
 	+@set -eu; \
 	mise_stage=; bootstrap_status=0; \
 	trap 'bootstrap_status=$$?; trap - EXIT; \
