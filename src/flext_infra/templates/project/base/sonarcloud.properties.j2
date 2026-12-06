@@ -6,8 +6,8 @@
 # SonarCloud automatic analysis honors only the scope keys below.
 
 sonar.sources=.
-sonar.tests={{ tests_dir }}
-sonar.test.inclusions={{ tests_dir }}/**/*.py
+sonar.tests={{ ([tests_dir] + sonarcloud.additional_test_directories | list) | join(",") }}
+sonar.test.inclusions={{ tests_dir }}/**/*.py{% for directory in sonarcloud.additional_test_directories %},{{ directory }}/**{% endfor %}
 sonar.sourceEncoding=UTF-8
 {# Workspace members are separate repositories with their own SonarCloud projects. -#}
 {% set scope = namespace(members=[]) -%}
