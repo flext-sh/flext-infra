@@ -43,7 +43,8 @@ class TestsFlextInfraUtilitiesDocsFixture:
             repository / "README.md": "# Curated frontend\n",
             repository / "docs/index.md": "# Curated frontend\n\nAuthored content.\n",
             repository / config_name: (
-                "site_name: Curated frontend\nplugins: []\nnav:\n  - Home: index.md\n"
+                "site_name: Curated frontend\ntheme:\n  name: material\n"
+                "plugins: []\nnav:\n  - Home: index.md\n"
             ),
         }.items():
             _ = path.write_text(source, encoding="utf-8")
