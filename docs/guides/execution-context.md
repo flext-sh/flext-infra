@@ -469,8 +469,8 @@ that cost stays inside its declared bound.
 A sync that already satisfies the lock changes nothing. This repair does not
 migrate existing environments; a no-op sync preserves their installed files.
 Fresh CI and bootstrap environments in this checkout are configured to use the
-adopted copy default; other checkouts still require native projection adoption. Migration of
-existing environments remains an open prerequisite for claiming their inode
+adopted copy default; other checkouts still require native projection adoption.
+Migration of existing environments remains an open prerequisite for claiming their inode
 isolation. The environment-provisioning owner still needs to define and qualify
 that migration path.
 No run stages, copies or exchanges a second environment. Bytecode follows uv's
