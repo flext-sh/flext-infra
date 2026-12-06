@@ -68,7 +68,8 @@ class FlextInfraUtilitiesProjectDiscoveryShape:
             return c.Infra.ProjectKind.INTERNAL_FLEXT
         if (repository_root / c.GIT_DIR_NAME).exists():
             identity = FlextInfraUtilitiesGitSemanticIdentity.git_identity(
-                m.Infra.GitRepoRequest(repo_root=repository_root)
+                m.Infra.GitRepoRequest(repo_root=repository_root),
+                include_status=False,
             ).unwrap()
             if identity.upstream_remote and (
                 FlextInfraUtilitiesGitWorktreeDiscovery.git_remote_identity(

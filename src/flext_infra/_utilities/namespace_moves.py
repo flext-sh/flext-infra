@@ -954,7 +954,9 @@ class FlextInfraUtilitiesRefactorNamespaceMoves:
         target_source: str,
         blocks: Sequence[str],
     ) -> Sequence[str]:
-        """Collect missing runtime alias imports.
+        """Collect missing runtime alias imports for a complete target module.
+
+        Target syntax errors propagate when moved aliases are present.
 
         Returns:
             The resulting ``Sequence[str]``.
@@ -980,21 +982,9 @@ class FlextInfraUtilitiesRefactorNamespaceMoves:
                 moved_aliases.add(node_id)
         if not moved_aliases:
             return ()
-        imported_aliases: t.Infra.StrSet = set()
-        for match in c.Infra.FROM_IMPORT_RE.finditer(target_source):
-            imported_aliases.update(
-                bound
-                for _, bound in FlextInfraUtilitiesRopeSource.parse_import_names(
-                    match.group(2),
-                )
-            )
-        for match in c.Infra.FROM_IMPORT_BLOCK_RE.finditer(target_source):
-            imported_aliases.update(
-                bound
-                for _, bound in FlextInfraUtilitiesRopeSource.parse_import_names(
-                    match.group(2),
-                )
-            )
+        imported_aliases = (
+            FlextInfraUtilitiesTransformerHeader.import_alias_names(target_source)
+        )
         missing_aliases = sorted(moved_aliases - imported_aliases)
         if not missing_aliases:
             return ()
