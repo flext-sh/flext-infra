@@ -27,6 +27,7 @@ class TestsFlextInfraCodegenAttachedWorkspaceProfile:
     SURFACES = (
         c.Infra.CodegenConformSurface.MAKEFILE,
         c.Infra.CodegenConformSurface.PYPROJECT,
+        c.Infra.CodegenConformSurface.WORKFLOWS,
     )
 
     @staticmethod
@@ -134,11 +135,13 @@ class TestsFlextInfraCodegenAttachedWorkspaceProfile:
         files: t.MutableMappingKV[Path, str] = {}
         for surface in cls.SURFACES:
             plan = tm.ok(cls._plan(request_root, surface, scope))
-            files.update({
+            surface_files = {
                 item.path.relative_to(member): u.Tests.codegen_file_text(item)
                 for item in plan.files
                 if item.path.is_relative_to(member)
-            })
+            }
+            tm.that(bool(surface_files), eq=True)
+            files.update(surface_files)
         return files
 
     def test_attached_member_renders_identically_from_both_scopes(
@@ -155,7 +158,7 @@ class TestsFlextInfraCodegenAttachedWorkspaceProfile:
         tm.that(set(from_root), has=Path(c.Infra.MAKEFILE_FILENAME))
         tm.that(from_member, eq=from_root)
 
-    def test_attached_member_and_linked_worktree_render_identical_makefiles(
+    def test_attached_member_and_linked_worktree_render_identically(
         self, tmp_path: Path
     ) -> None:
         """Attachment never changes the member's standalone projection."""
@@ -173,35 +176,24 @@ class TestsFlextInfraCodegenAttachedWorkspaceProfile:
                 str(lane),
             ))
         )
-        attached = tm.ok(
-            self._plan(
-                member,
-                c.Infra.CodegenConformSurface.MAKEFILE,
-                c.Infra.CodegenConformScope.SELF,
-            )
+        attached = self._member_files(
+            member, member, c.Infra.CodegenConformScope.SELF
         )
-        linked = tm.ok(
-            self._plan(
-                lane,
-                c.Infra.CodegenConformSurface.MAKEFILE,
-                c.Infra.CodegenConformScope.SELF,
-            )
-        )
-        makefile = Path(c.Infra.MAKEFILE_FILENAME)
-        attached_text = u.Tests.codegen_file_text(
-            next(item for item in attached.files if item.path == member / makefile)
-        )
+        linked = self._member_files(lane, lane, c.Infra.CodegenConformScope.SELF)
         tm.that(
-            attached_text,
+            any(
+                path.is_relative_to(c.Infra.GITHUB_WORKFLOWS_RELATIVE_PATH)
+                for path in attached
+            ),
+            eq=True,
+        )
+        tm.that(linked, eq=attached)
+        attached_makefile = attached[Path(c.Infra.MAKEFILE_FILENAME)]
+        tm.that(
+            attached_makefile,
             has=f"MAKE_PROFILE := {c.Infra.MakeProfile.STANDALONE}",
         )
-        tm.that(
-            u.Tests.codegen_file_text(
-                next(item for item in linked.files if item.path == lane / makefile)
-            ),
-            eq=attached_text,
-        )
-        tm.that(attached_text, has='--repository-root "$(PROJECT_ROOT)"')
+        tm.that(attached_makefile, has='--repository-root "$(PROJECT_ROOT)"')
 
     def test_workspace_runtime_provides_attached_member_tools(
         self, tmp_path: Path
