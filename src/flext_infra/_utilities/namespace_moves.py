@@ -956,11 +956,10 @@ class FlextInfraUtilitiesRefactorNamespaceMoves:
     ) -> Sequence[str]:
         """Collect missing runtime alias imports for a complete target module.
 
+        Invalid target syntax propagates from the native parser.
+
         Returns:
             The resulting ``Sequence[str]``.
-
-        Raises:
-            SyntaxError: If the target source is not a complete Python module.
 
         """
         moved_source = "\n".join(blocks)
