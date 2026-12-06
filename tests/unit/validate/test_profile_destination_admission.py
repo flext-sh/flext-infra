@@ -9,8 +9,14 @@ from __future__ import annotations
 import pstats
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraCli, FlextInfraFlextInfraPytest, FlextInfraSettings
-from tests import c, tm, u
+from tests import (
+    FlextInfraCli,
+    FlextInfraFlextInfraPytest,
+    FlextInfraSettings,
+    c,
+    tm,
+    u,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
