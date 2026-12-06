@@ -72,9 +72,31 @@ passed (146117045788 and 146118478839), with FULL skipped; tag/build/publish
 job146118246518 was skipped. This does not prove a new package publication.
 The [SonarCloud check][v18-integrated-sonar] for the same integrated SHA
 failed: **C Security Rating on New Code; required ≥ A**.
-Its GitHub output contains no annotation or file/line; the underlying finding
-and causal attribution remain **unverified**. Native CI success does not erase
-this independent RED or establish that all integration gates are green.
+Its GitHub output contains no annotation or file/line. The [public analysis
+receipt][v18-sonar-analyses] identifies analysis
+`ca51055f-213a-4cec-b42d-b49951326de1`, dated `2026-12-06T14:24:18+0000`,
+for `c33f9b697c11899cb213fa6ae5e6e24b59994fce`. The [public new-code security
+query][v18-sonar-issues] reports four OPEN findings:
+
+| Finding | Rule | Source at `c33f9b69` |
+| --- | --- | --- |
+| `AaHDJM8o__TgKab75PGM` | `yaml:S2068` | [Rule-test snapshot][v18-secret-snapshot], line 4 |
+| `AaHDJM8o__TgKab75PGN` | `yaml:S2068` | [Rule-test snapshot][v18-secret-snapshot], line 10 |
+| `AaHDJM8o__TgKab75PGO` | `yaml:S2068` | [Rule-test snapshot][v18-secret-snapshot], line 30 |
+| `AaFW-IYcx7x0cPygmn5y` | `pythonsecurity:S8707` | [`clock.py:467`, `os.link`][v18-profile-link] |
+
+Finding identity is verified. Attribution to the profiling delivery and
+exploitability remain **unverified**. Native CI success does not erase this
+independent RED or establish that all integration gates are green.
+
+Draft [PR #3027][v18-rule-test-classification], head
+`3ef87517abdee94e893c888915004b6b1bf56525`, derives rule-test classification
+from owned `sgconfig.yml` `testConfigs[].testDir` declarations. It addresses
+the classification of the three deliberate YAML fixture findings; the
+`pythonsecurity:S8707` path remains separate. The native projections
+`.sonarcloud.properties` and `src/flext_infra/_protocols/codegen_render.py`,
+followed by that candidate's CI and Sonar reanalysis, remain pending.
+No effect on this integrated gate or finding closure is confirmed.
 
 **Exact source and consumer proof.** The candidate CI executed preview
 `c75ca09d775bd5079699504e87ec8d99545119a6`, not the later merge.
@@ -134,7 +156,7 @@ separate and retain the original two-second criterion.
 
 After this documentary continuation, prepare a separate parent gitlink
 candidate, preserving its other gitlinks. Resolve the integrated security
-finding or establish its gate applicability before claiming qualified
+findings or establish their gate applicability before claiming qualified
 parent integration.
 The reviewed Infra metadata did not change dependencies, so the parent can
 first validate that candidate through its existing frozen CI. The parent's
@@ -156,8 +178,10 @@ e o cenário de declarações Git revisado. Os consumidores de gitlinks
 e dependências continuam reais. Mantenha separado o timeout 52652f62.
 O CI integrado passou 2674/118.21s, warnings 0; FULL foi pulado.
 Esse recibo não fecha o aceite original da fachada/init nem o cProfile.
-Conclua esta documentação; preserve o Sonar integrado vermelho e identifique
-o achado e a aplicabilidade do gate antes de afirmar integração qualificada.
+Conclua esta documentação; preserve o Sonar integrado vermelho e os quatro IDs.
+Causalidade e exploração seguem não confirmadas; #3027 ainda exige projeções
+nativas e reanálise. Verifique a aplicabilidade do gate antes de afirmar
+integração qualificada.
 Prepare o gitlink do pai em commit separado, mantendo membros e lock congelado.
 Use a primeira falha real do consumidor para selecionar o próximo reparo.
 Conector GitHub e CI apenas. Trackers ausentes: unverified. IN PROGRESS.
@@ -1620,3 +1644,9 @@ Declare DONE apenas após todo o aceite integrado; até lá, IN PROGRESS.
 [v18-source-review]: https://github.com/flext-sh/flext-infra/pull/3034#issuecomment-7459180202
 [v18-declarations]: https://github.com/flext-sh/flext-infra/blob/08e0bf4486521d24c50a7849913966715f464dd7/src/flext_infra/_utilities/_git/worktree_roots.py#L88-L104
 [v18-gitmodules-parser]: https://github.com/flext-sh/flext-infra/blob/08e0bf4486521d24c50a7849913966715f464dd7/src/flext_infra/_utilities/_git/worktree_roots.py#L237-L245
+
+[v18-sonar-analyses]: https://sonarcloud.io/api/project_analyses/search?project=flext-sh_flext-infra&branch=0.12.0-dev&ps=100
+[v18-sonar-issues]: https://sonarcloud.io/api/issues/search?componentKeys=flext-sh_flext-infra&branch=0.12.0-dev&resolved=false&impactSoftwareQualities=SECURITY&sinceLeakPeriod=true&ps=100
+[v18-secret-snapshot]: https://github.com/flext-sh/flext-infra/blob/c33f9b697c11899cb213fa6ae5e6e24b59994fce/src/flext_infra/config/rules/ast-grep/tests/__snapshots__/test-secret-literal-bind-snapshot.yml
+[v18-profile-link]: https://github.com/flext-sh/flext-infra/blob/c33f9b697c11899cb213fa6ae5e6e24b59994fce/src/flext_infra/_pytest/clock.py#L467
+[v18-rule-test-classification]: https://github.com/flext-sh/flext-infra/pull/3027
