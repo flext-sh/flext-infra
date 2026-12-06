@@ -7,6 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from importlib.resources import files
+from os import PathLike
 from pathlib import Path
 from typing import override
 
@@ -34,10 +35,10 @@ class FlextInfraConfig(FlextCliConfig):
 
         """
         package = files(cls.__module__.partition(".")[0])
-        if not isinstance(package, Path):
+        if not isinstance(package, PathLike):
             msg = "packaged config source requires a filesystem package"
             raise TypeError(msg)
-        return package / cls.CONFIG_DIR_NAME
+        return Path(package) / cls.CONFIG_DIR_NAME
 
     @classmethod
     @override

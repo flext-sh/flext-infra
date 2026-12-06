@@ -25,6 +25,7 @@ from dataclasses import Field, fields
 from dis import Instruction, get_instructions
 from functools import partial
 from gc import get_referents
+from importlib.abc import InspectLoader
 from importlib.machinery import ExtensionFileLoader, FrozenImporter, ModuleSpec
 from inspect import CO_NEWLOCALS, CO_OPTIMIZED
 from json import dumps
@@ -5904,7 +5905,8 @@ class FlextInfraWorkspaceNativeReference:
         """
         result_type = r[tuple[t.Infra.NativeCode, ...]]
         if module_spec.origin == "frozen":
-            root = FrozenImporter.get_code(module_spec.name)
+            loader: InspectLoader = FrozenImporter()
+            root = loader.get_code(module_spec.name)
             if root is None:
                 return result_type.fail(
                     f"frozen native supplier has no code: {module_spec.name}"

@@ -7,6 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from pathlib import Path
+from zipfile import ZipFile
 
 from flext_infra import FlextInfraConfig
 from tests import c, e, m, tm, u
@@ -251,3 +252,26 @@ class TestsFlextInfraConfigLocalOverrides:
         inputs = u.Infra.load_codegen_inputs(tmp_path)
         tm.fail(inputs)
         tm.that(inputs.error, has="providers")
+
+    @staticmethod
+    def test_packaged_config_rejects_zip_resources(tmp_path: Path) -> None:
+        """A ZIP resource never becomes a filesystem config directory."""
+        archive_path = tmp_path / "config-fixture.zip"
+        with ZipFile(archive_path, "w") as archive:
+            archive.writestr(
+                "zip_config_fixture/__init__.py",
+                "from flext_infra import FlextInfraConfig\n"
+                "class FixtureConfig(FlextInfraConfig):\n"
+                "    pass\n",
+            )
+            archive.writestr(
+                "zip_config_fixture/config/example.yaml", "fixture: true\n"
+            )
+        u.Tests.run_lazy_init_probe(
+            "import pytest\n"
+            "from zip_config_fixture import FixtureConfig\n"
+            "with pytest.raises(TypeError, match='requires a filesystem package'):\n"
+            "    FixtureConfig.ssot_config_dir()\n",
+            python_paths=(str(archive_path),),
+            cwd=tmp_path,
+        )
