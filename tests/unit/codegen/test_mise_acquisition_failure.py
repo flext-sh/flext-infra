@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from tests import c, p, r, tm, u
+from tests import c, tm, u
 
 
 class TestsFlextInfraMiseAcquisitionFailure:
@@ -56,18 +56,15 @@ class TestsFlextInfraMiseAcquisitionFailure:
             shape.project_name,
             role=profile,
         )
-        plan = tm.ok(
-            u.Tests.conform_plan_result(
-                project,
-                u.Tests.conform_request(
-                    project,
-                    what=c.Infra.CodegenConformSurface.MAKEFILE,
-                ),
-            ),
-        )
         tm.ok(
             u.Tests.materialize_codegen_plans(
-                r[tuple[p.Infra.CodegenFilePlan, ...]].ok(tuple(plan.files)),
+                u.Tests.conform_plan_result(
+                    project,
+                    u.Tests.conform_request(
+                        project,
+                        what=c.Infra.CodegenConformSurface.MAKEFILE,
+                    ),
+                ).map(lambda plan: tuple(plan.files)),
             ),
         )
         inputs = tm.ok(u.Infra.load_codegen_inputs(project))
