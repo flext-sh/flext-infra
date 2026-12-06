@@ -163,6 +163,9 @@ class FlextInfraUtilitiesManagedConflicts:
     def pyproject_regeneration_source(cls, source: str) -> p.Result[str]:
         """Keep custom TOML while declared tool tables regenerate from their owner.
 
+        The result contains recovered source bytes. Consumers validate the
+        retained document before use.
+
         Returns:
             Custom source bytes, or the native parsing/ownership failure.
 
@@ -190,9 +193,11 @@ class FlextInfraUtilitiesManagedConflicts:
                 pending.append(line)
                 if u.Cli.toml_parse_text("".join(pending)) is not None:
                     pending.clear()
-        return u.Cli.toml_mapping_from_text_result(source if pending else "").map(
-            lambda _payload: "".join(preserved),
-        )
+        if pending:
+            return u.Cli.toml_mapping_from_text_result(source).map(
+                lambda _payload: "".join(preserved),
+            )
+        return r[str].ok("".join(preserved))
 
     @classmethod
     def recover_managed_assignments(
