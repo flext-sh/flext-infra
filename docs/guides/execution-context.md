@@ -2698,7 +2698,11 @@ still relocks the root workspace in one native `uv lock --upgrade`. CI installs
 frozen locks and never relocks (tracker memory
 `operator-ruling-2026-10-24-ci-frozen-homologated-locks`); in the ADR-030 target,
 root CI installs the composed root lock, member CI the member's own committed lock,
-and a member checked out without its workspace installs from its own lock. Pins of
+and a member checked out without its workspace installs from its own lock.
+[ADR-038 §6 and §9](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/038-reproducible-setup-runtime.md)
+require member CI to check out the member alone: generated workflows use only the
+repository's declarations and never select a containing workspace from the generation
+checkout. Attached and standalone generation produce the same workflow bytes. Pins of
 internal Git requirements follow the
 line each member's `pyproject.toml` declares: the manifest keeps the Git URL and
 the lock pins its exact SHA (tracker memory
