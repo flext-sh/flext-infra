@@ -569,26 +569,5 @@ class TestsFlextInfraUtilitiesCodegen(
         )
         return (bool(exports), exports)
 
-    @staticmethod
-    def consolidate_codegen(
-        *,
-        repository_root: Path,
-        project: str | None = None,
-        dry_run: bool = True,
-    ) -> p.Result[str]:
-        """Provide the typed test helper `consolidate_codegen`.
-
-        Returns:
-            The resulting ``p.Result[str]``.
-
-        """
-        service = codegen.FlextInfraCodegenConsolidator(
-            repository_root=repository_root,
-            dry_run=dry_run,
-            project_name=project,
-        )
-        result: p.Result[str] = service.execute()
-        return result
-
 
 __all__: list[str] = ["TestsFlextInfraUtilitiesCodegen"]
