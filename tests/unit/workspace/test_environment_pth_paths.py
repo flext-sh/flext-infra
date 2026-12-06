@@ -82,8 +82,7 @@ class TestsFlextInfraEnvironmentPthPaths:
             target.symlink_to(internal, target_is_directory=True)
 
         site_packages = selected / "site-packages"
-        metadata = site_packages / "sample_package-1.0.dist-info"
-        metadata.mkdir(parents=True)
+        site_packages.mkdir(parents=True)
         line = (
             os.path.relpath(target, site_packages)
             if case.startswith("relative_")
@@ -98,6 +97,72 @@ class TestsFlextInfraEnvironmentPthPaths:
             else hooks + f"{line}   \n",
             encoding="utf-8",
         )
+        result = TestsFlextInfraEnvironmentPthPaths._local_verdict(
+            tmp_path, selected, record_path="owned.pth"
+        )
+        if accepted:
+            tm.ok(result)
+        else:
+            tm.that(tm.fail(result), has="CI artifact exposes an external source path")
+
+    @staticmethod
+    @c.Tests.MARK.parametrize(
+        ("route", "accepted"),
+        [
+            ("absolute", False),
+            ("relative", False),
+            ("symlink_outside", False),
+            ("symlink_inside", True),
+        ],
+    )
+    def test_record_path_hooks_remain_inside_the_declared_environment(
+        tmp_path: Path,
+        fixture_tree: p.Tests.FixtureTree,
+        route: str,
+        *,
+        accepted: bool,
+    ) -> None:
+        """Reject external hook files and retain an owned alias's relative base."""
+        environment = u.Infra.runtime_environment_dir(tmp_path, runtime_root=tmp_path)
+        (environment / "owned").mkdir(parents=True)
+        site_packages = environment / "site-packages"
+        site_packages.mkdir()
+        hook = environment / "source.pth" if accepted else tmp_path / "external.pth"
+        hook.write_text(
+            (fixture_tree("environment-pth-paths") / "hooks.pth").read_text(
+                encoding="utf-8"
+            )
+            + ("../owned\n" if accepted else f"{environment}\n"),
+            encoding="utf-8",
+        )
+        if route.startswith("symlink_"):
+            (site_packages / "owned.pth").symlink_to(hook)
+            record_path = "owned.pth"
+        elif route == "relative":
+            record_path = os.path.relpath(hook, site_packages)
+        else:
+            record_path = str(hook)
+        result = TestsFlextInfraEnvironmentPthPaths._local_verdict(
+            tmp_path, environment, record_path=record_path
+        )
+        if accepted:
+            tm.ok(result)
+        else:
+            tm.that(tm.fail(result), has="CI artifact records an external path hook")
+
+    @staticmethod
+    def _local_verdict(
+        tmp_path: Path, environment: Path, *, record_path: str
+    ) -> p.Result[bool]:
+        """Authenticate real metadata through the public installation boundary.
+
+        Returns:
+            The installed package's native provenance verdict.
+
+        """
+        site_packages = environment / "site-packages"
+        metadata = site_packages / "sample_package-1.0.dist-info"
+        metadata.mkdir()
         (metadata / "METADATA").write_text(
             "Metadata-Version: 2.1\nName: sample-package\nVersion: 1.0\n",
             encoding="utf-8",
@@ -111,7 +176,7 @@ class TestsFlextInfraEnvironmentPthPaths:
             encoding="utf-8",
         )
         (metadata / "RECORD").write_text(
-            "owned.pth,,\n"
+            f"{record_path},,\n"
             f"{metadata.name}/METADATA,,\n"
             f"{metadata.name}/{c.Infra.DISTRIBUTION_DIRECT_URL_FILE},,\n"
             f"{metadata.name}/RECORD,,\n",
@@ -132,13 +197,9 @@ class TestsFlextInfraEnvironmentPthPaths:
             resolution_root=tmp_path,
             pyproject_path=tmp_path / c.PYPROJECT_FILENAME,
             lock_path=tmp_path / c.Infra.UV_LOCK_FILENAME,
-            environment_path=selected,
+            environment_path=environment,
             standalone=True,
         )
-        result = FlextInfraWorkspaceEnvironmentProvenance.validate_local_installation(
+        return FlextInfraWorkspaceEnvironmentProvenance.validate_local_installation(
             item, context, installed[0], observation=None, repository=None
         )
-        if accepted:
-            tm.ok(result)
-        else:
-            tm.that(tm.fail(result), has="CI artifact exposes an external source path")

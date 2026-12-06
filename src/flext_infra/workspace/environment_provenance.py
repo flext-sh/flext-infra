@@ -1027,7 +1027,16 @@ class FlextInfraWorkspaceEnvironmentProvenance(
         pth_files = (file for file in files if str(file).endswith(".pth"))
         for file in pth_files:
             path = Path(str(distribution.locate_file(file))).absolute()
-            for raw_line in path.read_text(encoding="utf-8-sig").splitlines():
+            hook = cls._locked_pth_path(
+                path,
+                environment_root=root,
+                declared_root=declared_root,
+            )
+            if hook is None:
+                return r[bool].fail(
+                    f"CI artifact records an external path hook: {name}",
+                )
+            for raw_line in hook.read_text(encoding="utf-8-sig").splitlines():
                 line = raw_line.rstrip()
                 if not line or line.startswith(("#", "import ", "import\t")):
                     continue
