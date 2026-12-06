@@ -32,7 +32,7 @@ SPDX-License-Identifier: MIT
 
 ### Document control
 
-- Version: **1.6**.
+- Version: **1.7**.
 - Date: **2026-12-06**, America/Sao_Paulo.
 - Author: **Marlon Costa <marlon.costa@datacosmos.com.br>**, Datacosmos.
 - Delivery status: **IN PROGRESS**.
@@ -44,6 +44,76 @@ SPDX-License-Identifier: MIT
 - Publication scope: refresh the requested handoff with exact current receipts;
   preserve earlier revision-bound records and their unresolved acceptances.
 
+<!-- checkpoint-v1.7:start -->
+
+**Current execution checkpoint — revision 1.7, 2026-12-06.**
+
+The active delivery remains PR #3034. Its integration branch and its delivery
+HEAD are separate identities: the recorded `0.12.0-dev` tip is
+`075d25779d9f7ba2738bf271ea7e959de0e61dee`; the delivery advanced
+through `ea00e094`, normal merge `a51b809a`, documentary `984f4aad`
+and the public regression `ac14f61e`. Revalidate both refs before acting.
+Revision 1.6 and all earlier records remain below as SHA-bound history.
+
+**Direct public result boundary.** The first four scenarios exercise the CLI
+or profiler callback, which unwraps the report's result. The fifth scenario
+calls `report.execute()` directly after constructing a valid report and
+relocating its directory. A callback that unwraps cannot distinguish an
+immediate exception from a returned failure carrying that same exception.
+
+The [installed Core service contract][v17-service] declares that a failure
+leaves as `p.Result` carrying its cause. [Accepted ADR-001][v17-result-adr]
+requires explicit results for fallible operations. This is separate from
+the constructor's rejection of initially invalid data; no private test seam
+or new compatibility interface is introduced.
+
+| Source HEAD | Native receipt | Observed result |
+| --- | --- | --- |
+| `984f4aad` | [47658121254/job146109294610][v17-document-ci] | Setup/check passed; four public cases and 2,673 tests passed in 102.34 s; zero warnings; FULL skipped. |
+| `ac14f61e` | [47658492516/job146110370496][v17-direct-red] | Setup/check passed; four existing public cases passed. The fifth failed before receiving a result: domain ValueError escaped execute. 1 failed, 2,466 passed in 95.86 s; zero warnings; no timeout; FULL skipped. |
+
+The `ac14f61e3ea2548dd465c5269a3b560f55a5c0c7` preview is
+`5fbe263eaface203e807aa1b97616fa3077aeb41`, with the same tree
+`93140dc1b8b30a00277d4d3a34f7949f13a02718`.
+Logs 5478–5485 identify `test_profile_destination_admission.py:176` ->
+`cprofile_report.py:387` -> `_admit_report_paths:109`.
+The post-result assertions were not reached in that RED.
+
+**Forward repair and review.** The correction starts the existing specific
+`try` before admission. It preserves the order: admission, file existence,
+buffer, rendering, directory creation, atomic publication. The existing
+`except (OSError, ValueError)` returns the original cause through
+`r[bool].fail(..., exception=failure)`. Constructor admission, the single
+path policy, all five public tests, raw captures and two-second limits remain.
+The callback still propagates that cause through `unwrap()`.
+The resulting source/documentary HEAD needs its own native receipt.
+This revision also clarifies the integration-branch wording raised by review
+comment 4817097252; the recorded integration identity is not a delivery HEAD.
+
+| item | command | directory | exit | decisive output | receipt/SHA | file:line |
+| --- | --- | --- | --- | --- | --- | --- |
+| Direct consumer RED | `make setup` / `make check` / `make tests` | `/home/runner/work/flext-infra/flext-infra` | 2 at tests | ValueError escaped before Result; 1 failed, 2,466 passed | [47658492516/job146110370496][v17-direct-red], `ac14f61e` | log:5478–5485,5504 |
+| Forward repair | GitHub commit/ref with expected HEAD | `flext-sh/flext-infra` | unverified until publication | Extend existing typed failure boundary; preserve concurrent source/tests | Resulting SHA and CI recorded in PR #3034 | cprofile_report.py:387–397 |
+| Original facade acceptance | Native cProfile and original public consumer | Integrated runtime | unverified | The bounded profile-publication repair does not prove the original timeout's cause | Prior receipts preserved in revisions 1.6 and earlier | Original provider/init tests |
+
+**Current continuation prompt — revision 1.7.**
+
+```text
+Retome a continuação Infra #3034 pelo checkpoint 1.7. Use somente GitHub
+e feedback do CI. Revalide a tip de integração e o HEAD da entrega.
+Preserve os cinco testes públicos e comprove o Result de execute, a identidade
+da exceção no unwrap, os artefatos e os gates no SHA resultante.
+Não transfira o verde de 984f4aad nem apague o RED de ac14f61e.
+Conclua a revisão documental, integre normalmente e valide o SHA integrado.
+Depois prepare o gitlink pai separado pelos escritores canônicos admitidos.
+O aceite original da fachada, baseline cProfile válido, dois segundos,
+qualificação completa e consumidor integrado continuam abertos.
+Beads/OpenViking/coordenação/code-review-graph/WIP local: unverified.
+Mantenha IN PROGRESS; não feche trackers por este reparo delimitado.
+```
+
+<!-- checkpoint-v1.7:end -->
+
 <!-- checkpoint-v1.6:start -->
 
 **Current execution checkpoint — revision 1.6, 2026-12-06.**
@@ -52,7 +122,8 @@ This checkpoint updates only the exact revisions and populations stated here.
 Revision 1.5 and the earlier timeout, supplier and fleet receipts remain below.
 The original causal facade acceptance remains **IN PROGRESS**.
 
-**Installed supplier and integration.** The directly revalidated Infra tip is
+**Installed supplier and integration.** At this recorded read, the directly
+revalidated `refs/heads/0.12.0-dev` integration tip is
 `075d25779d9f7ba2738bf271ea7e959de0e61dee`, preserving merge #3039's
 retirement of the unused profiling adapter and public-entry documentation.
 Its push CI is still pending at this checkpoint. Earlier integration
@@ -1288,6 +1359,7 @@ Declare DONE apenas após todo o aceite integrado; até lá, IN PROGRESS.
 | 1.4     | 2026-11-30 | Codex                    | Recorded #2953 integration CI, installed Rope identity, Sonar and maintenance admission.                                                                                                                    |
 | 1.5     | 2026-12-01 | Marlon Costa, Datacosmos | Reconciled Infra/Release/fleet receipts and concurrent population/diagnostic retirement; preserved history; recorded the native cProfile/toolchain decision, maintenance boundary and current continuation. |
 | 1.6     | 2026-12-06 | Marlon Costa, Datacosmos | Preserved the concurrent profiling repair and compatibility retirement; recorded exact RED, cancelled and green receipts, installed dc.11, parent ancestry, remaining original acceptance and current continuation. |
+| 1.7     | 2026-12-06 | Marlon Costa, Datacosmos | Preserved the four-case green and direct-consumer RED; extended the existing Result failure boundary; clarified integration tip versus delivery HEAD and refreshed continuation. |
 
 [old-pr]: https://github.com/flext-sh/flext-infra/pull/2942
 [parent-pr]: https://github.com/flext-sh/flext/pull/769
@@ -1406,3 +1478,8 @@ Declare DONE apenas após todo o aceite integrado; até lá, IN PROGRESS.
 
 [v16-profile-qualified]: https://github.com/flext-sh/flext-infra/actions/runs/47657550943/job/146107362364
 [v16-profile-owner]: https://github.com/flext-sh/flext-infra/commit/ea00e0942546aff3e1c7d9de3b6e96ad0c1177b4
+
+[v17-service]: https://github.com/flext-sh/flext-core/blob/c191941bdb08797647d9c8d234bbedda77992c46/src/flext_core/service.py#L19
+[v17-result-adr]: https://github.com/flext-sh/flext/blob/6d4dc1e4c767848b1d23345e9e8679efc71a6886/docs/architecture/adr/001-railway-oriented-programming.md#L25
+[v17-document-ci]: https://github.com/flext-sh/flext-infra/actions/runs/47658121254/job/146109294610
+[v17-direct-red]: https://github.com/flext-sh/flext-infra/actions/runs/47658492516/job/146110370496
