@@ -32,17 +32,417 @@ SPDX-License-Identifier: MIT
 
 ### Document control
 
-- Version: **1.5**.
-- Date: **2026-12-01**, America/Sao_Paulo.
+- Version: **1.8**.
+- Date: **2026-12-06**, America/Sao_Paulo.
 - Author: **Marlon Costa <marlon.costa@datacosmos.com.br>**, Datacosmos.
 - Delivery status: **IN PROGRESS**.
 - Repository: `flext-sh/flext-infra`.
-- Owning continuation: [PR #2960][v15-pr], branch
-  `fix/release-ci-permission-contract-20261201`, against `0.12.0-dev`.
-  Preserve its concurrent Release repair and the original acceptance scope;
-  documentary PR #2950 and historical #2948/#2949 are already merged.
-- Publication scope: update this requested Markdown handoff after the
-  concurrent source PRs merged; preserve their complete history.
+- Integrated bounded source delivery: [PR #3034][v16-profile-pr],
+  merge `c33f9b697c11899cb213fa6ae5e6e24b59994fce`.
+- Documentary continuation: branch `docs/wip-profile-receipts-20261206`,
+  against `0.12.0-dev`. Revalidate its PR and integration refs before acting.
+  Preserve the original facade acceptance and every concurrent contribution.
+  Documentary #2950, continuation #2960 and historical #2948/#2949 are merged.
+- Publication scope: refresh the requested handoff with exact current receipts;
+  preserve earlier revision-bound records and their unresolved acceptances.
+
+<!-- checkpoint-v1.8:start -->
+
+**Current execution checkpoint — revision 1.8, 2026-12-06.**
+
+The bounded profiling source delivery [PR #3034][v16-profile-pr] is integrated
+at `c33f9b697c11899cb213fa6ae5e6e24b59994fce`, with parents
+`b5531266d2865df1d0a4e60677e65b9aab0a0aaf` and
+`08e0bf4486521d24c50a7849913966715f464dd7`.
+This documentary continuation records the terminal results without reopening
+that delivery. The overall facade/runtime acceptance remains **IN PROGRESS**.
+Revision 1.7 and earlier records remain below as SHA-bound history.
+
+| Source HEAD | Native receipt | Observed result |
+| --- | --- | --- |
+| `f369f7e1` | [47659112939/job146112317452][v18-repair-cancelled] | Setup/check passed; cancelled before five-case execution evidence. No terminal runtime qualification. |
+| `1791ec22` | [47659199139/job146112679112][v18-five-case-cancelled] | Setup/check passed. All five public profiling cases passed at log5441,5445,5447,5454,5456. CI ended CANCELLED at log5620, without a terminal suite summary or final warning total; FULL skipped. |
+| `52652f62` | [47659554901/job146113802542][v18-git-timeout] | Setup/check passed. Tests: 1 failed, 110 passed in 19.64 s; zero runtime warnings. One call took 2.06 s against the unchanged 2.00 s limit. Profiling cases were not reached; FULL skipped. |
+| `08e0bf44` | [47660223980/job146115833076][v18-concurrent-ci] | SUCCESS: setup/check and 2,674 tests in 131.00 s; zero warnings. Five public profiling cases, three first-cause cases and seven Git composition cases passed; FULL skipped. |
+| `c33f9b69` | [47660597956/job146116997854][v18-integrated-ci] | Integrated SUCCESS: setup/check and 2,674 tests in 118.21 s; zero warnings. The same five public profiling cases, first-cause cases and seven Git composition cases passed; FULL skipped. [Integrated Docs][v18-integrated-docs] also succeeded. |
+
+**Separate integrated quality and Release receipts.** The existing
+[Release workflow][v18-integrated-release] succeeded. Both qualification jobs
+passed (146117045788 and 146118478839), with FULL skipped; tag/build/publish
+job146118246518 was skipped. This does not prove a new package publication.
+The [SonarCloud check][v18-integrated-sonar] for the same integrated SHA
+failed: **C Security Rating on New Code; required ≥ A**.
+Its GitHub output contains no annotation or file/line. The [public analysis
+receipt][v18-sonar-analyses] identifies analysis
+`ca51055f-213a-4cec-b42d-b49951326de1`, dated `2026-12-06T14:24:18+0000`,
+for `c33f9b697c11899cb213fa6ae5e6e24b59994fce`. The [public new-code security
+query][v18-sonar-issues] reports four OPEN findings:
+
+| Finding | Rule | Source at `c33f9b69` |
+| --- | --- | --- |
+| `AaHDJM8o__TgKab75PGM` | `yaml:S2068` | [Rule-test snapshot][v18-secret-snapshot], line 4 |
+| `AaHDJM8o__TgKab75PGN` | `yaml:S2068` | [Rule-test snapshot][v18-secret-snapshot], line 10 |
+| `AaHDJM8o__TgKab75PGO` | `yaml:S2068` | [Rule-test snapshot][v18-secret-snapshot], line 30 |
+| `AaFW-IYcx7x0cPygmn5y` | `pythonsecurity:S8707` | [`clock.py:467`, `os.link`][v18-profile-link] |
+
+Finding identity is verified. Attribution to the profiling delivery and
+exploitability remain **unverified**. Native CI success does not erase this
+independent RED or establish that all integration gates are green.
+
+Draft [PR #3027][v18-rule-test-classification], head
+`3ef87517abdee94e893c888915004b6b1bf56525`, derives rule-test classification
+from owned `sgconfig.yml` `testConfigs[].testDir` declarations. It addresses
+the classification of the three deliberate YAML fixture findings; the
+`pythonsecurity:S8707` path remains separate. The native projections
+`.sonarcloud.properties` and `src/flext_infra/_protocols/codegen_render.py`,
+followed by that candidate's CI and Sonar reanalysis, remain pending.
+No effect on this integrated gate or finding closure is confirmed.
+
+**Exact source and consumer proof.** The candidate CI executed preview
+`c75ca09d775bd5079699504e87ec8d99545119a6`, not the later merge.
+The preview, candidate `08e0bf44` and integrated `c33f9b69` share tree
+`040e35fa965e2bd6b3dc37e6eb17eb5ceab7147f`.
+The integrated CI checked out `c33f9b69` itself (log181).
+Its five public cases passed at log5437,5441,5443,5445,5455.
+They exercise refused destinations, valid immutable capture, nested capture,
+post-operation path admission and the direct report's typed failure result,
+including original exception identity, absent summary and readable native
+profile. The launcher preserves its first cause at log5277,5285,5287.
+No earlier green or cancelled run is substituted for this integrated proof.
+
+The report owner keeps one path-admission policy. The clock elects the immutable
+destination and prepares publication before execution; the report checks its
+current paths again before reading or rendering. `execute()` returns caught
+path failures through its existing typed result with their original exception;
+the CLI finalizer unwraps that result. The constructor's initial validation and
+generic/nested clock contracts are preserved. No compatibility shim, copied
+policy, mock, suppression or changed timeout was introduced.
+
+**Separate Git timeout and its evidentiary limit.** The `52652f62` failure
+belongs to `test_declarations_carry_path_url_branch_and_managed_flag` in
+`tests/unit/_utilities/test_git_submodule_composition.py`.
+Its traceback reaches `_workspace:61`, during a real local
+`git submodule add`, before the public declarations reader at test line98.
+The process waiter was still in `os.waitpid`; this is not proof of a lost wakeup
+or of which component consumed the elapsed time. The cause of that latency
+remains **unverified**.
+
+Concurrent `08e0bf44` changes only that declarations scenario to a real
+repository and physical `.gitmodules`. The Lead Architect and the session's
+independent consumer-audit agent checked the [public reader][v18-declarations]
+and [native manifest parser][v18-gitmodules-parser], as recorded in the
+[source review checkpoint][v18-source-review]. The declared input contract
+reads that file through Git and does not consume member checkouts or gitlinks.
+The native boolean operation, all assertions and measured two-second call remain.
+Gitlink and dependency
+graph scenarios still create real submodules and also passed the integrated CI.
+This removes construction not consumed by that specific query. It does not
+establish the clone's latency cause or qualify the original facade performance.
+
+| item | command | directory | exit | decisive output | receipt/SHA | file:line |
+| --- | --- | --- | --- | --- | --- | --- |
+| Independent Git RED | `make tests` | `/home/runner/work/flext-infra/flext-infra` | 2 | Test call exceeded the unchanged 2 s budget while awaiting native submodule addition | [47659554901/job146113802542][v18-git-timeout], `52652f62` | test_git_submodule_composition.py:61; log:756–783,844,851 |
+| Qualified delivery | `make setup` / `make check` / `make tests` | same native checkout | 0 | 2,674 passed; five public profiling cases and retained Git consumers passed | [47660223980/job146115833076][v18-concurrent-ci], `08e0bf44` | log:5443,5445,5451,5456,5462,5899 |
+| Integrated runtime | `make setup` / `make check` / `make tests` | same native checkout | 0 | 2,674 passed in 118.21 s; zero warnings; first cause preserved | [47660597956/job146116997854][v18-integrated-ci], `c33f9b69` | log:181,5277,5285,5287,5437–5455,5881,5890 |
+| Documentary continuation | GitHub authored Markdown commit/ref; native CI | `flext-sh/flext-infra` | 0 at `2c70f010`; subsequent HEAD unverified | 2,674 passed in 100.36 s; zero warnings; review corrections require a new receipt | [47661439518/job146119638880][v18-document-ci], `2c70f010` | docs/guides/flext-wip-status-2026-11-30.md:42; log:5891,5900 |
+
+**Remaining acceptance and next unit.** A later green does not erase the
+`52652f62` timeout or establish its cause. These five public publication
+cases do not close the original facade/init acceptance, valid cProfile
+baseline, cross-thread attribution, full/harness qualification or the
+original public facade consumer in the integrated environment. The integrated
+Sonar security gate recorded above also remains unresolved. Keep every earlier failure
+separate and retain the original two-second criterion.
+
+After this documentary continuation, prepare a separate parent gitlink
+candidate, preserving its other gitlinks. Resolve the integrated security
+findings or establish their gate applicability before claiming qualified
+parent integration.
+The reviewed Infra metadata did not change dependencies, so the parent can
+first validate that candidate through its existing frozen CI. The parent's
+[`make setup` receipt][v18-parent-baseline] installed filelock 4.3.0 (log714);
+the [integrated child's setup][v18-integrated-ci] installed 4.3.1 (log328).
+That resolution difference alone does not prove a stale lock or authorize
+relocking. If native evidence requires generation or upgrade, use only the
+admitted canonical writer; do not create a maintenance trigger or edit a
+projection/lock by hand. Beads, OpenViking, native coordination,
+code-review-graph and unpublished WIP remain **unverified**.
+
+**Current continuation prompt — revision 1.8.**
+
+```text
+Retome pelo checkpoint 1.8 e pela PR documental corrente; revalide refs e CI.
+Infra #3034 já foi integrada e validada em c33f9b69. Não a reabra.
+Preserve o reparo Result, cinco testes públicos, retirada do adaptador
+e o cenário de declarações Git revisado. Os consumidores de gitlinks
+e dependências continuam reais. Mantenha separado o timeout 52652f62.
+O CI integrado passou 2674/118.21s, warnings 0; FULL foi pulado.
+Esse recibo não fecha o aceite original da fachada/init nem o cProfile.
+Conclua esta documentação; preserve o Sonar integrado vermelho e os quatro IDs.
+Causalidade e exploração seguem não confirmadas; #3027 ainda exige projeções
+nativas e reanálise. Verifique a aplicabilidade do gate antes de afirmar
+integração qualificada.
+Prepare o gitlink do pai em commit separado, mantendo membros e lock congelado.
+Use a primeira falha real do consumidor para selecionar o próximo reparo.
+Conector GitHub e CI apenas. Trackers ausentes: unverified. IN PROGRESS.
+```
+
+<!-- checkpoint-v1.8:end -->
+
+<!-- checkpoint-v1.7:start -->
+
+**Current execution checkpoint — revision 1.7, 2026-12-06.**
+
+The active delivery remains PR #3034. Its integration branch and its delivery
+HEAD are separate identities: the recorded `0.12.0-dev` tip is
+`075d25779d9f7ba2738bf271ea7e959de0e61dee`; the delivery advanced
+through `ea00e094`, normal merge `a51b809a`, documentary `984f4aad`
+and the public regression `ac14f61e`. Revalidate both refs before acting.
+Revision 1.6 and all earlier records remain below as SHA-bound history.
+
+**Direct public result boundary.** The first four scenarios exercise the CLI
+or profiler callback, which unwraps the report's result. The fifth scenario
+calls `report.execute()` directly after constructing a valid report and
+relocating its directory. A callback that unwraps cannot distinguish an
+immediate exception from a returned failure carrying that same exception.
+
+The [installed Core service contract][v17-service] declares that a failure
+leaves as `p.Result` carrying its cause. [Accepted ADR-001][v17-result-adr]
+requires explicit results for fallible operations. This is separate from
+the constructor's rejection of initially invalid data; no private test seam
+or new compatibility interface is introduced.
+
+| Source HEAD | Native receipt | Observed result |
+| --- | --- | --- |
+| `984f4aad` | [47658121254/job146109294610][v17-document-ci] | Setup/check passed; four public cases and 2,673 tests passed in 102.34 s; zero warnings; FULL skipped. |
+| `ac14f61e` | [47658492516/job146110370496][v17-direct-red] | Setup/check passed; four existing public cases passed. The fifth failed before receiving a result: domain ValueError escaped execute. 1 failed, 2,466 passed in 95.86 s; zero warnings; no timeout; FULL skipped. |
+
+The `ac14f61e3ea2548dd465c5269a3b560f55a5c0c7` preview is
+`5fbe263eaface203e807aa1b97616fa3077aeb41`, with the same tree
+`93140dc1b8b30a00277d4d3a34f7949f13a02718`.
+Logs 5478–5485 identify `test_profile_destination_admission.py:176` ->
+`cprofile_report.py:387` -> `_admit_report_paths:109`.
+The post-result assertions were not reached in that RED.
+
+**Forward repair and review.** The correction starts the existing specific
+`try` before admission. It preserves the order: admission, file existence,
+buffer, rendering, directory creation, atomic publication. The existing
+`except (OSError, ValueError)` returns the original cause through
+`r[bool].fail(..., exception=failure)`. Constructor admission, the single
+path policy, all five public tests, raw captures and two-second limits remain.
+The callback still propagates that cause through `unwrap()`.
+The resulting source/documentary HEAD needs its own native receipt.
+This revision also clarifies the integration-branch wording raised by review
+comment 4817097252; the recorded integration identity is not a delivery HEAD.
+
+| item | command | directory | exit | decisive output | receipt/SHA | file:line |
+| --- | --- | --- | --- | --- | --- | --- |
+| Direct consumer RED | `make setup` / `make check` / `make tests` | `/home/runner/work/flext-infra/flext-infra` | 2 at tests | ValueError escaped before Result; 1 failed, 2,466 passed | [47658492516/job146110370496][v17-direct-red], `ac14f61e` | log:5478–5485,5504 |
+| Forward repair | GitHub commit/ref with expected HEAD | `flext-sh/flext-infra` | unverified until publication | Extend existing typed failure boundary; preserve concurrent source/tests | Resulting SHA and CI recorded in PR #3034 | cprofile_report.py:387–397 |
+| Original facade acceptance | Native cProfile and original public consumer | Integrated runtime | unverified | The bounded profile-publication repair does not prove the original timeout's cause | Prior receipts preserved in revisions 1.6 and earlier | Original provider/init tests |
+
+**Current continuation prompt — revision 1.7.**
+
+```text
+Retome a continuação Infra #3034 pelo checkpoint 1.7. Use somente GitHub
+e feedback do CI. Revalide a tip de integração e o HEAD da entrega.
+Preserve os cinco testes públicos e comprove o Result de execute, a identidade
+da exceção no unwrap, os artefatos e os gates no SHA resultante.
+Não transfira o verde de 984f4aad nem apague o RED de ac14f61e.
+Conclua a revisão documental, integre normalmente e valide o SHA integrado.
+Depois prepare o gitlink pai separado pelos escritores canônicos admitidos.
+O aceite original da fachada, baseline cProfile válido, dois segundos,
+qualificação completa e consumidor integrado continuam abertos.
+Beads/OpenViking/coordenação/code-review-graph/WIP local: unverified.
+Mantenha IN PROGRESS; não feche trackers por este reparo delimitado.
+```
+
+<!-- checkpoint-v1.7:end -->
+
+<!-- checkpoint-v1.6:start -->
+
+**Current execution checkpoint — revision 1.6, 2026-12-06.**
+
+This checkpoint updates only the exact revisions and populations stated here.
+Revision 1.5 and the earlier timeout, supplier and fleet receipts remain below.
+The original causal facade acceptance remains **IN PROGRESS**.
+
+**Installed supplier and integration.** At this recorded read, the directly
+revalidated `refs/heads/0.12.0-dev` integration tip is
+`075d25779d9f7ba2738bf271ea7e959de0e61dee`, preserving merge #3039's
+retirement of the unused profiling adapter and public-entry documentation.
+Its push CI is still pending at this checkpoint. Earlier integration
+`8cf506a94e433090d6db81778ad3e4d67d06f811` preserves merge #3036
+and its two fresh-LibCST-tree copy removals. The earlier integrated receipt
+below belongs to `0381d67a3fcd2c8504fe00f99bf07b2ba1736e58`.
+The catalogue, generated
+project metadata and native lock agree on Rope
+`1745c16c46142a7580c848d24fe4978c3022bbd9`, version **1.15.2+dc.11**.
+[Integrated CI 47655414995/job146100593321][v16-integration-ci] installed
+that exact Git source with CPython **3.13.18**; setup and check passed;
+**2,669 tests passed in 122.67 s**, with zero captured runtime warnings.
+The later [8cf506a9 push CI 47656502677/job146104033441][v16-tip-ci]
+also passed: **2,669 tests in 138.87 s**, zero runtime warnings.
+Its separate [Release validation 47656502673/job146105496236][v16-tip-release]
+failed on `test_local_homonym_of_the_child_is_never_rewritten`:
+`OSError: [Errno 116] atomic destination changed during write`, while reading
+`site-packages/annotated_types/__init__.py`; **1 failed, 1,116 passed in
+59.43 s**, zero warnings. The first underlying cause of that state change
+remains **unverified**; the green push receipt does not erase this failure.
+FULL was skipped. These receipts prove stated installation and populations, not a new
+reconstruction of every canonical adoption command. The older dc.9 receipts
+remain valid only for their recorded SHAs. #2960 is now merged at
+`534c8336a718914edebd03fe6e8776631bd9c80e`; do not recreate it.
+
+**Original acceptance population.** The integrated ordinary CI did not
+execute `test_removed_provider_leaves_the_regenerated_facade` or
+`test_init_command`. Both currently carry `slow`; the global incremental
+selection excludes that marker. Provider removal was marked by
+`977450e16abf143fa2f740d4947226b1d02c1424` / PR #2973. Init was restored
+by `eb201f00`, then marked again by
+`2b365f95326388b0b96ba7e968a9612d867dc58d` on 2026-12-05. Later source
+messages cite an operator order; this audit did not authenticate that claim
+as a waiver of this delivery's original two-second criterion. Preserve the
+published changes while reconciling that authority. The current ordinary
+green does not close the original consumers or erase any earlier timeout.
+
+**Bounded profiling repair.** [PR #3034][v16-profile-pr] demonstrated a
+different causal defect through the public CLI: destination refusal occurred
+after an existing shared profile had been replaced. The report model owns
+admission; the clock owns immutable naming, capture and publication; the CLI
+composes them. Production `2f68060c` prepares the existing report model
+for the actual immutable path before directory creation, profiler startup
+or command execution. Finalization retains that model; nested captures
+return before preparation and generic callers retain their route.
+
+| Source HEAD | Native receipt | Observed result |
+| --- | --- | --- |
+| `6292bf7c` | [47654158553/job146096642852][v16-profile-red] | Original RED: expected refusal followed an overwritten shared artifact; 1 failed, 2,461 passed in 111.78 s. |
+| `2f68060c` | [47655042050/job146099423953][v16-profile-repair] | SUCCESS: 2,670 passed in 151.36 s; original regression passed; zero runtime warnings; FULL skipped. |
+| `668b61a1` | [47655426098/job146100626708][v16-profile-expanded] | Setup and Ruff passed; Pyrefly reported one finding; check exit 2; tests/FULL skipped. Exact diagnostic remains **unverified**. |
+| `ef9bd65c` | [47655854282/job146101953477][v16-profile-typed] | Setup/check passed. Refusal, admitted immutable capture and nested/generic capture each passed; 2,672 passed in 99.20 s, zero warnings. The job and tests step ended **CANCELLED** after the pytest summary; this is not a green CI gate. |
+| `44352e00` | [47656082433/job146102765679][v16-profile-relocation] | Added a real directory-relocation scenario. Setup and Pyrefly passed; Ruff reported one finding; check exit 2; tests/FULL skipped. Exact lint diagnostic remains **unverified**. |
+| `1ffd32cc` | [47656569512/job146104249608][v16-profile-relocation-red] | Imports reordered. Setup/check passed; the fourth test failed with the atomic writer's `NotADirectoryError` instead of domain `ValueError`; 1 failed, 2,467 passed in 131.21 s; zero warnings; FULL skipped. |
+| `0cfc00cb` | [47657095251/job146105930547][v16-profile-recheck] | Reused the report owner's path validator before report execution. Setup and Ruff passed; Pyrefly reported one finding; check exit 2; tests/FULL skipped. Exact diagnostic remains **unverified** in this audit. |
+| `ea00e094` | [47657550943/job146107362364][v16-profile-qualified] | One ordinary owner method now implements path admission for both the native validator and execution boundary. Setup/check passed; all four public regressions passed; 2,673 tests passed in 96.59 s; zero warnings; FULL skipped. |
+
+The `668b61a1` preview `37e664013f96d845f9ff0f90f6ec3b5141029a4a`
+includes integration `0381d67a`; its tree is
+`dc0b19efcd5bbe69cb69b345def8e66034c87e41`. The intermediate normal
+merge `3fbe48c9` adopted that integration and used the public test
+namespace. The `ef9bd65c` preview
+`0bdcb3c8ee91cdcd87cdee331d0702a3cd11b390` has the same tree as its
+HEAD, `0fb6ab19478869df1711adfd9eb3c737bb4861a2`.
+Each later receipt remains independent. Neither a later green type check
+nor a pytest summary identifies an unread earlier diagnostic or qualifies a newer HEAD.
+
+The `1ffd32cc` preview `321acb64f5751910447a654e575bd093504fa87b`
+has parents `8cf506a94e433090d6db81778ad3e4d67d06f811` and
+`1ffd32cc26d6286378b9e646d0be25dcdc876217`, tree
+`1184cb342211809f1bd870620d0da8e97d1afd34`. The direct branch ref and
+preview supersede the stale `0381d67a` base returned by PR metadata.
+Its native traceback reaches `publish` -> `execute` -> the CLI atomic writer.
+It confirms that the prepared model did not repeat its domain admission after
+the operation relocated the directory. The writer rejected the symlink;
+no escaped summary write is claimed. The later assertions of this fourth
+regression were not reached. Source `0cfc00cb` calls the existing owner
+validator before `is_file`, reading and rendering. It preserves the same
+prepared model, raw capture, typed result signature and visible domain error.
+Its type gate is still red; no fourth-test PASS is inferred from this repair.
+The native Pyrefly receipt is
+`.reports/gates/20261206T134850.607740Z-3178/check/74cdf80c-4d29-488b-a6c9-bc52abf381db/flext-infra/pyrefly.raw.log`,
+artifact `15990543500`; the connector exposes the ZIP, not its internal text.
+The concurrent author attributes that finding to `not-callable` on a
+`PydanticDescriptorProxy` in the [ea00e094 commit][v16-profile-owner]. This
+is an attributed source report, not a claim that this audit read the native ZIP.
+
+Source `ea00e0942546aff3e1c7d9de3b6e96ad0c1177b4` extracts the unchanged
+path policy into `_admit_report_paths() -> None`. The Pydantic after-validator
+and `execute()` call that ordinary method. Messages, exception chaining,
+prepared-instance identity and all four public tests are preserved; no cast,
+suppression, compatibility alias or duplicate policy is introduced.
+Its green preview `88c736b117bbb7431f2aef2203279868d67002dc` has the
+same tree as the source HEAD, `2d339ae9a933fa5a27207d61b9577ab47d77e3db`.
+The four public cases pass at log5443,5447,5451,5456; the terminal summary
+is log5894. This qualifies that source population, not a newer documentation
+or integration HEAD.
+
+[Independent review and ledger][v16-source-review] record source admission,
+publication identity, nested reuse and failure propagation. Cubic's success
+on the two-parent `2f68060c` commit explicitly skipped AI review; later
+COMMENTED reviews cover their stated test deltas. No human approval or
+tracker identity is inferred from these checks.
+
+**Current action ledger.** Commands below ran only in the stated native CI
+checkout. Source and documentation actions use the GitHub connector.
+
+| item | command | directory | exit | decisive output | receipt/SHA | file:line |
+| --- | --- | --- | --- | --- | --- | --- |
+| Relocation RED | `make setup` / `make check` / `make tests` | `/home/runner/work/flext-infra/flext-infra` | 2 at tests | Domain admission absent after operation; atomic writer refuses symlink; 1 failed, 2,467 passed | [47656569512/job146104249608][v16-profile-relocation-red], `1ffd32cc` | log:5486–5517,5535; cprofile_report.py:77 |
+| Owner repair | Read immutable commit and contract through GitHub | `flext-sh/flext-infra` | API success | Preserve concurrent one-line reuse of existing domain validation | `0cfc00cb31706f6a8d7765cde88aa55429567832` | cprofile_report.py:381 |
+| Repair qualification | `make setup` / `make check` | `/home/runner/work/flext-infra/flext-infra` | 2 at check | Ruff 0; Pyrefly 1; tests and FULL skipped; literal finding unverified | [47657095251/job146105930547][v16-profile-recheck], `0cfc00cb` | log:488–508 |
+| Typed owner qualification | `make setup` / `make check` / `make tests` | `/home/runner/work/flext-infra/flext-infra` | 0 | Four public regressions and 2,673 total tests passed; zero warnings | [47657550943/job146107362364][v16-profile-qualified], `ea00e094` | log:5443,5447,5451,5456,5894; cprofile_report.py:82–119,387 |
+| Handoff update | GitHub tree/commit/ref with expected HEAD | `flext-sh/flext-infra` | unverified until publication | Preserve prior checkpoints; record each terminal result independently | Publication SHA and subsequent CI belong in PR #3034 checkpoint | docs/guides/flext-wip-status-2026-11-30.md:35 |
+
+**Parent preservation.** The observed FLEXT integration is
+`6d4dc1e4c767848b1d23345e9e8679efc71a6886`, the merge of #800,
+which only advances the Core gitlink to
+`20296849176d1516bf9184e4520b093163a05761` (Core #849).
+Its first parent `97c59aa30068d62cf2660f95e2f6dad48f9e8269` is the
+preserved merge of #772.
+#769 is merged at `0641b4903353c5f22770945928743ec1e628d389`.
+#773 is closed without its own PR merge, but the [fresh ancestry comparison][v16-parent773]
+proves its original head `35d2e9d13f3754457b4d7ff265957a796bb35dc8`
+is an ancestor of `97c59aa3` (behind 0; merge-base equals that head),
+which is the direct parent of `6d4dc1e4`. No recreation or cleanup is authorized by this observation.
+The parent still records Infra gitlink
+`86d1dd78abb041843b793e708fef768b58de05a8`. Child qualification must
+precede a separate parent gitlink adoption and a new consumer receipt.
+
+**Remaining boundary.** The first broad acceptance still requires a valid
+cProfile baseline and the original public facade consumer. Profile ownership
+and readable native bytes do not prove cross-thread cumulative attribution.
+The bounded destination repair does not qualify a new CPython runtime or
+substitute latency spans for cProfile. The latest candidate still needs its
+own green gates, required review, integration and integrated public proof.
+Beads, OpenViking, native coordination, code-review-graph and unpublished
+WIP remain **unverified**. No DONE or tracker closure is asserted.
+
+**Current continuation prompt — revision 1.6.**
+
+```text
+Continue a entrega AI Hub/FLEXT pelo primeiro aceite ainda não comprovado.
+Use somente o conector GitHub e o feedback do CI. Leia este checkpoint 1.6
+e a continuação Infra #3034. Revalide refs, HEADs, reviews e recibos.
+Não retome o prompt 1.5 abaixo como estado atual. Não reabra entregas
+#2948/#2949/#2950/#2960 nem recrie os reparos concorrentes.
+
+Preserve o owner único de admissão do perfil em ea00e094 e a retirada
+do adaptador de compatibilidade integrada em 075d2577. Revalide o HEAD
+documental/resultante; o verde 2673/96.59s pertence apenas a ea00e094.
+Mantenha separados todos os REDs, o cancelamento ef9 e o Release ESTALE
+em 8cf506a9. O diagnóstico literal dos ZIPs não lidos segue unverified.
+
+O aceite original exige baseline cProfile válido e o consumidor público
+test_removed_provider_leaves_the_regenerated_facade sob dois segundos.
+Provider/init atualmente marcados slow não foram cobertos pelo verde
+ordinário. Não altere seleção, limites ou semântica para satisfazer o gate.
+Não restaure o filtro de threads aposentado. Spans não substituem cProfile.
+
+Rope 1745c16c/dc.11 está coerente e instalado no recibo registrado.
+Adotar outra revisão exige catálogo→geração/check→make upg→make setup
+→SHA instalado→consumidor público, pelos escritores e rotas canônicos.
+Não gere locks/projeções à mão nem crie gatilhos de manutenção.
+
+Integre o filho qualificado, depois o gitlink do pai em commit separado.
+Preserve as PRs pai 769/772 integradas e a ancestralidade comprovada
+de 773; preserve Core, CLI, Meltano, AIHub e todos os WIPs concorrentes.
+Registre item|command|directory|exit|decisive output|receipt/SHA|file:line.
+Beads/OpenViking/coordenação/code-review-graph/WIP local: unverified.
+Renove evidências a cada HEAD. Até o escopo integral comprovado, IN PROGRESS.
+```
+
+<!-- checkpoint-v1.6:end -->
 
 <!-- checkpoint-v1.5:start -->
 
@@ -1103,6 +1503,9 @@ Declare DONE apenas após todo o aceite integrado; até lá, IN PROGRESS.
 | 1.3     | 2026-11-30 | Marlon Costa, Datacosmos | Preserved concurrent documentation; added parent #773 and auto-merge risks, historical preservation and cleanup evidence, native document convergence and the refreshed continuation prompt                 |
 | 1.4     | 2026-11-30 | Codex                    | Recorded #2953 integration CI, installed Rope identity, Sonar and maintenance admission.                                                                                                                    |
 | 1.5     | 2026-12-01 | Marlon Costa, Datacosmos | Reconciled Infra/Release/fleet receipts and concurrent population/diagnostic retirement; preserved history; recorded the native cProfile/toolchain decision, maintenance boundary and current continuation. |
+| 1.6     | 2026-12-06 | Marlon Costa, Datacosmos | Preserved the concurrent profiling repair and compatibility retirement; recorded exact RED, cancelled and green receipts, installed dc.11, parent ancestry, remaining original acceptance and current continuation. |
+| 1.7     | 2026-12-06 | Marlon Costa, Datacosmos | Preserved the four-case green and direct-consumer RED; extended the existing Result failure boundary; clarified integration tip versus delivery HEAD and refreshed continuation. |
+| 1.8     | 2026-12-06 | Marlon Costa, Datacosmos | Recorded qualified and integrated profiling source, preserved cancelled runs and independent Git timeout, and bounded the next parent adoption without transferring causal proof. |
 
 [old-pr]: https://github.com/flext-sh/flext-infra/pull/2942
 [parent-pr]: https://github.com/flext-sh/flext/pull/769
@@ -1203,3 +1606,47 @@ Declare DONE apenas após todo o aceite integrado; até lá, IN PROGRESS.
 
 [v15-cleanup-ci]: https://github.com/flext-sh/flext-infra/actions/runs/46646824376/job/142640174097
 [v15-cleanup-plan]: https://github.com/flext-sh/flext-infra/actions/runs/46646824332
+
+[v16-integration-ci]: https://github.com/flext-sh/flext-infra/actions/runs/47655414995/job/146100593321
+[v16-profile-pr]: https://github.com/flext-sh/flext-infra/pull/3034
+[v16-profile-red]: https://github.com/flext-sh/flext-infra/actions/runs/47654158553/job/146096642852
+[v16-profile-repair]: https://github.com/flext-sh/flext-infra/actions/runs/47655042050/job/146099423953
+[v16-profile-expanded]: https://github.com/flext-sh/flext-infra/actions/runs/47655426098/job/146100626708
+[v16-profile-typed]: https://github.com/flext-sh/flext-infra/actions/runs/47655854282/job/146101953477
+[v16-profile-relocation]: https://github.com/flext-sh/flext-infra/actions/runs/47656082433/job/146102765679
+[v16-source-review]: https://github.com/flext-sh/flext-infra/pull/3034#issuecomment-7458278084
+[v16-parent773]: https://github.com/flext-sh/flext/compare/35d2e9d13f3754457b4d7ff265957a796bb35dc8...97c59aa30068d62cf2660f95e2f6dad48f9e8269
+
+[v16-tip-ci]: https://github.com/flext-sh/flext-infra/actions/runs/47656502677/job/146104033441
+[v16-tip-release]: https://github.com/flext-sh/flext-infra/actions/runs/47656502673/job/146105496236
+[v16-profile-relocation-red]: https://github.com/flext-sh/flext-infra/actions/runs/47656569512/job/146104249608
+[v16-profile-recheck]: https://github.com/flext-sh/flext-infra/actions/runs/47657095251/job/146105930547
+
+[v16-profile-qualified]: https://github.com/flext-sh/flext-infra/actions/runs/47657550943/job/146107362364
+[v16-profile-owner]: https://github.com/flext-sh/flext-infra/commit/ea00e0942546aff3e1c7d9de3b6e96ad0c1177b4
+
+[v17-service]: https://github.com/flext-sh/flext-core/blob/c191941bdb08797647d9c8d234bbedda77992c46/src/flext_core/service.py#L19
+[v17-result-adr]: https://github.com/flext-sh/flext/blob/6d4dc1e4c767848b1d23345e9e8679efc71a6886/docs/architecture/adr/001-railway-oriented-programming.md#L25
+[v17-document-ci]: https://github.com/flext-sh/flext-infra/actions/runs/47658121254/job/146109294610
+[v17-direct-red]: https://github.com/flext-sh/flext-infra/actions/runs/47658492516/job/146110370496
+
+[v18-repair-cancelled]: https://github.com/flext-sh/flext-infra/actions/runs/47659112939/job/146112317452
+[v18-five-case-cancelled]: https://github.com/flext-sh/flext-infra/actions/runs/47659199139/job/146112679112
+[v18-git-timeout]: https://github.com/flext-sh/flext-infra/actions/runs/47659554901/job/146113802542
+[v18-concurrent-ci]: https://github.com/flext-sh/flext-infra/actions/runs/47660223980/job/146115833076
+[v18-integrated-ci]: https://github.com/flext-sh/flext-infra/actions/runs/47660597956/job/146116997854
+[v18-integrated-docs]: https://github.com/flext-sh/flext-infra/actions/runs/47660597897
+
+[v18-integrated-release]: https://github.com/flext-sh/flext-infra/actions/runs/47660597932
+[v18-integrated-sonar]: https://github.com/flext-sh/flext-infra/runs/146117747671
+[v18-document-ci]: https://github.com/flext-sh/flext-infra/actions/runs/47661439518/job/146119638880
+[v18-parent-baseline]: https://github.com/flext-sh/flext/actions/runs/47657123628/job/146106019679
+[v18-source-review]: https://github.com/flext-sh/flext-infra/pull/3034#issuecomment-7459180202
+[v18-declarations]: https://github.com/flext-sh/flext-infra/blob/08e0bf4486521d24c50a7849913966715f464dd7/src/flext_infra/_utilities/_git/worktree_roots.py#L88-L104
+[v18-gitmodules-parser]: https://github.com/flext-sh/flext-infra/blob/08e0bf4486521d24c50a7849913966715f464dd7/src/flext_infra/_utilities/_git/worktree_roots.py#L237-L245
+
+[v18-sonar-analyses]: https://sonarcloud.io/api/project_analyses/search?project=flext-sh_flext-infra&branch=0.12.0-dev&ps=100
+[v18-sonar-issues]: https://sonarcloud.io/api/issues/search?componentKeys=flext-sh_flext-infra&branch=0.12.0-dev&resolved=false&impactSoftwareQualities=SECURITY&sinceLeakPeriod=true&ps=100
+[v18-secret-snapshot]: https://github.com/flext-sh/flext-infra/blob/c33f9b697c11899cb213fa6ae5e6e24b59994fce/src/flext_infra/config/rules/ast-grep/tests/__snapshots__/test-secret-literal-bind-snapshot.yml
+[v18-profile-link]: https://github.com/flext-sh/flext-infra/blob/c33f9b697c11899cb213fa6ae5e6e24b59994fce/src/flext_infra/_pytest/clock.py#L467
+[v18-rule-test-classification]: https://github.com/flext-sh/flext-infra/pull/3027

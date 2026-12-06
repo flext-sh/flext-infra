@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
-from flext_infra import config
+from flext_infra import config, u
 from flext_infra.docs import FlextInfraDocGenerator
 from tests import c, p, r, tm
 from tests._utilities import (
@@ -187,6 +187,22 @@ class TestsFlextInfraUtilitiesDocsFixture:
         )
 
         return workspace
+
+    @staticmethod
+    def render_ci_workflow(spec: p.Infra.GithubWorkflowRenderSpec) -> str:
+        """Render the CI workflow through its native template owner.
+
+        Returns:
+            The rendered CI workflow.
+
+        """
+        template = (
+            u.Infra.codegen_templates_root(config.Infra.codegen)
+            / "base"
+            / c.Infra.GITHUB_WORKFLOWS_RELATIVE_PATH
+            / "ci.yml.j2"
+        )
+        return tm.ok(u.Cli.template_render(template, spec))
 
     @staticmethod
     def create_github_workspace(
