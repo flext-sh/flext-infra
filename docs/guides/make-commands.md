@@ -526,8 +526,10 @@ the commit-hook context, that phase then requires the read-only projection verdi
 local gate. Under `CI=C`, complete checking selects the declared commit-stage
 partition and omits projection and documentation validation. The generated commit
 hook requests `primary`, so it runs the prerequisites rather than that complete
-partition. A primary success is not evidence of complete verification. A dirty or
-changing tree is never a check condition.
+partition. The Make check recipe passes the detected commit-hook token to the
+workspace checker so that it skips local convergence. A primary success is not
+evidence of complete verification. A dirty or changing tree is never a check
+condition.
 
 ### Runtime Integrity and Report Receipts
 

@@ -347,6 +347,26 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
 
     @staticmethod
     @c.Tests.MARK.slow
+    def test_workspace_check_passes_the_commit_token_to_the_recipe(
+        tmp_path: Path,
+    ) -> None:
+        """The Make-only hook context reaches the native checker process."""
+        root, _ = u.Tests.render_make_environment(
+            tmp_path, c.Infra.MakeProfile.STANDALONE
+        )
+        ci = config.Infra.codegen.make.ci
+        rendered = (root / "Makefile").read_text(encoding="utf-8")
+        recipe = rendered.split("\n_builtin_check_all:", 1)[1].splitlines()[1]
+        tm.that(
+            recipe,
+            has=(
+                f"$(if $(filter {ci.pre_commit_value},$({ci.variable})),"
+                f"{ci.variable}={ci.pre_commit_value} )"
+            ),
+        )
+
+    @staticmethod
+    @c.Tests.MARK.slow
     def test_lints_recipe_runs_exactly_the_declared_gates(tmp_path: Path) -> None:
         """The fast lints recipe passes one ``--gates`` per typed declared gate."""
         root, _ = u.Tests.render_make_environment(
