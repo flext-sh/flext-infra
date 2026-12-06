@@ -107,7 +107,7 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
             A receipt once the captured path alone leaves the index.
 
         Raises:
-            TypeError: If the native index lock has an invalid capability or descriptor.
+            TypeError: If the native index lock returns an invalid descriptor.
             ValueError: If the path is absolute/traversing, the entry changed
                 after planning, or the locked index has no captured bytes.
 
@@ -129,9 +129,6 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
             msg = "the locked index has no captured bytes"
             raise ValueError(msg)
         lock = LockedFD(index_path)
-        if type(lock) is not LockedFD:
-            msg = "native gitdb LockedFD does not provide the index lock contract"
-            raise TypeError(msg)
         committed = False
         try:
             descriptor = lock.open(write=True, stream=False)

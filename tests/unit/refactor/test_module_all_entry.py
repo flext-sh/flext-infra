@@ -43,7 +43,7 @@ class TestsFlextInfraModuleAllEntry:
     @staticmethod
     def test_incomplete_annotation_keeps_later_exports() -> None:
         """A long incomplete declaration cannot consume a later assignment."""
-        prefix = "__all__: list[str]" + " " * 32_768 + "\n"
+        prefix = "__all__: list[str]" + " " * 1_048_576 + "\n"
         source = prefix + '__all__ = ["alpha", "beta"]\n'
 
         rewritten = u.Infra.strip_module_all_entry(source, "beta")
