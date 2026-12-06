@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, MutableMapping, Sequence
 from functools import lru_cache
+from pathlib import Path
 
 from flext_cli import u
 
@@ -27,7 +28,7 @@ class FlextInfraUtilitiesManagedConflicts:
             Whether the exact content is valid TOML.
 
         """
-        return u.Cli.toml_mapping_from_text(content) is not None
+        return u.Cli.toml_parse_text(content) is not None
 
     @staticmethod
     def _toml_quote_after_line(line: str, quote: str | None) -> str | None:
@@ -71,7 +72,7 @@ class FlextInfraUtilitiesManagedConflicts:
     @classmethod
     def _toml_paths(
         cls,
-        payload: t.JsonMapping,
+        payload: Mapping[str, t.Cli.TomlRuntimeSource],
         prefix: tuple[str, ...] = (),
     ) -> tuple[tuple[str, ...], ...]:
         """Read semantic key paths already decoded by the native TOML parser."""
@@ -95,7 +96,7 @@ class FlextInfraUtilitiesManagedConflicts:
         """Decode a complete native table/AoT header without a parallel grammar."""
         if not line.lstrip().startswith("["):
             return r[tuple[str, ...]].ok(())
-        parsed = u.Cli.toml_mapping_from_text_result(line)
+        parsed = u.Cli.toml_read_document(Path(c.PYPROJECT_FILENAME), source=line)
         if parsed.failure:
             return r[tuple[str, ...]].from_failure(parsed)
         paths = cls._toml_paths(parsed.value)
@@ -131,7 +132,9 @@ class FlextInfraUtilitiesManagedConflicts:
     ) -> p.Result[tuple[tuple[str, ...], ...]]:
         """Keep value paths and explicit headers of a complete native unit."""
         prefix = f"{section[0]}\n" if section[0] else ""
-        parsed = u.Cli.toml_mapping_from_text_result(prefix + source)
+        parsed = u.Cli.toml_read_document(
+            Path(c.PYPROJECT_FILENAME), source=prefix + source
+        )
         if parsed.failure:
             return r[tuple[tuple[str, ...], ...]].from_failure(parsed)
         paths = [path for path in cls._toml_paths(parsed.value) if path != section[1]]
@@ -151,7 +154,7 @@ class FlextInfraUtilitiesManagedConflicts:
             quote = cls._toml_quote_after_line(line, quote)
             if (
                 quote is None
-                and u.Cli.toml_mapping_from_text("".join(pending)) is not None
+                and u.Cli.toml_parse_text("".join(pending)) is not None
             ):
                 pending.clear()
         return r[tuple[tuple[str, ...], ...]].ok(tuple(paths))
@@ -172,7 +175,9 @@ class FlextInfraUtilitiesManagedConflicts:
         pending: list[str] = []
         managed = False
         for line in source.splitlines(keepends=True):
-            header = cls._header_path(line) if not pending else r[tuple[str, ...]].ok(())
+            header = (
+                cls._header_path(line) if not pending else r[tuple[str, ...]].ok(())
+            )
             if header.failure:
                 return r[str].from_failure(header)
             if header.value:
@@ -406,7 +411,7 @@ class FlextInfraUtilitiesManagedConflicts:
             quote = cls._toml_quote_after_line(line, quote)
             if (
                 quote is None
-                and u.Cli.toml_mapping_from_text("".join(pending)) is not None
+                and u.Cli.toml_parse_text("".join(pending)) is not None
             ):
                 recovered.extend(pending)
                 pending.clear()

@@ -149,3 +149,63 @@ class TestsFlextInfraManagedConflictAuthorialBoundaries:
         source = f'[{owned}]\nscan_dirs = ["src"]\n' + authored
         tm.that(u.Cli.toml_parse_text(source), none=False)
         tm.that(tm.ok(u.Infra.pyproject_regeneration_source(source)), eq=authored)
+
+    @staticmethod
+    @c.Tests.MARK.parametrize("temporal_side", ["current", "incoming", "ancestor"])
+    def test_conflict_recovery_accepts_native_temporal_values(
+        temporal_side: str,
+    ) -> None:
+        """Every conflict side retains native TOML values without a JSON projection."""
+        spec = tm.ok(u.Infra.pyproject_managed_file())
+        owned = u.Cli.toml_dot_path(*c.Infra.CONFORM_NAMESPACE_TABLE)
+        prefix = f"[{owned}]\n"
+        alternatives = dict.fromkeys(
+            ("current", "incoming", "ancestor"), 'stamp = "keep"\n'
+        )
+        alternatives[temporal_side] = "stamp = 2026-12-06\n"
+        for value in alternatives.values():
+            tm.that(u.Cli.toml_parse_text(prefix + value), none=False)
+        recovered = tm.ok(
+            u.Infra.recover_managed_toml(
+                prefix
+                + f"<<<<<<< HEAD\n{alternatives['current']}"
+                + f"||||||| base\n{alternatives['ancestor']}"
+                + f"=======\n{alternatives['incoming']}"
+                + ">>>>>>> incoming\n",
+                conflict_sections=spec.conflict_sections,
+            )
+        )
+        tm.that(recovered, eq=prefix + alternatives["current"])
+        tm.that(u.Cli.toml_parse_text(recovered), none=False)
+
+    @staticmethod
+    @c.Tests.MARK.parametrize("layout", ["inline", "aot", "fragmented"])
+    def test_conflict_recovery_reads_native_temporal_container_paths(
+        layout: str,
+    ) -> None:
+        """Read inline, array and fragmented tables without converting their values."""
+        spec = tm.ok(u.Infra.pyproject_managed_file())
+        owned = u.Cli.toml_dot_path(*c.Infra.CONFORM_NAMESPACE_TABLE)
+        prefix = f"[{owned}]\n"
+        current = 'stamp = "current"\n'
+        incoming = {
+            "inline": (
+                'settings = { stamp = 2026-12-06, nested = { label = "keep" } }\n'
+            ),
+            "aot": f"[[{owned}.rows]]\nstamp = 2026-12-06\n",
+            "fragmented": (
+                f"[{owned}.first]\nstamp = 2026-12-06\n"
+                f"[{owned}.second]\nenabled = true\n"
+                f'[{owned}.first.child]\nlabel = "keep"\n'
+            ),
+        }[layout]
+        tm.that(u.Cli.toml_parse_text(prefix + incoming), none=False)
+        recovered = tm.ok(
+            u.Infra.recover_managed_toml(
+                prefix
+                + f"<<<<<<< HEAD\n{current}=======\n{incoming}>>>>>>> incoming\n",
+                conflict_sections=spec.conflict_sections,
+            )
+        )
+        tm.that(recovered, eq=prefix + current)
+        tm.that(u.Cli.toml_parse_text(recovered), none=False)
