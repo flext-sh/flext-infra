@@ -1,6 +1,9 @@
 # Execution context
 
-<!-- Revision 2026-12-02.1; supersedes 2026-12-01.3; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!--
+Revision 2026-12-06.4; supersedes 2026-12-06.3.
+Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
+-->
 
 <!-- TOC START -->
 
@@ -4026,11 +4029,17 @@ The CLI entry profiles the whole command once. The generated gen, mod, check and
 tests recipes declare the destination through `FLEXT_INFRA_PROFILE_OUTPUT` (make
 `generation_profile_path`, `modification_profile_path`, `check_profile_path` and
 `tests_profile_path`).
+The clock elects the immutable capture path and asks the report owner to prepare
+its publication before creating directories, starting the profiler or invoking
+the command. That preparation validates one report model. Finalization rechecks
+the current paths through the report owner's single admission policy before
+reading or rendering the same model; the captured operation may have moved its
+directory. Nested operations join the current capture before this preparation
+and create no additional report destination. When execution refuses a current
+report path, its typed result carries the original exception; the CLI finalizer
+propagates that cause through `unwrap()`.
 The check route's captured checker child writes its own profile beside its gate
-receipts. The private
-`flext_infra._profile_entry` module survives only as a deprecated pass-through for
-Makefiles not yet regenerated, and is deleted once none calls it (bead
-`flext-dngq7`). Raw profiles,
+receipts. Profiling enters through the public `python -m flext_infra` CLI. Raw profiles,
 including the existing clock's immutable per-invocation versions, remain in the
 authenticated exact worktree Git control directory's report tree; they are not
 copied into the source repository. The report reader admits a selected native
