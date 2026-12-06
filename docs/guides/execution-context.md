@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-12-02.1; supersedes 2026-12-01.3; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-12-06.1; supersedes 2026-12-02.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -464,10 +464,13 @@ setup timeout. The earlier `flext-r3rs4` measurement found about 1 GB copied per
 environment, twice per upgrade; native setup qualification must still establish
 that cost stays inside its declared bound.
 
-A sync that already satisfies the lock changes nothing, so changing the configured
-link mode alone does not migrate existing hardlinked files. Fresh CI environments
-exercise the new policy. Existing environments require a native reinstallation
-receipt before claiming inode isolation; an unchanged sync is not that receipt.
+A sync that already satisfies the lock changes nothing. This repair does not
+migrate existing environments; a no-op sync preserves their installed files.
+Fresh CI and bootstrap environments exercise the copy default only after native
+generation adopts it in the setup and project configuration. Migration of
+existing environments remains an open prerequisite for claiming their inode
+isolation. The environment-provisioning owner still needs to define and qualify
+that migration path.
 No run stages, copies or exchanges a second environment. Bytecode follows uv's
 native default (compiled by Python on first import). The editable binding, its environment-owned receipt and the real
 Python/console validation follow the sync. No sync targets a directory without its
