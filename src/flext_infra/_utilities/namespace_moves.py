@@ -956,7 +956,7 @@ class FlextInfraUtilitiesRefactorNamespaceMoves:
     ) -> Sequence[str]:
         """Collect missing runtime alias imports for a complete target module.
 
-        Invalid target syntax propagates from the native parser.
+        Target syntax errors propagate when moved aliases are present.
 
         Returns:
             The resulting ``Sequence[str]``.
