@@ -1010,6 +1010,9 @@ class FlextInfraWorkspaceEnvironmentProvenance(
     ) -> p.Result[bool]:
         """Prove one installed artifact's path inventory stays environment-owned.
 
+        Relative entries use the path file's directory. Literal paths are checked
+        even when their targets do not exist.
+
         Returns:
             The resulting ``p.Result[bool]``.
 
@@ -1020,10 +1023,12 @@ class FlextInfraWorkspaceEnvironmentProvenance(
         for file in files:
             if str(file).endswith(".pth"):
                 path = Path(str(distribution.locate_file(file)))
-                for line in path.read_text(encoding="utf-8").splitlines():
-                    if Path(line).is_absolute() and not Path(
-                        line,
-                    ).resolve().is_relative_to(
+                for line in path.read_text(encoding="utf-8-sig").splitlines():
+                    if not line.strip() or line.startswith(
+                        ("#", "import ", "import\t"),
+                    ):
+                        continue
+                    if not (path.parent / line.rstrip()).resolve().is_relative_to(
                         environment_root.resolve(),
                     ):
                         return r[bool].fail(
