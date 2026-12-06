@@ -310,7 +310,8 @@ class TestsFlextInfraCodegenMakeVerbs:
 
         tm.that(
             makefile,
-            has=("upg: _builtin_require_workspace _upg_toolchain"),
+            has="upg: _builtin_require_workspace _upg_toolchain",
+            lacks="_builtin_require_github_credential",
         )
         # A fresh checkout is trusted before anything resolves a Mise-managed
         # executable.

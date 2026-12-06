@@ -18,7 +18,7 @@ _STATUS = m.Infra.MakeVerbSpec(name="status", description="Probe the active runt
 
 
 class TestsFlextInfraCodegenMakeAuthentication:
-    """Prove the one credential reaches tools and local operations need none."""
+    """Prove local verbs run without extracting a stored GitHub credential."""
 
     @staticmethod
     def _write_gh_config(tmp_path: Path, token: str) -> Path:

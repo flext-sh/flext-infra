@@ -1123,7 +1123,17 @@ class TestsFlextInfraCodegenMakeEnvironment:
         makefile = (project_root / c.Infra.MAKEFILE_FILENAME).read_text(
             encoding="utf-8",
         )
-        tm.that(makefile, lacks=["gh auth token", "export GITHUB_TOKEN GH_TOKEN"])
+        tm.that(
+            makefile,
+            lacks=[
+                "gh auth token",
+                "GITHUB_CREDENTIAL_",
+                "GITHUB_AUTH_SOURCE",
+                "GITHUB_TOKEN",
+                "GH_TOKEN",
+                "MISE_GITHUB_TOKEN",
+            ],
+        )
 
     @staticmethod
     def test_public_gate_fails_closed_before_managed_environment_exists(
