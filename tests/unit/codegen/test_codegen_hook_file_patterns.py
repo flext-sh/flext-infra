@@ -11,8 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from flext_infra import config
-from tests import m, tm, u
+from tests import config, m, tm, u
 
 
 class TestsFlextInfraCodegenHookFilePatterns:
