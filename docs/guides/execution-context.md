@@ -4026,6 +4026,11 @@ The CLI entry profiles the whole command once. The generated gen, mod, check and
 tests recipes declare the destination through `FLEXT_INFRA_PROFILE_OUTPUT` (make
 `generation_profile_path`, `modification_profile_path`, `check_profile_path` and
 `tests_profile_path`).
+The clock elects the immutable capture path and asks the report owner to prepare
+its publication before creating directories, starting the profiler or invoking
+the command. That preparation validates one report model; finalization executes
+the same admitted model. Nested operations join the current capture before this
+preparation and create no additional report destination.
 The check route's captured checker child writes its own profile beside its gate
 receipts. The private
 `flext_infra._profile_entry` module survives only as a deprecated pass-through for

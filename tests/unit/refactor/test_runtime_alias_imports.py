@@ -6,7 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from tests import c, p, tm, u
+from tests import c, m, p, tm, u
 
 
 class TestsFlextInfraRuntimeAliasImports:
@@ -20,7 +20,7 @@ class TestsFlextInfraRuntimeAliasImports:
         fixture_tree: p.Tests.FixtureTree,
         case: str,
     ) -> tuple[str, tuple[str, ...], tuple[str, ...]]:
-        """Read original inputs and expected imports from physical fixtures.
+        """Read physical inputs and render expected imports from their owner.
 
         Returns:
             The source, moved blocks and expected imports with original whitespace.
@@ -31,9 +31,12 @@ class TestsFlextInfraRuntimeAliasImports:
             (scenario / "source.py").read_bytes().decode(c.DEFAULT_ENCODING),
             ((scenario / "block.py").read_bytes().decode(c.DEFAULT_ENCODING),),
             tuple(
-                (scenario / "expected_imports.py")
-                .read_text(encoding=c.DEFAULT_ENCODING)
-                .splitlines()
+                tm.ok(
+                    u.Cli.template_render(
+                        scenario / "expected_imports.py.j2",
+                        m.Metadata(metadata_value=c.Infra.PKG_CORE_UNDERSCORE),
+                    ),
+                ).splitlines()
             ),
         )
 

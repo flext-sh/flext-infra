@@ -11,6 +11,7 @@ import os
 import pstats
 import re
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Literal, Self, override
 
@@ -48,8 +49,11 @@ class FlextInfraCProfileReport(s[bool]):
     ] = None
 
     @classmethod
-    def report_capture(cls, profile: Path) -> None:
-        """Emit the configured bounded report for one immutable native capture.
+    def prepare_capture(cls, profile: Path) -> Callable[[], None]:
+        """Admit an immutable capture and return its bounded report publication.
+
+        Returns:
+            The report publication using the admitted capture and settings.
 
         Raises:
             ValueError: If the capture has no authenticated repository owner.
@@ -61,14 +65,19 @@ class FlextInfraCProfileReport(s[bool]):
             raise ValueError(msg)
         output = profile.with_suffix(".summary.txt")
         policy = config.Infra.tooling.tools.pytest
-        cls(
+        report = cls(
             repository_root=root,
             profile=profile,
             output=output,
             sort=policy.profile_sort,
             limit=policy.profile_limit,
-        ).execute().unwrap()
-        sys.stderr.write(output.read_text(encoding="utf-8"))
+        )
+
+        def publish() -> None:
+            report.execute().unwrap()
+            sys.stderr.write(output.read_text(encoding="utf-8"))
+
+        return publish
 
     @m.model_validator(mode="after")
     def _validate_report_paths(self) -> Self:
