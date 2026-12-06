@@ -16,6 +16,65 @@ from flext_infra import c, m, p, t, u
 class FlextInfraCodemodSnapshotReconciler:
     """Resolve fixture owners and report snapshots no rule or test produces."""
 
+    @classmethod
+    def project_test_directories(
+        cls,
+        project_root: Path,
+        *,
+        project: p.Infra.ProjectSpec | None,
+        excluded_roots: Sequence[Path] = (),
+    ) -> tuple[str, ...]:
+        """Resolve declared rule tests owned by this repository's packages.
+
+        Package discovery uses only the checkout's source and flat layouts.
+        Installed providers and separate member repositories own their scopes.
+
+        Returns:
+            Repository-relative test directories from the owned catalogs.
+
+        """
+        root = project_root.resolve()
+        search_paths = (str(root / c.Infra.DEFAULT_SRC_DIR), str(root))
+        package_names = (
+            (
+                project.package_name,
+                *project.root_packages,
+                *project.repository_namespace_packages,
+            )
+            if project is not None
+            else (u.Infra.project_package_name(root),)
+        )
+        providers = {root}
+        for name in package_names:
+            if not name:
+                continue
+            package = u.Infra.declared_package_dir(name, search_paths=search_paths)
+            if package is not None:
+                providers.add(package)
+        excluded = tuple(path.resolve() for path in excluded_roots)
+        test_dirs: set[str] = set()
+        for provider in sorted(providers):
+            config_path = provider / c.Infra.CODEMOD_CONFIG_RELPATH
+            if not config_path.is_file():
+                continue
+            resolved = config_path.resolve()
+            if not resolved.is_relative_to(root) or any(
+                resolved.is_relative_to(member) for member in excluded
+            ):
+                continue
+            directories = cls.fixture_directories(
+                config_path.parent,
+                require_tests=False,
+            )
+            for directory in directories.test_dirs:
+                resolved_directory = directory.resolve()
+                if any(
+                    resolved_directory.is_relative_to(member) for member in excluded
+                ):
+                    continue
+                test_dirs.add(resolved_directory.relative_to(root).as_posix())
+        return tuple(sorted(test_dirs))
+
     @staticmethod
     def config_root(rule: Path) -> Path:
         """Resolve the nearest ast-grep configuration that owns a rule.
@@ -34,14 +93,26 @@ class FlextInfraCodemodSnapshotReconciler:
         raise ValueError(msg)
 
     @classmethod
-    def fixture_directories(cls, config_root: Path) -> p.Infra.ModFixtureDirectories:
+    def fixture_directories(
+        cls,
+        config_root: Path,
+        *,
+        require_tests: bool = True,
+    ) -> p.Infra.ModFixtureDirectories:
         """Resolve only declared fixture directories without crossing symlinks.
+
+        Scope discovery permits catalogs without tests; fixture operations
+        still require their test configuration by default.
 
         Returns:
             The resulting ``m.Infra.ModFixtureDirectories``.
 
         """
-        return cls._configuration_directories(config_root, fixtures=True)
+        return cls._configuration_directories(
+            config_root,
+            fixtures=True,
+            require_tests=require_tests,
+        )
 
     @classmethod
     def scanner_directories(cls, config_root: Path) -> p.Infra.ModFixtureDirectories:
@@ -59,6 +130,7 @@ class FlextInfraCodemodSnapshotReconciler:
         config_root: Path,
         *,
         fixtures: bool,
+        require_tests: bool = True,
     ) -> p.Infra.ModFixtureDirectories:
         """Read one configuration through the shared declared-directory owner.
 
@@ -78,6 +150,7 @@ class FlextInfraCodemodSnapshotReconciler:
             config_path,
             payload,
             fixtures=fixtures,
+            require_tests=require_tests,
         )
         resolved = cls._resolved_directories(
             config_root,
@@ -96,6 +169,7 @@ class FlextInfraCodemodSnapshotReconciler:
         payload: Mapping[str, t.JsonValue],
         *,
         fixtures: bool,
+        require_tests: bool = True,
     ) -> Mapping[str, Sequence[t.JsonValue]]:
         """Read every declared fixture directory list from the ast-grep config.
 
@@ -119,7 +193,10 @@ class FlextInfraCodemodSnapshotReconciler:
             declared[key] = raw_value
         if not fixtures:
             return declared
-        raw_test_configs = payload.get(c.Infra.CODEMOD_TEST_CONFIGS_KEY)
+        raw_test_configs = payload.get(
+            c.Infra.CODEMOD_TEST_CONFIGS_KEY,
+            None if require_tests else (),
+        )
         if not isinstance(raw_test_configs, Sequence) or isinstance(
             raw_test_configs,
             str,
