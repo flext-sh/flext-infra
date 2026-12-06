@@ -378,6 +378,7 @@ class FlextInfraCProfileReport(s[bool]):
             The resulting ``p.Result[bool]``.
 
         """
+        self._validate_report_paths()
         if not self.profile.is_file():
             return r[bool].fail(f"cProfile artifact does not exist: {self.profile}")
         stream = io.StringIO()
