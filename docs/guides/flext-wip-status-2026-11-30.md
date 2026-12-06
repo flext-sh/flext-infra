@@ -32,17 +32,162 @@ SPDX-License-Identifier: MIT
 
 ### Document control
 
-- Version: **1.7**.
+- Version: **1.8**.
 - Date: **2026-12-06**, America/Sao_Paulo.
 - Author: **Marlon Costa <marlon.costa@datacosmos.com.br>**, Datacosmos.
 - Delivery status: **IN PROGRESS**.
 - Repository: `flext-sh/flext-infra`.
-- Current bounded continuation: [PR #3034][v16-profile-pr], branch
-  `fix/profile-destination-admission-20261206`, against `0.12.0-dev`.
+- Integrated bounded source delivery: [PR #3034][v16-profile-pr],
+  merge `c33f9b697c11899cb213fa6ae5e6e24b59994fce`.
+- Documentary continuation: branch `docs/wip-profile-receipts-20261206`,
+  against `0.12.0-dev`. Revalidate its PR and integration refs before acting.
   Preserve the original facade acceptance and every concurrent contribution.
   Documentary #2950, continuation #2960 and historical #2948/#2949 are merged.
 - Publication scope: refresh the requested handoff with exact current receipts;
   preserve earlier revision-bound records and their unresolved acceptances.
+
+<!-- checkpoint-v1.8:start -->
+
+**Current execution checkpoint — revision 1.8, 2026-12-06.**
+
+The bounded profiling source delivery [PR #3034][v16-profile-pr] is integrated
+at `c33f9b697c11899cb213fa6ae5e6e24b59994fce`, with parents
+`b5531266d2865df1d0a4e60677e65b9aab0a0aaf` and
+`08e0bf4486521d24c50a7849913966715f464dd7`.
+This documentary continuation records the terminal results without reopening
+that delivery. The overall facade/runtime acceptance remains **IN PROGRESS**.
+Revision 1.7 and earlier records remain below as SHA-bound history.
+
+| Source HEAD | Native receipt | Observed result |
+| --- | --- | --- |
+| `f369f7e1` | [47659112939/job146112317452][v18-repair-cancelled] | Setup/check passed; cancelled before five-case execution evidence. No terminal runtime qualification. |
+| `1791ec22` | [47659199139/job146112679112][v18-five-case-cancelled] | Setup/check passed. All five public profiling cases passed at log5441,5445,5447,5454,5456. CI ended CANCELLED at log5620, without a terminal suite summary or final warning total; FULL skipped. |
+| `52652f62` | [47659554901/job146113802542][v18-git-timeout] | Setup/check passed. Tests: 1 failed, 110 passed in 19.64 s; zero runtime warnings. One call took 2.06 s against the unchanged 2.00 s limit. Profiling cases were not reached; FULL skipped. |
+| `08e0bf44` | [47660223980/job146115833076][v18-concurrent-ci] | SUCCESS: setup/check and 2,674 tests in 131.00 s; zero warnings. Five public profiling cases, three first-cause cases and seven Git composition cases passed; FULL skipped. |
+| `c33f9b69` | [47660597956/job146116997854][v18-integrated-ci] | Integrated SUCCESS: setup/check and 2,674 tests in 118.21 s; zero warnings. The same five public profiling cases, first-cause cases and seven Git composition cases passed; FULL skipped. [Integrated Docs][v18-integrated-docs] also succeeded. |
+
+**Separate integrated quality and Release receipts.** The existing
+[Release workflow][v18-integrated-release] succeeded. Both qualification jobs
+passed (146117045788 and 146118478839), with FULL skipped; tag/build/publish
+job146118246518 was skipped. This does not prove a new package publication.
+The [SonarCloud check][v18-integrated-sonar] for the same integrated SHA
+failed: **C Security Rating on New Code; required ≥ A**.
+Its GitHub output contains no annotation or file/line. The [public analysis
+receipt][v18-sonar-analyses] identifies analysis
+`ca51055f-213a-4cec-b42d-b49951326de1`, dated `2026-12-06T14:24:18+0000`,
+for `c33f9b697c11899cb213fa6ae5e6e24b59994fce`. The [public new-code security
+query][v18-sonar-issues] reports four OPEN findings:
+
+| Finding | Rule | Source at `c33f9b69` |
+| --- | --- | --- |
+| `AaHDJM8o__TgKab75PGM` | `yaml:S2068` | [Rule-test snapshot][v18-secret-snapshot], line 4 |
+| `AaHDJM8o__TgKab75PGN` | `yaml:S2068` | [Rule-test snapshot][v18-secret-snapshot], line 10 |
+| `AaHDJM8o__TgKab75PGO` | `yaml:S2068` | [Rule-test snapshot][v18-secret-snapshot], line 30 |
+| `AaFW-IYcx7x0cPygmn5y` | `pythonsecurity:S8707` | [`clock.py:467`, `os.link`][v18-profile-link] |
+
+Finding identity is verified. Attribution to the profiling delivery and
+exploitability remain **unverified**. Native CI success does not erase this
+independent RED or establish that all integration gates are green.
+
+Draft [PR #3027][v18-rule-test-classification], head
+`3ef87517abdee94e893c888915004b6b1bf56525`, derives rule-test classification
+from owned `sgconfig.yml` `testConfigs[].testDir` declarations. It addresses
+the classification of the three deliberate YAML fixture findings; the
+`pythonsecurity:S8707` path remains separate. The native projections
+`.sonarcloud.properties` and `src/flext_infra/_protocols/codegen_render.py`,
+followed by that candidate's CI and Sonar reanalysis, remain pending.
+No effect on this integrated gate or finding closure is confirmed.
+
+**Exact source and consumer proof.** The candidate CI executed preview
+`c75ca09d775bd5079699504e87ec8d99545119a6`, not the later merge.
+The preview, candidate `08e0bf44` and integrated `c33f9b69` share tree
+`040e35fa965e2bd6b3dc37e6eb17eb5ceab7147f`.
+The integrated CI checked out `c33f9b69` itself (log181).
+Its five public cases passed at log5437,5441,5443,5445,5455.
+They exercise refused destinations, valid immutable capture, nested capture,
+post-operation path admission and the direct report's typed failure result,
+including original exception identity, absent summary and readable native
+profile. The launcher preserves its first cause at log5277,5285,5287.
+No earlier green or cancelled run is substituted for this integrated proof.
+
+The report owner keeps one path-admission policy. The clock elects the immutable
+destination and prepares publication before execution; the report checks its
+current paths again before reading or rendering. `execute()` returns caught
+path failures through its existing typed result with their original exception;
+the CLI finalizer unwraps that result. The constructor's initial validation and
+generic/nested clock contracts are preserved. No compatibility shim, copied
+policy, mock, suppression or changed timeout was introduced.
+
+**Separate Git timeout and its evidentiary limit.** The `52652f62` failure
+belongs to `test_declarations_carry_path_url_branch_and_managed_flag` in
+`tests/unit/_utilities/test_git_submodule_composition.py`.
+Its traceback reaches `_workspace:61`, during a real local
+`git submodule add`, before the public declarations reader at test line98.
+The process waiter was still in `os.waitpid`; this is not proof of a lost wakeup
+or of which component consumed the elapsed time. The cause of that latency
+remains **unverified**.
+
+Concurrent `08e0bf44` changes only that declarations scenario to a real
+repository and physical `.gitmodules`. The Lead Architect and the session's
+independent consumer-audit agent checked the [public reader][v18-declarations]
+and [native manifest parser][v18-gitmodules-parser], as recorded in the
+[source review checkpoint][v18-source-review]. The declared input contract
+reads that file through Git and does not consume member checkouts or gitlinks.
+The native boolean operation, all assertions and measured two-second call remain.
+Gitlink and dependency
+graph scenarios still create real submodules and also passed the integrated CI.
+This removes construction not consumed by that specific query. It does not
+establish the clone's latency cause or qualify the original facade performance.
+
+| item | command | directory | exit | decisive output | receipt/SHA | file:line |
+| --- | --- | --- | --- | --- | --- | --- |
+| Independent Git RED | `make tests` | `/home/runner/work/flext-infra/flext-infra` | 2 | Test call exceeded the unchanged 2 s budget while awaiting native submodule addition | [47659554901/job146113802542][v18-git-timeout], `52652f62` | test_git_submodule_composition.py:61; log:756–783,844,851 |
+| Qualified delivery | `make setup` / `make check` / `make tests` | same native checkout | 0 | 2,674 passed; five public profiling cases and retained Git consumers passed | [47660223980/job146115833076][v18-concurrent-ci], `08e0bf44` | log:5443,5445,5451,5456,5462,5899 |
+| Integrated runtime | `make setup` / `make check` / `make tests` | same native checkout | 0 | 2,674 passed in 118.21 s; zero warnings; first cause preserved | [47660597956/job146116997854][v18-integrated-ci], `c33f9b69` | log:181,5277,5285,5287,5437–5455,5881,5890 |
+| Documentary continuation | GitHub authored Markdown commit/ref; native CI | `flext-sh/flext-infra` | 0 at `2c70f010`; subsequent HEAD unverified | 2,674 passed in 100.36 s; zero warnings; review corrections require a new receipt | [47661439518/job146119638880][v18-document-ci], `2c70f010` | docs/guides/flext-wip-status-2026-11-30.md:42; log:5891,5900 |
+
+**Remaining acceptance and next unit.** A later green does not erase the
+`52652f62` timeout or establish its cause. These five public publication
+cases do not close the original facade/init acceptance, valid cProfile
+baseline, cross-thread attribution, full/harness qualification or the
+original public facade consumer in the integrated environment. The integrated
+Sonar security gate recorded above also remains unresolved. Keep every earlier failure
+separate and retain the original two-second criterion.
+
+After this documentary continuation, prepare a separate parent gitlink
+candidate, preserving its other gitlinks. Resolve the integrated security
+findings or establish their gate applicability before claiming qualified
+parent integration.
+The reviewed Infra metadata did not change dependencies, so the parent can
+first validate that candidate through its existing frozen CI. The parent's
+[`make setup` receipt][v18-parent-baseline] installed filelock 4.3.0 (log714);
+the [integrated child's setup][v18-integrated-ci] installed 4.3.1 (log328).
+That resolution difference alone does not prove a stale lock or authorize
+relocking. If native evidence requires generation or upgrade, use only the
+admitted canonical writer; do not create a maintenance trigger or edit a
+projection/lock by hand. Beads, OpenViking, native coordination,
+code-review-graph and unpublished WIP remain **unverified**.
+
+**Current continuation prompt — revision 1.8.**
+
+```text
+Retome pelo checkpoint 1.8 e pela PR documental corrente; revalide refs e CI.
+Infra #3034 já foi integrada e validada em c33f9b69. Não a reabra.
+Preserve o reparo Result, cinco testes públicos, retirada do adaptador
+e o cenário de declarações Git revisado. Os consumidores de gitlinks
+e dependências continuam reais. Mantenha separado o timeout 52652f62.
+O CI integrado passou 2674/118.21s, warnings 0; FULL foi pulado.
+Esse recibo não fecha o aceite original da fachada/init nem o cProfile.
+Conclua esta documentação; preserve o Sonar integrado vermelho e os quatro IDs.
+Causalidade e exploração seguem não confirmadas; #3027 ainda exige projeções
+nativas e reanálise. Verifique a aplicabilidade do gate antes de afirmar
+integração qualificada.
+Prepare o gitlink do pai em commit separado, mantendo membros e lock congelado.
+Use a primeira falha real do consumidor para selecionar o próximo reparo.
+Conector GitHub e CI apenas. Trackers ausentes: unverified. IN PROGRESS.
+```
+
+<!-- checkpoint-v1.8:end -->
 
 <!-- checkpoint-v1.7:start -->
 
@@ -1360,6 +1505,7 @@ Declare DONE apenas após todo o aceite integrado; até lá, IN PROGRESS.
 | 1.5     | 2026-12-01 | Marlon Costa, Datacosmos | Reconciled Infra/Release/fleet receipts and concurrent population/diagnostic retirement; preserved history; recorded the native cProfile/toolchain decision, maintenance boundary and current continuation. |
 | 1.6     | 2026-12-06 | Marlon Costa, Datacosmos | Preserved the concurrent profiling repair and compatibility retirement; recorded exact RED, cancelled and green receipts, installed dc.11, parent ancestry, remaining original acceptance and current continuation. |
 | 1.7     | 2026-12-06 | Marlon Costa, Datacosmos | Preserved the four-case green and direct-consumer RED; extended the existing Result failure boundary; clarified integration tip versus delivery HEAD and refreshed continuation. |
+| 1.8     | 2026-12-06 | Marlon Costa, Datacosmos | Recorded qualified and integrated profiling source, preserved cancelled runs and independent Git timeout, and bounded the next parent adoption without transferring causal proof. |
 
 [old-pr]: https://github.com/flext-sh/flext-infra/pull/2942
 [parent-pr]: https://github.com/flext-sh/flext/pull/769
@@ -1483,3 +1629,24 @@ Declare DONE apenas após todo o aceite integrado; até lá, IN PROGRESS.
 [v17-result-adr]: https://github.com/flext-sh/flext/blob/6d4dc1e4c767848b1d23345e9e8679efc71a6886/docs/architecture/adr/001-railway-oriented-programming.md#L25
 [v17-document-ci]: https://github.com/flext-sh/flext-infra/actions/runs/47658121254/job/146109294610
 [v17-direct-red]: https://github.com/flext-sh/flext-infra/actions/runs/47658492516/job/146110370496
+
+[v18-repair-cancelled]: https://github.com/flext-sh/flext-infra/actions/runs/47659112939/job/146112317452
+[v18-five-case-cancelled]: https://github.com/flext-sh/flext-infra/actions/runs/47659199139/job/146112679112
+[v18-git-timeout]: https://github.com/flext-sh/flext-infra/actions/runs/47659554901/job/146113802542
+[v18-concurrent-ci]: https://github.com/flext-sh/flext-infra/actions/runs/47660223980/job/146115833076
+[v18-integrated-ci]: https://github.com/flext-sh/flext-infra/actions/runs/47660597956/job/146116997854
+[v18-integrated-docs]: https://github.com/flext-sh/flext-infra/actions/runs/47660597897
+
+[v18-integrated-release]: https://github.com/flext-sh/flext-infra/actions/runs/47660597932
+[v18-integrated-sonar]: https://github.com/flext-sh/flext-infra/runs/146117747671
+[v18-document-ci]: https://github.com/flext-sh/flext-infra/actions/runs/47661439518/job/146119638880
+[v18-parent-baseline]: https://github.com/flext-sh/flext/actions/runs/47657123628/job/146106019679
+[v18-source-review]: https://github.com/flext-sh/flext-infra/pull/3034#issuecomment-7459180202
+[v18-declarations]: https://github.com/flext-sh/flext-infra/blob/08e0bf4486521d24c50a7849913966715f464dd7/src/flext_infra/_utilities/_git/worktree_roots.py#L88-L104
+[v18-gitmodules-parser]: https://github.com/flext-sh/flext-infra/blob/08e0bf4486521d24c50a7849913966715f464dd7/src/flext_infra/_utilities/_git/worktree_roots.py#L237-L245
+
+[v18-sonar-analyses]: https://sonarcloud.io/api/project_analyses/search?project=flext-sh_flext-infra&branch=0.12.0-dev&ps=100
+[v18-sonar-issues]: https://sonarcloud.io/api/issues/search?componentKeys=flext-sh_flext-infra&branch=0.12.0-dev&resolved=false&impactSoftwareQualities=SECURITY&sinceLeakPeriod=true&ps=100
+[v18-secret-snapshot]: https://github.com/flext-sh/flext-infra/blob/c33f9b697c11899cb213fa6ae5e6e24b59994fce/src/flext_infra/config/rules/ast-grep/tests/__snapshots__/test-secret-literal-bind-snapshot.yml
+[v18-profile-link]: https://github.com/flext-sh/flext-infra/blob/c33f9b697c11899cb213fa6ae5e6e24b59994fce/src/flext_infra/_pytest/clock.py#L467
+[v18-rule-test-classification]: https://github.com/flext-sh/flext-infra/pull/3027
