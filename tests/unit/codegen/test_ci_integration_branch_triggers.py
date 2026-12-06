@@ -10,60 +10,13 @@ from pathlib import Path
 
 from flext_infra import config
 from flext_infra.codegen import FlextInfraCodegenConform
-from tests import c, m, p, t, tm, u
+from tests import c, m, tm, u
 
 
 class TestsFlextInfraCiIntegrationBranchTriggers:
     """Keep integration triggers on one typed owner."""
 
-    ci_template = (
-        Path(__file__).resolve().parents[3]
-        / "src/flext_infra/templates/project/base/.github/workflows/ci.yml.j2"
-    )
     baseline_branches = tuple(config.Infra.codegen.branch_policy.ci_trigger_branches)
-
-    @classmethod
-    def _render_workflow(
-        cls,
-        *,
-        dist: str,
-        make_profile: c.Infra.MakeProfile,
-        repository_branch: str,
-        ci_trigger_branches: tuple[t.NonEmptyStr, ...],
-    ) -> tuple[p.Infra.GithubWorkflowRenderSpec, str]:
-        """Render one CI workflow and return its typed spec and rendered text.
-
-        Returns:
-            The render spec and its rendered workflow.
-
-        """
-        spec = u.CodegenTestSupport.Ci.workflow_spec(
-            dist=dist,
-            make_profile=make_profile,
-            repository_branch=repository_branch,
-            ci_trigger_branches=ci_trigger_branches,
-        )
-        return spec, tm.ok(u.Cli.template_render(cls.ci_template, spec))
-
-    @classmethod
-    def render_ci(cls, *, repository_branch: str) -> str:
-        """Provide ``render_ci``.
-
-        Returns:
-            The resulting ``str``.
-
-        """
-        _, rendered = cls._render_workflow(
-            dist="mcb",
-            make_profile=c.Infra.MakeProfile.STANDALONE,
-            repository_branch=repository_branch,
-            # The repository's own integration branch joins the SSOT baselines;
-            # no positional or named assumption about the baseline contents.
-            ci_trigger_branches=tuple(
-                dict.fromkeys((*cls.baseline_branches, repository_branch)),
-            ),
-        )
-        return rendered
 
     @staticmethod
     def _trigger_section(rendered: str) -> str:
@@ -79,9 +32,13 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
     def test_ci_triggers_include_custom_workspace_integration_branch(self) -> None:
         """Test ci triggers include custom workspace integration branch."""
         custom_branch = "feature/v0-4-0-multitenant-weaviate"
-        triggers = self._trigger_section(
-            self.render_ci(repository_branch=custom_branch),
+        spec = u.Tests.Ci.workflow_spec(
+            dist="mcb",
+            make_profile=c.Infra.MakeProfile.STANDALONE,
+            repository_branch=custom_branch,
+            ci_trigger_branches=u.Tests.Ci.ci_trigger_branches(custom_branch),
         )
+        triggers = self._trigger_section(u.Tests.render_ci_workflow(spec))
 
         tm.that(self._branch_count(triggers, custom_branch), eq=2)
         for baseline in self.baseline_branches:
@@ -89,21 +46,34 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
 
     def test_ci_triggers_deduplicate_integration_branch_against_baselines(self) -> None:
         """Test ci triggers deduplicate integration branch against baselines."""
-        triggers = self._trigger_section(self.render_ci(repository_branch="develop"))
+        spec = u.Tests.Ci.workflow_spec(
+            dist="mcb",
+            make_profile=c.Infra.MakeProfile.STANDALONE,
+            repository_branch="develop",
+            ci_trigger_branches=u.Tests.Ci.ci_trigger_branches("develop"),
+        )
+        triggers = self._trigger_section(u.Tests.render_ci_workflow(spec))
 
         for branch in self.baseline_branches:
             tm.that(self._branch_count(triggers, branch), eq=2)
 
-    def test_title_edits_revalidate_only_the_release_plan_workflow(self) -> None:
+    @staticmethod
+    def test_title_edits_revalidate_only_the_release_plan_workflow() -> None:
         """A PR title edit re-runs the release guard and never cancels CI."""
-        ci = tm.ok(u.Cli.yaml_parse(self.render_ci(repository_branch="develop")))
+        ci_spec = u.Tests.Ci.workflow_spec(
+            dist="mcb",
+            make_profile=c.Infra.MakeProfile.STANDALONE,
+            repository_branch="develop",
+            ci_trigger_branches=u.Tests.Ci.ci_trigger_branches("develop"),
+        )
+        ci = tm.ok(u.Cli.yaml_parse(u.Tests.render_ci_workflow(ci_spec)))
         ci_events = u.Cli.json_as_mapping(ci[c.ParserBooleanToken.ON])
         ci_activities = u.Cli.json_as_sequence(
             u.Cli.json_as_mapping(ci_events["pull_request"])["types"],
         )
         tm.that(ci_activities, empty=False)
         tm.that(ci_activities, lacks="edited")
-        spec = u.CodegenTestSupport.Ci.workflow_spec(
+        spec = u.Tests.Ci.workflow_spec(
             dist="release-plan-consumer",
             make_profile=c.Infra.MakeProfile.STANDALONE,
             repository_branch="develop",
@@ -113,7 +83,10 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
             u.Cli.yaml_parse(
                 tm.ok(
                     u.Cli.template_render(
-                        self.ci_template.with_name("release-plan.yml.j2"),
+                        u.Infra.codegen_templates_root(config.Infra.codegen)
+                        / "base"
+                        / c.Infra.GITHUB_WORKFLOWS_RELATIVE_PATH
+                        / "release-plan.yml.j2",
                         spec,
                     ),
                 ),
@@ -144,7 +117,7 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
         template_source: Path,
     ) -> None:
         """Only workflows declaring PR events may reference their payload."""
-        spec = u.CodegenTestSupport.Ci.workflow_spec(
+        spec = u.Tests.Ci.workflow_spec(
             dist="event-context-consumer",
             make_profile=c.Infra.MakeProfile.STANDALONE,
             repository_branch="integration/event-context-consumer",
@@ -194,23 +167,15 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
     ) -> None:
         """CI approval and the commit hook share their check and test operations."""
         codegen = config.Infra.codegen
-        spec = u.CodegenTestSupport.Ci.workflow_spec(
+        spec = u.Tests.Ci.workflow_spec(
             dist="approval-consumer",
             make_profile=profile,
             repository_branch="integration/approval-consumer",
             ci_trigger_branches=(),
         )
-        root = (
-            Path(__file__).resolve().parents[3]
-            / "src/flext_infra/templates/project/base"
-        )
-        rendered = tm.ok(
-            u.Cli.template_render(
-                root / ".github/workflows/ci.yml.j2",
-                spec,
-            ),
-        )
-        steps = u.CodegenTestSupport.Ci.ci_job_steps(rendered)
+        root = u.Infra.codegen_templates_root(config.Infra.codegen) / "base"
+        rendered = u.Tests.render_ci_workflow(spec)
+        steps = u.Tests.Ci.ci_job_steps(rendered)
         approval = tuple(
             step for step in steps if str(step.get("id", "")).startswith("approval-")
         )
@@ -271,13 +236,14 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
         profile: c.Infra.MakeProfile,
     ) -> None:
         """The rendered Actions upload preserves causal evidence without logs."""
-        spec, rendered = TestsFlextInfraCiIntegrationBranchTriggers._render_workflow(
+        spec = u.Tests.Ci.workflow_spec(
             dist="receipt-consumer",
             make_profile=profile,
             repository_branch="integration/receipt-consumer",
             ci_trigger_branches=(),
         )
-        steps = u.CodegenTestSupport.Ci.ci_job_steps(rendered)
+        rendered = u.Tests.render_ci_workflow(spec)
+        steps = u.Tests.Ci.ci_job_steps(rendered)
         upload = next(
             step
             for step in steps
@@ -333,13 +299,14 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
         Only the exact key restores: a prefix fallback carried each earlier
         lock state's installs into the next entry until it filled the disk.
         """
-        spec, rendered = TestsFlextInfraCiIntegrationBranchTriggers._render_workflow(
+        spec = u.Tests.Ci.workflow_spec(
             dist="cache-consumer",
             make_profile=c.Infra.MakeProfile.STANDALONE,
             repository_branch="integration/cache-consumer",
             ci_trigger_branches=(),
         )
-        steps = u.CodegenTestSupport.Ci.ci_job_steps(rendered)
+        rendered = u.Tests.render_ci_workflow(spec)
+        steps = u.Tests.Ci.ci_job_steps(rendered)
         restore = next(step for step in steps if step.get("id") == "tool-cache")
         save = next(step for step in steps if step.get("name") == "Save tool caches")
         restore_inputs = u.Cli.json_as_mapping(restore["with"])
@@ -409,12 +376,13 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
     @staticmethod
     def test_maintenance_checkout_retains_published_refs() -> None:
         """Native generation needs published refs without changing the admitted SHA."""
-        spec, rendered = TestsFlextInfraCiIntegrationBranchTriggers._render_workflow(
+        spec = u.Tests.Ci.workflow_spec(
             dist="flext-infra",
             make_profile=c.Infra.MakeProfile.STANDALONE,
             repository_branch="integration/native-maintenance",
             ci_trigger_branches=(),
         )
+        rendered = u.Tests.render_ci_workflow(spec)
         document = tm.ok(u.Cli.yaml_parse(rendered))
         jobs = u.Cli.json_as_mapping(document["jobs"])
         maintenance = u.Cli.json_as_mapping(jobs["infra-maintenance"])

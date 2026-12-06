@@ -14,7 +14,6 @@ import re
 from pathlib import Path
 
 from tests import c, m, tm, u
-from tests.unit.codegen import test_ci_integration_branch_triggers as triggers
 
 
 class TestsFlextInfraCiMiseInstallResilience:
@@ -30,11 +29,13 @@ class TestsFlextInfraCiMiseInstallResilience:
             The shell body GitHub Actions executes.
 
         """
-        steps = u.CodegenTestSupport.Ci.ci_job_steps(
-            triggers.TestsFlextInfraCiIntegrationBranchTriggers.render_ci(
-                repository_branch="0.12.0-dev",
-            ),
+        spec = u.Tests.Ci.workflow_spec(
+            dist="mcb",
+            make_profile=c.Infra.MakeProfile.STANDALONE,
+            repository_branch="0.12.0-dev",
+            ci_trigger_branches=u.Tests.Ci.ci_trigger_branches("0.12.0-dev"),
         )
+        steps = u.Tests.Ci.ci_job_steps(u.Tests.render_ci_workflow(spec))
         return str(next(step for step in steps if step.get("name") == cls._STEP)["run"])
 
     @staticmethod
