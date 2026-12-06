@@ -27,7 +27,11 @@ class TestsFlextInfraMiseAcquisitionFailure:
         acquisition contract remains exercised when policy selects latest.
         """
         release = tm.ok(u.Cli.capture([c.Infra.MISE, "--version"])).split()[0]
-        shape = u.Tests.MakeEnvironmentShape()
+        shape = (
+            u.Tests.MakeEnvironmentShape(project_name=c.Infra.PKG_ROOT)
+            if profile is c.Infra.MakeProfile.WORKSPACE
+            else u.Tests.MakeEnvironmentShape()
+        )
         project = tmp_path / profile.value / shape.project_name
         declaration = project / c.CONFIG_DIR_NAME / c.Infra.CODEGEN_CONFIG_FILENAME
         declaration.parent.mkdir(parents=True)
