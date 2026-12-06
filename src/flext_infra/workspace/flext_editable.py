@@ -20,6 +20,7 @@ from pathlib import Path
 from packaging.utils import NormalizedName, canonicalize_name
 
 from flext_infra import c, config, m, p, r, u
+from flext_infra.codegen import FlextInfraCodegenConform
 from flext_infra.workspace import (
     FlextInfraBindingService,
     FlextInfraWorkspaceDetector,
@@ -177,7 +178,8 @@ class FlextInfraWorkspaceFlextEditable:
         never discovers project configuration (``--no-config``): any
         ``[tool.uv] override-dependencies``, including the FLEXT workspace's
         own, would replace these explicit editable requests with the
-        overridden git source. The binding is path-based
+        overridden git source. The explicit link mode still follows the consumer's
+        configured policy. The binding is path-based
         (``c.Infra.FLEXT_EDITABLE_BUILD_SETTING``) so static resolvers see the
         source, never an import-hook finder only the interpreter follows.
 
@@ -186,12 +188,24 @@ class FlextInfraWorkspaceFlextEditable:
             otherwise.
 
         """
+        inputs = u.Infra.load_codegen_inputs(runtime_root)
+        if inputs.failure:
+            return r[bool].from_failure(inputs)
+        workspace = FlextInfraWorkspaceDetector.load_workspace_spec(
+            runtime_root, inputs=inputs.value
+        )
+        if workspace.failure:
+            return r[bool].from_failure(workspace)
         installed = u.Cli.run_live(
             (
                 str(uv),
                 "pip",
                 "install",
                 "--no-config",
+                "--link-mode",
+                FlextInfraCodegenConform.Generate.link_mode(
+                    workspace.value.repository, inputs.value.spec.toolchain
+                ),
                 "--reinstall",
                 "--refresh",
                 "--python",

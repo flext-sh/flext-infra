@@ -455,10 +455,21 @@ A project source that no longer imports still has every lock written and
 installed. Setup runs `uv sync --frozen` in place on the physical `.venv`, and
 the upgrade executor likewise on its own environment (operator decision
 `operator-decision-2026-11-13-venv-sync-in-place`): uv creates or updates the
-environment from the shared uv cache with clone link mode, and a sync that already
-satisfies the lock changes nothing, so no run stages, copies or exchanges a second
-environment. Bytecode follows uv's native default (compiled by Python on first
-import). The editable binding, its environment-owned receipt and the real
+environment from the shared uv cache with the configured link mode (default
+`copy`). uv's [`clone` fallback](https://github.com/astral-sh/uv/blob/0.13.9/crates/uv-fs/src/link.rs#L266-L281)
+tries hardlinks before copies. A later install from the same cache can therefore
+change an existing environment's `st_nlink` and `st_ctime_ns`. Copy mode keeps
+package inodes independent while preserving the shared cache and the existing
+setup timeout. The earlier `flext-r3rs4` measurement found about 1 GB copied per
+environment, twice per upgrade; native setup qualification must still establish
+that cost stays inside its declared bound.
+
+A sync that already satisfies the lock changes nothing, so changing the configured
+link mode alone does not migrate existing hardlinked files. Fresh CI environments
+exercise the new policy. Existing environments require a native reinstallation
+receipt before claiming inode isolation; an unchanged sync is not that receipt.
+No run stages, copies or exchanges a second environment. Bytecode follows uv's
+native default (compiled by Python on first import). The editable binding, its environment-owned receipt and the real
 Python/console validation follow the sync. No sync targets a directory without its
 native environment marker or a Mise base interpreter. This contract supersedes the
 staged environment and atomic exchange. Native ``--refresh`` retains its
