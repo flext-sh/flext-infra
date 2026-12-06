@@ -1,0 +1,206 @@
+"""Real docs CLI builds retain safe receipts and their original failure.
+
+Copyright (c) 2026 Datacosmos. All rights reserved.
+Author: Marlon Costa <marlon.costa@datacosmos.com.br>.
+SPDX-License-Identifier: MIT
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from flext_infra import FlextInfraCli
+from tests import c, m, t, tm, u
+
+
+class TestsFlextInfraDocsBuildReceipts:
+    """Exercise native build effects through the public CLI and template renderer."""
+
+    @staticmethod
+    def _build(repository: Path) -> int:
+        return FlextInfraCli.infra_main([
+            "docs",
+            "build",
+            "--repository-root",
+            str(repository),
+            "--projects",
+            ".",
+        ])
+
+    @staticmethod
+    def _assert_failure_receipts(repository: Path, exit_code: int) -> set[Path]:
+        """Check bounded evidence produced by a real failed build."""
+        reports = repository / c.Infra.DEFAULT_DOCS_OUTPUT_DIR
+        summary_path = reports / c.Infra.DOCS_BUILD_SUMMARY_FILENAME
+        markdown_path = reports / c.Infra.DOCS_BUILD_REPORT_FILENAME
+        summary_text = summary_path.read_text(encoding="utf-8")
+        markdown = markdown_path.read_text(encoding="utf-8")
+        adapter = u.Cli.JSON_MAPPING_ADAPTER
+        payload = adapter.validate_json(summary_text)
+        tm.that(set(payload), eq={c.Infra.RK_SUMMARY, "process"})
+        report = m.Infra.DocsPhaseReport.model_validate(payload[c.Infra.RK_SUMMARY])
+        tm.that(report.phase, eq="build")
+        tm.that(report.scope, eq=".")
+        tm.that(report.result, eq=c.Infra.ResultStatus.FAIL)
+        tm.that(report.reason, eq="strict build failed (mkdocs.yml)")
+        tm.that(report.site_dir, eq=(reports / c.Infra.DIR_SITE).as_posix())
+        tm.that(report.passed, eq=False)
+        tm.that(report.strict, eq=True)
+        process_payload = adapter.validate_python(payload["process"])
+        tm.that(
+            set(process_payload),
+            eq={"raw_return_code", "timed_out", "forwarded_signal"},
+        )
+        process = m.Cli.ProcessOutcome.model_validate(process_payload)
+        tm.that(process.raw_return_code, eq=exit_code)
+        tm.that(process.timed_out, eq=False)
+        tm.that(process.forwarded_signal, eq=None)
+        for receipt in (summary_text, markdown):
+            for diagnostic in ("missing.md", "stdout", "stderr", "argv", "Traceback"):
+                tm.that(receipt, lacks=diagnostic)
+        return {summary_path, markdown_path}
+
+    @staticmethod
+    def _assert_failure_upload(repository: Path, expected_reports: set[Path]) -> None:
+        """Match native workflow globs against the receipts actually produced."""
+        adapter = u.Cli.JSON_MAPPING_ADAPTER
+        template = (
+            Path(__file__).resolve().parents[3]
+            / "src/flext_infra/templates/project/base/.github/workflows/docs.yml.j2"
+        )
+        spec = u.CodegenTestSupport.Ci.workflow_spec(
+            dist="fixture-docs-receipts",
+            make_profile=c.Infra.MakeProfile.STANDALONE,
+            repository_branch="develop",
+            ci_trigger_branches=("develop", "main"),
+            overrides=u.CodegenTestSupport.Ci.WorkflowRenderOverrides(
+                docs_site_publish=False,
+            ),
+        )
+        rendered = tm.ok(u.Cli.template_render(template, spec))
+        document = adapter.validate_python(tm.ok(u.Cli.yaml_parse(rendered)))
+        jobs = adapter.validate_python(document["jobs"])
+        job = adapter.validate_python(jobs["docs-quality"])
+        steps = [
+            adapter.validate_python(step)
+            for step in u.Cli.JSON_LIST_ADAPTER.validate_python(job["steps"])
+        ]
+        build = next(step for step in steps if step.get("run") == "make build")
+        upload = next(
+            step
+            for step in steps
+            if step.get("name") == "Upload docs reports on failure"
+        )
+        tm.that(build.get("continue-on-error"), eq=None)
+        tm.that(steps.index(build), lt=steps.index(upload))
+        tm.that(upload["if"], eq="failure()")
+        inputs = adapter.validate_python(upload["with"])
+        tm.that(inputs["include-hidden-files"], eq=True)
+        tm.that(inputs["if-no-files-found"], eq="error")
+        _ = (repository / c.Infra.DEFAULT_DOCS_OUTPUT_DIR / "tool.raw.log").write_text(
+            "raw-diagnostic-sentinel\n",
+            encoding="utf-8",
+        )
+        tm.that(
+            {
+                path
+                for pattern in str(inputs["path"]).splitlines()
+                for path in repository.glob(pattern)
+                if path.is_file()
+            },
+            eq=expected_reports,
+        )
+
+    @staticmethod
+    def test_strict_failure_publishes_receipts_collected_by_generated_workflow(
+        tmp_path: Path,
+        capsys: t.Tests.CaptureFixture[str],
+    ) -> None:
+        """A real warning fails the CLI and leaves collectable, bounded evidence."""
+        repository = u.Tests.create_curated_docs_repository(tmp_path)
+        settings = repository / "mkdocs.yml"
+        _ = settings.write_text(
+            settings.read_text(encoding="utf-8").replace("index.md", "missing.md"),
+            encoding="utf-8",
+        )
+        before = u.Tests.curated_docs_source_bytes(repository)
+
+        exit_code = TestsFlextInfraDocsBuildReceipts._build(repository)
+
+        tm.that(exit_code, eq=1)
+        captured = capsys.readouterr()
+        tm.that(captured.err, has="missing.md")
+        tm.that(captured.err, has=f"-m {c.Infra.DOCS_ENGINE_MODULE} build --strict")
+        expected_reports = TestsFlextInfraDocsBuildReceipts._assert_failure_receipts(
+            repository,
+            exit_code,
+        )
+        tm.that(u.Tests.curated_docs_source_bytes(repository), eq=before)
+        TestsFlextInfraDocsBuildReceipts._assert_failure_upload(
+            repository,
+            expected_reports,
+        )
+
+    @staticmethod
+    def test_successful_build_keeps_the_existing_report_shape(tmp_path: Path) -> None:
+        """A native successful build still publishes summary-only JSON and a site."""
+        repository = u.Tests.create_curated_docs_repository(tmp_path)
+        before = u.Tests.curated_docs_source_bytes(repository)
+
+        tm.that(TestsFlextInfraDocsBuildReceipts._build(repository), eq=0)
+
+        reports = repository / c.Infra.DEFAULT_DOCS_OUTPUT_DIR
+        payload = u.Cli.JSON_MAPPING_ADAPTER.validate_json(
+            (reports / c.Infra.DOCS_BUILD_SUMMARY_FILENAME).read_text(
+                encoding="utf-8",
+            ),
+        )
+        tm.that(set(payload), eq={c.Infra.RK_SUMMARY})
+        report = m.Infra.DocsPhaseReport.model_validate(payload[c.Infra.RK_SUMMARY])
+        tm.that(report.result, eq=c.Infra.ResultStatus.OK)
+        tm.that(report.passed, eq=True)
+        tm.that(report.strict, eq=True)
+        tm.that(
+            (Path(report.site_dir) / "index.html").read_text(encoding="utf-8"),
+            has="Authored content.",
+        )
+        tm.that(
+            (reports / c.Infra.DOCS_BUILD_REPORT_FILENAME).read_text(
+                encoding="utf-8",
+            ),
+            has="build succeeded (mkdocs.yml)",
+        )
+        tm.that(u.Tests.curated_docs_source_bytes(repository), eq=before)
+
+    @staticmethod
+    def test_receipt_collision_preserves_the_native_failure_and_publication_note(
+        tmp_path: Path,
+        capsys: t.Tests.CaptureFixture[str],
+    ) -> None:
+        """A physical target collision cannot replace the first strict build error."""
+        repository = u.Tests.create_curated_docs_repository(tmp_path)
+        settings = repository / "mkdocs.yml"
+        _ = settings.write_text(
+            settings.read_text(encoding="utf-8").replace("index.md", "missing.md"),
+            encoding="utf-8",
+        )
+        collision = (
+            repository
+            / c.Infra.DEFAULT_DOCS_OUTPUT_DIR
+            / c.Infra.DOCS_BUILD_SUMMARY_FILENAME
+        )
+        collision.mkdir(parents=True)
+        marker = collision / "preserved.txt"
+        _ = marker.write_bytes(b"existing physical directory\n")
+        before = u.Tests.curated_docs_source_bytes(repository)
+
+        tm.that(TestsFlextInfraDocsBuildReceipts._build(repository), eq=1)
+
+        captured = capsys.readouterr()
+        tm.that(captured.err, has="missing.md")
+        tm.that(captured.err, has=f"-m {c.Infra.DOCS_ENGINE_MODULE} build --strict")
+        tm.that(captured.err, has="Traceback (most recent call last)")
+        tm.that(captured.err, has="docs build receipt publication failed")
+        tm.that(collision.is_dir(), eq=True)
+        tm.that(marker.read_bytes(), eq=b"existing physical directory\n")
+        tm.that(u.Tests.curated_docs_source_bytes(repository), eq=before)
