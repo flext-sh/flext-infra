@@ -81,12 +81,23 @@ class TestsFlextInfraGitSubmoduleComposition:
         u.Tests.commit_git_changes(parent, "compose members")
         return parent
 
+    @staticmethod
     def test_declarations_carry_path_url_branch_and_managed_flag(
-        self,
         tmp_path: Path,
     ) -> None:
         """Every section is parsed once, with the opt-out flag kept typed."""
-        parent = self._workspace(tmp_path, {"alpha": ((), ()), "beta": ((), ())})
+        parent = u.Tests.git_repository(tmp_path, "workspace")
+        (parent / c.Infra.GITMODULES).write_text(
+            '[submodule "alpha"]\n'
+            "\tpath = alpha\n"
+            "\turl = https://example.test/fleet/alpha.git\n"
+            f"\tbranch = {c.Infra.GIT_MAIN}\n"
+            '[submodule "beta"]\n'
+            "\tpath = beta\n"
+            "\turl = https://example.test/fleet/beta.git\n"
+            f"\tbranch = {c.Infra.GIT_MAIN}\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
         u.Tests.git_run(
             parent,
             "config",
