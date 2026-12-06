@@ -10,6 +10,7 @@ import pstats
 from typing import TYPE_CHECKING
 
 from tests import (
+    FlextInfraCProfileReport,
     FlextInfraCli,
     FlextInfraFlextInfraPytest,
     FlextInfraSettings,
@@ -111,6 +112,36 @@ class TestsFlextInfraProfileDestinationAdmission:
 
         tm.ok(u.Cli.process_succeeded(result.outcome), msg=result.stderr)
         tm.fail(ignored.parent.exists())
+        tm.that(
+            pstats.Stats(str(output)).get_stats_profile().func_profiles,
+            truth=True,
+        )
+
+    @staticmethod
+    def test_report_rechecks_the_relocated_capture_directory(
+        profile_cli_project: Path,
+    ) -> None:
+        """Reject a changed report destination after the real operation completes."""
+        root = profile_cli_project
+        directory = root / c.Infra.REPORTS_DIR_NAME / "capture"
+        directory.mkdir(parents=True)
+        relocated = root / "relocated-capture"
+        output = directory / "profile.pstats"
+
+        def relocate_capture_directory() -> int:
+            directory.rename(relocated)
+            directory.symlink_to(relocated, target_is_directory=True)
+            return 0
+
+        with u.Tests.raises(ValueError, match="cProfile path must stay under"):
+            FlextInfraFlextInfraPytest.profile_command(
+                relocate_capture_directory,
+                output,
+                prepare_profile=FlextInfraCProfileReport.prepare_capture,
+            )
+
+        tm.ok(directory.is_symlink())
+        tm.that(tuple(relocated.glob("*.summary.txt")), eq=())
         tm.that(
             pstats.Stats(str(output)).get_stats_profile().func_profiles,
             truth=True,
