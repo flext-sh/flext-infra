@@ -1023,10 +1023,14 @@ class FlextInfraWorkspaceEnvironmentProvenance(
         if files is None:
             return r[bool].fail(f"installed artifact has no file inventory: {name}")
         root = environment_root.resolve()
-        declared_root = Path(os.path.normpath(environment_root.absolute()))
+        declared_root = Path(
+            os.path.normpath(cls._locked_pth_absolute_path(environment_root)),
+        )
         pth_files = (file for file in files if str(file).endswith(".pth"))
         for file in pth_files:
-            path = Path(str(distribution.locate_file(file))).absolute()
+            path = cls._locked_pth_absolute_path(
+                Path(str(distribution.locate_file(file))),
+            )
             hook = cls._locked_pth_path(
                 path,
                 environment_root=root,
@@ -1040,7 +1044,7 @@ class FlextInfraWorkspaceEnvironmentProvenance(
                 line = raw_line.rstrip()
                 if not line or line.startswith(("#", "import ", "import\t")):
                     continue
-                candidate = Path(os.path.normpath(path.parent / line))
+                candidate = Path(os.path.abspath(path.parent / line))
                 if (
                     cls._locked_pth_path(
                         candidate,
@@ -1062,7 +1066,7 @@ class FlextInfraWorkspaceEnvironmentProvenance(
         environment_root: Path,
         declared_root: Path,
     ) -> Path | None:
-        """Resolve a path without probing beyond its declared environment.
+        """Resolve a path and validate its final physical containment.
 
         The caller normalizes the .pth entry lexically, as ``site.makepath``
         does. Resolve symlink targets using filesystem component order after
@@ -1087,16 +1091,17 @@ class FlextInfraWorkspaceEnvironmentProvenance(
                 resolved_links[part] = current
                 continue
             current = Path(os.path.normpath(current / part))
-            if not current.is_relative_to(environment_root) or current in active_links:
+            if current in active_links:
                 return None
-            if not (current.is_symlink() or current.is_junction()):
+            observation = cls._locked_pth_observation_path(current)
+            if not (observation.is_symlink() or observation.is_junction()):
                 continue
             resolved = resolved_links.get(current)
             if resolved is not None:
                 current = resolved
                 continue
             parts = cls._locked_pth_components(
-                current.parent / current.readlink(),
+                current.parent / observation.readlink(),
                 environment_root,
                 declared_root,
             )
@@ -1106,16 +1111,22 @@ class FlextInfraWorkspaceEnvironmentProvenance(
             pending.append(current)
             pending.extend(reversed(parts))
             current = environment_root
-        return current
+        resolved = cls._locked_pth_observation_path(current).resolve()
+        comparison_root = cls._locked_pth_comparison_path(environment_root)
+        if not cls._locked_pth_comparison_path(resolved).is_relative_to(
+            comparison_root,
+        ):
+            return None
+        return resolved
 
     @classmethod
     def _locked_pth_components(
         cls, path: PurePath, environment_root: PurePath, declared_root: PurePath
     ) -> tuple[str, ...] | None:
-        """Select owned components without normalizing parents or querying paths.
+        """Reanchor known roots and preserve absolute path components.
 
         Returns:
-            Owned components, or None for an invalid path or external spelling.
+            Components to resolve, or None for an invalid or non-absolute path.
 
         """
         if "\x00" in str(path):
@@ -1125,7 +1136,7 @@ class FlextInfraWorkspaceEnvironmentProvenance(
             comparison_root = cls._locked_pth_comparison_path(root)
             if comparison_path.is_relative_to(comparison_root):
                 return comparison_path.relative_to(comparison_root).parts
-        return None
+        return path.parts if path.is_absolute() else None
 
     @staticmethod
     def _locked_pth_comparison_path(path: PurePath) -> PurePath:
@@ -1145,6 +1156,44 @@ class FlextInfraWorkspaceEnvironmentProvenance(
             if len(letter) != 1 or not (letter.isascii() and letter.isalpha()):
                 return path
             drive = drive[4:]
+        else:
+            return path
+        return path.with_segments(drive + path.root, *path.parts[1:])
+
+    @staticmethod
+    def _locked_pth_absolute_path(path: Path) -> Path:
+        """Normalize ordinary Windows paths without changing POSIX link order.
+
+        Returns:
+            The absolute path, preserving an existing extended namespace.
+
+        """
+        if isinstance(path, PureWindowsPath) and not path.drive.startswith("\\\\?\\"):
+            return Path(os.path.abspath(path))
+        return path.absolute()
+
+    @staticmethod
+    def _locked_pth_observation_path(path: Path) -> Path:
+        """Observe Windows components without normalizing each prefix again.
+
+        Returns:
+            An extended drive or UNC path, preserving other namespaces.
+
+        """
+        if not isinstance(path, PureWindowsPath) or not path.is_absolute():
+            return path
+        drive = path.drive
+        if drive.startswith(("\\\\?\\", "\\\\.\\")):
+            return path
+        if drive.startswith("\\\\"):
+            drive = "\\\\?\\UNC\\" + drive[2:]
+        elif (
+            len(drive) == 2
+            and drive.endswith(":")
+            and drive[0].isascii()
+            and drive[0].isalpha()
+        ):
+            drive = "\\\\?\\" + drive
         else:
             return path
         return path.with_segments(drive + path.root, *path.parts[1:])

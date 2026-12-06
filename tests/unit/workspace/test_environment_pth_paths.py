@@ -28,7 +28,7 @@ class TestsFlextInfraEnvironmentPthPaths:
             ("symlink_inside", True),
             ("symlink_outside", False),
             ("environment_alias", True),
-            ("undeclared_alias", False),
+            ("undeclared_alias", True),
             ("lexical_inside_before_symlink", True),
             ("lexical_outside_before_symlink", False),
         ],
@@ -40,7 +40,7 @@ class TestsFlextInfraEnvironmentPthPaths:
         *,
         accepted: bool,
     ) -> None:
-        """Keep native path forms and reject both lexical and symlink escapes."""
+        """Validate native path forms against their final physical destination."""
         environment = u.Infra.runtime_environment_dir(tmp_path, runtime_root=tmp_path)
         internal = environment / "owned"
         internal.mkdir(parents=True)
