@@ -1020,27 +1020,27 @@ class FlextInfraWorkspaceEnvironmentProvenance(
             return r[bool].fail(f"installed artifact has no file inventory: {name}")
         root = environment_root.resolve()
         declared_root = environment_root.absolute()
-        for file in files:
-            if str(file).endswith(".pth"):
-                path = Path(str(distribution.locate_file(file))).absolute()
-                for raw_line in path.read_text(encoding="utf-8").splitlines():
-                    line = raw_line.rstrip()
-                    if not line or line.startswith(("#", "import ", "import\t")):
-                        continue
-                    candidate = Path(line)
-                    if not candidate.is_absolute():
-                        candidate = path.parent / candidate
-                    if (
-                        cls._locked_pth_path(
-                            candidate,
-                            environment_root=root,
-                            declared_root=declared_root,
-                        )
-                        is None
-                    ):
-                        return r[bool].fail(
-                            f"CI artifact exposes an external source path: {name}",
-                        )
+        pth_files = (file for file in files if str(file).endswith(".pth"))
+        for file in pth_files:
+            path = Path(str(distribution.locate_file(file))).absolute()
+            for raw_line in path.read_text(encoding="utf-8").splitlines():
+                line = raw_line.rstrip()
+                if not line or line.startswith(("#", "import ", "import\t")):
+                    continue
+                candidate = Path(line)
+                if not candidate.is_absolute():
+                    candidate = path.parent / candidate
+                if (
+                    cls._locked_pth_path(
+                        candidate,
+                        environment_root=root,
+                        declared_root=declared_root,
+                    )
+                    is None
+                ):
+                    return r[bool].fail(
+                        f"CI artifact exposes an external source path: {name}",
+                    )
         return r[bool].ok(value=True)
 
     @classmethod
@@ -1075,12 +1075,10 @@ class FlextInfraWorkspaceEnvironmentProvenance(
                 resolved_links[part] = current
                 continue
             current = current.parent if part == ".." else current / part
-            if not current.is_relative_to(environment_root):
+            if not current.is_relative_to(environment_root) or current in active_links:
                 return None
             if not current.is_symlink():
                 continue
-            if current in active_links:
-                return None
             resolved = resolved_links.get(current)
             if resolved is not None:
                 current = resolved
