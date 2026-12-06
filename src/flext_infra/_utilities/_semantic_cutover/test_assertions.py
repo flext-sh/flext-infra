@@ -66,7 +66,7 @@ class FlextInfraUtilitiesSemanticCutoverTestAssertions(
         "is not None": "tm.that({left}, none=False)",
     })
     STRING_MESSAGE: ClassVar[re.Pattern[str]] = re.compile(
-        r"(?:\s*[rRfFuU]{0,2}(?P<quote>\"\"\"|'''|\"|')_*(?P=quote)\s*)+",
+        r"(?:\s*[rRuU]{0,2}(?P<quote>\"\"\"|'''|\"|')_*(?P=quote)\s*)+",
     )
     ISINSTANCE_PREFIX: ClassVar[str] = "isinstance("
     MASK: ClassVar[str] = "_"
