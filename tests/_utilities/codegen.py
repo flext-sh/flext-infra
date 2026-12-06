@@ -29,22 +29,6 @@ class TestsFlextInfraUtilitiesCodegen(
     """Public conformance and scaffold fixture helpers."""
 
     @staticmethod
-    def render_ci_workflow(spec: p.Infra.GithubWorkflowRenderSpec) -> str:
-        """Render the CI workflow through its native template owner.
-
-        Returns:
-            The rendered CI workflow.
-
-        """
-        template = (
-            u.Infra.codegen_templates_root(config.Infra.codegen)
-            / "base"
-            / c.Infra.GITHUB_WORKFLOWS_RELATIVE_PATH
-            / "ci.yml.j2"
-        )
-        return tm.ok(u.Cli.template_render(template, spec))
-
-    @staticmethod
     def scaffold_plan(
         root: Path,
         *,
