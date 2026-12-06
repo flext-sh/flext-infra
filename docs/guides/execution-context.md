@@ -1,6 +1,6 @@
 # Execution context
 
-<!-- Revision 2026-12-06.1; supersedes 2026-12-02.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-12-06.2; supersedes 2026-12-06.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -456,8 +456,8 @@ installed. Setup runs `uv sync --frozen` in place on the physical `.venv`, and
 the upgrade executor likewise on its own environment (operator decision
 `operator-decision-2026-11-13-venv-sync-in-place`): uv creates or updates the
 environment from the shared uv cache with the configured link mode. The source
-policy selects `copy`; checked-in setup and project projections still select
-`clone` until native generation adopts that policy.
+policy and checked-in setup and project projections in this checkout select
+`copy` after native generation.
 uv's [`clone` fallback](https://github.com/astral-sh/uv/blob/0.13.9/crates/uv-fs/src/link.rs#L266-L281)
 tries hardlinks before copies. A later install from the same cache can therefore
 change an existing environment's `st_nlink` and `st_ctime_ns`. Copy mode keeps
@@ -468,8 +468,8 @@ that cost stays inside its declared bound.
 
 A sync that already satisfies the lock changes nothing. This repair does not
 migrate existing environments; a no-op sync preserves their installed files.
-Fresh CI and bootstrap environments exercise the copy default only after native
-generation adopts it in the setup and project configuration. Migration of
+Fresh CI and bootstrap environments in this checkout are configured to use the
+adopted copy default; other checkouts still require native projection adoption. Migration of
 existing environments remains an open prerequisite for claiming their inode
 isolation. The environment-provisioning owner still needs to define and qualify
 that migration path.
