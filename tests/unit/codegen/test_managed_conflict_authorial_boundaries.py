@@ -1,0 +1,98 @@
+"""Public recovery boundaries for authored TOML beside managed sections.
+
+Copyright (c) 2026 FLEXT Team. All rights reserved.
+SPDX-License-Identifier: MIT
+"""
+
+from __future__ import annotations
+
+from tests import c, tm, u
+
+
+class TestsFlextInfraManagedConflictAuthorialBoundaries:
+    """Prove recovery cannot discard authored headers or hide invalid source."""
+
+    @staticmethod
+    @c.Tests.MARK.parametrize("side", ["current", "incoming", "ancestor"])
+    def test_explicit_parent_header_remains_outside_the_declared_owner(
+        side: str,
+    ) -> None:
+        """Every conflict alternative retains its own explicit native context."""
+        spec = tm.ok(u.Infra.pyproject_managed_file())
+        owned = u.Cli.toml_dot_path(*c.Infra.CONFORM_NAMESPACE_TABLE)
+        parent = u.Cli.toml_dot_path(*c.Infra.CONFORM_NAMESPACE_TABLE[:-1])
+        tm.that(u.Infra.toml_section_is_owned(owned, spec.conflict_sections), eq=True)
+        tm.that(u.Infra.toml_section_is_owned(parent, spec.conflict_sections), eq=False)
+        prefix = f"[{owned}]\n"
+        suffix = 'authored = "keep"\n'
+        alternatives = dict.fromkeys(
+            ("current", "incoming", "ancestor"), 'scan_dirs = ["src"]\n'
+        )
+        alternatives[side] = f"[{parent}]\n"
+        for value in alternatives.values():
+            tm.that(
+                u.Cli.toml_mapping_from_text(prefix + value + suffix),
+                none=False,
+            )
+        result = u.Infra.recover_managed_toml(
+            prefix
+            + f"<<<<<<< HEAD\n{alternatives['current']}"
+            + f"||||||| base\n{alternatives['ancestor']}"
+            + f"=======\n{alternatives['incoming']}"
+            + ">>>>>>> incoming\n"
+            + suffix,
+            conflict_sections=spec.conflict_sections,
+        )
+        tm.fail(result, has="outside owner-declared TOML sections")
+
+    @staticmethod
+    @c.Tests.MARK.parametrize("empty_side", ["current", "incoming"])
+    def test_empty_branch_keeps_legitimate_managed_removal(empty_side: str) -> None:
+        """A genuinely empty branch does not declare or change a parent table."""
+        spec = tm.ok(u.Infra.pyproject_managed_file())
+        owned = u.Cli.toml_dot_path(*c.Infra.CONFORM_NAMESPACE_TABLE)
+        parent = u.Cli.toml_dot_path(*c.Infra.CONFORM_NAMESPACE_TABLE[:-1])
+        current = "" if empty_side == "current" else 'scan_dirs = ["src"]\n'
+        incoming = "" if empty_side == "incoming" else 'scan_dirs = ["examples"]\n'
+        suffix = f'[{parent}]\nauthored = "keep"\n'
+        recovered = tm.ok(
+            u.Infra.recover_managed_toml(
+                f"[{owned}]\n"
+                f"<<<<<<< HEAD\n{current}=======\n{incoming}>>>>>>> incoming\n"
+                + suffix,
+                conflict_sections=spec.conflict_sections,
+            )
+        )
+        tm.that(recovered, eq=f"[{owned}]\n" + current + suffix)
+        tm.that(u.Cli.toml_mapping_from_text(recovered), none=False)
+
+    @staticmethod
+    @c.Tests.MARK.parametrize(
+        ("delimiter", "closed_in_comment"),
+        [('"""', False), ("'''", False), ('"', True), ("'", True)],
+        ids=("basic-multiline", "literal-multiline", "basic-line", "literal-line"),
+    )
+    def test_invalid_managed_string_cannot_hide_an_authored_section(
+        delimiter: str,
+        *,
+        closed_in_comment: bool,
+    ) -> None:
+        """An ambiguous boundary keeps the original native parser failure."""
+        spec = tm.ok(u.Infra.pyproject_managed_file())
+        owned = u.Cli.toml_dot_path(*c.Infra.CONFORM_NAMESPACE_TABLE)
+        parent = u.Cli.toml_dot_path(*c.Infra.CONFORM_NAMESPACE_TABLE[:-1])
+        tm.that(u.Infra.toml_section_is_owned(owned, spec.conflict_sections), eq=True)
+        tm.that(u.Infra.toml_section_is_owned(parent, spec.conflict_sections), eq=False)
+        other = "'" if delimiter.startswith('"') else '"'
+        closing = f" # {delimiter}" if closed_in_comment else ""
+        source = (
+            f"[{owned}]\nvalue = {delimiter}unterminated\n"
+            f"[{parent}]\n"
+            f"authored = {other}keep{other}{closing}\n"
+        )
+        expected = u.Cli.toml_mapping_from_text_result(source)
+        tm.fail(expected)
+        result = u.Infra.pyproject_regeneration_source(source)
+        tm.fail(result)
+        tm.that(result.error, eq=expected.error)
+        tm.that(result.exception, none=False)
