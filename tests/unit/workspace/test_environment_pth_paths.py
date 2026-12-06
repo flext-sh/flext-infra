@@ -23,10 +23,13 @@ class TestsFlextInfraEnvironmentPthPaths:
             ("relative_inside", True),
             ("absolute_outside", False),
             ("relative_outside", False),
+            ("bom_absolute_outside", False),
             ("symlink_inside", True),
             ("symlink_outside", False),
             ("environment_alias", True),
             ("undeclared_alias", False),
+            ("lexical_inside_before_symlink", True),
+            ("lexical_outside_before_symlink", False),
         ],
     )
     def test_path_hooks_remain_inside_the_declared_environment(
@@ -45,13 +48,31 @@ class TestsFlextInfraEnvironmentPthPaths:
         selected = environment
         target = (
             external
-            if case in {"absolute_outside", "relative_outside", "symlink_outside"}
+            if case in {
+                "absolute_outside",
+                "bom_absolute_outside",
+                "relative_outside",
+                "symlink_outside",
+                "lexical_inside_before_symlink",
+            }
             else internal
         )
-        if case in {"symlink_inside", "symlink_outside"}:
+        if case in {
+            "symlink_inside",
+            "symlink_outside",
+            "lexical_inside_before_symlink",
+            "lexical_outside_before_symlink",
+        }:
+            if case == "lexical_outside_before_symlink":
+                target = internal / "nested"
+                target.mkdir()
             link = environment / "link"
             link.symlink_to(target, target_is_directory=True)
             target = link
+            if case == "lexical_inside_before_symlink":
+                target = link / ".." / internal.name
+            elif case == "lexical_outside_before_symlink":
+                target = link / ".." / ".."
         elif case == "environment_alias":
             selected = tmp_path / "environment-alias"
             selected.symlink_to(environment, target_is_directory=True)
@@ -72,7 +93,9 @@ class TestsFlextInfraEnvironmentPthPaths:
             encoding="utf-8"
         )
         (site_packages / "owned.pth").write_text(
-            hooks + f"{line}   \n",
+            f"\ufeff{line}\n" + hooks
+            if case == "bom_absolute_outside"
+            else hooks + f"{line}   \n",
             encoding="utf-8",
         )
         (metadata / "METADATA").write_text(
@@ -81,11 +104,11 @@ class TestsFlextInfraEnvironmentPthPaths:
         )
         source = tmp_path / "source"
         source.mkdir()
-        receipt = m.Infra.DirectUrlReceipt(
-            url=source.as_uri(), dir_info=m.Infra.DirectUrlDirectoryInfo()
-        )
         (metadata / c.Infra.DISTRIBUTION_DIRECT_URL_FILE).write_text(
-            receipt.model_dump_json(), encoding="utf-8"
+            m.Infra.DirectUrlReceipt(
+                url=source.as_uri(), dir_info=m.Infra.DirectUrlDirectoryInfo()
+            ).model_dump_json(),
+            encoding="utf-8",
         )
         (metadata / "RECORD").write_text(
             "owned.pth,,\n"

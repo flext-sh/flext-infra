@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 from json import dumps
 from pathlib import Path
-from sys import executable
+from sys import executable, getrecursionlimit
 from tempfile import TemporaryDirectory
 
 from flext_infra import FlextInfraGitService, config
@@ -22,7 +22,209 @@ from tests import c, m, p, t, tm, u
 pytestmark = c.Tests.MARK.slow
 
 
-class TestsFlextInfraWorkspaceEnvironmentProvenance:
+class _LockedProvenanceFixture:
+    """Build governed workspaces and installed metadata for provenance tests."""
+
+    @staticmethod
+    def _owned_environment(root: Path) -> Path:
+        """Return the physical environment the checkout at ``root`` owns.
+
+        A fixture checkout is its own runtime root, so the same owner that
+        validation consults places installed metadata inside that environment.
+
+        Returns:
+            The checkout-owned environment directory.
+
+        """
+        return u.Infra.runtime_environment_dir(root, runtime_root=root)
+
+    @staticmethod
+    def _locked_root(tmp_path: Path) -> Path:
+        """Return where ``_locked_workspace`` declares its workspace.
+
+        Returns:
+            The workspace root below ``tmp_path``.
+
+        """
+        return tmp_path / "workspace"
+
+    @staticmethod
+    def _lock_path(root: Path) -> Path:
+        context = tm.ok(FlextInfraWorkspaceDetector.resolution_context(root))
+        tm.ok(u.Cli.ensure_dir(context.lock_path.parent))
+        return context.lock_path
+
+    @staticmethod
+    def _workspace(root: Path, distribution: str = "sample-member") -> Path:
+        u.Tests.WorktreeFixture.initialize_governed_project(
+            root,
+            "sample",
+            beads=u.Tests.BeadsIdentity(
+                workspace="sample-workspace",
+                database="sample-database",
+                issue_prefix="sample-prefix",
+            ),
+        )
+        member = root / distribution
+        u.Tests.WorktreeFixture.initialize_governed_project(
+            member,
+            distribution,
+            beads=u.Tests.BeadsIdentity(
+                workspace=f"{distribution}-workspace",
+                database=f"{distribution}-database",
+                issue_prefix=f"{distribution}-prefix",
+            ),
+            beads_owner=False,
+        )
+        u.Tests.WorktreeFixture.link_member_beads(
+            member,
+            root,
+            workspace_name="sample-workspace",
+            database="sample-database",
+            issue_prefix="sample-prefix",
+        )
+        u.Tests.WorktreeFixture.write_gitmodules(root, (distribution,))
+        return root
+
+    @staticmethod
+    def _installed_editable(
+        site_packages: Path,
+        distribution: str,
+        *,
+        direct_root: Path,
+        source_root: Path,
+        pth_content: str | None = None,
+    ) -> None:
+        site_packages.mkdir(parents=True)
+        normalized = distribution.replace("-", "_")
+        dist_info = site_packages / f"{normalized}-1.0.dist-info"
+        dist_info.mkdir()
+        pth_name = f"_editable_impl_{normalized}.pth"
+        (site_packages / pth_name).write_text(
+            f"{source_root}\n" if pth_content is None else pth_content,
+            encoding="utf-8",
+        )
+        (dist_info / "METADATA").write_text(
+            f"Metadata-Version: 2.4\nName: {distribution}\nVersion: 1.0\n",
+            encoding="utf-8",
+        )
+        (dist_info / "direct_url.json").write_text(
+            (f'{{"url":"{direct_root.as_uri()}","dir_info":{{"editable":true}}}}\n'),
+            encoding="utf-8",
+        )
+        (dist_info / "RECORD").write_text(
+            (
+                f"{pth_name},,\n"
+                f"{dist_info.name}/METADATA,,\n"
+                f"{dist_info.name}/direct_url.json,,\n"
+                f"{dist_info.name}/RECORD,,\n"
+            ),
+            encoding="utf-8",
+        )
+
+    def _locked_workspace(self, tmp_path: Path) -> Path:
+        """Declare a virtual root and commit its member's exact native gitlink.
+
+        Returns:
+            The governed workspace root.
+
+        """
+        workspace = self._workspace(self._locked_root(tmp_path))
+        member = workspace / "sample-member"
+        # Package participation is the member's native build declaration, the
+        # same backend production scaffolds; no workspace roster declares it.
+        build = config.Infra.codegen.scaffold.build
+        pyproject = member / c.PYPROJECT_FILENAME
+        pyproject.write_text(
+            "[build-system]\n"
+            f"requires = {dumps(list(build.requirements))}\n"
+            f"build-backend = {dumps(build.backend)}\n\n"
+            + pyproject.read_text(encoding="utf-8"),
+            encoding="utf-8",
+        )
+        u.Tests.commit_git_changes(member, "declare member ledger route")
+        u.Tests.WorktreeFixture.attach_submodule(
+            workspace,
+            member,
+            distribution="sample-member",
+            relative_path="sample-member",
+        )
+        manifest = tm.ok(u.Infra.load_workspace_manifest(workspace))[0]
+        repository = u.Tests.repository_ref(
+            "sample-member",
+            path=Path("sample-member"),
+        ).model_copy(update={"checkout": c.Infra.CheckoutKind.SUBMODULE.value})
+        declared = manifest.model_copy(
+            update={
+                "repository": manifest.repository.model_copy(update={"package": False}),
+                "members": (repository,),
+            },
+        )
+        tm.ok(
+            u.Cli.yaml_dump(
+                u.Infra.workspace_manifest_path(workspace),
+                declared.model_dump(mode="json"),
+            ),
+        )
+        lock = self._lock_path(workspace)
+        relative = Path(os.path.relpath(member, lock.parent)).as_posix()
+        lock.write_text(
+            '[[package]]\nname = "sample-member"\nversion = "1.0"\n'
+            f'source = {{ editable = "{relative}" }}\n',
+            encoding="utf-8",
+        )
+        u.Tests.commit_git_changes(workspace, "declare locked workspace")
+        return workspace
+
+    def _locked_verdict(
+        self,
+        workspace: Path,
+        *,
+        direct_root: Path | None = None,
+        source_root: Path | None = None,
+        receipt: p.Infra.DirectUrlReceipt | None = None,
+        pth_content: str | None = None,
+    ) -> p.Result[int]:
+        """Read real distribution metadata without changing the active environment.
+
+        Returns:
+            The public locked-provenance verdict.
+
+        """
+        member = workspace / "sample-member"
+        owned = self._owned_environment(workspace)
+        owned.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=owned) as temporary:
+            site_packages = Path(temporary) / "site-packages"
+            self._installed_editable(
+                site_packages,
+                "sample-member",
+                direct_root=member if direct_root is None else direct_root,
+                source_root=owned if source_root is None else source_root,
+                pth_content=pth_content,
+            )
+            build_origin = (
+                m.Infra.DirectUrlReceipt(
+                    url=(member if direct_root is None else direct_root).as_uri(),
+                    dir_info=m.Infra.DirectUrlDirectoryInfo(),
+                )
+                if receipt is None
+                else receipt
+            )
+            direct_url = (
+                site_packages / "sample_member-1.0.dist-info" / "direct_url.json"
+            )
+            direct_url.write_text(
+                build_origin.model_dump_json(),
+                encoding="utf-8",
+            )
+            return FlextInfraWorkspaceEnvironmentProvenance.validate_locked(
+                workspace,
+                metadata_paths=(str(site_packages),),
+            )
+
+
+class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
     """Validate real PEP 610 and distribution file metadata."""
 
     @staticmethod
@@ -137,19 +339,6 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance:
             == c.ParserBooleanToken.TRUE
         )
 
-    @staticmethod
-    def _owned_environment(root: Path) -> Path:
-        """Return the physical environment the checkout at ``root`` owns.
-
-        A fixture checkout is its own runtime root, so the same owner that
-        validation consults places installed metadata inside that environment.
-
-        Returns:
-            The checkout-owned environment directory.
-
-        """
-        return u.Infra.runtime_environment_dir(root, runtime_root=root)
-
     @u.Tests.fixture
     @staticmethod
     def site_packages(
@@ -165,86 +354,6 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance:
             TestsFlextInfraWorkspaceEnvironmentProvenance._locked_root(tmp_path),
         )
         return owned / "site-packages"
-
-    @staticmethod
-    def _locked_root(tmp_path: Path) -> Path:
-        """Return where ``_locked_workspace`` declares its workspace.
-
-        Returns:
-            The workspace root below ``tmp_path``.
-
-        """
-        return tmp_path / "workspace"
-
-    @staticmethod
-    def _lock_path(root: Path) -> Path:
-        context = tm.ok(FlextInfraWorkspaceDetector.resolution_context(root))
-        tm.ok(u.Cli.ensure_dir(context.lock_path.parent))
-        return context.lock_path
-
-    @staticmethod
-    def _workspace(root: Path, distribution: str = "sample-member") -> Path:
-        u.Tests.WorktreeFixture.initialize_governed_project(
-            root,
-            "sample",
-            beads=u.Tests.BeadsIdentity(
-                workspace="sample-workspace",
-                database="sample-database",
-                issue_prefix="sample-prefix",
-            ),
-        )
-        member = root / distribution
-        u.Tests.WorktreeFixture.initialize_governed_project(
-            member,
-            distribution,
-            beads=u.Tests.BeadsIdentity(
-                workspace=f"{distribution}-workspace",
-                database=f"{distribution}-database",
-                issue_prefix=f"{distribution}-prefix",
-            ),
-            beads_owner=False,
-        )
-        u.Tests.WorktreeFixture.link_member_beads(
-            member,
-            root,
-            workspace_name="sample-workspace",
-            database="sample-database",
-            issue_prefix="sample-prefix",
-        )
-        u.Tests.WorktreeFixture.write_gitmodules(root, (distribution,))
-        return root
-
-    @staticmethod
-    def _installed_editable(
-        site_packages: Path,
-        distribution: str,
-        *,
-        direct_root: Path,
-        source_root: Path,
-    ) -> None:
-        site_packages.mkdir(parents=True)
-        normalized = distribution.replace("-", "_")
-        dist_info = site_packages / f"{normalized}-1.0.dist-info"
-        dist_info.mkdir()
-        pth_name = f"_editable_impl_{normalized}.pth"
-        (site_packages / pth_name).write_text(f"{source_root}\n", encoding="utf-8")
-        (dist_info / "METADATA").write_text(
-            f"Metadata-Version: 2.4\nName: {distribution}\nVersion: 1.0\n",
-            encoding="utf-8",
-        )
-        (dist_info / "direct_url.json").write_text(
-            (f'{{"url":"{direct_root.as_uri()}","dir_info":{{"editable":true}}}}\n'),
-            encoding="utf-8",
-        )
-        (dist_info / "RECORD").write_text(
-            (
-                f"{pth_name},,\n"
-                f"{dist_info.name}/METADATA,,\n"
-                f"{dist_info.name}/direct_url.json,,\n"
-                f"{dist_info.name}/RECORD,,\n"
-            ),
-            encoding="utf-8",
-        )
 
     def _stale_checkout(self, tmp_path: Path) -> tuple[Path, Path, Path]:
         """Create the governed workspace, its member, and one stale checkout tree.
@@ -415,105 +524,6 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance:
         error = self._provenance_failure(workspace, site_packages)
         tm.that(error, has="distribution")
         tm.that(error, has="sample-member")
-
-    def _locked_workspace(self, tmp_path: Path) -> Path:
-        """Declare a virtual root and commit its member's exact native gitlink.
-
-        Returns:
-            The governed workspace root.
-
-        """
-        workspace = self._workspace(self._locked_root(tmp_path))
-        member = workspace / "sample-member"
-        # Package participation is the member's native build declaration, the
-        # same backend production scaffolds; no workspace roster declares it.
-        build = config.Infra.codegen.scaffold.build
-        pyproject = member / c.PYPROJECT_FILENAME
-        pyproject.write_text(
-            "[build-system]\n"
-            f"requires = {dumps(list(build.requirements))}\n"
-            f"build-backend = {dumps(build.backend)}\n\n"
-            + pyproject.read_text(encoding="utf-8"),
-            encoding="utf-8",
-        )
-        u.Tests.commit_git_changes(member, "declare member ledger route")
-        u.Tests.WorktreeFixture.attach_submodule(
-            workspace,
-            member,
-            distribution="sample-member",
-            relative_path="sample-member",
-        )
-        manifest = tm.ok(u.Infra.load_workspace_manifest(workspace))[0]
-        repository = u.Tests.repository_ref(
-            "sample-member",
-            path=Path("sample-member"),
-        ).model_copy(update={"checkout": c.Infra.CheckoutKind.SUBMODULE.value})
-        declared = manifest.model_copy(
-            update={
-                "repository": manifest.repository.model_copy(update={"package": False}),
-                "members": (repository,),
-            },
-        )
-        tm.ok(
-            u.Cli.yaml_dump(
-                u.Infra.workspace_manifest_path(workspace),
-                declared.model_dump(mode="json"),
-            ),
-        )
-        lock = self._lock_path(workspace)
-        relative = Path(os.path.relpath(member, lock.parent)).as_posix()
-        lock.write_text(
-            '[[package]]\nname = "sample-member"\nversion = "1.0"\n'
-            f'source = {{ editable = "{relative}" }}\n',
-            encoding="utf-8",
-        )
-        u.Tests.commit_git_changes(workspace, "declare locked workspace")
-        return workspace
-
-    def _locked_verdict(
-        self,
-        workspace: Path,
-        *,
-        direct_root: Path | None = None,
-        source_root: Path | None = None,
-        receipt: p.Infra.DirectUrlReceipt | None = None,
-    ) -> p.Result[int]:
-        """Read real distribution metadata without changing the active environment.
-
-        Returns:
-            The public locked-provenance verdict.
-
-        """
-        member = workspace / "sample-member"
-        owned = self._owned_environment(workspace)
-        owned.mkdir(parents=True, exist_ok=True)
-        with TemporaryDirectory(dir=owned) as temporary:
-            site_packages = Path(temporary) / "site-packages"
-            self._installed_editable(
-                site_packages,
-                "sample-member",
-                direct_root=member if direct_root is None else direct_root,
-                source_root=owned if source_root is None else source_root,
-            )
-            build_origin = (
-                m.Infra.DirectUrlReceipt(
-                    url=(member if direct_root is None else direct_root).as_uri(),
-                    dir_info=m.Infra.DirectUrlDirectoryInfo(),
-                )
-                if receipt is None
-                else receipt
-            )
-            direct_url = (
-                site_packages / "sample_member-1.0.dist-info" / "direct_url.json"
-            )
-            direct_url.write_text(
-                build_origin.model_dump_json(),
-                encoding="utf-8",
-            )
-            return FlextInfraWorkspaceEnvironmentProvenance.validate_locked(
-                workspace,
-                metadata_paths=(str(site_packages),),
-            )
 
     @c.Tests.MARK.parametrize(
         ("root_name", "branch"),
@@ -856,3 +866,118 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance:
                 else "origin differs from committed lock"
             )
             tm.that(tm.fail(result), has=diagnostic)
+
+
+class TestsFlextInfraWorkspaceLockedPathHooks(_LockedProvenanceFixture):
+    """Validate path-hook confinement through the public locked provenance API."""
+
+    @c.Tests.MARK.parametrize("route", ["absolute", "relative", "symlink"])
+    def test_locked_rejects_external_pth_independently_of_external_aliases(
+        self,
+        tmp_path: Path,
+        route: str,
+    ) -> None:
+        """External metadata cannot turn a rejected path into an accepted origin."""
+        workspace = self._locked_workspace(tmp_path)
+        owned = self._owned_environment(workspace)
+        owned.mkdir(parents=True, exist_ok=True)
+        outside = owned.parent / "outside"
+        outside.mkdir()
+        returning = outside / "returning"
+        if route == "symlink":
+            link = owned / "external-link"
+            link.symlink_to(outside, target_is_directory=True)
+            source = link / returning.name
+        elif route == "relative":
+            source = Path("../../..") / outside.name / returning.name
+        else:
+            source = returning
+        for present in (False, True):
+            if present:
+                returning.symlink_to(owned, target_is_directory=True)
+            tm.that(
+                tm.fail(self._locked_verdict(workspace, source_root=source)),
+                has="CI artifact exposes an external source path",
+            )
+
+    @c.Tests.MARK.parametrize("route", ["absolute", "relative", "parent_after_link"])
+    def test_locked_accepts_environment_owned_pth_aliases(
+        self,
+        tmp_path: Path,
+        route: str,
+    ) -> None:
+        """Internal aliases retain native .pth lexical normalization."""
+        workspace = self._locked_workspace(tmp_path)
+        owned = self._owned_environment(workspace)
+        target = owned / "first" / "second"
+        target.mkdir(parents=True)
+        link = owned / "internal-link"
+        link.symlink_to(target, target_is_directory=True)
+        source = (
+            Path("../..") / link.name
+            if route == "relative"
+            else link / ".." / "first"
+            if route == "parent_after_link"
+            else link
+        )
+        tm.ok(self._locked_verdict(workspace, source_root=source), eq=1)
+
+    @c.Tests.MARK.parametrize("repeat_target", [False, True])
+    def test_locked_accepts_long_acyclic_pth_alias_graph(
+        self, tmp_path: Path, *, repeat_target: bool
+    ) -> None:
+        """Owned aliases share resolved targets without growing the Python stack."""
+        workspace = self._locked_workspace(tmp_path)
+        owned = self._owned_environment(workspace)
+        owned.mkdir(parents=True, exist_ok=True)
+        source = owned
+        for index in range(getrecursionlimit() + 1):
+            link = owned / f"alias-{index}"
+            target = (
+                Path(source.name) / source.name
+                if repeat_target and source != owned
+                else source
+            )
+            link.symlink_to(target, target_is_directory=True)
+            source = link
+        tm.ok(self._locked_verdict(workspace, source_root=source), eq=1)
+
+    @c.Tests.MARK.parametrize("route", ["cycle", "parent_after_link"])
+    def test_locked_rejects_pth_link_cycles_and_parent_escape(
+        self,
+        tmp_path: Path,
+        route: str,
+    ) -> None:
+        """A cycle or a lexical escape cannot prove environment ownership."""
+        workspace = self._locked_workspace(tmp_path)
+        owned = self._owned_environment(workspace)
+        owned.mkdir(parents=True, exist_ok=True)
+        link = owned / "link"
+        if route == "cycle":
+            other = owned / "other"
+            link.symlink_to(other.name, target_is_directory=True)
+            other.symlink_to(link.name, target_is_directory=True)
+            source = link
+        else:
+            link.symlink_to(owned, target_is_directory=True)
+            source = link / ".." / ".." / "outside"
+        tm.that(
+            tm.fail(self._locked_verdict(workspace, source_root=source)),
+            has="CI artifact exposes an external source path",
+        )
+
+    def test_locked_preserves_pth_non_path_lines(
+        self, tmp_path: Path, fixture_tree: p.Tests.FixtureTree
+    ) -> None:
+        """Comments, blank lines and executable hooks keep their native .pth role."""
+        workspace = self._locked_workspace(tmp_path)
+        tm.ok(
+            self._locked_verdict(
+                workspace,
+                pth_content=(
+                    fixture_tree("environment-pth-paths") / "hooks.pth"
+                ).read_text(encoding="utf-8")
+                + "../..\n",
+            ),
+            eq=1,
+        )
