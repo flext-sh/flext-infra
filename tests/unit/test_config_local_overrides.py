@@ -6,7 +6,10 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import sys
+from importlib import import_module, invalidate_caches
 from pathlib import Path
+from zipfile import ZipFile
 
 from flext_infra import FlextInfraConfig
 from tests import c, e, m, tm, u
@@ -14,6 +17,50 @@ from tests import c, e, m, tm, u
 
 class TestsFlextInfraConfigLocalOverrides:
     """Prove repository and local layers merge over packaged defaults."""
+
+    @staticmethod
+    @c.Tests.MARK.parametrize("archived", [False, True])
+    def test_packaged_policy_requires_filesystem_resources(
+        tmp_path: Path,
+        *,
+        archived: bool,
+    ) -> None:
+        """Native directory resources resolve; native ZIP resources stay rejected."""
+        package_name = "fixture_config_policy"
+        source = (
+            "from flext_infra import FlextInfraConfig\n\n"
+            "class Config(FlextInfraConfig):\n"
+            '    """Own the fixture package policy."""\n'
+        )
+        package = tmp_path / package_name
+        import_root = tmp_path
+        if archived:
+            import_root = tmp_path / "policy.zip"
+            with ZipFile(import_root, "w") as archive:
+                archive.writestr(f"{package_name}/__init__.py", source)
+        else:
+            package.mkdir()
+            (package / FlextInfraConfig.CONFIG_DIR_NAME).mkdir()
+            (package / "__init__.py").write_text(source, encoding=c.DEFAULT_ENCODING)
+        sys.path.insert(0, str(import_root))
+        invalidate_caches()
+        try:
+            config_type = import_module(package_name).Config
+            if archived:
+                with u.Tests.raises(
+                    TypeError,
+                    match="packaged config source requires a filesystem package",
+                ):
+                    config_type.ssot_config_dir()
+            else:
+                tm.that(
+                    config_type.ssot_config_dir(),
+                    eq=package / FlextInfraConfig.CONFIG_DIR_NAME,
+                )
+        finally:
+            sys.modules.pop(package_name, None)
+            sys.path.remove(str(import_root))
+            invalidate_caches()
 
     @staticmethod
     def test_cache_defaults_validate_and_serialize_for_concrete_contracts() -> None:

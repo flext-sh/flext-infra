@@ -139,12 +139,12 @@ class FlextInfraConstantsSourceCode:
     )
     "Regex: TOC marker block (start..end), DOTALL."
     DUNDER_ALL_SINGLE_LINE_RE: ClassVar[t.RegexPattern] = re.compile(
-        r"^(?P<prefix>__all__(?:\s*:\s*[^\n=]+)?\s*=\s*)\[(?P<body>[^\[\]\n]*)\]",
+        r"^(?P<prefix>__all__(?:\s*+:\s*+[^\n=]++)?\s*+=\s*+)\[(?P<body>[^\[\]\n]*+)\]",
         re.MULTILINE,
     )
     "Regex: single-line ``__all__ = [...]`` declaration."
     DUNDER_ALL_MULTI_LINE_RE: ClassVar[t.RegexPattern] = re.compile(
-        r"^(?P<prefix>__all__(?:\s*:\s*[^\n=]+)?\s*=\s*)\[(?P<body>[^\[\]]*?)\]",
+        r"^(?P<prefix>__all__(?:\s*+:\s*+[^\n=]++)?\s*+=\s*+)\[(?P<body>[^\[\]]*+)\]",
         re.MULTILINE | re.DOTALL,
     )
     "Regex: multi-line ``__all__ = [...]`` declaration (DOTALL body)."

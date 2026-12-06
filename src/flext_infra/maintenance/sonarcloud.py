@@ -118,8 +118,10 @@ class FlextInfraMaintenanceSonarcloud(FlextInfraMaintenanceSonarcloudClient[bool
 
         """
         values = cls.current_field_values(plan, current)
-        return len(values) == len(plan.field_values) and frozenset(values) == frozenset(
-            plan.field_values,
+        return sorted(
+            (value.rule_key, value.resource_key) for value in values
+        ) == sorted(
+            (value.rule_key, value.resource_key) for value in plan.field_values
         )
 
     @classmethod
