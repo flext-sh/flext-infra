@@ -1077,7 +1077,7 @@ class FlextInfraWorkspaceEnvironmentProvenance(
                 active_links.remove(part)
                 resolved_links[part] = current
                 continue
-            current = current.parent if part == ".." else current / part
+            current = Path(os.path.normpath(current / part))
             if not current.is_relative_to(environment_root) or current in active_links:
                 return None
             if not (current.is_symlink() or current.is_junction()):
@@ -1129,13 +1129,10 @@ class FlextInfraWorkspaceEnvironmentProvenance(
         drive = path.drive
         if drive.casefold().startswith("\\\\?\\unc\\"):
             drive = "\\\\" + drive[8:]
-        elif (
-            drive.startswith("\\\\?\\")
-            and len(drive) == 6
-            and drive[4].isascii()
-            and drive[4].isalpha()
-            and drive[5] == ":"
-        ):
+        elif drive.startswith("\\\\?\\") and drive.endswith(":"):
+            letter = drive[4:-1]
+            if len(letter) != 1 or not (letter.isascii() and letter.isalpha()):
+                return path
             drive = drive[4:]
         else:
             return path
