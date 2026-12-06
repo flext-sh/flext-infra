@@ -757,12 +757,9 @@ class TestsFlextInfraUtilitiesToolingFixture:
     ) -> p.Result[p.Cli.CommandOutput]:
         """Run Make without undeclared state inherited from outer pytest.
 
-        The network bootstrap asks gh for a token when no GITHUB_TOKEN is set.
-        gh here reads an owned empty configuration directory and
-        reaches no keyring (the session bus is disabled), so the host
-        operator's stored credential never enters a test implicitly. Provisioning
-        may explicitly supply the credential already elected by its root Make;
-        private values are unwrapped only at the child-process boundary.
+        An isolated CLI configuration and session bus keep the operator's
+        stored credentials out of test subprocesses. Tests can explicitly
+        provide private values at the child-process boundary.
 
         Returns:
             The resulting ``p.Result[p.Cli.CommandOutput]``.

@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import os
 import re
-import shutil
 import sys
 from collections.abc import Mapping
 from pathlib import Path
@@ -157,120 +156,23 @@ class TestsFlextInfraCodegenMakeEnvironment:
         tm.that(resolved, has=f"{os.sep}installs{os.sep}uv{os.sep}")
 
     @staticmethod
-    def _lane_scope_over_host_gh(
-        tmp_path: Path,
-        project_root: Path,
-        credential: str,
-    ) -> dict[str, str]:
-        """Return a parent Make's runtime Mise scope over a host declaring gh.
-
-        The consumer's toolchain declares no gh (a generation before gh joined
-        it), so in that scope the host's gh shim has no version; only the host's
-        own Mise configuration selects the real gh, which reads the credential.
-        The shared shim on PATH is stale, bound to a release that cannot run gh
-        (as another checkout's reshim leaves it), so only the acquisition Mise
-        resolving the declared command reaches the real gh.
-        """
-        mise_toml = project_root / c.Infra.MISE_TOML_FILENAME
-        document = u.Tests.toml_doc(mise_toml.read_text(encoding="utf-8"))
-        del tm.not_none(u.Cli.toml_table_child(document, "tools"))["gh"]
-        tm.ok(u.Cli.atomic_write_text_file(mise_toml, u.Cli.toml_dumps(document)))
-        checkout = tm.not_none(u.Infra.project_root(Path(__file__)))
-        mise = tm.ok(u.Infra.managed_mise_self(checkout))
-        version = tm.ok(
-            u.Cli.capture(
-                [str(mise), "-C", str(checkout), "current", "gh"],
-                cwd=checkout,
-            ),
-        ).strip()
-        host_config = tmp_path / "host-config"
-        gh_config = tmp_path / "host-gh"
-        shims = tmp_path / "host-shims"
-        for directory in (host_config / "mise", gh_config, shims):
-            directory.mkdir(parents=True)
-        (host_config / "mise" / "config.toml").write_text(
-            f'[tools]\ngh = "{version}"\n',
-            encoding="utf-8",
-        )
-        (gh_config / "hosts.yml").write_text(
-            f"github.com:\n    oauth_token: {credential}\n    user: fixture\n",
-            encoding="utf-8",
-        )
-        (shims / "gh").symlink_to(tm.not_none(shutil.which("false")))
-        runtime = project_root / ".mise"
-        return {
-            config.Infra.codegen.make.ci.variable: "",
-            "XDG_CONFIG_HOME": str(host_config),
-            "GH_CONFIG_DIR": str(gh_config),
-            "PATH": os.pathsep.join((str(shims), os.environ["PATH"])),
-            "MISE_CONFIG_DIR": str(runtime),
-            "MISE_GLOBAL_CONFIG_FILE": str(runtime / "config.toml"),
-            "MISE_SYSTEM_CONFIG_DIR": str(runtime),
-            "MISE_OVERRIDE_CONFIG_FILENAMES": c.Infra.MISE_TOML_FILENAME,
-            "MISE_CEILING_PATHS": str(project_root.parent),
-            "MISE_AUTO_INSTALL": "0",
-        }
-
-    @staticmethod
-    @c.Tests.MARK.parametrize("host_command", [False, True])
-    def test_make_hands_the_selected_credential_to_the_real_mise_child(
-        tmp_path: Path,
+    def test_mise_child_receives_the_projected_environment(
         status_checkout: Path,
-        *,
-        host_command: bool,
     ) -> None:
-        """A public verb hands one selected GitHub credential to a real Mise child.
-
-        The generated Makefile selects the first non-empty caller credential
-        (``GITHUB_TOKEN``, ``GH_TOKEN``, ``MISE_GITHUB_TOKEN``) and exports that
-        one value under every name gh, uv and mise read, so no inherited alias
-        can shadow it inside the Mise child. Without a caller credential the
-        declared command runs in the host Mise scope, so a parent Make's
-        runtime-scoped Mise variables never hide the host's gh from it.
-        """
-        tm.ok(
-            u.Cli.run_checked(
-                [
-                    "uv",
-                    "venv",
-                    "--python",
-                    sys.executable,
-                    str(status_checkout / ".venv"),
-                ],
-                cwd=status_checkout,
-            ),
-        )
-        (status_checkout / "auth_probe.py").write_text(
-            "import os\n"
-            "values = {os.environ.get(name) for name in "
-            "('GITHUB_TOKEN', 'GH_TOKEN', 'MISE_GITHUB_TOKEN')}\n"
-            "assert values == {os.environ['EXPECTED_CREDENTIAL']}\n"
-            "print('mise-authenticated')\n",
-            encoding="utf-8",
-        )
+        """Make passes the caller's execution environment to the real Mise child."""
+        tm.ok(u.Tests.create_python_environment(status_checkout))
         (status_checkout / "custom.mk").write_text(
             "_custom-status:\n"
-            '\t@mise -C "$(PROJECT_ROOT)" exec -- '
-            '"$(RUNTIME_PYTHON)" "$(PROJECT_ROOT)/auth_probe.py"\n',
+            '\t@mise -C "$(PROJECT_ROOT)" exec -- "$(RUNTIME_PYTHON)" '
+            '-c \'import os; assert os.environ["GITHUB_TOKEN"] == "fixture-projected"'
+            '; assert "GH_TOKEN" not in os.environ\'\n',
             encoding="utf-8",
         )
-        credential = "caller-selected-test-credential"
         process = tm.ok(
             u.Tests.run_isolated_make(
                 ["--no-print-directory", "status"],
                 cwd=status_checkout,
-                env={
-                    "EXPECTED_CREDENTIAL": credential,
-                    **(
-                        TestsFlextInfraCodegenMakeEnvironment._lane_scope_over_host_gh(
-                            tmp_path,
-                            status_checkout,
-                            credential,
-                        )
-                        if host_command
-                        else {"MISE_GITHUB_TOKEN": credential}
-                    ),
-                },
+                env={"GITHUB_TOKEN": "fixture-projected"},
             ),
         )
         tm.that(
@@ -278,8 +180,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
             eq=True,
             msg=process.stdout + process.stderr,
         )
-        tm.that(process.stdout, has="mise-authenticated")
-        tm.that(process.stdout + process.stderr, lacks=credential)
+        tm.that(process.stdout + process.stderr, lacks="fixture-projected")
 
     @staticmethod
     @c.Tests.MARK.parametrize("verb", ["help", "status"])
