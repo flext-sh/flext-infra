@@ -28,11 +28,10 @@ class FlextInfraConfig(FlextCliConfig):
     def ssot_config_dir(cls) -> Path:
         """Resolve defaults from the installed namespace's owned package data.
 
+        The resource validator raises ``TypeError`` for non-filesystem packages.
+
         Returns:
             The resulting ``Path``.
-
-        Raises:
-            TypeError: If the config namespace is not a filesystem package.
 
         """
         package = files(cls.__module__.partition(".")[0])
