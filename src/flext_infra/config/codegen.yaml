@@ -299,13 +299,14 @@ Infra:
       # (mappings merge). Remove an entry once its fix ages past the cooldown.
       dependency_cooldown_exceptions:
         soupsieve: GHSA-mmhr-3c5m-f64f
-      # Native uv default on Linux/macOS: copy-on-write clone from the uv cache.
-      # The cache (~/.cache/uv) and the checkouts share one btrfs filesystem
-      # here, so `copy` duplicated about 1 GB per environment, twice per upg,
-      # and pushed setup past its bound under load (flext-r3rs4). uv falls back
-      # to copy with its own warning where the cache lives on another
-      # filesystem; that project then declares its measured override.
-      uv_link_mode: clone
+      # Copy owns independent inodes, isolating runtime read receipts from
+      # concurrent installs that share uv's cache. uv 0.13.9 falls back from
+      # clone to hardlink before copy when reflink is unavailable; each new
+      # hard link changes the installed file's link count and ctime.
+      # On btrfs, clone avoided copying about 1 GB per environment, twice per
+      # upg, and setup overruns under load (flext-r3rs4). That optimization
+      # cannot guarantee inode isolation across the supported filesystems.
+      uv_link_mode: copy
       editable_sources: {}
       uv_environments: [ "sys_platform == 'linux'", "sys_platform == 'darwin'" ]
       # Security floors become [tool.uv] constraint-dependencies in every

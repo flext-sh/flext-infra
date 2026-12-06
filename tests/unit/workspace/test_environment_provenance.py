@@ -906,7 +906,7 @@ class TestsFlextInfraWorkspaceLockedPathHooks(_LockedProvenanceFixture):
         tmp_path: Path,
         route: str,
     ) -> None:
-        """Internal aliases retain native link-before-parent resolution semantics."""
+        """Internal aliases retain native .pth lexical normalization."""
         workspace = self._locked_workspace(tmp_path)
         owned = self._owned_environment(workspace)
         target = owned / "first" / "second"
@@ -916,7 +916,7 @@ class TestsFlextInfraWorkspaceLockedPathHooks(_LockedProvenanceFixture):
         source = (
             Path("../..") / link.name
             if route == "relative"
-            else link / ".." / ".."
+            else link / ".." / "first"
             if route == "parent_after_link"
             else link
         )
@@ -948,7 +948,7 @@ class TestsFlextInfraWorkspaceLockedPathHooks(_LockedProvenanceFixture):
         tmp_path: Path,
         route: str,
     ) -> None:
-        """A cycle or a parent after a root alias cannot prove environment ownership."""
+        """A cycle or a lexical escape cannot prove environment ownership."""
         workspace = self._locked_workspace(tmp_path)
         owned = self._owned_environment(workspace)
         owned.mkdir(parents=True, exist_ok=True)
@@ -960,24 +960,24 @@ class TestsFlextInfraWorkspaceLockedPathHooks(_LockedProvenanceFixture):
             source = link
         else:
             link.symlink_to(owned, target_is_directory=True)
-            source = link / ".." / "outside"
+            source = link / ".." / ".." / "outside"
         tm.that(
             tm.fail(self._locked_verdict(workspace, source_root=source)),
             has="CI artifact exposes an external source path",
         )
 
-    def test_locked_preserves_pth_non_path_lines(self, tmp_path: Path) -> None:
+    def test_locked_preserves_pth_non_path_lines(
+        self, tmp_path: Path, fixture_tree: p.Tests.FixtureTree
+    ) -> None:
         """Comments, blank lines and executable hooks keep their native .pth role."""
         workspace = self._locked_workspace(tmp_path)
         tm.ok(
             self._locked_verdict(
                 workspace,
                 pth_content=(
-                    "\n# environment paths\n \t\n"
-                    "import unavailable_pth_fixture\n"
-                    "import\tunavailable_pth_fixture\n"
-                    "../..\n"
-                ),
+                    fixture_tree("environment-pth-paths") / "hooks.pth"
+                ).read_text(encoding="utf-8")
+                + "../..\n",
             ),
             eq=1,
         )
