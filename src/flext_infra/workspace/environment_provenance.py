@@ -1001,8 +1001,9 @@ class FlextInfraWorkspaceEnvironmentProvenance(
                 )
         return r[bool].ok(value=True)
 
-    @staticmethod
+    @classmethod
     def _locked_pth_verdict(
+        cls,
         name: str,
         distribution: Distribution,
         *,
@@ -1017,19 +1018,101 @@ class FlextInfraWorkspaceEnvironmentProvenance(
         files = distribution.files
         if files is None:
             return r[bool].fail(f"installed artifact has no file inventory: {name}")
+        root = environment_root.resolve()
+        declared_root = environment_root.absolute()
         for file in files:
             if str(file).endswith(".pth"):
-                path = Path(str(distribution.locate_file(file)))
-                for line in path.read_text(encoding="utf-8").splitlines():
-                    if Path(line).is_absolute() and not Path(
-                        line,
-                    ).resolve().is_relative_to(
-                        environment_root.resolve(),
+                path = Path(str(distribution.locate_file(file))).absolute()
+                for raw_line in path.read_text(encoding="utf-8").splitlines():
+                    line = raw_line.rstrip()
+                    if not line or line.startswith(("#", "import ", "import\t")):
+                        continue
+                    candidate = Path(line)
+                    if not candidate.is_absolute():
+                        candidate = path.parent / candidate
+                    if (
+                        cls._locked_pth_path(
+                            candidate,
+                            environment_root=root,
+                            declared_root=declared_root,
+                        )
+                        is None
                     ):
                         return r[bool].fail(
                             f"CI artifact exposes an external source path: {name}",
                         )
         return r[bool].ok(value=True)
+
+    @classmethod
+    def _locked_pth_path(
+        cls,
+        path: Path,
+        *,
+        environment_root: Path,
+        declared_root: Path,
+    ) -> Path | None:
+        """Resolve a path without probing beyond its declared environment.
+
+        Resolve each link before a following parent component, as Python's path
+        resolution does. This checks an observed environment; it does not freeze
+        its directories against concurrent mutation.
+
+        Returns:
+            The environment-owned path, or None for an escape or a link cycle.
+
+        """
+        parts = cls._locked_pth_components(path, environment_root, declared_root)
+        if parts is None:
+            return None
+        current = environment_root
+        pending: list[str | Path] = list(reversed(parts))
+        active_links: set[Path] = set()
+        resolved_links: dict[Path, Path] = {}
+        while pending:
+            part = pending.pop()
+            if isinstance(part, Path):
+                active_links.remove(part)
+                resolved_links[part] = current
+                continue
+            current = current.parent if part == ".." else current / part
+            if not current.is_relative_to(environment_root):
+                return None
+            if not current.is_symlink():
+                continue
+            if current in active_links:
+                return None
+            resolved = resolved_links.get(current)
+            if resolved is not None:
+                current = resolved
+                continue
+            parts = cls._locked_pth_components(
+                current.parent / current.readlink(),
+                environment_root,
+                declared_root,
+            )
+            if parts is None:
+                return None
+            active_links.add(current)
+            pending.append(current)
+            pending.extend(reversed(parts))
+            current = environment_root
+        return current
+
+    @staticmethod
+    def _locked_pth_components(
+        path: Path, environment_root: Path, declared_root: Path
+    ) -> tuple[str, ...] | None:
+        """Select owned components without normalizing parents or querying paths.
+
+        Returns:
+            Components under the physical root, or None for an external spelling.
+
+        """
+        if path.is_relative_to(declared_root):
+            path = environment_root / path.relative_to(declared_root)
+        if not path.is_relative_to(environment_root):
+            return None
+        return path.relative_to(environment_root).parts
 
 
 __all__: list[str] = ["FlextInfraWorkspaceEnvironmentProvenance"]

@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 from json import dumps
 from pathlib import Path
-from sys import executable
+from sys import executable, getrecursionlimit
 from tempfile import TemporaryDirectory
 
 from flext_infra import FlextInfraGitService, config
@@ -221,13 +221,17 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance:
         *,
         direct_root: Path,
         source_root: Path,
+        pth_content: str | None = None,
     ) -> None:
         site_packages.mkdir(parents=True)
         normalized = distribution.replace("-", "_")
         dist_info = site_packages / f"{normalized}-1.0.dist-info"
         dist_info.mkdir()
         pth_name = f"_editable_impl_{normalized}.pth"
-        (site_packages / pth_name).write_text(f"{source_root}\n", encoding="utf-8")
+        (site_packages / pth_name).write_text(
+            f"{source_root}\n" if pth_content is None else pth_content,
+            encoding="utf-8",
+        )
         (dist_info / "METADATA").write_text(
             f"Metadata-Version: 2.4\nName: {distribution}\nVersion: 1.0\n",
             encoding="utf-8",
@@ -477,6 +481,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance:
         direct_root: Path | None = None,
         source_root: Path | None = None,
         receipt: p.Infra.DirectUrlReceipt | None = None,
+        pth_content: str | None = None,
     ) -> p.Result[int]:
         """Read real distribution metadata without changing the active environment.
 
@@ -494,6 +499,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance:
                 "sample-member",
                 direct_root=member if direct_root is None else direct_root,
                 source_root=owned if source_root is None else source_root,
+                pth_content=pth_content,
             )
             build_origin = (
                 m.Infra.DirectUrlReceipt(
@@ -551,6 +557,117 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance:
             else "CI artifact exposes an external source path"
         )
         tm.that(tm.fail(result), has=diagnostic)
+
+    @c.Tests.MARK.parametrize("route", ["absolute", "relative", "symlink"])
+    def test_locked_rejects_external_pth_independently_of_external_aliases(
+        self,
+        tmp_path: Path,
+        route: str,
+    ) -> None:
+        """External metadata cannot turn a rejected path into an accepted origin."""
+        workspace = self._locked_workspace(tmp_path)
+        owned = self._owned_environment(workspace)
+        owned.mkdir(parents=True, exist_ok=True)
+        outside = owned.parent / "outside"
+        outside.mkdir()
+        returning = outside / "returning"
+        if route == "symlink":
+            link = owned / "external-link"
+            link.symlink_to(outside, target_is_directory=True)
+            source = link / returning.name
+        elif route == "relative":
+            source = Path("../../..") / outside.name / returning.name
+        else:
+            source = returning
+        for present in (False, True):
+            if present:
+                returning.symlink_to(owned, target_is_directory=True)
+            tm.that(
+                tm.fail(self._locked_verdict(workspace, source_root=source)),
+                has="CI artifact exposes an external source path",
+            )
+
+    @c.Tests.MARK.parametrize("route", ["absolute", "relative", "parent_after_link"])
+    def test_locked_accepts_environment_owned_pth_aliases(
+        self,
+        tmp_path: Path,
+        route: str,
+    ) -> None:
+        """Internal aliases retain native link-before-parent resolution semantics."""
+        workspace = self._locked_workspace(tmp_path)
+        owned = self._owned_environment(workspace)
+        target = owned / "first" / "second"
+        target.mkdir(parents=True)
+        link = owned / "internal-link"
+        link.symlink_to(target, target_is_directory=True)
+        source = (
+            Path("../..") / link.name
+            if route == "relative"
+            else link / ".." / ".."
+            if route == "parent_after_link"
+            else link
+        )
+        tm.ok(self._locked_verdict(workspace, source_root=source), eq=1)
+
+    @c.Tests.MARK.parametrize("repeat_target", [False, True])
+    def test_locked_accepts_long_acyclic_pth_alias_graph(
+        self, tmp_path: Path, *, repeat_target: bool
+    ) -> None:
+        """Owned aliases share resolved targets without growing the Python stack."""
+        workspace = self._locked_workspace(tmp_path)
+        owned = self._owned_environment(workspace)
+        owned.mkdir(parents=True, exist_ok=True)
+        source = owned
+        for index in range(getrecursionlimit() + 1):
+            link = owned / f"alias-{index}"
+            target = (
+                Path(source.name) / source.name
+                if repeat_target and source != owned
+                else source
+            )
+            link.symlink_to(target, target_is_directory=True)
+            source = link
+        tm.ok(self._locked_verdict(workspace, source_root=source), eq=1)
+
+    @c.Tests.MARK.parametrize("route", ["cycle", "parent_after_link"])
+    def test_locked_rejects_pth_link_cycles_and_parent_escape(
+        self,
+        tmp_path: Path,
+        route: str,
+    ) -> None:
+        """A cycle or a parent after a root alias cannot prove environment ownership."""
+        workspace = self._locked_workspace(tmp_path)
+        owned = self._owned_environment(workspace)
+        owned.mkdir(parents=True, exist_ok=True)
+        link = owned / "link"
+        if route == "cycle":
+            other = owned / "other"
+            link.symlink_to(other.name, target_is_directory=True)
+            other.symlink_to(link.name, target_is_directory=True)
+            source = link
+        else:
+            link.symlink_to(owned, target_is_directory=True)
+            source = link / ".." / "outside"
+        tm.that(
+            tm.fail(self._locked_verdict(workspace, source_root=source)),
+            has="CI artifact exposes an external source path",
+        )
+
+    def test_locked_preserves_pth_non_path_lines(self, tmp_path: Path) -> None:
+        """Comments, blank lines and executable hooks keep their native .pth role."""
+        workspace = self._locked_workspace(tmp_path)
+        tm.ok(
+            self._locked_verdict(
+                workspace,
+                pth_content=(
+                    "\n# environment paths\n \t\n"
+                    "import unavailable_pth_fixture\n"
+                    "import\tunavailable_pth_fixture\n"
+                    "../..\n"
+                ),
+            ),
+            eq=1,
+        )
 
     @c.Tests.MARK.parametrize(
         "defect",
