@@ -32,7 +32,7 @@ SPDX-License-Identifier: MIT
 
 ### Document control
 
-- Version: **1.9**.
+- Version: **1.10**.
 - Date: **2026-12-06**, America/Sao_Paulo.
 - Author: **Marlon Costa <marlon.costa@datacosmos.com.br>**, Datacosmos.
 - Delivery status: **IN PROGRESS**.
@@ -47,6 +47,114 @@ SPDX-License-Identifier: MIT
   Documentary #2950, continuation #2960 and historical #2948/#2949 are merged.
 - Publication scope: refresh the requested handoff with exact current receipts;
   preserve earlier revision-bound records and their unresolved acceptances.
+
+<!-- checkpoint-v1.10:start -->
+
+**Current execution checkpoint — revision 1.10, 2026-12-06.**
+
+The active unit remains [Infra #3041][v18-adoption-pr], **IN PROGRESS**.
+The reconciled HEAD `eb52819df68e041d550741058117c3f8d9f112b3`
+has its own qualified consumer receipt. The subsequent admitted
+maintenance produced native commit
+`54ee53c8642cacba1c991ad5bedca8e2bd5d2d2d`, with that exact parent and
+tree `0eb0d1319063ba40b5691d1619f62dd1a2c7af4c`.
+This checkpoint accompanies that original native commit in the ancestry;
+the final documentary HEAD needs its own consumer CI.
+
+The integration advanced again to
+`54ddc5cdb36a9e1d7edfb4b9e7af8cd1a25be337`, which integrates
+[#3048][v110-lazy-message-pr] over bf99f474. Its four source/fixture/test
+paths are disjoint from the native outputs and the checkpoint. Preserve
+those exact blobs through a normal merge with parents [native54ee53c8,
+54ddc5cd], keeping the original producer commit in the ancestry.
+The added public physical-file case checks lazy formatted assertion
+messages. The expected final ordinary population becomes **2,627**;
+this is not an executed result. The new integration's own
+[CI47668127050/job146140708628][v110-integration-ci] later completed:
+2,625 passed in 101.98 s, runtime warnings0, including both assertion
+cases under the unchanged 2 s call limit. That checkout retains its old
+lock and omits the two restored consumers; it does not qualify this union.
+
+**Qualified reconciliation before the dependency update.**
+[CI47666496984/job146135550173][v110-reconciled-ci] checked out preview
+`47d3c417a6770e8aaaa9415145051563cf912a58`, parents [bf99f474, eb52819d],
+tree `162698190ba3e61c29e595a4e84ea7873848ce4d`.
+Setup/check succeeded; **2,626 tests passed in 134.46 s**, with
+**zero runtime warnings**. Init passed at log1761, provider removal at2223,
+the public composed facade at2634 and assertion binding at2382.
+The 2 s call budget remained unchanged; FULL was skipped.
+A complete terminal-nodeid comparison preserved all 56 distinct #3043
+cases, removed exactly 51 repeated executions and added the one #3046 case.
+The older 2,676 count is retained as the actual earlier execution count.
+
+**Native adoption of the corrected CLI.** Command
+[`/infra-maintain eb52819df68e041d550741058117c3f8d9f112b3`][v110-request]
+ran through the existing four-output contract.
+[Run47667146208][v110-maintenance] is an issue_comment run of the
+integrated bf99f474 workflow, attempt 1. Its producer
+[job146137637916][v110-producer] checked out eb52819d itself.
+It executed setup, native makefile/pyproject generation, `make upg`,
+setup and check. Both projections reported zero written files.
+The [preparer job146138111443][v110-preparer] created native54ee53c8
+without advancing the PR ref.
+
+The complete native delta is **one line in uv.lock:398**:
+CLI715c6960 becomes
+`2046d6c1dec7d18b022ef20af8f36900f33631c5`, still version **0.12.1**.
+The 160 packages, every dependency edge and all registry artifacts remain
+identical. Makefile, pyproject.toml, mise.lock, catalogue, tests and all
+other source/document leaves are unchanged by that native commit.
+The new lock blob is `0b8318a43031764787c3ad71f4f471d07a176c0d`.
+No lock was edited by hand.
+
+CLI2046 contains the integrated cause repair #514 and concurrent #516.
+Its only delta after 7a2902e0 is the public environment scope used by one
+existing YAML test; the production correction is preserved.
+The producer really installed CLI2046 (log613,755), Core55f5a2e2,
+Tests93c78fd2 and Rope9f799f0f/**1.15.2+dc.11**.
+The new setup synchronized the lock, and lint/Pyrefly reported zero errors.
+This installation/check proof is separate from the new consumer test proof.
+
+The producer emitted a **Mise WARN** at log557: the remotely discovered
+Python3.13.17 was older than locked3.13.18, so it retained3.13.18.
+The unchanged mise.lock and successful lifecycle do not erase that warning;
+no zero-warning claim applies to the maintenance run.
+Artifact **15995317095** contains the four admitted outputs, 97,250 bytes,
+SHA256
+`fd9c64eefa23e0dc76ecf65244abfefb18c226b364b003849fb960e8ebda228d`.
+The artifact identity and preparer output were correlated through GitHub.
+No claim is made that this session opened the ZIP bytes.
+
+| item | command | directory | exit | decisive output | receipt/SHA | file:line |
+| --- | --- | --- | --- | --- | --- | --- |
+| Reconciled consumer | `make setup`; `make check`; `make tests` | /home/runner/work/flext-infra/flext-infra | 0 | 2626 passed/134.46s; warnings0; original consumers and #3046 passed | [47666496984/job146135550173][v110-reconciled-ci], eb52819d | log:1761,2223,2382,2634,5849,5859 |
+| Native dependency adoption | `make setup`; native generation; `make upg`; `make setup`; `make check` | same Infra directory | 0 | CLI2046 installed; one native lock line; 160 packages; Mise warning retained | [47667146208/job146137637916][v110-producer], target eb52819d | uv.lock:398; log:525,547,557,581,613,755,796,801 |
+| Native candidate | Existing four-output preparer | flext-sh/flext-infra | 0 | original native54ee53c8, parenteb52819d; no ref advance | [job146138111443][v110-preparer] | log:62 |
+| New consumer acceptance | `make setup`; `make check`; `make tests` | final candidate checkout | pending | verify actual CLI2046/Rope9f origins and 2627 distinct cases under 2 s | final HEAD CI required | tests/unit/codegen/main_tests.py; test_facade_provider_removal.py |
+
+**Next unproven criterion.** Qualify the final HEAD with the native lock,
+including the original public consumers and the concurrent binding and
+lazy-message cases.
+Do not transfer the eb52819d green or the CLI repository's regression
+receipt to that new Infra checkout. The public defined-name regression is
+proved in the CLI's own runtime; the Infra suite must prove its actual
+consumer behavior with the installed child.
+
+Core55f5a2e2 Reliability E and the current integrated Infra54ddc5cd
+Security C remain independent red gates. The latter's exact
+[Sonar check146141884353][v110-integration-sonar] failed despite its
+successful native CI. The final candidate has no inherited qualification. The original cProfile baseline, COMPLETE/FULL/harness where
+required, #2949 projection/convergence/store acceptance, hook publication,
+build and integrated/published runtime remain open. No new maintenance
+route, test selection waiver, parent gitlink update or cleanup is claimed.
+Beads, OpenViking, native coordination, code-review-graph and unpublished
+local work remain **unverified**.
+
+<!-- checkpoint-v1.10:end -->
+
+The following revision 1.9 and both revision 1.8 records remain
+SHA-bound history. Their earlier installed CLI715c identities do not
+describe the newly produced native lock above.
 
 <!-- checkpoint-v1.9:start -->
 
@@ -1791,6 +1899,7 @@ Declare DONE apenas após todo o aceite integrado; até lá, IN PROGRESS.
 | 1.8     | 2026-12-06 | Marlon Costa, Datacosmos | Recorded qualified and integrated profiling source, preserved cancelled runs and independent Git timeout, and bounded the next parent adoption without transferring causal proof. |
 | 1.8     | 2026-12-06 | Marlon Costa, Datacosmos | Recorded native Rope tip adoption and exact consumer receipts; restored selection of the two original acceptances without raising their budget; preserved #3034/XLSX and the red Core, profiling and projection gates. |
 | 1.9     | 2026-12-06 | Marlon Costa, Datacosmos | Reconciled both revision 1.8 branches, preserved integrated #3043/#3046 and native outputs, recorded original consumer and CLI cause receipts, and retained the Core/Infra quality and profiling/projection gates. |
+| 1.10    | 2026-12-06 | Marlon Costa, Datacosmos | Recorded the qualified population and native CLI adoption, preserved the original maintenance commit/Mise warning and concurrent #3048, and kept final consumer and integrated quality gates explicit. |
 
 [old-pr]: https://github.com/flext-sh/flext-infra/pull/2942
 [parent-pr]: https://github.com/flext-sh/flext/pull/769
@@ -1954,3 +2063,12 @@ Declare DONE apenas após todo o aceite integrado; até lá, IN PROGRESS.
 [v19-infra-sonar]: https://github.com/flext-sh/flext-infra/runs/146133230770
 [v19-binding-pr]: https://github.com/flext-sh/flext-infra/pull/3046
 [v19-defined-name-integrated]: https://github.com/flext-sh/flext-cli/actions/runs/47665808468/job/146133369882
+
+[v110-reconciled-ci]: https://github.com/flext-sh/flext-infra/actions/runs/47666496984/job/146135550173
+[v110-request]: https://github.com/flext-sh/flext-infra/pull/3041#issuecomment-7459883004
+[v110-maintenance]: https://github.com/flext-sh/flext-infra/actions/runs/47667146208
+[v110-producer]: https://github.com/flext-sh/flext-infra/actions/runs/47667146208/job/146137637916
+[v110-preparer]: https://github.com/flext-sh/flext-infra/actions/runs/47667146208/job/146138111443
+[v110-lazy-message-pr]: https://github.com/flext-sh/flext-infra/pull/3048
+[v110-integration-ci]: https://github.com/flext-sh/flext-infra/actions/runs/47668127050/job/146140708628
+[v110-integration-sonar]: https://github.com/flext-sh/flext-infra/runs/146141884353
