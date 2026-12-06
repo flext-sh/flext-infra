@@ -7,6 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from importlib.resources import files
+from importlib.resources.abc import Traversable
 from os import PathLike
 from pathlib import Path
 from typing import override
@@ -35,10 +36,30 @@ class FlextInfraConfig(FlextCliConfig):
 
         """
         package = files(cls.__module__.partition(".")[0])
+        return cls._filesystem_package_path(package) / cls.CONFIG_DIR_NAME
+
+    @staticmethod
+    def _filesystem_package_path(package: Traversable | PathLike[str]) -> Path:
+        """Validate the native filesystem capability of a package resource.
+
+        Importlib exposes Traversable resources for physical and ZIP packages.
+        Config loading requires PathLike; resources without that capability are
+        rejected without extraction.
+
+        Args:
+            package: The imported package resource, including filesystem paths.
+
+        Returns:
+            The package's native filesystem path.
+
+        Raises:
+            TypeError: If the package does not expose the native path protocol.
+
+        """
         if not isinstance(package, PathLike):
             msg = "packaged config source requires a filesystem package"
             raise TypeError(msg)
-        return Path(package) / cls.CONFIG_DIR_NAME
+        return Path(package)
 
     @classmethod
     @override
