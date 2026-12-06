@@ -45,9 +45,7 @@ class FlextInfraCodemodSnapshotReconciler:
             else (u.Infra.project_package_name(root),)
         )
         providers = {root}
-        for name in package_names:
-            if not name:
-                continue
+        for name in filter(None, package_names):
             package = u.Infra.declared_package_dir(name, search_paths=search_paths)
             if package is not None:
                 providers.add(package)
