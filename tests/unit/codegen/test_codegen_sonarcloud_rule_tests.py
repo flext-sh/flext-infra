@@ -8,17 +8,27 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import config
-from flext_infra.codegen import FlextInfraCodegenConform
-from flext_infra.codemod import FlextInfraCodemodSnapshotReconciler
-from tests import c, m, tm, u
+from tests import (
+    FlextInfraCodegenConform,
+    FlextInfraCodemodSnapshotReconciler,
+    c,
+    config,
+    m,
+    p,
+    tm,
+    u,
+)
 
 
 class TestsFlextInfraCodegenSonarcloudRuleTests:
     """Classify declared catalog tests in source and flat package layouts."""
 
     @staticmethod
-    def _catalog(provider: Path, test_dir: str) -> tuple[Path, Path]:
+    def _catalog(
+        provider: Path,
+        test_dir: str,
+        fixture_tree: p.Tests.FixtureTree,
+    ) -> tuple[Path, Path]:
         """Create one real catalog with separate production and test resources.
 
         Returns:
@@ -26,51 +36,43 @@ class TestsFlextInfraCodegenSonarcloudRuleTests:
 
         """
         catalog = provider / c.Infra.CODEMOD_CONFIG_RELPATH
-        rules = catalog.parent / "rules"
-        cases = catalog.parent / test_dir
-        rules.mkdir(parents=True)
-        cases.mkdir()
+        rules = fixture_tree(
+            "sonar-rule-tests/rules",
+            destination=catalog.parent / "rules",
+        )
+        cases = fixture_tree(
+            "sonar-rule-tests/cases",
+            destination=catalog.parent / test_dir,
+        )
         tm.ok(
             u.Cli.yaml_dump(
                 catalog,
                 {"ruleDirs": [rules.name], "testConfigs": [{"testDir": cases.name}]},
             ),
         )
-        rule = rules / "sample.yml"
-        case = cases / "sample-test.yml"
-        tm.ok(
-            u.Cli.yaml_dump(
-                rule,
-                {
-                    "id": "sample",
-                    "language": "Python",
-                    "rule": {"pattern": "foo()"},
-                },
-            ),
-        )
-        tm.ok(u.Cli.yaml_dump(case, {"id": "sample", "invalid": ["foo()"]}))
-        return rule, case
+        return rules / "sample.yml", cases / "sample-test.yml"
 
     @c.Tests.MARK.parametrize("source_directory", (c.Infra.DEFAULT_SRC_DIR, "."))
     def test_declared_yaml_tests_preserve_main_code_and_member_scope(
         self,
         tmp_path: Path,
         source_directory: str,
+        fixture_tree: p.Tests.FixtureTree,
     ) -> None:
         """Render the owned YAML tests while production and a member stay distinct."""
         project = u.Tests.project_spec("catalog-owner")
         package = tmp_path / source_directory / tm.not_none(project.package_name)
         package.mkdir(parents=True)
         (package / c.Infra.INIT_PY).write_text("", encoding=c.DEFAULT_ENCODING)
-        rule, case = self._catalog(package, "native-cases")
+        rule, case = self._catalog(package, "native-cases", fixture_tree)
         original = case.read_bytes()
         member = tmp_path / "member"
         member.mkdir()
         (member / c.Infra.INIT_PY).write_text("", encoding=c.DEFAULT_ENCODING)
-        _, member_case = self._catalog(member, "member-cases")
+        _, member_case = self._catalog(member, "member-cases", fixture_tree)
         nested_member = case.parent / "member"
         nested_member.mkdir()
-        self._catalog(nested_member, "nested-cases")
+        self._catalog(nested_member, "nested-cases", fixture_tree)
         project = project.model_copy(update={"root_packages": (member.name,)})
 
         test_dirs = FlextInfraCodemodSnapshotReconciler.project_test_directories(
@@ -172,10 +174,11 @@ class TestsFlextInfraCodegenSonarcloudRuleTests:
     def test_root_catalog_does_not_classify_a_members_test_directory(
         self,
         tmp_path: Path,
+        fixture_tree: p.Tests.FixtureTree,
     ) -> None:
         """Member ownership also excludes test paths declared by a root catalog."""
         project = u.Tests.project_spec("catalog-owner")
-        _, case = self._catalog(tmp_path, "member")
+        _, case = self._catalog(tmp_path, "member", fixture_tree)
 
         tm.that(
             FlextInfraCodemodSnapshotReconciler.project_test_directories(
