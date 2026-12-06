@@ -56,6 +56,21 @@ class TestsFlextInfraCodegenHookFilePatterns:
                 ("emoji-\U0001f600/module.py",),
                 ("emoji-/module.py",),
             ),
+            (
+                ("^line\u0085break\\.py$",),
+                ("line\u0085break.py",),
+                ("line break.py", "line\nbreak.py"),
+            ),
+            (
+                ("^line\u2028break\\.py$",),
+                ("line\u2028break.py",),
+                ("line break.py", "line\nbreak.py"),
+            ),
+            (
+                ("^line\u2029break\\.py$",),
+                ("line\u2029break.py",),
+                ("line break.py", "line\nbreak.py"),
+            ),
         ],
         ids=[
             "apostrophe",
@@ -64,6 +79,9 @@ class TestsFlextInfraCodegenHookFilePatterns:
             "line-feed",
             "carriage-return",
             "astral-unicode",
+            "next-line",
+            "line-separator",
+            "paragraph-separator",
         ],
     )
     def test_file_patterns_survive_yaml_rendering(
