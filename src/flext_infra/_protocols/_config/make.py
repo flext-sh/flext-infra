@@ -279,6 +279,16 @@ class FlextInfraProtocolsConfigMake:
             ...
 
         @property
+        def pre_commit_files(self) -> tuple[t.NonEmptyStr, ...]:
+            """Structural member projected from the owning model.
+
+            Regexes (pre-commit native files) admitting this row in the pre_commit
+            context (ADR-038 decision 7 amended 2026-12-05); empty means every
+            commit.
+            """
+            ...
+
+        @property
         def requires(
             self,
         ) -> tuple[FlextInfraProtocolsConfigMake.MakeWorkflowRequirementSpec, ...]:

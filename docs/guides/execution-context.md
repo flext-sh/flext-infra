@@ -3069,9 +3069,22 @@ prefix for these verbs.
   repository.
 - `Infra.gate_admission` in `config/infra.yaml` declares the capacity (`capacity_normal`,
   and `capacity_high` when `FLEXT_GATE_ADMISSION_PRESSURE_FILE` publishes a high or
-  critical level), the heartbeat ceiling and the budgets of generation and
-  modification. Check arms the largest declared budget of the gates it runs; tests
-  keep the deadline of the pytest runner.
+  critical level), the heartbeat ceiling and the budgets of generation,
+  modification and `converge` (the extra budget a converging local check adds for
+  its gen, fix and fmt phases; operator order 2026-12-05). Check arms the largest
+  declared budget of the gates it runs; tests keep the deadline of the pytest runner.
+- `capacity_full` (`config/infra.yaml`, operator order 2026-12-05) caps the queue at one
+  while any live holder or the requester is a full gate (`check-full`, `tests-full`,
+  `mod-full`; `mod-full` is an unselected `make mod`); the effective capacity is the
+  smaller of it and the pressure capacity. Every heavy verb holds one ticket for its
+  whole run: `make check` converges generation, repair and formatting inside the
+  admitted check route, so the child `make` inherits the ticket. Each recipe runs in a
+  cgroup scope within the caller's systemd slice. The recipe limits are 2 CPUs and
+  8 GiB (`max_processes: 2` and `memory_limit_gb: 8` in `config/codegen.yaml`).
+  The caller's slice supplies any shared ceiling across invocations.
+  A converging local check is admitted as a mutating gate
+  (`check-converge`, `check-full-converge`), so two of them on overlapping
+  workspaces serialize.
 - A waiter prints its position and the current holders on stderr each time they
   change, and is admitted only when a slot is free and no live ticket is ahead of it.
 - The budget is armed after admission through the flext-cli process deadline
@@ -4851,7 +4864,8 @@ from the committed tree. The commit hook runs `check-primary` and `tests-primary
 one commit records one receipt per gate (ADR-038 decision 7, attestation amendment
 2026-12-04). Infra produces receipts only: signing, tag publication, verification and
 admission belong to the attestation signer named by ADR-037, which reads these
-receipts; the existing `workspace` attestation routes move there. Verifying a setup proof never provisions a fresh runner.
+receipts; the existing `workspace` attestation routes move there. Verifying a setup
+proof never provisions a fresh runner.
 
 Capture receives the selected repository's full `CodegenInputs` through the canonical
 layer loader. Its policy and report directory come from that typed target specification.

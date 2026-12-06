@@ -747,7 +747,7 @@ Infra:
         # load gate; only the test fabric renders fixture projects with false.
         host_load_gate: true
         max_load5: 20
-        memory_limit_gb: 5
+        memory_limit_gb: 8
         max_processes: 2
         # Operator 2026-11-22: load above the limit is never a reason to stop;
         # only the heavy full forms are refused there. Every other verb always
@@ -762,9 +762,11 @@ Infra:
       common_arguments: [ HELP, OPTIONS ]
       examples_timeout_seconds: 120
       # Setup clones absent gitlinks submodule_jobs at a time and gives each
-      # wave of concurrent clones submodule_timeout_seconds.
+      # wave of concurrent clones submodule_timeout_seconds. Operator order
+      # 2026-12-05 (host load fix, flext-43pl9): no run exceeds parallelism 4
+      # and each recipe holds 2 CPUs, so clones run 2 at a time.
       submodule_timeout_seconds: 120
-      submodule_jobs: 8
+      submodule_jobs: 2
       # Ruff is the formatting and autofix rule. Every ruff invocation uses
       # --preview (tracker memory
       # operator-ruling-2026-10-09-authority-confirmation-0122, item 1).
@@ -902,7 +904,21 @@ Infra:
       workflow:
       # Setup provisions before check locally, in CI and in the commit hook.
       # The hook checks in its read-only commit context (ADR-038 decision 7).
-      - { identity: setup, verb: setup, contexts: [ local, ci, pre_commit ] }
+      # ADR-038 decision 7 (amended 2026-12-05): the hook runs setup only when the
+      # commit changes any setup input (locks, toolchain, setup recipes); CI always runs it.
+      - identity: setup
+        verb: setup
+        contexts: [ local, ci, pre_commit ]
+        pre_commit_files:
+        - '(^|/)uv\.lock$'
+        - '(^|/)mise\.lock$'
+        - '(^|/)pyproject\.toml$'
+        - '(^|/)\.mise\.toml$'
+        - '^\.gitmodules$'
+        - '(^|/)Makefile$'
+        - '(^|/)custom\.mk$'
+        - '(^|/)src/flext_infra/config/codegen\.yaml$'
+        - '(^|/)src/flext_infra/templates/project/base/(Makefile\.j2|tool_bootstrap_recipe\.j2|submodule_setup_recipe\.j2)$'
       # Initial behavioral admission requires global source evidence, not full check.
       - { identity: check-primary, verb: check, phase: primary, contexts: [ local, ci, pre_commit, pre_push ] }
       # Operator decision 2026-11-22 (supersedes the 2026-11-12 ruling): CI runs

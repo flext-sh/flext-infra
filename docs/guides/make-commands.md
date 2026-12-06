@@ -156,7 +156,8 @@ lifecycle's effect.
 
 Setup provisions governed gitlinks before creating the runtime environment. Its shared
 owner is `flext-infra/src/flext_infra/templates/project/base/submodule_setup_recipe.j2`;
-`config.Infra.codegen.make.submodule_timeout_seconds` bounds native provisioning, and
+`config.Infra.codegen.make.submodule_jobs` limits the clones in each wave,
+`config.Infra.codegen.make.submodule_timeout_seconds` bounds each wave, and
 the root credential contract supplies authentication without logging the token.
 The recorded gitlink is the parent index entry, not the origin's moving branch tip.
 Setup initializes only governed gitlinks that `git submodule status` reports as
@@ -474,6 +475,21 @@ natively (ADR-037). `GITHUB_ACTIONS=true` selects the CI token `Y`; prek's
 phase first converges generation, repairs and formatting. The CI token `Y` and
 commit-hook token `C` skip that private convergence and only verify. Hooks
 retain their own declared context guards.
+
+The commit hook runs the `setup` row only when the commit changes any setup
+input; every other commit runs `make check` and `make tests` against the
+installed environment, and CI always runs `make setup` (ADR-038 §7, amended
+2026-12-05). The trigger is the typed workflow row field `pre_commit_files`
+(`config/codegen.yaml`), rendered as the hook's native pre-commit `files:` regex
+and replacing `always_run` for that row. The setup inputs are `uv.lock`,
+`mise.lock`, `pyproject.toml`, `.mise.toml`, `.gitmodules`, `Makefile` and
+`custom.mk`, plus flext-infra's `src/flext_infra/config/codegen.yaml` and the
+templates `Makefile.j2`, `tool_bootstrap_recipe.j2` and
+`submodule_setup_recipe.j2`. Limitation:
+pre-commit matches staged paths and cannot tell a bare gitlink bump (a submodule
+path) from any other path without listing each submodule, so a gitlink-only commit
+does not trigger `setup`; the `.gitmodules` entry covers submodule additions and
+changes.
 
 `make check-full` explicitly selects the complete phase through the same native
 `check` owner and its ordinary `pre-check` and `post-check` hooks. Complete checking

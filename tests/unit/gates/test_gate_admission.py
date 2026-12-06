@@ -147,9 +147,15 @@ class TestsFlextInfraGateAdmission:
         )
 
     @staticmethod
-    def _await(path: Path) -> None:
+    def _await(path: Path, process: p.Cli.ManagedProcess | None = None) -> None:
         deadline = time.monotonic() + _WAIT_SECONDS
         while not path.exists():
+            if process is not None and process.poll() is not None:
+                status = tm.ok(process.wait(timeout=_WAIT_SECONDS))
+                if not path.exists():
+                    pytest.fail(
+                        f"{path} never appeared (exit {status}): {process.stderr}"
+                    )
             tm.that(time.monotonic() < deadline, eq=True, msg=f"never appeared: {path}")
             time.sleep(0.2)
 
@@ -588,3 +594,153 @@ class TestsFlextInfraGateAdmission:
                 ),
             },
         )
+
+    class TestsFlextInfraGateAdmissionConvergence:
+        """Prove full-gate exclusivity, converging-check queueing and gate naming."""
+
+        @staticmethod
+        @pytest.mark.slow
+        def test_full_gate_holder_admits_no_second_gate(tmp_path: Path) -> None:
+            """A full gate runs alone: the next gate waits until it is released."""
+            environment = TestsFlextInfraGateAdmission._environment(tmp_path, None)
+            full = TestsFlextInfraGateAdmission._gate(
+                environment, c.Infra.VERB_CHECK_FULL
+            )
+            TestsFlextInfraGateAdmission._await(
+                tmp_path / f"{c.Infra.VERB_CHECK_FULL}.started"
+            )
+            normal = TestsFlextInfraGateAdmission._gate(environment, c.Infra.VERB_CHECK)
+            TestsFlextInfraGateAdmission._await_waiting(tmp_path, normal)
+            tm.that((tmp_path / f"{c.Infra.VERB_CHECK}.started").exists(), eq=False)
+            tm.that(
+                TestsFlextInfraGateAdmission._release(
+                    tmp_path, c.Infra.VERB_CHECK_FULL, full
+                ),
+                eq=0,
+            )
+            TestsFlextInfraGateAdmission._await(
+                tmp_path / f"{c.Infra.VERB_CHECK}.started"
+            )
+            tm.that(
+                TestsFlextInfraGateAdmission._release(
+                    tmp_path, c.Infra.VERB_CHECK, normal
+                ),
+                eq=0,
+            )
+
+        @staticmethod
+        @pytest.mark.parametrize(
+            ("selection", "expected"),
+            [
+                (True, c.Infra.GATE_ADMISSION_MODIFICATION),
+                (False, c.Infra.GATE_ADMISSION_MODIFICATION_FULL),
+            ],
+        )
+        def test_mod_gate_name_follows_the_selection(
+            *, selection: bool, expected: str
+        ) -> None:
+            """A selected mod admits as ``mod``; an unselected one as ``mod-full``."""
+            tm.that(u.Infra.gate_admission_mod_gate(selection=selection), eq=expected)
+
+        @staticmethod
+        def test_check_gate_name_is_distinct_per_weight_and_convergence() -> None:
+            """Each (complete, converge) pair maps to its own gate constant."""
+            names = {
+                (complete, converge): u.Infra.gate_admission_check_gate(
+                    complete=complete, converge=converge
+                )
+                for complete in (False, True)
+                for converge in (False, True)
+            }
+            tm.that(
+                names,
+                eq={
+                    (False, False): c.Infra.VERB_CHECK,
+                    (False, True): c.Infra.GATE_ADMISSION_CHECK_CONVERGING,
+                    (True, False): c.Infra.VERB_CHECK_FULL,
+                    (True, True): c.Infra.GATE_ADMISSION_CHECK_FULL_CONVERGING,
+                },
+            )
+            tm.that(len(set(names.values())), eq=len(names))
+
+        @staticmethod
+        def test_converging_check_budget_adds_the_declared_convergence_budget() -> None:
+            """Converging adds exactly ``converge.budget_seconds`` to the same gates."""
+            gates, grace = 90, 7
+            plain = u.Infra.gate_admission_check_budget(gates, grace, converge=False)
+            converging = u.Infra.gate_admission_check_budget(
+                gates, grace, converge=True
+            )
+            extra = FlextInfraConfig.fetch_global().Infra.gate_admission.converge
+            tm.that(
+                converging.budget_seconds,
+                eq=plain.budget_seconds + extra.budget_seconds,
+            )
+            tm.that(converging.grace_seconds, eq=plain.grace_seconds)
+
+        @staticmethod
+        @pytest.mark.slow
+        def test_recorded_mod_full_refuses_under_the_route_gate_name(
+            tmp_path: Path,
+        ) -> None:
+            """The name the mod route derives is the one recorded and then refused."""
+            environment = TestsFlextInfraGateAdmission._environment(tmp_path, None)
+            name = u.Infra.gate_admission_mod_gate(selection=False)
+            first = TestsFlextInfraGateAdmission._gate(
+                environment, name, policy=(3600, True)
+            )
+            TestsFlextInfraGateAdmission._await(tmp_path / f"{name}.started", first)
+            tm.that(TestsFlextInfraGateAdmission._release(tmp_path, name, first), eq=0)
+            (tmp_path / f"{name}.started").unlink()
+            repeated = TestsFlextInfraGateAdmission._gate(
+                environment, name, policy=(3600, True)
+            )
+            tm.that(
+                tm.ok(repeated.wait(timeout=_WAIT_SECONDS)),
+                eq=c.Infra.GATE_ADMISSION_REFUSED_EXIT_CODE,
+            )
+            tm.that((tmp_path / f"{name}.started").exists(), eq=False)
+
+        @staticmethod
+        @pytest.mark.slow
+        def test_converging_checks_serialize_per_workspace(tmp_path: Path) -> None:
+            """Converging checks queue on one workspace and run on two."""
+            environment = TestsFlextInfraGateAdmission._environment(tmp_path, "normal")
+            gate = c.Infra.GATE_ADMISSION_CHECK_CONVERGING
+            first_root, other_root = tmp_path / "first", tmp_path / "other"
+            member_root = first_root / "member"
+            member_root.mkdir(parents=True)
+            other_root.mkdir()
+            roots = (first_root, other_root, member_root)
+            processes = {
+                root: TestsFlextInfraGateAdmission._gate_in(environment, gate, root)
+                for root in (first_root, other_root)
+            }
+            try:
+                TestsFlextInfraGateAdmission._await(
+                    first_root / f"{gate}.started", processes[first_root]
+                )
+                TestsFlextInfraGateAdmission._await(
+                    other_root / f"{gate}.started", processes[other_root]
+                )
+                processes[member_root] = TestsFlextInfraGateAdmission._gate_in(
+                    environment, gate, member_root
+                )
+                TestsFlextInfraGateAdmission._await_waiting(
+                    tmp_path, processes[member_root]
+                )
+                policy = FlextInfraConfig.fetch_global().Infra.gate_admission
+                time.sleep(2 * policy.poll_seconds + 1)
+                tm.that((member_root / f"{gate}.started").exists(), eq=False)
+                (first_root / f"{gate}.release").write_text("", encoding="utf-8")
+                TestsFlextInfraGateAdmission._await(
+                    member_root / f"{gate}.started", processes[member_root]
+                )
+            finally:
+                for root in roots:
+                    process = processes.get(root)
+                    if process is None:
+                        continue
+                    if process.poll() is None:
+                        (root / f"{gate}.release").write_text("", encoding="utf-8")
+                    tm.ok(process.wait(timeout=_WAIT_SECONDS))

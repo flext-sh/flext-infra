@@ -120,6 +120,15 @@ class FlextInfraModelsConfigStatic:
             t.PositiveInt,
             m.Field(description="Concurrent heavy gates admitted under host pressure"),
         ]
+        capacity_full: Annotated[
+            t.PositiveInt,
+            m.Field(
+                description=(
+                    "Concurrent heavy gates admitted while a full form "
+                    "(check-full, tests-full) holds or waits for its slot"
+                ),
+            ),
+        ]
         heartbeat_seconds: Annotated[
             t.PositiveInt,
             m.Field(description="Ceiling of the interval a live ticket renews"),
@@ -135,6 +144,12 @@ class FlextInfraModelsConfigStatic:
         modification: Annotated[
             FlextInfraModelsConfigStatic.RouteBudgetSpec,
             m.Field(description="Budget of refactor mod after admission"),
+        ]
+        converge: Annotated[
+            FlextInfraModelsConfigStatic.RouteBudgetSpec,
+            m.Field(
+                description="Budget the local convergence adds to a converging check"
+            ),
         ]
         repeat: Annotated[
             FlextInfraModelsConfigStatic.GateRepeatSpec,
@@ -152,6 +167,9 @@ class FlextInfraModelsConfigStatic:
                 ValueError: If pressure capacity exceeds normal capacity.
 
             """
+            if self.capacity_full > self.capacity_high:
+                msg = "capacity_full must not exceed capacity_high"
+                raise ValueError(msg)
             if self.capacity_high > self.capacity_normal:
                 msg = "capacity_high must not exceed capacity_normal"
                 raise ValueError(msg)
