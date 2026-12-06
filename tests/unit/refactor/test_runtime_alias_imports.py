@@ -47,6 +47,8 @@ class TestsFlextInfraRuntimeAliasImports:
             "tab-comment-crlf",
             "nested-import",
             "parenthesized-import",
+            "parenthesized-comment-bound-alias",
+            "parenthesized-comment-missing-alias",
             "comment-only-missing-alias",
         ),
     )

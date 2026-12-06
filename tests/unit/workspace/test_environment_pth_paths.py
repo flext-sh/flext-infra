@@ -168,30 +168,37 @@ class TestsFlextInfraEnvironmentPthPaths:
             tm.that(tm.fail(result), has="CI artifact records an external path hook")
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
-        ("surface", "diagnostic"),
-        [
-            ("record", "CI artifact records an external path hook"),
-            ("entry", "CI artifact exposes an external source path"),
-        ],
-    )
-    def test_path_hooks_reject_nul_paths(
-        tmp_path: Path, surface: str, diagnostic: str
-    ) -> None:
-        """Reject invalid paths from real inventory and path-hook content."""
+    def test_path_hooks_reject_nul_entries(tmp_path: Path) -> None:
+        """Reject invalid literal paths in an existing recorded hook."""
         environment = u.Infra.runtime_environment_dir(tmp_path, runtime_root=tmp_path)
         site_packages = environment / "site-packages"
         site_packages.mkdir(parents=True)
         (site_packages / "owned.pth").write_text(
-            "invalid\x00\n" if surface == "entry" else f"{environment}\n",
+            "invalid\x00\n",
             encoding="utf-8",
         )
         result = TestsFlextInfraEnvironmentPthPaths._local_verdict(
+            tmp_path, environment, record_path="owned.pth"
+        )
+        tm.that(tm.fail(result), has="CI artifact exposes an external source path")
+
+    @staticmethod
+    def test_native_inventory_omits_nul_record_paths(tmp_path: Path) -> None:
+        """Keep native metadata filtering of paths no filesystem can contain."""
+        environment = u.Infra.runtime_environment_dir(tmp_path, runtime_root=tmp_path)
+        site_packages = environment / "site-packages"
+        site_packages.mkdir(parents=True)
+        result = TestsFlextInfraEnvironmentPthPaths._local_verdict(
             tmp_path,
             environment,
-            record_path="invalid\x00.pth" if surface == "record" else "owned.pth",
+            record_path="invalid\x00.pth",
         )
-        tm.that(tm.fail(result), has=diagnostic)
+        inventory = u.installed_distributions(
+            name="sample-package", path=(str(site_packages),)
+        )[0].files
+        tm.that(bool(inventory), eq=True)
+        tm.that(any("\x00" in str(path) for path in inventory or ()), eq=False)
+        tm.ok(result)
 
     @staticmethod
     def _assert_native_path(
