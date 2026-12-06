@@ -10,8 +10,8 @@ import pstats
 from typing import TYPE_CHECKING
 
 from tests import (
-    FlextInfraCProfileReport,
     FlextInfraCli,
+    FlextInfraCProfileReport,
     FlextInfraFlextInfraPytest,
     FlextInfraSettings,
     c,
