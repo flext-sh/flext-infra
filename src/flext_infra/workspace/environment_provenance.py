@@ -1070,7 +1070,7 @@ class FlextInfraWorkspaceEnvironmentProvenance(
         freeze its directories against concurrent mutation.
 
         Returns:
-            The environment-owned path, or None for an escape or a link cycle.
+            The owned path, or None for invalid paths, escapes or link cycles.
 
         """
         parts = cls._locked_pth_components(path, environment_root, declared_root)
@@ -1115,9 +1115,11 @@ class FlextInfraWorkspaceEnvironmentProvenance(
         """Select owned components without normalizing parents or querying paths.
 
         Returns:
-            Components under the physical root, or None for an external spelling.
+            Owned components, or None for an invalid path or external spelling.
 
         """
+        if "\x00" in str(path):
+            return None
         comparison_path = cls._locked_pth_comparison_path(path)
         for root in (declared_root, environment_root):
             comparison_root = cls._locked_pth_comparison_path(root)

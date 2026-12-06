@@ -7,6 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 
 from tests import FlextInfraWorkspaceEnvironmentProvenance, c, m, p, tm, u
@@ -88,8 +89,17 @@ class TestsFlextInfraEnvironmentPthPaths:
             if case.startswith("relative_")
             else str(target)
         )
-        hooks = (fixture_tree("environment-pth-paths") / "hooks.pth").read_text(
-            encoding="utf-8"
+        native_targets = {
+            "bom_absolute_outside": external,
+            "lexical_inside_before_symlink": internal,
+            "lexical_outside_before_symlink": environment.parent,
+        }
+        hooks = (
+            ""
+            if case in native_targets
+            else (fixture_tree("environment-pth-paths") / "hooks.pth").read_text(
+                encoding="utf-8"
+            )
         )
         (site_packages / "owned.pth").write_text(
             f"\ufeff{line}\n" + hooks
@@ -97,6 +107,10 @@ class TestsFlextInfraEnvironmentPthPaths:
             else hooks + f"{line}   \n",
             encoding="utf-8",
         )
+        if case in native_targets:
+            TestsFlextInfraEnvironmentPthPaths._assert_native_path(
+                site_packages, fixture_tree, tmp_path, native_targets[case]
+            )
         result = TestsFlextInfraEnvironmentPthPaths._local_verdict(
             tmp_path, selected, record_path="owned.pth"
         )
@@ -128,13 +142,16 @@ class TestsFlextInfraEnvironmentPthPaths:
         site_packages = environment / "site-packages"
         site_packages.mkdir()
         hook = environment / "source.pth" if accepted else tmp_path / "external.pth"
-        hook.write_text(
-            (fixture_tree("environment-pth-paths") / "hooks.pth").read_text(
-                encoding="utf-8"
+        if accepted:
+            hook.write_text(
+                (fixture_tree("environment-pth-paths") / "hooks.pth").read_text(
+                    encoding="utf-8"
+                )
+                + "../owned\n",
+                encoding="utf-8",
             )
-            + ("../owned\n" if accepted else f"{environment}\n"),
-            encoding="utf-8",
-        )
+        else:
+            hook.write_bytes(b"\xff")
         if route.startswith("symlink_"):
             (site_packages / "owned.pth").symlink_to(hook)
             record_path = "owned.pth"
@@ -149,6 +166,59 @@ class TestsFlextInfraEnvironmentPthPaths:
             tm.ok(result)
         else:
             tm.that(tm.fail(result), has="CI artifact records an external path hook")
+
+    @staticmethod
+    @c.Tests.MARK.parametrize(
+        ("surface", "diagnostic"),
+        [
+            ("record", "CI artifact records an external path hook"),
+            ("entry", "CI artifact exposes an external source path"),
+        ],
+    )
+    def test_path_hooks_reject_nul_paths(
+        tmp_path: Path, surface: str, diagnostic: str
+    ) -> None:
+        """Reject invalid paths from real inventory and path-hook content."""
+        environment = u.Infra.runtime_environment_dir(tmp_path, runtime_root=tmp_path)
+        site_packages = environment / "site-packages"
+        site_packages.mkdir(parents=True)
+        (site_packages / "owned.pth").write_text(
+            "invalid\x00\n" if surface == "entry" else f"{environment}\n",
+            encoding="utf-8",
+        )
+        result = TestsFlextInfraEnvironmentPthPaths._local_verdict(
+            tmp_path,
+            environment,
+            record_path="invalid\x00.pth" if surface == "record" else "owned.pth",
+        )
+        tm.that(tm.fail(result), has=diagnostic)
+
+    @staticmethod
+    def _assert_native_path(
+        site_packages: Path,
+        fixture_tree: p.Tests.FixtureTree,
+        tmp_path: Path,
+        expected: Path,
+    ) -> None:
+        """Observe the actual site loader without executing import hooks."""
+        observation = tm.ok(
+            u.Cli.run_raw(
+                (
+                    sys.executable,
+                    "-I",
+                    "-S",
+                    str(fixture_tree("environment-pth-paths") / "site_probe.py"),
+                    str(site_packages),
+                ),
+                cwd=tmp_path,
+            )
+        )
+        tm.that(
+            u.Cli.process_succeeded(observation.outcome),
+            eq=True,
+            msg=observation.stdout + observation.stderr,
+        )
+        tm.that(observation.stdout.splitlines(), has=str(expected))
 
     @staticmethod
     def _local_verdict(
