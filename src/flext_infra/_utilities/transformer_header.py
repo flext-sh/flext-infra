@@ -450,18 +450,32 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
             Whether ``alias`` is already bound by a ``from`` import.
 
         """
+        return alias in cls.import_alias_names(source)
+
+    @staticmethod
+    def import_alias_names(source: str) -> frozenset[str]:
+        """Return names bound by module-level imports in one native parse.
+
+        Conditional module-level bindings count; nested definitions do not.
+        Invalid source retains its native ``SyntaxError``.
+
+        Returns:
+            The lexical import bindings of the module.
+
+        """
         pending: list[ast.AST] = [ast.parse(source)]
+        aliases: set[str] = set()
         while pending:
             node = pending.pop()
             if isinstance(node, c.Infra.AST_DEFINITION_TYPES):
                 continue
-            if isinstance(node, c.Infra.AST_IMPORT_TYPES) and any(
-                (name.asname or name.name.partition(".")[0]) == alias
-                for name in node.names
-            ):
-                return True
+            if isinstance(node, c.Infra.AST_IMPORT_TYPES):
+                aliases.update(
+                    name.asname or name.name.partition(".")[0]
+                    for name in node.names
+                )
             pending.extend(ast.iter_child_nodes(node))
-        return False
+        return frozenset(aliases)
 
     @staticmethod
     def _runtime_model_annotation_ids(module: ast.Module) -> frozenset[int]:
