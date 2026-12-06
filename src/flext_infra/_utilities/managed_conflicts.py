@@ -183,7 +183,7 @@ class FlextInfraUtilitiesManagedConflicts:
                 pending or (line.strip() and not line.lstrip().startswith("#"))
             ):
                 pending.append(line)
-                if u.Cli.toml_mapping_from_text("".join(pending)) is not None:
+                if u.Cli.toml_parse_text("".join(pending)) is not None:
                     pending.clear()
         return u.Cli.toml_mapping_from_text_result(source if pending else "").map(
             lambda _payload: "".join(preserved),

@@ -131,3 +131,21 @@ class TestsFlextInfraManagedConflictAuthorialBoundaries:
         tm.fail(result)
         tm.that(result.error, eq=expected.error)
         tm.that(result.exception, none=False)
+
+    @staticmethod
+    def test_regeneration_preserves_authored_temporal_values() -> None:
+        """Native TOML dates and times stay outside the JSON projection contract."""
+        spec = tm.ok(u.Infra.pyproject_managed_file())
+        owned = u.Cli.toml_dot_path(*c.Infra.CONFORM_NAMESPACE_TABLE)
+        parent = u.Cli.toml_dot_path(*c.Infra.CONFORM_NAMESPACE_TABLE[:-1])
+        tm.that(u.Infra.toml_section_is_owned(owned, spec.conflict_sections), eq=True)
+        tm.that(u.Infra.toml_section_is_owned(parent, spec.conflict_sections), eq=False)
+        authored = (
+            f"[{parent}]\n"
+            "datetime = 2026-12-06T12:34:56-03:00  # Preserve the offset.\n"
+            "date = 2026-12-06\n"
+            "time = 12:34:56.123\n"
+        )
+        source = f'[{owned}]\nscan_dirs = ["src"]\n' + authored
+        tm.that(u.Cli.toml_parse_text(source), none=False)
+        tm.that(tm.ok(u.Infra.pyproject_regeneration_source(source)), eq=authored)
