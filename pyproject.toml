@@ -546,7 +546,7 @@ constraint-dependencies = [
 ]
 environments = ["sys_platform == 'linux'", "sys_platform == 'darwin'"]
 exclude-newer = "P10D"
-link-mode = "clone"
+link-mode = "copy"
 override-dependencies = [
   "rope @ git+https://github.com/marlon-costa-dc/rope.git@1745c16c46142a7580c848d24fe4978c3022bbd9",
   "flext-cli @ git+https://github.com/flext-sh/flext-cli.git@0.12.0-dev",
