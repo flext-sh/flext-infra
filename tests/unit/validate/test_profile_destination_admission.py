@@ -1,4 +1,4 @@
-"""Refused CLI profile destinations preserve existing artifacts.
+"""CLI profile admission preserves destination and nesting contracts.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -6,11 +6,11 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from contextlib import chdir
+import pstats
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraCli, FlextInfraSettings
-from tests import tm, u
+from flext_infra import FlextInfraCli, FlextInfraFlextInfraPytest, FlextInfraSettings
+from tests import c, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -20,9 +20,11 @@ class TestsFlextInfraProfileDestinationAdmission:
     """Admit CLI profile paths before replacing or publishing capture files."""
 
     @staticmethod
-    def test_refused_destination_preserves_existing_artifacts(tmp_path: Path) -> None:
+    def test_refused_destination_preserves_existing_artifacts(
+        profile_cli_project: Path,
+    ) -> None:
         """A destination outside reports fails without changing prior evidence."""
-        root, _ = u.Tests.create_lazy_init_workspace(tmp_path)
+        root = profile_cli_project
         output = root / "profile.pstats"
         artifacts = {
             output: b"existing shared profile\n",
@@ -33,27 +35,72 @@ class TestsFlextInfraProfileDestinationAdmission:
         for path, content in artifacts.items():
             path.write_bytes(content)
         entries = frozenset(root.iterdir())
-        previous = FlextInfraSettings.fetch_global().Infra
         FlextInfraSettings.update_global(
             Infra={"profile": True, "profile_output": str(output)}
         )
-        try:
-            with (
-                chdir(root),
-                u.Tests.raises(ValueError, match="cProfile path must stay under"),
-            ):
-                u.Tests.cli_in_process(FlextInfraCli.infra_main, ["--help"])
-        finally:
-            FlextInfraSettings.update_global(
-                Infra={
-                    "profile": previous.profile,
-                    "profile_output": (
-                        None
-                        if previous.profile_output is None
-                        else str(previous.profile_output)
-                    ),
-                }
-            )
+        with u.Tests.raises(ValueError, match="cProfile path must stay under"):
+            u.Tests.cli_in_process(FlextInfraCli.infra_main, ["--help"])
         for path, content in artifacts.items():
             tm.that(path.read_bytes(), eq=content)
         tm.that(frozenset(root.iterdir()), eq=entries)
+
+    @staticmethod
+    def test_valid_capture_ignores_the_unused_shared_summary(
+        profile_cli_project: Path,
+    ) -> None:
+        """The report belongs to the immutable capture, not a shared sidecar."""
+        root = profile_cli_project
+        output = root / c.Infra.REPORTS_DIR_NAME / "profile.pstats"
+        output.parent.mkdir()
+        foreign = root / "foreign-summary.txt"
+        original = b"existing external report\n"
+        foreign.write_bytes(original)
+        shared_summary = output.with_suffix(".summary.txt")
+        shared_summary.symlink_to(foreign)
+        FlextInfraSettings.update_global(
+            Infra={"profile": True, "profile_output": str(output)}
+        )
+
+        result = u.Tests.cli_in_process(FlextInfraCli.infra_main, ["--help"])
+
+        tm.ok(u.Cli.process_succeeded(result.outcome), msg=result.stderr)
+        captures = tuple(output.parent.glob(f"{output.stem}-*.pstats"))
+        tm.that(len(captures), eq=1)
+        capture = captures[0]
+        tm.that(output.read_bytes(), eq=capture.read_bytes())
+        tm.that(
+            pstats.Stats(str(capture)).get_stats_profile().func_profiles,
+            truth=True,
+        )
+        tm.that(
+            capture.with_suffix(".summary.txt").read_text(encoding=c.DEFAULT_ENCODING),
+            has=f"Profile: {capture}",
+        )
+        tm.that(foreign.read_bytes(), eq=original)
+        tm.ok(shared_summary.is_symlink())
+        tm.that(shared_summary.readlink(), eq=foreign)
+
+    @staticmethod
+    def test_nested_cli_keeps_the_outer_raw_profile_destination(
+        profile_cli_project: Path,
+    ) -> None:
+        """Nested CLI profiling ignores its unused output and preserves raw capture."""
+        root = profile_cli_project
+        ignored = root / "ignored" / "profile.pstats"
+        output = root / "raw" / "outer.pstats"
+        FlextInfraSettings.update_global(
+            Infra={"profile": True, "profile_output": str(ignored)}
+        )
+
+        result = FlextInfraFlextInfraPytest.profile_operation(
+            lambda: u.Tests.cli_in_process(FlextInfraCli.infra_main, ["--help"]),
+            output,
+            is_failure=lambda captured: not u.Cli.process_succeeded(captured.outcome),
+        )
+
+        tm.ok(u.Cli.process_succeeded(result.outcome), msg=result.stderr)
+        tm.fail(ignored.parent.exists())
+        tm.that(
+            pstats.Stats(str(output)).get_stats_profile().func_profiles,
+            truth=True,
+        )
