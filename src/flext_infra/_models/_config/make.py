@@ -549,17 +549,6 @@ class FlextInfraModelsConfigMake(
                 description="Inherited selectors excluded from native project execution"
             ),
         ]
-        github_credential_command: Annotated[
-            tuple[t.NonEmptyStr, ...],
-            m.Field(
-                min_length=1,
-                description=(
-                    "Declared local GitHub credential command: selected once, "
-                    "outside CI, when the caller exports no GitHub token and "
-                    "its executable is installed; its failure stops the verb"
-                ),
-            ),
-        ]
         setup_timeout_seconds: Annotated[
             int,
             m.Field(

@@ -1111,20 +1111,19 @@ class TestsFlextInfraCodegenMakeEnvironment:
 
     @staticmethod
     @c.Tests.MARK.parametrize("profile", tuple(c.Infra.MakeProfile))
-    def test_bootstrap_selects_the_github_credential_from_declared_sources(
+    def test_bootstrap_leaves_credential_selection_to_the_environment(
         tmp_path: Path,
         profile: c.Infra.MakeProfile,
     ) -> None:
-        """Every profile selects the credential once, in the global preamble."""
+        """Every profile consumes the identity supplied by its execution environment."""
         project_root, _repository_root = u.Tests.render_make_environment(
             tmp_path,
             profile,
-            bootstrap=True,
         )
         makefile = (project_root / c.Infra.MAKEFILE_FILENAME).read_text(
             encoding="utf-8",
         )
-        tm.that(makefile, has="export GITHUB_TOKEN GH_TOKEN MISE_GITHUB_TOKEN")
+        tm.that(makefile, lacks=["gh auth token", "export GITHUB_TOKEN GH_TOKEN"])
 
     @staticmethod
     def test_public_gate_fails_closed_before_managed_environment_exists(
