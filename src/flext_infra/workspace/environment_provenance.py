@@ -7,6 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import hashlib
+import os
 import sys
 from collections.abc import Mapping, MutableSequence, Sequence
 from functools import lru_cache
@@ -1010,6 +1011,12 @@ class FlextInfraWorkspaceEnvironmentProvenance(
     ) -> p.Result[bool]:
         """Prove one installed artifact's path inventory stays environment-owned.
 
+        Path lines follow Python's site-directory-relative normalization. Only
+        the declared environment root and its physical root admit paths before
+        resolution; undeclared external aliases fail. Internal symlinks must
+        resolve inside the environment. Comments, blanks and import hooks are
+        not path declarations.
+
         Returns:
             The resulting ``p.Result[bool]``.
 
@@ -1017,14 +1024,22 @@ class FlextInfraWorkspaceEnvironmentProvenance(
         files = distribution.files
         if files is None:
             return r[bool].fail(f"installed artifact has no file inventory: {name}")
+        declared_root = Path(os.path.abspath(environment_root))
+        root = environment_root.resolve()
         for file in files:
             if str(file).endswith(".pth"):
                 path = Path(str(distribution.locate_file(file)))
                 for line in path.read_text(encoding="utf-8").splitlines():
-                    if Path(line).is_absolute() and not Path(
-                        line,
-                    ).resolve().is_relative_to(
-                        environment_root.resolve(),
+                    if line.startswith(("#", "import ", "import\t")):
+                        continue
+                    line = line.rstrip()
+                    if not line:
+                        continue
+                    candidate = Path(os.path.abspath(path.parent / line))
+                    if candidate.is_relative_to(declared_root):
+                        candidate = root / candidate.relative_to(declared_root)
+                    if not candidate.is_relative_to(root) or not (
+                        candidate.resolve().is_relative_to(root)
                     ):
                         return r[bool].fail(
                             f"CI artifact exposes an external source path: {name}",

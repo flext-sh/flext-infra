@@ -1,0 +1,121 @@
+"""Native path-hook provenance through the public local-installation boundary.
+
+Copyright (c) 2026 FLEXT Team. All rights reserved.
+SPDX-License-Identifier: MIT
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+from tests import FlextInfraWorkspaceEnvironmentProvenance, c, m, p, tm, u
+
+
+class TestsFlextInfraEnvironmentPthPaths:
+    """Validate real distribution metadata without installing or importing it."""
+
+    @staticmethod
+    @c.Tests.MARK.parametrize(
+        ("case", "accepted"),
+        [
+            ("absolute_inside", True),
+            ("relative_inside", True),
+            ("absolute_outside", False),
+            ("relative_outside", False),
+            ("symlink_inside", True),
+            ("symlink_outside", False),
+            ("environment_alias", True),
+            ("undeclared_alias", False),
+        ],
+    )
+    def test_path_hooks_remain_inside_the_declared_environment(
+        tmp_path: Path,
+        fixture_tree: p.Tests.FixtureTree,
+        case: str,
+        *,
+        accepted: bool,
+    ) -> None:
+        """Keep native path forms and reject both lexical and symlink escapes."""
+        environment = u.Infra.runtime_environment_dir(tmp_path, runtime_root=tmp_path)
+        internal = environment / "owned"
+        internal.mkdir(parents=True)
+        external = tmp_path / "external"
+        external.mkdir()
+        selected = environment
+        target = (
+            external
+            if case in {"absolute_outside", "relative_outside", "symlink_outside"}
+            else internal
+        )
+        if case in {"symlink_inside", "symlink_outside"}:
+            link = environment / "link"
+            link.symlink_to(target, target_is_directory=True)
+            target = link
+        elif case == "environment_alias":
+            selected = tmp_path / "environment-alias"
+            selected.symlink_to(environment, target_is_directory=True)
+            target = selected / internal.name
+        elif case == "undeclared_alias":
+            target = tmp_path / "undeclared-alias"
+            target.symlink_to(internal, target_is_directory=True)
+
+        site_packages = selected / "site-packages"
+        metadata = site_packages / "sample_package-1.0.dist-info"
+        metadata.mkdir(parents=True)
+        line = (
+            os.path.relpath(target, site_packages)
+            if case.startswith("relative_")
+            else str(target)
+        )
+        hooks = (fixture_tree("environment-pth-paths") / "hooks.pth").read_text(
+            encoding="utf-8"
+        )
+        (site_packages / "owned.pth").write_text(
+            hooks + f"{line}   \n",
+            encoding="utf-8",
+        )
+        (metadata / "METADATA").write_text(
+            "Metadata-Version: 2.1\nName: sample-package\nVersion: 1.0\n",
+            encoding="utf-8",
+        )
+        source = tmp_path / "source"
+        source.mkdir()
+        receipt = m.Infra.DirectUrlReceipt(
+            url=source.as_uri(), dir_info=m.Infra.DirectUrlDirectoryInfo()
+        )
+        (metadata / c.Infra.DISTRIBUTION_DIRECT_URL_FILE).write_text(
+            receipt.model_dump_json(), encoding="utf-8"
+        )
+        (metadata / "RECORD").write_text(
+            "owned.pth,,\n"
+            f"{metadata.name}/METADATA,,\n"
+            f"{metadata.name}/{c.Infra.DISTRIBUTION_DIRECT_URL_FILE},,\n"
+            f"{metadata.name}/RECORD,,\n",
+            encoding="utf-8",
+        )
+        installed = u.installed_distributions(
+            name="sample-package", path=(str(site_packages),)
+        )
+        tm.that(len(installed), eq=1)
+        item = m.Infra.LockedPackage(
+            name="sample-package",
+            version="1.0",
+            source=m.Infra.LockedPackageSource(directory=str(source)),
+        )
+        context = m.Infra.WorkspaceRuntimeContext(
+            project_root=tmp_path,
+            runtime_root=tmp_path,
+            resolution_root=tmp_path,
+            pyproject_path=tmp_path / c.PYPROJECT_FILENAME,
+            lock_path=tmp_path / c.Infra.UV_LOCK_FILENAME,
+            environment_path=selected,
+            standalone=True,
+        )
+        result = FlextInfraWorkspaceEnvironmentProvenance.validate_local_installation(
+            item, context, installed[0], observation=None, repository=None
+        )
+        if accepted:
+            tm.ok(result)
+        else:
+            tm.that(tm.fail(result), has="CI artifact exposes an external source path")
