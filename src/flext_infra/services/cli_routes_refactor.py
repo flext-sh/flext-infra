@@ -214,16 +214,17 @@ class FlextInfraRefactorRoutes:
             prepared = resolved.value
         writes = not (request.check or request.dry_run_mode)
         repeat = config.Infra.gate_admission.repeat
+        gate = u.Infra.gate_admission_mod_gate(selection=bool(selection))
         if writes:
             u.Infra.gate_health_refuse(request.repository_root)
             u.Infra.gate_repeat_refuse(
-                c.Infra.GATE_ADMISSION_MODIFICATION,
+                gate,
                 request.repository_root,
                 repeat.mod_selection if selection else repeat.mod_full,
                 selection,
             )
         with u.Infra.gate_admitted(
-            c.Infra.GATE_ADMISSION_MODIFICATION,
+            gate,
             request.repository_root,
             config.Infra.gate_admission.modification,
         ) as ticket:

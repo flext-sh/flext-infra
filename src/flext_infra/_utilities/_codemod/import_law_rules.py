@@ -476,12 +476,13 @@ class FlextInfraUtilitiesCodemodImportLawRules:
         )
         if not roots or not declared:
             return frozenset()
-        reached = FlextInfraUtilitiesRopeSourceBasesRuntime.source_class_reaches(
-            snapshot.engine,
-            modules,
-            tuple(reference for _path, reference in declared),
-            roots,
-        )
+        with snapshot.engine.frozen_layout() as project:
+            reached = FlextInfraUtilitiesRopeSourceBasesRuntime.source_class_reaches(
+                project,
+                modules,
+                tuple(reference for _path, reference in declared),
+                roots,
+            )
         return frozenset(
             path
             for (path, _reference), anchors in zip(declared, reached, strict=True)
