@@ -112,9 +112,10 @@ The original causal cProfile acceptance and integrated or published
 runtime acceptance remain open. No tracker state is inferred.
 
 This revision changes only the authored handoff. Source, tests, native
-outputs and lock identities remain identical to b528a0e9. Its own CI is pending. Its result and the next action will be recorded on
-#3041 against the actual documentary head. First re-read that receipt and current refs. Do not redo completed
-diagnostic retirement or reopen #3047. Continue from a concrete unresolved
+outputs and lock identities remain identical to b528a0e9. Its own CI is
+pending. Its result and the next action will be recorded on #3041 against
+the actual documentary head. First re-read that receipt and current refs.
+Do not redo completed diagnostic retirement or reopen #3047. Continue from a concrete unresolved
 gate, preserving the ordinary CI scope selected for this slice.
 Overall delivery remains **IN PROGRESS**.
 
@@ -2197,7 +2198,7 @@ Declare DONE apenas após todo o aceite integrado; até lá, IN PROGRESS.
 | 1.10    | 2026-12-06 | Marlon Costa, Datacosmos | Recorded the qualified population and native CLI adoption, preserved the original maintenance commit/Mise warning and concurrent #3048, and kept final consumer and integrated quality gates explicit. |
 | 1.11    | 2026-12-06 | Marlon Costa, Datacosmos | Recorded qualified3643, integrated Rope2973 and native CLIbef2 adoption; preserved all source/test populations, original producer ancestry and explicit Mise/Core/Infra/profiling/publication gates. |
 | 1.12    | 2026-12-07 | Marlon Costa, Datacosmos | Revalidated the supplier and c05 consumer; incorporated the newly integrated #3047 cleanup and its complete history into native Rope adoption, preserving tests, locks and all historical receipts. New composition CI pending; publication gates remain open. |
-| 1.13    | 2026-12-07 | Marlon Costa, Datacosmos | Recorded the successful composed consumer at b528 and unchanged 2,627-case population; reconciled completed diagnostic retirement and current integrated Sonar/Mise gates. |
+| 1.13    | 2026-12-07 | Marlon Costa, Datacosmos | Recorded the successful composed consumer at b528 and unchanged 2,627-case population; reconciled completed diagnostic retirement and current integrated Sonar/Mise gates.                                                                                     |
 
 [old-pr]: https://github.com/flext-sh/flext-infra/pull/2942
 [parent-pr]: https://github.com/flext-sh/flext/pull/769
