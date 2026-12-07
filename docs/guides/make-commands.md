@@ -128,7 +128,7 @@ the general workflow below remains unchanged outside that task.
 ### Standard Lifecycle Sequence
 
 Follow the [workspace validation cycle](https://github.com/flext-sh/flext/blob/0.12.0-dev/AGENTS.md#build--test)
-from the active worktree root. It owns setup, check,
+from the active worktree root. It owns setup, one `make check` per slice,
 public runtime, tests, WIP publication, integration-tip merges and revalidation.
 Bare `make check` runs the primary phase. Complete acceptance remains a separate
 requirement: when explicitly required, invoke `make check-full`.
@@ -156,8 +156,7 @@ lifecycle's effect.
 
 Setup provisions governed gitlinks before creating the runtime environment. Its shared
 owner is `flext-infra/src/flext_infra/templates/project/base/submodule_setup_recipe.j2`;
-`config.Infra.codegen.make.submodule_jobs` limits the clones in each wave,
-`config.Infra.codegen.make.submodule_timeout_seconds` bounds each wave, and
+`config.Infra.codegen.make.submodule_timeout_seconds` bounds native provisioning, and
 the root credential contract supplies authentication without logging the token.
 The recorded gitlink is the parent index entry, not the origin's moving branch tip.
 Setup initializes only governed gitlinks that `git submodule status` reports as
@@ -248,7 +247,7 @@ to repair authored declarations.
 | `mod`           | Refactor declared source structure through the shared pipeline and publish the complete coherent change; LAWS (ENFORCE ids) or RULES (rule ids) diagnose or repair one law (ADR-028 Decision 18 item 2).                                                                                               | LAWS, RULES     |
 | `check`         | Locally, converge generation, repairs and formatting to a fixed point; then run the selected validation phase (primary by default). Use check-full for complete validation on demand. CI and commit hooks skip convergence (ADR-037).                                                                  | CHECK_PHASE     |
 | `check-full`    | On demand, run the existing check hooks and handler with the complete phase, including the context's full gate partition and, outside commit hooks, projection and documentation validation. Local execution first converges generation, repairs and formatting; CI and commit hooks skip convergence. | —               |
-| `lints`         | Read-only fast lint and type check of this repository (Ruff and Pyrefly) without convergence, generation or tests.                                                                                                                                                                                     | —               |
+| `lints`         | Read-only fast format, lint and type check of this repository (Ruff format check, Ruff lint and Pyrefly) without convergence, generation or tests.                                                                                                                                                     | —               |
 | `tests`         | Run native incremental tests through the persistent Testmon selection.                                                                                                                                                                                                                                 | —               |
 | `tests-full`    | Run the complete selected inventory once and record it in Testmon.                                                                                                                                                                                                                                     | —               |
 | `tests-harness` | Run only the harness gate tests, through the persistent Testmon selection, under the harness that provides their inputs; MARKER=<harness gate marker> narrows the run to one.                                                                                                                          | MARKER          |
@@ -466,30 +465,10 @@ post-render cleanup is pending removal, not implementation proof.
 
 ### Prerequisite and Full Check Execution
 
-`make check` defaults to `CHECK_PHASE=primary`. Callers pass no context or phase
-parameter: generated workflows and Git hooks run the bare public verb
-(`make setup`, `make check`, `make tests`), and the verb detects its context
-natively (ADR-037). `GITHUB_ACTIONS=true` selects the CI token `Y`; prek's
-`PREK_HOOK_STAGE=pre-commit` selects the commit-hook token `C` and
-`PREK_HOOK_STAGE=pre-push` the local token `N`. With `CI` absent or `N`, either
-phase first converges generation, repairs and formatting. The CI token `Y` and
-commit-hook token `C` skip that private convergence and only verify. Hooks
+`make check` defaults to `CHECK_PHASE=primary`. With `CI` absent or set to its
+local token `N`, either phase first converges generation, repairs and formatting.
+The CI token `Y` and commit-hook token `C` skip that private convergence. Hooks
 retain their own declared context guards.
-
-The commit hook runs the `setup` row only when the commit changes any setup
-input; every other commit runs `make check` and `make tests` against the
-installed environment, and CI always runs `make setup` (ADR-038 §7, amended
-2026-12-05). The trigger is the typed workflow row field `pre_commit_files`
-(`config/codegen.yaml`), rendered as the hook's native pre-commit `files:` regex
-and replacing `always_run` for that row. The setup inputs are `uv.lock`,
-`mise.lock`, `pyproject.toml`, `.mise.toml`, `.gitmodules`, `Makefile` and
-`custom.mk`, plus flext-infra's `src/flext_infra/config/codegen.yaml` and the
-templates `Makefile.j2`, `tool_bootstrap_recipe.j2` and
-`submodule_setup_recipe.j2`. Limitation:
-pre-commit matches staged paths and cannot tell a bare gitlink bump (a submodule
-path) from any other path without listing each submodule, so a gitlink-only commit
-does not trigger `setup`; the `.gitmodules` entry covers submodule additions and
-changes.
 
 `make check-full` explicitly selects the complete phase through the same native
 `check` owner and its ordinary `pre-check` and `post-check` hooks. Complete checking
@@ -526,10 +505,8 @@ the commit-hook context, that phase then requires the read-only projection verdi
 local gate. Under `CI=C`, complete checking selects the declared commit-stage
 partition and omits projection and documentation validation. The generated commit
 hook requests `primary`, so it runs the prerequisites rather than that complete
-partition. The Make check recipe passes the detected commit-hook token to the
-workspace checker so that it skips local convergence. A primary success is not
-evidence of complete verification. A dirty or changing tree is never a check
-condition.
+partition. A primary success is not evidence of complete verification. A dirty or
+changing tree is never a check condition.
 
 ### Runtime Integrity and Report Receipts
 
@@ -751,12 +728,13 @@ observations do not cover every generated artifact. Repeated `mod` and the inter
 repair and formatting phases of local `check` also require zero relevant effects.
 Generated projections are gate-clean by construction (ADR-028
 Decision 8):
-when complete verification is required, one `make check-full` is green and a
-second `make check-full` changes no byte, with zero post-adjustment, manual
-or automated — the engine never runs a fixer or formatter over its own output.
-A later effective change invalidates the
-affected runtime and gate receipts and requires their renewed validation, never a hidden
-retry or a whole-workspace quiet window.
+when complete verification is required, one green `make check-full` whose
+convergence receipt reports `written_files=0` proves the no-change state (its
+verification phase runs after convergence and is read-only), with zero
+post-adjustment, manual or automated — the engine never runs a fixer or
+formatter over its own output. A later effective change invalidates the
+affected runtime and gate receipts and requires their renewed validation, never
+a hidden retry or a whole-workspace quiet window.
 
 Staged, unstaged and untracked work are normal rig and lane inputs (root
 `AGENTS.md` "Rig and Lane Contract"), not admission failures. Check's existing
