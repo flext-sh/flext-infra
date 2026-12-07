@@ -27,8 +27,9 @@ valid:
   def read(value: p.Infra.FacadeFamily) -> p.Infra.Outer.Inner:
       return value.inner
 - |
+  from flext_infra import p
   def make(p):
-      return m.Infra.FacadeFamily(letter="u", module="utilities", suffix="Infra")
+      return p.Infra.FacadeFamily(letter="u", module="utilities", suffix="Infra")
 - |
   from thirdparty import p
   def make():
