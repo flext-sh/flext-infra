@@ -1,11 +1,13 @@
-"""FLEXT embedded-code gate: ruff format over fenced blocks and docstring examples.
+"""FLEXT embedded-code gate: ruff lint and format over embedded documentation code.
 
 The code inside documentation is still code — parseable embedded sources are
-held to the ruff-format contract. This gate extracts fenced ``python`` blocks
-and doctest examples into one temporary source tree and runs ONE ruff format
-invocation per verb (single-pass law): ``check`` renders the format verdict
-read-only, ``fix`` — reached from ``make check`` — writes formatting back into
-fenced blocks when every block of a file round-trips cleanly. Invalid Python
+held to the ruff contract. This gate extracts fenced ``python`` blocks and
+doctest examples into one temporary source tree. It is the single owner of
+ruff over Markdown fences: ``check`` renders the lint verdict of the fences
+and the format verdict of every source read-only; ``fix`` — reached from
+``make check`` — applies ruff's lint repairs to the fences, formats, verifies
+the lint residue and writes the result back into fenced blocks when every
+block of a file round-trips cleanly. Invalid Python
 fences fail loudly; docstring write-back stays a human decision.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
@@ -20,7 +22,7 @@ from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 from pathlib import Path
 from typing import ClassVar, override
 
-from flext_infra import c, m, p, u
+from flext_infra import c, config, m, p, u
 from flext_infra.gates import (
     FlextInfraGates,
     FlextInfraMarkdownCodeSources,
@@ -64,6 +66,67 @@ class FlextInfraGatesMarkdownCode(FlextInfraGates):
             *args,
             *(("--check",) if not write else ()),
             str(sources_dir),
+        )
+
+    def _lint_command(
+        self,
+        project_dir: Path,
+        sources: Sequence[Path],
+        *,
+        fix: bool,
+    ) -> Sequence[str]:
+        """Build one ruff lint invocation over the extracted fence sources.
+
+        The project's own ``pyproject.toml`` is the rule contract; the declared
+        ``lint_fix``/``lint_check`` modes and the fence-only ignores complete it.
+
+        Returns:
+            The resulting ``Sequence[str]``.
+
+        """
+        ruff = config.Infra.codegen.make.ruff
+        config_path = project_dir / c.PYPROJECT_FILENAME
+        return self._python_console_script_command(
+            c.Infra.RUFF,
+            c.Infra.VERB_CHECK,
+            *(ruff.lint_fix if fix else ruff.lint_check),
+            "--extend-ignore",
+            ",".join(c.Infra.PYTHON_FENCE_RUFF_EXTEND_IGNORE),
+            "--no-cache",
+            "--output-format",
+            "concise",
+            *(("--config", str(config_path)) if config_path.is_file() else ()),
+            *map(str, sources),
+        )
+
+    @staticmethod
+    def _lint_sources(
+        project_dir: Path,
+        sources_dir: Path,
+        embedded: Mapping[str, tuple[str, tuple[str, int]]],
+    ) -> Sequence[Path]:
+        """Select the extracted Markdown fences the lint contract governs.
+
+        Docstring examples stay format-only. A projected guide is linted once
+        at its workspace source: its copy only reports the projection context.
+
+        Returns:
+            The staged source paths of the governed fences.
+
+        """
+        documents: MutableMapping[str, bool] = {}
+        for _text, (document, _line) in embedded.values():
+            if document not in documents:
+                path = project_dir / document
+                documents[document] = path.suffix != c.Infra.EXT_PYTHON and not (
+                    path.read_text(c.DEFAULT_ENCODING).startswith(
+                        c.Infra.DOCS_PROJECTION_MARKER
+                    )
+                )
+        return tuple(
+            sources_dir / name
+            for name, (_text, (document, _line)) in embedded.items()
+            if documents[document]
         )
 
     def _origin_issue(
@@ -222,6 +285,18 @@ class FlextInfraGatesMarkdownCode(FlextInfraGates):
                 (sources_dir / name).write_text(text, c.DEFAULT_ENCODING)
                 origin[name] = located
             ran = True
+            linted = self._lint_sources(project_dir, sources_dir, embedded)
+            lint_failed = False
+            if fix and linted:
+                repaired = self._run(
+                    self._lint_command(project_dir, linted, fix=True),
+                    project_dir,
+                    ctx,
+                )
+                lint_failed = (
+                    repaired.outcome.raw_return_code
+                    not in c.Infra.RUFF_COMPLETED_EXIT_CODES
+                )
             formatted = self._run(
                 self._format_command(project_dir, sources_dir, write=fix),
                 project_dir,
@@ -278,8 +353,21 @@ class FlextInfraGatesMarkdownCode(FlextInfraGates):
                         ),
                     ),
                 )
-            passed = format_ok and not findings
-        return ran, passed, findings, fix and not format_ok
+            if linted and not lint_failed:
+                findings.extend(
+                    self._issues_from_ruff(
+                        project_dir,
+                        self._run(
+                            self._lint_command(project_dir, linted, fix=False),
+                            project_dir,
+                            ctx,
+                        ),
+                        origin,
+                        default_message="embedded code fails the ruff lint contract",
+                    ),
+                )
+            passed = format_ok and not lint_failed and not findings
+        return ran, passed, findings, fix and (lint_failed or not format_ok)
 
     def _fence_issues(
         self,
