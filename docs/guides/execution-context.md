@@ -309,6 +309,53 @@ justify a speed claim against a larger workload. The input-stage log includes it
 native PID so profile/process evidence is bound to that invocation, not a shared
 latest-artifact filename.
 
+The setup integration owner also requires native lazy-export publication in the
+initial authorized bootstrap. Its authored
+`src/flext_infra/workspace/setup_integration.py` declares
+`FlextInfraWorkspaceSetupIntegration` in `__all__`; the owning public package is
+`flext_infra.workspace`. The root package and `services` need no new export for
+this class. The existing workspace route owner already publishes both commands.
+
+Use the following order in the exact candidate's installed locked runtime:
+
+1. Keep the bootstrap importable while its generated workspace initializer is
+   stale. A package-level import of the new class in the generation executor
+   would require that export before generation could repair it. The workspace
+   route table also resolves both setup handlers when any workspace command is
+   registered.
+2. Publish the selected package through the existing public generator:
+
+   ```bash
+   .venv/bin/flext-infra codegen generate --root "$PWD" --scope self \
+     --what lazy-init --module flext_infra.workspace
+   ```
+
+   The required destination is
+   `src/flext_infra/workspace/__init__.py`. The native generation receipt owns
+   the complete path cohort, including any selected descendants and coupled
+   dependencies. Preserve that cohort; do not replace it with a manually
+   predicted file list or edit the initializer. The separate
+   `codegen lazy-init` command checks drift and does not publish.
+3. Once that native cohort exists in the bootstrap checkout, migrate the
+   authored consumers to their existing package aliases:
+   `workspace_services.FlextInfraWorkspaceSetupIntegration.authorize_envrc` in
+   `codegen/_conform/execute.py`, and
+   `workspace.FlextInfraWorkspaceSetupIntegration.authorize_environments` /
+   `workspace.FlextInfraWorkspaceSetupIntegration.install_hooks` in
+   `services/cli_routes_workspace.py`. Remove their direct imports from
+   `workspace.setup_integration`. Generation does not rewrite authored consumer
+   imports; this source change follows the existing import/refactoring owner.
+4. Repeat the same native generation after the consumer change, then qualify
+   the coherent source-and-projection candidate through frozen setup, checking
+   and the real public setup integration tests. Preserve lock bytes and modes
+   and require the generated cohort to remain at its fixed point before
+   publication.
+
+Lazy-init has a dynamic surface contract: its `destinations` is `None`. It is
+not another component of the bounded `/infra-generate` payload. Its existing
+path guard remains unchanged; the initial authorized bootstrap owns this
+additional native surface and its receipt.
+
 A read-only conformance CHECK keeps the stale-projection failure and reports each
 pending destination's observed and normalized desired SHA256 digests, modes and
 escaped-byte diff. The diff remains bounded to 40 lines per destination and states
@@ -3320,7 +3367,7 @@ Make's `MISE_AUTO_INSTALL=0` admission. Setup and upgrade install explicitly;
 runtime commands consume the installed toolchain. This setting does not
 authenticate a same-named binary on `PATH`, so exact executable selection still
 uses `mise which`. The pinned release documents this setting in
-[its native configuration](https://github.com/jdx/mise/blob/v2026.12.1/docs/settings.toml).
+[its native configuration](https://github.com/jdx/mise/blob/v2026.12.1/settings.toml).
 
 The generated Makefile declares acquisition, staging cleanup, network admission
 and locked tool installation once with `override define`. Each existing recipe

@@ -46,7 +46,9 @@ class TestsFlextInfraToolchainMake:
         TestsFlextInfraToolchainMake._render_project(project)
         toolchain = tm.ok(u.Infra.load_codegen_policy(project)).toolchain
         storage = tmp_path / "mise-data"
-        bootstrap = storage / toolchain.mise_bootstrap_binary
+        bootstrap = storage / (
+            toolchain.mise_bootstrap_binary + (".exe" if os.name == "nt" else "")
+        )
         bootstrap.parent.mkdir(parents=True)
         damaged = native.read_bytes()[:8]
         bootstrap.write_bytes(damaged)
