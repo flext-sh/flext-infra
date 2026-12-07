@@ -3215,6 +3215,56 @@ without the gate's interpreter binding resolves whichever interpreter its proces
 finds first and is therefore invalid evidence; checker results count only from the
 gate's own invocation in the real tree under the project configuration.
 
+## Setup orchestration and shared capabilities
+
+Revision 2026-12-07.1 — Marlon Costa
+<marlon.costa@datacosmos.com.br>, Datacosmos.
+
+The Makefile exposes the project interface and performs the cold native
+provisioning that must precede Python. After provisioning, workspace operations
+compose the existing package capabilities. Moving code into a helper does not
+justify another process runner, file publisher, configuration loader or command
+registry.
+
+| Responsibility | Existing owner | Infra orchestration |
+| --- | --- | --- |
+| Typed requests, results and original failure metadata | `flext-core` models and `r` | Compose the declared request and propagate the first failure. |
+| Native processes, explicit environment removals, deadlines and signals | `flext-cli` `ProcessOptions`, `run_live` and `capture` | Select the operation and its authenticated runtime. |
+| File observations, reentrant locks, guarded publication and modes | `flext-cli` `FileChange`, `file_changes_lock` and `publish_file_changes` | Plan only the hook sections owned by setup. |
+| Tools and native platform resolution | Mise and `u.Infra.managed_mise_binary` | Consume the committed tool identity without selecting an ambient executable. |
+| Python packages and committed resolution | uv and the project's `pyproject.toml` | Setup installs frozen inputs; upgrade owns resolution and lock writes. |
+| Git membership, checkout identity and runtime topology | Existing Infra Git and workspace owners | Validate every governed target before the first integration effect. |
+
+The public `workspace authorize-environments` and `workspace install-hooks`
+operations run after native provisioning. Their request is the existing
+`WorkspaceRequest`; neither operation provisions a second runtime. Setup
+authorizes existing environment projections in all governed checkouts. Codegen
+uses the same authorization owner with only the paths it actually published.
+A missing governed checkout is an error, including a declared member without
+Python metadata. An explicitly unmanaged member remains outside the operation.
+
+Hook publication preserves foreign bytes and changes only setup's marked
+sections. The validator runs before foreign integrations and a failed validator
+stops the hook. Linked worktrees resolve the invoking checkout at execution time.
+The pre-push section restores Git's reference input for the following owners.
+The native Prek installer cannot replace this policy directly: its legacy hook
+runs before its managed gates, whereas the FLEXT validator must run first.
+
+The implementation uses the APIs present in the committed dependency graph:
+[flext-cli 02162526](https://github.com/flext-sh/flext-cli/tree/02162526c9844ea0ba40f7ad3afd7345c33f17e9)
+and
+[flext-core c191941b](https://github.com/flext-sh/flext-core/tree/c191941bdb08797647d9c8d234bbedda77992c46).
+It does not require a dependency update or a hand-edited lock.
+The native focused test route qualifies the local integrations in CI:
+
+```sh
+.venv/bin/flext-infra workspace tests --repository-root "$PWD" --scope self --file tests/unit/workspace/test_setup_integration.py
+```
+
+The repository's authored `post-tests` hook invokes that existing route in CI.
+The standard suite remains intact; selection of one file exercises its real
+slow scenarios without selecting the complete repository inventory.
+
 ## Mise toolchain
 
 ### Self-Managed Mise and Reality Proof (`mise-proof`)
