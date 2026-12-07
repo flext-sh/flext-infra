@@ -17,7 +17,6 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-@c.Tests.MARK.slow
 class TestsFlextInfraFacadeProviderRemoval:
     """A generated facade never keeps a provider the family no longer declares."""
 
