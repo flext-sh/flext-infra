@@ -162,6 +162,7 @@ class _RecordingReleaseForge:
         self._identities = list(identities)
         self._head = head
         self.created = 0
+        self.published = 0
         self.release_reads = 0
 
     def release_forge_tag_commit(self, root: Path, tag: str) -> p.Result[str]:
@@ -245,15 +246,15 @@ class _RecordingReleaseForge:
         _ = root, tag, paths
         return r[bool].ok(value=True)
 
-    @staticmethod
-    def release_forge_publish(root: Path, tag: str) -> p.Result[bool]:
-        """Publish the draft once its identity is observed.
+    def release_forge_publish(self, root: Path, tag: str) -> p.Result[bool]:
+        """Record publishing the draft once its identity is observed.
 
         Returns:
-            Success without a remote effect.
+            Success after the publication is recorded.
 
         """
         _ = root, tag
+        self.published += 1
         return r[bool].ok(value=True)
 
 
@@ -312,7 +313,37 @@ class TestsFlextInfraReleaseDraftIdentity:
 
         tm.ok(result)
         tm.that(forge.created, eq=1)
+        tm.that(forge.published, eq=1)
         tm.that(forge.release_reads, eq=3)
+
+    @staticmethod
+    @c.Tests.MARK.parametrize(("draft", "published"), [(True, 1), (False, 0)])
+    def test_existing_release_is_never_recreated(
+        tmp_path: Path,
+        *,
+        draft: bool,
+        published: int,
+    ) -> None:
+        """An existing draft is published; an identical public release is a no-op."""
+        repository, context = _publish_fixture(tmp_path)
+        head = u.Tests.git_capture(repository, "rev-parse", "HEAD")
+        existing = m.Infra.GithubReleaseIdentity(
+            id=7,
+            tag_name="v0.1.0",
+            draft=draft,
+        )
+        forge = _RecordingReleaseForge(((existing,),), head)
+
+        result = FlextInfraReleaseRelease.github_release(
+            context,
+            _empty_build_report(),
+            forge,
+        )
+
+        tm.ok(result)
+        tm.that(forge.created, eq=0)
+        tm.that(forge.published, eq=published)
+        tm.that(forge.release_reads, eq=1)
 
     @staticmethod
     def test_missing_draft_identity_exhausts_the_retry_budget(

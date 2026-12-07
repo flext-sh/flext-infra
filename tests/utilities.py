@@ -267,7 +267,6 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
             *,
             bootstrap: bool = False,
             shape: MakeEnvironmentShape | None = None,
-            skip_beads: bool = False,
         ) -> tuple[Path, Path]:
             """Build the generated Make and activation fixture consumed by real verbs.
 
@@ -315,14 +314,13 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
                         "# Bootstrap environment contract\n",
                     ),
                 )
-            if not skip_beads:
-                beads = u.Tests.beads_project(repository.distribution)
-                u.Tests.write_beads_project(
-                    project_root,
-                    workspace=beads.workspace,
-                    database=beads.database,
-                    issue_prefix=beads.issue_prefix,
-                )
+            beads = u.Tests.beads_project(repository.distribution)
+            u.Tests.write_beads_project(
+                project_root,
+                workspace=beads.workspace,
+                database=beads.database,
+                issue_prefix=beads.issue_prefix,
+            )
             u.Tests.initialize_git_repo(project_root, origin_url=repository.url)
             u.Tests.provider(repository.provider)
             baseline = tm.ok(
