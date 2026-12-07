@@ -10,6 +10,8 @@
 
 <!-- AIHUB-AGENTS-SCOPE-LOCAL-BEGIN -->
 
+<!-- Revision 2026-12-07.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+
 **Package:** `flext_infra` · ~82k src LOC · deps: `flext-cli`, `flext-core`
 
 ## Overview
@@ -176,9 +178,17 @@ unrelated file cannot invalidate the whole invocation. Preserve the first origin
 exception and its traceback. Never roll back published files or restore old source;
 repair the causal owner forward and resume through the canonical command.
 Journal contention waits only for native EACCES/EAGAIN/EWOULDBLOCK and retains the lock
-file's identity. Other lease errors escape unchanged. Every Mise warning and failed
-declared entrypoint blocks publication; no message classifier converts either to
-success.
+file's identity. Other lease errors retain their original cause for the responsible
+service/CLI boundary. Apply [ADR-001's error contract][adr-001-errors]: known conditions
+are handled and reported, and APIs propagate the original failure. The handling
+service/CLI owns recovery or termination and records its decision through
+`u.Cli.logging`, using the canonical provider rather than an Infra-local logger.
+
+Mise diagnostics remain visible. A warning label alone does not reject publication:
+the native operation, affected capability and declared admission checks establish
+its impact. A failed required entrypoint still blocks its dependent effects; no
+message classifier turns native failure or a red gate into success. Cold bootstrap
+keeps native diagnostics and receipts until the installed SDK is available.
 
 Configuration declares `latest`; only `make upg` resolves newer releases and writes
 the committed `uv.lock` and `mise.lock`. `make setup` installs from those locks (the CI
@@ -213,6 +223,7 @@ make tests
 make build
 ```
 
+[adr-001-errors]: https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/001-railway-oriented-programming.md#decision
 [adr-028-decision-15]: https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/028-facade-boundary-orchestrators-declarative-enforcement.md#decision-15
 [adr-028-decision-16]: https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/028-facade-boundary-orchestrators-declarative-enforcement.md#decision-16
 [adr-028-decision-17]: https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/028-facade-boundary-orchestrators-declarative-enforcement.md#decision-17

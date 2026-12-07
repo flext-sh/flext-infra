@@ -1,7 +1,7 @@
 # Execution context
 
 <!--
-Revision 2026-12-07.1; supersedes 2026-12-06.6.
+Revision 2026-12-07.2; supersedes 2026-12-07.1.
 Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 -->
 
@@ -5143,6 +5143,30 @@ methods without their binding. Native method/receiver identity audits remain
 diagnostic evidence; the unneeded leaf-receiver rewrite was not published.
 
 ## Service foundation
+
+Expected failures follow
+[FLEXT ADR-001](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/001-railway-oriented-programming.md#decision).
+The service or CLI that understands the operation owns its treatment and logging.
+APIs retain the original Result or declared exception, including cause, code and
+structured data. Independent healthy work continues under its declared policy;
+failed or unreached work remains explicit in the aggregate outcome. A completed
+command's nonzero verdict does not by itself establish a severe process abort.
+
+The required `u.Cli.logging` boundary uses the Core logging composition. Infra
+must not add another logger, infer recovery from a message or emit the same failure
+again at each propagation layer. The existing `u.Cli.info`, `warning` and `error`
+presentation helpers do not establish structured logging. Native finding severities
+and gate verdicts remain report data; handling an operational diagnostic cannot
+rewrite them. Expected input rejection is returned through the typed boundary,
+not converted to a success string or an unhandled extraction exception.
+
+The currently locked CLI pin
+`02162526c9844ea0ba40f7ad3afd7345c33f17e9` does not publish
+`u.Cli.logging`. The canonical provider must supply and qualify that public
+capability before Infra adopts it through native dependency upgrade. Source
+documentation alone does not establish adoption. Cold Make/Mise/uv bootstrap
+retains native stderr, statuses and early receipts; this logging contract does not
+introduce Python or an installed SDK before provisioning succeeds.
 
 The project service foundation must preserve the local service and its canonical
 command-context inheritance through the public `s` export. Rebinding an imported
