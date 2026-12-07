@@ -231,13 +231,14 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
         """Return the shared TOML ingress's validated ``pyproject.toml`` mapping.
 
         The payload is parsed from the live text with managed merge
-        conflicts resolved (``live_pyproject_text``).
+        conflicts resolved (``live_pyproject_text``). Native read and parse
+        exceptions retain their identity, traceback and structured Result context.
 
         Returns:
             One mapping validated by the shared TOML ingress.
 
         Raises:
-            RuntimeError: If the live pyproject cannot be read.
+            RuntimeError: If reading fails without a native exception.
 
         """
         if not (
@@ -253,15 +254,15 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
                 source_project.source_text(pyproject_path)
             )
         )
-        if live.failure:
-            msg = f"failed to read pyproject payload at {pyproject_path}: {live.error}"
-            raise RuntimeError(msg)
+        text = live.map_error(
+            lambda error: (
+                f"failed to read pyproject payload at {pyproject_path}: {error}"
+            ),
+        ).unwrap()
         # The parse is memoized by the live text, never by the path alone: a
         # process that rewrites a manifest (gen, mod, a test) reads its new
         # content on the next call instead of a stale parse.
-        return FlextInfraUtilitiesPyprojectDocument._parsed_pyproject_payload(
-            live.value
-        )
+        return FlextInfraUtilitiesPyprojectDocument._parsed_pyproject_payload(text)
 
     @staticmethod
     @cache
