@@ -75,7 +75,12 @@ class FlextInfraUtilitiesManagedConflicts:
         payload: Mapping[str, t.Cli.TomlRuntimeSource],
         prefix: tuple[str, ...] = (),
     ) -> tuple[tuple[str, ...], ...]:
-        """Read semantic key paths already decoded by the native TOML parser."""
+        """Read semantic key paths already decoded by the native TOML parser.
+
+        Returns:
+            The semantic key paths retained by the native document.
+
+        """
         paths: list[tuple[str, ...]] = []
         for key, value in payload.items():
             path = (*prefix, key)
@@ -93,7 +98,12 @@ class FlextInfraUtilitiesManagedConflicts:
 
     @classmethod
     def _header_path(cls, line: str) -> p.Result[tuple[str, ...]]:
-        """Decode a complete native table/AoT header without a parallel grammar."""
+        """Decode a complete native table/AoT header without a parallel grammar.
+
+        Returns:
+            The native table path, no path for other lines, or the parse failure.
+
+        """
         if not line.lstrip().startswith("["):
             return r[tuple[str, ...]].ok(())
         parsed = u.Cli.toml_read_document(Path(c.PYPROJECT_FILENAME), source=line)
@@ -106,7 +116,12 @@ class FlextInfraUtilitiesManagedConflicts:
 
     @classmethod
     def _section_path(cls, section: str) -> tuple[str, ...] | None:
-        """Decode a declared source section without splitting quoted native keys."""
+        """Decode a declared source section without splitting quoted native keys.
+
+        Returns:
+            The native section path, or None when the section cannot be parsed.
+
+        """
         if not section:
             return ()
         parsed = cls._header_path(f"[{section}]\n")
@@ -117,7 +132,12 @@ class FlextInfraUtilitiesManagedConflicts:
         paths: Sequence[tuple[str, ...]],
         owned: Sequence[str],
     ) -> bool:
-        """Compare native key segments with the catalog's declared dotted paths."""
+        """Compare native key segments with the catalog's declared dotted paths.
+
+        Returns:
+            Whether every native path belongs to a declared owner.
+
+        """
         declared = tuple(tuple(item.split(".")) for item in owned)
         return all(
             any(path[: len(owner)] == owner for owner in declared)
@@ -130,7 +150,12 @@ class FlextInfraUtilitiesManagedConflicts:
         source: str,
         section: tuple[str, tuple[str, ...]],
     ) -> p.Result[tuple[tuple[str, ...], ...]]:
-        """Keep value paths and explicit headers of a complete native unit."""
+        """Keep value paths and explicit headers of a complete native unit.
+
+        Returns:
+            The assignment and explicit header paths, or the native parse failure.
+
+        """
         prefix = f"{section[0]}\n" if section[0] else ""
         parsed = u.Cli.toml_read_document(
             Path(c.PYPROJECT_FILENAME), source=prefix + source
@@ -426,7 +451,12 @@ class FlextInfraUtilitiesManagedConflicts:
         section: tuple[str, tuple[str, ...]],
         owned: Sequence[str],
     ) -> p.Result[tuple[list[str], int]]:
-        """Validate every side with the shared prefix and suffix of its TOML unit."""
+        """Validate every side with the shared prefix and suffix of its TOML unit.
+
+        Returns:
+            The current alternative and following index, or the causal failure.
+
+        """
         alternatives = ["".join(prefix)]
         current = list(prefix)
         quote: str | None = None
@@ -487,7 +517,12 @@ class FlextInfraUtilitiesManagedConflicts:
         lines: Sequence[str],
         index: int,
     ) -> p.Result[tuple[list[list[str]], int]]:
-        """Keep all conflict alternatives, including the optional diff3 ancestor."""
+        """Keep all conflict alternatives, including the optional diff3 ancestor.
+
+        Returns:
+            All conflict sides and the following index, or a malformed-block failure.
+
+        """
         sides: list[list[str]] = [[]]
         incoming = False
         quote: str | None = None
