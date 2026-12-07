@@ -233,12 +233,10 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
         The payload is parsed from the live text with managed merge
         conflicts resolved (``live_pyproject_text``). Native read and parse
         exceptions retain their identity, traceback and structured Result context.
+        Reading failures without a native exception raise ``RuntimeError``.
 
         Returns:
             One mapping validated by the shared TOML ingress.
-
-        Raises:
-            RuntimeError: If reading fails without a native exception.
 
         """
         if not (
