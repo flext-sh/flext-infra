@@ -129,17 +129,19 @@ class FlextInfraWorkspaceSetupIntegration:
         prek: Path | None = None
         if validator_roots and any(active for _, active in enabled):
             context = FlextInfraWorkspaceDetector.resolution_context(root)
-            if context.failure:
-                return r[int].from_failure(context)
-            selected = u.Infra.managed_mise_binary(
-                c.Infra.SETUP_PREK_TOOL, context.value.runtime_root
+            selected: p.Result[Path] = (
+                r[Path].from_failure(context)
+                if context.failure
+                else u.Infra.managed_mise_binary(
+                    c.Infra.SETUP_PREK_TOOL, context.value.runtime_root
+                )
             )
-            if selected.failure:
-                return r[int].from_failure(selected)
-            if not os.access(selected.value, os.X_OK):
-                return r[int].fail(
+            if selected.success and not os.access(selected.value, os.X_OK):
+                selected = r[Path].fail(
                     f"setup: Mise-resolved prek is not executable: {selected.value}"
                 )
+            if selected.failure:
+                return r[int].from_failure(selected)
             prek = selected.value
         changed = 0
         for checkout in checkouts.value:
@@ -181,9 +183,9 @@ class FlextInfraWorkspaceSetupIntegration:
                 f"setup: Git returned a nonabsolute hooks directory: {hooks}"
             )
         lock = hooks / c.Infra.SETUP_HOOK_LOCK_FILENAME
+        changes: list[p.Cli.FileChange] = []
         try:
             with u.Cli.file_changes_lock(lock):
-                changes: list[p.Cli.FileChange] = []
                 for stage, enabled in stages:
                     planned = cls._hook_changes(
                         hooks / stage, prek, enabled=enabled and available

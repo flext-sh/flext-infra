@@ -10,9 +10,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from flext_infra import c, check, config, docs, infra, m, p, r, t, u, workspace
-from flext_infra.workspace.setup_integration import (
-    FlextInfraWorkspaceSetupIntegration,
-)
+from flext_infra.workspace.setup_integration import FlextInfraWorkspaceSetupIntegration
 
 
 class FlextInfraWorkspaceRoutes:

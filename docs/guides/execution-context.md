@@ -1,7 +1,7 @@
 # Execution context
 
 <!--
-Revision 2026-12-06.6; supersedes 2026-12-06.5.
+Revision 2026-12-07.1; supersedes 2026-12-06.6.
 Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 -->
 

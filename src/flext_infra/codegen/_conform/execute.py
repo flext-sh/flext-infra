@@ -15,21 +15,9 @@ from typing import Self, override
 
 from typing_extensions import TypeForm
 
-from flext_infra import (
-    c,
-    config,
-    m,
-    p,
-    r,
-    settings,
-    t,
-    u,
-    workspace as workspace_services,
-)
+from flext_infra import c, m, p, r, settings, t, u, workspace as workspace_services
 from flext_infra.codegen._conform import FlextInfraCodegenConformPlan
-from flext_infra.workspace.setup_integration import (
-    FlextInfraWorkspaceSetupIntegration,
-)
+from flext_infra.workspace.setup_integration import FlextInfraWorkspaceSetupIntegration
 
 
 class FlextInfraCodegenConformExecute(FlextInfraCodegenConformPlan):
