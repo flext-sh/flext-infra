@@ -112,9 +112,8 @@ The original causal cProfile acceptance and integrated or published
 runtime acceptance remain open. No tracker state is inferred.
 
 This revision changes only the authored handoff. Source, tests, native
-outputs and lock identities remain identical to b528a0e9. Its own CI
-and the next action are recorded on #3041 against the actual documentary
-head. First re-read that receipt and current refs. Do not redo completed
+outputs and lock identities remain identical to b528a0e9. Its own CI is pending. Its result and the next action will be recorded on
+#3041 against the actual documentary head. First re-read that receipt and current refs. Do not redo completed
 diagnostic retirement or reopen #3047. Continue from a concrete unresolved
 gate, preserving the ordinary CI scope selected for this slice.
 Overall delivery remains **IN PROGRESS**.
