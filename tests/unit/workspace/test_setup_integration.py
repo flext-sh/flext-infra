@@ -191,7 +191,8 @@ class TestsFlextInfraSetupIntegration:
         root = self._checkout(tmp_path)
         self._validator(root)
         reader = tm.ok(u.Infra.managed_mise_self(root))
-        native_reader = tmp_path / "native mise reader" / c.Infra.MISE
+        reader_name = c.Infra.MISE + (".exe" if os.name == "nt" else "")
+        native_reader = tmp_path / "native mise reader" / reader_name
         native_reader.parent.mkdir()
         _ = shutil.copy2(reader, native_reader)
         mise_data = tmp_path / "unprovisioned mise data"
