@@ -72,16 +72,18 @@ $(info A verb exception is a declared make.admission.overrides entry in the conf
 $(error Refused: 5-minute load average $(ADMISSION_LOAD5) exceeds the admission limit $(ADMISSION_MAX_LOAD5) of '$(or $(ADMISSION_VERB),$(MAKECMDGOALS))'; run its lighter form now, or declare make.admission.overrides.<verb>.max_load5 in config/codegen.yaml (flext-infra for canonical verbs, the project for its own extra_verbs))
 endif
 endif
-override ADMISSION_SYSTEMD_RUN := $(shell command -v systemd-run)
-ifeq ($(ADMISSION_SYSTEMD_RUN),)
-$(error The run limits require systemd-run and a cgroup v2 user manager)
-endif
+# Without the user's systemd manager (no XDG_RUNTIME_DIR/bus: a container,
+# VM sandbox or session outside systemd-logind) the recipes run unscoped and
+# the caller's own cgroup bounds them (operator order 2026-12-07).
+override ADMISSION_SYSTEMD_RUN := $(if $(and $(XDG_RUNTIME_DIR),$(wildcard $(XDG_RUNTIME_DIR)/bus)),$(shell command -v systemd-run))
 export PYTHON_CPU_COUNT := $(ADMISSION_MAX_PROCESSES)
+ifneq ($(ADMISSION_SYSTEMD_RUN),)
 override SHELL := $(ADMISSION_SYSTEMD_RUN)
 # --slice-inherit nests each recipe scope inside the caller's slice, so a
 # runner's outer cgroup still bounds it (inner <= outer; operator order
 # 2026-12-05, host load fix).
 override .SHELLFLAGS := --user --scope --slice-inherit --quiet --collect --expand-environment=no -p CPUWeight=idle -p IOWeight=1 -p MemoryMax=$(ADMISSION_MEMORY_LIMIT_BYTES) -p CPUQuota=$(ADMISSION_MAX_PROCESSES)00% -- /bin/sh -c
+endif
 endif
 # End SECTION: host admission
 ifneq ($(strip $(MAKEFILES)),)
