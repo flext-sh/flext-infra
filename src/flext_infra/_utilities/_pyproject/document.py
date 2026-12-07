@@ -189,7 +189,7 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
                 f"{c.PYPROJECT_FILENAME} is not valid TOML",
             )
         try:
-            document = u.PyprojectDocument.model_validate(payload)
+            document = m.PyprojectDocument.model_validate(payload)
             packaging = m.Infra.ProjectPackagingDeclaration.model_validate(payload)
             metadata = u.build_project_metadata(project_root, document)
         except (OSError, ValueError) as exc:
@@ -1159,8 +1159,8 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
         payload = u.Cli.toml_mapping_from_text(source)
         if payload is None:
             return r[str].fail("invalid documentation pyproject TOML")
-        validated = r[u.PyprojectDocument].create_from_callable(
-            partial(u.PyprojectDocument.model_validate, payload)
+        validated = r[p.PyprojectDocument].create_from_callable(
+            partial(m.PyprojectDocument.model_validate, payload)
         )
         if validated.failure:
             return r[str].from_failure(validated)
@@ -1173,8 +1173,8 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
         if projected == before:
             return r[str].ok(source)
         desired = u.Cli.toml_mapping_from_text(projected)
-        checked = r[u.PyprojectDocument].create_from_callable(
-            partial(u.PyprojectDocument.model_validate, desired)
+        checked = r[p.PyprojectDocument].create_from_callable(
+            partial(m.PyprojectDocument.model_validate, desired)
         )
         if checked.failure:
             return r[str].from_failure(checked)

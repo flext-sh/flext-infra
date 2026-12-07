@@ -10,12 +10,13 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Iterator
+from contextlib import chdir
 from importlib.metadata import version
 from pathlib import Path
 
 import pytest
 
-from flext_infra import config, settings, workspace
+from flext_infra import FlextInfraSettings, config, settings, workspace
 from flext_infra.codegen import FlextInfraCodegenConform
 from flext_infra.codemod.loop import FlextInfraCodemodLoopPhaseImportNormalization
 from flext_infra.deps import FlextInfraPyprojectModernizer
@@ -197,6 +198,25 @@ def native_consumer(tmp_path: Path) -> p.Tests.NativeConsumer:
 
 
 @pytest.fixture
+def lazy_init_directory_workspace(
+    governed_project: Path,
+    *,
+    authored: bool,
+) -> tuple[Path, Path]:
+    """Prepare the physical repository before its directory-scanning call.
+
+    Returns:
+        The authored or generation-eligible repository and source package.
+
+    """
+    return (
+        (governed_project, governed_project / "src" / "pkg")
+        if authored
+        else u.Tests.create_lazy_init_workspace(governed_project)
+    )
+
+
+@pytest.fixture
 def declaration_workspace(
     tmp_path: Path,
     session_runtime: p.Tests.SessionRuntime,
@@ -363,6 +383,32 @@ def profiling_enabled() -> Iterator[None]:
         env_vars={str(alias): c.ParserBooleanToken.TRUE},
     ):
         yield
+
+
+@pytest.fixture
+def profile_cli_project(tmp_path: Path) -> Iterator[Path]:
+    """Provide a real CLI project and restore its profiling settings.
+
+    Yields:
+        The project root used as the CLI working directory.
+
+    """
+    root, _ = u.Tests.create_lazy_init_workspace(tmp_path)
+    previous = FlextInfraSettings.fetch_global().Infra
+    try:
+        with chdir(root):
+            yield root
+    finally:
+        FlextInfraSettings.update_global(
+            Infra={
+                "profile": previous.profile,
+                "profile_output": (
+                    None
+                    if previous.profile_output is None
+                    else str(previous.profile_output)
+                ),
+            }
+        )
 
 
 @pytest.fixture

@@ -68,6 +68,45 @@ class TestsFlextInfraRuntimeAliasImports:
             ("parenthesized", False),
             ("missing-model", True),
         ],
+    def _scenario_inputs(
+        cls,
+        fixture_tree: p.Tests.FixtureTree,
+        case: str,
+    ) -> tuple[str, tuple[str, ...], tuple[str, ...]]:
+        """Read physical inputs and render expected imports from their owner.
+
+        Returns:
+            The source, moved blocks and expected imports with original whitespace.
+
+        """
+        scenario = fixture_tree(f"{cls.SCENARIO}/{case}")
+        return (
+            (scenario / "source.py").read_bytes().decode(c.DEFAULT_ENCODING),
+            ((scenario / "block.py").read_bytes().decode(c.DEFAULT_ENCODING),),
+            tuple(
+                tm.ok(
+                    u.Cli.template_render(
+                        scenario / "expected_imports.py.j2",
+                        m.Metadata(metadata_value=c.Infra.PKG_CORE_UNDERSCORE),
+                    ),
+                ).splitlines()
+            ),
+        )
+
+    @classmethod
+    @c.Tests.MARK.parametrize(
+        "case",
+        (
+            "bound-alias",
+            "bound-alias-comment",
+            "renamed-alias",
+            "tab-comment-crlf",
+            "nested-import",
+            "parenthesized-import",
+            "parenthesized-comment-bound-alias",
+            "parenthesized-comment-missing-alias",
+            "comment-only-missing-alias",
+        ),
     )
     def test_bound_aliases_and_comments(
         cls,

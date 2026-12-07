@@ -872,12 +872,12 @@ class TestsFlextInfraWorkspaceLockedPathHooks(_LockedProvenanceFixture):
     """Validate path-hook confinement through the public locked provenance API."""
 
     @c.Tests.MARK.parametrize("route", ["absolute", "relative", "symlink"])
-    def test_locked_rejects_external_pth_independently_of_external_aliases(
+    def test_locked_classifies_external_aliases_by_physical_destination(
         self,
         tmp_path: Path,
         route: str,
     ) -> None:
-        """External metadata cannot turn a rejected path into an accepted origin."""
+        """Admit external aliases only when they resolve into the environment."""
         workspace = self._locked_workspace(tmp_path)
         owned = self._owned_environment(workspace)
         owned.mkdir(parents=True, exist_ok=True)
@@ -895,10 +895,14 @@ class TestsFlextInfraWorkspaceLockedPathHooks(_LockedProvenanceFixture):
         for present in (False, True):
             if present:
                 returning.symlink_to(owned, target_is_directory=True)
-            tm.that(
-                tm.fail(self._locked_verdict(workspace, source_root=source)),
-                has="CI artifact exposes an external source path",
-            )
+            verdict = self._locked_verdict(workspace, source_root=source)
+            if present:
+                tm.ok(verdict, eq=1)
+            else:
+                tm.that(
+                    tm.fail(verdict),
+                    has="CI artifact exposes an external source path",
+                )
 
     @c.Tests.MARK.parametrize("route", ["absolute", "relative", "parent_after_link"])
     def test_locked_accepts_environment_owned_pth_aliases(

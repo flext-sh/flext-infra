@@ -30,11 +30,15 @@
           ref: {% raw %}${{ steps.admit.outputs.sha }}{% endraw %}
           persist-credentials: false
           fetch-depth: 0
-      - name: Generate and qualify native dependency outputs
+      - name: Provision the declared runtime
         run: |
           set -euo pipefail
           chmod -R go-w .
           make setup
+
+      - name: Generate and qualify native dependency outputs
+        run: |
+          set -euo pipefail
           for component in makefile pyproject; do
             .venv/bin/flext-infra codegen generate --root "$PWD" --scope self --what "$component"
           done
