@@ -32,7 +32,7 @@ SPDX-License-Identifier: MIT
 
 ### Document control
 
-- Version: **1.12**.
+- Version: **1.13**.
 - Date: **2026-12-07**, America/Sao_Paulo.
 - Author: **Marlon Costa <marlon.costa@datacosmos.com.br>**, Datacosmos.
 - Delivery status: **IN PROGRESS**.
@@ -48,6 +48,82 @@ SPDX-License-Identifier: MIT
   Documentary #2950, continuation #2960 and historical #2948/#2949 are merged.
 - Publication scope: refresh the requested handoff with exact current receipts;
   preserve earlier revision-bound records and their unresolved acceptances.
+
+<!-- checkpoint-v1.13:start -->
+
+**Current execution checkpoint — revision 1.13, 2026-12-07.**
+
+The native Rope adoption and the newly integrated #3047 cleanup now have
+one qualified consumer composition in [#3041][v18-adoption-pr].
+[CI 47803335700 / job 146574759370][v113-consumer] completed successfully
+on attempt 1 for HEAD
+`b528a0e906ad6d684fa8d94748788f4afea16c44`:
+**2,627 passed in 139.44 s**, with **zero captured runtime warnings**.
+Setup, lint and Pyrefly passed. No test was reported near its deadline.
+
+The executed preview
+`70173255e65256a1ab2abe84d09bb5554a0959c5` has parents
+[integration d7cf085c, candidate b528a0e9] and tree
+`27cefe0ba156bbb3c30b6e0d55700139ab65ed71`, identical to the reviewed
+candidate. The log authenticates Rope
+`29730e558b185e4db44216ba43f0270547906e8b` / dc.11 at line474,
+CLI bef2da1c at390, Core 55f5a2e2 at391 and Tests 93c78fd2 at393.
+
+All six original snapshot cases passed, including the second public
+planning call and the idempotence and physical-file assertions.
+The original init and provider-removal cases passed at log1762/2208.
+The ordinary budget remains **2.0 s**, `func_only=True`.
+Full terminal nodeids, including spaces inside parameters, match c05:
+**2,627 unique cases in both runs; zero removed and zero added**.
+FULL was skipped. The two changed consolidator cases remain `slow`
+and were not executed. This receipt does not claim their execution
+or an isolated performance improvement.
+
+PR Sonar check146576579048 passed with zero new issues.
+Semgrep check146574735407 and the latest release-plan146575196156 passed.
+The earlier release-plan cancellations remain distinct historical receipts.
+Cubic completed the merge check without running semantic review; the
+two independent material reviews of the candidate remain recorded separately.
+
+**Retirement already completed.** The temporary facade spans and `-raP`
+were removed in [1e37d935][v15-retirement], an ancestor of this candidate.
+The three source owners remain uninstrumented. The canonical
+`tooling.yaml` report policy and its generated Makefile both use `-ra`.
+The existing ordinary deadlines, duration reports and native cProfile
+capture remain functional owners and are preserved. The older instruction
+to retire those spans is fulfilled; it must not trigger another code
+removal. Historical text stating that the temporary spans remain is
+superseded by this source-verified checkpoint. Retirement alone does not
+supply a causal cProfile baseline or prove a performance gain.
+
+**Current publication gates.** Integrated Infra
+`d7cf085c594f00769d3eb011f4e1c3f8037e7364` has its own
+[Sonar failure146573258562][v113-infra-sonar]: Security C, required A.
+Core `55f5a2e23a6b07463cc0330485afa2ee188232ea` still has
+[Sonar failure146108620299][v113-core-sonar]: Reliability E, required A.
+Its GitHub output supplies no finding ID, rule, file or line.
+The [Mise producer warning and causal source diagnosis][v112-mise-cause]
+remain open. These gates are not cleared by the consumer's green CI.
+
+CLI #519 was subsequently integrated as
+`eaffbeda8b98f00fb714d1d78424051aa5a32d46`; this consumer still
+installs bef2da1c and does not claim that later correction.
+The original causal cProfile acceptance and integrated or published
+runtime acceptance remain open. No tracker state is inferred.
+
+This revision changes only the authored handoff. Source, tests, native
+outputs and lock identities remain identical to b528a0e9. Its own CI
+and the next action are recorded on #3041 against the actual documentary
+head. First re-read that receipt and current refs. Do not redo completed
+diagnostic retirement or reopen #3047. Continue from a concrete unresolved
+gate, preserving the ordinary CI scope selected for this slice.
+Overall delivery remains **IN PROGRESS**.
+
+[v113-consumer]: https://github.com/flext-sh/flext-infra/actions/runs/47803335700/job/146574759370
+[v113-infra-sonar]: https://github.com/flext-sh/flext-infra/runs/146573258562
+[v113-core-sonar]: https://github.com/flext-sh/flext-core/runs/146108620299
+
+<!-- checkpoint-v1.13:end -->
 
 <!-- checkpoint-v1.12:start -->
 
@@ -2122,6 +2198,7 @@ Declare DONE apenas após todo o aceite integrado; até lá, IN PROGRESS.
 | 1.10    | 2026-12-06 | Marlon Costa, Datacosmos | Recorded the qualified population and native CLI adoption, preserved the original maintenance commit/Mise warning and concurrent #3048, and kept final consumer and integrated quality gates explicit. |
 | 1.11    | 2026-12-06 | Marlon Costa, Datacosmos | Recorded qualified3643, integrated Rope2973 and native CLIbef2 adoption; preserved all source/test populations, original producer ancestry and explicit Mise/Core/Infra/profiling/publication gates. |
 | 1.12    | 2026-12-07 | Marlon Costa, Datacosmos | Revalidated the supplier and c05 consumer; incorporated the newly integrated #3047 cleanup and its complete history into native Rope adoption, preserving tests, locks and all historical receipts. New composition CI pending; publication gates remain open. |
+| 1.13    | 2026-12-07 | Marlon Costa, Datacosmos | Recorded the successful composed consumer at b528 and unchanged 2,627-case population; reconciled completed diagnostic retirement and current integrated Sonar/Mise gates. |
 
 [old-pr]: https://github.com/flext-sh/flext-infra/pull/2942
 [parent-pr]: https://github.com/flext-sh/flext/pull/769
