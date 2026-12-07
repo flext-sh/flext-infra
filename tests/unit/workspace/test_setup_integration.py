@@ -12,7 +12,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from flext_infra import FlextInfraConfig, config
+from flext_infra import FlextInfraConfig, config, workspace
 from tests import c, m, p, tm, u
 
 pytestmark = c.Tests.MARK.slow
@@ -396,3 +396,24 @@ class TestsFlextInfraSetupIntegration:
             process = self._run(root, command, remote=True)
             tm.that(process.outcome.raw_return_code, eq=0, msg=process.stderr)
         tm.fail((root / ".git" / "hooks" / "pre-commit").exists())
+
+    @staticmethod
+    def test_qualification_refusal_preserves_original_cause(tmp_path: Path) -> None:
+        """An invalid receipt returns its original refusal without setup effects."""
+        root = tmp_path / "checkout"
+        root.mkdir()
+        root = root.resolve()
+        pending = root / "foreign.json"
+
+        result = workspace.FlextInfraNativeSetup.qualify_pending(root, pending)
+
+        tm.fail(result)
+        cause = tm.not_none(result.exception)
+        tm.that(cause, is_=ValueError)
+        tm.that(
+            str(cause),
+            eq="pending setup receipt is outside the original report authority",
+        )
+        tm.that(result.error, eq=f"native setup qualification failed: {cause}")
+        tm.ok(cause.__traceback__ is not None)
+        tm.that(tuple(root.iterdir()), empty=True)
