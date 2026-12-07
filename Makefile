@@ -901,7 +901,7 @@ SYNC_UPGRADE_EXECUTOR_RECIPE = $(call SYNC_UPGRADE_EXECUTOR_WITH,--frozen)
 override UV_UPGRADE_ARGS = $(if $(strip $(UPG_PACKAGES)),$(foreach package,$(UPG_PACKAGES),--upgrade-package $(package)),--upgrade)
 SYNC_UPGRADE_EXECUTOR_PRE_RESOLUTION_RECIPE = $(call SYNC_UPGRADE_EXECUTOR_WITH,--no-frozen $(UV_UPGRADE_ARGS))
 SYNC_UPGRADE_EXECUTOR_WITH = $(call TARGET_ENVIRONMENT,$(FLEXT_INFRA_EXECUTOR_VENV)); \
-	env -u MISE_PYTHON_UV_VENV_AUTO -u UV_PROJECT -u UV_WORKING_DIR -u UV_CONFIG_FILE -u UV_PROJECT_ENVIRONMENT -u UV_PYTHON -u UV_PYTHON_DOWNLOADS -u UV_NO_CONFIG -u UV_NO_SOURCES -u UV_FROZEN -u UV_LOCKED -u VIRTUAL_ENV -u PYTHONHOME -u PYTHONPATH -u PYTHONDONTWRITEBYTECODE UV_PROJECT_ENVIRONMENT="$$install_environment" timeout --signal=TERM --kill-after=5s 118s $(UV) sync $(1) --project "$(RUNTIME_ROOT)" --python "$$desired_python" --no-python-downloads --no-default-groups --group "dev" --no-editable --link-mode copy; \
+	env -u MISE_PYTHON_UV_VENV_AUTO -u UV_PROJECT -u UV_WORKING_DIR -u UV_CONFIG_FILE -u UV_PROJECT_ENVIRONMENT -u UV_PYTHON -u UV_PYTHON_DOWNLOADS -u UV_NO_CONFIG -u UV_NO_SOURCES -u UV_FROZEN -u UV_LOCKED -u VIRTUAL_ENV -u PYTHONHOME -u PYTHONPATH -u PYTHONDONTWRITEBYTECODE UV_PROJECT_ENVIRONMENT="$$install_environment" timeout --signal=TERM --kill-after=5s 118s $(UV) sync $(1) --project "$(RUNTIME_ROOT)" --python "$$desired_python" --no-python-downloads --no-default-groups --group "dev" --no-editable --link-mode clone; \
 	$(INSTALL_FLEXT_INFRA) --help >/dev/null; \
 	$(VERIFY_ENVIRONMENT)
 
@@ -911,10 +911,10 @@ SYNC_UPGRADE_EXECUTOR_WITH = $(call TARGET_ENVIRONMENT,$(FLEXT_INFRA_EXECUTOR_VE
 # the compilation inside a test's time limit.
 
 
-override SETUP_SYNC_ARGS := --all-extras --all-groups --compile-bytecode --link-mode copy
+override SETUP_SYNC_ARGS := --all-extras --all-groups --compile-bytecode --link-mode clone
 
 ifeq ($(CI),Y)
-override SETUP_SYNC_ARGS := --all-extras --all-groups --compile-bytecode --link-mode copy --no-editable
+override SETUP_SYNC_ARGS := --all-extras --all-groups --compile-bytecode --link-mode clone --no-editable
 endif
 
 # Custom hooks are declared in CI too; load their selected physical Makefile.
@@ -1066,7 +1066,7 @@ _setup_trust: _builtin_require_workspace
 	trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM; \
 	bootstrap_stage=acquisition; \
 	mise_acquired=; \
-	if [ -x "$(BOOTSTRAP_MISE)" ]; then mise_acquired="$$("$(BOOTSTRAP_MISE)" --version)" || mise_acquired=; mise_acquired="$${mise_acquired%% *}"; fi; \
+	if [ -x "$(BOOTSTRAP_MISE)" ]; then mise_acquired="$$("$(BOOTSTRAP_MISE)" --version)"; mise_acquired="$${mise_acquired%% *}"; fi; \
 	if [ -z "$${mise_acquired}" ] || [ "$$(printf '%s\n%s\n' "2026.12.1" "$${mise_acquired}" | sort -V | head -n 1)" != "2026.12.1" ]; then \
 	export MISE_VERSION="2026.12.1"; \
 	export MISE_INSTALL_FROM_GITHUB=1 MISE_INSTALL_HELP=0; \
@@ -1425,7 +1425,7 @@ _upg_toolchain: _builtin_require_workspace _builtin_require_github_credential
 	esac; \
 	bootstrap_stage=acquisition; \
 	mise_acquired=; \
-	if [ -x "$(BOOTSTRAP_MISE)" ]; then mise_acquired="$$("$(BOOTSTRAP_MISE)" --version)" || mise_acquired=; mise_acquired="$${mise_acquired%% *}"; fi; \
+	if [ -x "$(BOOTSTRAP_MISE)" ]; then mise_acquired="$$("$(BOOTSTRAP_MISE)" --version)"; mise_acquired="$${mise_acquired%% *}"; fi; \
 	if [ -z "$${mise_acquired}" ] || [ "$$(printf '%s\n%s\n' "2026.12.1" "$${mise_acquired}" | sort -V | head -n 1)" != "2026.12.1" ]; then \
 	export MISE_VERSION="2026.12.1"; \
 	export MISE_INSTALL_FROM_GITHUB=1 MISE_INSTALL_HELP=0; \
