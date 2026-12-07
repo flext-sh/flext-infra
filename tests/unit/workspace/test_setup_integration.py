@@ -270,7 +270,7 @@ class TestsFlextInfraSetupIntegration:
         tm.fail(legacy.exists())
         tm.fail((mise_data / "installs").exists())
 
-    @c.Tests.MARK.usefixtures("preserve_logging")
+    @c.Tests.MARK.usefixtures("restore_logging")
     def test_closed_log_sink_preserves_failure_and_published_hooks(
         self, tmp_path: Path
     ) -> None:
