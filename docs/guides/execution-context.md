@@ -1,7 +1,7 @@
 # Execution context
 
 <!--
-Revision 2026-12-07.3; supersedes 2026-12-07.2.
+Revision 2026-12-07.4; supersedes 2026-12-07.3.
 Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 -->
 
@@ -2168,7 +2168,9 @@ Every generated `direnv` invocation, in Make and in `.envrc` publication, runs t
 executable the project's locked Mise toolchain resolves (`mise which direnv`), never
 a `direnv` found on the caller's `PATH`.
 Make verbs declare their activation requirement in `make.verbs`; activation is
-required by default before handlers and hooks. `make check` keeps that boundary:
+required by default before handlers and hooks. Activated verbs with custom hooks
+share the public runner after environment validation. Verbs without activation
+retain their physical-interpreter prerequisite. `make check` keeps that boundary:
 a missing or invalid environment stops before hooks or convergence. A local check
 then converges generation, repairs and formatting through its private phase
 handlers; those handlers do not declare public `gen`, `fix` or `fmt` verbs.
@@ -3342,9 +3344,9 @@ The native Prek installer cannot replace this policy directly: its legacy hook
 runs before its managed gates, whereas the FLEXT validator must run first.
 
 The implementation uses the APIs present in the committed dependency graph:
-[flext-cli 02162526](https://github.com/flext-sh/flext-cli/tree/02162526c9844ea0ba40f7ad3afd7345c33f17e9)
+[flext-cli bef2da1c](https://github.com/flext-sh/flext-cli/tree/bef2da1cfb9ddcbe5eb81f789558fec2a379ccdc)
 and
-[flext-core c191941b](https://github.com/flext-sh/flext-core/tree/c191941bdb08797647d9c8d234bbedda77992c46).
+[flext-core 55f5a2e2](https://github.com/flext-sh/flext-core/tree/55f5a2e23a6b07463cc0330485afa2ee188232ea).
 It does not require a dependency update or a hand-edited lock.
 The native focused test route qualifies the local integrations in CI:
 
@@ -5188,7 +5190,7 @@ rewrite them. Expected input rejection is returned through the typed boundary,
 not converted to a success string or an unhandled extraction exception.
 
 The currently locked CLI pin
-`02162526c9844ea0ba40f7ad3afd7345c33f17e9` does not publish
+`bef2da1cfb9ddcbe5eb81f789558fec2a379ccdc` does not publish
 `u.Cli.logging`. The canonical provider must supply and qualify that public
 capability before Infra adopts it through native dependency upgrade. Source
 documentation alone does not establish adoption. Cold Make/Mise/uv bootstrap
