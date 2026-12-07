@@ -293,7 +293,7 @@ class FlextInfraCheckWorkspaceCheckReports:
         u.Cli.info(f"Reports: {report_base / c.Infra.CHECK_REPORT_MARKDOWN_FILENAME}")
         u.Cli.info(f"         {report_base / c.Infra.CHECK_REPORT_SARIF_FILENAME}")
         if total_findings > 0:
-            u.Cli.info("Findings by project (see reports for detail):")
+            u.Cli.info("Findings by project:")
             for project in sorted(
                 results,
                 key=operator.attrgetter("total_findings"),
@@ -309,6 +309,11 @@ class FlextInfraCheckWorkspaceCheckReports:
                 u.Cli.info(
                     f"{project.project:30s} {project.total_findings:6d}  ({breakdown})",
                 )
+                for gate in summary.requested_gates:
+                    execution = project.gates.get(gate)
+                    if execution is not None:
+                        for issue in execution.issues:
+                            u.Cli.info(f"  {gate}: {issue.formatted}")
 
 
 __all__: list[str] = ["FlextInfraCheckWorkspaceCheckReports"]

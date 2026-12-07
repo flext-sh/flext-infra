@@ -33,7 +33,11 @@ class TestsFlextInfraSetupIntegration:
 
     @staticmethod
     def _run(
-        root: Path, command: str, *, remote: bool = False
+        root: Path,
+        command: str,
+        *,
+        remote: bool = False,
+        mise_data: Path | None = None,
     ) -> p.Cli.CommandOutput:
         policy = config.Infra.codegen.make.ci
         return tm.ok(
@@ -53,6 +57,11 @@ class TestsFlextInfraSetupIntegration:
                     env={
                         policy.variable: "",
                         policy.remote_variable: policy.remote_value if remote else "",
+                        **(
+                            {"MISE_DATA_DIR": str(mise_data)}
+                            if mise_data is not None
+                            else {}
+                        ),
                     },
                     remove_env_keys=("PREK_HOOK_STAGE",),
                 ),
@@ -61,7 +70,9 @@ class TestsFlextInfraSetupIntegration:
 
     @staticmethod
     def _validator(root: Path) -> None:
-        source = Path(__file__).resolve().parents[3] / c.Infra.GIT_HOOK_VALIDATOR_RELPATH
+        source = (
+            Path(__file__).resolve().parents[3] / c.Infra.GIT_HOOK_VALIDATOR_RELPATH
+        )
         target = root / c.Infra.GIT_HOOK_VALIDATOR_RELPATH
         target.parent.mkdir(parents=True, exist_ok=True)
         _ = shutil.copy2(source, target)
@@ -186,14 +197,17 @@ class TestsFlextInfraSetupIntegration:
         legacy.write_bytes(c.Infra.SETUP_HOOK_SHEBANG + c.Infra.SETUP_HOOK_MARKER)
         backup = hooks / "pre-commit.backup"
         backup.write_bytes(b"foreign backup\n")
+        mise_data = tmp_path / "unprovisioned mise data"
+        mise_data.mkdir()
 
-        process = self._run(root, "install-hooks")
+        process = self._run(root, "install-hooks", mise_data=mise_data)
 
         tm.that(process.outcome.raw_return_code, eq=0, msg=process.stderr)
         tm.that(process.stdout, has="hooks skipped (no validator)")
         tm.that(hook.read_bytes(), eq=c.Infra.SETUP_HOOK_SHEBANG + foreign)
         tm.that(backup.read_bytes(), eq=b"foreign backup\n")
         tm.fail(legacy.exists())
+        tm.fail((mise_data / "installs").exists())
 
     def test_pre_push_uses_the_invoking_worktree_and_replays_stdin(
         self, tmp_path: Path

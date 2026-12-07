@@ -116,25 +116,36 @@ class FlextInfraWorkspaceSetupIntegration:
         checkouts = u.Infra.governed_checkout_roots(root)
         if checkouts.failure:
             return r[int].from_failure(checkouts)
-        context = FlextInfraWorkspaceDetector.resolution_context(root)
-        if context.failure:
-            return r[int].from_failure(context)
-        selected = u.Infra.managed_mise_binary(
-            c.Infra.SETUP_PREK_TOOL, context.value.runtime_root
-        )
-        if selected.failure:
-            return r[int].from_failure(selected)
-        if not os.access(selected.value, os.X_OK):
-            return r[int].fail(
-                f"setup: Mise-resolved prek is not executable: {selected.value}"
-            )
         enabled = (
             (c.Infra.SETUP_PRE_COMMIT_STAGE, make.pre_commit),
             (c.Infra.SETUP_PRE_PUSH_STAGE, make.pre_push),
         )
+        validator_roots = frozenset(
+            checkout
+            for checkout in checkouts.value
+            if (checkout / c.Infra.GIT_HOOK_VALIDATOR_RELPATH).is_file()
+            and os.access(checkout / c.Infra.GIT_HOOK_VALIDATOR_RELPATH, os.X_OK)
+        )
+        prek: Path | None = None
+        if validator_roots and any(active for _, active in enabled):
+            context = FlextInfraWorkspaceDetector.resolution_context(root)
+            if context.failure:
+                return r[int].from_failure(context)
+            selected = u.Infra.managed_mise_binary(
+                c.Infra.SETUP_PREK_TOOL, context.value.runtime_root
+            )
+            if selected.failure:
+                return r[int].from_failure(selected)
+            if not os.access(selected.value, os.X_OK):
+                return r[int].fail(
+                    f"setup: Mise-resolved prek is not executable: {selected.value}"
+                )
+            prek = selected.value
         changed = 0
         for checkout in checkouts.value:
-            installed = cls._install_checkout(checkout, selected.value, enabled)
+            installed = cls._install_checkout(
+                checkout, prek, enabled, available=checkout in validator_roots
+            )
             if installed.failure:
                 return r[int].from_failure(installed)
             changed += installed.value
@@ -144,8 +155,10 @@ class FlextInfraWorkspaceSetupIntegration:
     def _install_checkout(
         cls,
         checkout: Path,
-        prek: Path,
+        prek: Path | None,
         stages: tuple[tuple[str, bool], ...],
+        *,
+        available: bool,
     ) -> p.Result[int]:
         located = u.Cli.capture(
             (
@@ -168,8 +181,6 @@ class FlextInfraWorkspaceSetupIntegration:
                 f"setup: Git returned a nonabsolute hooks directory: {hooks}"
             )
         lock = hooks / c.Infra.SETUP_HOOK_LOCK_FILENAME
-        validator = checkout / c.Infra.GIT_HOOK_VALIDATOR_RELPATH
-        available = validator.is_file() and os.access(validator, os.X_OK)
         try:
             with u.Cli.file_changes_lock(lock):
                 changes: list[p.Cli.FileChange] = []
@@ -193,7 +204,7 @@ class FlextInfraWorkspaceSetupIntegration:
 
     @classmethod
     def _hook_changes(
-        cls, hook: Path, prek: Path, *, enabled: bool
+        cls, hook: Path, prek: Path | None, *, enabled: bool
     ) -> p.Result[tuple[p.Cli.FileChange, ...]]:
         before = u.Cli.atomic_read_binary_file_state(hook, required=False)
         if before.failure:
@@ -203,6 +214,10 @@ class FlextInfraWorkspaceSetupIntegration:
         desired = content
         mode = before.value.mode
         if enabled:
+            if prek is None:
+                return r[tuple[p.Cli.FileChange, ...]].fail(
+                    f"setup: enabled hook has no provisioned prek: {hook}"
+                )
             desired = cls._hook_content(
                 hook.name, prek, cls._foreign_content(content or b"")
             )
@@ -248,16 +263,19 @@ class FlextInfraWorkspaceSetupIntegration:
         for line in lines:
             if line.startswith(c.Infra.SETUP_HOOK_BEGIN):
                 if inside:
-                    raise ValueError("setup: nested managed Git hook section")
+                    msg = "setup: nested managed Git hook section"
+                    raise ValueError(msg)
                 inside = True
             elif line.startswith(c.Infra.SETUP_HOOK_END):
                 if not inside:
-                    raise ValueError("setup: unmatched managed Git hook section end")
+                    msg = "setup: unmatched managed Git hook section end"
+                    raise ValueError(msg)
                 inside = False
             elif not inside:
                 foreign.append(line)
         if inside:
-            raise ValueError("setup: unterminated managed Git hook section")
+            msg = "setup: unterminated managed Git hook section"
+            raise ValueError(msg)
         remaining = b"".join(foreign)
         return b"" if c.Infra.SETUP_HOOK_MARKER in remaining else remaining
 

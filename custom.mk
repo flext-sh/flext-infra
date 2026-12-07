@@ -4,6 +4,6 @@ _custom-mod-snapshots:
 
 # Qualify native local integrations through the existing focused test route.
 post-tests:
-ifeq ($(CI),1)
+ifeq ($(CI),Y)
 	@$(PROJECT_FLEXT_INFRA) workspace tests --repository-root "$(PROJECT_ROOT)" --scope self --file tests/unit/workspace/test_setup_integration.py
 endif

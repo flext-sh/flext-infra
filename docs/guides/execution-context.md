@@ -275,15 +275,32 @@ selectors through `make.native_environment_unset` and pass the elected root and
 interpreter explicitly. Verification does not rewrite locks. The new upgrade
 route remains a target until native help and execution prove it.
 
-Infra maintenance is requested with `/infra-maintain <full PR head SHA>` in
-the PR conversation. The integration branch owns the issue-comment workflow.
-A repository writer can request native generation and upgrade for an open
-same-repository PR at that exact head. The runner builds with read-only
-repository permissions. A separate job constructs an immutable Git candidate
-from the native Makefile, package metadata and locks. The connector compares
-the candidate against the requested parent and advances the PR ref with an
-expected-head lease and `force=false`. This publication triggers ordinary
-PR validation. Approval CI continues to install frozen locks.
+The integration branch owns the issue-comment workflow for two exact-head
+operations on an open same-repository PR. A repository writer requests
+`/infra-maintain <full PR head SHA>` for native Makefile/package generation,
+upgrade, frozen setup and checking. Its outputs remain Makefile,
+pyproject.toml, uv.lock and mise.lock.
+
+`/infra-generate <full PR head SHA>` requests projection generation from the
+installed locked runtime, independently of dependency upgrade. It invokes the
+public `codegen generate` surfaces makefile, pyproject, mise-config, envrc and
+workflows. The existing surface contract and captured codegen inputs supply
+the destination list, including the declared workflows and
+`.pre-commit-config.yaml`. No workflow filename inventory is copied into the
+runner. The operation compares lock bytes and modes before and after both
+generation passes and qualification. A second pass must preserve every
+projection byte, mode and absence. Frozen setup and checking must preserve that
+fixed point. Any unexpected tracked or untracked destination blocks export.
+
+Both operations build with read-only repository permissions. A separate job
+rechecks the requested PR head, validates the generation payload's bounded
+paths and creates an immutable Git candidate from the native outputs. It
+executes no candidate code and advances no ref. The connector compares the
+candidate against the requested parent and advances the PR ref with an
+expected-head lease and `force=false`, triggering ordinary PR validation.
+Approval CI continues to install frozen locks. The generation listener becomes
+available only after the canonical producer has regenerated and published the
+workflow; changing its template alone does not activate it.
 
 Bootstrap rollout uses the existing declared `codegen generate` surfaces for makefile,
 pyproject, mise-config, envrc and workflows. Each retains normal native admission and
