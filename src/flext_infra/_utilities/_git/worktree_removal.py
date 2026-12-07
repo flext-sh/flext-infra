@@ -171,7 +171,8 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
         """Inspect working bytes and nested repositories without index refresh.
 
         Returns:
-            One balanced ignored-path receipt per checkout, or the diagnostic.
+            One balanced ignored-path receipt per checkout, its blockers in
+            ``preserved``, or the diagnostic.
 
         """
         with cls._repo(worktree_root) as worktree_repo:
@@ -186,7 +187,6 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
                 "printf '%s\\0' \"$displaypath\"",
             )
         receipts: list[p.Infra.GitIgnoredRetirementReceipt] = []
-        blockers: list[str] = []
         for relative in (*reversed(tuple(filter(None, members.split("\0")))), ""):
             root = worktree_root / relative
             with (
@@ -204,10 +204,8 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
                     return r[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]].fail(
                         f"dirty {scope}: {root}"
                     )
-                receipt = cls._ignored_receipt(repo, root)
-                blockers.extend(str(root / raw) for raw in receipt.preserved)
-                receipts.append(receipt)
-                if blockers:
+                receipts.append(cls._ignored_receipt(repo, root))
+                if any(receipt.preserved for receipt in receipts):
                     continue  # Retirement is refused; list every checkout's blockers.
                 exclusive = (
                     cls._unretained_submodule(
@@ -220,13 +218,37 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
                     return r[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]].fail(
                         f"commit requires a surviving ref: {exclusive} in {root}"
                     )
-        if blockers:
-            ignored = sum(receipt.ignored for receipt in receipts)
-            return r[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]].fail(
-                f"{len(blockers)} of {ignored} ignored files require "
-                f"preservation: {', '.join(blockers)}"
-            )
         return r[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]].ok(tuple(receipts))
+
+    @classmethod
+    def git_worktree_retirement_receipts(
+        cls,
+        source_root: Path,
+        worktree_root: Path,
+    ) -> p.Result[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]]:
+        """Classify the selected worktree's retirement without changing anything.
+
+        Runs the preflight and classification that ``git_remove_clean_worktree``
+        applies, reading Git state only.
+
+        Returns:
+            One balanced receipt per checkout; a non-empty ``preserved`` lists
+            the ignored paths that block retirement until preserved.
+
+        """
+        receipts = r[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]]
+        try:
+            preflight = cls._preflight_clean_worktree(source_root, worktree_root)
+            if preflight.failure:
+                return receipts.from_failure(preflight)
+            return cls._verify_worktree_clean(source_root, worktree_root)
+        except GitCommandError as exc:
+            return receipts.fail(str(exc), exception=exc)
+        except (OSError, ValueError) as exc:
+            return receipts.fail(
+                f"failed to inspect worktree retirement: {exc}",
+                exception=exc,
+            )
 
     @classmethod
     def git_remove_clean_worktree(
@@ -246,18 +268,31 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
 
         """
         receipts = r[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]]
-        try:
-            preflight = cls._preflight_clean_worktree(source_root, worktree_root)
-            if preflight.failure:
-                return receipts.from_failure(preflight)
-            clean = cls._verify_worktree_clean(source_root, worktree_root)
-            if clean.failure:
-                return clean
-            preflight.value.git.worktree(
-                "remove",
-                *(("--force",) if (worktree_root / ".gitmodules").is_file() else ()),
-                str(worktree_root),
+        clean = cls.git_worktree_retirement_receipts(source_root, worktree_root)
+        if clean.failure:
+            return clean
+        blockers = [
+            str(receipt.root / raw)
+            for receipt in clean.value
+            for raw in receipt.preserved
+        ]
+        if blockers:
+            ignored = sum(receipt.ignored for receipt in clean.value)
+            return receipts.fail(
+                f"{len(blockers)} of {ignored} ignored files require "
+                f"preservation: {', '.join(blockers)}"
             )
+        try:
+            with cls._repo(source_root) as repo:
+                repo.git.worktree(
+                    "remove",
+                    *(
+                        ("--force",)
+                        if (worktree_root / ".gitmodules").is_file()
+                        else ()
+                    ),
+                    str(worktree_root),
+                )
         except GitCommandError as exc:
             return receipts.fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
