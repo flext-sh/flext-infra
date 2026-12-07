@@ -6,15 +6,19 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import os
+import shutil
 from pathlib import Path
 
-from tests import c, m, p, t, tm, u
+from tests import c, config, m, p, t, tm, u
 
 pytestmark = c.Tests.MARK.slow
 
 
 class TestsFlextInfraCodegenMakeMemberRuntime:
     """Prove where a generated member Makefile resolves its runtime."""
+
+    WINDOWS_ACTIVATION = Path(__file__).parents[2] / "fixtures" / "windows-activation"
 
     RUNTIME_NAMES = (
         "PROJECT_ROOT",
@@ -209,8 +213,17 @@ class TestsFlextInfraCodegenMakeMemberRuntime:
         return process.stdout.strip()
 
     @staticmethod
-    def _direnv_run(entry: Path, local: str, *command: str) -> p.Cli.CommandOutput:
+    def _direnv_run(
+        entry: Path,
+        local: str,
+        *command: str,
+        environment: t.StrMapping | None = None,
+        unset: t.StrSequence = (),
+    ) -> p.Cli.CommandOutput:
         """Run ``command`` under the generated activation with ``local`` overrides.
+
+        ``environment`` overlays the caller's environment after the isolation
+        keys and ``unset`` are removed from the inherited one.
 
         Returns:
             The raw process result, successful or not.
@@ -234,7 +247,8 @@ class TestsFlextInfraCodegenMakeMemberRuntime:
                     ),
                     cwd=entry,
                     options=m.Cli.ProcessOptions(
-                        remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
+                        env=environment,
+                        remove_env_keys=(*c.Tests.MAKE_ISOLATION_ENV_KEYS, *unset),
                     ),
                 ),
             )
@@ -243,6 +257,90 @@ class TestsFlextInfraCodegenMakeMemberRuntime:
                 u.Cli.run_checked((c.Infra.CLI_DIRENV, "deny", str(entry)), cwd=entry),
             )
         return process
+
+    @classmethod
+    def _windows_activation(
+        cls, tmp_path: Path, entry: Path, *, data_dir: Path | None, fail: str = ""
+    ) -> tuple[p.Cli.CommandOutput, Path, tuple[str, ...]]:
+        """Activate as Git Bash on Windows with ``cygpath`` and ``mise.exe`` doubles.
+
+        The ``mise.exe`` double sits where activation executes the pinned
+        bootstrap release and records the ``MISE_DATA_DIR`` it receives;
+        ``cygpath`` records every conversion and fails in mode ``fail``.
+
+        Returns:
+            The activation result, its expected POSIX data root and the record.
+
+        """
+        toolchain = config.Infra.codegen.toolchain
+        bootstrap = toolchain.mise_bootstrap
+        local_data = tmp_path / "localappdata"
+        root = local_data / bootstrap.data_dir_name if data_dir is None else data_dir
+        mise = root / f"{toolchain.mise_bootstrap_binary}.exe"
+        mise.parent.mkdir(parents=True)
+        shutil.copy2(cls.WINDOWS_ACTIVATION / "mise.exe", mise)
+        record = tmp_path / "windows-activation.record"
+        record.touch()
+        environment = {
+            "OS": "Windows_NT",
+            bootstrap.windows_data_env: str(local_data),
+            "PATH": os.pathsep.join((str(cls.WINDOWS_ACTIVATION), os.environ["PATH"])),
+            "CYGPATH_RECORD": str(record),
+            "CYGPATH_FAIL": fail,
+        }
+        if data_dir is not None:
+            environment["MISE_DATA_DIR"] = str(data_dir)
+        process = cls._direnv_run(
+            entry, "", "true", environment=environment, unset=("MISE_DATA_DIR",)
+        )
+        return process, root, tuple(record.read_text(encoding="utf-8").splitlines())
+
+    @c.Tests.MARK.parametrize("supplied", [False, True])
+    def test_windows_activation_exports_the_windows_data_root(
+        self, tmp_path: Path, runtime_reader: Path, *, supplied: bool
+    ) -> None:
+        """Git Bash hands mise.exe the Windows form of the one data root.
+
+        Without MISE_DATA_DIR the root derives from the Windows local data
+        variable; a caller-supplied MISE_DATA_DIR selects it instead.
+        """
+        process, root, records = self._windows_activation(
+            tmp_path, runtime_reader, data_dir=tmp_path / "custom" if supplied else None
+        )
+        evidence = "\n".join((*records, process.stdout, process.stderr))
+        converted = [
+            line.split("\t")[2]
+            for line in records
+            if line.startswith(f"windows\t{root}\t")
+        ]
+        tm.that(len(converted), eq=1, msg=evidence)
+        tm.that(f"MISE_DATA_DIR={converted[0]}" in records, eq=True, msg=evidence)
+
+    @c.Tests.MARK.parametrize("failing", ["unix", "windows"])
+    def test_windows_activation_stops_on_a_failed_path_conversion(
+        self, tmp_path: Path, runtime_reader: Path, *, failing: str
+    ) -> None:
+        """A failed cygpath conversion stops activation before its consumer.
+
+        A failed --unix conversion stops activation before any --windows call,
+        and a failed --windows conversion stops it before mise.exe runs. Only
+        the recorded calls discriminate: the mise.exe double always fails.
+        """
+        process, _, records = self._windows_activation(
+            tmp_path, runtime_reader, data_dir=None, fail=failing
+        )
+        evidence = "\n".join((*records, process.stdout, process.stderr))
+        consumer = "MISE_DATA_DIR=" if failing == "windows" else "windows\t"
+        tm.that(
+            any(line.startswith(f"{failing}\t") for line in records),
+            eq=True,
+            msg=evidence,
+        )
+        tm.that(
+            any(line.startswith(consumer) for line in records),
+            eq=False,
+            msg=evidence,
+        )
 
     def test_local_mise_data_dir_cannot_move_the_data_root(
         self,

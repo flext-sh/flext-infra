@@ -1,0 +1,24 @@
+#!/bin/sh
+# Cygwin/MSYS cygpath double. The short forms -u/-w (direnv's own source_env
+# calls) echo their input unchanged, unrecorded and never failing. The long
+# forms --unix/--windows (the activation template's calls) map /a/b <-> W:\a\b,
+# record each call to $CYGPATH_RECORD and exit 3 when the mode equals
+# $CYGPATH_FAIL.
+case "$1" in
+  -u | -w) printf '%s\n' "$2"; exit 0 ;;
+esac
+mode="${1#--}"
+input="$2"
+case "${mode}" in
+  windows) output="W:$(printf '%s' "${input}" | tr '/' '\\')" ;;
+  unix)
+    case "${input}" in
+      W:\\*) output="$(printf '%s' "${input#W:}" | tr '\\' '/')" ;;
+      *) output="${input}" ;;
+    esac
+    ;;
+  *) printf 'cygpath double: unsupported mode %s\n' "$1" >&2; exit 2 ;;
+esac
+printf '%s\t%s\t%s\n' "${mode}" "${input}" "${output}" >>"${CYGPATH_RECORD}"
+if [ "${mode}" = "${CYGPATH_FAIL:-}" ]; then exit 3; fi
+printf '%s\n' "${output}"

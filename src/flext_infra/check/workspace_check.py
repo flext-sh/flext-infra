@@ -630,29 +630,40 @@ class FlextInfraWorkspaceChecker(
         pending_gates = tuple(gate for gate in gates if gate not in admission_gates)
         targets = self._targets_for_gates(targets, admission_gates, effective_ctx)
         reached: dict[Path, p.Infra.ProjectResult] = {}
-        current_summary = m.Infra.CheckReportSummary.model_validate({
-            "phase": (phase),
-            "requested_gates": (gates),
-            "pending_gates": (pending_gates),
-            "targets": (targets),
-            "results": (()),
-            "selected_files": (tuple(effective_ctx.selected_files)),
-        })
+        published_summary: p.Infra.CheckReportSummary | None = None
 
-        def publish_summary(summary: p.Infra.CheckReportSummary) -> None:
-            """Retain this invocation's current facts through the existing writers."""
-            nonlocal current_summary, report_output_state
-            if report_output_state is not None:
+        def publish_summary(
+            summary: p.Infra.CheckReportSummary,
+            durability: c.Cli.WriteDurability = c.Cli.WriteDurability.SCRATCH,
+        ) -> None:
+            """Retain this invocation's current facts through the existing writers.
+
+            An identical summary is never republished externally, but the
+            report directory is always rewritten at the requested durability.
+            """
+            nonlocal published_summary, report_output_state
+            if report_output_state is not None and summary != published_summary:
                 # The external publication fence runs before the first gate too:
                 # a competing destination cannot authorize any gate effects.
                 report_output_state = self._publish_invocation_summary(
                     summary,
                     report_output_state,
                 )
-            self._write_reports(effective_ctx.reports_dir, summary).unwrap()
-            current_summary = summary
+            self._write_reports(
+                effective_ctx.reports_dir, summary, durability=durability
+            ).unwrap()
+            published_summary = summary
 
-        publish_summary(current_summary)
+        publish_summary(
+            m.Infra.CheckReportSummary.model_validate({
+                "phase": (phase),
+                "requested_gates": (gates),
+                "pending_gates": (pending_gates),
+                "targets": (targets),
+                "results": (()),
+                "selected_files": (tuple(effective_ctx.selected_files)),
+            }),
+        )
 
         def publish_progress(project_dir: Path, project: p.Infra.ProjectResult) -> None:
             reached[project_dir.resolve()] = project
@@ -706,10 +717,10 @@ class FlextInfraWorkspaceChecker(
             "selected_files": (tuple(effective_ctx.selected_files)),
             "global_targets": (global_targets),
         })
-        # Preserve a changed returned result without repeating an identical
-        # last-gate or zero-applicable-gate publication.
-        if summary != current_summary:
-            publish_summary(summary)
+        # The final reports are gate evidence the attestation binds, so they
+        # are always made durable, also when the last progress snapshot
+        # already carried this summary and its external publication is skipped.
+        publish_summary(summary, c.Cli.WriteDurability.DURABLE)
         self._print_summary(effective_ctx.reports_dir, outcome, summary)
         return r[p.Infra.CheckReportSummary].ok(summary)
 

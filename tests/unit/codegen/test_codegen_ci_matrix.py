@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from tests import c, config, tm, u
+from tests import c, config, m, tm, u
 from tests.unit.codegen import TestsFlextInfraCodegenCiMatrixSupport
 
 
@@ -347,6 +347,83 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
         rendered_text: str = rendered.value
         tm.that(rendered_text, has="Init private workspace projects")
         tm.that(rendered_text.count("Init private workspace projects"), eq=1)
+
+    @c.Tests.MARK.parametrize(
+        "make_profile",
+        [c.Infra.MakeProfile.WORKSPACE, c.Infra.MakeProfile.STANDALONE],
+    )
+    @c.Tests.MARK.parametrize("private", [False, True])
+    @c.Tests.MARK.parametrize("attached", [False, True])
+    @staticmethod
+    def test_docs_checkout_never_persists_credentials(
+        make_profile: c.Infra.MakeProfile,
+        *,
+        private: bool,
+        attached: bool,
+    ) -> None:
+        """The docs checkout declares one ``persist-credentials`` YAML false.
+
+        Own and superproject checkouts alike declare it once in the checkout
+        inputs and never leak it into a step's shell script.
+        """
+        tpl = (
+            Path(__file__).resolve().parents[3]
+            / "src/flext_infra/templates/project/base/.github/workflows/docs.yml.j2"
+        )
+        spec = u.CodegenTestSupport.Ci.workflow_spec(
+            dist="example-workspace",
+            make_profile=make_profile,
+            repository_branch="develop",
+            ci_trigger_branches=u.CodegenTestSupport.Ci.ci_trigger_branches(
+                "develop",
+            ),
+        ).model_copy(
+            update={
+                "private_submodules": (
+                    u.CodegenTestSupport.Ci.synthetic_private_submodules()
+                    if private
+                    else None
+                ),
+                "superproject": (
+                    m.Infra.CiSuperprojectCheckoutSpec.model_validate({
+                        "repository": "example-owner/example-superproject",
+                        "ref": "develop",
+                        "path": "apps/example-workspace",
+                        "submodules": ("apps/example-workspace",),
+                    })
+                    if attached
+                    else None
+                ),
+            },
+        )
+        rendered = tm.ok(u.Cli.template_render(tpl, spec))
+        document = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
+            tm.ok(u.Cli.yaml_parse(rendered)),
+        )
+        jobs = u.Cli.JSON_MAPPING_ADAPTER.validate_python(document["jobs"])
+        checkout_action = (
+            f"{config.Infra.codegen.github_actions['checkout'].repository}"
+            f"@{config.Infra.codegen.github_actions['checkout'].version}"
+        )
+        declared = 0
+        for job in jobs.values():
+            steps = u.json_list_adapter().validate_python(
+                u.Cli.JSON_MAPPING_ADAPTER.validate_python(job).get("steps", []),
+            )
+            for raw_step in steps:
+                step = u.Cli.JSON_MAPPING_ADAPTER.validate_python(raw_step)
+                tm.that(str(step.get("run", "")), lacks="persist-credentials")
+                inputs = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
+                    step.get("with", {}),
+                )
+                if "persist-credentials" in inputs:
+                    tm.that(step["uses"], eq=checkout_action)
+                    tm.that(inputs["persist-credentials"] is False, eq=True)
+                    declared += 1
+        # A duplicated key would collapse in the parsed mapping; the rendered
+        # text must declare the input exactly as often as the parsed steps do.
+        tm.that(declared, eq=1)
+        tm.that(rendered.count("persist-credentials:"), eq=declared)
 
     @staticmethod
     def test_ci_uses_typed_action_catalog(rendered_project: Path) -> None:
