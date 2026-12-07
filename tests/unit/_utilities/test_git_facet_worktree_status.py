@@ -646,7 +646,7 @@ class TestsFlextInfraGitWorktreeRetirementReceipt:
         *,
         blocking: bool,
     ) -> None:
-        """Every ignored path is counted per class, or every blocker is listed."""
+        """Every ignored path is counted; small blocker lists identify all paths."""
         repository = u.Tests.git_repository(tmp_path)
         (repository / ".gitignore").write_text(
             "__pycache__/\ntool-cache/\n*.local\n", encoding="utf-8"
@@ -686,6 +686,33 @@ class TestsFlextInfraGitWorktreeRetirementReceipt:
             eq=f"{lane}: 4 ignored = 2 bytecode + 2 cache-tag removed + 0 preserved",
         )
         tm.that(lane.exists(), truth=False)
+
+    @staticmethod
+    def test_remove_clean_worktree_bounds_the_ignored_preservation_diagnostic(
+        tmp_path: Path,
+    ) -> None:
+        """Keep all unclassified files while returning a short blocker sample."""
+        repository = u.Tests.git_repository(tmp_path)
+        (repository / ".git" / "info" / "exclude").write_text(
+            "*.local\n",
+            encoding="utf-8",
+        )
+        lane = u.Tests.git_linked_lane(tmp_path, repository, "ignored-lane")
+        paths = tuple(lane / f"{index:02}.local" for index in range(12))
+        for path in paths:
+            path.write_text("operator data\n", encoding="utf-8")
+
+        result = u.Infra.git_remove_clean_worktree(repository, lane)
+
+        tm.fail(result, has="12 of 12 ignored files require preservation")
+        diagnostic = tm.not_none(result.error)
+        tm.that(diagnostic, has=str(paths[0]))
+        tm.that(diagnostic, has="4 more")
+        tm.that(str(paths[-1]) in diagnostic, eq=False)
+        tm.that(
+            [path.read_text(encoding="utf-8") for path in paths],
+            eq=["operator data\n"] * len(paths),
+        )
 
     @staticmethod
     def test_retirement_receipt_refuses_an_unbalanced_account(tmp_path: Path) -> None:

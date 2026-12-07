@@ -222,9 +222,12 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
                     )
         if blockers:
             ignored = sum(receipt.ignored for receipt in receipts)
+            sample = blockers[:8]
+            remaining = len(blockers) - len(sample)
+            suffix = f" ({remaining} more)" if remaining else ""
             return r[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]].fail(
                 f"{len(blockers)} of {ignored} ignored files require "
-                f"preservation: {', '.join(blockers)}"
+                f"preservation: {', '.join(sample)}{suffix}"
             )
         return r[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]].ok(tuple(receipts))
 
