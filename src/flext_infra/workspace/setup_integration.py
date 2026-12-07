@@ -194,14 +194,20 @@ class FlextInfraWorkspaceSetupIntegration:
                         return r[int].from_failure(planned)
                     changes.extend(planned.value)
                 published = u.Cli.publish_file_changes(changes, lock_path=lock)
+            if published.failure:
+                return r[int].from_failure(published)
+            for path in published.value:
+                u.Cli.logging(
+                    f"setup: refreshed hook integration at {path}",
+                    level=c.LogLevel.INFO,
+                )
+            if not available:
+                u.Cli.logging(
+                    f"setup: hooks skipped (no validator) checkout={checkout}",
+                    level=c.LogLevel.INFO,
+                )
         except (OSError, ValueError) as exc:
             return r[int].fail(f"setup: {checkout}: {exc}", exception=exc)
-        if published.failure:
-            return r[int].from_failure(published)
-        for path in published.value:
-            u.Cli.emit_raw(f"setup: refreshed hook integration at {path}\n")
-        if not available:
-            u.Cli.emit_raw(f"setup: hooks skipped (no validator) checkout={checkout}\n")
         return r[int].ok(len(published.value))
 
     @classmethod

@@ -10,10 +10,11 @@ from __future__ import annotations
 import os
 import shutil
 import sys
+from io import StringIO
 from pathlib import Path
 
 from flext_infra import FlextInfraConfig, config
-from tests import FlextInfraNativeSetup, c, m, p, tm, u
+from tests import FlextInfraCli, FlextInfraNativeSetup, c, m, p, tm, u
 
 pytestmark = c.Tests.MARK.slow
 
@@ -38,6 +39,7 @@ class TestsFlextInfraSetupIntegration:
         *,
         remote: bool = False,
         mise_data: Path | None = None,
+        log_level: str | None = None,
     ) -> p.Cli.CommandOutput:
         policy = config.Infra.codegen.make.ci
         return tm.ok(
@@ -47,6 +49,7 @@ class TestsFlextInfraSetupIntegration:
                     "-m",
                     "flext_infra",
                     "workspace",
+                    *(("--log-level", log_level) if log_level is not None else ()),
                     command,
                     "--repository-root",
                     str(root),
@@ -250,14 +253,74 @@ class TestsFlextInfraSetupIntegration:
         mise_data = tmp_path / "unprovisioned mise data"
         mise_data.mkdir()
 
-        process = self._run(root, "install-hooks", mise_data=mise_data)
+        process = self._run(
+            root,
+            "install-hooks",
+            mise_data=mise_data,
+            log_level=c.LogLevel.INFO,
+        )
 
         tm.that(process.outcome.raw_return_code, eq=0, msg=process.stderr)
-        tm.that(process.stdout, has="hooks skipped (no validator)")
+        tm.that(
+            (process.stdout + process.stderr).count("hooks skipped (no validator)"),
+            eq=1,
+        )
         tm.that(hook.read_bytes(), eq=c.Infra.SETUP_HOOK_SHEBANG + foreign)
         tm.that(backup.read_bytes(), eq=b"foreign backup\n")
         tm.fail(legacy.exists())
         tm.fail((mise_data / "installs").exists())
+
+    @c.Tests.MARK.usefixtures("preserve_logging")
+    def test_closed_log_sink_preserves_failure_and_published_hooks(
+        self, tmp_path: Path
+    ) -> None:
+        """A failed native sink preserves its cause after hook publication."""
+        root = self._checkout(tmp_path)
+        hook = root / ".git" / "hooks" / "pre-commit"
+        foreign = b"# Beads integration\nprintf retained\n"
+        hook.write_bytes(self._managed(foreign))
+
+        stream = StringIO()
+        service = FlextInfraCli(
+            structlog_options=m.StructlogOptions(
+                async_logging=False,
+                handlers=(u.create_logging_handler(stream=stream),),
+            ),
+        )
+        app = service.create_app_with_common_params(
+            name="flext-infra workspace",
+            help_text=c.Infra.CLI_GROUP_DESCRIPTIONS[c.Infra.CLI_GROUP_WORKSPACE],
+        )
+        service.register_group_commands(
+            c.Infra.CLI_GROUP_WORKSPACE,
+            app,
+            command="install-hooks",
+        )
+        stream.close()
+
+        policy = config.Infra.codegen.make.ci
+        with u.Tests.env_vars_context({
+            policy.variable: "",
+            policy.remote_variable: "",
+        }):
+            result = service.execute_app(
+                app,
+                prog_name="flext-infra workspace",
+                args=(
+                    "--log-level",
+                    c.LogLevel.INFO,
+                    "install-hooks",
+                    "--repository-root",
+                    str(root),
+                ),
+            )
+
+        tm.fail(result, has="closed file")
+        cause = tm.not_none(result.exception)
+        tm.that(cause, is_=ValueError)
+        tm.that(str(cause), has="closed file")
+        tm.ok(cause.__traceback__ is not None)
+        tm.that(hook.read_bytes(), eq=c.Infra.SETUP_HOOK_SHEBANG + foreign)
 
     def test_pre_push_uses_the_invoking_worktree_and_replays_stdin(
         self, tmp_path: Path
