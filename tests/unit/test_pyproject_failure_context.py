@@ -173,3 +173,47 @@ class TestsFlextInfraPyprojectFailureContext:
             tm.that(result.exception, none=True)
         for path, content in originals.items():
             tm.that(path.read_bytes(), eq=content)
+
+    @staticmethod
+    def test_workspace_order_retains_projected_manifest_parse_context(
+        tmp_path: Path,
+    ) -> None:
+        """A planned manifest failure retains workspace context and native details."""
+        repository = u.Tests.repository_ref("fixture-consumer", path=Path())
+        path = tmp_path / c.PYPROJECT_FILENAME
+        before = tm.ok(u.Cli.atomic_read_binary_file_state(path))
+        source = "[project"
+        plan = m.Infra.CodegenFilePlan(
+            project=tmp_path,
+            path=path,
+            before=before,
+            desired_content=source.encode(c.DEFAULT_ENCODING),
+            desired_mode=0o644,
+        )
+        expected = u.Cli.toml_read_document(
+            Path(c.PYPROJECT_FILENAME),
+            source=source,
+        )
+        tm.fail(expected)
+        original = tm.not_none(expected.exception)
+
+        with u.Tests.raises(ValueError, match="invalid workspace manifest") as raised:
+            u.Infra.workspace_dependency_order(
+                tmp_path,
+                (repository,),
+                planned_manifests=(plan,),
+            )
+
+        tm.that(str(raised.value), has=str(path))
+        cause = tm.not_none(raised.value.__cause__)
+        tm.ok(type(cause) is type(original))
+        tm.that(str(cause), eq=str(original))
+        tm.that(
+            tm.not_none(cause.__traceback__).tb_frame.f_code.co_name,
+            eq="toml_read_document",
+        )
+        details = m.ConfigMap.model_validate_json(raised.value.__notes__[-1])
+        tm.that(details.get("error"), eq=str(raised.value))
+        tm.that(details.get("error_code"), eq=c.ErrorCode.VALIDATION_ERROR)
+        tm.that(details.get("error_data"), eq=tm.not_none(expected.error_data))
+        tm.ok(not path.exists())
