@@ -156,10 +156,8 @@ class TestsFlextInfraCodegenRepositoryRootScope:
         tm.fail(rendered.endswith("\n\n"))
 
         make = config.Infra.codegen.make
-        for verb, profile_path in (
-            (c.Infra.VERB_CHECK, make.check_profile_path),
-            (c.Infra.VERB_TEST, make.tests_profile_path),
-        ):
+        tm.that(rendered, lacks=["CHECK_PROFILE", "MOD_PROFILE", "GEN_PROFILE"])
+        for verb in (c.Infra.VERB_CHECK, c.Infra.VERB_TEST):
             command = (
                 f"{c.Infra.CLI_GROUP_WORKSPACE} {verb} "
                 '--repository-root "$(PROJECT_ROOT)"'
@@ -168,7 +166,14 @@ class TestsFlextInfraCodegenRepositoryRootScope:
             tm.that(invoked, length=1)
             tm.that(
                 invoked[0],
-                has=f'FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/{profile_path}"',
+                has=[
+                    "$(if $(PROFILE),FLEXT_INFRA_PROFILE=true ",
+                    (
+                        'FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/'
+                        f"{make.profile_directory}/"
+                    ),
+                    f'/{make.profile_filename}"',
+                ],
             )
             tm.that(
                 invoked[0],

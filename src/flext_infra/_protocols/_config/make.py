@@ -436,31 +436,17 @@ class FlextInfraProtocolsConfigMake:
             ...
 
         @property
-        def generation_profile_path(self) -> Path:
-            """Repository-relative canonical generation profile."""
-            ...
-
-        @property
-        def modification_profile_path(self) -> Path:
-            """Repository-relative canonical modification profile."""
-            ...
-
-        @property
-        def check_profile_path(self) -> Path:
+        def profile_directory(self) -> Path:
             """Structural member projected from the owning model.
 
-            Repository-relative profile of the check route; the captured checker
-            profiles beside its gate receipts.
+            Repository-relative root of PROFILE=1 output; each verb writes under
+            <profile_directory>/<verb>/.
             """
             ...
 
         @property
-        def tests_profile_path(self) -> Path:
-            """Structural member projected from the owning model.
-
-            Repository-relative profile of the tests route; each pytest child
-            profiles into the pytest policy's directory.
-            """
+        def profile_filename(self) -> str:
+            """File name of the cProfile output in each verb directory."""
             ...
 
         @property
