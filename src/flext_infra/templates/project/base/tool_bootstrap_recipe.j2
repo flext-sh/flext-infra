@@ -2,8 +2,9 @@
     places Mise at its default $(BOOTSTRAP_MISE), shared by every checkout. It
     runs when that executable is absent or, under a pinned mise_version, older
     than the pin (the committed min_version would make it refuse every later
-    command); a newer one is kept. It reads the checkout's config through the
-    Makefile's MISE_TRUSTED_CONFIG_PATHS and never writes the trust store.
+    command); a newer one is kept. A present executable's version failure stops
+    acquisition with its native status. It reads the checkout's config through
+    the Makefile's MISE_TRUSTED_CONFIG_PATHS and never writes the trust store.
     The POSIX installer deletes its target before extracting, so it installs
     into a stage beside $(BOOTSTRAP_MISE) and one rename publishes the binary:
     concurrent verbs never find the path missing. Its directory comes from a
@@ -19,7 +20,7 @@
 {% if toolchain.mise_version == "latest" %}	if [ ! -x "$(BOOTSTRAP_MISE)" ]; then \
 	unset MISE_VERSION; \
 {% else %}	mise_acquired=; \
-	if [ -x "$(BOOTSTRAP_MISE)" ]; then mise_acquired="$$("$(BOOTSTRAP_MISE)" --version)" || mise_acquired=; mise_acquired="$${mise_acquired%% *}"; fi; \
+	if [ -x "$(BOOTSTRAP_MISE)" ]; then mise_acquired="$$("$(BOOTSTRAP_MISE)" --version)"; mise_acquired="$${mise_acquired%% *}"; fi; \
 	if [ -z "$${mise_acquired}" ] || [ "$$(printf '%s\n%s\n' "{{ toolchain.mise_version }}" "$${mise_acquired}" | sort -V | head -n 1)" != "{{ toolchain.mise_version }}" ]; then \
 	export MISE_VERSION="{{ toolchain.mise_version }}"; \
 {% endif %}	export MISE_INSTALL_FROM_GITHUB=1 MISE_INSTALL_HELP=0; \
@@ -67,7 +68,7 @@
     ``upgrade`` moves the pins a lock already holds; without it a changed
     declaration resolves and every existing pin stays. -#}
 {% macro uv_lock_resolution(upgrade) -%}
-	{{ mise_network_admission() }} \
+	$(MISE_NETWORK_ADMISSION) \
 	mise_bin="$(MISE)"; \
 	$(RESOLVE_DESIRED_PYTHON); \
 	set -f; \
@@ -168,15 +169,6 @@
 {% endif %}	"$$mise_reader" trust "{{ project_root }}/.mise.toml"; \
 {%- endmacro %}
 
-{#- Setup acquires the declared Mise, provisions the committed self pin, and
-    installs the declared toolchain from that pin before the lifecycle. -#}
-{#- Acquisition belongs to setup's earlier _setup_trust stage, which runs it
-    once; provisioning only reads the locked self pin and installs from it. -#}
-{% macro mise_toolchain_provision(project_root, toolchain, install_tools) -%}
-{{ mise_locked_reader(project_root, toolchain) }}
-	{{ mise_install(project_root, install_tools, locked=true, mise='"$$mise_reader"', platform_tools=toolchain.mise_platform_tools) }}
-{%- endmacro %}
-
 {#- Syntax preflight of one committed TOML lock (a projection never
     merge-resolved by hand). The reader is the acquired Mise's own TOML parser
     (`mise fmt --stdin`), which depends on no lock, so even a corrupt mise.lock
@@ -270,7 +262,7 @@ set -f; \
 		{% endif %}mv "{% if toolchain.native_isolation %}$${bootstrap_pending}{% else %}$${bootstrap_report}.pending{% endif %}" "$${bootstrap_report}"; \
 	}; \
 	trap 'bootstrap_status=$$?; trap - EXIT; \
-		{{ mise_staging_cleanup() }} \
+		$(MISE_STAGING_CLEANUP) \
 		if bootstrap_publish_report; then :; else \
 			bootstrap_report_status=$$?; \
 			printf "ERROR: bootstrap evidence publication failed (exit %s); original exit %s\n" "$${bootstrap_report_status}" "$${bootstrap_status}" >&2; \
@@ -292,14 +284,32 @@ set -f; \
 
 {% macro tool_bootstrap_recipe(target, project_root, toolchain, install_tools, lifecycle, make, report_literal, report_relative_path) -%}
 {% set mise_selector = toolchain.mise_selector -%}
+# Shared native operations expand inside the caller's recipe and traps.
+override define MISE_ACQUISITION
+{{ mise_acquisition(project_root, toolchain) }}
+endef
+
+override define MISE_STAGING_CLEANUP
+{{ mise_staging_cleanup() }}
+endef
+
+override define MISE_NETWORK_ADMISSION
+{{ mise_network_admission() }}
+endef
+
+override define MISE_INSTALL
+{{ mise_install(project_root, install_tools, locked=true, mise='"$$mise_reader"', platform_tools=toolchain.mise_platform_tools) }}
+endef
+
 .PHONY: {{ target }}
 
 # The lifecycle invokes recursive make through mise, so preserve jobserver FDs.
 {{ target }}:
 	+@set -eu; \
 	{{ bootstrap_operation_report(project_root, toolchain, report_literal, report_relative_path) }} \
-	{{ mise_network_admission() }} \
-	{{ mise_toolchain_provision(project_root, toolchain, install_tools) }} \
+	$(MISE_NETWORK_ADMISSION) \
+	{{ mise_locked_reader(project_root, toolchain) }}
+	$(MISE_INSTALL) \
 	mise_active="$$(MISE_LOCKED=1 "$${mise_reader}" -C "{{ project_root }}" tool "{{ mise_selector }}" --active)"; \
 	mise_binary="$${mise_reader}"; \
 	{#- A hosted runner hands later steps only the GITHUB_PATH entries. They are

@@ -3248,6 +3248,20 @@ runtime owner; its absence does not select the operator's global configuration.
 Project resolution writes the project lock in project scope. It never classifies
 the project manifest as global or updates unrelated host tools.
 
+The generated Mise configuration sets native `auto_install = false`, matching
+Make's `MISE_AUTO_INSTALL=0` admission. Setup and upgrade install explicitly;
+runtime commands consume the installed toolchain. This setting does not
+authenticate a same-named binary on `PATH`, so exact executable selection still
+uses `mise which`. The pinned release documents this setting in
+[its native configuration](https://github.com/jdx/mise/blob/v2026.12.1/docs/settings.toml).
+
+The generated Makefile declares acquisition, staging cleanup, network admission
+and locked tool installation once with `override define`. Each existing recipe
+expands those operations inside its own shell, preserving its exit status,
+traps and native jobserver descriptors. A present acquisition executable that
+fails its version probe stops with that failure; it never selects installation
+as recovery.
+
 Only explicit generation publishes a changed Makefile. Upgrade consumes that
 projection and never regenerates it or reinvokes itself after publication.
 An older committed Makefile retains its old behavior until the canonical generator

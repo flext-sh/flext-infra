@@ -1,5 +1,5 @@
 {% from "submodule_setup_recipe.j2" import submodule_setup_recipe -%}
-{% from "tool_bootstrap_recipe.j2" import bootstrap_operation_report, tool_bootstrap_recipe, mise_network_admission, uv_lock_resolution, direnv_allow_governed, mise_declared_reader, mise_staging_cleanup, mise_acquisition, mise_install, toml_projection_preflight, mise_lock_changed, mise_lock_publish -%}
+{% from "tool_bootstrap_recipe.j2" import bootstrap_operation_report, tool_bootstrap_recipe, uv_lock_resolution, direnv_allow_governed, mise_declared_reader, toml_projection_preflight, mise_lock_changed, mise_lock_publish -%}
 {% from "runtime_context_recipe.j2" import physical_file_reader, git_root_reader, bootstrap_root_reader, runtime_root_reader -%}
 {% set direnv_tool = toolchain.tools | selectattr("name", "equalto", "direnv") | first -%}
 {% set uv_tool = toolchain.tools | selectattr("name", "equalto", "uv") | first %}
@@ -813,10 +813,10 @@ _setup_trust: _builtin_require_workspace
 	+@set -eu; \
 	mise_stage=; bootstrap_status=0; \
 	trap 'bootstrap_status=$$?; trap - EXIT; \
-		{{ mise_staging_cleanup() }} \
+		$(MISE_STAGING_CLEANUP) \
 		exit "$${bootstrap_status}"' EXIT; \
 	trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM; \
-	{{ mise_acquisition("$(PROJECT_ROOT)", toolchain) }}
+	$(MISE_ACQUISITION)
 _setup_provision: _bootstrap_setup_tools
 {% endif %}
 else
@@ -976,25 +976,25 @@ _upg_toolchain: _builtin_require_workspace
 	+@set -eu; \
 	mise_stage=; bootstrap_status=0; \
 	trap 'bootstrap_status=$$?; trap - EXIT; \
-		{{ mise_staging_cleanup() }} \
+		$(MISE_STAGING_CLEANUP) \
 		exit "$${bootstrap_status}"' EXIT; \
 	trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM; \
-	{{ mise_network_admission() }} \
+	$(MISE_NETWORK_ADMISSION) \
 	case " $(CUSTOM_DECLARED_TARGETS) " in \
 		*" pre-upg "*) $(SELF_MAKE) pre-upg ;; \
 	esac; \
-	{{ mise_acquisition("$(PROJECT_ROOT)", toolchain) }} \
+	$(MISE_ACQUISITION) \
 	{{ mise_declared_reader("$(PROJECT_ROOT)", toolchain) }}
 	uv_lock="$(RUNTIME_ROOT)/{{ uv_lock_filename }}"; \
 	{{ toml_projection_preflight('$$mise_reader', '"$$uv_lock"') }} \
 	{{ mise_lock_changed('$$mise_reader', '"$(PROJECT_ROOT)"', mise_install_tools, mise_config_filename, toolchain.mise_platform_tools, '"$(PROJECT_ROOT)"', mise_lock_filename) }} \
 	{{ mise_lock_publish('$$mise_reader', '$(PROJECT_ROOT)', mise_config_filename, mise_lock_filename) }} \
-	{{ mise_install("$(PROJECT_ROOT)", mise_install_tools, mise='"$$mise_reader"', platform_tools=toolchain.mise_platform_tools, locked=true) }} \
+	$(MISE_INSTALL) \
 	printf 'upg: locks classified, Mise locks current, locked toolchain provisioned\n'
 
 _upg_lifecycle:
 	+@set -eu; \
-	{{ mise_network_admission() }} \
+	$(MISE_NETWORK_ADMISSION) \
 	mise_bin="$(MISE)"; \
 	$(RESOLVE_DESIRED_PYTHON); \
 	set -f; \
