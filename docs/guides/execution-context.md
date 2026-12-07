@@ -1,7 +1,7 @@
 # Execution context
 
 <!--
-Revision 2026-12-07.4; supersedes 2026-12-07.3.
+Revision 2026-12-07.5; supersedes 2026-12-07.4.
 Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 -->
 
@@ -3343,11 +3343,13 @@ The pre-push section restores Git's reference input for the following owners.
 The native Prek installer cannot replace this policy directly: its legacy hook
 runs before its managed gates, whereas the FLEXT validator must run first.
 
-The implementation uses the APIs present in the committed dependency graph:
-[flext-cli bef2da1c](https://github.com/flext-sh/flext-cli/tree/bef2da1cfb9ddcbe5eb81f789558fec2a379ccdc)
+The implementation reuses the file, process and runtime APIs in the committed
+dependency graph. Native maintenance adopts
+[flext-cli 947e9c35](https://github.com/flext-sh/flext-cli/tree/947e9c35399a64d7a625bd71dc51c015455ecee3)
 and
-[flext-core 55f5a2e2](https://github.com/flext-sh/flext-core/tree/55f5a2e23a6b07463cc0330485afa2ee188232ea).
-It does not require a dependency update or a hand-edited lock.
+[flext-core c4d82172](https://github.com/flext-sh/flext-core/tree/c4d8217256209095f5d09743d9a526d427cdeb1c),
+including the CLI's direct Core logging binding. Only native `make upg` writes the
+resolved locks.
 The native focused test route qualifies the local integrations in CI:
 
 ```sh
@@ -5189,13 +5191,23 @@ and gate verdicts remain report data; handling an operational diagnostic cannot
 rewrite them. Expected input rejection is returned through the typed boundary,
 not converted to a success string or an unhandled extraction exception.
 
-The currently locked CLI pin
-`bef2da1cfb9ddcbe5eb81f789558fec2a379ccdc` does not publish
-`u.Cli.logging`. The canonical provider must supply and qualify that public
-capability before Infra adopts it through native dependency upgrade. Source
-documentation alone does not establish adoption. Cold Make/Mise/uv bootstrap
-retains native stderr, statuses and early receipts; this logging contract does not
-introduce Python or an installed SDK before provisioning succeeds.
+Native dependency upgrade supplies the public `u.Cli.logging` binding from the
+canonical CLI provider. Hook publication and the existing no-validator retirement
+rule use INFO through that binding. The service preserves the elected Core
+composition and threshold; it neither creates a logger nor configures its sinks.
+These completed operations do not invent a recovered failure or change the
+original failure returns. Native OSError or ValueError from a diagnostic sink
+returns through the service's existing Result boundary with its original cause.
+Notification failure does not roll back files already published.
+
+The real no-validator test elects INFO and requires one diagnostic while retaining
+its filesystem and provisioning checks. A public CLI service test closes its real
+synchronous sink and requires a failed Result, original ValueError and traceback,
+with the already-published foreign hook bytes preserved.
+
+Cold Make/Mise/uv bootstrap retains native stderr, statuses and early receipts;
+this logging contract does not introduce Python or an installed SDK before
+provisioning succeeds.
 
 The project service foundation must preserve the local service and its canonical
 command-context inheritance through the public `s` export. Rebinding an imported
