@@ -84,7 +84,7 @@ class FlextInfraPyprojectModernizerRun(FlextInfraPyprojectModernizerTooling):
             The declared member's contextual, causal failure.
 
         Raises:
-            ValueError: If the project-state error differs from the captured syntax failure.
+            ValueError: If project state raises without the captured syntax cause.
 
         """
         result_type = r[Sequence[Path]]
