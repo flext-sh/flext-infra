@@ -23,6 +23,7 @@
 			mkdir -p "$(dir $(BOOTSTRAP_MISE))"; \
 			mise_stage="$$(mktemp -d "$(dir $(BOOTSTRAP_MISE)).mise-stage.XXXXXX")"; \
 			MISE_INSTALL_PATH="$$(cygpath -w "$${mise_stage}/mise.exe")" powershell.exe -NoProfile -Command '$$ErrorActionPreference = "Stop"; Invoke-RestMethod https://mise.run/powershell | Invoke-Expression'; \
+			if [ -f "$${mise_stage}/mise-shim.exe" ]; then mv -f "$${mise_stage}/mise-shim.exe" "$(dir $(BOOTSTRAP_MISE))mise-shim.exe"; fi; \
 			mv -f "$${mise_stage}/mise.exe" "$(BOOTSTRAP_MISE)" ;; \
 		(*) \
 			mkdir -p "$(dir $(BOOTSTRAP_MISE))"; \

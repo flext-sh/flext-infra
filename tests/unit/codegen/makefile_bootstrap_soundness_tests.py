@@ -1150,7 +1150,9 @@ class TestsFlextInfraHookRetirement:
             tmp_path / "prek-resolution", c.Infra.MakeProfile.STANDALONE
         )
         fake_home = tmp_path / "home"
-        (fake_home / ".local" / "bin").mkdir(parents=True)
+        mise_data = fake_home / "mise-data"
+        bootstrap = mise_data / config.Infra.codegen.toolchain.mise_bootstrap_binary
+        bootstrap.parent.mkdir(parents=True)
         prek = fake_home / "fake-prek"
         prek.write_text("#!/bin/sh\nexit 0\n", encoding=c.DEFAULT_ENCODING)
         prek.chmod(0o755)
@@ -1168,9 +1170,8 @@ class TestsFlextInfraHookRetirement:
             encoding=c.DEFAULT_ENCODING,
         )
         mise.chmod(0o755)
-        bootstrap = fake_home / ".local" / "bin" / "mise"
         bootstrap.write_text(
-            '#!/bin/sh\nprintf \'%s\\n\' "$(dirname "$0")/../../fake-mise"\n',
+            f"#!/bin/sh\nprintf '%s\\n' '{mise}'\n",
             encoding=c.DEFAULT_ENCODING,
         )
         bootstrap.chmod(0o755)
@@ -1179,9 +1180,18 @@ class TestsFlextInfraHookRetirement:
             encoding=c.DEFAULT_ENCODING,
         )
         tm.ok(
-            u.Tests.run_isolated_make(["help"], cwd=root, env={"HOME": str(fake_home)}),
+            u.Tests.run_isolated_make(
+                ["help"],
+                cwd=root,
+                env={"HOME": str(fake_home), "MISE_DATA_DIR": str(mise_data)},
+            ),
         )
-        env = {**os.environ, "HOME": str(fake_home), "CI": ""}
+        env = {
+            **os.environ,
+            "HOME": str(fake_home),
+            "MISE_DATA_DIR": str(mise_data),
+            "CI": "",
+        }
         process = tm.ok(
             u.Cli.run_raw(
                 ("sh", "hooks-recipe.sh"),
@@ -1212,7 +1222,9 @@ class TestsFlextInfraHookRetirement:
         )
         hook.chmod(0o755)
         fake_home = tmp_path / "home"
-        (fake_home / ".local" / "bin").mkdir(parents=True)
+        mise_data = fake_home / "mise-data"
+        bootstrap = mise_data / config.Infra.codegen.toolchain.mise_bootstrap_binary
+        bootstrap.parent.mkdir(parents=True)
         prek = fake_home / "fake-prek"
         prek.write_text("#!/bin/sh\nexit 0\n", encoding=c.DEFAULT_ENCODING)
         prek.chmod(0o755)
@@ -1227,9 +1239,8 @@ class TestsFlextInfraHookRetirement:
         )
         mise.chmod(0o755)
         (mise.with_name("fake-mise.fake-prek")).symlink_to(prek)
-        bootstrap = fake_home / ".local" / "bin" / "mise"
         bootstrap.write_text(
-            '#!/bin/sh\nprintf \'%s\\n\' "$(dirname "$0")/../../fake-mise"\n',
+            f"#!/bin/sh\nprintf '%s\\n' '{mise}'\n",
             encoding=c.DEFAULT_ENCODING,
         )
         bootstrap.chmod(0o755)
@@ -1239,11 +1250,16 @@ class TestsFlextInfraHookRetirement:
             encoding=c.DEFAULT_ENCODING,
         )
         tm.ok(
-            u.Tests.run_isolated_make(["help"], cwd=root, env={"HOME": str(fake_home)})
+            u.Tests.run_isolated_make(["help"], cwd=root, env={"HOME": str(fake_home), "MISE_DATA_DIR": str(mise_data)})
         )
         recipe = root / "hooks-recipe.sh"
         tm.ok(recipe.is_file())
-        env = {**os.environ, "HOME": str(fake_home), "CI": ""}
+        env = {
+            **os.environ,
+            "HOME": str(fake_home),
+            "MISE_DATA_DIR": str(mise_data),
+            "CI": "",
+        }
         process = tm.ok(
             u.Cli.run_raw(
                 ("sh", "hooks-recipe.sh"),

@@ -68,6 +68,34 @@ class FlextInfraModelsMiseToolchain:
     ):
         """Native ordered global-string and scoped-table override grammar."""
 
+    class MiseBootstrapSpec(FlextInfraModelsMiseToolchainBase.SchemaRecord):
+        """Location of the pinned Mise release that generated verbs execute.
+
+        The release lives inside Mise's own data directory, never on a shared
+        executable path another owner publishes (flext-s2ugf.2.5).
+        """
+
+        posix_data_home: Annotated[
+            t.NonEmptyStr,
+            m.Field(
+                description=(
+                    "HOME-relative XDG data home used when XDG_DATA_HOME is unset"
+                ),
+            ),
+        ]
+        data_dir_name: Annotated[
+            t.NonEmptyStr,
+            m.Field(description="Mise data directory name under the data home"),
+        ]
+        windows_data_env: Annotated[
+            t.NonEmptyStr,
+            m.Field(
+                description=(
+                    "Windows environment variable holding Mise's native data home"
+                ),
+            ),
+        ]
+
     class BeadsToolSpec(FlextInfraModelsMiseToolchainBase.SchemaRecord):
         """Beads ledger and Gas City projection contract."""
 
@@ -734,6 +762,10 @@ class FlextInfraModelsMiseToolchain:
                 ),
             ),
         ]
+        mise_bootstrap: Annotated[
+            FlextInfraModelsMiseToolchain.MiseBootstrapSpec,
+            m.Field(description="Data-dir location of the pinned Mise release"),
+        ]
         beads: Annotated[
             FlextInfraModelsMiseToolchain.BeadsToolSpec,
             m.Field(description="Beads ledger projection (.beads config)"),
@@ -742,6 +774,19 @@ class FlextInfraModelsMiseToolchain:
             FlextInfraModelsMiseToolchain.NativeIsolationSetup | None,
             m.Field(description="Explicit native setup qualification request"),
         ] = None
+
+        @m.computed_field
+        @property
+        def mise_bootstrap_binary(self) -> str:
+            """Data-dir relative path of the pinned Mise release's executable.
+
+            Returns:
+                ``installs/<backend-dir>/<mise_version>/bin/mise``, the layout
+                Mise itself uses for ``<mise_selector>@<mise_version>``.
+
+            """
+            backend = self.mise_selector.replace(":", "-").replace("/", "-")
+            return f"installs/{backend}/{self.mise_version}/bin/mise"
 
         @m.computed_field
         @property
