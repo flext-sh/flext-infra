@@ -210,8 +210,10 @@ class FlextInfraWorkspaceSetupIntegration:
                     level=c.LogLevel.INFO,
                 )
         except (OSError, ValueError) as exc:
-            return r[int].fail(f"setup: {checkout}: {exc}", exception=exc)
-        return r[int].ok(len(published.value))
+            outcome = r[int].fail(f"setup: {checkout}: {exc}", exception=exc)
+        else:
+            outcome = r[int].ok(len(published.value))
+        return outcome
 
     @classmethod
     def _hook_changes(
