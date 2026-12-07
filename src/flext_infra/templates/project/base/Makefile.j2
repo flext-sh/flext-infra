@@ -648,9 +648,9 @@ endef
    Unactivated verbs consume the physical runtime without the environment file
    they may regenerate; activated verbs enter direnv (CI is pre-activated). An
    activated verb without hooks resolves its builtin and environment in this
-   process; a hooked or interpreter-bound one runs through RUN_PUBLIC. -#}
+   process; a hooked one runs through RUN_PUBLIC. -#}
 {% macro verb_rules(group, verbs) -%}
-{% set ns = namespace(plain=[], dispatch=[], active=[], interp=[]) -%}
+{% set ns = namespace(plain=[], dispatch=[], active=[]) -%}
 {% for verb in verbs if verb.name not in ("setup", "upg") -%}
 {% if not verb.requires_activation %}{% set ns.plain = ns.plain + [verb.name] -%}
 {% elif verb.name in ("help", "clean") %}{% set ns.dispatch = ns.dispatch + [verb.name] -%}
@@ -661,10 +661,8 @@ endef
 {{ group }}_PLAIN :={% for name in ns.plain %} {{ name }}{% endfor %}
 {{ group }}_DISPATCH :={% for name in ns.dispatch %} {{ name }}{% endfor %}
 {{ group }}_ACTIVATED :={% for name in ns.active %} {{ name }}{% endfor %}
-{{ group }}_INTERPRETER :={% for name in ns.interp %} {{ name }}{% endfor %}
-{{ group }}_HOOKED := $(foreach v,$(filter-out $({{ group }}_INTERPRETER),$({{ group }}_ACTIVATED)),$(if $(filter pre-$(v) _custom-$(v) post-$(v),$(CUSTOM_DECLARED_TARGETS)),$(v)))
-{{ group }}_DIRECT := $(filter-out $({{ group }}_HOOKED) $({{ group }}_INTERPRETER),$({{ group }}_ACTIVATED))
-{{ group }}_ROUTED := $({{ group }}_HOOKED) $({{ group }}_INTERPRETER)
+{{ group }}_HOOKED := $(foreach v,$({{ group }}_ACTIVATED),$(if $(filter pre-$(v) _custom-$(v) post-$(v),$(CUSTOM_DECLARED_TARGETS)),$(v)))
+{{ group }}_DIRECT := $(filter-out $({{ group }}_HOOKED),$({{ group }}_ACTIVATED))
 {% if ns.plain %}
 $({{ group }}_PLAIN): %: _builtin_require_workspace _builtin_require_interpreter
 	@printf '==> %s | project=%s | profile=%s\n' '$@' "$(PROJECT_ROOT)" '{{ make_profile }}'
@@ -684,13 +682,7 @@ $(addprefix _activated-,$({{ group }}_DIRECT)): _activated-%: _builtin-%
 $(addprefix _builtin-,$({{ group }}_DIRECT)): _builtin_require_environment
 endif
 ifneq ($(strip $({{ group }}_HOOKED)),)
-$(addprefix _activated-,$({{ group }}_HOOKED)): _builtin_require_environment
-endif
-ifneq ($(strip $({{ group }}_INTERPRETER)),)
-$(addprefix _activated-,$({{ group }}_INTERPRETER)): _builtin_require_interpreter
-endif
-ifneq ($(strip $({{ group }}_ROUTED)),)
-$(addprefix _activated-,$({{ group }}_ROUTED)): _activated-%:
+$(addprefix _activated-,$({{ group }}_HOOKED)): _activated-%: _builtin_require_environment
 	$(call RUN_PUBLIC,$*)
 endif
 {% endif %}
