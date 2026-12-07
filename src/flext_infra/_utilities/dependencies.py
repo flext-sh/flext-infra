@@ -715,6 +715,20 @@ class FlextInfraUtilitiesDependencies(
             )
         )
         if recovered.failure:
+            if recovered.error_code == c.ErrorCode.VALIDATION_ERROR:
+                recovered = recovered.map_error(
+                    lambda error: f"invalid workspace manifest: {path}: {error}",
+                )
+                message = r.require_error(recovered)
+                error = ValueError(message)
+                if recovered.exception is not None:
+                    error.__cause__ = recovered.exception
+                return r[t.JsonMapping].fail(
+                    message,
+                    error_code=recovered.error_code,
+                    error_data=recovered.error_data,
+                    exception=error,
+                ).unwrap()
             if recovered.exception is not None:
                 raise recovered.exception
             raise ValueError(recovered.error)
