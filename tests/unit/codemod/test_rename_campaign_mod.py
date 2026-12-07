@@ -42,6 +42,27 @@ class TestsFlextInfraRenameCampaignMod:
         compat = next(owner for owner in owners if owner.id == "semantic:compat-alias")
         tm.that(compat.phase, eq="compat-alias")
 
+    @c.Tests.MARK.parametrize("dry_run", [False, True])
+    def test_selected_csv_inspection_preserves_source(
+        self, mod_workspace: Path, *, dry_run: bool
+    ) -> None:
+        """Selected CSV inspection reports pending edits without publishing."""
+        self._declare(mod_workspace / c.CONFIG_DIR_NAME)
+        guide = mod_workspace / "guide.md"
+        guide.write_text("A campaign_token paragraph.\n", encoding=c.DEFAULT_ENCODING)
+        original = tm.ok(u.Cli.atomic_read_binary_file_state(guide, required=True))
+        request = m.Infra.ModCommand(
+            repository_root=mod_workspace,
+            rule_id="csv:campaign",
+            check=not dry_run,
+            dry_run_mode=dry_run,
+        )
+        tm.fail(
+            infra.mod(request, services.FlextInfraCliModProgress()),
+            has="retains 1 occurrence(s)",
+        )
+        tm.ok(u.Cli.atomic_verify_binary_file_states((original,)))
+
     @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("apply", [False, True])
     def test_public_mod_consumes_declared_text_campaign(

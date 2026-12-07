@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from flext_infra import codemod
 from tests import c, tm, u
 
 
@@ -50,3 +51,24 @@ class TestsFlextInfraSnapshotSourceOwnership:
             with u.Tests.raises(ValueError, match="outside every member"):
                 u.Infra.workspace_source(snapshot, outside)
             tm.fail(outside in snapshot.sources)
+
+    @staticmethod
+    def test_mod_planning_reads_candidate_with_original_witness(tmp_path: Path) -> None:
+        """MOD queries share proposed bytes while retaining the physical witness."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        source = package / c.Infra.INIT_PY
+        physical = "VALUE = 'physical'\n"
+        proposed = "VALUE = 'candidate'\n"
+        source.write_text(physical, encoding=c.DEFAULT_ENCODING)
+        original = tm.ok(u.Cli.atomic_read_binary_file_state(source, required=True))
+        seed = tm.ok(codemod.FlextInfraCodemodSemanticApply.build_source_plan(root))
+        with codemod.FlextInfraCodemodSemanticApply.planning_workspace(
+            root, seed, {source: proposed}
+        ) as workspace:
+            captured = u.Infra.workspace_source(workspace.snapshot, source)
+            tm.that(workspace.source(source), eq=proposed)
+            tm.that(captured.text, eq=proposed)
+            tm.that(captured.state, eq=original)
+            tm.that(captured.member, eq=root)
+            tm.ok(u.Cli.atomic_verify_binary_file_states((original,)))
+        tm.ok(u.Cli.atomic_verify_binary_file_states((original,)))

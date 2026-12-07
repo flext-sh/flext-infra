@@ -1,7 +1,7 @@
 # Execution context
 
 <!--
-Revision 2026-12-06.6; supersedes 2026-12-06.5.
+Revision 2026-12-07.1; supersedes 2026-12-06.6.
 Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 -->
 
@@ -1271,6 +1271,25 @@ read one structural workspace. Borrowed projects remain owned by their caller. C
 snapshots
 and their authenticated indexes retain their source epoch; a process-global
 registry is not a substitute for the existing invocation-scoped DI.
+
+MOD's planning workspace passes its authenticated candidate project into the
+existing `workspace_snapshot(..., source_project=project)` boundary. Its DSL,
+workspace index and snapshot read the same proposed bytes. The borrowed engine
+retains the original physical file states as publication witnesses and keeps
+the declared source-folder election. Opening a second physical snapshot inside
+that candidate would separate semantic queries from snapshot consumers.
+
+A selected CSV campaign uses the runner's existing occurrence report for
+`--check` and `--dry-run`. The handler does not plan the same inspection again
+after emitting progress. Applying a campaign still performs its physical
+post-publication scan. The batch loop retains its scans after CSV effects,
+model refresh and convergence checks; an inspection report does not replace
+those boundaries.
+
+The singular callback factory constructs only its configured owner. The batch
+composition retains its declared phase order, and facade planning shares its
+one phase instance with artifact planning. Selection ambiguity, catalogue
+authentication, physical scope and symlink checks remain admission duties.
 
 Publication verification admits the complete cohort of original receipt identities
 at its authenticated Rope read owner before observing current sources. Only that
