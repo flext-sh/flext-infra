@@ -58,8 +58,8 @@ class TestsFlextInfraSetupIntegration:
 
     @staticmethod
     def _validator(root: Path) -> None:
-        source = Path(__file__).resolve().parents[3] / c.Infra.SETUP_HOOK_VALIDATOR
-        target = root / c.Infra.SETUP_HOOK_VALIDATOR
+        source = Path(__file__).resolve().parents[3] / c.Infra.GIT_HOOK_VALIDATOR_RELPATH
+        target = root / c.Infra.GIT_HOOK_VALIDATOR_RELPATH
         target.parent.mkdir(parents=True, exist_ok=True)
         _ = shutil.copy2(source, target)
         target.chmod(c.Infra.SETUP_HOOK_MODE)
@@ -96,7 +96,7 @@ class TestsFlextInfraSetupIntegration:
             root,
             "add",
             c.Infra.PRE_COMMIT_CONFIG_FILENAME,
-            c.Infra.SETUP_HOOK_VALIDATOR,
+            c.Infra.GIT_HOOK_VALIDATOR_RELPATH,
         )
 
     @staticmethod
@@ -198,7 +198,7 @@ class TestsFlextInfraSetupIntegration:
         """Shared hooks discover their sibling checkout and leave Git refs for Beads."""
         root = self._checkout(tmp_path)
         self._validator(root)
-        u.Tests.git_run(root, "add", c.Infra.SETUP_HOOK_VALIDATOR)
+        u.Tests.git_run(root, "add", c.Infra.GIT_HOOK_VALIDATOR_RELPATH)
         u.Tests.git_run(root, "commit", "-m", "Declare native hook validator")
         sibling = tmp_path / "linked worktree"
         u.Tests.git_run(root, "worktree", "add", "--detach", str(sibling), "HEAD")

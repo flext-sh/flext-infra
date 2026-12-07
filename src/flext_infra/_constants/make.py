@@ -59,12 +59,9 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
             """Whether the run opens the Testmon database (selecting or not)."""
             return self.is_incremental or self is self.FULL
 
-    SETUP_DIRENV_TOOL: ClassVar[str] = "direnv"
     SETUP_PREK_TOOL: ClassVar[str] = "prek"
-    SETUP_ENVRC_FILENAME: ClassVar[str] = ".envrc"
     SETUP_PRE_COMMIT_STAGE: ClassVar[str] = "pre-commit"
     SETUP_PRE_PUSH_STAGE: ClassVar[str] = "pre-push"
-    SETUP_HOOK_VALIDATOR: ClassVar[str] = ".github/scripts/validate-git-hook.sh"
     SETUP_HOOK_LOCK_FILENAME: ClassVar[str] = ".flext-infra-setup.lock"
     SETUP_HOOK_MODE: ClassVar[int] = 0o755
     SETUP_HOOK_SHEBANG: ClassVar[bytes] = b"#!/bin/sh\n"

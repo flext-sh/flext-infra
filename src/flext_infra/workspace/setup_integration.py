@@ -9,9 +9,10 @@ from __future__ import annotations
 
 import os
 import shlex
+from collections.abc import Sequence
 from pathlib import Path
 
-from flext_infra import c, m, p, r, u
+from flext_infra import c, config, m, p, r, u
 from flext_infra.workspace import FlextInfraWorkspaceDetector
 
 
@@ -47,24 +48,51 @@ class FlextInfraWorkspaceSetupIntegration:
         context = FlextInfraWorkspaceDetector.resolution_context(root)
         if context.failure:
             return r[int].from_failure(context)
-        selected = u.Infra.managed_mise_binary(
-            c.Infra.SETUP_DIRENV_TOOL, context.value.runtime_root
+        return cls.authorize_envrc(
+            context.value.runtime_root,
+            tuple(
+                checkout / c.Infra.ENVRC_FILENAME
+                for checkout in checkouts.value
+                if (checkout / c.Infra.ENVRC_FILENAME).is_file()
+            ),
         )
+
+    @classmethod
+    def authorize_envrc(
+        cls, repository_root: Path, written_files: Sequence[Path]
+    ) -> p.Result[int]:
+        """Authorize only the selected projections through the managed direnv.
+
+        Generation selects the files it published; setup selects its governed
+        checkouts. Both operations share native resolution and error propagation.
+
+        Returns:
+            The number authorized, or the first original direnv failure.
+
+        """
+        if cls._ci_context(config.Infra.codegen.make):
+            return r[int].ok(0)
+        roots = tuple(
+            dict.fromkeys(
+                path.expanduser().resolve().parent
+                for path in written_files
+                if path.name == c.Infra.ENVRC_FILENAME
+            )
+        )
+        if not roots:
+            return r[int].ok(0)
+        selected = u.Infra.managed_mise_binary(c.Infra.CLI_DIRENV, repository_root)
         if selected.failure:
             return r[int].from_failure(selected)
-        count = 0
-        for checkout in checkouts.value:
-            if not (checkout / c.Infra.SETUP_ENVRC_FILENAME).is_file():
-                continue
+        for root in roots:
             authorized = u.Cli.run_live(
-                (str(selected.value), "allow", str(checkout)),
-                cwd=checkout,
+                (str(selected.value), "allow", str(root)),
+                cwd=root,
                 timeout=c.Infra.TIMEOUT_SHORT,
             )
             if authorized.failure:
                 return r[int].from_failure(authorized)
-            count += 1
-        return r[int].ok(count)
+        return r[int].ok(len(roots))
 
     @classmethod
     def install_hooks(cls, request: p.Infra.WorkspaceRequest) -> p.Result[int]:
@@ -91,9 +119,15 @@ class FlextInfraWorkspaceSetupIntegration:
         context = FlextInfraWorkspaceDetector.resolution_context(root)
         if context.failure:
             return r[int].from_failure(context)
-        selected = cls._prek(context.value.runtime_root)
+        selected = u.Infra.managed_mise_binary(
+            c.Infra.SETUP_PREK_TOOL, context.value.runtime_root
+        )
         if selected.failure:
             return r[int].from_failure(selected)
+        if not os.access(selected.value, os.X_OK):
+            return r[int].fail(
+                f"setup: Mise-resolved prek is not executable: {selected.value}"
+            )
         enabled = (
             (c.Infra.SETUP_PRE_COMMIT_STAGE, make.pre_commit),
             (c.Infra.SETUP_PRE_PUSH_STAGE, make.pre_push),
@@ -105,47 +139,6 @@ class FlextInfraWorkspaceSetupIntegration:
                 return r[int].from_failure(installed)
             changed += installed.value
         return r[int].ok(changed)
-
-    @staticmethod
-    def _prek(runtime_root: Path) -> p.Result[Path]:
-        """Resolve prek inside the declared Mise environment.
-
-        Returns:
-            The provisioned native executable or its original resolution failure.
-
-        """
-        selected = u.Infra.managed_mise_self(runtime_root)
-        if selected.failure:
-            return r[Path].from_failure(selected)
-        located = u.Cli.run(
-            (
-                str(selected.value),
-                "-C",
-                str(runtime_root),
-                "exec",
-                "--",
-                "which",
-                c.Infra.SETUP_PREK_TOOL,
-            ),
-            cwd=runtime_root,
-            timeout=c.Infra.TIMEOUT_SHORT,
-            options=u.Infra.managed_mise_process_options(runtime_root),
-        )
-        if located.failure:
-            return r[Path].from_failure(located)
-        process = located.value
-        if process.stderr.strip():
-            return r[Path].fail(process.stderr or process.stdout)
-        binary = Path(process.stdout.strip())
-        if (
-            not binary.is_absolute()
-            or not binary.is_file()
-            or not os.access(binary, os.X_OK)
-        ):
-            return r[Path].fail(
-                f"setup: Mise-resolved prek is not executable: {binary}"
-            )
-        return r[Path].ok(binary.resolve(strict=True))
 
     @classmethod
     def _install_checkout(
@@ -175,7 +168,7 @@ class FlextInfraWorkspaceSetupIntegration:
                 f"setup: Git returned a nonabsolute hooks directory: {hooks}"
             )
         lock = hooks / c.Infra.SETUP_HOOK_LOCK_FILENAME
-        validator = checkout / c.Infra.SETUP_HOOK_VALIDATOR
+        validator = checkout / c.Infra.GIT_HOOK_VALIDATOR_RELPATH
         available = validator.is_file() and os.access(validator, os.X_OK)
         try:
             with u.Cli.file_changes_lock(lock):
@@ -271,7 +264,10 @@ class FlextInfraWorkspaceSetupIntegration:
     @staticmethod
     def _hook_content(stage: str, prek: Path, foreign: bytes) -> bytes:
         runner = shlex.quote(prek.as_posix())
-        validator = f'"$(git rev-parse --show-toplevel)/{c.Infra.SETUP_HOOK_VALIDATOR}"'
+        validator = (
+            '"$(git rev-parse --show-toplevel)/'
+            f'{c.Infra.GIT_HOOK_VALIDATOR_RELPATH}"'
+        )
         invocation = f'PREK={runner} {validator} {shlex.quote(stage)} "$@" || exit $?'
         if stage == c.Infra.SETUP_PRE_PUSH_STAGE:
             invocation = (
