@@ -78,7 +78,10 @@ class TestsFlextInfraDepsModernizerMain:
         before = pyproject.read_bytes()
         spec = tm.ok(u.Infra.pyproject_managed_file())
         section = u.Cli.toml_dot_path(*c.Infra.CONFORM_NAMESPACE_TABLE[:-1])
-        tm.that(u.Infra.toml_section_is_owned(section, spec.conflict_sections), eq=False)
+        tm.that(
+            u.Infra.toml_section_is_owned(section, spec.conflict_sections),
+            eq=False,
+        )
         source = (
             f"[{section}]\n"
             "<<<<<<< HEAD\n"
