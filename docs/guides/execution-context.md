@@ -1,7 +1,7 @@
 # Execution context
 
 <!--
-Revision 2026-12-07.2; supersedes 2026-12-07.1.
+Revision 2026-12-07.3; supersedes 2026-12-07.2.
 Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 -->
 
@@ -1282,9 +1282,10 @@ that candidate would separate semantic queries from snapshot consumers.
 The accessor phase borrows that engine through
 `workspace_planned_source_view`. Temporary target sources retain inherited
 candidate plans, including initializer exports outside the target mapping.
-Success and failure both restore the incoming view; the phase owns neither a
-second project nor its lifetime. Its apply path consumes the authenticated
-source inventory directly, retaining the captured physical preimages.
+Success and failure both restore the incoming view. This outer binding creates
+no second project and does not close the borrowed engine. The apply path
+consumes the authenticated source inventory directly, retaining the captured
+physical preimages.
 
 A selected CSV campaign uses the runner's existing occurrence report for
 `--check` and `--dry-run`. The handler does not plan the same inspection again
