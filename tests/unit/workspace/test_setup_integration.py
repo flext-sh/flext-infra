@@ -26,6 +26,9 @@ class TestsFlextInfraSetupIntegration:
         root, _ = u.Tests.render_make_environment(
             tmp_path, c.Infra.MakeProfile.STANDALONE
         )
+        hooks = root / ".git" / "hooks"
+        hooks.mkdir(parents=True, exist_ok=True)
+        u.Tests.git_run(root, "config", "core.hooksPath", str(hooks))
         return root
 
     @staticmethod
