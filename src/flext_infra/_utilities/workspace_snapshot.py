@@ -170,7 +170,9 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
                     or (root.resolve(),)
                     for path in discover(
                         scope,
-                        workspace_excluded_top_dirs=frozenset(),
+                        workspace_excluded_top_dirs=frozenset(
+                            config.Infra.codegen.source_scan_ignored
+                        ),
                         source_project=project,
                     )
                 },
@@ -474,7 +476,9 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
                 path
                 for path in FlextInfraUtilitiesProjectDiscovery.discover_python_files(
                     member,
-                    workspace_excluded_top_dirs=frozenset(),
+                    workspace_excluded_top_dirs=frozenset(
+                        config.Infra.codegen.source_scan_ignored
+                    ),
                     source_project=view,
                 )
                 if path.suffix == c.Infra.EXT_PYTHON
