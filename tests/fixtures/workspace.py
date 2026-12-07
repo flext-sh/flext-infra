@@ -221,6 +221,36 @@ def infra_test_workspace(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
+def git_lane_repository(tmp_path: Path) -> tuple[Path, Path, str]:
+    """Publish a real member whose superproject declares its integration line.
+
+    The member keeps its own ``.git`` directory inside the superproject, so
+    its index, refs and reflogs stay observable as member bytes.
+
+    Returns:
+        Member checkout, local bare remote, and the declared integration branch.
+
+    """
+    superproject = u.Tests.git_repository(tmp_path, "superproject")
+    repository = u.Tests.git_repository(superproject, "member")
+    branch = u.Tests.integration_branch(repository)
+    remote = u.Tests.configure_local_origin(repository, tmp_path / "remote")
+    u.Tests.git_run(
+        superproject,
+        "-c",
+        "protocol.file.allow=always",
+        "submodule",
+        "add",
+        "-b",
+        branch,
+        str(remote),
+        repository.name,
+    )
+    u.Tests.git_run(superproject, "commit", "-m", "test: declare member line")
+    return repository, remote, branch
+
+
+@pytest.fixture
 def infra_git_repo(
     infra_test_workspace: Path, session_runtime: p.Tests.SessionRuntime
 ) -> Path:

@@ -1747,7 +1747,9 @@ class FlextInfraCodemodSemanticApply(
                 )
             )
             snapshot = stack.enter_context(
-                u.Infra.workspace_snapshot(candidate.workspace, projects)
+                u.Infra.workspace_snapshot(
+                    candidate.workspace, projects, source_project=project
+                )
             )
             with FlextInfraRopeWorkspace.open_workspace(
                 root,

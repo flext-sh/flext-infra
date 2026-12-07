@@ -160,14 +160,13 @@ class TestsFlextInfraCodegenLazyInit:
         @classmethod
         @c.Tests.MARK.parametrize("authored", (True, False))
         def test_nested_vendor_dir_is_scanned(
-            cls, tmp_path: Path, *, authored: bool
+            cls,
+            lazy_init_directory_workspace: tuple[Path, Path],
+            *,
+            authored: bool,
         ) -> None:
             """Keep nested vendored packages in discovery with their write policy."""
-            repository, package = (
-                (tmp_path, tmp_path / "src" / "pkg")
-                if authored
-                else u.Tests.create_lazy_init_workspace(tmp_path)
-            )
+            repository, package = lazy_init_directory_workspace
             src_init = cls._package_initializer(
                 package, _VALID_INIT if authored else ""
             )
@@ -193,13 +192,14 @@ class TestsFlextInfraCodegenLazyInit:
 
         @classmethod
         @c.Tests.MARK.parametrize("authored", (True, False))
-        def test_venv_dir_excluded(cls, tmp_path: Path, *, authored: bool) -> None:
+        def test_venv_dir_excluded(
+            cls,
+            lazy_init_directory_workspace: tuple[Path, Path],
+            *,
+            authored: bool,
+        ) -> None:
             """Exclude physical virtual-environment packages from both inventories."""
-            repository, package = (
-                (tmp_path, tmp_path / "src" / "pkg")
-                if authored
-                else u.Tests.create_lazy_init_workspace(tmp_path)
-            )
+            repository, package = lazy_init_directory_workspace
             src_init = cls._package_initializer(
                 package, _VALID_INIT if authored else ""
             )
@@ -228,17 +228,13 @@ class TestsFlextInfraCodegenLazyInit:
         @c.Tests.MARK.parametrize("environment", ("venv", "runtime"))
         def test_nested_site_packages_dir_excluded(
             cls,
-            tmp_path: Path,
+            lazy_init_directory_workspace: tuple[Path, Path],
             environment: str,
             *,
             authored: bool,
         ) -> None:
             """Exclude site-packages even without a virtual-environment parent."""
-            repository, package = (
-                (tmp_path, tmp_path / "src" / "pkg")
-                if authored
-                else u.Tests.create_lazy_init_workspace(tmp_path)
-            )
+            repository, package = lazy_init_directory_workspace
             src_init = cls._package_initializer(
                 package, _VALID_INIT if authored else ""
             )
