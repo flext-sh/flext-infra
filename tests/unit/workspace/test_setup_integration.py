@@ -184,6 +184,55 @@ class TestsFlextInfraSetupIntegration:
         tm.that(failed.outcome.raw_return_code, ne=0)
         tm.fail((root / "foreign-hook-ran").exists())
 
+    def test_missing_prek_refuses_installation_without_provisioning(
+        self, tmp_path: Path
+    ) -> None:
+        """An available validator requires native prek and preserves its failure."""
+        root = self._checkout(tmp_path)
+        self._validator(root)
+        reader = tm.ok(u.Infra.managed_mise_self(root))
+        native_reader = tmp_path / "native mise reader" / c.Infra.MISE
+        native_reader.parent.mkdir()
+        _ = shutil.copy2(reader, native_reader)
+        mise_data = tmp_path / "unprovisioned mise data"
+        mise_data.mkdir()
+
+        with u.Tests.env_vars_context({
+            "PATH": os.pathsep.join((str(native_reader.parent), os.environ["PATH"])),
+        }):
+            native = tm.ok(
+                u.Cli.run_raw(
+                    (
+                        str(native_reader),
+                        "-C",
+                        str(root),
+                        "which",
+                        c.Infra.SETUP_PREK_TOOL,
+                    ),
+                    cwd=root,
+                    timeout=c.Infra.TIMEOUT_SHORT,
+                    options=m.Cli.ProcessOptions(
+                        env={
+                            "MISE_DATA_DIR": str(mise_data),
+                            c.Infra.MISE_CEILING_PATHS: str(root.parent),
+                        },
+                    ),
+                )
+            )
+            tm.that(native.outcome.raw_return_code, ne=0, msg=native.stderr)
+            tm.that(native.stderr, has=c.Infra.SETUP_PREK_TOOL)
+
+            process = self._run(root, "install-hooks", mise_data=mise_data)
+
+        tm.that(process.outcome.raw_return_code, ne=0)
+        tm.that(process.stderr, has=native.stderr.strip())
+        hooks = root / ".git" / "hooks"
+        for stage in (c.Infra.SETUP_PRE_COMMIT_STAGE, c.Infra.SETUP_PRE_PUSH_STAGE):
+            hook = hooks / stage
+            tm.fail(hook.exists() or hook.is_symlink())
+        installs = mise_data / "installs"
+        tm.fail(installs.exists() or installs.is_symlink())
+
     def test_absent_validator_retires_only_managed_sections(
         self, tmp_path: Path
     ) -> None:
