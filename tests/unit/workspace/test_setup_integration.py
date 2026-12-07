@@ -12,8 +12,8 @@ import shutil
 import sys
 from pathlib import Path
 
-from flext_infra import FlextInfraConfig, config, workspace
-from tests import c, m, p, tm, u
+from flext_infra import FlextInfraConfig, config
+from tests import FlextInfraNativeSetup, c, m, p, tm, u
 
 pytestmark = c.Tests.MARK.slow
 
@@ -405,7 +405,7 @@ class TestsFlextInfraSetupIntegration:
         root = root.resolve()
         pending = root / "foreign.json"
 
-        result = workspace.FlextInfraNativeSetup.qualify_pending(root, pending)
+        result = FlextInfraNativeSetup.qualify_pending(root, pending)
 
         tm.fail(result)
         cause = tm.not_none(result.exception)
