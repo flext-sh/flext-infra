@@ -1,7 +1,7 @@
 # Execution context
 
 <!--
-Revision 2026-12-07.1; supersedes 2026-12-06.6.
+Revision 2026-12-07.2; supersedes 2026-12-07.1.
 Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 -->
 
@@ -1278,6 +1278,13 @@ workspace index and snapshot read the same proposed bytes. The borrowed engine
 retains the original physical file states as publication witnesses and keeps
 the declared source-folder election. Opening a second physical snapshot inside
 that candidate would separate semantic queries from snapshot consumers.
+
+The accessor phase borrows that engine through
+`workspace_planned_source_view`. Temporary target sources retain inherited
+candidate plans, including initializer exports outside the target mapping.
+Success and failure both restore the incoming view; the phase owns neither a
+second project nor its lifetime. Its apply path consumes the authenticated
+source inventory directly, retaining the captured physical preimages.
 
 A selected CSV campaign uses the runner's existing occurrence report for
 `--check` and `--dry-run`. The handler does not plan the same inspection again

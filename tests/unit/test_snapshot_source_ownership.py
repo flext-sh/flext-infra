@@ -9,6 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from flext_infra import codemod
+from flext_infra.codemod.loop import FlextInfraCodemodLoopPhaseAccessorRename
 from tests import c, tm, u
 
 
@@ -72,3 +73,69 @@ class TestsFlextInfraSnapshotSourceOwnership:
             tm.that(captured.member, eq=root)
             tm.ok(u.Cli.atomic_verify_binary_file_states((original,)))
         tm.ok(u.Cli.atomic_verify_binary_file_states((original,)))
+
+    @staticmethod
+    def test_accessor_planning_retains_exports_and_restores_view(
+        tmp_path: Path,
+    ) -> None:
+        """Accessor plans retain inherited exports and restore borrowed views."""
+        rule = FlextInfraCodemodLoopPhaseAccessorRename.automated_rules()[0]
+        root, package = u.Tests.create_lazy_init_workspace(
+            tmp_path,
+            project_name=rule.origin.replace("_", "-"),
+            package_name=rule.origin,
+        )
+        initializer = package / c.Infra.INIT_PY
+        provider = package / "legacy.py"
+        consumer = package / "consumer.py"
+        provider_source = f"def {rule.source_name}(flag):\n    return flag\n"
+        physical_consumer = "VALUE = 'physical'\n"
+        provider.write_text(provider_source, encoding=c.DEFAULT_ENCODING)
+        consumer.write_text(physical_consumer, encoding=c.DEFAULT_ENCODING)
+        planned_initializer = f"from .legacy import {rule.source_name}\n"
+        proposed_consumer = (
+            f"from {rule.origin} import {rule.source_name}\n"
+            f"VALUE = {rule.source_name}(True)\n"
+        )
+        originals = tuple(
+            tm.ok(u.Cli.atomic_read_binary_file_state(path, required=True))
+            for path in (initializer, provider, consumer)
+        )
+        sources = {provider: provider_source, consumer: proposed_consumer}
+        frozen = dict(sources)
+        seed = tm.ok(codemod.FlextInfraCodemodSemanticApply.build_source_plan(root))
+        with codemod.FlextInfraCodemodSemanticApply.planning_workspace(
+            root, seed, {initializer: planned_initializer}
+        ) as workspace:
+            phase = FlextInfraCodemodLoopPhaseAccessorRename(workspace.rope_project)
+            edits = {
+                edit.file_path: edit
+                for edit in phase.plan_edits(root, workspace, sources)
+            }
+            tm.that(set(edits), eq={provider, consumer})
+            for path, source in sources.items():
+                tm.that(edits[path].original_source, eq=source)
+                tm.that(
+                    edits[path].updated_source,
+                    eq=source.replace(rule.source_name, rule.replacement_name),
+                )
+            tm.that(sources, eq=frozen)
+            tm.that(workspace.source(initializer), eq=planned_initializer)
+            tm.that(workspace.source(consumer), eq=physical_consumer)
+            tm.ok(u.Cli.atomic_verify_binary_file_states(originals))
+            expression = next(
+                entry
+                for entry in phase.migration_rules()
+                if entry.operation == "normalize-field"
+            )
+            unresolved = (
+                "def unresolved(value):\n"
+                f"    return value.{expression.source_name}\n"
+            )
+            with u.Tests.raises(ValueError, match="accessor receiver"):
+                phase.plan_edits(root, workspace, {consumer: unresolved})
+            tm.that(workspace.source(initializer), eq=planned_initializer)
+            tm.that(workspace.source(provider), eq=provider_source)
+            tm.that(workspace.source(consumer), eq=physical_consumer)
+            tm.ok(u.Cli.atomic_verify_binary_file_states(originals))
+        tm.ok(u.Cli.atomic_verify_binary_file_states(originals))
