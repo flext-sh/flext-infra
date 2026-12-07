@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from hashlib import file_digest
 from pathlib import Path
 
 from git import GitCommandError, Repo
@@ -18,7 +19,37 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
     """Own worktree removal operations."""
 
     @staticmethod
-    def _ignored_receipt(repo: Repo, root: Path) -> p.Infra.GitIgnoredRetirementReceipt:
+    def _retained_ignored(path: Path, peer: Path, boundary: Path) -> bool:
+        """Prove a surviving link target or a byte-identical regular file.
+
+        Returns:
+            Whether the named content already survives retirement.
+
+        """
+        if path.is_symlink():
+            try:
+                return not path.resolve(strict=True).is_relative_to(boundary)
+            except (OSError, RuntimeError):
+                return False
+        if peer.is_symlink() or not path.is_file() or not peer.is_file():
+            return False
+        if path.stat().st_size != peer.stat().st_size:
+            return False
+        with path.open("rb") as left, peer.open("rb") as right:
+            return (
+                file_digest(left, "sha256").digest()
+                == file_digest(right, "sha256").digest()
+            )
+
+    @classmethod
+    def _ignored_receipt(
+        cls,
+        repo: Repo,
+        root: Path,
+        *,
+        reference: Path | None = None,
+        retired_root: Path | None = None,
+    ) -> p.Infra.GitIgnoredRetirementReceipt:
         """Classify every ignored path as regenerable or requiring preservation.
 
         Returns:
@@ -39,7 +70,7 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
                 with tag.open("rb") as contents:
                     if contents.read(len(signature)) == signature:
                         caches.add(tag.parent)
-        bytecode = cache = 0
+        bytecode = cache = retained = 0
         preserved: list[str] = []
         for raw in ignored:
             path = root / raw
@@ -60,6 +91,10 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
                     preserved.append(raw)
             elif caches.intersection(path.parents):
                 cache += 1
+            elif reference is not None and cls._retained_ignored(
+                path, reference / raw, retired_root or root
+            ):
+                retained += 1
             else:
                 preserved.append(raw)
         return m.Infra.GitIgnoredRetirementReceipt(
@@ -67,6 +102,7 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
             ignored=len(ignored),
             regenerable_bytecode=bytecode,
             regenerable_cache=cache,
+            retained_elsewhere=retained,
             preserved=tuple(preserved),
         )
 
@@ -166,7 +202,11 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
 
     @classmethod
     def _verify_worktree_clean(
-        cls, source_root: Path, worktree_root: Path
+        cls,
+        source_root: Path,
+        worktree_root: Path,
+        *,
+        accept_retained_ignored: bool = False,
     ) -> p.Result[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]]:
         """Inspect working bytes and nested repositories without index refresh.
 
@@ -204,7 +244,14 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
                     return r[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]].fail(
                         f"dirty {scope}: {root}"
                     )
-                receipt = cls._ignored_receipt(repo, root)
+                receipt = cls._ignored_receipt(
+                    repo,
+                    root,
+                    reference=source_root / relative
+                    if accept_retained_ignored
+                    else None,
+                    retired_root=removed_roots[0],
+                )
                 blockers.extend(str(root / raw) for raw in receipt.preserved)
                 receipts.append(receipt)
                 if blockers:
@@ -222,9 +269,12 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
                     )
         if blockers:
             ignored = sum(receipt.ignored for receipt in receipts)
+            sample = blockers[:8]
+            remaining = len(blockers) - len(sample)
+            suffix = f" ({remaining} more)" if remaining else ""
             return r[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]].fail(
                 f"{len(blockers)} of {ignored} ignored files require "
-                f"preservation: {', '.join(blockers)}"
+                f"preservation: {', '.join(sample)}{suffix}"
             )
         return r[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]].ok(tuple(receipts))
 
@@ -233,12 +283,16 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
         cls,
         source_root: Path,
         worktree_root: Path,
+        *,
+        accept_retained_ignored: bool = False,
     ) -> p.Result[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]]:
         """Remove the selected worktree once it is registered, unlocked and clean.
 
         Git refuses to remove a worktree that contains submodules unless
         forced; the preflight has already proven it and every nested
         submodule clean, so only such a superproject worktree is forced.
+        With opt-in, identical copies and links with surviving targets are
+        counted in the same read-only preflight as sources, caches and reports.
 
         Returns:
             One balanced receipt per removed checkout: every ignored path was
@@ -250,7 +304,11 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
             preflight = cls._preflight_clean_worktree(source_root, worktree_root)
             if preflight.failure:
                 return receipts.from_failure(preflight)
-            clean = cls._verify_worktree_clean(source_root, worktree_root)
+            clean = cls._verify_worktree_clean(
+                source_root,
+                worktree_root,
+                accept_retained_ignored=accept_retained_ignored,
+            )
             if clean.failure:
                 return clean
             preflight.value.git.worktree(
