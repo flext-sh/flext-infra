@@ -34,8 +34,10 @@ class TestsFlextInfraPyprojectFailureContext:
             ),
             (
                 u.Infra.read_project_metadata_state(tmp_path),
-                f"cannot read project metadata from {tmp_path}: "
-                f"{c.PYPROJECT_FILENAME} is not valid TOML",
+                (
+                    f"cannot read project metadata from {tmp_path}: "
+                    f"{c.PYPROJECT_FILENAME} is not valid TOML"
+                ),
             ),
         ):
             tm.fail(result, has=context)
