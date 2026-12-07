@@ -1,6 +1,9 @@
 # Execution context
 
-<!-- Revision 2026-12-02.1; supersedes 2026-12-01.3; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!--
+Revision 2026-12-06.6; supersedes 2026-12-06.5.
+Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
+-->
 
 <!-- TOC START -->
 
@@ -3716,10 +3719,16 @@ or link them into published documentation without explicit publication authoriza
 
 `flext-infra refactor mod --check` inspects the governed source inventory without
 rewriting it. Its typed rule and law selectors retain their declared scope.
-Native `isinstance` and None assertions retain Python's type narrowing. Assertions
-with a message retain its evaluation on failure. Their automatic matcher rewrites
-are retired: unused return values lose narrowing, while generated conditionals
-duplicate language behavior. Explicit matcher calls remain available for observations.
+The elected `TEST_ASSERT_TO_MATCHER` phase plans matcher rewrites from logical
+assertion statements ([PR #2195](https://github.com/flext-sh/flext-infra/pull/2195)).
+Multi-line asserts with an internal comment remain for review to preserve their
+content.
+Checks of function-local names use `name = tm.instance(name, Type)` for a
+single `isinstance` type and `name = tm.not_none(name)` for `name is not None`,
+preserving the typed return. Global and nonlocal names remain observations
+without a new local assignment. Messages other than literal strings must remain
+unevaluated until failure: `if not (...): tm.reject(message)`. Literal string
+messages use `msg=`. Explicit matcher calls remain available for observations.
 The text catalog composes Infra's shared rules with each project's local
 `config/rules/mod/sed.yaml`. A domain-specific rule belongs to that project's
 catalog; copying it into the shared catalog creates an ambiguous owner and blocks
@@ -4026,11 +4035,17 @@ The CLI entry profiles the whole command once. The generated gen, mod, check and
 tests recipes declare the destination through `FLEXT_INFRA_PROFILE_OUTPUT` (make
 `generation_profile_path`, `modification_profile_path`, `check_profile_path` and
 `tests_profile_path`).
+The clock elects the immutable capture path and asks the report owner to prepare
+its publication before creating directories, starting the profiler or invoking
+the command. That preparation validates one report model. Finalization rechecks
+the current paths through the report owner's single admission policy before
+reading or rendering the same model; the captured operation may have moved its
+directory. Nested operations join the current capture before this preparation
+and create no additional report destination. When execution refuses a current
+report path, its typed result carries the original exception; the CLI finalizer
+propagates that cause through `unwrap()`.
 The check route's captured checker child writes its own profile beside its gate
-receipts. The private
-`flext_infra._profile_entry` module survives only as a deprecated pass-through for
-Makefiles not yet regenerated, and is deleted once none calls it (bead
-`flext-dngq7`). Raw profiles,
+receipts. Profiling enters through the public `python -m flext_infra` CLI. Raw profiles,
 including the existing clock's immutable per-invocation versions, remain in the
 authenticated exact worktree Git control directory's report tree; they are not
 copied into the source repository. The report reader admits a selected native
