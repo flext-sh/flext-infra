@@ -199,15 +199,15 @@ class TestsFlextInfraReleaseCheckoutCredentials:
         )
 
     @c.Tests.MARK.parametrize(
-        (c.HandlerType.EVENT, "tag", "succeeds", "release", "matching_head"),
+        (c.HandlerType.EVENT, "tag", "expect"),
         [
-            ("push", "", True, False, True),
-            ("workflow_run", "", True, False, True),
-            ("workflow_run", "", True, True, True),
-            ("workflow_run", "", False, False, False),
-            ("workflow_dispatch", "fixture-release", True, True, True),
-            ("workflow_dispatch", "", True, False, True),
-            ("workflow_dispatch", "$(touch injected)", False, False, True),
+            ("push", "", (True, False, True)),
+            ("workflow_run", "", (True, False, True)),
+            ("workflow_run", "", (True, True, True)),
+            ("workflow_run", "", (False, False, False)),
+            ("workflow_dispatch", "fixture-release", (True, True, True)),
+            ("workflow_dispatch", "", (True, False, True)),
+            ("workflow_dispatch", "$(touch injected)", (False, False, True)),
         ],
     )
     def test_dispatch_identity_preserves_native_candidate(
@@ -216,11 +216,10 @@ class TestsFlextInfraReleaseCheckoutCredentials:
         event: str,
         tag: str,
         *,
-        succeeds: bool,
-        release: bool,
-        matching_head: bool,
+        expect: tuple[bool, bool, bool],
     ) -> None:
         """Native Git retains the candidate and rejects an unrelated upstream SHA."""
+        succeeds, release, matching_head = expect
         jobs = u.Cli.JSON_MAPPING_ADAPTER.validate_python(self.render_release()["jobs"])
         identity = u.Cli.JSON_MAPPING_ADAPTER.validate_python(jobs["identity"])
         steps = u.json_list_adapter().validate_python(identity["steps"])

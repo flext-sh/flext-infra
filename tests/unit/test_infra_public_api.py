@@ -9,7 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import flext_infra
-from flext_infra import codegen
+from flext_infra import codegen, t
 from tests import FlextInfra, FlextInfraCli, c, infra, m, settings, tm, u
 
 
@@ -173,7 +173,7 @@ class TestsFlextInfraPublicApi:
             tm.ok(u.Cli.json_loads(formatter({"message": "ready"}))),
             eq={"message": "ready"},
         )
-        payload = {"message": "\ud800"}
+        payload: dict[str, t.JsonValue] = {"message": "\ud800"}
         normalized = u.normalize_to_json_value(payload)
         failure = u.Cli.json_dumps(normalized)
         tm.fail(failure)
