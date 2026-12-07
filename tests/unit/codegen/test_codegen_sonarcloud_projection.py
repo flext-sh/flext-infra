@@ -29,7 +29,7 @@ class TestsFlextInfraCodegenSonarcloudProjection:
         inputs = tm.ok(u.Infra.load_codegen_inputs(root))
         codegen = inputs.spec
         spec = m.Infra.SonarcloudRenderSpec(
-            sonarcloud=codegen.sonarcloud,
+            sonarcloud=m.Infra.SonarcloudSpec.model_validate(codegen.sonarcloud),
             tests_dir=c.Infra.DIR_TESTS,
             rule_test_dirs=(
                 FlextInfraCodemodSnapshotReconciler.project_test_directories(
