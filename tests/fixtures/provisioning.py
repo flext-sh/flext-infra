@@ -585,6 +585,7 @@ def _provision_infra_checkout(run_root: Path, scenario: str) -> None:
         u.Tests.run_isolated_make(
             ["--no-print-directory", "setup"],
             cwd=root,
+            env={"MISE_TRUSTED_CONFIG_PATHS": str(root)},
             private_env={
                 "GITHUB_TOKEN": t.SecretStr(u.Tests.FIXTURE_GITHUB_CREDENTIAL),
             },

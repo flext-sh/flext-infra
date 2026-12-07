@@ -64,7 +64,8 @@ class FlextInfraUtilitiesGateAdmission:
 
         Returns:
             ``capacity_normal`` when no pressure source is declared or the
-            level is normal, otherwise ``capacity_high``.
+            level is normal, otherwise ``capacity_high``. The ``capacity_full``
+            cap of the full forms is applied by the admission loop, not here.
 
         Raises:
             ValueError: If the declared source is not an absolute path.
@@ -90,6 +91,53 @@ class FlextInfraUtilitiesGateAdmission:
         if snapshot.level is c.Infra.HostPressureLevel.NORMAL:
             return policy.capacity_normal
         return policy.capacity_high
+
+    @staticmethod
+    def gate_admission_mod_gate(*, selection: bool) -> str:
+        """Name the admission gate of one ``make mod`` run.
+
+        Returns:
+            ``mod`` for a LAWS/RULES selection, otherwise ``mod-full``.
+
+        """
+        if selection:
+            return c.Infra.GATE_ADMISSION_MODIFICATION
+        return c.Infra.GATE_ADMISSION_MODIFICATION_FULL
+
+    @staticmethod
+    def gate_admission_check_gate(*, complete: bool, converge: bool) -> str:
+        """Name the admission gate of one ``make check`` run.
+
+        A converging check writes the workspace, so its gate is a mutating one.
+
+        Returns:
+            ``check``, ``check-converge``, ``check-full`` or
+            ``check-full-converge``.
+
+        """
+        return {
+            (True, True): c.Infra.GATE_ADMISSION_CHECK_FULL_CONVERGING,
+            (True, False): c.Infra.VERB_CHECK_FULL,
+            (False, True): c.Infra.GATE_ADMISSION_CHECK_CONVERGING,
+            (False, False): c.Infra.VERB_CHECK,
+        }[complete, converge]
+
+    @staticmethod
+    def gate_admission_check_budget(
+        gates_seconds: int, grace_seconds: int, *, converge: bool
+    ) -> m.Infra.RouteBudgetSpec:
+        """Budget one check from its gates plus, when converging, its convergence.
+
+        Returns:
+            The gate seconds and both grace reserves, plus the declared
+            ``converge`` budget when the check converges first.
+
+        """
+        extra = config.Infra.gate_admission.converge.budget_seconds if converge else 0
+        return m.Infra.RouteBudgetSpec(
+            budget_seconds=gates_seconds + 2 * grace_seconds + extra,
+            grace_seconds=grace_seconds,
+        )
 
     @classmethod
     @contextmanager
@@ -531,13 +579,18 @@ class FlextInfraUtilitiesGateAdmission:
                     )
                     raise RuntimeError(msg) from (renewals[0] if renewals else None)
                 live = cls._sweep(root, own=ticket)
-                capacity = cls.gate_admission_capacity()
                 holders = [record for record in live if record.admitted_at]
+                mine = cls._read(ticket)
+                capacity = cls.gate_admission_capacity()
+                if any(
+                    record.gate in c.Infra.GATE_ADMISSION_FULL_GATES
+                    for record in (*holders, mine)
+                ):
+                    capacity = min(capacity, config.Infra.gate_admission.capacity_full)
                 waiting = sorted(
                     (record for record in live if record.admitted_at is None),
                     key=lambda record: record.sequence,
                 )
-                mine = cls._read(ticket)
                 blocked = next(
                     (
                         record

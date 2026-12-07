@@ -16,6 +16,7 @@ class TestsFlextInfraConstantsLiteral:
     """Exercise the constants phase through its public planning boundary."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("literal_source", "return_source"),
         [

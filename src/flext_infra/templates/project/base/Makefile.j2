@@ -19,12 +19,11 @@ $(shell awk -v reference="{{ reference }}" 'index($$0, reference) { count++ } EN
     (the CI token selects the check partition), so adding or deleting a gate
     never desynchronizes a generated Makefile. -#}
 {%- macro check_run(gate_set, extra="") -%}$(PROJECT_FLEXT_INFRA) check run --repository-root "$(PROJECT_ROOT)" --gate-set {{ gate_set }}{{ extra }}{%- endmacro -%}
-{#- One process verifies the selected phase: primary captures prerequisites;
-    complete captures the context's gate partition, then checks projections
-    and documentation outside the commit-hook context. Local convergence
-    belongs to the Make handler before this read-only route. -#}
+{#- Workspace check owns local convergence and verifies the selected phase:
+    primary captures prerequisites; complete captures the context's gate
+    partition, then checks projections and documentation outside commit hooks. -#}
 {%- macro local_check_body() -%}
-{{ "\t" }}@$(if $(CHECK_PROFILE),FLEXT_INFRA_PROFILE=$(CHECK_PROFILE) ,)FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/{{ make.check_profile_path }}" $(PROJECT_FLEXT_INFRA) {{ workspace_cli_group }} check --repository-root "$(PROJECT_ROOT)"$(if $(CHECK_PHASE), --phase "$$CHECK_PHASE")
+{{ "\t" }}@$(if $(CHECK_PROFILE),FLEXT_INFRA_PROFILE=$(CHECK_PROFILE) ,)$(if $(filter {{ make.ci.pre_commit_value }},$({{ make.ci.variable }})),{{ make.ci.variable }}={{ make.ci.pre_commit_value }} )FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/{{ make.check_profile_path }}" $(PROJECT_FLEXT_INFRA) {{ workspace_cli_group }} check --repository-root "$(PROJECT_ROOT)"$(if $(CHECK_PHASE), --phase "$$CHECK_PHASE")
 {%- endmacro -%}
 {%- macro fmt_body() -%}
 {{ "\t" }}@{{ check_run("fmt", " --scope self --apply") }}
@@ -122,7 +121,10 @@ $(error The run limits require systemd-run and a cgroup v2 user manager)
 endif
 export PYTHON_CPU_COUNT := $(ADMISSION_MAX_PROCESSES)
 override SHELL := $(ADMISSION_SYSTEMD_RUN)
-override .SHELLFLAGS := --user --scope --quiet --collect --expand-environment=no -p CPUWeight=idle -p IOWeight=1 -p MemoryMax=$(ADMISSION_MEMORY_LIMIT_BYTES) -p CPUQuota=$(ADMISSION_MAX_PROCESSES)00% -- /bin/sh -c
+# --slice-inherit nests each recipe scope inside the caller's slice, so a
+# runner's outer cgroup still bounds it (inner <= outer; operator order
+# 2026-12-05, host load fix).
+override .SHELLFLAGS := --user --scope --slice-inherit --quiet --collect --expand-environment=no -p CPUWeight=idle -p IOWeight=1 -p MemoryMax=$(ADMISSION_MEMORY_LIMIT_BYTES) -p CPUQuota=$(ADMISSION_MAX_PROCESSES)00% -- /bin/sh -c
 endif
 # End SECTION: host admission
 ifneq ($(strip $(MAKEFILES)),)
@@ -1112,14 +1114,14 @@ _builtin_build_artifacts:
 # make.check_gates_ci, CI={{ make.ci.pre_commit_value }} (the commit hook) runs
 # make.pre_commit_check_gates, CI={{ make.ci.local_value }} runs
 # make.check_gates_local, and an absent CI token runs every active gate.
-# Outside CI and the commit hook, every phase first converges generation,
-# repair and formatting: passes repeat until Git trees for the root and declared
-# members stop changing; a workspace still moving after
+# Outside CI and the commit hook, the admitted check route first converges
+# generation, repair and formatting inside its own queue ticket: passes repeat
+# until Git trees for the root and declared members stop changing; a workspace
+# still moving after
 # CHECK_CONVERGE_MAX_PASSES passes fails. CI={{ make.ci.value }} converges
 # nothing, so its read-only gates fail when any byte would change.
 override CHECK_CONVERGE_MAX_PASSES := 5
 _builtin_check_all: _builtin_require_environment
-{{ "\t" }}@$(if $(filter Y {{ make.ci.pre_commit_value }},$(CI)),,$(SELF_MAKE) _builtin_converge_all)
 {{ local_check_body() }}
 
 _builtin_converge_all: _builtin_require_environment

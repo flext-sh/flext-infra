@@ -56,7 +56,7 @@ override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(filter chec
 override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(and $(filter check-full,$(verb)),$(filter C,$(CI))),check,$(verb)))
 override ADMISSION_VERB := $(if $(word 2,$(ADMISSION_VERBS)),,$(ADMISSION_VERBS))
 override ADMISSION_MAX_LOAD5 := 20.0
-override ADMISSION_MEMORY_LIMIT_BYTES := 5368709120
+override ADMISSION_MEMORY_LIMIT_BYTES := 8589934592
 override ADMISSION_MAX_PROCESSES := 2
 ifneq ($(filter $(ADMISSION_VERBS),check-full tests-full mod-full),)
 override ADMISSION_LOAD5 := $(shell awk -v limit=$(ADMISSION_MAX_LOAD5) '$$2 > limit { print $$2 }' /proc/loadavg)
@@ -78,7 +78,10 @@ $(error The run limits require systemd-run and a cgroup v2 user manager)
 endif
 export PYTHON_CPU_COUNT := $(ADMISSION_MAX_PROCESSES)
 override SHELL := $(ADMISSION_SYSTEMD_RUN)
-override .SHELLFLAGS := --user --scope --quiet --collect --expand-environment=no -p CPUWeight=idle -p IOWeight=1 -p MemoryMax=$(ADMISSION_MEMORY_LIMIT_BYTES) -p CPUQuota=$(ADMISSION_MAX_PROCESSES)00% -- /bin/sh -c
+# --slice-inherit nests each recipe scope inside the caller's slice, so a
+# runner's outer cgroup still bounds it (inner <= outer; operator order
+# 2026-12-05, host load fix).
+override .SHELLFLAGS := --user --scope --slice-inherit --quiet --collect --expand-environment=no -p CPUWeight=idle -p IOWeight=1 -p MemoryMax=$(ADMISSION_MEMORY_LIMIT_BYTES) -p CPUQuota=$(ADMISSION_MAX_PROCESSES)00% -- /bin/sh -c
 endif
 # End SECTION: host admission
 ifneq ($(strip $(MAKEFILES)),)
@@ -1258,12 +1261,12 @@ _builtin_setup_submodules:
 	IFS=' '; \
 	if [ -z "$${absent}" ]; then exit 0; fi; \
 	set -- $${absent}; \
-	clone_waves=$$(( ($$# + 8 - 1) / 8 )); \
+	clone_waves=$$(( ($$# + 2 - 1) / 2 )); \
 	credential_helper='!f() { if [ "$$1" = get ]; then printf "username=x-access-token\npassword=%s\n" "$${GITHUB_TOKEN}"; fi; }; f'; \
 	GIT_TERMINAL_PROMPT=0 timeout --signal=TERM --kill-after=5s "$$(( clone_waves * 120 ))s" \
 		git -C "$${root}" -c credential.helper= \
 		-c "credential.https://$${GH_HOST:-github.com}.helper=$${credential_helper}" \
-		submodule update --init --checkout --depth 1 --jobs "8" -- "$$@"
+		submodule update --init --checkout --depth 1 --jobs "2" -- "$$@"
 _builtin_setup_submodules: _builtin_require_workspace
 
 # A provisioned local setup needs no GitHub credential. Mise and Git receive
@@ -1624,15 +1627,15 @@ _builtin_build_artifacts:
 # make.check_gates_ci, CI=C (the commit hook) runs
 # make.pre_commit_check_gates, CI=N runs
 # make.check_gates_local, and an absent CI token runs every active gate.
-# Outside CI and the commit hook, every phase first converges generation,
-# repair and formatting: passes repeat until Git trees for the root and declared
-# members stop changing; a workspace still moving after
+# Outside CI and the commit hook, the admitted check route first converges
+# generation, repair and formatting inside its own queue ticket: passes repeat
+# until Git trees for the root and declared members stop changing; a workspace
+# still moving after
 # CHECK_CONVERGE_MAX_PASSES passes fails. CI=Y converges
 # nothing, so its read-only gates fail when any byte would change.
 override CHECK_CONVERGE_MAX_PASSES := 5
 _builtin_check_all: _builtin_require_environment
-	@$(if $(filter Y C,$(CI)),,$(SELF_MAKE) _builtin_converge_all)
-	@$(if $(CHECK_PROFILE),FLEXT_INFRA_PROFILE=$(CHECK_PROFILE) ,)FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/.reports/check/route.pstats" $(PROJECT_FLEXT_INFRA) workspace check --repository-root "$(PROJECT_ROOT)"$(if $(CHECK_PHASE), --phase "$$CHECK_PHASE")
+	@$(if $(CHECK_PROFILE),FLEXT_INFRA_PROFILE=$(CHECK_PROFILE) ,)$(if $(filter C,$(CI)),CI=C )FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/.reports/check/route.pstats" $(PROJECT_FLEXT_INFRA) workspace check --repository-root "$(PROJECT_ROOT)"$(if $(CHECK_PHASE), --phase "$$CHECK_PHASE")
 
 _builtin_converge_all: _builtin_require_environment
 	@snapshot() ( \

@@ -14,6 +14,8 @@ from pathlib import Path
 from flext_infra.validate import FlextInfraValidateFreshImport
 from tests import c, m, p, tm, u
 
+pytestmark = c.Tests.MARK.slow
+
 
 def _probe_publication(
     package: Path,
@@ -295,6 +297,7 @@ class TestsFlextInfraFreshImportPublication:
         tm.that(report.violations[0], has="Traceback")
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("script_group", ["scripts", "gui-scripts"])
     @c.Tests.MARK.parametrize("target_exists", [False, True])
     def test_declared_script_failure_blocks_publication(

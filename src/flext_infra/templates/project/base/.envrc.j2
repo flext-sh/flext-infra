@@ -38,11 +38,15 @@ else
   mise_data_root="${MISE_DATA_DIR:-${XDG_DATA_HOME:-${HOME}/{{ toolchain.mise_bootstrap.posix_data_home }}}/{{ toolchain.mise_bootstrap.data_dir_name }}}"
   bootstrap_mise="${mise_data_root}/{{ toolchain.mise_bootstrap_binary }}"
 fi
+# Native mise.exe does not convert POSIX environment paths: on Windows the
+# exported data root is the Windows form of the same directory, while the
+# shell keeps the POSIX form for its own paths.
 if [[ "${OS:-}" == Windows_NT ]]; then
-  export MISE_DATA_DIR="${MISE_DATA_DIR:-${LOCALAPPDATA}/mise}"
+  MISE_DATA_DIR="$(cygpath --windows "${mise_data_root}")" || return $?
 else
-  export MISE_DATA_DIR="${mise_data_root}"
+  MISE_DATA_DIR="${mise_data_root}"
 fi
+export MISE_DATA_DIR
 readonly MISE_DATA_DIR mise_data_root
 GIT_DISCOVERY_ROOT="$( {{ git_root_reader('"${PROJECT_ROOT}"') }} )"
 BOOTSTRAP_ROOT="$( {{ bootstrap_root_reader('"${PROJECT_ROOT}"', '"${GIT_DISCOVERY_ROOT}"') }} )"
@@ -86,21 +90,7 @@ export PYTHONUNBUFFERED=1
 
 # === SECTION: local overrides (managed) ===
 # Source: existing local settings; physical ownership is not an override.
-reader_mise_before_local="${bootstrap_mise}"
 source_env_if_exists "${PROJECT_ROOT}/.envrc.local"
-resolve_mise_paths
-# A MISE_DATA_DIR set in .envrc.local selects another Mise install; the reader
-# chain above ran with the earlier one, so it is read again with this one and
-# must name the same runtime owner, or activation stops instead of mixing both.
-if [[ "${bootstrap_mise}" != "${reader_mise_before_local}" ]]; then
-  local_runtime_root="$( {{ runtime_root_reader('"${PROJECT_ROOT}"', '"${BOOTSTRAP_ROOT}"', uv_tool, native_environment_unset, mise_config_filename, reader_mise='"${bootstrap_mise}"') }} )"
-  if [[ "${local_runtime_root}" != "${RUNTIME_ROOT}" ]]; then
-    log_error "MISE_DATA_DIR from .envrc.local resolves runtime owner ${local_runtime_root}, not ${RUNTIME_ROOT}; set it before activation"
-    return 1
-  fi
-  unset local_runtime_root
-fi
-unset reader_mise_before_local
 readonly bootstrap_mise
 # End SECTION: local overrides
 

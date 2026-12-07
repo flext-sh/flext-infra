@@ -93,6 +93,7 @@ class TestsFlextInfraWorkspaceLockCompleteness:
             eq=package,
         )
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "provisioned_infra_checkout", ["lock-completeness-native"], indirect=True
     )
@@ -107,6 +108,7 @@ class TestsFlextInfraWorkspaceLockCompleteness:
         tm.ok(FlextInfraWorkspaceLockCompleteness.verify_lock(locked_project))
         tm.that(lock.read_bytes(), eq=before)
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "provisioned_infra_checkout", ["lock-completeness-malformed"], indirect=True
     )
@@ -129,6 +131,7 @@ class TestsFlextInfraWorkspaceLockCompleteness:
         tm.fail(FlextInfraWorkspaceLockCompleteness.verify_lock(locked_project))
         tm.that(lock.read_bytes(), eq=before)
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "provisioned_infra_checkout", ["lock-completeness-partial"], indirect=True
     )

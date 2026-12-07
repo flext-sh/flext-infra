@@ -119,6 +119,15 @@ class FlextInfraProtocolsConfigStatic:
             ...
 
         @property
+        def capacity_full(self) -> t.PositiveInt:
+            """Structural member projected from the owning model.
+
+            Concurrent heavy gates admitted while a full form (check-full, tests-
+            full) holds or waits for its slot.
+            """
+            ...
+
+        @property
         def heartbeat_seconds(self) -> t.PositiveInt:
             """Ceiling of the interval a live ticket renews."""
             ...
@@ -136,6 +145,11 @@ class FlextInfraProtocolsConfigStatic:
         @property
         def modification(self) -> FlextInfraProtocolsConfigStatic.RouteBudgetSpec:
             """Budget of refactor mod after admission."""
+            ...
+
+        @property
+        def converge(self) -> FlextInfraProtocolsConfigStatic.RouteBudgetSpec:
+            """Budget the local convergence adds to a converging check."""
             ...
 
         @property

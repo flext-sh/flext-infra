@@ -100,7 +100,7 @@ class FlextInfraUtilitiesDocsBuild:
             / c.Infra.DEFAULT_DOCS_OUTPUT_DIR
             / f"{c.Infra.DIR_SITE}{site_suffix}"
         )
-        FlextInfraUtilitiesDocsBuild._run_mkapi(settings, site_dir)
+        FlextInfraUtilitiesDocsBuild._run_mkapi(scope, settings, site_dir)
         return m.Infra.DocsPhaseReport(
             phase="build",
             scope=scope.name,
@@ -112,7 +112,11 @@ class FlextInfraUtilitiesDocsBuild:
         )
 
     @staticmethod
-    def _run_mkapi(settings: Path, site_dir: Path) -> None:
+    def _run_mkapi(
+        scope: p.Infra.DocScope,
+        settings: Path,
+        site_dir: Path,
+    ) -> None:
         """Run the docs engine's native strict build as a child process."""
         with u.Cli.file_changes_lock(
             FlextInfraUtilitiesDocsBase.docs_output_lock_path(settings.parent),
@@ -125,7 +129,7 @@ class FlextInfraUtilitiesDocsBuild:
                 created=created,
             ).unwrap()
             u.Cli.verify_guarded_directory_chain(plan, created)
-            u.Cli.run_checked(
+            result = u.Cli.run_checked(
                 (
                     sys.executable,
                     "-m",
@@ -139,8 +143,60 @@ class FlextInfraUtilitiesDocsBuild:
                     str(site_dir),
                 ),
                 cwd=settings.parent,
-            ).unwrap()
+            )
+            try:
+                result.unwrap()
+            except BaseException as primary:
+                try:
+                    FlextInfraUtilitiesDocsBuild._write_failed_build_reports(
+                        scope,
+                        result,
+                        settings=settings,
+                        site_dir=site_dir,
+                    )
+                except c.EXC_OS_RUNTIME_TYPE as publication_failure:
+                    primary.add_note(
+                        "docs build receipt publication failed: "
+                        f"{publication_failure}",
+                    )
+                raise
             u.Cli.verify_guarded_directory_chain(plan, created)
+
+    @staticmethod
+    def _write_failed_build_reports(
+        scope: p.Infra.DocScope,
+        result: p.Result[bool],
+        *,
+        settings: Path,
+        site_dir: Path,
+    ) -> None:
+        """Persist structured failure evidence without copying child diagnostics."""
+        process: p.Cli.ProcessOutcome | None = None
+        match result.error_data:
+            case {
+                c.Cli.PROCESS_EXIT_CODE_KEY: int(return_code),
+                c.Cli.PROCESS_TIMED_OUT_KEY: bool(timed_out),
+                c.Cli.PROCESS_FORWARDED_SIGNAL_KEY: (int() | None) as signal,
+            } if not isinstance(return_code, bool) and not isinstance(signal, bool):
+                process = m.Cli.ProcessOutcome(
+                    raw_return_code=return_code,
+                    timed_out=timed_out,
+                    forwarded_signal=signal,
+                )
+        report = m.Infra.DocsPhaseReport(
+            phase="build",
+            scope=scope.name,
+            result=c.Infra.ResultStatus.FAIL,
+            reason=f"strict build failed ({settings.name})",
+            site_dir=site_dir.as_posix(),
+            strict=True,
+            passed=False,
+        )
+        FlextInfraUtilitiesDocsBuild.docs_write_build_reports(
+            scope,
+            report,
+            process=process,
+        )
 
     @staticmethod
     def docs_serve_mkdocs(
@@ -194,22 +250,36 @@ class FlextInfraUtilitiesDocsBuild:
     def docs_write_build_reports(
         scope: p.Infra.DocScope,
         report: p.Infra.DocsPhaseReport,
+        *,
+        process: p.Cli.ProcessOutcome | None = None,
     ) -> None:
-        """Persist the standard build summary and markdown report."""
-        _ = u.Cli.json_write(
-            scope.report_dir / "build-summary.json",
-            {c.Infra.RK_SUMMARY: report.model_dump(mode="json")},
+        """Persist the build report and its optional native process outcome."""
+        payload = {c.Infra.RK_SUMMARY: report.model_dump(mode="json")}
+        if process is not None:
+            payload["process"] = m.Cli.ProcessOutcome.model_validate(
+                process, from_attributes=True
+            ).model_dump(mode="json")
+        _ = FlextInfraUtilitiesDocsBase.write_json_report(
+            scope.report_dir / c.Infra.DOCS_BUILD_SUMMARY_FILENAME,
+            payload,
         ).unwrap()
+        lines = [
+            "# Docs Build Report",
+            "",
+            f"Scope: {report.scope}",
+            f"Result: {report.result}",
+            f"Reason: {report.reason}",
+            f"Site dir: {report.site_dir}",
+        ]
+        if process is not None:
+            lines.extend((
+                f"Return code: {process.raw_return_code}",
+                f"Timed out: {process.timed_out}",
+                f"Forwarded signal: {process.forwarded_signal}",
+            ))
         _ = FlextInfraUtilitiesDocsBase.write_markdown(
-            scope.report_dir / "build-report.md",
-            [
-                "# Docs Build Report",
-                "",
-                f"Scope: {report.scope}",
-                f"Result: {report.result}",
-                f"Reason: {report.reason}",
-                f"Site dir: {report.site_dir}",
-            ],
+            scope.report_dir / c.Infra.DOCS_BUILD_REPORT_FILENAME,
+            lines,
         ).unwrap()
 
 

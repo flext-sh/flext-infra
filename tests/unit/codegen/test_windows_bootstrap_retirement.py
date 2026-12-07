@@ -17,6 +17,7 @@ class TestsFlextInfraWindowsBootstrapRetirement:
     """Exercise native Windows provenance through real plans and publication."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("content", "expected_retirement"),
         [

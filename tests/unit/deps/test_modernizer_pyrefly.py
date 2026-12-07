@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
+@c.Tests.MARK.usefixtures("pyproject_conform_runtime")
 class TestsFlextInfraModernizerPyrefly:
     """Tests pyrefly settings phase behavior."""
 
@@ -267,6 +268,7 @@ class TestsFlextInfraModernizerPyrefly:
         tm.that(list(u.Tests.strings(pyrefly[c.Infra.PROJECT_INCLUDES])), eq=[])
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_render_context_includes_live_roots_the_scaffold_never_creates(
         tmp_path: Path,
     ) -> None:

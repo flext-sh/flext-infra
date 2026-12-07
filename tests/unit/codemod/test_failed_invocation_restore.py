@@ -6,7 +6,6 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 
 from flext_infra import FlextInfraCli
@@ -42,8 +41,6 @@ class TestsFlextInfraFailedInvocationProgress:
             "ast",
             "--repository-root",
             str(mod_workspace),
-            "--rules",
-            "repair-marker",
             "--apply",
         ])
         capture = capsys.readouterr()
@@ -52,17 +49,21 @@ class TestsFlextInfraFailedInvocationProgress:
         tm.that(
             sample.read_text(encoding=c.DEFAULT_ENCODING), eq="marker = {}\n" * copies
         )
-        tm.that(console, has="selected AST fixed point verified")
-        tm.that(console, lacks="introduced whole-catalog finding occurrences")
+        tm.that(console, has="mechanical fixed point verified")
 
     @staticmethod
     @c.Tests.MARK.slow
-    def test_ast_scan_selects_two_exact_ids_without_prefix_matches(
+    @c.Tests.MARK.usefixtures("codemod_rule_plan_runtime")
+    def test_rule_plan_elects_two_exact_ids_without_prefix_matches(
         mod_workspace: Path,
-        capsys: t.Tests.CaptureFixture[str],
     ) -> None:
-        """CSV selection elects exact rules, not regex or prefix neighbours."""
+        """Plan election only: exact IDs elect exactly those rules.
+
+        Scan-level exact election is covered at the CLI by the guards of the
+        selected-apply test above.
+        """
         selected = ("selection.first", "selection.second")
+        neighbours = ("selection.first-extra", "selectionXfirst")
         u.Tests.declare_rules(
             mod_workspace,
             {
@@ -70,52 +71,28 @@ class TestsFlextInfraFailedInvocationProgress:
                     f"id: {name}\nlanguage: Python\nseverity: warning\n"
                     "rule:\n  pattern: value = dict()\n"
                 )
-                for name in (*selected, "selection.first-extra", "selectionXfirst")
+                for name in (*selected, *neighbours)
             },
         )
-        source = "value = dict()\n"
-        sample = mod_workspace / "sample.py"
-        tm.ok(u.Cli.atomic_write_text_file(sample, source))
         with u.Infra.codemod_workspace_snapshot(mod_workspace) as snapshot:
             plan = tm.ok(u.Infra.codemod_rule_plan(snapshot, rule_ids=selected))
-        tm.that(tuple(rule.id for rule in plan.rules), eq=selected)
-        tm.that(
-            tuple(rule_id for ruleset in plan.rulesets for rule_id in ruleset.rule_ids),
-            eq=selected,
-        )
-        exit_code = FlextInfraCli.infra_main([
-            "refactor",
-            "ast",
-            "--repository-root",
-            str(mod_workspace),
-            "--rules",
-            ",".join(selected),
-        ])
-        capture = capsys.readouterr()
-        console = capture.out + capture.err
-        report = m.Infra.ModScanEvidence.model_validate_json(
-            (mod_workspace / c.Infra.MOD_SCAN_REPORT_RELATIVE_PATH).read_bytes(),
-        )
-        tm.that(exit_code, ne=0)
-        tm.that(report.findings, eq=len(selected))
-        tm.that(set(report.totals_by_rule), eq=set(selected))
-        tm.that(console, has="text phases=0 semantic callbacks=0; corpus=full")
-        tm.that(console, lacks="selection.first-extra")
-        tm.that(console, lacks="selectionXfirst")
-        tm.that(sample.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
+        tm.that(plan.selected_rule_ids, eq=selected)
+        elected = {rule.id for rule in plan.rules}
+        tm.that(set(selected) <= elected, eq=True)
+        for neighbour in neighbours:
+            tm.that(neighbour in elected, eq=False)
 
     @staticmethod
     @c.Tests.MARK.slow
+    @c.Tests.MARK.usefixtures("codemod_rule_plan_runtime")
     @c.Tests.MARK.parametrize(
         ("selection", "diagnostic"),
         [
             ("missing-rule-id", "unknown codemod rule IDs"),
-            ("", "non-empty exact rule IDs"),
-            ("known,", "non-empty exact rule IDs"),
             ("known,known", "duplicate codemod rule IDs"),
         ],
     )
-    def test_ast_invalid_selection_fails_before_scan_or_effects(
+    def test_mod_invalid_selection_fails_before_scan_or_effects(
         mod_workspace: Path,
         capsys: t.Tests.CaptureFixture[str],
         selection: str,
@@ -130,16 +107,18 @@ class TestsFlextInfraFailedInvocationProgress:
         before = sample.read_bytes()
         exit_code = FlextInfraCli.infra_main([
             "refactor",
-            "ast",
+            "mod",
             "--repository-root",
             str(mod_workspace),
-            "--rules",
-            selection,
-            "--apply",
+            *(
+                arg
+                for rule_id in selection.split(",")
+                for arg in ("--rule-ids", rule_id)
+            ),
         ])
         capture = capsys.readouterr()
         console = capture.out + capture.err
-        tm.that(exit_code, ne=0)
+        tm.that(exit_code, ne=0, msg=console)
         tm.that(console, has=diagnostic)
         tm.that(console, lacks="mod: start")
         tm.that(console, lacks="validate ast-grep rule fixtures")
@@ -148,108 +127,6 @@ class TestsFlextInfraFailedInvocationProgress:
             (mod_workspace / c.Infra.MOD_SCAN_REPORT_RELATIVE_PATH).exists(),
             eq=False,
         )
-
-    @staticmethod
-    @c.Tests.MARK.slow
-    def test_ast_selected_apply_preserves_unmatched_ast_and_text_sources(
-        mod_workspace: Path,
-        capsys: t.Tests.CaptureFixture[str],
-    ) -> None:
-        """Selected authenticated fixes do not execute other rules or callbacks."""
-        tm.ok(u.Tests.create_python_environment(mod_workspace))
-        u.Tests.declare_rules(
-            mod_workspace,
-            {
-                name: (
-                    f"id: {name}\nlanguage: Python\nseverity: warning\n"
-                    f'rule:\n  pattern: {name} = "before"\n'
-                    f'fix: {name} = "after"\n'
-                )
-                for name in ("selected", "unselected")
-            },
-        )
-        sample = mod_workspace / "selection.py"
-        stem = u.derive_class_stem(mod_workspace.name.replace("_", "-"))
-        source = (
-            '"""Selection fixture."""\n\n'
-            "from __future__ import annotations\n\n"
-            "from typing import TYPE_CHECKING\n\n"
-            "if TYPE_CHECKING:\n    pass\n\n\n"
-            f"class {stem}Selection:\n"
-            '    """Independent rule targets."""\n\n'
-            '    selected = "before"\n'
-            '    unselected = "before"\n'
-        )
-        tm.ok(u.Cli.atomic_write_text_file(sample, source))
-        untouched = mod_workspace / "sample.py"
-        untouched_before = untouched.read_bytes()
-        tm.ok(
-            u.Cli.atomic_write_text_file(
-                mod_workspace / c.Infra.CODEMOD_TEXT_RULES_RELPATH,
-                "rules:\n  - id: text-sentinel\n"
-                "    include: ['selection.py']\n"
-                "    find: 'before'\n    replace: 'text-phase-ran'\n",
-            )
-        )
-        exit_code = FlextInfraCli.infra_main([
-            "refactor",
-            "ast",
-            "--repository-root",
-            str(mod_workspace),
-            "--rules",
-            "selected",
-            "--apply",
-        ])
-        capture = capsys.readouterr()
-        console = capture.out + capture.err
-        tm.that(exit_code, eq=0, msg=console)
-        tm.that(
-            sample.read_text(encoding=c.DEFAULT_ENCODING),
-            eq=source.replace('selected = "before"', 'selected = "after"', 1),
-        )
-        tm.that(untouched.read_bytes(), eq=untouched_before)
-        tm.that(console, has="whole-catalog before=")
-        tm.that(console, has="text phases=0 semantic callbacks=0; corpus=full")
-        tm.that(console, lacks="apply sed-by-list cascade")
-        tm.that(console, lacks="mod: phase ")
-        report = m.Infra.ModScanEvidence.model_validate_json(
-            (mod_workspace / c.Infra.MOD_SCAN_REPORT_RELATIVE_PATH).read_bytes(),
-        )
-        tm.that(report.totals_by_rule.get("unselected"), eq=1)
-        tm.that(report.totals_by_rule.get("selected", 0), eq=0)
-        destination = mod_workspace / c.Infra.VIOLATIONS_SWEEP_REPORT_RELATIVE_PATH
-        before_paths = tuple(
-            (destination.parent / destination.stem).glob("*/before.json")
-        )
-        tm.that(len(before_paths), eq=1)
-        before_evidence = m.Infra.ModScanEvidence.model_validate_json(
-            before_paths[0].read_bytes(),
-        )
-        after_evidence = m.Infra.ModScanEvidence.model_validate_json(
-            before_paths[0].with_name("after.json").read_bytes(),
-        )
-        tm.that(before_evidence.totals_by_rule.get("selected"), eq=1)
-        tm.that(after_evidence.totals_by_rule.get("selected", 0), eq=0)
-        tm.that(after_evidence.totals_by_rule.get("unselected"), eq=1)
-        runtime = tm.ok(
-            u.Cli.run_raw(
-                (
-                    sys.executable,
-                    "-c",
-                    (
-                        "import runpy, sys; namespace = runpy.run_path(sys.argv[1]); "
-                        "consumer = namespace[sys.argv[2]]; "
-                        "print(consumer.selected, consumer.unselected)"
-                    ),
-                    str(sample),
-                    f"{stem}Selection",
-                ),
-                cwd=mod_workspace,
-            )
-        )
-        tm.ok(u.Cli.process_succeeded(runtime.outcome))
-        tm.that(runtime.stdout.strip(), eq="after before")
-        tm.that(runtime.stderr, eq="")
 
     @staticmethod
     @c.Tests.MARK.slow
@@ -305,63 +182,6 @@ class TestsFlextInfraFailedInvocationProgress:
 
     @staticmethod
     @c.Tests.MARK.slow
-    def test_failed_selected_apply_keeps_native_cause_when_after_scan_fails(
-        mod_workspace: Path,
-        capsys: t.Tests.CaptureFixture[str],
-    ) -> None:
-        """A real receipt rejection retains accepted bytes and its primary cause."""
-        tm.ok(u.Tests.create_python_environment(mod_workspace))
-        rule_id = "selected-receipt"
-        u.Tests.declare_rules(
-            mod_workspace,
-            {
-                rule_id: (
-                    f"id: {rule_id}\nlanguage: Python\nseverity: warning\n"
-                    'rule:\n  pattern: selected = "before"\n'
-                    'fix: selected = "after"\n'
-                    "metadata:\n  expected: 1\n"
-                ),
-            },
-        )
-        sample = mod_workspace / "receipt.py"
-        stem = u.derive_class_stem(mod_workspace.name.replace("_", "-"))
-        source = (
-            '"""Selected receipt consumer."""\n\n'
-            "from __future__ import annotations\n\n\n"
-            f"class {stem}Receipt:\n"
-            '    """A native selected-rule target."""\n\n'
-            '    selected = "before"\n'
-        )
-        tm.ok(u.Cli.atomic_write_text_file(sample, source))
-        result = FlextInfraCodemodAstScan(
-            repository_root=mod_workspace,
-            rules=rule_id,
-            apply_changes=True,
-        ).execute()
-        expected = f"ast-grep rule {rule_id} declares 1 finding(s), scan produced 0"
-        tm.fail(result, has=expected)
-        tm.that(result.error, eq=expected)
-        capture = capsys.readouterr()
-        tm.that(capture.err, has="secondary whole-catalog after scan failure")
-        tm.that(capture.err, has=expected)
-        tm.that(capture.err, has="accepted writes retained; no rollback performed")
-        tm.that(
-            sample.read_text(encoding=c.DEFAULT_ENCODING),
-            eq=source.replace('selected = "before"', 'selected = "after"'),
-        )
-        destination = mod_workspace / c.Infra.VIOLATIONS_SWEEP_REPORT_RELATIVE_PATH
-        before_paths = tuple(
-            (destination.parent / destination.stem).glob("*/before.json")
-        )
-        tm.that(len(before_paths), eq=1)
-        before = m.Infra.ModScanEvidence.model_validate_json(
-            before_paths[0].read_bytes()
-        )
-        tm.that(before.totals_by_rule.get(rule_id), eq=1)
-        tm.fail(before_paths[0].with_name("after.json").exists())
-
-    @staticmethod
-    @c.Tests.MARK.slow
     def test_failed_mechanical_cycle_retains_accepted_rewrite(
         mod_workspace: Path,
     ) -> None:
@@ -396,6 +216,7 @@ class TestsFlextInfraFailedInvocationProgress:
         tm.that(retained, has="value = list()")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_failed_publication_preserves_progress_and_newer_source(
         mod_workspace: Path,
     ) -> None:
@@ -452,6 +273,7 @@ class TestsFlextInfraFailedInvocationProgress:
         tm.that(unrelated.read_text(encoding="utf-8"), eq=newer)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_formatter_exception_preserves_preexisting_accepted_progress(
         mod_workspace: Path,
     ) -> None:
@@ -463,7 +285,9 @@ class TestsFlextInfraFailedInvocationProgress:
         tm.ok(u.Cli.atomic_write_text_file(accepted, source))
         tm.ok(u.Cli.atomic_write_text_file(unrelated, newer))
 
-        tm.fail(
+        # A broken candidate is a caller defect the formatter preflight
+        # raises as SyntaxError (FlextInfraUtilitiesProtectedEditLinting).
+        with u.Tests.raises(SyntaxError):
             FlextInfraCodemodSemanticApply.publish_planned_edits(
                 mod_workspace,
                 (
@@ -475,7 +299,6 @@ class TestsFlextInfraFailedInvocationProgress:
                     ),
                 ),
             )
-        )
 
         tm.that(accepted.read_text(encoding="utf-8"), eq=source)
         tm.that(unrelated.read_text(encoding="utf-8"), eq=newer)

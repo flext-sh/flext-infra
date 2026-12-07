@@ -6,8 +6,11 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import re
 import shlex
 from pathlib import Path
+
+import pytest
 
 from flext_infra import config, infra
 from flext_infra.codegen import FlextInfraCodegenConform
@@ -285,6 +288,107 @@ class TestsFlextInfraCodegenHookConformance:
         tm.that(entry, lacks=['"$FLEXT"', ".venv/bin", "rumdl"])
 
     @staticmethod
+    def test_commit_hook_runs_setup_only_for_dependency_inputs(
+        tmp_path: Path,
+    ) -> None:
+        """Only rows declaring ``pre_commit_files`` carry the native file filter.
+
+        ADR-038 decision 7 (amended 2026-12-05): setup runs in the commit hook
+        only when a lock or dependency input changes; check and tests always run.
+        """
+        make = config.Infra.codegen.make.model_copy(update={"pre_commit": True})
+        rendered = tm.ok(
+            u.Cli.template_render(
+                _HOOK_TEMPLATE,
+                m.Infra.MakeWorkflowRenderSpec(dist="flext-demo", make=make),
+            ),
+        )
+        hook_config = tmp_path / c.Infra.PRE_COMMIT_CONFIG_FILENAME
+        tm.ok(u.Cli.atomic_write_text_file(hook_config, rendered))
+        repositories = u.Cli.json_as_sequence(
+            u.Cli.yaml_load_mapping(hook_config)["repos"],
+        )
+        hooks = {
+            u.Cli.json_pick_str(mapping, "id"): mapping
+            for row in u.Cli.json_as_sequence(
+                u.Cli.json_as_mapping(repositories[0])["hooks"],
+            )
+            if (mapping := u.Cli.json_as_mapping(row))
+        }
+        steps = [step for step in make.workflow if "pre_commit" in step.contexts]
+        filtered = [step for step in steps if step.pre_commit_files]
+        tm.that(
+            [step.verb for step in filtered],
+            eq=[c.Infra.VERB_SETUP],
+        )
+        for step in steps:
+            hook = hooks[f"flext-pre-commit-{step.identity}"]
+            if step.pre_commit_files:
+                tm.that(hook["files"], eq="|".join(step.pre_commit_files))
+                tm.that("always_run" in hook, eq=False)
+            else:
+                tm.that("files" in hook, eq=False)
+                tm.that(hook["always_run"], eq=True)
+
+    @staticmethod
+    @pytest.mark.parametrize(
+        ("path", "expected"),
+        [
+            ("uv.lock", True),
+            ("a/b/uv.lock", True),
+            ("pyproject.toml", True),
+            ("x/pyproject.toml", True),
+            (".mise.toml", True),
+            ("mise.lock", True),
+            (".gitmodules", True),
+            ("Makefile", True),
+            ("custom.mk", True),
+            ("flext-core/custom.mk", True),
+            ("flext-x/Makefile", True),
+            ("src/flext_infra/config/codegen.yaml", True),
+            ("flext-infra/src/flext_infra/config/codegen.yaml", True),
+            ("src/flext_infra/templates/project/base/Makefile.j2", True),
+            ("src/flext_infra/templates/project/base/tool_bootstrap_recipe.j2", True),
+            ("src/flext_infra/templates/project/base/submodule_setup_recipe.j2", True),
+            ("src/flext_infra/config/tooling.yaml", False),
+            ("src/flext_infra/templates/project/base/LICENSE.j2", False),
+            ("src/a.py", False),
+            ("flext-core", False),
+            ("README.md", False),
+        ],
+    )
+    def test_setup_hook_files_pattern_selects_dependency_inputs(
+        tmp_path: Path, path: str, *, expected: bool
+    ) -> None:
+        """The rendered ``files`` regex matches dependency inputs only."""
+        make = config.Infra.codegen.make.model_copy(update={"pre_commit": True})
+        rendered = tm.ok(
+            u.Cli.template_render(
+                _HOOK_TEMPLATE,
+                m.Infra.MakeWorkflowRenderSpec(dist="flext-demo", make=make),
+            ),
+        )
+        hook_config = tmp_path / c.Infra.PRE_COMMIT_CONFIG_FILENAME
+        tm.ok(u.Cli.atomic_write_text_file(hook_config, rendered))
+        repositories = u.Cli.json_as_sequence(
+            u.Cli.yaml_load_mapping(hook_config)["repos"],
+        )
+        filtered = next(step for step in make.workflow if step.pre_commit_files)
+        hook = next(
+            mapping
+            for row in u.Cli.json_as_sequence(
+                u.Cli.json_as_mapping(repositories[0])["hooks"],
+            )
+            if (mapping := u.Cli.json_as_mapping(row))
+            and u.Cli.json_pick_str(mapping, "id")
+            == f"flext-pre-commit-{filtered.identity}"
+        )
+        tm.that(
+            re.search(u.Cli.json_pick_str(hook, "files"), path) is not None,
+            eq=expected,
+        )
+
+    @staticmethod
     def test_hook_stages_follow_configuration() -> None:
         """The projection follows the current typed configuration."""
         make = config.Infra.codegen.make
@@ -341,6 +445,29 @@ class TestsFlextInfraCodegenHookConformance:
         )
         check = rendered.find("id: flext-pre-push-check-primary")
         tests = rendered.find("id: flext-pre-push-tests-primary")
+        tm.that(check, ne=-1)
+        tm.that(tests > check, truth=True)
+
+    @staticmethod
+    def test_pre_commit_runs_the_incremental_tests_after_the_primary_check() -> None:
+        """The commit hook proves the index tree with check, then tests.
+
+        ADR-038 decision 7 (attestation amendment 2026-12-04): the hook records
+        one receipt per gate for the tree it is about to commit.
+        """
+        rendered = tm.ok(
+            u.Cli.template_render(
+                _HOOK_TEMPLATE,
+                m.Infra.MakeWorkflowRenderSpec(
+                    dist="flext-demo",
+                    make=config.Infra.codegen.make.model_copy(
+                        update={"pre_commit": True},
+                    ),
+                ),
+            ),
+        )
+        check = rendered.find("id: flext-pre-commit-check-primary")
+        tests = rendered.find("id: flext-pre-commit-tests-primary")
         tm.that(check, ne=-1)
         tm.that(tests > check, truth=True)
 

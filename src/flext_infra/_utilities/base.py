@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, ClassVar
 
 from flext_cli import u
 
-from flext_infra import FlextInfraSettings, c, config, m
+from flext_infra import FlextInfraSettings, c, config, m, r
 
 if TYPE_CHECKING:
     from flext_infra import p, t
@@ -410,6 +410,40 @@ class FlextInfraUtilitiesBase:
             msg = f"ast-grep rule file contains no rule documents: {rule_path}"
             raise ValueError(msg)
         return frozenset(rule_ids), frozenset(fixable_ids)
+
+    @staticmethod
+    def process_exit_result(outcome: p.Cli.ProcessOutcome) -> p.Result[int]:
+        """Map a finished child process to success or its structured exit failure.
+
+        A timeout or a forwarded signal fails even when the raw status is zero;
+        the failure carries the exact status and its classification.
+
+        Returns:
+            Success for a clean exit, otherwise the ``ProcessExit`` failure.
+
+        """
+        status, classification = outcome.raw_return_code, "failure"
+        if outcome.timed_out:
+            status, classification = c.Infra.PROCESS_TIMEOUT_EXIT_CODE, "timeout"
+        elif status < 0:
+            status, classification = (
+                c.Infra.PROCESS_SIGNAL_EXIT_OFFSET - status,
+                "signal",
+            )
+        elif outcome.forwarded_signal is not None:
+            status, classification = (
+                c.Infra.PROCESS_SIGNAL_EXIT_OFFSET + outcome.forwarded_signal,
+                "signal",
+            )
+        if status:
+            return r[int].fail(
+                f"Process exited with code {status}",
+                error_code=c.Infra.PROCESS_EXIT_ERROR_CODE,
+                error_data=m.Infra.ProcessExit(
+                    exit_code=status, classification=classification
+                ).model_dump(),
+            )
+        return r[int].ok(0)
 
     @staticmethod
     def classify_process_exit(exit_code: int) -> str:

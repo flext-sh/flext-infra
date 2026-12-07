@@ -89,6 +89,7 @@ class TestsFlextInfraCodemodCompositionRootCollisionRules:
             "__all__ = ['Hub']\n"
         )
 
+    @c.Tests.MARK.slow
     def test_unrelated_services_sharing_a_member_fail(self, tmp_path: Path) -> None:
         """Two unrelated services declaring ``_service`` fail on ``api.py``."""
         findings, messages = self.scan(

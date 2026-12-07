@@ -58,6 +58,9 @@ Infra:
   gate_admission:
     capacity_normal: 2
     capacity_high: 1
+    # Operator order 2026-12-05: the full forms (check-full, tests-full) queue
+    # alone, one at a time, and no other gate runs beside a full holder.
+    capacity_full: 1
     heartbeat_seconds: 10
     poll_seconds: 2
     # Each route arms its budget only after it is admitted. Generation keeps a
@@ -66,6 +69,12 @@ Infra:
     # 32-member workspace generation plans every repository in one run; the
     # budget must exceed that work or every run ends in timeout(1) exit 124.
     generation:
+      budget_seconds: 1800
+      grace_seconds: 30
+    # The convergence (gen, fix, fmt) of a local check runs inside its ticket.
+    # No fix or fmt cost is declared: they ran unbudgeted before admission, so
+    # the term equals the generation budget that covers gen.
+    converge:
       budget_seconds: 1800
       grace_seconds: 30
     modification:

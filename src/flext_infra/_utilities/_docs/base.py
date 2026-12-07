@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from flext_infra import p
+    from flext_infra import p, t
 
 
 class FlextInfraUtilitiesDocsBase(FlextInfraUtilitiesDocsScopeBuild):
@@ -253,13 +253,38 @@ class FlextInfraUtilitiesDocsBase(FlextInfraUtilitiesDocsScopeBuild):
 
     @staticmethod
     def write_markdown(path: Path, lines: Sequence[str]) -> p.Result[bool]:
-        """Write Markdown through the SDK file owner.
+        """Write a Markdown docs report through the SDK file owner.
+
+        Docs reports are rewritten by every run and never read back after a
+        crash, so they are scratch for durability (atomic replace, no
+        ``fsync``), like the check reports.
 
         Returns:
             The resulting ``p.Result[bool]``.
 
         """
-        return u.Cli.atomic_write_text_file(path, "\n".join(lines).rstrip() + "\n")
+        return u.Cli.atomic_write_text_file(
+            path,
+            "\n".join(lines).rstrip() + "\n",
+            durability=c.Cli.WriteDurability.SCRATCH,
+        )
+
+    @staticmethod
+    def write_json_report(
+        path: Path,
+        payload: t.JsonValue | t.JsonPayload | t.JsonMapping,
+    ) -> p.Result[bool]:
+        """Write a JSON docs report with the same scratch durability.
+
+        Returns:
+            The resulting ``p.Result[bool]``.
+
+        """
+        return u.Cli.json_write(
+            path,
+            payload,
+            m.Cli.JsonWriteOptions(durability=c.Cli.WriteDurability.SCRATCH),
+        )
 
     @staticmethod
     def docs_write_phase_reports(
@@ -278,7 +303,9 @@ class FlextInfraUtilitiesDocsBase(FlextInfraUtilitiesDocsScopeBuild):
             },
             "changes": [list(row) for row in table.rows],
         })
-        u.Cli.json_write(scope.report_dir / f"{phase}-summary.json", payload).unwrap()
+        FlextInfraUtilitiesDocsBase.write_json_report(
+            scope.report_dir / f"{phase}-summary.json", payload
+        ).unwrap()
         FlextInfraUtilitiesDocsBase.write_markdown(
             scope.report_dir / f"{phase}-report.md",
             [
@@ -383,6 +410,7 @@ class FlextInfraUtilitiesDocsBase(FlextInfraUtilitiesDocsScopeBuild):
                 plan,
                 permission_mode=config.Infra.codegen.modes.directory_generated,
                 created=created,
+                durability=c.Cli.WriteDurability.SCRATCH,
             ).unwrap()
             u.Cli.verify_guarded_directory_chain(plan, created)
             report = handler(scope)
