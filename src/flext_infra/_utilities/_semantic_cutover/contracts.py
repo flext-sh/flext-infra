@@ -191,6 +191,47 @@ class FlextInfraUtilitiesSemanticContracts(
                 )
         return r[tuple[p.Infra.SemanticMigrationEdit, ...]].ok(tuple(all_edits))
 
+    @classmethod
+    def plan_repository_contracts(
+        cls,
+        workspace: p.Infra.RopeWorkspaceDsl,
+        rule_ids: Sequence[str] = (),
+    ) -> p.Result[tuple[p.Infra.SemanticMigrationEdit, ...]]:
+        """Plan the declared contract edits of one open workspace without publishing.
+
+        Without ``rule_ids`` the normalization phase plan runs; with them only
+        the declared rules of those identities are planned.
+
+        Returns:
+            The planned edits; the files on disk are never touched.
+
+        """
+        sources: dict[t.Infra.RopeSourcePath, str] = {
+            Path(resource.real_path): resource.read()
+            for resource in workspace.rope_project.get_python_files()
+        }
+        if not rule_ids:
+            return cls._plan_rope_contracts(workspace, sources)
+        additions: list[p.Infra.RopeSignatureAddition] = []
+        removals: list[p.Infra.RopeSignatureRemoval] = []
+        transfers: list[p.Infra.RopeMethodTransfer] = []
+        rules = cls.declared_contract_rules(
+            workspace.repository_root,
+            signature_additions=additions,
+            signature_removals=removals,
+            method_transfers=transfers,
+        )
+        return cls.plan_contract_rules(
+            workspace,
+            sources,
+            tuple(rule for rule in rules if rule.id in rule_ids),
+            options=m.Infra.ContractAdmissionOptions.model_validate({
+                "signature_additions": additions,
+                "signature_removals": removals,
+                "method_transfers": transfers,
+            }),
+        )
+
     @staticmethod
     def declared_contract_rules(
         repository_root: t.Infra.RopeSourcePath,

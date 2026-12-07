@@ -541,3 +541,7 @@ FLEXT-owned CPython AST and LibCST interpretation are being retired separately.
 5. Complete the [workspace validation cycle](https://github.com/flext-sh/flext/blob/0.12.0-dev/AGENTS.md#build--test),
    including applicable runtime and build proof, in the coordinated writer windows.
 6. Integrate the rule, fixtures, snapshots, rewrites and evidence together.
+
+The codemod gate also reports the Rope plan in dry-run: every file the declared
+contract rules would still rewrite is a blocking `rope-plan` finding, and a
+planner failure fails the gate with its cause. Nothing is written to disk.
