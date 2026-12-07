@@ -198,6 +198,25 @@ def native_consumer(tmp_path: Path) -> p.Tests.NativeConsumer:
 
 
 @pytest.fixture
+def lazy_init_directory_workspace(
+    governed_project: Path,
+    *,
+    authored: bool,
+) -> tuple[Path, Path]:
+    """Prepare the physical repository before its directory-scanning call.
+
+    Returns:
+        The authored or generation-eligible repository and source package.
+
+    """
+    return (
+        (governed_project, governed_project / "src" / "pkg")
+        if authored
+        else u.Tests.create_lazy_init_workspace(governed_project)
+    )
+
+
+@pytest.fixture
 def declaration_workspace(
     tmp_path: Path,
     session_runtime: p.Tests.SessionRuntime,
