@@ -55,19 +55,22 @@ SPDX-License-Identifier: MIT
 
 The active unit remains [Infra #3041][v18-adoption-pr]. This continuation
 composes the existing [#3047][v111-wrapper-pr] consumer cleanup with the
-natively adopted Rope tip. The integration branch remains
-`54ddc5cdb36a9e1d7edfb4b9e7af8cd1a25be337`; this is WIP composition,
-not integration or release qualification.
+natively adopted Rope tip. The integration branch advanced from
+`54ddc5cdb36a9e1d7edfb4b9e7af8cd1a25be337` to
+`d7cf085c594f00769d3eb011f4e1c3f8037e7364` while this composition
+was reviewed: #3047 is now merged. The adoption lane incorporates that
+ordinary merge and its history. The Rope adoption remains WIP; no
+integration or release qualification is claimed for the combined lane.
 
 **Qualified starting point.** HEAD
 `c05be71f134cde693774e30488f0642d49acc0ec`, tree
 `b9ede811d080991e6a5d44671367fdf4686dad5f`, passed
 [CI47672005682/job146153050219][v112-c05-ci]:
-**2,627 passed in 127.87 s**, runtime warnings0, with the ordinary
+**2,627 passed in 127.87 s**, zero captured runtime warnings, with the ordinary
 2.0 s call limit. The eight directory-discovery cases retain their real
 per-case Git inputs through the typed fixture owner. The recorded
-installation is Rope29730e55/dc.11, CLIbef2da1c, Core55f5a2e2 and
-Tests93c78fd2. No result from that SHA is transferred to the new composition.
+installation is Rope 29730e55 / dc.11, CLI bef2da1c, Core 55f5a2e2 and
+Tests 93c78fd2. No result from that SHA is transferred to the new composition.
 
 **Supplier revalidation.** The fork's `dc-use` still resolves to
 `29730e558b185e4db44216ba43f0270547906e8b`. Its existing
@@ -76,11 +79,13 @@ Tests93c78fd2. No result from that SHA is transferred to the new composition.
 supplier was found. The latest published release remains dc.9; these
 receipts do not establish a dc.11 release or isolated performance gain.
 
-**Exact composition and preservation.** #3047 HEAD
-`fdcefd6fb109eb8c59f7ed56ffbee110fabac042` has one commit over
-`a262c3216adc73e319a6b603eecf0e5e9ea8620d`. Its two changed paths
-are unchanged between that merge base and c05be71f. The ordinary merge
-therefore adopts its existing blobs without rewriting them:
+**Exact composition and preservation.** #3047's original source commit
+`fdcefd6fb109eb8c59f7ed56ffbee110fabac042` is one commit over
+`a262c3216adc73e319a6b603eecf0e5e9ea8620d`. Its later head
+`b085cae3c05c35df3f4706cfd8471277cd0ba424` merged integration 54ddc5cd,
+and integration d7cf085c preserves that head. Its two authored paths
+are unchanged between that merge base and c05be71f. The composed history
+therefore preserves its existing blobs without rewriting them:
 
 | Path | Adopted blob |
 | --- | --- |
@@ -107,9 +112,10 @@ full-suite gate or claim about their execution. Their behavioral equivalence
 was independently reviewed in the existing patch. The composed CI receipt
 is **pending** and will be recorded on #3041 with its exact head and checkout.
 
-**Remaining gates.** Core55f5a2e2 still reports Sonar ReliabilityE,
-with no finding identity in its GitHub output. Integrated Infra54ddc5cd
-still reports SecurityC. The producer's Mise warning and upstream
+**Remaining gates.** Core 55f5a2e2 still reports Sonar Reliability E,
+with no finding identity in its GitHub output. The last reviewed integrated
+Sonar receipt at Infra 54ddc5cd reports Security C; d7cf085c requires its
+own result. The producer's Mise warning and upstream
 selection diagnosis remain [open][v112-mise-cause]; no warning is
 suppressed, no cooldown changed and no maintenance output envelope widened.
 The original cProfile baseline, required broader acceptances and integrated
@@ -2115,7 +2121,7 @@ Declare DONE apenas após todo o aceite integrado; até lá, IN PROGRESS.
 | 1.9     | 2026-12-06 | Marlon Costa, Datacosmos | Reconciled both revision 1.8 branches, preserved integrated #3043/#3046 and native outputs, recorded original consumer and CLI cause receipts, and retained the Core/Infra quality and profiling/projection gates. |
 | 1.10    | 2026-12-06 | Marlon Costa, Datacosmos | Recorded the qualified population and native CLI adoption, preserved the original maintenance commit/Mise warning and concurrent #3048, and kept final consumer and integrated quality gates explicit. |
 | 1.11    | 2026-12-06 | Marlon Costa, Datacosmos | Recorded qualified3643, integrated Rope2973 and native CLIbef2 adoption; preserved all source/test populations, original producer ancestry and explicit Mise/Core/Infra/profiling/publication gates. |
-| 1.12    | 2026-12-07 | Marlon Costa, Datacosmos | Revalidated the supplier and c05 consumer; composed the existing #3047 cleanup with native Rope adoption, preserving tests, locks and all historical receipts. New composition CI pending; publication gates remain open. |
+| 1.12    | 2026-12-07 | Marlon Costa, Datacosmos | Revalidated the supplier and c05 consumer; incorporated the newly integrated #3047 cleanup and its complete history into native Rope adoption, preserving tests, locks and all historical receipts. New composition CI pending; publication gates remain open. |
 
 [old-pr]: https://github.com/flext-sh/flext-infra/pull/2942
 [parent-pr]: https://github.com/flext-sh/flext/pull/769
