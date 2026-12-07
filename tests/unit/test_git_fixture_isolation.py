@@ -116,7 +116,7 @@ class TestsFlextInfraGitFixtureIsolation:
                 ["git", "rev-parse", "--show-toplevel"],
                 cwd=target,
                 options=m.Cli.ProcessOptions(
-                    remove_env_keys=c.Tests.GIT_LOCAL_ENV_KEYS,
+                    remove_env_keys=c.Infra.GIT_LOCAL_ENV_KEYS,
                 ),
             ),
         )

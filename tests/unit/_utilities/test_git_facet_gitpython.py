@@ -8,7 +8,10 @@ from __future__ import annotations
 
 import os
 import shlex
+import shutil
 from pathlib import Path
+
+import pytest
 
 from tests import c, m, tm, u
 
@@ -785,3 +788,138 @@ class TestsFlextInfraBranchRetirement(_NativeGitHistory):
             tm.ok(retirement)
             tm.that(u.Tests.git_ref_exists(repository, target), eq=False)
         tm.that(self._tip(repository, witness), eq=exclusive)
+
+
+class TestsFlextInfraGitWorkTreeProbe:
+    """Map native Git discovery outcomes onto the work-tree probe contract."""
+
+    @staticmethod
+    def test_inside_work_tree_is_false_only_where_git_finds_no_repository(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A plain directory, a stray marker and a ceiling find no repository."""
+        plain = tmp_path / "plain"
+        stray = tmp_path / "stray"
+        (stray / c.GIT_DIR_NAME).mkdir(parents=True)
+        plain.mkdir()
+        nested = u.Tests.git_repository(tmp_path, "consumer") / "nested"
+        nested.mkdir()
+        monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(nested.parent))
+        for path in (plain, stray, nested):
+            report = tm.ok(
+                u.Infra.git_is_inside_work_tree(m.Infra.GitRepoRequest(repo_root=path))
+            )
+            tm.that(report.value, eq=False)
+
+    @staticmethod
+    def test_inside_work_tree_fails_on_a_broken_gitfile(tmp_path: Path) -> None:
+        """A gitfile naming a missing gitdir is a broken repository, not none."""
+        gitfile = tmp_path / "broken" / c.GIT_DIR_NAME
+        gitfile.parent.mkdir()
+        gitfile.write_text(f"gitdir: {tmp_path / 'missing'}\n", encoding="utf-8")
+        tm.fail(
+            u.Infra.git_is_inside_work_tree(
+                m.Infra.GitRepoRequest(repo_root=gitfile.parent)
+            ),
+            has=str(gitfile),
+        )
+
+    @staticmethod
+    def test_inside_work_tree_ignores_the_callers_repository_variables(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A hook's exported GIT_DIR never answers for the requested path."""
+        caller = u.Tests.git_repository(tmp_path, "caller")
+        plain = tmp_path / "plain"
+        plain.mkdir()
+        gitfile = tmp_path / "broken" / c.GIT_DIR_NAME
+        gitfile.parent.mkdir()
+        gitfile.write_text(f"gitdir: {tmp_path / 'missing'}\n", encoding="utf-8")
+        monkeypatch.setenv("GIT_DIR", str(caller / c.GIT_DIR_NAME))
+        report = tm.ok(
+            u.Infra.git_is_inside_work_tree(m.Infra.GitRepoRequest(repo_root=plain))
+        )
+        tm.that(report.value, eq=False)
+        tm.fail(
+            u.Infra.git_is_inside_work_tree(
+                m.Infra.GitRepoRequest(repo_root=gitfile.parent)
+            ),
+            has=str(gitfile),
+        )
+
+    @staticmethod
+    def test_inside_work_tree_fails_below_a_file(tmp_path: Path) -> None:
+        """A path component that is a file is inaccessible, whatever the uid."""
+        blocker = tmp_path / "blocker"
+        blocker.write_text("not a directory", encoding="utf-8")
+        below = blocker / "child"
+        tm.fail(
+            u.Infra.git_is_inside_work_tree(m.Infra.GitRepoRequest(repo_root=below)),
+            has=str(below),
+        )
+
+    @staticmethod
+    def test_inside_work_tree_fails_for_a_child_of_a_mode_zero_directory(
+        tmp_path: Path,
+    ) -> None:
+        """Permission denial on stat is a probe failure, never an exception."""
+        sealed = u.Tests.git_repository(tmp_path, "consumer") / "sealed"
+        child = sealed / "child"
+        child.mkdir(parents=True)
+        sealed.chmod(0)
+        try:
+            for path in (sealed, child):
+                outcome = u.Infra.git_is_inside_work_tree(
+                    m.Infra.GitRepoRequest(repo_root=path)
+                )
+                if os.geteuid() == 0:
+                    # root ignores modes: the probe answers through git instead.
+                    tm.ok(outcome)
+                else:
+                    tm.fail(outcome, has=str(path))
+        finally:
+            sealed.chmod(0o700)
+
+    @staticmethod
+    def test_inside_work_tree_without_parent_discovery_accepts_only_the_root(
+        tmp_path: Path,
+    ) -> None:
+        """Disabled discovery keeps the repository root and refuses its subdirs."""
+        repository = u.Tests.git_repository(tmp_path, "consumer")
+        nested = repository / "nested"
+        nested.mkdir()
+        for path, expected in ((repository, True), (nested, False)):
+            report = tm.ok(
+                u.Infra.git_is_inside_work_tree(
+                    m.Infra.GitRepoRequest(repo_root=path),
+                    search_parent_directories=False,
+                )
+            )
+            tm.that(report.value, eq=expected)
+
+    @staticmethod
+    def test_inside_work_tree_fails_when_git_cannot_execute(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A git that cannot start is a probe failure, never an absent repository."""
+        native = shutil.which(c.Infra.GIT)
+        tm.that(native, none=False)
+        plain = tmp_path / "plain"
+        plain.mkdir()
+        binary = tmp_path / "bin" / c.Infra.GIT
+        binary.parent.mkdir()
+        binary.write_text(f'#!/bin/sh\nexec {native} "$@"\n', encoding="utf-8")
+        binary.chmod(0o755)
+        monkeypatch.setenv("PATH", str(binary.parent))
+        request = m.Infra.GitRepoRequest(repo_root=plain)
+        try:
+            # The configured binary is proven once, then loses its interpreter.
+            tm.that(tm.ok(u.Infra.git_is_inside_work_tree(request)).value, eq=False)
+            binary.write_text(f"#!{tmp_path / 'absent'}\n", encoding="utf-8")
+            tm.fail(
+                u.Infra.git_is_inside_work_tree(request),
+                has="No such file or directory",
+            )
+        finally:
+            monkeypatch.undo()
+            tm.ok(u.Infra.git_is_inside_work_tree(request))
