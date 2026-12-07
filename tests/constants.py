@@ -74,25 +74,6 @@ class TestsFlextInfraConstants(FlextInfraConstants):
         environment with no inherited direnv session at all.
         """
 
-        GIT_LOCAL_ENV_KEYS: ClassVar[Sequence[str]] = (
-            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-            "GIT_CONFIG",
-            "GIT_CONFIG_PARAMETERS",
-            "GIT_CONFIG_COUNT",
-            "GIT_OBJECT_DIRECTORY",
-            "GIT_DIR",
-            "GIT_WORK_TREE",
-            "GIT_IMPLICIT_WORK_TREE",
-            "GIT_GRAFT_FILE",
-            "GIT_INDEX_FILE",
-            "GIT_NO_REPLACE_OBJECTS",
-            "GIT_REPLACE_REF_BASE",
-            "GIT_PREFIX",
-            "GIT_SHALLOW_FILE",
-            "GIT_COMMON_DIR",
-        )
-        """Repository-local variables Git exports to hooks and aliases."""
-
         MAKE_TEMPLATE_HOSTILE_VENV: ClassVar[str] = "hostile/.venv"
         """Foreign environment beside a run-scoped ``make upg`` template."""
 

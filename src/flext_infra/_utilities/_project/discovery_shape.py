@@ -107,15 +107,18 @@ class FlextInfraUtilitiesProjectDiscoveryShape:
             )
         )
         with context as project:
-            if source_project is None:
-                # An imports-only probe: Rope's own option treats a module it
-                # cannot parse as declaring nothing, while the lint gate
-                # reports that syntax error as a finding of the checked tree.
-                project.get_prefs().set("ignore_syntax_errors", value=True)
             for resource in project.get_python_files():
                 if not Path(resource.real_path).is_relative_to(root):
                     continue
-                parsed = native.require_parsed_module(project.get_pymodule(resource))
+                try:
+                    pymodule = project.get_pymodule(resource)
+                except native.rope_syntax_errors():
+                    # An imports-only probe: a module Rope cannot parse, on
+                    # disk or a planned candidate of a shared source project,
+                    # declares nothing; its owning gate (lint or the
+                    # publication formatter) reports that syntax error.
+                    continue
+                parsed = native.require_parsed_module(pymodule)
                 imports = native.module_imports_for_pymodule(project, parsed)
                 for statement in imports.imports:
                     info = statement.import_info

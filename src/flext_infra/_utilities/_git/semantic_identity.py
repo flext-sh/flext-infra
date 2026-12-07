@@ -6,10 +6,11 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
+from flext_cli import u
 from git import (
-    Git,
     GitCommandError,
     GitCommandNotFound,
     InvalidGitRepositoryError,
@@ -249,9 +250,10 @@ class FlextInfraUtilitiesGitSemanticIdentity(FlextInfraUtilitiesGitRepo):
     ) -> p.Result[p.Infra.GitBoolReport]:
         """Return whether ``repo_root`` sits inside a Git work tree.
 
-        Three-way contract mirroring ``rev-parse --is-inside-work-tree``:
-        ``ok(False)`` when no repository owns the path (the expected
-        non-error case), ``fail`` only on genuine probe errors.
+        Three-way contract of ``rev-parse --is-inside-work-tree``, which owns
+        discovery (ceilings, filesystem boundary, gitfiles): ``ok(False)``
+        when Git finds no repository or the path is control storage, ``fail``
+        on every other Git refusal, such as a gitfile naming a missing gitdir.
         Disable parent discovery when testing a prospective repository root.
 
         Returns:
@@ -263,32 +265,57 @@ class FlextInfraUtilitiesGitSemanticIdentity(FlextInfraUtilitiesGitRepo):
             return r[p.Infra.GitBoolReport].from_failure(refreshed)
         resolved = request.repo_root.expanduser().resolve()
         try:
-            # Why: same nested-path contract as git_open_repo.
-            repo = Repo(resolved, search_parent_directories=search_parent_directories)
-        except InvalidGitRepositoryError:
+            resolved.stat()
+        except FileNotFoundError:
             return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=False))
-        except NoSuchPathError:
-            return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=False))
-        except (GitCommandNotFound, OSError, ValueError) as exc:
+        except OSError as exc:
+            denial = str(exc)
+        else:
+            # An unreadable directory would silently run Git in another cwd.
+            readable = resolved.is_dir() and os.access(resolved, os.R_OK | os.X_OK)
+            denial = "" if readable else "not an accessible directory"
+        if denial:
             return r[p.Infra.GitBoolReport].fail(
-                f"failed to probe Git work tree: {exc}",
-                exception=exc,
+                f"Git work-tree probe path is not accessible: {resolved}: {denial}",
             )
-        # GitPython pins a `git cat-file` child per open handle: the probe owns
-        # its handle, so it is released before the report leaves the boundary.
-        try:
+        overrides = dict(c.Infra.GIT_DIAGNOSTIC_LOCALE_ENV)
+        if not search_parent_directories:
+            overrides[c.Infra.GIT_CEILING_DIRECTORIES_ENV] = os.pathsep.join(
+                filter(
+                    None,
+                    (
+                        os.environ.get(c.Infra.GIT_CEILING_DIRECTORIES_ENV),
+                        str(resolved.parent),
+                    ),
+                )
+            )
+        # Hooks export GIT_DIR and its siblings; inheriting them would answer
+        # for the calling repository instead of ``resolved``.
+        probed = u.Cli.run_raw(
+            (c.Infra.GIT, "rev-parse", "--is-inside-work-tree"),
+            cwd=resolved,
+            options=m.Cli.ProcessOptions(
+                env=overrides,
+                remove_env_keys=c.Infra.GIT_LOCAL_ENV_KEYS,
+            ),
+        )
+        if probed.failure:
+            return r[p.Infra.GitBoolReport].from_failure(probed)
+        status = probed.value.exit_code
+        stderr = probed.value.stderr.strip()
+        if status == 0 or (
+            status == c.Cli.GIT_NOT_A_REPOSITORY_EXIT_CODE
+            and any(
+                line.startswith(c.Infra.GIT_NO_REPOSITORY_DIAGNOSTICS)
+                for line in stderr.splitlines()
+            )
+        ):
             return r[p.Infra.GitBoolReport].ok(
-                m.Infra.GitBoolReport(
-                    value=Git(resolved).rev_parse("--is-inside-work-tree") == "true",
-                ),
+                m.Infra.GitBoolReport(value=probed.value.stdout.strip() == "true"),
             )
-        except (GitCommandError, GitCommandNotFound, OSError, ValueError) as exc:
-            return r[p.Infra.GitBoolReport].fail(
-                f"failed to probe Git work tree: {exc}",
-                exception=exc,
-            )
-        finally:
-            repo.close()
+        return r[p.Infra.GitBoolReport].fail(
+            f"failed to probe Git work tree {resolved}: {stderr}",
+        )
 
     @classmethod
     def _redacted_remotes(cls, repo: Repo) -> tuple[str | None, str | None]:
