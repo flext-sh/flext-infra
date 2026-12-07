@@ -42,11 +42,13 @@ class TestsFlextInfraRenameCampaignMod:
         compat = next(owner for owner in owners if owner.id == "semantic:compat-alias")
         tm.that(compat.phase, eq="compat-alias")
 
+    @c.Tests.MARK.usefixtures("codemod_rule_plan_runtime")
     @c.Tests.MARK.parametrize("dry_run", [False, True])
     def test_selected_csv_inspection_preserves_source(
-        self, mod_workspace: Path, *, dry_run: bool
+        self, tmp_path: Path, *, dry_run: bool
     ) -> None:
         """Selected CSV inspection reports pending edits without publishing."""
+        mod_workspace, _package = u.Tests.create_lazy_init_workspace(tmp_path)
         self._declare(mod_workspace / c.CONFIG_DIR_NAME)
         guide = mod_workspace / "guide.md"
         guide.write_text("A campaign_token paragraph.\n", encoding=c.DEFAULT_ENCODING)
