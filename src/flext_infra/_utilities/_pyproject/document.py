@@ -47,6 +47,12 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
         """
         text = cls.live_pyproject_text(pyproject_path)
         if text.failure:
+            if text.error_code == c.ErrorCode.VALIDATION_ERROR:
+                text = text.map_error(
+                    lambda error: (
+                        f"pyproject is not valid TOML: {pyproject_path}: {error}"
+                    ),
+                )
             return r[t.JsonMapping].from_failure(text)
         payload = u.Cli.toml_mapping_from_text(text.value)
         if payload is None:
@@ -178,6 +184,13 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
             raw,
         )
         if live.failure:
+            if live.error_code == c.ErrorCode.VALIDATION_ERROR:
+                live = live.map_error(
+                    lambda error: (
+                        f"cannot read project metadata from {project_root}: "
+                        f"{c.PYPROJECT_FILENAME} is not valid TOML: {error}"
+                    ),
+                )
             return result_type.from_failure(live)
         # The facade returns None for unparseable text rather than raising, so
         # the invalid case is named here instead of reaching model_validate as

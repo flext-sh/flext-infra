@@ -69,6 +69,10 @@ class TestsFlextInfraDepsModernizerMainExtra:
             modernizer_workspace_with_projects / "selected" / c.PYPROJECT_FILENAME
         )
         selected_pyproject.write_text("[invalid", encoding="utf-8")
+        expected = u.Infra.recover_live_pyproject_text("[invalid")
+        tm.fail(expected)
+        original = tm.not_none(expected.exception)
+        traceback = tm.not_none(original.__traceback__)
         root_pyproject = modernizer_workspace_with_projects / c.PYPROJECT_FILENAME
         root_before = root_pyproject.read_bytes()
         modernizer = FlextInfraPyprojectModernizer(
@@ -86,6 +90,12 @@ class TestsFlextInfraDepsModernizerMainExtra:
         ) as raised:
             modernizer.run()
         tm.that(str(raised.value), has=str(selected_pyproject))
+        tm.ok(raised.value.__cause__ is original)
+        tm.ok(original.__traceback__ is traceback)
+        details = m.ConfigMap.model_validate_json(raised.value.__notes__[-1])
+        tm.that(details.get("error"), eq=str(raised.value))
+        tm.that(details.get("error_code"), eq=c.ErrorCode.VALIDATION_ERROR)
+        tm.that(details.get("error_data"), eq=tm.not_none(expected.error_data))
         tm.that(root_pyproject.read_bytes(), eq=root_before)
         tm.that(selected_pyproject.read_text(encoding="utf-8"), eq="[invalid")
 
