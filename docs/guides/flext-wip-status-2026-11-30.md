@@ -32,8 +32,8 @@ SPDX-License-Identifier: MIT
 
 ### Document control
 
-- Version: **1.11**.
-- Date: **2026-12-06**, America/Sao_Paulo.
+- Version: **1.12**.
+- Date: **2026-12-07**, America/Sao_Paulo.
 - Author: **Marlon Costa <marlon.costa@datacosmos.com.br>**, Datacosmos.
 - Delivery status: **IN PROGRESS**.
 - Repository: `flext-sh/flext-infra`.
@@ -48,6 +48,80 @@ SPDX-License-Identifier: MIT
   Documentary #2950, continuation #2960 and historical #2948/#2949 are merged.
 - Publication scope: refresh the requested handoff with exact current receipts;
   preserve earlier revision-bound records and their unresolved acceptances.
+
+<!-- checkpoint-v1.12:start -->
+
+**Current execution checkpoint — revision 1.12, 2026-12-07.**
+
+The active unit remains [Infra #3041][v18-adoption-pr]. This continuation
+composes the existing [#3047][v111-wrapper-pr] consumer cleanup with the
+natively adopted Rope tip. The integration branch remains
+`54ddc5cdb36a9e1d7edfb4b9e7af8cd1a25be337`; this is WIP composition,
+not integration or release qualification.
+
+**Qualified starting point.** HEAD
+`c05be71f134cde693774e30488f0642d49acc0ec`, tree
+`b9ede811d080991e6a5d44671367fdf4686dad5f`, passed
+[CI47672005682/job146153050219][v112-c05-ci]:
+**2,627 passed in 127.87 s**, runtime warnings0, with the ordinary
+2.0 s call limit. The eight directory-discovery cases retain their real
+per-case Git inputs through the typed fixture owner. The recorded
+installation is Rope29730e55/dc.11, CLIbef2da1c, Core55f5a2e2 and
+Tests93c78fd2. No result from that SHA is transferred to the new composition.
+
+**Supplier revalidation.** The fork's `dc-use` still resolves to
+`29730e558b185e4db44216ba43f0270547906e8b`. Its existing
+[post-merge CI][v111-rope-ci] qualified the native Make path,
+53 installed-wheel contracts, and Linux/macOS/Windows. No later integrated
+supplier was found. The latest published release remains dc.9; these
+receipts do not establish a dc.11 release or isolated performance gain.
+
+**Exact composition and preservation.** #3047 HEAD
+`fdcefd6fb109eb8c59f7ed56ffbee110fabac042` has one commit over
+`a262c3216adc73e319a6b603eecf0e5e9ea8620d`. Its two changed paths
+are unchanged between that merge base and c05be71f. The ordinary merge
+therefore adopts its existing blobs without rewriting them:
+
+| Path | Adopted blob |
+| --- | --- |
+| `tests/_utilities/codegen.py` | `ec38b3f6385305fc8ed2dbc0137b6e5689d0f511` |
+| `tests/unit/codegen/consolidator_tests.py` | `600c186c3cbb2b93637fd7dda5fad97e9aeba7e3` |
+
+The redundant forwarding helper is removed and its two consumers retain
+the same public constructor, explicit arguments and single `execute()`
+call. Every existing test, assertion, fixture and marker is preserved.
+All other c05be71f leaves remain unchanged except this authored checkpoint.
+The native source pin, projections, locks and producer commits remain intact.
+
+**Required next receipt.** Run the existing standard CI on the composed
+head and verify installation identities and the original six snapshot
+cases. Preserve the second public planning call, its empty-plan
+idempotence assertion and physical-file checks. The historical #3047
+[RED][v112-wrapper-red] used Rope1745c16c; the same unchanged snapshot
+already passed with later dependency sets. A new green is consumer
+qualification, not a causal timing experiment.
+
+The two changed consolidator cases retain their module-level `slow`
+marker. Standard CI does not execute them, and this slice adds no optional
+full-suite gate or claim about their execution. Their behavioral equivalence
+was independently reviewed in the existing patch. The composed CI receipt
+is **pending** and will be recorded on #3041 with its exact head and checkout.
+
+**Remaining gates.** Core55f5a2e2 still reports Sonar ReliabilityE,
+with no finding identity in its GitHub output. Integrated Infra54ddc5cd
+still reports SecurityC. The producer's Mise warning and upstream
+selection diagnosis remain [open][v112-mise-cause]; no warning is
+suppressed, no cooldown changed and no maintenance output envelope widened.
+The original cProfile baseline, required broader acceptances and integrated
+or published runtime remain open. No parent gitlink or release changes.
+Beads, OpenViking, native coordination, code-review-graph and inaccessible
+unpublished work remain **unverified**.
+
+[v112-c05-ci]: https://github.com/flext-sh/flext-infra/actions/runs/47672005682/job/146153050219
+[v112-wrapper-red]: https://github.com/flext-sh/flext-infra/actions/runs/47663622416/job/146126530435
+[v112-mise-cause]: https://github.com/flext-sh/flext-infra/pull/3041#issuecomment-7460422793
+
+<!-- checkpoint-v1.12:end -->
 
 <!-- checkpoint-v1.11:start -->
 
@@ -2041,6 +2115,7 @@ Declare DONE apenas após todo o aceite integrado; até lá, IN PROGRESS.
 | 1.9     | 2026-12-06 | Marlon Costa, Datacosmos | Reconciled both revision 1.8 branches, preserved integrated #3043/#3046 and native outputs, recorded original consumer and CLI cause receipts, and retained the Core/Infra quality and profiling/projection gates. |
 | 1.10    | 2026-12-06 | Marlon Costa, Datacosmos | Recorded the qualified population and native CLI adoption, preserved the original maintenance commit/Mise warning and concurrent #3048, and kept final consumer and integrated quality gates explicit. |
 | 1.11    | 2026-12-06 | Marlon Costa, Datacosmos | Recorded qualified3643, integrated Rope2973 and native CLIbef2 adoption; preserved all source/test populations, original producer ancestry and explicit Mise/Core/Infra/profiling/publication gates. |
+| 1.12    | 2026-12-07 | Marlon Costa, Datacosmos | Revalidated the supplier and c05 consumer; composed the existing #3047 cleanup with native Rope adoption, preserving tests, locks and all historical receipts. New composition CI pending; publication gates remain open. |
 
 [old-pr]: https://github.com/flext-sh/flext-infra/pull/2942
 [parent-pr]: https://github.com/flext-sh/flext/pull/769
