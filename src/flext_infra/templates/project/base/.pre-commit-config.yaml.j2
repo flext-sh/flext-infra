@@ -6,7 +6,7 @@
           bash -eu -o pipefail -c 'unset $(git rev-parse --local-env-vars); unset MAKEFLAGS; {{ step.make_command }}'
         pass_filenames: false
 {%- if context == "pre_commit" and step.pre_commit_files %}
-        files: '{{ step.pre_commit_files | join("|") }}'
+{{ {"files": step.pre_commit_files | join("|")} | toyaml(allow_unicode=false) | indent(8, true) }}
 {%- else %}
         always_run: true
 {%- endif %}
