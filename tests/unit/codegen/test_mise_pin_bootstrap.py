@@ -395,12 +395,13 @@ class TestsFlextInfraMisePinBootstrap:
         self,
         installed_mise_with_excluded_tool: Path,
     ) -> None:
-        """The pinned reader trusts the checkout, not only the acquisition Mise.
+        """Only the pinned reader writes trust; the acquisition Mise never does.
 
-        Premise (algar-oud-mig, 2026-12-03): acquisition Mise 2026.12.0 records
-        trust in a format the pinned 2026.11.11 reader cannot see, so .envrc and
-        every verb found the checkout untrusted after setup. The acquisition
-        stand-in trusts only by setting and records no trust entry.
+        Premise (flext-s2ugf.2.5, 2026-12-03): acquisition Mise 2026.12 replaces
+        the pinned 2026.11.11 reader's trust entry whenever it trusts, so every
+        setup un-trusted the checkout for .envrc and Make. The acquisition
+        stand-in refuses ``trust`` and receives no trusted path from the test:
+        setup must hand it MISE_TRUSTED_CONFIG_PATHS itself.
         """
         tmp_path = installed_mise_with_excluded_tool
         environment = self.environment(tmp_path)
@@ -414,8 +415,8 @@ class TestsFlextInfraMisePinBootstrap:
             ),
         )
         bootstrap.write_text(
-            '#!/bin/sh\n[ "$1" = trust ] && exit 0\n'
-            f'MISE_TRUSTED_CONFIG_PATHS="{tmp_path}" exec "{acquired}" "$@"\n',
+            '#!/bin/sh\n[ "$1" = trust ] && exit 97\n'
+            f'exec "{acquired}" "$@"\n',
             encoding=c.DEFAULT_ENCODING,
         )
         bootstrap.chmod(0o755)
