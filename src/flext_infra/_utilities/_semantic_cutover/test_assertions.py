@@ -10,7 +10,8 @@ one unit. Operators are matched on a masked copy of the expression in which
 string contents and bracketed groups are blanked at the same offsets: only the
 assert's own top-level operator selects the matcher, never an ``in`` or ``==``
 inside a comprehension, call or string. The implementation never imports
-``ast`` or ``cst``.
+``ast`` or ``cst``. Assignment-expression bindings come from the captured
+module's native binding index, so strings and comments cannot introduce locals.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -20,12 +21,17 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping, Sequence
+from contextlib import closing
 from types import MappingProxyType
 from typing import TYPE_CHECKING, ClassVar
 
 from flext_infra import c, p, r, t
 from flext_infra._utilities import FlextInfraUtilitiesProtectedEditLinting
-from flext_infra._utilities._rope import FlextInfraUtilitiesRopeStructure
+from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeAnalysis,
+    FlextInfraUtilitiesRopeRuntime,
+    FlextInfraUtilitiesRopeStructure,
+)
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesSemanticCutoverEdits,
 )
@@ -60,7 +66,7 @@ class FlextInfraUtilitiesSemanticCutoverTestAssertions(
         "is not None": "tm.that({left}, none=False)",
     })
     STRING_MESSAGE: ClassVar[re.Pattern[str]] = re.compile(
-        r"(?:\s*[rRfFuU]{0,2}(?P<quote>\"\"\"|'''|\"|')_*(?P=quote)\s*)+",
+        r"(?:\s*[rRuU]{0,2}(?P<quote>\"\"\"|'''|\"|')_*(?P=quote)\s*)+",
     )
     ISINSTANCE_PREFIX: ClassVar[str] = "isinstance("
     MASK: ClassVar[str] = "_"
@@ -83,7 +89,6 @@ class FlextInfraUtilitiesSemanticCutoverTestAssertions(
     ALIAS_TARGET: ClassVar[re.Pattern[str]] = re.compile(
         r"\bas\s+(?P<name>[A-Za-z_]\w*)"
     )
-    WALRUS_TARGET: ClassVar[re.Pattern[str]] = re.compile(r"([A-Za-z_]\w*)\s*:=")
     SCOPE_DECLARATION: ClassVar[re.Pattern[str]] = re.compile(
         r"^(?:global|nonlocal)\s+(?P<names>.+)$",
     )
@@ -98,6 +103,8 @@ class FlextInfraUtilitiesSemanticCutoverTestAssertions(
         root: Path,
         sources: Mapping[Path, str],
         findings: Sequence[p.Infra.ModOccurrence],
+        *,
+        project: p.Infra.RopeProject,
     ) -> p.Result[tuple[p.Infra.SemanticMigrationEdit, ...]]:
         """Plan assert rewrites for every finding in the selected phase.
 
@@ -115,10 +122,17 @@ class FlextInfraUtilitiesSemanticCutoverTestAssertions(
             ),
         )
         items = tuple((path, sources[path]) for path in paths if path in sources)
-        return cls._semantic_checked_edits(
-            items,
-            lambda path, source: cls._formattable_assert_rewrite(root, path, source),
-        )
+        if not items:
+            return r[tuple[p.Infra.SemanticMigrationEdit, ...]].ok(())
+        with closing(
+            FlextInfraUtilitiesRopeRuntime.snapshot_project(project, sources)
+        ) as snapshot:
+            return cls._semantic_checked_edits(
+                items,
+                lambda path, source: cls._formattable_assert_rewrite(
+                    root, path, source, project=snapshot
+                ),
+            )
 
     @classmethod
     def rewrite_test_assertions(cls, source: str) -> t.Infra.TransformResult:
@@ -128,7 +142,8 @@ class FlextInfraUtilitiesSemanticCutoverTestAssertions(
             The rewritten source and the applied changes.
 
         """
-        return cls._assert_rewrites_applied(source, cls._assert_replacements(source))
+        module = FlextInfraUtilitiesRopeAnalysis.parse_string_module(source)
+        return cls._assert_rewrites_applied(source, cls._assert_replacements(module))
 
     @classmethod
     def _formattable_assert_rewrite(
@@ -136,6 +151,8 @@ class FlextInfraUtilitiesSemanticCutoverTestAssertions(
         root: Path,
         path: Path,
         source: str,
+        *,
+        project: p.Infra.RopeProject,
     ) -> p.Result[t.Infra.TransformResult]:
         """Rewrite every assert in a form the destination's formatter can fit.
 
@@ -152,7 +169,13 @@ class FlextInfraUtilitiesSemanticCutoverTestAssertions(
             The admitted rewrite, or the failure naming the unfittable assert.
 
         """
-        replacements = cls._assert_replacements(source)
+        module = FlextInfraUtilitiesRopeRuntime.require_source_module(
+            project.get_pymodule(
+                FlextInfraUtilitiesRopeRuntime.file_resource_at(project, path),
+                force_errors=True,
+            )
+        )
+        replacements = cls._assert_replacements(module)
         if not replacements:
             return r[t.Infra.TransformResult].ok((source, ()))
         whole = cls._assert_rewrite_admitted(root, path, source, replacements)
@@ -304,18 +327,22 @@ class FlextInfraUtilitiesSemanticCutoverTestAssertions(
         return r[bool].ok(not normalized.failure)
 
     @classmethod
-    def _assert_replacements(cls, source: str) -> list[tuple[int, int, str]]:
+    def _assert_replacements(
+        cls, module: p.Infra.RopeSourceModule
+    ) -> list[tuple[int, int, str]]:
         """Return ``(first line, last line, matcher)`` for each rewritable assert.
 
         Returns:
             One replacement per rewritable logical assert statement.
 
         """
-        statements = FlextInfraUtilitiesRopeStructure.logical_statements(source)
+        statements = FlextInfraUtilitiesRopeStructure.logical_statements(
+            module.source_code
+        )
         return [
             (statement.line, statement.end_line, replacement)
             for statement, local_names in zip(
-                statements, cls._assert_local_names(statements), strict=True
+                statements, cls._assert_local_names(statements, module), strict=True
             )
             if (
                 replacement := cls._rewrite_assert_statement(
@@ -329,18 +356,22 @@ class FlextInfraUtilitiesSemanticCutoverTestAssertions(
     def _assert_local_names(
         cls,
         statements: Sequence[p.Infra.LogicalStatement],
+        module: p.Infra.RopeSourceModule,
     ) -> list[frozenset[str]]:
         """Return, per statement, the names local to its enclosing function.
 
         A name is local when the function binds it (parameter, assignment,
         loop, ``with``/``except`` alias or walrus) and does not declare it
         ``global``/``nonlocal``; rebinding any other name would make it local
-        and break its earlier reads.
+        and break its earlier reads. Walrus targets retain the native binding
+        environment, including evaluation in a surrounding scope.
 
         Returns:
             One frozenset of local names per statement, empty outside functions.
 
         """
+        bindings = module.get_source_binding_index()
+        walrus = cls._assert_walrus_names(module.source_code, bindings)
         scopes: list[tuple[int, int | None]] = []
         bound: dict[int, set[str]] = {}
         outer: dict[int, set[str]] = {}
@@ -357,19 +388,48 @@ class FlextInfraUtilitiesSemanticCutoverTestAssertions(
                     bound.setdefault(function, set()),
                     outer.setdefault(function, set()),
                 )
-            if cls.SCOPE_OPENER.match(text) is not None:
-                definition = cls.DEFINITION.match(text)
-                if definition is None:
-                    scopes.append((statement.indent, None))
-                    continue
-                bound[index] = cls._assert_parameters(definition.group("params"))
-                scopes.append((statement.indent, index))
+            if cls.SCOPE_OPENER.match(text) is None:
+                continue
+            definition = cls.DEFINITION.match(text)
+            if definition is None:
+                scopes.append((statement.indent, None))
+                continue
+            bound[index] = cls._assert_parameters(definition.group("params"))
+            if walrus:
+                context = bindings.context_at(
+                    statement.start_offset + statement.indent
+                )
+                bound[index].update(walrus.get(context.environment, ()))
+                bound[index].update(walrus.get(context.structural_scope, ()))
+            scopes.append((statement.indent, index))
         return [
             frozenset()
             if function is None
             else frozenset(bound.get(function, set()) - outer.get(function, set()))
             for function in owners
         ]
+
+    @staticmethod
+    def _assert_walrus_names(
+        source: str,
+        bindings: p.Infra.RopeSourceBindingIndex,
+    ) -> dict[p.Infra.RopeScope, set[str]]:
+        """Read actual walrus targets in their native function environments.
+
+        Returns:
+            Target names keyed by native scope identity, excluding lambdas.
+
+        """
+        names: dict[p.Infra.RopeScope, set[str]] = {}
+        for fragment in bindings.fragments:
+            if fragment.context.role != "named-expression-target":
+                continue
+            environment = fragment.context.environment
+            if environment.get_kind() == c.Infra.RopeScopeKind.FUNCTION:
+                names.setdefault(environment, set()).add(
+                    source[fragment.start : fragment.end]
+                )
+        return names
 
     @classmethod
     def _assert_bind(cls, text: str, names: set[str], outer: set[str]) -> None:
@@ -389,7 +449,6 @@ class FlextInfraUtilitiesSemanticCutoverTestAssertions(
             names.update(
                 alias.group("name") for alias in cls.ALIAS_TARGET.finditer(text)
             )
-        names.update(cls.WALRUS_TARGET.findall(text))
 
     @classmethod
     def _assert_parameters(cls, parameters: str) -> set[str]:
