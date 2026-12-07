@@ -60,6 +60,14 @@ class FlextInfraModelsConfigStatic:
                 raise ValueError(msg)
             return self
 
+    class ExtraBudgetSpec(FlextInfraModelsConfigContract.ConfigContract):
+        """Wall time one phase adds to the budget of the route that runs it."""
+
+        budget_seconds: Annotated[
+            t.PositiveInt,
+            m.Field(description="Wall time the phase adds to the route budget"),
+        ]
+
     class GateRepeatWindow(FlextInfraModelsConfigContract.ConfigContract):
         """Repeat window of one full-weight heavy-gate form (FLEXT ADR-032)."""
 
@@ -125,7 +133,8 @@ class FlextInfraModelsConfigStatic:
             m.Field(
                 description=(
                     "Concurrent heavy gates admitted while a full form "
-                    "(check-full, tests-full) holds or waits for its slot"
+                    "(check-full, check-full-converge, tests-full, mod-full) "
+                    "holds or waits for its slot"
                 ),
             ),
         ]
@@ -146,7 +155,7 @@ class FlextInfraModelsConfigStatic:
             m.Field(description="Budget of refactor mod after admission"),
         ]
         converge: Annotated[
-            FlextInfraModelsConfigStatic.RouteBudgetSpec,
+            FlextInfraModelsConfigStatic.ExtraBudgetSpec,
             m.Field(
                 description="Budget the local convergence adds to a converging check"
             ),
@@ -164,7 +173,8 @@ class FlextInfraModelsConfigStatic:
                 The resulting ``Self``.
 
             Raises:
-                ValueError: If pressure capacity exceeds normal capacity.
+                ValueError: If full capacity exceeds pressure capacity, or
+                    pressure capacity exceeds normal capacity.
 
             """
             if self.capacity_full > self.capacity_high:

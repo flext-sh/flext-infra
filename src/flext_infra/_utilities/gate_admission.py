@@ -583,8 +583,7 @@ class FlextInfraUtilitiesGateAdmission:
                 mine = cls._read(ticket)
                 capacity = cls.gate_admission_capacity()
                 if any(
-                    record.gate in c.Infra.GATE_ADMISSION_FULL_GATES
-                    for record in (*holders, mine)
+                    record.gate in c.Infra.GATE_ADMISSION_FULL_GATES for record in live
                 ):
                     capacity = min(capacity, config.Infra.gate_admission.capacity_full)
                 waiting = sorted(

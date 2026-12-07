@@ -7,7 +7,8 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from flext_infra import config
-from tests import c, tm, u
+from flext_infra.validate import FlextInfraPytestRunner
+from tests import c, m, tm, u
 
 
 class TestsFlextInfraPytestTimeoutConfig:
@@ -65,7 +66,7 @@ class TestsFlextInfraPytestTimeoutConfig:
             "termination_grace_seconds",
             "parallel_workers",
         ),
-        [(1, 6, 1, 1), (7, 20, 2, 8)],
+        [(1, 6, 1, 1), (7, 20, 2, c.Infra.PARALLEL_WORKER_CAP)],
     )
     def test_arbitrary_valid_execution_policy_round_trips(
         slow_timeout_seconds: int,
@@ -109,6 +110,31 @@ class TestsFlextInfraPytestTimeoutConfig:
 
         with u.Tests.raises(c.ValidationError, match="greater than"):
             type(policy).model_validate(payload)
+
+    @staticmethod
+    def test_parallelism_is_capped_at_the_worker_cap() -> None:
+        """Both worker fields reject cap + 1 and accept the cap."""
+        cap = c.Infra.PARALLEL_WORKER_CAP
+        policy = config.Infra.tooling.tools.pytest
+        payload = policy.model_dump(by_alias=True, exclude_computed_fields=True)
+        payload["parallel-workers"] = cap + 1
+        with u.Tests.raises(c.ValidationError, match=f"less than or equal to {cap}"):
+            type(policy).model_validate(payload)
+        payload["parallel-workers"] = cap
+        tm.that(type(policy).model_validate(payload).parallel_workers, eq=cap)
+
+        with u.Tests.raises(c.ValidationError, match=f"less than or equal to {cap}"):
+            m.Infra.PytestWorkerCeiling.model_validate({"workers": cap + 1})
+        accepted = m.Infra.PytestWorkerCeiling.model_validate({"workers": cap})
+        tm.that(accepted.workers, eq=cap)
+
+    @staticmethod
+    def test_cpu_fraction_resolution_never_exceeds_the_worker_cap() -> None:
+        """A fraction that would exceed the cap resolves to at most the cap."""
+        ceiling = m.Infra.PytestWorkerCeiling.model_validate({"cpu_fraction": "1/1"})
+        cpus = c.Infra.PARALLEL_WORKER_CAP * 5
+        resolved = FlextInfraPytestRunner.resolve_worker_ceiling(ceiling, cpus)
+        tm.that(resolved, eq=c.Infra.PARALLEL_WORKER_CAP)
 
     @staticmethod
     @c.Tests.MARK.parametrize(

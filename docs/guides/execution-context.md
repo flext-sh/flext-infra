@@ -64,8 +64,8 @@
 ## Runtime is the authority
 
 Staged file materialization consumes the CLI pipeline worker setting from its
-declaring CLI settings owner. Infra settings declare only their own namespaced
-inputs; they do not duplicate or forward that provider-owned setting.
+declaring CLI settings owner, within the operator's shared worker ceiling.
+Infra settings declare only their own namespaced inputs.
 
 Git porcelain is an external fixed-column protocol: leading status spaces are data.
 The Git status report preserves them at its typed field boundary, independently of
@@ -3074,14 +3074,16 @@ prefix for these verbs.
   its gen, fix and fmt phases; operator order 2026-12-05). Check arms the largest
   declared budget of the gates it runs; tests keep the deadline of the pytest runner.
 - `capacity_full` (`config/infra.yaml`, operator order 2026-12-05) caps the queue at one
-  while any live holder or the requester is a full gate (`check-full`, `tests-full`,
-  `mod-full`; `mod-full` is an unselected `make mod`); the effective capacity is the
+  while any live ticket, holding or waiting, is a full gate (`check-full`,
+  `check-full-converge`, `tests-full`, `mod-full`; `mod-full` is an unselected
+  `make mod`); the effective capacity is the
   smaller of it and the pressure capacity. Every heavy verb holds one ticket for its
   whole run: `make check` converges generation, repair and formatting inside the
-  admitted check route, so the child `make` inherits the ticket. Each recipe runs in a
-  cgroup scope within the caller's systemd slice. The recipe limits are 2 CPUs and
-  8 GiB (`max_processes: 2` and `memory_limit_gb: 8` in `config/codegen.yaml`).
-  The caller's slice supplies any shared ceiling across invocations.
+  admitted check route, so the child `make` inherits the ticket.
+  Checker prerequisite waves, read-only stages and identity capture share the
+  operator's worker ceiling with xdist. Checker waves also respect available
+  CPUs and the existing physical-memory reservation. The Pyrefly prerequisite
+  setting can lower its wave further.
   A converging local check is admitted as a mutating gate
   (`check-converge`, `check-full-converge`), so two of them on overlapping
   workspaces serialize.
@@ -3120,8 +3122,12 @@ root belongs to another checkout and the selected surface requires a provisioned
 environment, generation rejects a missing target interpreter before queueing.
 Run `make setup` and `make check` in the target checkout so facade resolution
 uses that checkout's own dependencies.
-The per-verb load, processor and memory limits are owned by the Make admission
-prelude (`make.admission` in `config/codegen.yaml`), not by this queue.
+The local top-level Make admission prelude uses `make.admission` in
+`config/codegen.yaml` to select load thresholds and each recipe scope's CPU quota
+and memory ceiling.
+Each recipe and its descendants share that scope's limits. With `--slice-inherit`,
+the scopes stay in the caller's systemd slice. An ancestor slice with its own
+limits supplies the aggregate ceiling across invocations in that slice.
 
 ### Check engine contract
 

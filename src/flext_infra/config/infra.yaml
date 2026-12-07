@@ -58,8 +58,9 @@ Infra:
   gate_admission:
     capacity_normal: 2
     capacity_high: 1
-    # Operator order 2026-12-05: the full forms (check-full, tests-full) queue
-    # alone, one at a time, and no other gate runs beside a full holder.
+    # Operator order 2026-12-05: the full forms (check-full, check-full-converge,
+    # tests-full, mod-full) queue alone, one at a time: while any of them holds
+    # or waits, only capacity_full gates are admitted.
     capacity_full: 1
     heartbeat_seconds: 10
     poll_seconds: 2
@@ -71,12 +72,11 @@ Infra:
     generation:
       budget_seconds: 1800
       grace_seconds: 30
-    # The convergence (gen, fix, fmt) of a local check runs inside its ticket.
-    # No fix or fmt cost is declared: they ran unbudgeted before admission, so
-    # the term equals the generation budget that covers gen.
+    # The convergence (gen, fix, fmt) of a local check runs inside the admitted
+    # check ticket, and this term is added to that check's budget; fix and fmt
+    # declare no separate cost.
     converge:
       budget_seconds: 1800
-      grace_seconds: 30
     modification:
       # The mod census scans the complete catalog over every first-class root;
       # a full 686-rule scan costs roughly 200 s before fixes begin, so the

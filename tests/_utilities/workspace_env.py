@@ -28,32 +28,6 @@ class TestsFlextInfraUtilitiesWorkspaceEnv:
             os.environ.pop(name, None)
 
     @staticmethod
-    def mise_trusted_configs(repository: Path, home: Path) -> t.StrTuple:
-        """Return the Mise configs a checkout's native runtime election reads.
-
-        The repository's own config plus every ancestor config up to and
-        including the first ancestor holding a ``pyproject.toml`` (the scope
-        rule of the native resolution). HOME, its ancestors and ``/`` are never
-        trusted.
-
-        Returns:
-            The config paths to trust, nearest first.
-
-        """
-        chain: list[Path] = [repository]
-        for parent in repository.parents:
-            chain.append(parent)
-            if (parent / c.PYPROJECT_FILENAME).is_file():
-                break
-        return tuple(
-            str(directory / c.Infra.MISE_TOML_FILENAME)
-            for directory in chain
-            if directory != home
-            and directory not in home.parents
-            and (directory / c.Infra.MISE_TOML_FILENAME).is_file()
-        )
-
-    @staticmethod
     def repository_profile(root: Path) -> c.Infra.MakeProfile:
         """Return the Make profile derived from the repository itself.
 

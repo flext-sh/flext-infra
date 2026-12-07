@@ -533,7 +533,10 @@ changing tree is never a check condition.
 
 The checker owns runtime integrity as a registered gate alongside the other checks.
 It invokes the existing dependency, lock, environment-provenance and toolchain
-owners once. A repository declares additional Python-module checks in
+owners once each, in order, using the checker slot already assigned to the gate.
+If a component fails, the gate continues to collect the remaining verdicts unless
+the invocation requests fail-fast. Interruption stops further components.
+A repository declares additional Python-module checks in
 `make.project_check_gates`; their typed `integrity` flag includes them in the
 read-only quick-health selection. The same registry and runner execute either
 selection, including repository-specific dependency auditing.
