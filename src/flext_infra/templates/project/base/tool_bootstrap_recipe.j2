@@ -84,13 +84,7 @@
 {#- Authorize direnv on every governed checkout that ships an .envrc so
     submodules and worktrees never trip ".envrc is blocked". -#}
 {% macro direnv_allow_governed() -%}
-	set -f; \
-	$(GOVERNED_CHECKOUTS); \
-	for checkout in $$checkouts; do \
-		if [ "$$checkout" = . ]; then allow_root="$$root"; else allow_root="$$root/$$checkout"; fi; \
-		[ ! -f "$$allow_root/.envrc" ] || $(DIRENV) allow "$$allow_root"; \
-	done; \
-	set +f
+$(PROJECT_FLEXT_INFRA) workspace authorize-environments --repository-root "$(PROJECT_ROOT)"
 {%- endmacro %}
 
 {#- Native installation preserves valid pins: setup installs current committed

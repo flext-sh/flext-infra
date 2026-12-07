@@ -10,6 +10,9 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from flext_infra import c, check, config, docs, infra, m, p, r, t, u, workspace
+from flext_infra.workspace.setup_integration import (
+    FlextInfraWorkspaceSetupIntegration,
+)
 
 
 class FlextInfraWorkspaceRoutes:
@@ -554,6 +557,20 @@ class FlextInfraWorkspaceRoutes:
                 success_formatter=cls._payload_json_formatter,
             ),
             *u.Infra.result_routes((
+                (
+                    "authorize-environments",
+                    "Authorize existing direnv projections in governed local checkouts",
+                    m.Infra.WorkspaceRequest,
+                    FlextInfraWorkspaceSetupIntegration.authorize_environments,
+                    None,
+                ),
+                (
+                    "install-hooks",
+                    "Install or retire setup's managed local Git hook sections",
+                    m.Infra.WorkspaceRequest,
+                    FlextInfraWorkspaceSetupIntegration.install_hooks,
+                    None,
+                ),
                 (
                     c.Infra.VERB_TEST,
                     "Run native persistent incremental tests",
