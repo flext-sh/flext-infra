@@ -176,6 +176,52 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
                 tm.that(cooldown["default-days"], eq=days)
 
         @staticmethod
+        def test_dependabot_ignores_every_ssot_managed_dev_floor() -> None:
+            """Pip entries ignore the SSOT-owned dev floors; actions ignore none.
+
+            The SSOT owns those floors and make upg resolves them, so dependabot
+            must never write a floor the generator would rewrite.
+            """
+            managed = sorted({
+                name
+                for line in config.Infra.codegen.scaffold.project.dev
+                if (name := u.Infra.dep_name(line))
+            })
+            spec = u.CodegenTestSupport.Ci.workflow_spec(
+                dist="example-dist",
+                make_profile=c.Infra.MakeProfile.STANDALONE,
+                repository_branch="develop",
+                ci_trigger_branches=u.CodegenTestSupport.Ci.ci_trigger_branches(
+                    "develop",
+                ),
+                overrides=u.CodegenTestSupport.Ci.WorkflowRenderOverrides(
+                    managed_dev_dependencies=tuple(managed),
+                ),
+            )
+            template = (
+                Path(__file__).resolve().parents[3]
+                / "src/flext_infra/templates/project/base/.github/dependabot.yml.j2"
+            )
+            document = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
+                tm.ok(u.Cli.yaml_parse(tm.ok(u.Cli.template_render(template, spec)))),
+            )
+            updates = u.Cli.JSON_LIST_ADAPTER.validate_python(document["updates"])
+            for item in updates:
+                update = u.Cli.JSON_MAPPING_ADAPTER.validate_python(item)
+                if update["package-ecosystem"] != "pip":
+                    tm.that(update, lacks="ignore")
+                    continue
+                ignored = sorted(
+                    str(u.Cli.JSON_MAPPING_ADAPTER.validate_python(entry)[
+                        "dependency-name"
+                    ])
+                    for entry in u.Cli.JSON_LIST_ADAPTER.validate_python(
+                        update["ignore"]
+                    )
+                )
+                tm.that(ignored, eq=managed)
+
+        @staticmethod
         def test_cooldown_exclusion_is_the_direct_git_requirement_set(
             tmp_path: Path,
         ) -> None:

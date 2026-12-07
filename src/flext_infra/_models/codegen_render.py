@@ -238,6 +238,17 @@ class FlextInfraModelsCodegenRender(FlextInfraModelsCodegenLazyInit):
                 ),
             ),
         ] = ()
+        managed_dev_dependencies: Annotated[
+            tuple[t.NonEmptyStr, ...],
+            m.Field(
+                description=(
+                    "Distribution names whose dev floors the SSOT "
+                    "Infra.codegen.scaffold.project.dev owns: dependabot "
+                    "ignores them, so it never writes a floor the generator "
+                    "owns and make upg resolves."
+                ),
+            ),
+        ] = ()
         checkout_submodules: Annotated[
             t.NonEmptyStr,
             m.Field(

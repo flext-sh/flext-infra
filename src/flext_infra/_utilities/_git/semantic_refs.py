@@ -401,7 +401,7 @@ class FlextInfraUtilitiesGitSemanticRefs(FlextInfraUtilitiesGitRepo):
         """
         try:
             repo = cls._repo(request.repo_root)
-            merged = repo.git.merge_tree(
+            merged = repo.git(c=c.Infra.GIT_MERGE_PROBE_CONFIG).merge_tree(
                 "--write-tree",
                 request.base,
                 request.commitish,

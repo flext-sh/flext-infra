@@ -323,6 +323,49 @@ class TestsFlextInfraGitSweepSemantics:
         tm.ok(squashed.value)
         tm.fail(pending.value)
 
+    def test_merge_probe_answers_on_a_superproject_with_commit_graphs(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """Fast-forwarded gitlinks under written commit-graphs still get an answer.
+
+        The probe reads a gitlink's submodule commits; it must answer from the
+        merged tree whatever commit-graph files the superproject and member
+        carry (aihub-vkb1j.47.3).
+        """
+        repository, _ = self._published(tmp_path)
+        superproject = repository.parent
+        line = u.Tests.git_capture(superproject, "branch", "--show-current")
+        _ = u.Tests.git_run(superproject, "switch", "--create", "advanced")
+        _ = self._commit_file(repository, "member.txt", "member\n")
+        u.Tests.git_run(superproject, "add", repository.name)
+        u.Tests.commit_git_changes(superproject, "advance member gitlink")
+        _ = u.Tests.git_run(superproject, "switch", line)
+        _ = u.Tests.git_run(superproject, "merge", "--ff-only", "advanced")
+        _ = u.Tests.git_run(superproject, "switch", "--create", "pending")
+        _ = self._commit_file(superproject, "pending.txt", "pending\n")
+        _ = u.Tests.git_run(superproject, "switch", line)
+        for root in (superproject, repository):
+            _ = u.Tests.git_run(root, "commit-graph", "write", "--reachable")
+
+        contained = tm.ok(
+            u.Infra.git_merge_is_noop(
+                m.Infra.GitMergeProbeRequest(
+                    repo_root=superproject, base=line, commitish="advanced"
+                ),
+            ),
+        )
+        pending = tm.ok(
+            u.Infra.git_merge_is_noop(
+                m.Infra.GitMergeProbeRequest(
+                    repo_root=superproject, base=line, commitish="pending"
+                ),
+            ),
+        )
+
+        tm.ok(contained.value)
+        tm.fail(pending.value)
+
     def test_merge_ff_only_advances_and_refuses_divergence(
         self,
         tmp_path: Path,

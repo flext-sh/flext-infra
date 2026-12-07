@@ -72,6 +72,7 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
                 has_devcontainer: bool = False
                 workspace_repositories: tuple[p.Infra.RepositoryRef, ...] = ()
                 cooldown_excluded_dependencies: tuple[t.NonEmptyStr, ...] = ()
+                managed_dev_dependencies: tuple[t.NonEmptyStr, ...] = ()
 
             @staticmethod
             def ci_trigger_branches(repository_branch: str) -> tuple[str, ...]:
@@ -164,6 +165,7 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
                     "cooldown_excluded_dependencies": (
                         overrides.cooldown_excluded_dependencies
                     ),
+                    "managed_dev_dependencies": overrides.managed_dev_dependencies,
                 })
 
             @staticmethod
