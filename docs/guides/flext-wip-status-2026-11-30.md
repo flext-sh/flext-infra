@@ -115,8 +115,9 @@ This revision changes only the authored handoff. Source, tests, native
 outputs and lock identities remain identical to b528a0e9. Its own CI is
 pending. Its result and the next action will be recorded on #3041 against
 the actual documentary head. First re-read that receipt and current refs.
-Do not redo completed diagnostic retirement or reopen #3047. Continue from a concrete unresolved
-gate, preserving the ordinary CI scope selected for this slice.
+Do not redo completed diagnostic retirement or reopen #3047.
+Continue from a concrete unresolved gate, preserving the ordinary CI
+scope selected for this slice.
 Overall delivery remains **IN PROGRESS**.
 
 [v113-consumer]: https://github.com/flext-sh/flext-infra/actions/runs/47803335700/job/146574759370
