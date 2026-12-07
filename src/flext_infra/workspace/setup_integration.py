@@ -198,6 +198,7 @@ class FlextInfraWorkspaceSetupIntegration:
             return r[int].fail(f"setup: {checkout}: {exc}", exception=exc)
         if published.failure:
             return r[int].from_failure(published)
+        outcome = r[int].ok(len(published.value))
         try:
             for path in published.value:
                 u.Cli.logging(
@@ -211,8 +212,6 @@ class FlextInfraWorkspaceSetupIntegration:
                 )
         except (OSError, ValueError) as exc:
             outcome = r[int].fail(f"setup: {checkout}: {exc}", exception=exc)
-        else:
-            outcome = r[int].ok(len(published.value))
         return outcome
 
     @classmethod
