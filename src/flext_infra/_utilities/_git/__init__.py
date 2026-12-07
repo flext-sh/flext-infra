@@ -15,6 +15,9 @@ if TYPE_CHECKING:
     from flext_infra._utilities._git.attestation import (
         FlextInfraUtilitiesGitAttestation,
     )
+    from flext_infra._utilities._git.attestation_capture import (
+        FlextInfraUtilitiesGitAttestationCapture,
+    )
     from flext_infra._utilities._git.attestation_evidence import (
         FlextInfraUtilitiesGitAttestationEvidence,
     )
@@ -105,6 +108,7 @@ if TYPE_CHECKING:
 
 __all__: tuple[str, ...] = (
     "FlextInfraUtilitiesGitAttestation",
+    "FlextInfraUtilitiesGitAttestationCapture",
     "FlextInfraUtilitiesGitAttestationEvidence",
     "FlextInfraUtilitiesGitMutationScope",
     "FlextInfraUtilitiesGitPhysicalScope",
@@ -146,6 +150,7 @@ install_lazy_exports(
     globals(),
     {
         "FlextInfraUtilitiesGitAttestation": ".attestation",
+        "FlextInfraUtilitiesGitAttestationCapture": ".attestation_capture",
         "FlextInfraUtilitiesGitAttestationEvidence": ".attestation_evidence",
         "FlextInfraUtilitiesGitMutationScope": ".mutation_scope",
         "FlextInfraUtilitiesGitPhysicalScope": ".physical_scope",
@@ -184,6 +189,7 @@ install_lazy_exports(
     public_exports=__all__,
     deferred_members=(
         "FlextInfraUtilitiesGitAttestation",
+        "FlextInfraUtilitiesGitAttestationCapture",
         "FlextInfraUtilitiesGitAttestationEvidence",
         "FlextInfraUtilitiesGitMutationScope",
         "FlextInfraUtilitiesGitRepo",

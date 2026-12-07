@@ -4567,7 +4567,8 @@ package root inside it; FLEXT adds no namespace of its own. The commit hook
 first provisions the checkout with `make setup`, then runs the workflow's primary
 check with `make.ci.pre_commit_value` through that installed engine. The generated
 workflow hooks set `pass_filenames: false`: their checker receives the selected
-repository, not a file list. The commit workflow runs no tests, convergence or
+repository, not a file list. The commit workflow runs the primary check and the
+incremental tests on the index tree; it runs no complete-suite, convergence or
 complete conformance/documentation phase. Native Markdown gates retain their
 declared foreign projected-block contract when selected through the checker;
 a raw `rumdl` invocation does not replace it. When enabled, the generated pre-push hook
@@ -4851,7 +4852,12 @@ from the committed tree. The commit hook runs `check-primary` and `tests-primary
 one commit records one receipt per gate (ADR-038 decision 7, attestation amendment
 2026-12-04). Infra produces receipts only: signing, tag publication, verification and
 admission belong to the attestation signer named by ADR-037, which reads these
-receipts; the existing `workspace` attestation routes move there. Verifying a setup proof never provisions a fresh runner.
+receipts, and verification of a tree by its receipts is that signer's alone. Until it
+lands, the existing `workspace` routes `create-gate-attestation`,
+`verify-gate-attestation` (one stage proof) and `admit-gate-candidate` remain here
+as transitional owners and are removed with the migration (bead flext-7a8hs.2); Infra
+has no tree verification route.
+Verifying a setup proof never provisions a fresh runner.
 
 Capture receives the selected repository's full `CodegenInputs` through the canonical
 layer loader. Its policy and report directory come from that typed target specification.

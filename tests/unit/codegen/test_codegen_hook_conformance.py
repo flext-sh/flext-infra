@@ -321,49 +321,28 @@ class TestsFlextInfraCodegenHookConformance:
         tm.that(rendered, lacks="flext-pre-push-")
 
     @staticmethod
-    def test_pre_push_runs_the_incremental_tests_after_the_primary_check() -> None:
-        """Pre-push runs the primary check, then the incremental tests.
+    @c.Tests.MARK.parametrize("stage", ["pre_commit", "pre_push"])
+    def test_hook_runs_the_incremental_tests_after_the_primary_check(
+        stage: str,
+    ) -> None:
+        """Each enabled hook stage renders the primary check before the tests.
 
-        Operator decision 2026-11-19: a project that opts into pre-push gets
-        its primary check followed by its incremental tests in that hook; CI
-        runs the same fast tests since the 2026-11-22 decision.
+        The commit hook runs both on the index tree (ADR-038 decision 7,
+        attestation amendment 2026-12-04); an opted-in pre-push hook runs them
+        too (operator decision 2026-11-19).
         """
         rendered = tm.ok(
             u.Cli.template_render(
                 _HOOK_TEMPLATE,
                 m.Infra.MakeWorkflowRenderSpec(
                     dist="flext-demo",
-                    make=config.Infra.codegen.make.model_copy(
-                        update={"pre_push": True},
-                    ),
+                    make=config.Infra.codegen.make.model_copy(update={stage: True}),
                 ),
             ),
         )
-        check = rendered.find("id: flext-pre-push-check-primary")
-        tests = rendered.find("id: flext-pre-push-tests-primary")
-        tm.that(check, ne=-1)
-        tm.that(tests > check, truth=True)
-
-    @staticmethod
-    def test_pre_commit_runs_the_incremental_tests_after_the_primary_check() -> None:
-        """The commit hook proves the index tree with check, then tests.
-
-        ADR-038 decision 7 (attestation amendment 2026-12-04): the hook records
-        one receipt per gate for the tree it is about to commit.
-        """
-        rendered = tm.ok(
-            u.Cli.template_render(
-                _HOOK_TEMPLATE,
-                m.Infra.MakeWorkflowRenderSpec(
-                    dist="flext-demo",
-                    make=config.Infra.codegen.make.model_copy(
-                        update={"pre_commit": True},
-                    ),
-                ),
-            ),
-        )
-        check = rendered.find("id: flext-pre-commit-check-primary")
-        tests = rendered.find("id: flext-pre-commit-tests-primary")
+        hook_stage = stage.replace("_", "-")
+        check = rendered.find(f"id: flext-{hook_stage}-check-primary")
+        tests = rendered.find(f"id: flext-{hook_stage}-tests-primary")
         tm.that(check, ne=-1)
         tm.that(tests > check, truth=True)
 
