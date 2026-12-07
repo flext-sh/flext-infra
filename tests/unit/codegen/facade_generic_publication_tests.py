@@ -152,19 +152,29 @@ class TestsFacadeGenericPublication:
         facade: Path,
         *,
         family: c.Infra.FacadeFamily = c.Infra.FacadeFamily.M,
+        project: p.Infra.RopeProject | None = None,
     ) -> str:
         """Render the facade twice, proving the second render is a no-op.
+
+        A shared ``project`` is refreshed incrementally after the write, so
+        the second render reads the published bytes, never the first epoch.
 
         Returns:
             The rendered facade source.
 
         """
         rendered = tm.ok(
-            tm.not_none(u.Infra.render_utility_facade(package, family=family))
+            tm.not_none(
+                u.Infra.render_utility_facade(package, family=family, project=project)
+            )
         )
         tm.ok(u.Cli.atomic_write_text_file(facade, rendered))
+        if project is not None:
+            project.refresh_sources((facade,))
         tm.ok(
-            tm.not_none(u.Infra.render_utility_facade(package, family=family)),
+            tm.not_none(
+                u.Infra.render_utility_facade(package, family=family, project=project)
+            ),
             eq=rendered,
         )
         return rendered
@@ -361,12 +371,34 @@ class TestsFacadeGenericPublication:
         session_runtime: p.Tests.SessionRuntime,
     ) -> None:
         """Preserve concrete result types, constructors and native type parameters."""
-        root, package, facade = cls._workspace(tmp_path)
-        rendered = cls._rendered(package, facade)
+        workspace = cls._workspace(tmp_path)
+        # One native project serves every render of this invocation; each
+        # write is renewed incrementally (ADR-028 Decision 17).
+        with u.Infra.facade_source_project(workspace[0]) as (project, _sources):
+            cls._prove_native_static_types(
+                workspace,
+                project=project,
+                native_consumer=native_consumer,
+                session_runtime=session_runtime,
+            )
+
+    @classmethod
+    def _prove_native_static_types(
+        cls,
+        workspace: tuple[Path, Path, Path],
+        *,
+        project: p.Infra.RopeProject,
+        native_consumer: p.Tests.NativeConsumer,
+        session_runtime: p.Tests.SessionRuntime,
+    ) -> None:
+        """Publish, check and re-render the generic facade on one project."""
+        root, package, facade = workspace
+        rendered = cls._rendered(package, facade, project=project)
         protocols = cls._rendered(
             package,
             package / "protocols.py",
             family=c.Infra.FacadeFamily.P,
+            project=project,
         )
         tm.ok(
             u.Tests.create_python_environment(
@@ -406,6 +438,7 @@ class TestsFacadeGenericPublication:
                 "assert_type(read_value(result), int)\n",
             )
         )
+        project.refresh_sources((consumer,))
         positive = cls._check_consumer(
             root, consumer, reports / "generic-publication-positive.json"
         )
@@ -447,6 +480,7 @@ class TestsFacadeGenericPublication:
                 "    return value.value\n",
             )
         )
+        project.refresh_sources((negative,))
         rejected = cls._check_consumer(
             root, negative, reports / "generic-publication-negative.json"
         )
@@ -456,10 +490,13 @@ class TestsFacadeGenericPublication:
             all(Path(issue.file).name == negative.name for issue in rejected.issues),
             eq=True,
         )
-        tm.that(cls._rendered(package, facade), eq=rendered)
+        tm.that(cls._rendered(package, facade, project=project), eq=rendered)
         tm.that(
             cls._rendered(
-                package, package / "protocols.py", family=c.Infra.FacadeFamily.P
+                package,
+                package / "protocols.py",
+                family=c.Infra.FacadeFamily.P,
+                project=project,
             ),
             eq=protocols,
         )

@@ -180,6 +180,41 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
             self._observed_children.clear()
             self._observed_directories.clear()
 
+        def renew(self, paths: tuple[Path, ...]) -> tuple[tuple[Path, bool, bool], ...]:
+            """Replace the captured witness of written paths with their disk state.
+
+            Only these paths enter a new physical epoch; every other capture,
+            and every parse Rope derived from it, is retained.
+
+            Returns:
+                Each renewed path with its previous and current existence.
+
+            Raises:
+                ValueError: The observation is closed, so a renewal would make
+                    a fixed candidate read bytes it never authenticated.
+
+            """
+            if self._closed_observations:
+                message = "a closed source observation cannot renew physical reads"
+                raise ValueError(message)
+            changed: list[tuple[Path, bool, bool]] = []
+            for path in paths:
+                resolved = self._resolved(str(path))
+                previous = self._states.pop(resolved, None)
+                state = u.Cli.atomic_read_binary_file_state(
+                    resolved, required=False
+                ).unwrap()
+                before = previous is not None and previous.content is not None
+                after = state.content is not None
+                if before and not after:
+                    self._observed_children.get(resolved.parent, set()).discard(
+                        resolved.name
+                    )
+                self._record_observation(state)
+                if before or after:
+                    changed.append((resolved, before, after))
+            return tuple(changed)
+
         def bind_reads(
             self,
             *,
@@ -698,6 +733,31 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
         FlextInfraUtilitiesRopeRuntime.invalidate_annotation_alias_indices()
         self._invalidate_source_finders()
         FlextInfraUtilitiesRopeRuntime.project_core(self).module_cache.forget_all_data()
+
+    def refresh_sources(self, paths: tuple[Path, ...]) -> None:
+        """Renew written paths incrementally within this native project.
+
+        ADR-028 Decision 17 (2026-10-28 amendment): only the changed resources
+        and their dependent conclusions are invalidated, through Rope's own
+        resource observers; unchanged captures and parsed modules, including
+        external providers, are retained.
+
+        Raises:
+            TypeError: The project lacks its authenticated source overlay.
+
+        """
+        files = self.fscommands
+        if not isinstance(files, self.OverlayFiles):
+            msg = "incremental refresh requires an authenticated source overlay"
+            raise TypeError(msg)
+        previous_directories = files.directory_membership
+        changed = files.renew(paths)
+        if not changed:
+            return
+        FlextInfraUtilitiesRopeRuntime.invalidate_annotation_alias_indices()
+        self._notify_source_changes(changed, previous_directories)
+        if any(before != after for _, before, after in changed):
+            self._invalidate_source_finders()
 
     @property
     def source_plans(self) -> tuple[p.Infra.CodegenFilePlan, ...]:

@@ -829,3 +829,35 @@ tm.that(source.exists(), eq=False)
             u.Infra.snapshot_project(rope.rope_project, sources)
 
         tm.ok(str(outsider.resolve()) in str(guard_error.value))
+
+    @staticmethod
+    def test_incremental_refresh_reads_the_written_state(tmp_path: Path) -> None:
+        """Render, write, render: the refreshed project sees the new bytes only.
+
+        The pinned epoch keeps the first read until the written path is
+        renewed; afterwards both the source text and Rope's module agree with
+        the disk, while an unwritten module keeps its parsed object.
+        """
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        written = package / "written.py"
+        kept = package / "kept.py"
+        written.write_text("Value = 1\n", encoding="utf-8")
+        kept.write_text("Other = 1\n", encoding="utf-8")
+        with u.Infra.facade_source_project(root) as (project, _sources):
+            written_resource = project.get_resource(
+                written.relative_to(root).as_posix()
+            )
+            kept_resource = project.get_resource(kept.relative_to(root).as_posix())
+            kept_module = project.get_pymodule(kept_resource)
+            tm.that(
+                "Value" in project.get_pymodule(written_resource).get_attributes(),
+                eq=True,
+            )
+            written.write_text("Changed = 2\n", encoding="utf-8")
+            tm.that(project.source_text(written), eq="Value = 1\n")
+            project.refresh_sources((written,))
+            tm.that(project.source_text(written), eq="Changed = 2\n")
+            renewed = project.get_pymodule(written_resource).get_attributes()
+            tm.that("Changed" in renewed, eq=True)
+            tm.that("Value" in renewed, eq=False)
+            tm.that(project.get_pymodule(kept_resource) is kept_module, eq=True)
