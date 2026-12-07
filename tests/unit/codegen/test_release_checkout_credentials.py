@@ -267,8 +267,10 @@ class TestsFlextInfraReleaseCheckoutCredentials:
         tm.that(
             " ".join(str(version_ci["if"]).split()),
             eq=(
+                "${{ !cancelled() && needs.identity.result == 'success' && "
+                "needs.version.result == 'success' && "
                 "needs.version.outputs.ref != '' && "
-                "needs.version.outputs.ref != needs.identity.outputs.ref"
+                "needs.version.outputs.ref != needs.identity.outputs.ref }}"
             ),
         )
         tm.that(version_ci["uses"], eq="./.github/workflows/ci.yml")

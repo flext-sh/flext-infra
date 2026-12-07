@@ -680,11 +680,21 @@ a produced release commit still receives its own blocking CI because token-creat
 pull requests do not trigger another workflow automatically. Publication continues
 to require explicit tag dispatch and successful candidate CI.
 
+Automatic `version-ci` inherits `workflow_run` and attempts the configured
+exact-key cache restore. The current save policy admits only branch pushes and
+explicit dispatch, so this run does not save a cache. A version stamp can change
+the cache key through `pyproject.toml` while leaving the locks unchanged. A
+subsequent branch push may install cold and save the new entry. This affects
+cache reuse; the required checks and test coverage remain unchanged.
+
 Release serializes its effects by the upstream integration branch or dispatch ref
 with `cancel-in-progress: false`. Its group is distinct from called CI groups,
-which retain their event and exact-candidate identities. The version job explicitly
-admits a skipped manual-CI dependency only after a successful upstream identity;
-a skipped or failed identity never supplies approval. Release-plan and Docs
+which retain their event and exact-candidate identities. Both `version` and
+`version-ci` use explicit `!cancelled()` and dependency-result checks to prevent
+the skipped manual `candidate-ci` from suppressing them transitively. `version`
+admits that skipped dependency only after a successful upstream identity;
+`version-ci` requires successful identity and version jobs and a new, nonempty SHA.
+A skipped or failed identity never supplies approval. Release-plan and Docs
 build/check retain their independent existing contracts.
 The lifecycle separates three explicit operations: generation projects native
 declarations from their owners, explicit upgrade resolves and writes locks, and

@@ -165,8 +165,9 @@ jobs:
     name: Validate release pull request commit
     needs: [identity, version]
     if: >-
-      needs.version.outputs.ref != '' &&
-      needs.version.outputs.ref != needs.identity.outputs.ref
+      {% raw %}${{ !cancelled() && needs.identity.result == 'success' &&
+          needs.version.result == 'success' && needs.version.outputs.ref != '' &&
+          needs.version.outputs.ref != needs.identity.outputs.ref }}{% endraw %}
     permissions:
 {% if dist == "flext-infra" %}
       actions: read
