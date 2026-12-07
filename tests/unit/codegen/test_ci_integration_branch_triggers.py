@@ -83,16 +83,26 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
             self.render_ci(repository_branch=custom_branch),
         )
 
-        tm.that(self._branch_count(triggers, custom_branch), eq=2)
+        tm.that(self._branch_count(triggers, custom_branch), eq=1)
         for baseline in self.baseline_branches:
-            tm.that(self._branch_count(triggers, baseline), eq=2)
+            tm.that(self._branch_count(triggers, baseline), eq=1)
 
     def test_ci_triggers_deduplicate_integration_branch_against_baselines(self) -> None:
         """Test ci triggers deduplicate integration branch against baselines."""
         triggers = self._trigger_section(self.render_ci(repository_branch="develop"))
 
         for branch in self.baseline_branches:
-            tm.that(self._branch_count(triggers, branch), eq=2)
+            tm.that(self._branch_count(triggers, branch), eq=1)
+
+    def test_ci_runs_on_pull_request_only_never_on_push(self) -> None:
+        """The integration push runs no CI; the PR carries the integration branches."""
+        ci = tm.ok(u.Cli.yaml_parse(self.render_ci(repository_branch="develop")))
+        events = u.Cli.json_as_mapping(ci[c.ParserBooleanToken.ON])
+
+        tm.that("push" in events, eq=False)
+        tm.that("pull_request" in events, eq=True)
+        branches = u.Cli.json_as_mapping(events["pull_request"])["branches"]
+        tm.that(branches, has=["develop", *self.baseline_branches])
 
     def test_title_edits_revalidate_only_the_release_plan_workflow(self) -> None:
         """A PR title edit re-runs the release guard and never cancels CI."""

@@ -416,7 +416,7 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
     def test_workflow_ci_policy_matrix_default_dispatch_only(
         rendered_project: Path,
     ) -> None:
-        """Blocking CI covers integration; matrix defaults to dispatch-only."""
+        """Blocking CI runs only on pull_request; matrix defaults to dispatch-only."""
         workflows = rendered_project / ".github" / "workflows"
         blocking = u.Cli.yaml_load_mapping(workflows / "ci.yml")
         triggers = u.Cli.JSON_MAPPING_ADAPTER.validate_python(blocking["on"])
@@ -426,10 +426,10 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
                 u.Tests.provider_branch(),
             ))
         )
-        for event in ("push", "pull_request"):
-            trigger = u.Cli.JSON_MAPPING_ADAPTER.validate_python(triggers[event])
-            branches = u.Cli.JSON_LIST_ADAPTER.validate_python(trigger["branches"])
-            tm.that(tuple(branches), eq=expected)
+        tm.that(triggers, lacks="push")
+        trigger = u.Cli.JSON_MAPPING_ADAPTER.validate_python(triggers["pull_request"])
+        branches = u.Cli.JSON_LIST_ADAPTER.validate_python(trigger["branches"])
+        tm.that(tuple(branches), eq=expected)
         pull_request = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
             triggers["pull_request"]
         )

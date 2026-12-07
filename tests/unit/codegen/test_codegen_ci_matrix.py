@@ -148,15 +148,16 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
         tm.fail("merge-guard" in jobs)
 
     @staticmethod
-    def test_every_approval_verb_blocks_on_push_and_pull_request(
+    def test_every_approval_verb_blocks_on_pull_request(
         rendered_project: Path,
     ) -> None:
-        """CI runs each approval verb as its own blocking step on every event.
+        """CI runs each approval verb as its own blocking step on pull requests.
 
         The former single ``make pre-commit`` step failed unattended runs
         because setup refused a stale lock; setup now provisions whatever the
         locks state (operator-ruling-2026-10-09-setup-resilient), so the gates
-        run on push and pull request instead of only on manual dispatch. After
+        run on pull request instead of only on manual dispatch; the integration
+        push triggers no CI. After
         setup, every verb reports even when an earlier one is red.
         """
         workflow = (rendered_project / ".github" / "workflows" / "ci.yml").read_text(
@@ -290,7 +291,7 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
             line for line in workflow.splitlines() if line.strip().startswith("group:")
         )
         # The key separates workflow, event, an explicit candidate ref and the
-        # PR number, so a late PR event never cancels the post-merge push run.
+        # PR number; github.ref only keys workflow_dispatch runs.
         tm.that(
             group,
             has=[
