@@ -32,7 +32,7 @@ SPDX-License-Identifier: MIT
 
 ### Document control
 
-- Version: **1.13**.
+- Version: **1.14**.
 - Date: **2026-12-07**, America/Sao_Paulo.
 - Author: **Marlon Costa <marlon.costa@datacosmos.com.br>**, Datacosmos.
 - Delivery status: **IN PROGRESS**.
@@ -48,6 +48,113 @@ SPDX-License-Identifier: MIT
   Documentary #2950, continuation #2960 and historical #2948/#2949 are merged.
 - Publication scope: refresh the requested handoff with exact current receipts;
   preserve earlier revision-bound records and their unresolved acceptances.
+
+<!-- checkpoint-v1.14:start -->
+
+**Current execution checkpoint — revision 1.14, 2026-12-07.**
+
+The operator authorized public SonarCloud API reads for this continuation.
+GitHub remains the source and CI execution route. No browser, local project
+runtime or authenticated Sonar mutation was used.
+
+**Qualified consumer retained.** [The terminal receipt][v114-receipt]
+qualifies HEAD `92f62b9f2adfff1fa41b09c20c4614bb7ca49fb7`:
+[CI 47806776845 / job 146586623950][v114-consumer] passed on attempt 1
+with **2,627 tests in 132.12 s**, zero captured runtime warnings and no
+test near its deadline. The executed tree was
+`85b7af55803fba543b03830d35c91679b71ff699`, identical to that HEAD.
+Rope remained `29730e558b185e4db44216ba43f0270547906e8b` / dc.11.
+CI, PR Sonar, Semgrep, Cubic and the latest release-plan passed.
+All five review threads were resolved. The 2,627-nodeid population,
+ordinary 2.0 s limit and original snapshot assertions were preserved.
+FULL and the two slow consolidator cases did not execute.
+This supersedes the earlier pending documentary CI statement for 1.13.
+
+**Core access boundary.** The Core integration still resolves to
+`55f5a2e23a6b07463cc0330485afa2ee188232ea`.
+Its official [Sonar check146108620299][v113-core-sonar] still reports
+Reliability E on new code, required A. The configured project key and
+the check both identify `flext-sh_flext-core`.
+The [public organization census][v114-public-projects] returned 31 projects
+and did not expose Core. Issue queries for default, main and 0.12.0-dev
+returned zero; component, branch and analysis retrieval did not expose
+the project. This is an access limit, not proof of a green project,
+a private project, deletion or a wrong key. GitHub supplies no rule,
+line, annotation or analysis ID. An authorized finding export must
+provide the issue ID, rule, component, line, message and analysis,
+branch or revision binding before a causal Core repair is possible.
+No credential is requested or recorded.
+
+**Integrated Infra findings.** The [public security query][v114-issues]
+still returns four open vulnerabilities on 0.12.0-dev, consistent with
+[Security C in the quality gate][v114-gate]:
+
+- Three `yaml:S2068` findings, `AaHDJM8o__TgKab75PGM`,
+  `AaHDJM8o__TgKab75PGN` and `AaHDJM8o__TgKab75PGO`, concern
+  lines 4, 10 and 30 of the deliberate secret-literal snapshot.
+  [Draft #3027][v18-rule-test-classification] owns their source/test
+  classification repair. Its authored source is preserved. Native
+  `.sonarcloud.properties` and `_protocols/codegen_render.py`
+  projections and the composed runtime receipt remain pending.
+- `AaFW-IYcx7x0cPygmn5y`, rule `pythonsecurity:S8707`, points
+  from `profile_child.py:181` to `clock.py:467`.
+
+**The specific S8707 trace is infeasible in the current source.**
+The [launcher][v114-child] obtains `output` from its CLI argument,
+then calls `publish_profile(profile, output)` without
+`previous_output`. The [clock][v114-clock] defaults that argument
+to `None`; it calls `_preserve_previous` only when the argument
+is not `None`. That launcher path therefore cannot execute the
+reported `os.link` sink. Signal registration also omits the argument.
+Its `None` value is stored and forwarded unchanged by the checkpoint.
+The startup and atexit paths do not supply it either.
+
+The preservation branch remains required by `profile_operation`,
+which derives the previous destination from the selected output and a
+UUID. The application CLI prepares the capture through the existing
+[report admission owner][v114-admission] before filesystem effects.
+The [public destination tests][v114-admission-tests] preserve refusal,
+unchanged prior artifacts, valid captures and nested ownership.
+Two independent source reviews agree on the infeasible reported trace.
+This is strong evidence for false-positive triage of that trace, not
+proof that every profiler path is risk-free. The separate
+`lstat` / link / identity-check race has no new reproduced exploit.
+No source restriction, rule suppression, issue acceptance or Sonar
+status transition was applied. The security gate remains open.
+
+**Mise remains a separate producer defect.**
+The [native #3045 producer on 2026-12-07][v114-mise-producer]
+repeated the same Python warning three times: remote 3.13.17 below
+locked 3.13.18. Its candidate `135a6e43` was preserved without adoption.
+[Mise v2026.12.5][v114-mise-release] was released during this continuation,
+but its `python.rs` remains blob
+`18a8a67280af6ec705f0bd7ebd5a49089ec9adfc`, unchanged from
+2026.12.1 and 2026.12.4. It still deduplicates builds before the age
+filter; upgrading only this version does not supply the causal fix.
+The existing maintenance route transports only Makefile,
+pyproject.toml, uv.lock and mise.lock. No downgrade, cooldown reduction,
+warning suppression or manual generated output was used.
+
+This revision changes only the authored handoff. Its CI must be bound
+to its own resulting HEAD in #3041; the 92f62b9f result is not transferred
+to a changed commit. Core evidence access, native projection production,
+Sonar triage and the Mise supplier repair remain concrete next units.
+The original causal cProfile and installed/published runtime acceptances
+remain open. Overall delivery remains **IN PROGRESS**.
+
+[v114-receipt]: https://github.com/flext-sh/flext-infra/pull/3041#issuecomment-7480442732
+[v114-consumer]: https://github.com/flext-sh/flext-infra/actions/runs/47806776845/job/146586623950
+[v114-public-projects]: https://sonarcloud.io/api/components/search?organization=flext-sh&qualifiers=TRK&ps=100
+[v114-issues]: https://sonarcloud.io/api/issues/search?componentKeys=flext-sh_flext-infra&branch=0.12.0-dev&resolved=false&types=VULNERABILITY&ps=100
+[v114-gate]: https://sonarcloud.io/api/qualitygates/project_status?projectKey=flext-sh_flext-infra&branch=0.12.0-dev
+[v114-child]: https://github.com/flext-sh/flext-infra/blob/92f62b9f2adfff1fa41b09c20c4614bb7ca49fb7/src/flext_infra/_pytest/profile_child.py
+[v114-clock]: https://github.com/flext-sh/flext-infra/blob/92f62b9f2adfff1fa41b09c20c4614bb7ca49fb7/src/flext_infra/_pytest/clock.py
+[v114-admission]: https://github.com/flext-sh/flext-infra/blob/92f62b9f2adfff1fa41b09c20c4614bb7ca49fb7/src/flext_infra/validate/cprofile_report.py
+[v114-admission-tests]: https://github.com/flext-sh/flext-infra/blob/92f62b9f2adfff1fa41b09c20c4614bb7ca49fb7/tests/unit/validate/test_profile_destination_admission.py
+[v114-mise-producer]: https://github.com/flext-sh/flext-infra/actions/runs/47802093769/job/146570476680
+[v114-mise-release]: https://github.com/jdx/mise/releases/tag/v2026.12.5
+
+<!-- checkpoint-v1.14:end -->
 
 <!-- checkpoint-v1.13:start -->
 
@@ -2200,6 +2307,7 @@ Declare DONE apenas após todo o aceite integrado; até lá, IN PROGRESS.
 | 1.11    | 2026-12-06 | Marlon Costa, Datacosmos | Recorded qualified3643, integrated Rope2973 and native CLIbef2 adoption; preserved all source/test populations, original producer ancestry and explicit Mise/Core/Infra/profiling/publication gates. |
 | 1.12    | 2026-12-07 | Marlon Costa, Datacosmos | Revalidated the supplier and c05 consumer; incorporated the newly integrated #3047 cleanup and its complete history into native Rope adoption, preserving tests, locks and all historical receipts. New composition CI pending; publication gates remain open. |
 | 1.13    | 2026-12-07 | Marlon Costa, Datacosmos | Recorded the successful composed consumer at b528 and unchanged 2,627-case population; reconciled completed diagnostic retirement and current integrated Sonar/Mise gates.                                                                                     |
+| 1.14    | 2026-12-07 | Marlon Costa, Datacosmos | Recorded public Sonar triage, the infeasible profiler trace, Core access limits and renewed native Mise evidence; preserved Rope qualification and all publication gates.                                                                                      |
 
 [old-pr]: https://github.com/flext-sh/flext-infra/pull/2942
 [parent-pr]: https://github.com/flext-sh/flext/pull/769
