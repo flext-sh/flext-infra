@@ -379,6 +379,7 @@ endif
 endif
 {% endif %}
 
+unexport GITHUB_API_TOKEN
 override HOST_MISE_SCOPE := env -u MISE_CONFIG_DIR -u MISE_OVERRIDE_CONFIG_FILENAMES -u MISE_GLOBAL_CONFIG_FILE -u MISE_SYSTEM_CONFIG_DIR -u MISE_CEILING_PATHS -u MISE_AUTO_INSTALL
 
 # Git and Mise discovery share the runtime boundary: an attached member's

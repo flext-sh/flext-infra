@@ -159,20 +159,24 @@ class TestsFlextInfraCodegenMakeEnvironment:
     def test_mise_child_receives_the_projected_environment(
         status_checkout: Path,
     ) -> None:
-        """Make passes the caller's execution environment to the real Mise child."""
+        """Make passes projected credentials without the unrelated API token."""
         tm.ok(u.Tests.create_python_environment(status_checkout))
         (status_checkout / "custom.mk").write_text(
             "_custom-status:\n"
             '\t@mise -C "$(PROJECT_ROOT)" exec -- "$(RUNTIME_PYTHON)" '
             '-c \'import os; assert os.environ["GITHUB_TOKEN"] == "fixture-projected"'
-            '; assert "GH_TOKEN" not in os.environ\'\n',
+            '; assert "GH_TOKEN" not in os.environ'
+            '; assert "GITHUB_API_TOKEN" not in os.environ\'\n',
             encoding="utf-8",
         )
         process = tm.ok(
             u.Tests.run_isolated_make(
                 ["--no-print-directory", "status"],
                 cwd=status_checkout,
-                env={"GITHUB_TOKEN": "fixture-projected"},
+                env={
+                    "GITHUB_TOKEN": "fixture-projected",
+                    "GITHUB_API_TOKEN": "fixture-unselected",
+                },
             ),
         )
         tm.that(
@@ -180,7 +184,10 @@ class TestsFlextInfraCodegenMakeEnvironment:
             eq=True,
             msg=process.stdout + process.stderr,
         )
-        tm.that(process.stdout + process.stderr, lacks="fixture-projected")
+        tm.that(
+            process.stdout + process.stderr,
+            lacks=["fixture-projected", "fixture-unselected"],
+        )
 
     @staticmethod
     @c.Tests.MARK.parametrize("verb", ["help", "status"])
