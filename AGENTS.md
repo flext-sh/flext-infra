@@ -10,7 +10,7 @@
 
 <!-- AIHUB-AGENTS-SCOPE-LOCAL-BEGIN -->
 
-<!-- Revision 2026-12-08.3; supersedes 2026-12-08.2; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-12-08.4; supersedes 2026-12-08.3; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 **Package:** `flext_infra` · ~82k src LOC · deps: `flext-cli`, `flext-core`
 
@@ -178,8 +178,9 @@ unrelated file cannot invalidate the whole invocation. Preserve the first origin
 exception and its traceback. Never roll back published files or restore old source;
 repair the causal owner forward and resume through the canonical command.
 Journal contention waits only for native EACCES/EAGAIN/EWOULDBLOCK and retains the lock
-file's identity. Other lease errors retain their original cause for the responsible
-service/CLI boundary. Apply [ADR-001's error contract][adr-001-errors]: known conditions
+file's identity. Other lease errors escape unchanged. Apply [law 8][agents-law],
+[ADR-0043][agents-adr-0043] and [ADR-001's error contract][adr-001-errors] at the
+responsible service/CLI boundary: known conditions
 are handled and reported, and APIs propagate the original failure. The handling
 service/CLI records its decision through Core's public `u.trace`, `u.debug`,
 `u.info`, `u.warning`, `u.error` or `u.fatal` method. A final failed CLI exit,
@@ -234,6 +235,8 @@ make build
 [adr-028-decision-17]: https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/028-facade-boundary-orchestrators-declarative-enforcement.md#decision-17
 [adr-028-decision-18]: https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/028-facade-boundary-orchestrators-declarative-enforcement.md#decision-18
 [adr-028-decision-5]: https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/028-facade-boundary-orchestrators-declarative-enforcement.md#decision-5
+[agents-law]: https://github.com/datacosmos-br/agents/blob/dev/rules/law.md
+[agents-adr-0043]: https://github.com/datacosmos-br/agents/blob/dev/docs/adr/ADR-0043-expected-errors-and-fatal-abort.md
 [codemod-one-rule-per-law]: https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/guides/codemod-rules.md#one-rule-per-law
 
 <!-- AIHUB-AGENTS-SCOPE-LOCAL-END -->

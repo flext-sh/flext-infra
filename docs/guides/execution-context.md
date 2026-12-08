@@ -1,7 +1,7 @@
 # Execution context
 
 <!--
-Revision 2026-12-08.2; supersedes 2026-12-08.1.
+Revision 2026-12-08.4; supersedes 2026-12-08.3.
 Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 -->
 
@@ -384,7 +384,7 @@ direct subsystem and cold-bootstrap executions have succeeded. This stage is a h
 prerequisite, not a second installer or an exception to runtime-first acceptance.
 
 Before worker coding, align the affected authored documentation and local route
-with canonical `~/agents/rules/architecture/engineering-core.md`,
+with canonical `~/agents/rules/law.md`,
 `~/agents/rules/testing/observable-runtime.md` and the canonical `make-check` and
 `verification-loop` skill sources. Do not edit installed `~/.agents/` copies or
 duplicate universal rule bodies. Establish the actual public runtime contract,
@@ -3345,7 +3345,7 @@ gate's own invocation in the real tree under the project configuration.
 
 ## Setup orchestration and shared capabilities
 
-Revision 2026-12-08.3; supersedes 2026-12-08.2 — Marlon Costa
+Revision 2026-12-08.4; supersedes 2026-12-08.3 — Marlon Costa
 <marlon.costa@datacosmos.com.br>, Datacosmos.
 
 The Makefile exposes the project interface and performs the cold native
