@@ -49,7 +49,8 @@ class TestsFlextInfraEnvironmentPthPaths:
         selected = environment
         target = (
             external
-            if case in {
+            if case
+            in {
                 "absolute_outside",
                 "bom_absolute_outside",
                 "relative_outside",

@@ -192,7 +192,7 @@ class TestsFlextInfraCodegenPyprojectConform(TestsFlextInfraPyprojectConformSupp
             sources.get("former-member"),
             eq={"path": "former-member", "editable": True},
         )
-        tm.that(sources, lacks="retired-member")
+        tm.that(sources.get("retired-member"), eq={"workspace": True})
         tm.that(
             sources[member.distribution],
             eq={"path": member.path.as_posix(), "editable": True},

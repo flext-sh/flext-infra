@@ -396,9 +396,7 @@ class FlextInfraUtilitiesSemanticCutoverTestAssertions(
                 continue
             bound[index] = cls._assert_parameters(definition.group("params"))
             if walrus:
-                context = bindings.context_at(
-                    statement.start_offset + statement.indent
-                )
+                context = bindings.context_at(statement.start_offset + statement.indent)
                 bound[index].update(walrus.get(context.environment, ()))
                 bound[index].update(walrus.get(context.structural_scope, ()))
             scopes.append((statement.indent, index))

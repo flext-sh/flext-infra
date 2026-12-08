@@ -176,9 +176,7 @@ class TestsFlextInfraCodegenAttachedWorkspaceProfile:
                 str(lane),
             ))
         )
-        attached = self._member_files(
-            member, member, c.Infra.CodegenConformScope.SELF
-        )
+        attached = self._member_files(member, member, c.Infra.CodegenConformScope.SELF)
         linked = self._member_files(lane, lane, c.Infra.CodegenConformScope.SELF)
         tm.that(
             any(

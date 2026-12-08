@@ -16,6 +16,7 @@ class TestsFlextInfraMiseAcquisitionFailure:
     """A broken existing executable never selects installation as recovery."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("profile", list(c.Infra.MakeProfile))
     def test_existing_mise_failure_stops_before_provisioning(
         tmp_path: Path,
