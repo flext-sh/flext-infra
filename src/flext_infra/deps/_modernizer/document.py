@@ -133,6 +133,10 @@ class FlextInfraPyprojectModernizerDocument(
             source = before.content.decode(c.DEFAULT_ENCODING)
         recovered = u.Infra.recover_live_pyproject_text(source)
         if recovered.failure:
+            if recovered.error_code == c.ErrorCode.VALIDATION_ERROR:
+                recovered = recovered.map_error(
+                    lambda error: f"invalid TOML: {path}: {error}",
+                )
             return result_type.from_failure(recovered)
         document = u.Cli.toml_parse_text(recovered.value)
         if document is None:

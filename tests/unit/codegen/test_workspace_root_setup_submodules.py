@@ -196,7 +196,7 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
             rendered,
             has=f'submodule update --init --checkout --depth 1 --jobs "{jobs}"',
         )
-        tm.that(rendered, has="--scope --slice-inherit")
+        tm.that(rendered, lacks="systemd-run")
 
     def test_setup_discovers_an_absent_member_despite_stale_generated_membership(
         self,

@@ -44,19 +44,69 @@ class TestsFlextInfraDepsModernizerMain:
     def test_conform_source_rejects_invalid_toml(
         modernizer_workspace: Path,
     ) -> None:
-        """Invalid TOML fails closed with the offending path."""
+        """Invalid TOML fails closed with its path and original parser cause."""
         pyproject = modernizer_workspace / c.PYPROJECT_FILENAME
-        tm.fail(
-            FlextInfraPyprojectModernizer(
-                repository_root=modernizer_workspace,
-            ).conform_source(
-                "invalid [[[",
-                path=pyproject,
-                topology=m.Infra.PyprojectDeclaredTopology(),
-                codegen=tm.ok(u.Infra.load_codegen_inputs(modernizer_workspace)).spec,
-            ),
-            has="invalid TOML",
+        before = pyproject.read_bytes()
+        source = "invalid [[["
+        expected = u.Infra.recover_live_pyproject_text(source)
+        tm.fail(expected)
+        original = tm.not_none(expected.exception)
+        traceback = tm.not_none(original.__traceback__)
+        result = FlextInfraPyprojectModernizer(
+            repository_root=modernizer_workspace,
+        ).conform_source(
+            source,
+            path=pyproject,
+            topology=m.Infra.PyprojectDeclaredTopology(),
+            codegen=tm.ok(u.Infra.load_codegen_inputs(modernizer_workspace)).spec,
         )
+        tm.fail(result, has="invalid TOML")
+        tm.that(result.error, has=str(pyproject))
+        tm.that(result.error, has=tm.not_none(expected.error))
+        tm.that(result.error_code, eq=c.ErrorCode.VALIDATION_ERROR)
+        tm.that(result.error_data, eq=tm.not_none(expected.error_data))
+        tm.ok(result.exception is original)
+        tm.ok(original.__traceback__ is traceback)
+        tm.that(pyproject.read_bytes(), eq=before)
+
+    @staticmethod
+    def test_conform_source_preserves_unowned_conflict_failure(
+        modernizer_workspace: Path,
+    ) -> None:
+        """An ownership refusal keeps its domain diagnosis and original bytes."""
+        pyproject = modernizer_workspace / c.PYPROJECT_FILENAME
+        before = pyproject.read_bytes()
+        spec = tm.ok(u.Infra.pyproject_managed_file())
+        section = u.Cli.toml_dot_path(*c.Infra.CONFORM_NAMESPACE_TABLE[:-1])
+        tm.that(
+            u.Infra.toml_section_is_owned(section, spec.conflict_sections),
+            eq=False,
+        )
+        source = (
+            f"[{section}]\n"
+            "<<<<<<< HEAD\n"
+            'authored = "current"\n'
+            "=======\n"
+            'authored = "incoming"\n'
+            ">>>>>>> incoming\n"
+        )
+        expected = u.Infra.recover_live_pyproject_text(source)
+        tm.fail(expected, has="outside owner-declared TOML sections")
+        result = FlextInfraPyprojectModernizer(
+            repository_root=modernizer_workspace,
+        ).conform_source(
+            source,
+            path=pyproject,
+            topology=m.Infra.PyprojectDeclaredTopology(),
+            codegen=tm.ok(u.Infra.load_codegen_inputs(modernizer_workspace)).spec,
+        )
+        tm.fail(result, has="outside owner-declared TOML sections")
+        tm.that(result.error, eq=tm.not_none(expected.error))
+        tm.that(result.error, lacks="invalid TOML")
+        tm.that(result.error_code, none=True)
+        tm.that(result.error_data, none=True)
+        tm.that(result.exception, none=True)
+        tm.that(pyproject.read_bytes(), eq=before)
 
     @staticmethod
     def test_run_apply_updates_root_pyproject(modernizer_workspace: Path) -> None:

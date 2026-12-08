@@ -258,7 +258,8 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
             eq=[f"flext-pre-commit-{step.identity}" for step in commit_steps],
         )
         # The hook passes no context token: the verb reads PREK_HOOK_STAGE.
-        hook_prelude = "unset MAKEFLAGS;"
+        # MAKEFLAGS is preserved: it carries the caller's capped -j.
+        hook_prelude = "unset $(git rev-parse --local-env-vars);"
         for hook, step in zip(commits, commit_steps, strict=True):
             # Every commit row runs its declared verb through Make.
             tm.that(hook["entry"], has=f"{hook_prelude} {step.make_command}")

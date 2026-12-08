@@ -178,5 +178,6 @@ class TestsFlextInfraPublicApi:
         failure = u.Cli.json_dumps(normalized)
         tm.fail(failure)
         cause = tm.not_none(failure.exception)
-        with u.Tests.raises(type(cause)):
+        with u.Tests.raises(type(cause)) as raised:
             formatter(payload)
+        tm.that(raised.value.args, eq=cause.args)
