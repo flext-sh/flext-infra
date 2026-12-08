@@ -156,8 +156,23 @@ class TestsFlextInfraCodegenMakeEnvironment:
         tm.that(resolved, has=f"{os.sep}installs{os.sep}uv{os.sep}")
 
     @staticmethod
+    @c.Tests.MARK.parametrize(
+        "credentials",
+        [
+            {"GITHUB_TOKEN": "fixture-github-token"},
+            {"GH_TOKEN": "fixture-gh-token"},
+            {"MISE_GITHUB_TOKEN": "fixture-mise-token"},
+            {
+                "GITHUB_TOKEN": "fixture-github-token",
+                "GH_TOKEN": "fixture-gh-token",
+                "MISE_GITHUB_TOKEN": "fixture-mise-token",
+            },
+        ],
+        ids=("github", "gh", "mise", "distinct"),
+    )
     def test_make_hands_the_caller_credential_to_the_real_mise_child(
         status_checkout: Path,
+        credentials: Mapping[str, str],
     ) -> None:
         """A public verb preserves caller credentials without creating aliases."""
         tm.ok(
@@ -174,10 +189,12 @@ class TestsFlextInfraCodegenMakeEnvironment:
         )
         (status_checkout / "auth_probe.py").write_text(
             "import os\n"
-            "assert os.environ['GITHUB_TOKEN'] == "
-            "os.environ['EXPECTED_CREDENTIAL']\n"
-            "assert all(name not in os.environ for name in "
-            "('GH_TOKEN', 'MISE_GITHUB_TOKEN', 'GITHUB_API_TOKEN'))\n"
+            f"expected = {dict(credentials)!r}\n"
+            "actual = {name: os.environ[name] for name in "
+            "('GITHUB_TOKEN', 'GH_TOKEN', 'MISE_GITHUB_TOKEN') "
+            "if name in os.environ}\n"
+            "assert actual == expected\n"
+            "assert 'GITHUB_API_TOKEN' not in os.environ\n"
             "print('mise-authenticated')\n",
             encoding="utf-8",
         )
@@ -187,14 +204,12 @@ class TestsFlextInfraCodegenMakeEnvironment:
             '"$(RUNTIME_PYTHON)" "$(PROJECT_ROOT)/auth_probe.py"\n',
             encoding="utf-8",
         )
-        credential = "caller-selected-test-credential"
         process = tm.ok(
             u.Tests.run_isolated_make(
                 ["--no-print-directory", "status"],
                 cwd=status_checkout,
                 env={
-                    "EXPECTED_CREDENTIAL": credential,
-                    "GITHUB_TOKEN": credential,
+                    **credentials,
                     "GITHUB_API_TOKEN": "fixture-unselected",
                 },
             ),
@@ -207,7 +222,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
         tm.that(process.stdout, has="mise-authenticated")
         tm.that(
             process.stdout + process.stderr,
-            lacks=[credential, "fixture-unselected"],
+            lacks=[*credentials.values(), "fixture-unselected"],
         )
 
     @staticmethod
