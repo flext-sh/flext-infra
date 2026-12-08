@@ -17,7 +17,7 @@ class FlextInfraCodegenRoutes:
     def execute_modernize(
         command: deps.FlextInfraPyprojectModernizer,
     ) -> p.Result[bool]:
-        """Contain invalid declared TOML at the CLI operation boundary.
+        """Report terminal invalid TOML at the CLI operation boundary.
 
         Returns:
             The modernizer Result for the native CLI finalizer.
@@ -31,9 +31,8 @@ class FlextInfraCodegenRoutes:
             and isinstance(error, ValueError)
             and error.__cause__ is not None
         ):
-            u.Cli.logging(
+            u.fatal(
                 "deps modernize rejected invalid project TOML",
-                level=c.LogLevel.ERROR,
                 exception=error,
                 error_code=result.error_code,
                 error_data=result.error_data,

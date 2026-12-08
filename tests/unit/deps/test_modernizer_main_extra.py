@@ -120,7 +120,7 @@ class TestsFlextInfraDepsModernizerMainExtra:
         *,
         trace: bool,
     ) -> None:
-        """Report one contained failure and preserve the authored documents."""
+        """Report one terminal failure and preserve the authored documents."""
         root = modernizer_workspace_with_projects
         selected = root / "selected" / c.PYPROJECT_FILENAME
         source = "[invalid"
@@ -172,11 +172,15 @@ class TestsFlextInfraDepsModernizerMainExtra:
             if entry.get("event") == "deps modernize rejected invalid project TOML"
         ]
         tm.that(len(events), eq=1)
-        tm.that(events[0].get("level"), eq=c.LogLevel.ERROR.lower())
+        tm.that(events[0].get("level"), eq=c.LogLevel.CRITICAL.lower())
         tm.that(events[0].get("error_code"), eq=c.ErrorCode.VALIDATION_ERROR)
         tm.that(events[0].get("error_data"), eq=tm.not_none(expected.error_data))
-        for entry in entries:
-            tm.that(entry.get("level"), ne=c.LogLevel.CRITICAL.lower())
+        fatal_events = [
+            entry
+            for entry in entries
+            if entry.get("level") == c.LogLevel.CRITICAL.lower()
+        ]
+        tm.that(len(fatal_events), eq=1)
         for path, before in originals.items():
             tm.that(path.read_bytes(), eq=before)
 
