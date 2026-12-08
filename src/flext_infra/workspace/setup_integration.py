@@ -125,7 +125,7 @@ class FlextInfraWorkspaceSetupIntegration:
             and os.access(checkout / c.Infra.GIT_HOOK_VALIDATOR_RELPATH, os.X_OK)
         )
         prek: Path | None = None
-        if validator_roots and any(active for _, active in enabled):
+        if validator_roots:
             context = FlextInfraWorkspaceDetector.resolution_context(root)
             selected: p.Result[Path] = (
                 r[Path].from_failure(context)
