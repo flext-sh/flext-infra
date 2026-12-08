@@ -142,6 +142,7 @@ jobs:
       - name: Checkout
         uses: {{ github_actions["checkout"].repository }}@{{ github_actions["checkout"].version }}
         with:
+          repository: {% raw %}${{ github.repository }}{% endraw %}
           fetch-depth: 0
           ref: {% raw %}${{ needs.identity.outputs.ref }}{% endraw %}
           submodules: {{ "false" if private_submodules or private_dependency_auth else checkout_submodules }}
@@ -209,6 +210,7 @@ jobs:
       - name: Checkout release commit
         uses: {{ github_actions["checkout"].repository }}@{{ github_actions["checkout"].version }}
         with:
+          repository: {% raw %}${{ github.repository }}{% endraw %}
           fetch-depth: 0
           ref: {% raw %}${{ needs.identity.outputs.ref }}{% endraw %}
           submodules: {{ "false" if private_submodules or private_dependency_auth else checkout_submodules }}
