@@ -45,13 +45,15 @@ class TestsFlextInfraSonarcloudSyncIdentity:
             ),
         )
         readback = m.Infra.SonarcloudSettingsValues.model_validate({
-            "settings": ({
-                "key": plan.setting_key,
-                "fieldValues": tuple(
-                    {"ruleKey": pairs[index][0], "resourceKey": pairs[index][1]}
-                    for index in observed
-                ),
-            },),
+            "settings": (
+                {
+                    "key": plan.setting_key,
+                    "fieldValues": tuple(
+                        {"ruleKey": pairs[index][0], "resourceKey": pairs[index][1]}
+                        for index in observed
+                    ),
+                },
+            ),
         })
         tm.that(
             FlextInfraMaintenanceSonarcloud.in_sync_with(plan, readback),

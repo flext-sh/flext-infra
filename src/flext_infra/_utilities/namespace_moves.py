@@ -982,8 +982,8 @@ class FlextInfraUtilitiesRefactorNamespaceMoves:
                 moved_aliases.add(node_id)
         if not moved_aliases:
             return ()
-        imported_aliases = (
-            FlextInfraUtilitiesTransformerHeader.import_alias_names(target_source)
+        imported_aliases = FlextInfraUtilitiesTransformerHeader.import_alias_names(
+            target_source
         )
         missing_aliases = sorted(moved_aliases - imported_aliases)
         if not missing_aliases:
