@@ -416,20 +416,17 @@ class FlextInfraUtilitiesPyprojectOverlay:
             if live is not None
             else r[t.JsonMapping].ok(empty_payload)
         )
-        if rendered_payload.failure:
-            return r[str].fail(
-                f"rendered pyproject is not valid TOML: {rendered_payload.error}",
-                error_code=rendered_payload.error_code,
-                error_data=rendered_payload.error_data,
-                exception=rendered_payload.exception,
-            )
-        if live_payload.failure:
-            return r[str].fail(
-                f"live pyproject is not valid TOML: {live_payload.error}",
-                error_code=live_payload.error_code,
-                error_data=live_payload.error_data,
-                exception=live_payload.exception,
-            )
+        for label, payload in (
+            ("rendered", rendered_payload),
+            ("live", live_payload),
+        ):
+            if payload.failure:
+                return r[str].fail(
+                    f"{label} pyproject is not valid TOML: {payload.error}",
+                    error_code=payload.error_code,
+                    error_data=payload.error_data,
+                    exception=payload.exception,
+                )
         merged = dict(rendered_payload.value)
         project = cls._overlay_project_surface(
             merged,
