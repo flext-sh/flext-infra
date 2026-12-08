@@ -1,7 +1,7 @@
 # Execution context
 
 <!--
-Revision 2026-12-08.4; supersedes 2026-12-08.3.
+Revision 2026-12-08.5; supersedes 2026-12-08.4.
 Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 -->
 
@@ -3759,13 +3759,29 @@ level, the divergence remains a failure.
 
 ## Bootstrap credentials
 
-Local tools inherit the checkout environment prepared by the host. Make runs
-the requested operation using that environment. Each tool reports its own
-authentication errors when an operation needs network access. An offline verb
-does not require authentication.
+Local tools inherit the checkout environment prepared by the host. Make preserves
+exported `GITHUB_TOKEN`, `GH_TOKEN` and `MISE_GITHUB_TOKEN` as supplied; each native
+tool owns the interpretation and precedence of its supported credentials. Make
+does not discover a credential producer, invoke `gh auth token`, or copy a token
+between aliases. Credentials remain in the environment, never recursive Make
+arguments. The unrelated `GITHUB_API_TOKEN` remains unexported.
 
-Hosted workflows provide the job identity declared in their workflow. Tests
-that exercise authenticated jobs supply credentials explicitly.
+An offline verb requires no authentication. When the requested operation needs
+network access, its backend retains the native authentication diagnostic and
+failure status. An invalid supplied token does not select an anonymous retry,
+another source or a fallback producer. The bootstrap report continues to record
+the actual failed stage and its effects.
+
+The existing Git workspace, physical-environment and credential-bearing global
+URL-rewrite guards retain their own diagnostics and failure status. Host and
+runtime Mise scope isolation remains in force. `make status` retains its runtime
+operation; Make no longer invents credential-selection or extraction metadata.
+
+Hosted workflows supply the job identity declared in their workflow. CI
+classification is unchanged. Containers receive their credential variable or a
+BuildKit secret explicitly. The Make test launcher strips inherited credential
+aliases; authentication scenarios supply their own environment and exercise the
+real native child without extracting the host's stored token.
 
 ## Evidence and checkpoints
 
