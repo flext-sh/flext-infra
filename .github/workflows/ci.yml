@@ -184,6 +184,8 @@ jobs:
             .reports/**/audit-report.md
             .reports/**/validate-summary.json
             .reports/**/validate-report.md
+            .reports/**/build-summary.json
+            .reports/**/build-report.md
             .reports/check/**/*.sarif
             .reports/check/**/*.md
             .reports/gates/**/original-receipt.json
@@ -276,11 +278,15 @@ jobs:
           ref: ${{ steps.admit.outputs.sha }}
           persist-credentials: false
           fetch-depth: 0
-      - name: Generate and qualify native dependency outputs
+      - name: Provision the declared runtime
         run: |
           set -euo pipefail
           chmod -R go-w .
           make setup
+
+      - name: Generate and qualify native dependency outputs
+        run: |
+          set -euo pipefail
           for component in makefile pyproject; do
             .venv/bin/flext-infra codegen generate --root "$PWD" --scope self --what "$component"
           done

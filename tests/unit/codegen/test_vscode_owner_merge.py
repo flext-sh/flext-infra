@@ -7,6 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from pathlib import Path
+from traceback import walk_tb
 
 from flext_infra import FlextInfraConfig, config, infra
 from flext_infra.codegen import FlextInfraCodegenConform
@@ -200,10 +201,33 @@ class TestsFlextInfraVscodeOwnerMerge:
         tm.that(str(error), has=str(tmp_path))
         tm.ok(isinstance(error.__cause__, c.ValidationError))
         path.unlink()
+        parsed = u.Cli.toml_read_document(manifest, source=malformed)
+        tm.fail(parsed)
+        expected = tm.not_none(parsed.exception)
+        tm.that(type(expected).__name__, eq="UnexpectedCharError")
+        recovered = u.Infra.recover_live_pyproject_text(malformed)
+        tm.fail(recovered)
+        original = tm.not_none(recovered.exception)
+        producer = tm.not_none(original.__traceback__)
         native = u.Infra.load_codegen_inputs(tmp_path)
         tm.fail(native)
         cause = tm.not_none(native.exception)
-        tm.that(type(cause).__name__, eq="TOMLDecodeError")
+        tm.ok(cause is original)
+        tm.ok(type(cause) is type(expected))
+        tm.that(str(cause), eq=str(expected))
+        tm.ok(
+            any(
+                frame is producer.tb_frame and line == producer.tb_lineno
+                for frame, line in walk_tb(cause.__traceback__)
+            ),
+        )
+        details = m.ConfigMap.model_validate_json(cause.__notes__[-1])
+        tm.that(
+            details["error"],
+            eq=f"failed to read pyproject payload at {manifest}: {recovered.error}",
+        )
+        tm.that(details.get("error_code"), eq=recovered.error_code)
+        tm.that(details.get("error_data"), eq=recovered.error_data)
         tm.that(native.error, has=str(cause))
         tm.that(manifest.read_text(encoding=c.DEFAULT_ENCODING), eq=malformed)
 
@@ -822,17 +846,20 @@ class TestsFlextInfraVscodeOwnerMergePublication:
             FlextInfraCodegenConform.Generate.render_vscode_settings(member)
         )
         doc = u.Cli.JSON_MAPPING_ADAPTER.validate_json(rendered)
-        for key, expected in FlextInfraCodegenConform.Generate.vscode_settings(
-            config.Infra.codegen.vscode
-        ).items():
+        declared = dict(
+            FlextInfraCodegenConform.Generate.vscode_settings(
+                config.Infra.codegen.vscode
+            )
+        )
+        member_expected = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
+            TestsFlextInfraVscodeOwnerMergePublication._bound_declaration(
+                member, declared
+            )
+        )
+        for key, expected in member_expected.items():
             if key in config.Infra.codegen.vscode.stripped_keys:
                 continue
-            tm.that(
-                doc[key],
-                eq=TestsFlextInfraVscodeOwnerMergePublication._bound_declaration(
-                    member, expected
-                ),
-            )
+            tm.that(doc[key], eq=expected)
         tm.that(
             doc["operator.note"],
             eq="${workspaceFolder}/.venv-is-not-the-environment",
@@ -865,23 +892,18 @@ class TestsFlextInfraVscodeOwnerMergePublication:
             ),
         )
         standalone_doc = u.Cli.JSON_MAPPING_ADAPTER.validate_json(standalone_rendered)
+        standalone_expected = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
+            TestsFlextInfraVscodeOwnerMergePublication._bound_declaration(
+                standalone, declared
+            )
+        )
         tm.that(
             standalone_doc["terminal.integrated.env.linux"],
-            eq=TestsFlextInfraVscodeOwnerMergePublication._bound_declaration(
-                standalone,
-                FlextInfraCodegenConform.Generate.vscode_settings(
-                    config.Infra.codegen.vscode
-                )["terminal.integrated.env.linux"],
-            ),
+            eq=standalone_expected["terminal.integrated.env.linux"],
         )
         tm.that(
             standalone_doc["ruff.interpreter"],
-            eq=TestsFlextInfraVscodeOwnerMergePublication._bound_declaration(
-                standalone,
-                FlextInfraCodegenConform.Generate.vscode_settings(
-                    config.Infra.codegen.vscode
-                )["ruff.interpreter"],
-            ),
+            eq=standalone_expected["ruff.interpreter"],
         )
         tm.that(standalone_doc["operator.note"], eq=doc["operator.note"])
         tm.that(

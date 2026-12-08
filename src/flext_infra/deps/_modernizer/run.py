@@ -46,16 +46,7 @@ class FlextInfraPyprojectModernizerRun(FlextInfraPyprojectModernizerTooling):
             # false "missing" or "ambiguous" project further down.
             state = self._read_document_state(path / c.PYPROJECT_FILENAME)
             if state.failure:
-                # A declared member's unreadable pyproject is a broken
-                # workspace contract, not a selectable absence: the canonical
-                # docs-scope reader owns the typed error for invalid TOML and
-                # names the offending file, and that raise must leave the run
-                # instead of being demoted into an exit-code log line.
-                _ = u.Infra.project_state(path)
-                return result_type.fail(
-                    f"workspace subproject {path} has an unreadable pyproject: "
-                    f"{state.error}",
-                )
+                return self._declared_project_read_failure(path, state)
             name = u.Infra.project_name_from_payload(
                 state.value.pyproject_path,
                 state.value.payload,
@@ -82,6 +73,40 @@ class FlextInfraPyprojectModernizerRun(FlextInfraPyprojectModernizerTooling):
             return result_type.fail(f"unknown projects: {', '.join(sorted(missing))}")
         return result_type.ok(paths)
 
+    @staticmethod
+    def _declared_project_read_failure(
+        path: Path,
+        state: p.Result[p.Infra.PyprojectDocumentState],
+    ) -> p.Result[Sequence[Path]]:
+        """Preserve the docs diagnostic and the same native syntax failure.
+
+        Returns:
+            The declared member's contextual, causal failure.
+
+        Raises:
+            ValueError: If project state raises without the captured syntax cause.
+
+        """
+        result_type = r[Sequence[Path]]
+        try:
+            _ = u.Infra.project_state(path)
+        except ValueError as error:
+            if (
+                state.error_code != c.ErrorCode.VALIDATION_ERROR
+                or state.exception is None
+                or error.__cause__ is not state.exception
+            ):
+                raise
+            return result_type.fail(
+                str(error),
+                error_code=state.error_code,
+                error_data=state.error_data,
+                exception=error,
+            )
+        return result_type.fail(
+            f"workspace subproject {path} has an unreadable pyproject: {state.error}",
+        )
+
     def run(self) -> int:
         """Run pyproject modernization for the workspace.
 
@@ -89,24 +114,36 @@ class FlextInfraPyprojectModernizerRun(FlextInfraPyprojectModernizerTooling):
             The resulting ``int``.
 
         """
+        return self._run_result().unwrap()
+
+    def _run_result(self) -> p.Result[int]:
+        """Run modernization and retain the selected member's syntax failure.
+
+        Returns:
+            The legacy exit value or the causal failure before project selection.
+
+        """
+        result_type = r[int]
         check_mode = self.audit or self.check_only
         dry_run = check_mode or self.effective_dry_run
         migration = self._resolved_source_migration()
         if migration.failure:
             u.Cli.error(migration.error or "git source migration failed")
-            return 2
+            return result_type.ok(2)
         source_migration = migration.value[0] if migration.value else None
         # Modernization writes only the requested repository root and its
         # declared subprojects, never siblings.
         include_root = not self.project_names or "." in self.project_names
         project_paths = self._selected_project_paths()
         if project_paths.failure:
+            if project_paths.exception is not None:
+                return result_type.from_failure(project_paths)
             u.Cli.error(project_paths.error or "project selection failed")
-            return 2
+            return result_type.ok(2)
         root_pyproject = self.root / c.PYPROJECT_FILENAME
         validated = self._validated_root(root_pyproject, include_root=include_root)
         if validated.failure:
-            return 2
+            return result_type.ok(2)
         found = u.Infra.find_all_pyproject_files(
             self.root,
             skip_dirs=frozenset(config.Infra.codegen.pyproject_scan_excluded_dirs),
@@ -118,7 +155,7 @@ class FlextInfraPyprojectModernizerRun(FlextInfraPyprojectModernizerTooling):
         )
         if found.failure:
             u.Cli.error(found.error or "pyproject discovery failed")
-            return 2
+            return result_type.ok(2)
         files = {*found.value}
         if include_root and root_pyproject.is_file():
             files.add(root_pyproject)
@@ -129,11 +166,13 @@ class FlextInfraPyprojectModernizerRun(FlextInfraPyprojectModernizerTooling):
             dry_run=dry_run,
             source_migration=source_migration,
         )
-        return self._reported_exit(
-            scanned,
-            check_mode=check_mode,
-            dry_run=dry_run,
-            migrated=source_migration is not None,
+        return result_type.ok(
+            self._reported_exit(
+                scanned,
+                check_mode=check_mode,
+                dry_run=dry_run,
+                migrated=source_migration is not None,
+            ),
         )
 
     def _resolved_source_migration(

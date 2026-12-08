@@ -9,10 +9,7 @@ from __future__ import annotations
 from collections.abc import MutableMapping
 
 from flext_infra import config
-from tests import t, tm, u
-from tests.unit.codegen.test_ci_integration_branch_triggers import (
-    TestsFlextInfraCiIntegrationBranchTriggers,
-)
+from tests import c, t, tm, u
 
 
 class TestsFlextInfraCiToolCacheReuse:
@@ -21,11 +18,13 @@ class TestsFlextInfraCiToolCacheReuse:
     @staticmethod
     def test_ci_reuses_and_saves_the_declared_tool_caches() -> None:
         """Test ci reuses and saves the declared tool caches."""
-        steps = u.CodegenTestSupport.Ci.ci_job_steps(
-            TestsFlextInfraCiIntegrationBranchTriggers.render_ci(
-                repository_branch="0.12.0-dev",
-            ),
+        spec = u.Tests.Ci.workflow_spec(
+            dist="mcb",
+            make_profile=c.Infra.MakeProfile.STANDALONE,
+            repository_branch="0.12.0-dev",
+            ci_trigger_branches=u.Tests.Ci.ci_trigger_branches("0.12.0-dev"),
         )
+        steps = u.Tests.Ci.ci_job_steps(u.Tests.render_ci_workflow(spec))
         named: MutableMapping[str, t.JsonMapping] = {}
         for step in steps:
             name = step.get("name")

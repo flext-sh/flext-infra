@@ -52,7 +52,7 @@ class FlextInfraDocServiceBase[TResult: t.JsonPayload = bool](
 
         """
         if result.failure:
-            return e.fail_operation(label, result.error)
+            return r[bool].from_failure(result)
         if failure_predicate is not None:
             failures = tuple(
                 report for report in result.value if failure_predicate(report)

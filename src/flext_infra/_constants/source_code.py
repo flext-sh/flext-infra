@@ -114,12 +114,12 @@ class FlextInfraConstantsSourceCode:
     )
     "Regex: ``class <name>(<bases>):`` — requires parentheses, captures bases."
     FROM_IMPORT_RE: ClassVar[t.RegexPattern] = re.compile(
-        r"^\s*from\s+([\w.]+)\s+import\s+(.+?)(?:\s*#.*)?$",
+        r"^[^\S\n]*+from\s++([\w.]++)\s++import\s++([^#\n]++)(?:#.*+)?$",
         re.MULTILINE,
     )
     "Regex: from-import with optional trailing comment."
     FROM_IMPORT_BLOCK_RE: ClassVar[t.RegexPattern] = re.compile(
-        r"^\s*from\s+([\w.]+)\s+import\s*\((.*?)\)",
+        r"^[^\S\n]*+from\s+([\w.]+)\s+import\s*\((.*?)\)",
         re.MULTILINE | re.DOTALL,
     )
     "Regex: multiline from-import block."

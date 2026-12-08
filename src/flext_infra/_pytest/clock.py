@@ -20,7 +20,6 @@ import traceback
 from collections.abc import Callable, Generator, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
-from functools import partial
 from pathlib import Path
 from threading import get_ident
 from types import FrameType, TracebackType
@@ -170,11 +169,11 @@ class FlextInfraPytestClock:
         command: Callable[[], int],
         output: Path,
         *,
-        after_profile: Callable[[Path], None] | None = None,
+        prepare_profile: Callable[[Path], Callable[[], None]] | None = None,
     ) -> int:
         """Return the native command status without replacing its first failure."""
         return FlextInfraPytestClock.profile_operation(
-            command, output, is_failure=bool, after_profile=after_profile
+            command, output, is_failure=bool, prepare_profile=prepare_profile
         )
 
     @staticmethod
@@ -183,7 +182,7 @@ class FlextInfraPytestClock:
         output: Path,
         *,
         is_failure: Callable[[T], bool],
-        after_profile: Callable[[Path], None] | None = None,
+        prepare_profile: Callable[[Path], Callable[[], None]] | None = None,
     ) -> T:
         """Return the original operation value with immutable native evidence."""
         current = FlextInfraPytestClock._operation_profile.get()
@@ -192,9 +191,12 @@ class FlextInfraPytestClock:
             and FlextInfraPytestClock._threads[current] == get_ident()
         ):
             return operation()
-        output.parent.mkdir(parents=True, exist_ok=True)
         immutable_output = output.with_stem(f"{output.stem}-{uuid4().hex}")
         previous_output = output.with_stem(f"{output.stem}.previous-{uuid4().hex}")
+        after_profile = (
+            prepare_profile(immutable_output) if prepare_profile is not None else None
+        )
+        output.parent.mkdir(parents=True, exist_ok=True)
         profiler = FlextInfraPytestClock.create_profiler()
         failed = False
         completed = False
@@ -223,11 +225,7 @@ class FlextInfraPytestClock:
                         immutable_output=immutable_output,
                         previous_output=previous_output,
                     ),
-                    *(
-                        (partial(after_profile, immutable_output),)
-                        if after_profile is not None
-                        else ()
-                    ),
+                    *((after_profile,) if after_profile is not None else ()),
                 ),
                 completed=completed,
                 failed=failed,

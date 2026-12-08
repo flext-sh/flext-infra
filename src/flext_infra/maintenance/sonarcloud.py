@@ -12,6 +12,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from collections import Counter
 from typing import override
 
 from flext_infra import c, config, m, p, r, t, u
@@ -118,9 +119,9 @@ class FlextInfraMaintenanceSonarcloud(FlextInfraMaintenanceSonarcloudClient[bool
 
         """
         values = cls.current_field_values(plan, current)
-        return sorted(
+        return Counter(
             (value.rule_key, value.resource_key) for value in values
-        ) == sorted(
+        ) == Counter(
             (value.rule_key, value.resource_key) for value in plan.field_values
         )
 

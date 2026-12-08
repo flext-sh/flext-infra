@@ -263,35 +263,6 @@ class TestsFlextInfraGitFacet(_NativeGitHistory):
         tm.that(self._lane_bytes(repository), eq=before)
 
     @staticmethod
-    def _lane_repository(tmp_path: Path) -> tuple[Path, Path, str]:
-        """Publish a real member whose superproject declares its integration line.
-
-        The member keeps its own ``.git`` directory inside the superproject, so
-        its index, refs and reflogs stay observable as member bytes.
-
-        Returns:
-            Member checkout, local bare remote, and the declared integration branch.
-
-        """
-        superproject = u.Tests.git_repository(tmp_path, "superproject")
-        repository = u.Tests.git_repository(superproject, "member")
-        branch = u.Tests.integration_branch(repository)
-        remote = u.Tests.configure_local_origin(repository, tmp_path / "remote")
-        u.Tests.git_run(
-            superproject,
-            "-c",
-            "protocol.file.allow=always",
-            "submodule",
-            "add",
-            "-b",
-            branch,
-            str(remote),
-            repository.name,
-        )
-        u.Tests.git_run(superproject, "commit", "-m", "test: declare member line")
-        return repository, remote, branch
-
-    @staticmethod
     def _lane_bytes(repository: Path) -> tuple[tuple[str, bytes], ...]:
         """Observe fixture bytes, including the Git index, refs, and reflogs.
 
@@ -305,13 +276,16 @@ class TestsFlextInfraGitFacet(_NativeGitHistory):
             if path.is_file()
         )
 
-    def test_push_upstream_publishes_and_never_forces(self, tmp_path: Path) -> None:
+    def test_push_upstream_publishes_and_never_forces(
+        self,
+        git_lane_repository: tuple[Path, Path, str],
+    ) -> None:
         """A push publishes HEAD; a remote branch that moved rejects the next one.
 
         The incident ``refs/stash`` is seeded by ``update-ref`` and refuses
         nothing: the push is the native Git operation.
         """
-        repository, remote, _ = self._lane_repository(tmp_path)
+        repository, remote, _ = git_lane_repository
         u.Tests.git_run(repository, "update-ref", "refs/stash", "HEAD")
         reference = f"{c.Infra.GIT_REFS_HEADS}publication-candidate"
         request = m.Infra.GitPushRequest(
@@ -443,10 +417,10 @@ class TestsFlextInfraGitFacet(_NativeGitHistory):
 
     def test_delete_remote_branch_requires_and_honours_its_lease(
         self,
-        tmp_path: Path,
+        git_lane_repository: tuple[Path, Path, str],
     ) -> None:
         """No observed identity or a moved remote tip keeps the remote branch."""
-        repository, _, _ = self._lane_repository(tmp_path)
+        repository, _, _ = git_lane_repository
         head = self._tip(repository, "HEAD")
         tm.ok(
             u.Infra.git_push_upstream(

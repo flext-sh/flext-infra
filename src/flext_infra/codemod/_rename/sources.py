@@ -195,6 +195,10 @@ class FlextInfraCodemodRenameSources:
         *,
         needles: frozenset[str] | None = None,
         python_sources: bool = True,
+        exclusions: (
+            tuple[tuple[frozenset[str], set[Path]], frozenset[Path], frozenset[Path]]
+            | None
+        ) = None,
     ) -> tuple[Mapping[Path, p.Cli.AtomicFileState], int]:
         """Index scanned files minus ignored, generated, and driver paths.
 
@@ -203,7 +207,8 @@ class FlextInfraCodemodRenameSources:
         identifier match in the syntax tree requires that substring, so every
         other file is neither read authenticated nor planned. Without
         ``python_sources`` only the declared text surfaces are indexed; the
-        workspace snapshot owns the Python sources.
+        workspace snapshot owns the Python sources. Injected exclusions share
+        this pass's already resolved policy.
 
         Returns:
             The authenticated file states of every electable rename source and
@@ -215,7 +220,8 @@ class FlextInfraCodemodRenameSources:
         raw_needles = tuple(
             needle.encode(c.DEFAULT_ENCODING) for needle in needles or ()
         )
-        exclusions = FlextInfraCodemodRenameSources.exclusions(params)
+        if exclusions is None:
+            exclusions = FlextInfraCodemodRenameSources.exclusions(params)
         for root in roots:
             paths = u.Infra.git_source_scope_paths(root)
             for path in sorted(root.rglob("*") if paths is None else paths):
