@@ -230,7 +230,7 @@ class TestsFlextInfraCodegenPyprojectConform(TestsFlextInfraPyprojectConformSupp
                 render_inputs=inputs,
             ),
         )
-        tm.that(second, eq=first)
+        tm.that(second, eq=first, msg=f"first={first!r}\nsecond={second!r}")
 
     def test_leaf_conformance_preserves_parent_workspace_execution(
         self,
