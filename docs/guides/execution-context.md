@@ -1,7 +1,7 @@
 # Execution context
 
 <!--
-Revision 2026-12-07.3; supersedes 2026-12-07.2.
+Revision 2026-12-08.2; supersedes 2026-12-08.1.
 Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 -->
 
@@ -51,6 +51,7 @@ Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 - [Census consumer evidence](#census-consumer-evidence)
 - [Abstraction-boundary project identity](#abstraction-boundary-project-identity)
 - [Service foundation](#service-foundation)
+  - [Core, CLI, and Infra ownership](#core-cli-and-infra-ownership)
 - [Import normalization](#import-normalization)
 - [Codemod scanner contract](#codemod-scanner-contract)
   - [ast-grep Scanner, Binding Inference, and Source Previews](#ast-grep-scanner-binding-inference-and-source-previews)
@@ -458,10 +459,27 @@ A project source that no longer imports still has every lock written and
 installed. Setup runs `uv sync --frozen` in place on the physical `.venv`, and
 the upgrade executor likewise on its own environment (operator decision
 `operator-decision-2026-11-13-venv-sync-in-place`): uv creates or updates the
-environment from the shared uv cache with clone link mode, and a sync that already
-satisfies the lock changes nothing, so no run stages, copies or exchanges a second
-environment. Bytecode follows uv's native default (compiled by Python on first
-import). The editable binding, its environment-owned receipt and the real
+environment from the shared uv cache with the configured link mode. The source
+policy and checked-in setup and project projections in this checkout select
+`copy` after native generation.
+uv's [`clone` fallback](https://github.com/astral-sh/uv/blob/0.13.9/crates/uv-fs/src/link.rs#L266-L281)
+tries hardlinks before copies. A later install from the same cache can therefore
+change an existing environment's `st_nlink` and `st_ctime_ns`. Copy mode keeps
+package inodes independent while preserving the shared cache and the existing
+setup timeout. The earlier `flext-r3rs4` measurement found about 1 GB copied per
+environment, twice per upgrade; native setup qualification must still establish
+that cost stays inside its declared bound.
+
+A sync that already satisfies the lock changes nothing. This repair does not
+migrate existing environments; a no-op sync preserves their installed files.
+Fresh CI and bootstrap environments in this checkout are configured to use the
+adopted copy default; other checkouts still require native projection adoption.
+Migration of existing environments remains an open prerequisite for claiming their inode
+isolation. The environment-provisioning owner still needs to define and qualify
+that migration path.
+No run stages, copies or exchanges a second environment. Bytecode follows uv's
+native default (compiled by Python on first import). The editable binding, its
+environment-owned receipt and the real
 Python/console validation follow the sync. No sync targets a directory without its
 native environment marker or a Mise base interpreter. This contract supersedes the
 staged environment and atomic exchange. Native ``--refresh`` retains its
@@ -2823,13 +2841,18 @@ a line and rejects a commit. These rules belong to `_pyproject/requirements.py` 
 integration line, resolve it or prove its runtime. Fix the owning declaration and
 regenerate through `make check`; manual installs do not replace the cycle.
 
-A workspace root preserves declared Git requirements and publishes its declared
-package members in `[tool.uv.workspace].members`. Its `[tool.uv.sources]` entries
-bind the root package, when present, and members through `workspace = true`.
-Native UV owns source lowering and dependency resolution against one workspace
-lock. Conflicting authored sources for a declared member fail explicitly.
-Publishable members retain their package requirements for independent checkouts,
-which own their native project declarations, lock and physical environment.
+A workspace root preserves declared Git requirements and binds its declared package
+members as editable paths in `[tool.uv.sources]`, with matching overrides. It
+excludes those members from the native workspace so each member retains its own
+lock under ADR-030. A declared member's legacy `workspace = true` source migrates
+to that binding. Conflicting authored sources for a declared member fail explicitly.
+
+Native source conformance preserves entries outside those declared members. A
+package name, `workspace = true` or `editable = true` does not establish generated
+ownership or authorize deletion. Unknown declarations remain inputs to native UV;
+the resolver owns any resulting source failure. Publishable members retain their
+package requirements for independent checkouts, which own their native project
+declarations, lock and physical environment.
 
 Development groups, included groups, extras and markers retain their declared
 categories. Workspace membership does not promote packages or reciprocal development
@@ -3112,10 +3135,11 @@ prefix for these verbs.
   `mod-full`; `mod-full` is an unselected `make mod`); the effective capacity is the
   smaller of it and the pressure capacity. Every heavy verb holds one ticket for its
   whole run: `make check` converges generation, repair and formatting inside the
-  admitted check route, so the child `make` inherits the ticket. Each recipe runs in a
-  cgroup scope within the caller's systemd slice. The recipe limits are 2 CPUs and
-  8 GiB (`max_processes: 2` and `memory_limit_gb: 8` in `config/codegen.yaml`).
-  The caller's slice supplies any shared ceiling across invocations.
+  admitted check route, so the child `make` inherits the ticket. No recipe is ever
+  wrapped in `systemd-run --user`: doing it is a grave offense (operator order
+  2026-12-08), so there is no cgroup scope, no `MemoryMax` and no `CPUQuota`.
+  `max_processes: 2` in `config/codegen.yaml` sizes each recipe's Python worker
+  pools through `PYTHON_CPU_COUNT`.
   A converging local check is admitted as a mutating gate
   (`check-converge`, `check-full-converge`), so two of them on overlapping
   workspaces serialize.
@@ -4775,7 +4799,7 @@ The declaration identifies its physical `checkout-root`, the original
 `runtime-trees` and `runtime-files`. Its optional environment contains only
 executable, loader and terminal inputs. The runner captures the project's
 native Git inventory and the declared head, index, refs and object files
-after the existing Make and systemd admission. The Git metadata belongs to
+after the existing Make admission. The Git metadata belongs to
 the source project itself, with its own object store. The selected checkout
 owns its own Testmon state.
 The launcher authenticates the declared runtime roots on the retained
@@ -5091,6 +5115,29 @@ selector.
 The local service-import law is
 authoritative: a conflicting named-import candidate requires explicit contract
 resolution rather than silently substituting an import or inventing undeclared exports.
+
+### Core, CLI, and Infra ownership
+
+Core supplies Results, typed models, settings, context and service runtime.
+CLI supplies command argument normalization, JSON serialization,
+and process and file primitives. Infra's API composes these capabilities
+with its repository scope, dependency order and release policy. Services receive their
+collaborators through explicit protocol ports.
+
+The workspace JSON formatter unwraps the CLI serializer's Result. An encoding
+failure propagates with its available cause. Group argument normalization consumes
+the `list[str]` returned by `u.Cli.reorder_prefixed_options` directly. The shared
+option declarations remain the input to that owner.
+
+The existing Infra dependency owner, exposed as
+`u.Infra.workspace_dependency_roots`, receives the already observed repository
+references and explicit governed roots from both `mod` and workspace tests.
+It checks coverage of physical roots and rejects duplicate or missing roots before
+reading dependency manifests. It then returns dependency order and the mapping
+from distributions to their roots. Scope remains the caller's observed scope.
+Mod retains its invocation root; tests order the elected runtime workspace and
+reuse the submitted context for that repository. The dependency reader retains
+its existing manifest authority and native exception behavior.
 
 ## Import normalization
 

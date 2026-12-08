@@ -348,6 +348,66 @@ class TestsFlextInfraRuntimeRoot:
             ordered,
             eq=(provider.distribution, consumer.distribution),
         )
+        expected_roots = {
+            provider.distribution: (tmp_path / provider.path).resolve(),
+            consumer.distribution: (tmp_path / consumer.path).resolve(),
+        }
+        governed_order, roots = tm.ok(
+            u.Infra.workspace_dependency_roots(
+                tmp_path,
+                (
+                    consumer,
+                    u.Tests.repository_ref("fixture-outside", path=Path("outside")),
+                    provider,
+                ),
+                governed=frozenset(expected_roots.values()),
+            ),
+        )
+        tm.that(governed_order, eq=ordered)
+        tm.that(roots, eq=expected_roots)
+
+    @staticmethod
+    @c.Tests.MARK.parametrize("duplicate", [False, True])
+    def test_governed_workspace_roots_reject_incomplete_identity(
+        tmp_path: Path,
+        *,
+        duplicate: bool,
+    ) -> None:
+        """Reject missing or repeated physical roots before reading manifests."""
+        provider = u.Tests.repository_ref("fixture-provider", path=Path("provider"))
+        references = (
+            (
+                provider,
+                u.Tests.repository_ref(
+                    "fixture-alias", path=Path("provider/../provider")
+                ),
+            )
+            if duplicate
+            else (provider,)
+        )
+        governed = {(tmp_path / provider.path).resolve()}
+        expected = "duplicate_paths=1"
+        if not duplicate:
+            missing = (tmp_path / "missing").resolve()
+            governed.add(missing)
+            expected = f"missing=({missing!r},)"
+
+        result = u.Infra.workspace_dependency_roots(
+            tmp_path, references, governed=frozenset(governed)
+        )
+
+        tm.fail(result, has=expected)
+
+    @staticmethod
+    def test_governed_workspace_roots_preserve_native_read_failure(
+        tmp_path: Path,
+    ) -> None:
+        """An admitted root's missing manifest retains its native exception."""
+        repository = u.Tests.repository_ref("fixture-root", path=Path())
+        with u.Tests.raises(FileNotFoundError, match=re.escape(c.PYPROJECT_FILENAME)):
+            u.Infra.workspace_dependency_roots(
+                tmp_path, (repository,), governed=frozenset((tmp_path.resolve(),))
+            )
 
     @staticmethod
     @c.Tests.MARK.parametrize(

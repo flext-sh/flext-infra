@@ -150,6 +150,7 @@ class TestsFlextInfraCodegenMain:
         """Tests for main() command routing."""
 
         @staticmethod
+        @c.Tests.MARK.slow
         def test_init_command(declared_codegen_repo: Path) -> None:
             """main() with init command returns 0."""
             result = FlextInfraCli.infra_main([

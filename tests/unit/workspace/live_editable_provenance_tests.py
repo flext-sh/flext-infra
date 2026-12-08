@@ -10,7 +10,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from flext_infra import FlextInfraCli
+from flext_infra import FlextInfraCli, config
 from flext_infra.workspace import FlextInfraBindingService
 from tests import c, m, p, t, tm, u
 from tests.unit.codegen.test_make_bootstrap_publication import (
@@ -55,7 +55,13 @@ class TestsLiveEditableProvenance:
         uv = u.Tests.managed_uv()
         tm.ok(
             u.Cli.run_checked(
-                (uv, "sync", "--all-packages"),
+                (
+                    uv,
+                    "sync",
+                    "--all-packages",
+                    "--link-mode",
+                    config.Infra.codegen.toolchain.uv_link_mode,
+                ),
                 cwd=workspace,
                 options=m.Cli.ProcessOptions(
                     remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
@@ -362,6 +368,8 @@ class TestsLiveEditableProvenance:
                         "pip",
                         "install",
                         "--no-deps",
+                        "--link-mode",
+                        config.Infra.codegen.toolchain.uv_link_mode,
                         "--reinstall",
                         "--python",
                         str(u.Infra.runtime_python(root)),

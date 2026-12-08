@@ -87,7 +87,7 @@ dev = [
   "mkdocstrings-python>=2.0.9",
   "editables>=0.6",
   "pymdown-extensions",
-  "pyrefly>=1.2.0,<1.6",
+  "pyrefly>=1.2.0,<1.5",
   "pytest>=9.1.1",
   "hypothesis",
   "pytest-asyncio",
@@ -546,7 +546,7 @@ constraint-dependencies = [
 ]
 environments = ["sys_platform == 'linux'", "sys_platform == 'darwin'"]
 exclude-newer = "P10D"
-link-mode = "clone"
+link-mode = "copy"
 override-dependencies = [
   "rope @ git+https://github.com/marlon-costa-dc/rope.git@29730e558b185e4db44216ba43f0270547906e8b",
   "flext-cli @ git+https://github.com/flext-sh/flext-cli.git@0.12.0-dev",

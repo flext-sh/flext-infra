@@ -246,11 +246,11 @@ class TestsFlextInfraRenameCampaignMod:
 
     @staticmethod
     def test_repository_campaigns_preserve_prose_and_converge(
-        tmp_path: Path,
+        repository_campaign_workspace: Path,
         infra_project_root: Path,
     ) -> None:
         """Repository campaigns preserve prose and converge."""
-        mod_workspace, _package = u.Tests.create_lazy_init_workspace(tmp_path)
+        mod_workspace = repository_campaign_workspace
         config_dir = infra_project_root / c.CONFIG_DIR_NAME
         campaigns = tm.ok(
             u.Infra.load_refactor_csv_campaigns(infra_project_root)

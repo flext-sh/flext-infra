@@ -25,7 +25,10 @@ class FlextInfraPyprojectModernizerBase(
             The resulting ``p.Result[bool]``.
 
         """
-        if self.run() != 0:
+        result = self._run_result()
+        if result.failure:
+            return r[bool].from_failure(result)
+        if result.value != 0:
             return r[bool].fail("pyproject modernization failed")
         return r[bool].ok(value=True)
 
