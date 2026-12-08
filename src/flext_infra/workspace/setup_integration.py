@@ -27,9 +27,7 @@ class FlextInfraWorkspaceSetupIntegration:
         )
 
     @classmethod
-    def authorize_environments(
-        cls, request: p.Infra.WorkspaceRequest
-    ) -> p.Result[int]:
+    def authorize_environments(cls, request: p.Infra.WorkspaceRequest) -> p.Result[int]:
         """Authorize each declared checkout's existing environment projection.
 
         Returns:
@@ -293,19 +291,18 @@ class FlextInfraWorkspaceSetupIntegration:
     def _hook_content(stage: str, prek: Path, foreign: bytes) -> bytes:
         runner = shlex.quote(prek.as_posix())
         validator = (
-            '"$(git rev-parse --show-toplevel)/'
-            f'{c.Infra.GIT_HOOK_VALIDATOR_RELPATH}"'
+            f'"$(git rev-parse --show-toplevel)/{c.Infra.GIT_HOOK_VALIDATOR_RELPATH}"'
         )
         invocation = f'PREK={runner} {validator} {shlex.quote(stage)} "$@" || exit $?'
         if stage == c.Infra.SETUP_PRE_PUSH_STAGE:
             invocation = (
                 'flext_hook_stdin="$(cat)"\n'
-                f'printf \'%s\\n\' "$flext_hook_stdin" | {invocation}\n'
+                f"printf '%s\\n' \"$flext_hook_stdin\" | {invocation}\n"
                 'if [ -n "$flext_hook_stdin" ]; then\n'
-                'exec <<FLEXT_PRE_PUSH_STDIN\n'
-                '$flext_hook_stdin\n'
-                'FLEXT_PRE_PUSH_STDIN\n'
-                'else exec </dev/null; fi'
+                "exec <<FLEXT_PRE_PUSH_STDIN\n"
+                "$flext_hook_stdin\n"
+                "FLEXT_PRE_PUSH_STDIN\n"
+                "else exec </dev/null; fi"
             )
         return b"".join((
             c.Infra.SETUP_HOOK_SHEBANG,

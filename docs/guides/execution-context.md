@@ -32,6 +32,7 @@ Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 - [Runtime environment](#runtime-environment)
   - [Heavy-gate admission (ADR-032)](#heavy-gate-admission-adr-032)
   - [Check engine contract](#check-engine-contract)
+- [Setup orchestration and shared capabilities](#setup-orchestration-and-shared-capabilities)
 - [Mise toolchain](#mise-toolchain)
   - [Self-Managed Mise and Reality Proof (mise-proof)](#self-managed-mise-and-reality-proof-mise-proof)
   - [Generation Staging, Transaction Journals, and Modernization](#generation-staging-transaction-journals-and-modernization)
@@ -325,19 +326,21 @@ Use the following order in the exact candidate's installed locked runtime:
    would require that export before generation could repair it. The workspace
    route table also resolves both setup handlers when any workspace command is
    registered.
+
 2. Publish the selected package through the existing public generator:
 
-   ```bash
-   .venv/bin/flext-infra codegen generate --root "$PWD" --scope self \
-     --what lazy-init --module flext_infra.workspace
-   ```
+    ```bash
+    .venv/bin/flext-infra codegen generate --root "$PWD" --scope self \
+      --what lazy-init --module flext_infra.workspace
+    ```
 
-   The required destination is
-   `src/flext_infra/workspace/__init__.py`. The native generation receipt owns
-   the complete path cohort, including any selected descendants and coupled
-   dependencies. Preserve that cohort; do not replace it with a manually
-   predicted file list or edit the initializer. The separate
-   `codegen lazy-init` command checks drift and does not publish.
+    The required destination is
+    `src/flext_infra/workspace/__init__.py`. The native generation receipt owns
+    the complete path cohort, including any selected descendants and coupled
+    dependencies. Preserve that cohort; do not replace it with a manually
+    predicted file list or edit the initializer. The separate
+    `codegen lazy-init` command checks drift and does not publish.
+
 3. Once that native cohort exists in the bootstrap checkout, migrate the
    authored consumers to their existing package aliases:
    `workspace_services.FlextInfraWorkspaceSetupIntegration.authorize_envrc` in
@@ -347,6 +350,7 @@ Use the following order in the exact candidate's installed locked runtime:
    `services/cli_routes_workspace.py`. Remove their direct imports from
    `workspace.setup_integration`. Generation does not rewrite authored consumer
    imports; this source change follows the existing import/refactoring owner.
+
 4. Repeat the same native generation after the consumer change, then qualify
    the coherent source-and-projection candidate through frozen setup, checking
    and the real public setup integration tests. Preserve lock bytes and modes
@@ -3354,14 +3358,14 @@ compose the existing package capabilities. Moving code into a helper does not
 justify another process runner, file publisher, configuration loader or command
 registry.
 
-| Responsibility | Existing owner | Infra orchestration |
-| --- | --- | --- |
-| Typed requests, results and original failure metadata | `flext-core` models and `r` | Compose the declared request and propagate the first failure. |
-| Native processes, explicit environment removals, deadlines and signals | `flext-cli` `ProcessOptions`, `run_live` and `capture` | Select the operation and its authenticated runtime. |
-| File observations, reentrant locks, guarded publication and modes | `flext-cli` `FileChange`, `file_changes_lock` and `publish_file_changes` | Plan only the hook sections owned by setup. |
-| Tools and native platform resolution | Mise and `u.Infra.managed_mise_binary` | Consume the committed tool identity without selecting an ambient executable. |
-| Python packages and committed resolution | uv and the project's `pyproject.toml` | Setup installs frozen inputs; upgrade owns resolution and lock writes. |
-| Git membership, checkout identity and runtime topology | Existing Infra Git and workspace owners | Validate every governed target before the first integration effect. |
+| Responsibility                                                         | Existing owner                                                           | Infra orchestration                                                          |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| Typed requests, results and original failure metadata                  | `flext-core` models and `r`                                              | Compose the declared request and propagate the first failure.                |
+| Native processes, explicit environment removals, deadlines and signals | `flext-cli` `ProcessOptions`, `run_live` and `capture`                   | Select the operation and its authenticated runtime.                          |
+| File observations, reentrant locks, guarded publication and modes      | `flext-cli` `FileChange`, `file_changes_lock` and `publish_file_changes` | Plan only the hook sections owned by setup.                                  |
+| Tools and native platform resolution                                   | Mise and `u.Infra.managed_mise_binary`                                   | Consume the committed tool identity without selecting an ambient executable. |
+| Python packages and committed resolution                               | uv and the project's `pyproject.toml`                                    | Setup installs frozen inputs; upgrade owns resolution and lock writes.       |
+| Git membership, checkout identity and runtime topology                 | Existing Infra Git and workspace owners                                  | Validate every governed target before the first integration effect.          |
 
 The public `workspace authorize-environments` and `workspace install-hooks`
 operations run after native provisioning. Their request is the existing

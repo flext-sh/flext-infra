@@ -17,7 +17,6 @@ from typing_extensions import TypeForm
 
 from flext_infra import c, m, p, r, settings, t, u, workspace as workspace_services
 from flext_infra.codegen._conform import FlextInfraCodegenConformPlan
-from flext_infra.workspace.setup_integration import FlextInfraWorkspaceSetupIntegration
 
 
 class FlextInfraCodegenConformExecute(FlextInfraCodegenConformPlan):
@@ -241,7 +240,7 @@ class FlextInfraCodegenConformExecute(FlextInfraCodegenConformPlan):
             Whether any file was authorized, or the first native failure.
 
         """
-        return FlextInfraWorkspaceSetupIntegration.authorize_envrc(
+        return workspace_services.FlextInfraWorkspaceSetupIntegration.authorize_envrc(
             self.state.repository_root, tuple(sorted(written_files))
         ).map(lambda count: count > 0)
 

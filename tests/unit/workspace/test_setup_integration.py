@@ -336,9 +336,7 @@ class TestsFlextInfraSetupIntegration:
             root, filename=c.Infra.CODEGEN_CONFIG_FILENAME
         )[-1]
         tm.ok(
-            u.Cli.yaml_dump(
-                local, {"Infra": {"codegen": {"make": {"pre_push": True}}}}
-            )
+            u.Cli.yaml_dump(local, {"Infra": {"codegen": {"make": {"pre_push": True}}}})
         )
         hook = root / ".git" / "hooks" / "pre-push"
         hook.write_bytes(
@@ -359,9 +357,7 @@ class TestsFlextInfraSetupIntegration:
 
         tm.that(process.outcome.raw_return_code, eq=0, msg=process.stderr)
         tm.that((sibling / "received-hook-stdin").read_text(), eq=refs)
-        tm.that(
-            (sibling / "invoked-worktree").read_text().strip(), eq=str(sibling)
-        )
+        tm.that((sibling / "invoked-worktree").read_text().strip(), eq=str(sibling))
         tm.fail((root / "received-hook-stdin").exists())
 
     def test_missing_checkout_is_refused_before_hook_effects(
