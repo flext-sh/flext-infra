@@ -477,7 +477,8 @@ existing environments remains an open prerequisite for claiming their inode
 isolation. The environment-provisioning owner still needs to define and qualify
 that migration path.
 No run stages, copies or exchanges a second environment. Bytecode follows uv's
-native default (compiled by Python on first import). The editable binding, its environment-owned receipt and the real
+native default (compiled by Python on first import). The editable binding, its
+environment-owned receipt and the real
 Python/console validation follow the sync. No sync targets a directory without its
 native environment marker or a Mise base interpreter. This contract supersedes the
 staged environment and atomic exchange. Native ``--refresh`` retains its
@@ -3128,10 +3129,11 @@ prefix for these verbs.
   `mod-full`; `mod-full` is an unselected `make mod`); the effective capacity is the
   smaller of it and the pressure capacity. Every heavy verb holds one ticket for its
   whole run: `make check` converges generation, repair and formatting inside the
-  admitted check route, so the child `make` inherits the ticket. Each recipe runs in a
-  cgroup scope within the caller's systemd slice. The recipe limits are 2 CPUs and
-  8 GiB (`max_processes: 2` and `memory_limit_gb: 8` in `config/codegen.yaml`).
-  The caller's slice supplies any shared ceiling across invocations.
+  admitted check route, so the child `make` inherits the ticket. No recipe is ever
+  wrapped in `systemd-run --user`: doing it is a grave offense (operator order
+  2026-12-08), so there is no cgroup scope, no `MemoryMax` and no `CPUQuota`.
+  `max_processes: 2` in `config/codegen.yaml` sizes each recipe's Python worker
+  pools through `PYTHON_CPU_COUNT`.
   A converging local check is admitted as a mutating gate
   (`check-converge`, `check-full-converge`), so two of them on overlapping
   workspaces serialize.
@@ -4791,7 +4793,7 @@ The declaration identifies its physical `checkout-root`, the original
 `runtime-trees` and `runtime-files`. Its optional environment contains only
 executable, loader and terminal inputs. The runner captures the project's
 native Git inventory and the declared head, index, refs and object files
-after the existing Make and systemd admission. The Git metadata belongs to
+after the existing Make admission. The Git metadata belongs to
 the source project itself, with its own object store. The selected checkout
 owns its own Testmon state.
 The launcher authenticates the declared runtime roots on the retained
