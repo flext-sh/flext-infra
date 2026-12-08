@@ -1,7 +1,7 @@
 # Execution context
 
 <!--
-Revision 2026-12-08.1; supersedes 2026-12-07.3.
+Revision 2026-12-08.2; supersedes 2026-12-08.1.
 Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 -->
 
@@ -51,6 +51,7 @@ Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 - [Census consumer evidence](#census-consumer-evidence)
 - [Abstraction-boundary project identity](#abstraction-boundary-project-identity)
 - [Service foundation](#service-foundation)
+  - [Core, CLI, and Infra ownership](#core-cli-and-infra-ownership)
 - [Import normalization](#import-normalization)
 - [Codemod scanner contract](#codemod-scanner-contract)
   - [ast-grep Scanner, Binding Inference, and Source Previews](#ast-grep-scanner-binding-inference-and-source-previews)
@@ -2840,13 +2841,18 @@ a line and rejects a commit. These rules belong to `_pyproject/requirements.py` 
 integration line, resolve it or prove its runtime. Fix the owning declaration and
 regenerate through `make check`; manual installs do not replace the cycle.
 
-A workspace root preserves declared Git requirements and publishes its declared
-package members in `[tool.uv.workspace].members`. Its `[tool.uv.sources]` entries
-bind the root package, when present, and members through `workspace = true`.
-Native UV owns source lowering and dependency resolution against one workspace
-lock. Conflicting authored sources for a declared member fail explicitly.
-Publishable members retain their package requirements for independent checkouts,
-which own their native project declarations, lock and physical environment.
+A workspace root preserves declared Git requirements and binds its declared package
+members as editable paths in `[tool.uv.sources]`, with matching overrides. It
+excludes those members from the native workspace so each member retains its own
+lock under ADR-030. A declared member's legacy `workspace = true` source migrates
+to that binding. Conflicting authored sources for a declared member fail explicitly.
+
+Native source conformance preserves entries outside those declared members. A
+package name, `workspace = true` or `editable = true` does not establish generated
+ownership or authorize deletion. Unknown declarations remain inputs to native UV;
+the resolver owns any resulting source failure. Publishable members retain their
+package requirements for independent checkouts, which own their native project
+declarations, lock and physical environment.
 
 Development groups, included groups, extras and markers retain their declared
 categories. Workspace membership does not promote packages or reciprocal development
@@ -5109,6 +5115,29 @@ selector.
 The local service-import law is
 authoritative: a conflicting named-import candidate requires explicit contract
 resolution rather than silently substituting an import or inventing undeclared exports.
+
+### Core, CLI, and Infra ownership
+
+Core supplies Results, typed models, settings, context and service runtime.
+CLI supplies command argument normalization, JSON serialization,
+and process and file primitives. Infra's API composes these capabilities
+with its repository scope, dependency order and release policy. Services receive their
+collaborators through explicit protocol ports.
+
+The workspace JSON formatter unwraps the CLI serializer's Result. An encoding
+failure propagates with its available cause. Group argument normalization consumes
+the `list[str]` returned by `u.Cli.reorder_prefixed_options` directly. The shared
+option declarations remain the input to that owner.
+
+The existing Infra dependency owner, exposed as
+`u.Infra.workspace_dependency_roots`, receives the already observed repository
+references and explicit governed roots from both `mod` and workspace tests.
+It checks coverage of physical roots and rejects duplicate or missing roots before
+reading dependency manifests. It then returns dependency order and the mapping
+from distributions to their roots. Scope remains the caller's observed scope.
+Mod retains its invocation root; tests order the elected runtime workspace and
+reuse the submitted context for that repository. The dependency reader retains
+its existing manifest authority and native exception behavior.
 
 ## Import normalization
 
