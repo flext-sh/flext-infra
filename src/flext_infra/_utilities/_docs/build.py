@@ -156,8 +156,7 @@ class FlextInfraUtilitiesDocsBuild:
                     )
                 except c.EXC_OS_RUNTIME_TYPE as publication_failure:
                     primary.add_note(
-                        "docs build receipt publication failed: "
-                        f"{publication_failure}",
+                        f"docs build receipt publication failed: {publication_failure}",
                     )
                 raise
             u.Cli.verify_guarded_directory_chain(plan, created)

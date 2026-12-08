@@ -458,10 +458,27 @@ A project source that no longer imports still has every lock written and
 installed. Setup runs `uv sync --frozen` in place on the physical `.venv`, and
 the upgrade executor likewise on its own environment (operator decision
 `operator-decision-2026-11-13-venv-sync-in-place`): uv creates or updates the
-environment from the shared uv cache with clone link mode, and a sync that already
-satisfies the lock changes nothing, so no run stages, copies or exchanges a second
-environment. Bytecode follows uv's native default (compiled by Python on first
-import). The editable binding, its environment-owned receipt and the real
+environment from the shared uv cache with the configured link mode. The source
+policy selects `copy`; checked-in setup and project projections still select
+`clone` until native generation adopts that policy.
+uv's [`clone` fallback](https://github.com/astral-sh/uv/blob/0.13.9/crates/uv-fs/src/link.rs#L266-L281)
+tries hardlinks before copies. A later install from the same cache can therefore
+change an existing environment's `st_nlink` and `st_ctime_ns`. Copy mode keeps
+package inodes independent while preserving the shared cache and the existing
+setup timeout. The earlier `flext-r3rs4` measurement found about 1 GB copied per
+environment, twice per upgrade; native setup qualification must still establish
+that cost stays inside its declared bound.
+
+A sync that already satisfies the lock changes nothing. This repair does not
+migrate existing environments; a no-op sync preserves their installed files.
+Fresh CI and bootstrap environments exercise the copy default only after native
+generation adopts it in the setup and project configuration. Migration of
+existing environments remains an open prerequisite for claiming their inode
+isolation. The environment-provisioning owner still needs to define and qualify
+that migration path.
+No run stages, copies or exchanges a second environment. Bytecode follows uv's
+native default (compiled by Python on first import). The editable binding, its
+environment-owned receipt and the real
 Python/console validation follow the sync. No sync targets a directory without its
 native environment marker or a Mise base interpreter. This contract supersedes the
 staged environment and atomic exchange. Native ``--refresh`` retains its
@@ -3112,10 +3129,11 @@ prefix for these verbs.
   `mod-full`; `mod-full` is an unselected `make mod`); the effective capacity is the
   smaller of it and the pressure capacity. Every heavy verb holds one ticket for its
   whole run: `make check` converges generation, repair and formatting inside the
-  admitted check route, so the child `make` inherits the ticket. Each recipe runs in a
-  cgroup scope within the caller's systemd slice. The recipe limits are 2 CPUs and
-  8 GiB (`max_processes: 2` and `memory_limit_gb: 8` in `config/codegen.yaml`).
-  The caller's slice supplies any shared ceiling across invocations.
+  admitted check route, so the child `make` inherits the ticket. No recipe is ever
+  wrapped in `systemd-run --user`: doing it is a grave offense (operator order
+  2026-12-08), so there is no cgroup scope, no `MemoryMax` and no `CPUQuota`.
+  `max_processes: 2` in `config/codegen.yaml` sizes each recipe's Python worker
+  pools through `PYTHON_CPU_COUNT`.
   A converging local check is admitted as a mutating gate
   (`check-converge`, `check-full-converge`), so two of them on overlapping
   workspaces serialize.
@@ -4775,7 +4793,7 @@ The declaration identifies its physical `checkout-root`, the original
 `runtime-trees` and `runtime-files`. Its optional environment contains only
 executable, loader and terminal inputs. The runner captures the project's
 native Git inventory and the declared head, index, refs and object files
-after the existing Make and systemd admission. The Git metadata belongs to
+after the existing Make admission. The Git metadata belongs to
 the source project itself, with its own object store. The selected checkout
 owns its own Testmon state.
 The launcher authenticates the declared runtime roots on the retained

@@ -184,6 +184,8 @@ jobs:
             .reports/**/audit-report.md
             .reports/**/validate-summary.json
             .reports/**/validate-report.md
+            .reports/**/build-summary.json
+            .reports/**/build-report.md
             .reports/check/**/*.sarif
             .reports/check/**/*.md
             .reports/gates/**/original-receipt.json

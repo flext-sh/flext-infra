@@ -70,6 +70,8 @@ class TestsMakeBootstrapPublication:
                     "pip",
                     "install",
                     "--no-deps",
+                    "--link-mode",
+                    config.Infra.codegen.toolchain.uv_link_mode,
                     "--python",
                     str(u.Infra.runtime_python(root)),
                     *(
@@ -304,6 +306,8 @@ class TestsMakeBootstrapPublication:
                     "pip",
                     "install",
                     "--no-deps",
+                    "--link-mode",
+                    config.Infra.codegen.toolchain.uv_link_mode,
                     "--reinstall",
                     "--python",
                     str(u.Infra.runtime_python(root)),

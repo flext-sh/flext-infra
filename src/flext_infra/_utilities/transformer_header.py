@@ -471,8 +471,7 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
                 continue
             if isinstance(node, c.Infra.AST_IMPORT_TYPES):
                 aliases.update(
-                    name.asname or name.name.partition(".")[0]
-                    for name in node.names
+                    name.asname or name.name.partition(".")[0] for name in node.names
                 )
             pending.extend(ast.iter_child_nodes(node))
         return frozenset(aliases)
