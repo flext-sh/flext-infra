@@ -301,30 +301,6 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
             return {}
         return payload
 
-    @classmethod
-    def sync_document_values(
-        cls,
-        document: t.Cli.TomlDocument | t.Cli.TomlTable,
-        payload: t.JsonMapping,
-    ) -> None:
-        """Synchronize changed semantic values through the original TOML tree."""
-        for key, value in payload.items():
-            if u.Cli.toml_value(document, key) == value:
-                continue
-            child = u.Cli.toml_table_child(document, key)
-            if child is not None and isinstance(value, Mapping):
-                cls.sync_document_values(child, value)
-            elif isinstance(value, list) and all(
-                isinstance(item, str) for item in value
-            ):
-                u.Cli.toml_sync_string_list(
-                    document,
-                    key,
-                    tuple(item for item in value if isinstance(item, str)),
-                )
-            else:
-                u.Cli.toml_sync_value(document, key, value)
-
     @staticmethod
     def tool_flext_meta(project_root: Path) -> t.JsonMapping:
         """Return the normalized ``tool.flext`` table from a project root.
@@ -993,18 +969,6 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
         payload = u.Cli.toml_as_mapping(source)
         if payload is None:
             return r[str].fail("canonical pyproject document is not a TOML mapping")
-        tool = u.Cli.toml_mapping_child(payload, c.Infra.TOOL)
-        if tool is not None:
-            uv = u.Cli.toml_mapping_child(tool, "uv")
-            if uv is not None:
-                payload = u.json_mapping_adapter().validate_python({
-                    **payload,
-                    c.Infra.TOOL: {
-                        **tool,
-                        "uv": {key: uv[key] for key in sorted(uv)},
-                    },
-                })
-        normalized = u.Cli.toml_document_from_mapping(payload)
         groups = u.Cli.toml_table_child(source, c.Infra.DEPENDENCY_GROUPS)
         if groups is not None:
             for group in (str(c.Infra.DEV), c.Infra.DependencyGroup.CODEGEN):
@@ -1018,11 +982,11 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
                 if custom.failure:
                     return r[str].from_failure(custom)
                 FlextInfraUtilitiesPyprojectOverlay.sync_member_dev_provenance(
-                    normalized,
+                    source,
                     custom=custom.value,
                     group=group,
                 )
-        rendered = u.Cli.toml_dumps(normalized)
+        rendered = u.Cli.toml_dumps(source)
         if u.Cli.toml_parse_text(rendered) is None:
             return r[str].fail("canonical pyproject rendering produced invalid TOML")
         return r[str].ok(rendered)

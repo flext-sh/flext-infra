@@ -186,7 +186,7 @@ class FlextInfraUtilitiesManagedConflicts:
 
     @classmethod
     def pyproject_regeneration_source(cls, source: str) -> p.Result[str]:
-        """Keep custom TOML while declared tool tables regenerate from their owner.
+        """Keep custom TOML while declared tool paths regenerate from their owner.
 
         The result contains recovered source bytes. Consumers validate the
         retained document before use.
@@ -201,6 +201,7 @@ class FlextInfraUtilitiesManagedConflicts:
         owned = tuple(f"tool.{name}" for name in spec.value.managed_tool_tables)
         preserved: list[str] = []
         pending: list[str] = []
+        section: tuple[str, tuple[str, ...]] = ("", ())
         managed = False
         for line in source.splitlines(keepends=True):
             header = (
@@ -209,16 +210,25 @@ class FlextInfraUtilitiesManagedConflicts:
             if header.failure:
                 return r[str].from_failure(header)
             if header.value:
+                section = (line.rstrip("\r\n"), header.value)
                 managed = cls._paths_are_owned((header.value,), owned)
-            if not managed:
-                preserved.append(line)
-            if not header.value and (
-                pending or (line.strip() and not line.lstrip().startswith("#"))
-            ):
-                pending.append(line)
-                if u.Cli.toml_parse_text("".join(pending)) is not None:
-                    pending.clear()
+                if not managed:
+                    preserved.append(line)
+                continue
+            if not pending and (not line.strip() or line.lstrip().startswith("#")):
+                if not managed:
+                    preserved.append(line)
+                continue
+            pending.append(line)
+            parsed = cls._assignment_paths("".join(pending), section)
+            if parsed.failure:
+                continue
+            if not managed and not cls._paths_are_owned(parsed.value, owned):
+                preserved.extend(pending)
+            pending.clear()
         if pending:
+            if not managed:
+                preserved.extend(pending)
             return u.Cli.toml_mapping_from_text_result(source).map(
                 lambda _payload: "".join(preserved),
             )

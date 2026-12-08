@@ -85,16 +85,18 @@ class TestsFlextInfraCodegenPyprojectConform(TestsFlextInfraPyprojectConformSupp
 
     @staticmethod
     @c.Tests.MARK.parametrize(
-        ("member_source", "conflicting"),
+        ("member_source", "exclude_newer", "conflicting"),
         [
-            ("workspace = true", False),
-            ('path = "foreign-member", editable = true', True),
+            ("workspace = true", '"P1D"', False),
+            ('path = "foreign-member", editable = true', '"P1D"', True),
+            ("workspace = true", "2026-01-01T00:00:00Z", False),
         ],
-        ids=("preserve", "conflict"),
+        ids=("preserve", "conflict", "managed-temporal"),
     )
     def test_artifact_composition_preserves_authored_uv_sources(
         tmp_path: Path,
         member_source: str,
+        exclude_newer: str,
         *,
         conflicting: bool,
     ) -> None:
@@ -128,7 +130,8 @@ class TestsFlextInfraCodegenPyprojectConform(TestsFlextInfraPyprojectConformSupp
             "[dependency-groups]\n"
             f'codegen = ["{u.Tests.flext_source(config.Infra.name)}"]\n'
             "[tool.uv]\n"
-            'link-mode = "copy"\nexclude-newer = "P1D"\n'
+            'link-mode = "copy"\n'
+            f"exclude-newer = {exclude_newer}\n"
             'index-strategy = "first-index"\n'
             "[tool.uv.sources]\n"
             'vendor-client = {path = "vendor/client", editable = true} '

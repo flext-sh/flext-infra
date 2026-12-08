@@ -31,19 +31,20 @@ class FlextInfraCodegenConformPyprojectPolicy(FlextInfraCodegenConformFilePlans)
     def published_pyproject_source(cls, formatted: str) -> str:
         """Return the final pyproject bytes every writer of one run publishes.
 
-        The parse-merge-dump composition drops every template comment, so
-        this owner prefixes the one generated-file header (owner, adjustment
-        rule, regeneration verb) and the render provenance on the formatted
-        source. The control cohort and the repository plan both derive their
-        candidate through it, so the one composed publication of a run writes
-        a single final form. A re-run reads the live file as data, so the
-        header never accumulates.
+        Replace only the leading generated header and render provenance. The
+        remaining source retains its authored comments, and publishing it again
+        keeps exactly one current header.
 
         Returns:
             The header-carrying pyproject source.
 
         """
-        return f"{c.Infra.BANNER}{cls.rendered_by_stamp()}\n{formatted.lstrip()}"
+        source = formatted.lstrip()
+        if source.startswith(c.Infra.BANNER):
+            source = source.removeprefix(c.Infra.BANNER)
+            if source.startswith(c.Infra.RENDERED_BY_MARKER):
+                source = source.partition("\n")[2]
+        return f"{c.Infra.BANNER}{cls.rendered_by_stamp()}\n{source.lstrip()}"
 
     @staticmethod
     def _scaffold_python_dirs(
