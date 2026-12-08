@@ -10,6 +10,8 @@
 
 <!-- AIHUB-AGENTS-SCOPE-LOCAL-BEGIN -->
 
+<!-- Revision 2026-12-08.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+
 **Package:** `flext_infra` · ~82k src LOC · deps: `flext-cli`, `flext-core`
 
 ## Overview
@@ -176,9 +178,10 @@ unrelated file cannot invalidate the whole invocation. Preserve the first origin
 exception and its traceback. Never roll back published files or restore old source;
 repair the causal owner forward and resume through the canonical command.
 Journal contention waits only for native EACCES/EAGAIN/EWOULDBLOCK and retains the lock
-file's identity. Other lease errors escape unchanged. Every Mise warning and failed
-declared entrypoint blocks publication; no message classifier converts either to
-success.
+file's identity. Other lease errors escape unchanged. Mise diagnostics follow
+[law 8][agents-law] and [ADR-0043][agents-adr-0043] at the service or CLI boundary.
+A warning label alone does not block publication; failed declared entrypoints and
+gates keep dependent publication blocked with their original cause and exit status.
 
 Configuration declares `latest`; only `make upg` resolves newer releases and writes
 the committed `uv.lock` and `mise.lock`. `make setup` installs from those locks (the CI
@@ -218,6 +221,8 @@ make build
 [adr-028-decision-17]: https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/028-facade-boundary-orchestrators-declarative-enforcement.md#decision-17
 [adr-028-decision-18]: https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/028-facade-boundary-orchestrators-declarative-enforcement.md#decision-18
 [adr-028-decision-5]: https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/028-facade-boundary-orchestrators-declarative-enforcement.md#decision-5
+[agents-law]: https://github.com/datacosmos-br/agents/blob/dev/rules/law.md
+[agents-adr-0043]: https://github.com/datacosmos-br/agents/blob/dev/docs/adr/ADR-0043-expected-errors-and-fatal-abort.md
 [codemod-one-rule-per-law]: https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/guides/codemod-rules.md#one-rule-per-law
 
 <!-- AIHUB-AGENTS-SCOPE-LOCAL-END -->
