@@ -11,7 +11,7 @@ from pathlib import Path
 
 from flext_cli import u
 
-from flext_infra import c, m, p, t
+from flext_infra import c, m, p, r, t
 from flext_infra._utilities import FlextInfraUtilitiesDependencies
 from flext_infra._utilities._docs import FlextInfraUtilitiesDocsScopePaths
 from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
@@ -93,13 +93,32 @@ class FlextInfraUtilitiesDocsScopeState(FlextInfraUtilitiesDocsScopePaths):
             recovered = FlextInfraUtilitiesPyprojectConform.recover_live_pyproject_text(
                 source
             )
-            if recovered.failure:
-                raise ValueError(recovered.error)
-            parsed = u.Cli.toml_mapping_from_text(recovered.value)
-            if parsed is None:
-                msg = f"docs pyproject TOML is invalid: {pyproject_path}"
-                raise ValueError(msg)
-            payload = parsed
+            parsed: p.Result[t.JsonMapping] = (
+                r[t.JsonMapping].from_failure(recovered)
+                if recovered.failure
+                else u.Cli.toml_mapping_from_text_result(recovered.value)
+            )
+            if parsed.failure:
+                if (
+                    recovered.success
+                    or parsed.error_code == c.ErrorCode.VALIDATION_ERROR
+                ):
+                    parsed = parsed.map_error(
+                        lambda error: (
+                            f"docs pyproject TOML is invalid: {pyproject_path}: {error}"
+                        ),
+                    )
+                message = r.require_error(parsed)
+                error = ValueError(message)
+                if parsed.exception is not None:
+                    error.__cause__ = parsed.exception
+                parsed = r[t.JsonMapping].fail(
+                    message,
+                    error_code=parsed.error_code,
+                    error_data=parsed.error_data,
+                    exception=error,
+                )
+            payload = parsed.unwrap()
         docs_meta = FlextInfraUtilitiesPyprojectConform.docs_meta_from_payload(payload)
         dependency_names = tuple(
             FlextInfraUtilitiesDependencies.declared_dependency_names_from_payload(

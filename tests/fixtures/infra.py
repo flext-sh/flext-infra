@@ -603,6 +603,18 @@ def policy_violation_project(
     return project_root
 
 
+@pytest.fixture
+def repository_campaign_workspace(tmp_path: Path) -> Path:
+    """Prepare the real Git workspace before repository campaign operations.
+
+    Returns:
+        The workspace whose sources the campaign calls change and verify.
+
+    """
+    root, _package = u.Tests.create_lazy_init_workspace(tmp_path)
+    return root
+
+
 @pytest.fixture(scope="session")
 def mod_workspace_artifact(
     session_runtime: p.Tests.SessionRuntime,
@@ -736,6 +748,8 @@ def mod_workspace(
                 "pip",
                 "install",
                 "--no-config",
+                "--link-mode",
+                config.Infra.codegen.toolchain.uv_link_mode,
                 "--python",
                 sys.executable,
                 "--no-deps",
@@ -761,6 +775,8 @@ def mod_workspace(
                 "install",
                 "--offline",
                 "--no-deps",
+                "--link-mode",
+                config.Infra.codegen.toolchain.uv_link_mode,
                 "--python",
                 str(u.Infra.runtime_environment_dir(workspace)),
                 f"{c.Infra.PYREFLY}=={version(c.Infra.PYREFLY)}",
