@@ -143,6 +143,7 @@ class TestsFlextInfraReleaseCheckoutCredentials:
             checkout_inputs = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
                 checkout["with"]
             )
+            tm.that(checkout_inputs["repository"], eq="${{ github.repository }}")
             tm.that(checkout_inputs["ref"], eq=inputs["ref"])
         publish = u.Cli.JSON_MAPPING_ADAPTER.validate_python(jobs["publish"])
         tm.that(
