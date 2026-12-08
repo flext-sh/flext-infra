@@ -17,9 +17,10 @@ class TestsFlextInfraDocsBuildReceipts:
     """Exercise native build effects through the public CLI and template renderer."""
 
     @staticmethod
-    def _build(repository: Path) -> int:
+    def _build(repository: Path, *, trace: bool = False) -> int:
         return FlextInfraCli.infra_main([
             "docs",
+            *(("--trace",) if trace else ()),
             "build",
             "--repository-root",
             str(repository),
@@ -178,9 +179,13 @@ class TestsFlextInfraDocsBuildReceipts:
         tm.that(u.Tests.curated_docs_source_bytes(repository), eq=before)
 
     @staticmethod
+    @c.Tests.MARK.parametrize("trace", [False, True])
+    @c.Tests.MARK.usefixtures("restore_logging")
     def test_receipt_collision_preserves_the_native_failure_and_publication_note(
         tmp_path: Path,
         capsys: t.Tests.CaptureFixture[str],
+        *,
+        trace: bool,
     ) -> None:
         """A physical target collision cannot replace the first strict build error."""
         repository = u.Tests.create_curated_docs_repository(tmp_path)
@@ -199,12 +204,16 @@ class TestsFlextInfraDocsBuildReceipts:
         _ = marker.write_bytes(b"existing physical directory\n")
         before = u.Tests.curated_docs_source_bytes(repository)
 
-        tm.that(TestsFlextInfraDocsBuildReceipts._build(repository), eq=1)
+        tm.that(TestsFlextInfraDocsBuildReceipts._build(repository, trace=trace), eq=1)
 
         captured = capsys.readouterr()
         tm.that(captured.err, has="missing.md")
         tm.that(captured.err, has=f"-m {c.Infra.DOCS_ENGINE_MODULE} build --strict")
-        tm.that(captured.err, has="Traceback (most recent call last)")
+        tm.that(captured.err, has="RuntimeError: Cannot unwrap failed result")
+        if trace:
+            tm.that(captured.err, has="Traceback (most recent call last)")
+        else:
+            tm.that(captured.err, lacks="Traceback (most recent call last)")
         tm.that(captured.err, has="docs build receipt publication failed")
         tm.that(collision.is_dir(), eq=True)
         tm.that(marker.read_bytes(), eq=b"existing physical directory\n")

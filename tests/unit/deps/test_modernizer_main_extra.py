@@ -6,9 +6,11 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from io import StringIO
 from typing import TYPE_CHECKING
 
 from flext_infra import config
+from flext_infra.cli import FlextInfraCli
 from flext_infra.deps import FlextInfraPyprojectModernizer
 from tests import c, m, t, tm, u
 
@@ -69,6 +71,10 @@ class TestsFlextInfraDepsModernizerMainExtra:
             modernizer_workspace_with_projects / "selected" / c.PYPROJECT_FILENAME
         )
         selected_pyproject.write_text("[invalid", encoding="utf-8")
+        expected = u.Infra.recover_live_pyproject_text("[invalid")
+        tm.fail(expected)
+        original = tm.not_none(expected.exception)
+        traceback = tm.not_none(original.__traceback__)
         root_pyproject = modernizer_workspace_with_projects / c.PYPROJECT_FILENAME
         root_before = root_pyproject.read_bytes()
         modernizer = FlextInfraPyprojectModernizer(
@@ -86,8 +92,97 @@ class TestsFlextInfraDepsModernizerMainExtra:
         ) as raised:
             modernizer.run()
         tm.that(str(raised.value), has=str(selected_pyproject))
+        tm.ok(raised.value.__cause__ is original)
+        tm.ok(original.__traceback__ is traceback)
+        details = m.ConfigMap.model_validate_json(raised.value.__notes__[-1])
+        tm.that(details.get("error"), eq=str(raised.value))
+        tm.that(details.get("error_code"), eq=c.ErrorCode.VALIDATION_ERROR)
+        tm.that(details.get("error_data"), eq=tm.not_none(expected.error_data))
+
+        result = modernizer.execute()
+
+        tm.fail(result, has=f"docs pyproject TOML is invalid: {selected_pyproject}")
+        tm.that(result.error_code, eq=c.ErrorCode.VALIDATION_ERROR)
+        tm.that(result.error_data, eq=tm.not_none(expected.error_data))
+        contextual = tm.not_none(result.exception)
+        tm.that(contextual, is_=ValueError)
+        tm.ok(contextual.__cause__ is original)
+        tm.ok(original.__traceback__ is traceback)
         tm.that(root_pyproject.read_bytes(), eq=root_before)
         tm.that(selected_pyproject.read_text(encoding="utf-8"), eq="[invalid")
+
+    @staticmethod
+    @c.Tests.MARK.parametrize("trace", [False, True], ids=("normal", "trace"))
+    @c.Tests.MARK.usefixtures("restore_logging")
+    def test_cli_rejects_invalid_selected_project_without_aborting(
+        modernizer_workspace_with_projects: Path,
+        capsys: t.Tests.CaptureFixture[str],
+        *,
+        trace: bool,
+    ) -> None:
+        """Report one terminal failure and preserve the authored documents."""
+        root = modernizer_workspace_with_projects
+        selected = root / "selected" / c.PYPROJECT_FILENAME
+        source = "[invalid"
+        selected.write_text(source, encoding=c.DEFAULT_ENCODING)
+        originals = {
+            path: path.read_bytes()
+            for path in (
+                root / c.PYPROJECT_FILENAME,
+                selected,
+                root / "ignored" / c.PYPROJECT_FILENAME,
+            )
+        }
+        expected = u.Infra.recover_live_pyproject_text(source)
+        tm.fail(expected)
+        stream = StringIO()
+        cli = FlextInfraCli(
+            structlog_options=m.StructlogOptions(
+                async_logging=False,
+                handlers=(u.create_logging_handler(stream=stream),),
+            ),
+        )
+
+        exit_code = cli.main([
+            c.Infra.CLI_GROUP_DEPS,
+            *(("--trace",) if trace else ()),
+            "modernize",
+            "--repository-root",
+            str(root),
+            "--projects",
+            "selected",
+        ])
+
+        tm.that(exit_code, eq=1)
+        diagnostic = capsys.readouterr().err
+        tm.that(diagnostic, has=f"docs pyproject TOML is invalid: {selected}")
+        tm.that(diagnostic, has=str(tm.not_none(expected.exception)))
+        tm.that(diagnostic, has=c.ErrorCode.VALIDATION_ERROR)
+        if trace:
+            tm.that(diagnostic, has="Traceback (most recent call last)")
+        else:
+            tm.that(diagnostic, lacks="Traceback (most recent call last)")
+        entries = [
+            m.ConfigMap.model_validate_json(line)
+            for line in stream.getvalue().splitlines()
+        ]
+        events = [
+            entry
+            for entry in entries
+            if entry.get("event") == "deps modernize rejected invalid project TOML"
+        ]
+        tm.that(len(events), eq=1)
+        tm.that(events[0].get("level"), eq=c.LogLevel.CRITICAL.lower())
+        tm.that(events[0].get("error_code"), eq=c.ErrorCode.VALIDATION_ERROR)
+        tm.that(events[0].get("error_data"), eq=tm.not_none(expected.error_data))
+        fatal_events = [
+            entry
+            for entry in entries
+            if entry.get("level") == c.LogLevel.CRITICAL.lower()
+        ]
+        tm.that(len(fatal_events), eq=1)
+        for path, before in originals.items():
+            tm.that(path.read_bytes(), eq=before)
 
     @staticmethod
     def test_run_scopes_default_audit_to_root_without_external_siblings(

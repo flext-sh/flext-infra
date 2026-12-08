@@ -47,6 +47,12 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
         """
         text = cls.live_pyproject_text(pyproject_path)
         if text.failure:
+            if text.error_code == c.ErrorCode.VALIDATION_ERROR:
+                text = text.map_error(
+                    lambda error: (
+                        f"pyproject is not valid TOML: {pyproject_path}: {error}"
+                    ),
+                )
             return r[t.JsonMapping].from_failure(text)
         payload = u.Cli.toml_mapping_from_text(text.value)
         if payload is None:
@@ -178,6 +184,13 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
             raw,
         )
         if live.failure:
+            if live.error_code == c.ErrorCode.VALIDATION_ERROR:
+                live = live.map_error(
+                    lambda error: (
+                        f"cannot read project metadata from {project_root}: "
+                        f"{c.PYPROJECT_FILENAME} is not valid TOML: {error}"
+                    ),
+                )
             return result_type.from_failure(live)
         # The facade returns None for unparseable text rather than raising, so
         # the invalid case is named here instead of reaching model_validate as
@@ -231,13 +244,12 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
         """Return the shared TOML ingress's validated ``pyproject.toml`` mapping.
 
         The payload is parsed from the live text with managed merge
-        conflicts resolved (``live_pyproject_text``).
+        conflicts resolved (``live_pyproject_text``). Native read and parse
+        exceptions retain their identity, traceback and structured Result context.
+        Reading failures without a native exception raise ``RuntimeError``.
 
         Returns:
             One mapping validated by the shared TOML ingress.
-
-        Raises:
-            RuntimeError: If the live pyproject cannot be read.
 
         """
         if not (
@@ -253,15 +265,15 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
                 source_project.source_text(pyproject_path)
             )
         )
-        if live.failure:
-            msg = f"failed to read pyproject payload at {pyproject_path}: {live.error}"
-            raise RuntimeError(msg)
+        text = live.map_error(
+            lambda error: (
+                f"failed to read pyproject payload at {pyproject_path}: {error}"
+            ),
+        ).unwrap()
         # The parse is memoized by the live text, never by the path alone: a
         # process that rewrites a manifest (gen, mod, a test) reads its new
         # content on the next call instead of a stale parse.
-        return FlextInfraUtilitiesPyprojectDocument._parsed_pyproject_payload(
-            live.value
-        )
+        return FlextInfraUtilitiesPyprojectDocument._parsed_pyproject_payload(text)
 
     @staticmethod
     @cache
