@@ -8,8 +8,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
 from flext_infra import FlextInfraWorktreeService
 from tests import c, tm, u
 
@@ -78,7 +76,7 @@ class TestsFlextInfraWorktreeProvisioningGitlinks:
         tm.that(marker.read_text(encoding="utf-8"), eq="dirty\n")
 
     @staticmethod
-    @pytest.mark.parametrize("provisioning_gitlink_lane", [False], indirect=True)
+    @c.Tests.MARK.parametrize("provisioning_gitlink_lane", [False], indirect=True)
     def test_content_only_gitlink_is_never_materialized(
         provisioning_gitlink_lane: tuple[Path, Path, str]
     ) -> None:
