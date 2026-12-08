@@ -176,6 +176,10 @@ class FlextInfraUtilitiesPytestConfigDependencies:
             Reads resolve through the singleton node's own path. Another
             instance of an observed model (a reloaded or test-built config)
             records the union of that model's leaves.
+
+            Raises:
+                TypeError: A config node's class lacks model metadata.
+
             """
             depth = c.Infra.PYTEST_CONFIG_RECEIPT_DEPTH
             leaves: dict[tuple[str, ...], str] = {}
@@ -187,7 +191,14 @@ class FlextInfraUtilitiesPytestConfigDependencies:
                 nodes.append((path, node, owned))
                 if not isinstance(node, p.BaseModel):
                     continue
-                for name in type(node).model_fields:
+                model_type = type(node)
+                if not isinstance(model_type, p.ModelType):
+                    msg = (
+                        f"{model_type.__qualname__} must expose model_fields "
+                        "and model_config class metadata for config receipts"
+                    )
+                    raise TypeError(msg)
+                for name in model_type.model_fields:
                     key = (*path, name)
                     value = node.__dict__[name]
                     if isinstance(value, p.BaseModel) and len(key) < depth:
@@ -249,12 +260,22 @@ class FlextInfraUtilitiesPytestConfigDependencies:
                 The value with models as mappings, sets sorted and other
                 scalars as their text.
 
+            Raises:
+                TypeError: A model value's class lacks model metadata.
+
             """
             match value:
                 case p.BaseModel():
+                    model_type = type(value)
+                    if not isinstance(model_type, p.ModelType):
+                        msg = (
+                            f"{model_type.__qualname__} must expose model_fields "
+                            "and model_config class metadata for config receipts"
+                        )
+                        raise TypeError(msg)
                     return {
                         name: cls.canonical(value.__dict__[name])
-                        for name in type(value).model_fields
+                        for name in model_type.model_fields
                     }
                 case Mapping():
                     return {key: cls.canonical(item) for key, item in value.items()}

@@ -11,6 +11,7 @@ import builtins
 import hashlib
 import types as python_types
 from collections.abc import Callable, Mapping, Sequence
+from functools import partial
 from pathlib import Path
 from typing import cast
 
@@ -1109,8 +1110,8 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
                 destination_resource,
                 destination_offset,
                 receiver_rewrites=dict(transfer.receiver_rewrites),
-                resolve_binding=lambda scope, node: cls._native_expression_binding(
-                    project, scope, node, resolver
+                resolve_binding=partial(
+                    cls._native_expression_binding, project, resolver=resolver
                 ),
                 **arguments,
             )
