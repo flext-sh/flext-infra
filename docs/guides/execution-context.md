@@ -1,7 +1,7 @@
 # Execution context
 
 <!--
-Revision 2026-12-08.1; supersedes 2026-12-07.3.
+Revision 2026-12-08.2; supersedes 2026-12-08.1.
 Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 -->
 
@@ -460,8 +460,8 @@ installed. Setup runs `uv sync --frozen` in place on the physical `.venv`, and
 the upgrade executor likewise on its own environment (operator decision
 `operator-decision-2026-11-13-venv-sync-in-place`): uv creates or updates the
 environment from the shared uv cache with the configured link mode. The source
-policy selects `copy`; checked-in setup and project projections still select
-`clone` until native generation adopts that policy.
+policy and checked-in setup and project projections in this checkout select
+`copy` after native generation.
 uv's [`clone` fallback](https://github.com/astral-sh/uv/blob/0.13.9/crates/uv-fs/src/link.rs#L266-L281)
 tries hardlinks before copies. A later install from the same cache can therefore
 change an existing environment's `st_nlink` and `st_ctime_ns`. Copy mode keeps
@@ -472,9 +472,9 @@ that cost stays inside its declared bound.
 
 A sync that already satisfies the lock changes nothing. This repair does not
 migrate existing environments; a no-op sync preserves their installed files.
-Fresh CI and bootstrap environments exercise the copy default only after native
-generation adopts it in the setup and project configuration. Migration of
-existing environments remains an open prerequisite for claiming their inode
+Fresh CI and bootstrap environments in this checkout are configured to use the
+adopted copy default; other checkouts still require native projection adoption.
+Migration of existing environments remains an open prerequisite for claiming their inode
 isolation. The environment-provisioning owner still needs to define and qualify
 that migration path.
 No run stages, copies or exchanges a second environment. Bytecode follows uv's
@@ -2841,13 +2841,18 @@ a line and rejects a commit. These rules belong to `_pyproject/requirements.py` 
 integration line, resolve it or prove its runtime. Fix the owning declaration and
 regenerate through `make check`; manual installs do not replace the cycle.
 
-A workspace root preserves declared Git requirements and publishes its declared
-package members in `[tool.uv.workspace].members`. Its `[tool.uv.sources]` entries
-bind the root package, when present, and members through `workspace = true`.
-Native UV owns source lowering and dependency resolution against one workspace
-lock. Conflicting authored sources for a declared member fail explicitly.
-Publishable members retain their package requirements for independent checkouts,
-which own their native project declarations, lock and physical environment.
+A workspace root preserves declared Git requirements and binds its declared package
+members as editable paths in `[tool.uv.sources]`, with matching overrides. It
+excludes those members from the native workspace so each member retains its own
+lock under ADR-030. A declared member's legacy `workspace = true` source migrates
+to that binding. Conflicting authored sources for a declared member fail explicitly.
+
+Native source conformance preserves entries outside those declared members. A
+package name, `workspace = true` or `editable = true` does not establish generated
+ownership or authorize deletion. Unknown declarations remain inputs to native UV;
+the resolver owns any resulting source failure. Publishable members retain their
+package requirements for independent checkouts, which own their native project
+declarations, lock and physical environment.
 
 Development groups, included groups, extras and markers retain their declared
 categories. Workspace membership does not promote packages or reciprocal development

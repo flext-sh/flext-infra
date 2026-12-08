@@ -220,6 +220,86 @@ def infra_test_workspace(tmp_path: Path) -> Path:
     return workspace
 
 
+@pytest.fixture(params=[True])
+def provisioning_gitlink_lane(
+    tmp_path: Path, request: pytest.FixtureRequest
+) -> tuple[Path, Path, str]:
+    """Prepare the local source and committed gitlink before the test call.
+
+    Returns:
+        The lane, local source, and recorded member object ID.
+
+    """
+    lane = tmp_path / "lane"
+    lane.mkdir()
+    (lane / c.PYPROJECT_FILENAME).write_text(
+        '[project]\nname = "fixture"\nversion = "0.1.0"\n',
+        encoding="utf-8",
+    )
+    (lane / "Makefile").write_text(
+        f"RUNTIME_VENV := $(CURDIR)/{c.Infra.ENVIRONMENT_DIRECTORY}\n"
+        ".PHONY: setup\n"
+        "setup:\n"
+        "\t@mkdir -p $(RUNTIME_VENV)/bin\n"
+        "\t@printf '#!/bin/sh\\n' > $(RUNTIME_VENV)/bin/python\n"
+        "\t@chmod +x $(RUNTIME_VENV)/bin/python\n",
+        encoding="utf-8",
+    )
+    (lane / ".ignore").write_text(
+        f"{c.Infra.ENVIRONMENT_DIRECTORY}/\n",
+        encoding="utf-8",
+    )
+    u.Tests.initialize_git_repo(lane)
+    source = tmp_path / "member-source"
+    source.mkdir()
+    (source / "content.txt").write_text("member\n", encoding="utf-8")
+    u.Tests.initialize_git_repo(source)
+    u.Tests.git_run(
+        lane,
+        "-c",
+        "protocol.file.allow=always",
+        "submodule",
+        "add",
+        "-q",
+        "-b",
+        "main",
+        str(source),
+        "member",
+    )
+    u.Tests.git_run(
+        lane,
+        "config",
+        "-f",
+        c.Infra.GITMODULES,
+        "submodule.member.flext-managed",
+        str(request.param).lower(),
+    )
+    u.Tests.git_run(lane, "add", c.Infra.GITMODULES, "member")
+    u.Tests.git_run(lane, "commit", "-q", "-m", "declare member")
+    recorded = u.Tests.git_capture(lane, "rev-parse", "HEAD:member").strip()
+    return lane, source, recorded
+
+
+@pytest.fixture
+def advanced_provisioning_gitlink_lane(
+    provisioning_gitlink_lane: tuple[Path, Path, str],
+) -> tuple[Path, str]:
+    """Advance the checkout beyond its recorded gitlink before the test call.
+
+    Returns:
+        The lane and the advanced member object ID.
+
+    """
+    lane, source, _recorded = provisioning_gitlink_lane
+    (source / "advanced.txt").write_text("advanced\n", encoding="utf-8")
+    u.Tests.git_run(source, "add", "advanced.txt")
+    u.Tests.git_run(source, "commit", "-q", "-m", "advance")
+    u.Tests.git_run(lane / "member", "fetch", "-q", "origin")
+    u.Tests.git_run(lane / "member", "checkout", "-q", "origin/main")
+    advanced = u.Tests.git_capture(lane / "member", "rev-parse", "HEAD").strip()
+    return lane, advanced
+
+
 @pytest.fixture
 def git_lane_repository(tmp_path: Path) -> tuple[Path, Path, str]:
     """Publish a real member whose superproject declares its integration line.
