@@ -192,10 +192,10 @@ class FlextInfraUtilitiesPytestConfigDependencies:
                 if not isinstance(node, p.BaseModel):
                     continue
                 model_type = type(node)
-                if not isinstance(model_type, p.ModelType):
+                if not isinstance(model_type, p.ModelFields):
                     msg = (
                         f"{model_type.__qualname__} must expose model_fields "
-                        "and model_config class metadata for config receipts"
+                        "class metadata for config receipts"
                     )
                     raise TypeError(msg)
                 for name in model_type.model_fields:
@@ -267,10 +267,10 @@ class FlextInfraUtilitiesPytestConfigDependencies:
             match value:
                 case p.BaseModel():
                     model_type = type(value)
-                    if not isinstance(model_type, p.ModelType):
+                    if not isinstance(model_type, p.ModelFields):
                         msg = (
                             f"{model_type.__qualname__} must expose model_fields "
-                            "and model_config class metadata for config receipts"
+                            "class metadata for config receipts"
                         )
                         raise TypeError(msg)
                     return {
