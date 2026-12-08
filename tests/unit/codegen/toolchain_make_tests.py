@@ -50,7 +50,8 @@ class TestsFlextInfraToolchainMake:
             toolchain.mise_bootstrap_binary + (".exe" if os.name == "nt" else "")
         )
         bootstrap.parent.mkdir(parents=True)
-        damaged = native.read_bytes()[:8]
+        with native.open("rb") as stream:
+            damaged = stream.read(8)
         bootstrap.write_bytes(damaged)
         bootstrap.chmod(0o755)
         observed = tm.ok(

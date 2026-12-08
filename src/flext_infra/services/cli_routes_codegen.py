@@ -14,6 +14,32 @@ class FlextInfraCodegenRoutes:
     """Own check, codegen, and dependency command routes."""
 
     @staticmethod
+    def execute_modernize(
+        command: deps.FlextInfraPyprojectModernizer,
+    ) -> p.Result[bool]:
+        """Report terminal invalid TOML at the CLI operation boundary.
+
+        Returns:
+            The modernizer Result for the native CLI finalizer.
+
+        """
+        result = command.execute()
+        error = result.exception
+        if (
+            result.failure
+            and result.error_code == c.ErrorCode.VALIDATION_ERROR
+            and isinstance(error, ValueError)
+            and error.__cause__ is not None
+        ):
+            u.fatal(
+                "deps modernize rejected invalid project TOML",
+                exception=error,
+                error_code=result.error_code,
+                error_data=result.error_data,
+            )
+        return result
+
+    @staticmethod
     def execute_repair_mise_platforms(
         request: p.Infra.WorkspaceRequest,
     ) -> p.Result[bool]:
@@ -252,7 +278,7 @@ class FlextInfraCodegenRoutes:
                 "modernize",
                 "Modernize workspace pyproject files",
                 deps.FlextInfraPyprojectModernizer,
-                deps.FlextInfraPyprojectModernizer.execute,
+                FlextInfraCodegenRoutes.execute_modernize,
                 None,
             ),
             (

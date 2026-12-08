@@ -397,6 +397,16 @@ class FlextInfraProtocolsConfigMake:
             ...
 
         @property
+        def github_credential_command(self) -> tuple[t.NonEmptyStr, ...]:
+            """Structural member projected from the owning model.
+
+            Declared local GitHub credential command: selected once, outside CI,
+            when the caller exports no GitHub token and its executable is installed;
+            its failure stops the verb.
+            """
+            ...
+
+        @property
         def setup_timeout_seconds(self) -> int:
             """Native environment installation wall-time budget."""
             ...
@@ -540,11 +550,6 @@ class FlextInfraProtocolsConfigMake:
             ...
 
         @property
-        def memory_limit_gb(self) -> t.PositiveInt | None:
-            """Memory limit of each verb recipe, in GiB."""
-            ...
-
-        @property
         def max_processes(self) -> t.PositiveInt | None:
             """CPU limit of each verb recipe."""
             ...
@@ -561,18 +566,8 @@ class FlextInfraProtocolsConfigMake:
             ...
 
         @property
-        def memory_limit_gb(self) -> t.PositiveInt:
-            """Memory limit of each verb recipe, in GiB."""
-            ...
-
-        @property
         def max_processes(self) -> t.PositiveInt:
             """CPU limit of each verb recipe."""
-            ...
-
-        @property
-        def memory_limit_bytes(self) -> int:
-            """Memory limit in bytes, the unit MemoryMax accepts."""
             ...
 
     @runtime_checkable

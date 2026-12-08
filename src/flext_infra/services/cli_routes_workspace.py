@@ -171,10 +171,7 @@ class FlextInfraWorkspaceRoutes:
             The canonical JSON text of the payload.
 
         """
-        encoded = u.Cli.json_dumps(u.normalize_to_json_value(payload))
-        if encoded.failure:
-            return encoded.error or "command payload serialization failed"
-        return encoded.value
+        return u.Cli.json_dumps(u.normalize_to_json_value(payload)).unwrap()
 
     @classmethod
     def _capture_gate(

@@ -201,14 +201,12 @@ class FlextInfraWorkspaceSetupIntegration:
         outcome = r[int].ok(len(published.value))
         try:
             for path in published.value:
-                u.Cli.logging(
+                u.info(
                     f"setup: refreshed hook integration at {path}",
-                    level=c.LogLevel.INFO,
                 )
             if not available:
-                u.Cli.logging(
+                u.info(
                     f"setup: hooks skipped (no validator) checkout={checkout}",
-                    level=c.LogLevel.INFO,
                 )
         except (OSError, ValueError) as exc:
             outcome = r[int].fail(f"setup: {checkout}: {exc}", exception=exc)
