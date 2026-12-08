@@ -192,16 +192,15 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
                     ),
                 )
             return result_type.from_failure(live)
-        # The facade returns None for unparseable text rather than raising, so
-        # the invalid case is named here instead of reaching model_validate as
-        # a None that fails with a shape error about the wrong subject.
-        payload = u.Cli.toml_mapping_from_text(live.value)
-        if payload is None:
-            return result_type.fail(
-                f"cannot read project metadata from {project_root}: "
-                f"{c.PYPROJECT_FILENAME} is not valid TOML",
+        parsed = u.Cli.toml_read_document(path, source=live.value)
+        if parsed.failure:
+            return result_type.from_failure(parsed).map_error(
+                lambda error: (
+                    f"cannot read project metadata from {project_root}: {error}"
+                ),
             )
         try:
+            payload = parsed.value.unwrap()
             document = m.PyprojectDocument.model_validate(payload)
             packaging = m.Infra.ProjectPackagingDeclaration.model_validate(payload)
             metadata = u.build_project_metadata(project_root, document)
@@ -1045,28 +1044,12 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
 
         """
         cls._remove_legacy_tooling(source)
+        u.Cli.toml_ensure_tool_table(source)
         project = u.Cli.toml_table_child(source, c.Infra.PROJECT)
         optional = (
             u.Cli.toml_table_child(project, c.Infra.OPTIONAL_DEPENDENCIES)
             if project is not None
             else None
-        )
-        deptry = u.Cli.toml_ensure_path(source, (c.Infra.TOOL, c.Infra.DEPTRY))
-        u.Cli.toml_sync_string_list(
-            deptry,
-            "optional_dependencies_dev_groups",
-            [
-                group
-                for group in (
-                    FlextInfraUtilitiesNativeTooling.native_tool_setting(
-                        config.Infra.tooling,
-                        c.Infra.DEPTRY,
-                        "optional_dependencies_dev_groups",
-                        TypeForm(Sequence[str]),
-                    )
-                )
-                if optional is not None and group in optional
-            ],
         )
         typecheck_paths = cls._sync_typecheck_paths(source)
         if typecheck_paths.failure:
@@ -1089,6 +1072,23 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
         )
         if sources_result.failure:
             return r[bool].from_failure(sources_result)
+        deptry = u.Cli.toml_ensure_path(source, (c.Infra.TOOL, c.Infra.DEPTRY))
+        u.Cli.toml_sync_string_list(
+            deptry,
+            "optional_dependencies_dev_groups",
+            [
+                group
+                for group in (
+                    FlextInfraUtilitiesNativeTooling.native_tool_setting(
+                        config.Infra.tooling,
+                        c.Infra.DEPTRY,
+                        "optional_dependencies_dev_groups",
+                        TypeForm(Sequence[str]),
+                    )
+                )
+                if optional is not None and group in optional
+            ],
+        )
         provenance_result = cls._validate_dependency_provenance(
             source,
             workspace=workspace,
