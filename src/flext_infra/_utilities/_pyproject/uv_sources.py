@@ -358,8 +358,9 @@ class FlextInfraUtilitiesPyprojectUvSources(FlextInfraUtilitiesPyprojectRequirem
 
         ADR-030: each member locks its own ``uv.lock``; the root binds every
         member as an editable path source and overrides it, so the root lock
-        is their composition. Legacy workspace sources migrate, and sources of
-        members no longer governed by ``.gitmodules`` retire with them.
+        is their composition. A declared member's legacy workspace source migrates.
+        Other native sources remain authored input: their name, workspace flag or
+        editable flag supplies no authority to retire them.
 
         Returns:
             The member distributions the root overrides, or the conflicting source.
@@ -397,12 +398,6 @@ class FlextInfraUtilitiesPyprojectUvSources(FlextInfraUtilitiesPyprojectRequirem
             if found and found[0] != name:
                 u.Cli.toml_remove_key_if_present(sources, found[0])
             u.Cli.toml_sync_value(sources, name, expected)
-        for key, existing in declared.items():
-            if canonicalize_name(key) not in names and (
-                existing == legacy
-                or (isinstance(existing, Mapping) and existing.get("editable") is True)
-            ):
-                u.Cli.toml_remove_key_if_present(sources, key)
         u.Cli.toml_remove_key_if_present(uv, "workspace")
         if members:
             native_workspace = u.Cli.toml_ensure_table(uv, "workspace")
