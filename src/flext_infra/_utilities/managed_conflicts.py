@@ -212,10 +212,9 @@ class FlextInfraUtilitiesManagedConflicts:
             if header.value:
                 section = (line.rstrip("\r\n"), header.value)
                 managed = cls._paths_are_owned((header.value,), owned)
-                if not managed:
-                    preserved.append(line)
-                continue
-            if not pending and (not line.strip() or line.lstrip().startswith("#")):
+            if header.value or (
+                not pending and (not line.strip() or line.lstrip().startswith("#"))
+            ):
                 if not managed:
                     preserved.append(line)
                 continue
@@ -227,8 +226,7 @@ class FlextInfraUtilitiesManagedConflicts:
                 preserved.extend(pending)
             pending.clear()
         if pending:
-            if not managed:
-                preserved.extend(pending)
+            preserved.extend(pending if not managed else ())
             return u.Cli.toml_mapping_from_text_result(source).map(
                 lambda _payload: "".join(preserved),
             )

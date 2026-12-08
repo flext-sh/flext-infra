@@ -436,13 +436,15 @@ class FlextInfraWorkspaceCheckGates(FlextInfraWorkspaceCheckUnion):
 
     @staticmethod
     def _report_gate_execution(gate_id: str, execution: p.Infra.GateExecution) -> None:
-        """Report one gate's verdict and, when it is not clean, its receipt."""
+        """Report one gate's verdict, issues and original output receipt."""
         u.Cli.gate_result(
             gate_id,
             execution.finding_count,
             passed=execution.result.passed,
             elapsed=execution.result.duration,
         )
+        for issue in execution.issues:
+            u.Cli.info(issue.formatted)
         if (
             execution.issues or not execution.result.passed
         ) and execution.raw_receipt is not None:
