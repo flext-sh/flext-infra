@@ -761,12 +761,16 @@ class FlextInfraUtilitiesDependencies(
                 error = ValueError(message)
                 if recovered.exception is not None:
                     error.__cause__ = recovered.exception
-                return r[t.JsonMapping].fail(
-                    message,
-                    error_code=recovered.error_code,
-                    error_data=recovered.error_data,
-                    exception=error,
-                ).unwrap()
+                return (
+                    r[t.JsonMapping]
+                    .fail(
+                        message,
+                        error_code=recovered.error_code,
+                        error_data=recovered.error_data,
+                        exception=error,
+                    )
+                    .unwrap()
+                )
             if recovered.exception is not None:
                 raise recovered.exception
             raise ValueError(recovered.error)

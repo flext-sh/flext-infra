@@ -15,17 +15,7 @@ from typing import Self, override
 
 from typing_extensions import TypeForm
 
-from flext_infra import (
-    c,
-    config,
-    m,
-    p,
-    r,
-    settings,
-    t,
-    u,
-    workspace as workspace_services,
-)
+from flext_infra import c, m, p, r, settings, t, u, workspace as workspace_services
 from flext_infra.codegen._conform import FlextInfraCodegenConformPlan
 
 
@@ -250,33 +240,9 @@ class FlextInfraCodegenConformExecute(FlextInfraCodegenConformPlan):
             Whether any file was authorized, or the first native failure.
 
         """
-        ci = config.Infra.codegen.make.ci
-        if (u.Infra.env_lookup(ci.variable) or "").strip() == ci.value:
-            return r[bool].ok(value=False)
-        roots = {
-            path.expanduser().resolve().parent
-            for path in written_files
-            if path.name == c.Infra.ENVRC_FILENAME
-        }
-        for root in sorted(roots):
-            direnv = u.Infra.managed_mise_binary(
-                c.Infra.CLI_DIRENV, self.state.repository_root
-            )
-            if direnv.failure:
-                return r[bool].from_failure(direnv)
-            result = u.Cli.run_raw(
-                (str(direnv.value), "allow", str(root)),
-                cwd=root,
-                timeout=c.Infra.TIMEOUT_SHORT,
-            )
-            if result.failure:
-                return r[bool].from_failure(result)
-            if not u.Cli.process_succeeded(result.value.outcome):
-                return r[bool].fail(
-                    f"direnv allow failed for {root}: "
-                    f"{result.value.stderr.strip() or result.value.stdout.strip()}",
-                )
-        return r[bool].ok(value=bool(roots))
+        return workspace_services.FlextInfraWorkspaceSetupIntegration.authorize_envrc(
+            self.state.repository_root, tuple(sorted(written_files))
+        ).map(lambda count: count > 0)
 
     def _execute_all_surfaces(
         self,

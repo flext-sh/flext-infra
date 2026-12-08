@@ -10,7 +10,7 @@
 
 <!-- AIHUB-AGENTS-SCOPE-LOCAL-BEGIN -->
 
-<!-- Revision 2026-12-08.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-12-08.4; supersedes 2026-12-08.3; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 **Package:** `flext_infra` · ~82k src LOC · deps: `flext-cli`, `flext-core`
 
@@ -178,10 +178,23 @@ unrelated file cannot invalidate the whole invocation. Preserve the first origin
 exception and its traceback. Never roll back published files or restore old source;
 repair the causal owner forward and resume through the canonical command.
 Journal contention waits only for native EACCES/EAGAIN/EWOULDBLOCK and retains the lock
-file's identity. Other lease errors escape unchanged. Mise diagnostics follow
-[law 8][agents-law] and [ADR-0043][agents-adr-0043] at the service or CLI boundary.
-A warning label alone does not block publication; failed declared entrypoints and
-gates keep dependent publication blocked with their original cause and exit status.
+file's identity. Other lease errors escape unchanged. Apply [law 8][agents-law],
+[ADR-0043][agents-adr-0043] and [ADR-001's error contract][adr-001-errors] at the
+responsible service/CLI boundary: known conditions
+are handled and reported, and APIs propagate the original failure. The handling
+service/CLI records its decision through Core's public `u.trace`, `u.debug`,
+`u.info`, `u.warning`, `u.error` or `u.fatal` method. A final failed CLI exit,
+including a controlled nonzero exit, emits FATAL once. A daemon emits ERROR when
+its owner policy permits continuation after failure, and FATAL only for grave
+unrecoverable termination. The process owner or supervisor decides termination;
+logging itself never exits. Preserve the original cause and native verdict, and
+qualify provider adoption at the installed revision.
+
+Mise diagnostics remain visible. A warning label alone does not reject publication:
+the native operation, affected capability and declared admission checks establish
+its impact. A failed required entrypoint still blocks its dependent effects; no
+message classifier turns native failure or a red gate into success. Cold bootstrap
+keeps native diagnostics and receipts until the installed SDK is available.
 
 Configuration declares `latest`; only `make upg` resolves newer releases and writes
 the committed `uv.lock` and `mise.lock`. `make setup` installs from those locks (the CI
@@ -216,6 +229,7 @@ make tests
 make build
 ```
 
+[adr-001-errors]: https://github.com/flext-sh/flext/blob/6051b2dedb0c103a4dfa7144e0bd0945ce96f32e/docs/architecture/adr/001-railway-oriented-programming.md#decision
 [adr-028-decision-15]: https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/028-facade-boundary-orchestrators-declarative-enforcement.md#decision-15
 [adr-028-decision-16]: https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/028-facade-boundary-orchestrators-declarative-enforcement.md#decision-16
 [adr-028-decision-17]: https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/028-facade-boundary-orchestrators-declarative-enforcement.md#decision-17
