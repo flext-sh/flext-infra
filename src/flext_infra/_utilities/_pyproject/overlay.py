@@ -7,6 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from collections.abc import Sequence
+from pathlib import Path
 
 from flext_cli import u
 from packaging.requirements import Requirement
@@ -407,9 +408,8 @@ class FlextInfraUtilitiesPyprojectOverlay:
             else managed_tool_tables
         )
         rendered_payload = u.Cli.toml_mapping_from_text_result(rendered)
-        # An absent live file takes the same canonicalization path as a present
-        # one: the projection is the parse-merge-dump form, so first publication
-        # and every later conform produce byte-identical output (fixed point).
+        # The complete merged payload owns removals; the native source retains
+        # unchanged CUSTOM items, including their comments and literal style.
         empty_payload: t.JsonMapping = {}
         live_payload = (
             u.Cli.toml_mapping_from_text_result(live)
@@ -445,7 +445,14 @@ class FlextInfraUtilitiesPyprojectOverlay:
         cls._overlay_tool_tables(merged, live_payload.value, tool_tables)
         if cls._render_is_unpackaged(merged):
             cls._drop_package_declaration(merged)
-        return r[str].ok(u.Cli.toml_dumps(u.Cli.toml_document_from_mapping(merged)))
+        document = u.Cli.toml_read_document(
+            Path(c.PYPROJECT_FILENAME),
+            source=rendered if live is None else live,
+        )
+        if document.failure:
+            return r[str].from_failure(document)
+        u.Cli.toml_sync_document_values(document.value, merged, prune=True)
+        return r[str].ok(u.Cli.toml_dumps(document.value))
 
 
 __all__: list[str] = ["FlextInfraUtilitiesPyprojectOverlay"]

@@ -477,7 +477,7 @@ class FlextInfraPyprojectModernizerDocument(
                     f"original TOML document is unavailable: {path}"
                 )
             doc = state.document
-            u.Infra.sync_document_values(doc, state.payload)
+            u.Cli.toml_sync_document_values(doc, state.payload)
         else:
             canonical = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
                 u.Cli.json_sort_keys(dict(state.payload)),

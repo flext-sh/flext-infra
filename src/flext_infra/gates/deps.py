@@ -152,7 +152,7 @@ class FlextInfraGatesDeps(FlextInfraGates):
                 payload, migration
             ).unwrap()
         )
-        u.Infra.sync_document_values(document, payload)
+        u.Cli.toml_sync_document_values(document, payload)
         return changes
 
     @override
