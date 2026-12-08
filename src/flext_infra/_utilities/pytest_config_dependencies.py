@@ -177,8 +177,8 @@ class FlextInfraUtilitiesPytestConfigDependencies:
             instance of an observed model (a reloaded or test-built config)
             records the union of that model's leaves.
 
-            Raises:
-                TypeError: A config node's class lacks model metadata.
+            The model-field owner propagates ``TypeError`` when a config
+            node's class lacks model metadata.
 
             """
             depth = c.Infra.PYTEST_CONFIG_RECEIPT_DEPTH
@@ -249,12 +249,12 @@ class FlextInfraUtilitiesPytestConfigDependencies:
         def canonical(cls, value: t.Infra.ConfigLeafValue) -> t.JsonValue:
             """Return a hash-seed independent JSON form of one leaf value.
 
+            The model-field owner propagates ``TypeError`` when a model
+            value's class lacks model metadata.
+
             Returns:
                 The value with models as mappings, sets sorted and other
                 scalars as their text.
-
-            Raises:
-                TypeError: A model value's class lacks model metadata.
 
             """
             match value:
