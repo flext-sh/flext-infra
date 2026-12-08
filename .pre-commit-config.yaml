@@ -16,7 +16,8 @@ repos:
         entry: >-
           bash -eu -o pipefail -c 'unset $(git rev-parse --local-env-vars); unset MAKEFLAGS; make setup'
         pass_filenames: false
-        files: '(^|/)uv\.lock$|(^|/)mise\.lock$|(^|/)pyproject\.toml$|(^|/)\.mise\.toml$|^\.gitmodules$|(^|/)Makefile$|(^|/)custom\.mk$|(^|/)src/flext_infra/config/codegen\.yaml$|(^|/)src/flext_infra/templates/project/base/(Makefile\.j2|tool_bootstrap_recipe\.j2|submodule_setup_recipe\.j2)$'
+        files: (^|/)uv\.lock$|(^|/)mise\.lock$|(^|/)pyproject\.toml$|(^|/)\.mise\.toml$|^\.gitmodules$|(^|/)Makefile$|(^|/)custom\.mk$|(^|/)src/flext_infra/config/codegen\.yaml$|(^|/)src/flext_infra/templates/project/base/(Makefile\.j2|tool_bootstrap_recipe\.j2|submodule_setup_recipe\.j2)$
+
         stages: [pre-commit]
 
       - id: flext-pre-commit-check-primary
