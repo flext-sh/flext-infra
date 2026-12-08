@@ -49,21 +49,6 @@
 		fi;
 {%- endmacro %}
 
-{#- A selected credential command that failed or printed nothing refuses
-    anonymous network access. Setup's bootstrap recipe has its report open
-    already; the standalone network-verb prerequisite passes ``report`` so
-    the report opens only on refusal. -#}
-{% macro github_credential_refusal(make, report="") -%}
-if [ "$(GITHUB_CREDENTIAL_SOURCE)" = command ] && { [ "$(GITHUB_CREDENTIAL_STATUS)" != 0 ] || [ -z "$${GITHUB_TOKEN:-}" ]; }; then \
-{% if report %}		{{ report }} \
-{% endif %}		bootstrap_stage=network-auth; \
-		printf '%s\n' '$(GITHUB_AUTH_DIAGNOSTIC)' >&2; \
-		printf 'ERROR: the declared GitHub credential command %s exited %s without a token; refusing anonymous network access\n' '{{ make.github_credential_command | join(" ") }}' '$(GITHUB_CREDENTIAL_STATUS)' >&2; \
-		[ "$(GITHUB_CREDENTIAL_STATUS)" = 0 ] || exit "$(GITHUB_CREDENTIAL_STATUS)"; \
-		exit 2; \
-	fi;
-{%- endmacro %}
-
 {% macro mise_network_admission() -%}
 	bootstrap_stage=network-auth; \
 	if git config --global --get-regexp '^url\.https?://[^ /]+:[^ /]+@.*\.insteadof$$' >/dev/null; then \
@@ -314,7 +299,6 @@ set -f; \
 {{ target }}:
 	+@set -eu; \
 	{{ bootstrap_operation_report(project_root, toolchain, report_literal, report_relative_path) }} \
-	{{ github_credential_refusal(make) }} \
 	{{ mise_network_admission() }} \
 	{{ mise_toolchain_provision(project_root, toolchain, install_tools) }} \
 	mise_active="$$(MISE_LOCKED=1 "$${mise_reader}" -C "{{ project_root }}" tool "{{ mise_selector }}" --active)"; \
