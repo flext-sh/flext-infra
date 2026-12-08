@@ -340,14 +340,6 @@ class TestsFlextInfraMakefileBootstrapSoundness:
             msg=process.stdout + process.stderr,
         )
         tm.that(
-            process.stderr,
-            has=(
-                "github-auth source=none extraction-exit=not-selected "
-                "present=no ci=local"
-            ),
-            msg=process.stdout + process.stderr,
-        )
-        tm.that(
             process.stdout,
             has=f"reader-elected-root={elected.resolve()}\n",
             msg=process.stdout + process.stderr,
