@@ -191,14 +191,7 @@ class FlextInfraUtilitiesPytestConfigDependencies:
                 nodes.append((path, node, owned))
                 if not isinstance(node, p.BaseModel):
                     continue
-                model_type = type(node)
-                if not isinstance(model_type, p.ModelFields):
-                    msg = (
-                        f"{model_type.__qualname__} must expose model_fields "
-                        "class metadata for config receipts"
-                    )
-                    raise TypeError(msg)
-                for name in model_type.model_fields:
+                for name in self._model_fields(node):
                     key = (*path, name)
                     value = node.__dict__[name]
                     if isinstance(value, p.BaseModel) and len(key) < depth:
@@ -266,16 +259,9 @@ class FlextInfraUtilitiesPytestConfigDependencies:
             """
             match value:
                 case p.BaseModel():
-                    model_type = type(value)
-                    if not isinstance(model_type, p.ModelFields):
-                        msg = (
-                            f"{model_type.__qualname__} must expose model_fields "
-                            "class metadata for config receipts"
-                        )
-                        raise TypeError(msg)
                     return {
                         name: cls.canonical(value.__dict__[name])
-                        for name in model_type.model_fields
+                        for name in cls._model_fields(value)
                     }
                 case Mapping():
                     return {key: cls.canonical(item) for key, item in value.items()}
@@ -290,6 +276,26 @@ class FlextInfraUtilitiesPytestConfigDependencies:
                     return value
                 case _:
                     return str(value)
+
+        @staticmethod
+        def _model_fields(value: p.BaseModel) -> Mapping[str, p.ModelField]:
+            """Return the native class field mapping used by config receipts.
+
+            Returns:
+                The model class's original field mapping.
+
+            Raises:
+                TypeError: The class lacks model field metadata.
+
+            """
+            model_type = type(value)
+            if not isinstance(model_type, p.ModelFields):
+                msg = (
+                    f"{model_type.__qualname__} must expose model_fields "
+                    "class metadata for config receipts"
+                )
+                raise TypeError(msg)
+            return model_type.model_fields
 
         def install(
             self,
