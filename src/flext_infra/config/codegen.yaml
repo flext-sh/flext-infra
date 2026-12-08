@@ -453,7 +453,6 @@ Infra:
           binary: prek
           arguments: [ --version ]
           pattern: "^prek {version}$"
-      # The declared GitHub credential command (make.github_credential_command).
       - name: gh
         version: latest
         version_probe:
@@ -828,12 +827,6 @@ Infra:
       ruff_cache:
         external_storage_directory: flext/infra/ruff
       # Public verbs execute their declared operation without mode selectors.
-      # The local GitHub credential (memory github-credential-declared-sources,
-      # operator 2026-10-01): the caller's exported token, else this command
-      # when it is installed, else anonymous. Each source is selected once
-      # before any effect; a selected command that fails or prints nothing
-      # stops the network verbs, never degrading to anonymous. CI never runs it.
-      github_credential_command: [ gh, auth, token ]
       native_environment_unset:
       - MISE_PYTHON_UV_VENV_AUTO
       - UV_PROJECT

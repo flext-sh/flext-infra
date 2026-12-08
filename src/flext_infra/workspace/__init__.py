@@ -36,6 +36,9 @@ if TYPE_CHECKING:
     from flext_infra.workspace.runtime_dependencies import (
         FlextInfraRuntimeDependencyCollector,
     )
+    from flext_infra.workspace.setup_integration import (
+        FlextInfraWorkspaceSetupIntegration,
+    )
 
 
 __all__: tuple[str, ...] = (
@@ -53,6 +56,7 @@ __all__: tuple[str, ...] = (
     "FlextInfraWorkspaceLockCompleteness",
     "FlextInfraWorkspaceNativeReference",
     "FlextInfraWorkspacePropagation",
+    "FlextInfraWorkspaceSetupIntegration",
 )
 
 install_lazy_exports(
@@ -73,6 +77,7 @@ install_lazy_exports(
         "FlextInfraWorkspaceLockCompleteness": ".lock_completeness",
         "FlextInfraWorkspaceNativeReference": ".native_reference",
         "FlextInfraWorkspacePropagation": ".propagation",
+        "FlextInfraWorkspaceSetupIntegration": ".setup_integration",
     },
     public_exports=__all__,
 )
