@@ -890,8 +890,7 @@ _builtin-help:
 {{ submodule_setup_recipe("_builtin_setup_submodules", "$(PROJECT_ROOT)", timeout_command, timeout_kill_after_seconds, make.submodule_timeout_seconds, make.submodule_jobs) }}
 _builtin_setup_submodules: _builtin_require_workspace
 
-# A provisioned local setup needs no GitHub credential. Mise and Git receive
-# only the explicit process credential above; an operation that actually needs
+# Native tools inherit the caller's credentials. An operation that needs
 # network access reports its own failure without a preflight or fallback.
 
 # Native Mise, not a shell parser, resolves the declared locked self entry.
