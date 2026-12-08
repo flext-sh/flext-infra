@@ -281,7 +281,7 @@ class TestsFlextInfraCodegenHookConformance:
         )
         tm.that(
             entry,
-            has=f"unset MAKEFLAGS; {check.make_command}'",
+            has=f"unset $(git rev-parse --local-env-vars); {check.make_command}'",
         )
         # The verb reads prek's PREK_HOOK_STAGE; the hook passes no CI token.
         tm.that(entry, lacks=f"{make.ci.variable}=")
