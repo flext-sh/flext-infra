@@ -6,13 +6,14 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import sys
 from io import StringIO
 from typing import TYPE_CHECKING
 
 from flext_infra import config
 from flext_infra.cli import FlextInfraCli
 from flext_infra.deps import FlextInfraPyprojectModernizer
-from tests import c, m, t, tm, u
+from tests import c, m, p, t, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -63,10 +64,17 @@ class TestsFlextInfraDepsModernizerMainExtra:
         tm.that(audit_exit, eq=0)
 
     @staticmethod
+    @c.Tests.MARK.usefixtures("restore_logging")
     def test_run_fails_when_selected_project_has_invalid_toml(
         modernizer_workspace_with_projects: Path,
     ) -> None:
-        """Invalid TOML in a declared member escapes before any write."""
+        """Invalid TOML in a declared member escapes before any write or FATAL."""
+        records: list[p.LoggingRecord] = []
+        u.configure_structlog(
+            settings=m.StructlogOptions(
+                async_logging=False, observers=(records.append,)
+            ),
+        )
         selected_pyproject = (
             modernizer_workspace_with_projects / "selected" / c.PYPROJECT_FILENAME
         )
@@ -110,6 +118,14 @@ class TestsFlextInfraDepsModernizerMainExtra:
         tm.ok(original.__traceback__ is traceback)
         tm.that(root_pyproject.read_bytes(), eq=root_before)
         tm.that(selected_pyproject.read_text(encoding="utf-8"), eq="[invalid")
+        tm.that(
+            [
+                record
+                for record in records
+                if record.level == c.LogLevel.CRITICAL.lower()
+            ],
+            eq=[],
+        )
 
     @staticmethod
     @c.Tests.MARK.parametrize("trace", [False, True], ids=("normal", "trace"))
@@ -139,7 +155,10 @@ class TestsFlextInfraDepsModernizerMainExtra:
         cli = FlextInfraCli(
             structlog_options=m.StructlogOptions(
                 async_logging=False,
-                handlers=(u.create_logging_handler(stream=stream),),
+                handlers=(
+                    u.create_logging_handler(stream=stream),
+                    u.create_logging_handler(stream=sys.stderr, console_renderer=True),
+                ),
             ),
         )
 
@@ -169,7 +188,7 @@ class TestsFlextInfraDepsModernizerMainExtra:
         events = [
             entry
             for entry in entries
-            if entry.get("event") == "deps modernize rejected invalid project TOML"
+            if entry.get("event") == f"docs pyproject TOML is invalid: {selected}"
         ]
         tm.that(len(events), eq=1)
         tm.that(events[0].get("level"), eq=c.LogLevel.CRITICAL.lower())
