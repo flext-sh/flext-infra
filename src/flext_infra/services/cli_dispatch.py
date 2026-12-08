@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, ClassVar
 
 from flext_cli import FlextCli
 
-from flext_infra import c, u
+from flext_infra import c, r, u
 from flext_infra._models import FlextInfraModelsBase
 from flext_infra.services import FlextInfraCliRouteService
 
@@ -39,15 +39,24 @@ class FlextInfraCliDispatchService(FlextInfraCliRouteService, FlextCli):
         cli_args = list(args) if args is not None else sys.argv[1:]
         if not cli_args:
             self.print_help()
-            return 1
+            return self.finalize_result(
+                r.fail(
+                    "missing command group",
+                    error_code=c.ErrorCode.VALIDATION_ERROR,
+                ),
+            )
         if cli_args[0] in self.help_flags:
             self.print_help()
             return 0
         group, group_args = cli_args[0], cli_args[1:]
         if group not in c.Infra.CLI_GROUP_DESCRIPTIONS:
-            self.display_message(f"unknown group '{group}'", c.Cli.MessageTypes.ERROR)
             self.print_help()
-            return 1
+            return self.finalize_result(
+                r.fail(
+                    f"unknown group '{group}'",
+                    error_code=c.ErrorCode.VALIDATION_ERROR,
+                ),
+            )
         return self.run_group(group, group_args)
 
     def print_help(self) -> None:
@@ -105,7 +114,12 @@ class FlextInfraCliDispatchService(FlextInfraCliRouteService, FlextCli):
                 prog_name=f"{self.app_name} {group}",
                 args=["--help"],
             )
-            return 1
+            return self.finalize_result(
+                r.fail(
+                    f"missing subcommand for group '{group}'",
+                    error_code=c.ErrorCode.VALIDATION_ERROR,
+                ),
+            )
         result = self.execute_app(
             app,
             prog_name=f"{self.app_name} {group}",
@@ -118,7 +132,7 @@ class FlextInfraCliDispatchService(FlextInfraCliRouteService, FlextCli):
                 result.error_data
             )
             exit_code: int = process_exit.exit_code
-            return exit_code
+            return self.finalize_result(result, failure_exit_code=exit_code)
         return self.finalize_result(result)
 
 
