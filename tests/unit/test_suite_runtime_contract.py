@@ -6,12 +6,14 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from os import stat_result
 from pathlib import Path
 
 from flext_cli import FlextCliSettings
 
 from flext_infra import config
-from tests import tm, u
+from flext_infra.workspace import FlextInfraBindingService
+from tests import p, tm, u
 
 
 class TestsFlextInfraSuiteRuntimeContract:
@@ -28,3 +30,96 @@ class TestsFlextInfraSuiteRuntimeContract:
         )
         tm.that(u.Infra.env_value(make.ci.variable), eq="")
         tm.that(FlextCliSettings.fetch_global().cli_publish_durable, eq=False)
+
+    @staticmethod
+    def _provisioned_dependency(
+        parent: Path, session_runtime: p.Tests.SessionRuntime
+    ) -> Path:
+        """Install real dependencies and locate the environment's Pydantic source.
+
+        Returns:
+            The installed Pydantic initializer in the newly provisioned environment.
+
+        """
+        root, _ = u.Tests.create_lazy_init_workspace(parent)
+        tm.ok(
+            u.Tests.create_python_environment(
+                root,
+                dependency_projects=u.Tests.python_dependency_projects(
+                    root, session_runtime=session_runtime
+                ),
+                session_runtime=session_runtime,
+            )
+        )
+        observed = tm.ok(
+            FlextInfraBindingService.consumer_package_environment(
+                consumer_root=root,
+                python=u.Infra.runtime_python(root),
+                packages=(),
+            )
+        )
+        installed = u.installed_distributions(
+            name="pydantic",
+            path=tuple(str(path) for path in observed.metadata_paths),
+        )
+        tm.that(len(installed), eq=1)
+        distribution = installed[0]
+        source = next(
+            file
+            for file in tm.not_none(distribution.files)
+            if file.as_posix() == "pydantic/__init__.py"
+        )
+        path = Path(str(distribution.locate_file(source)))
+        tm.that(path.is_relative_to(observed.prefix), eq=True)
+        return path
+
+    @u.Tests.fixture
+    @staticmethod
+    def native_dependency_installations(
+        tmp_path: Path, session_runtime: p.Tests.SessionRuntime
+    ) -> tuple[Path, stat_result, Path]:
+        """Provision two physical environments through the same native suite cache.
+
+        Returns:
+            The first source and its prior state, followed by the second source.
+
+        """
+        first = TestsFlextInfraSuiteRuntimeContract._provisioned_dependency(
+            tmp_path / "first", session_runtime
+        )
+        before = first.stat()
+        second = TestsFlextInfraSuiteRuntimeContract._provisioned_dependency(
+            tmp_path / "second", session_runtime
+        )
+        return first, before, second
+
+    @staticmethod
+    def test_fixture_installation_preserves_existing_dependency_identity(
+        native_dependency_installations: tuple[Path, stat_result, Path],
+    ) -> None:
+        """A second installation cannot change the first environment's inode state."""
+        first, before, second = native_dependency_installations
+        after = first.stat()
+        other = second.stat()
+
+        tm.that(
+            (
+                after.st_dev,
+                after.st_ino,
+                after.st_nlink,
+                after.st_ctime_ns,
+                after.st_mtime_ns,
+                after.st_size,
+            ),
+            eq=(
+                before.st_dev,
+                before.st_ino,
+                before.st_nlink,
+                before.st_ctime_ns,
+                before.st_mtime_ns,
+                before.st_size,
+            ),
+        )
+        tm.that((after.st_dev, after.st_ino), ne=(other.st_dev, other.st_ino))
+        tm.that(after.st_nlink, eq=1)
+        tm.that(other.st_nlink, eq=1)
