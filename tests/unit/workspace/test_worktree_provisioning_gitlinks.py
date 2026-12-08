@@ -17,8 +17,8 @@ from tests import c, tm, u
 class TestsFlextInfraWorktreeProvisioningGitlinks:
     """Prove governed gitlink materialization behaves under hostile lane state."""
 
+    @staticmethod
     def test_absent_governed_gitlink_is_materialized_at_recorded_oid(
-        self,
         provisioning_gitlink_lane: tuple[Path, Path, str],
     ) -> None:
         """Test absent governed gitlink is materialized at recorded oid."""
@@ -32,8 +32,8 @@ class TestsFlextInfraWorktreeProvisioningGitlinks:
             eq=recorded,
         )
 
+    @staticmethod
     def test_governed_gitlink_head_mismatch_fails_untouched(
-        self,
         advanced_provisioning_gitlink_lane: tuple[Path, str],
     ) -> None:
         """Test governed gitlink head mismatch fails untouched."""
@@ -47,8 +47,8 @@ class TestsFlextInfraWorktreeProvisioningGitlinks:
             eq=advanced,
         )
 
+    @staticmethod
     def test_governed_gitlink_origin_identity_mismatch_fails(
-        self,
         provisioning_gitlink_lane: tuple[Path, Path, str],
     ) -> None:
         """Test governed gitlink origin identity mismatch fails."""
@@ -64,8 +64,9 @@ class TestsFlextInfraWorktreeProvisioningGitlinks:
 
         tm.fail(FlextInfraWorktreeService.setup_lane(lane), has=["member", "identity"])
 
+    @staticmethod
     def test_dirty_governed_gitlink_fails_untouched(
-        self, provisioning_gitlink_lane: tuple[Path, Path, str]
+        provisioning_gitlink_lane: tuple[Path, Path, str]
     ) -> None:
         """Test dirty governed gitlink fails untouched."""
         lane, _source_root, _recorded = provisioning_gitlink_lane
@@ -76,9 +77,10 @@ class TestsFlextInfraWorktreeProvisioningGitlinks:
 
         tm.that(marker.read_text(encoding="utf-8"), eq="dirty\n")
 
+    @staticmethod
     @pytest.mark.parametrize("provisioning_gitlink_lane", [False], indirect=True)
     def test_content_only_gitlink_is_never_materialized(
-        self, provisioning_gitlink_lane: tuple[Path, Path, str]
+        provisioning_gitlink_lane: tuple[Path, Path, str]
     ) -> None:
         """Test content only gitlink is never materialized."""
         lane, _source_root, _recorded = provisioning_gitlink_lane
@@ -88,8 +90,9 @@ class TestsFlextInfraWorktreeProvisioningGitlinks:
 
         tm.fail((lane / "member" / c.GIT_DIR_NAME).exists())
 
+    @staticmethod
     def test_symlinked_git_marker_is_rejected(
-        self, tmp_path: Path, provisioning_gitlink_lane: tuple[Path, Path, str]
+        tmp_path: Path, provisioning_gitlink_lane: tuple[Path, Path, str]
     ) -> None:
         """Test symlinked git marker is rejected."""
         lane, _source_root, _recorded = provisioning_gitlink_lane
