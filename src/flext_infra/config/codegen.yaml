@@ -738,23 +738,23 @@ Infra:
       scan_batch_files: 64
       # Host admission and run limits of every public verb (ADR-032): on the
       # shared host a verb refuses to start while the 5-minute load average
-      # exceeds max_load5, and each recipe runs in a cgroup scope bounded by
-      # memory_limit_gb and max_processes CPUs. overrides declares an explicit
-      # exception per public verb. Every verb runs at idle CPU and IO weight,
-      # so agents use light processes instead of waiting for the load.
+      # exceeds max_load5, and max_processes sizes each recipe's Python worker
+      # pools. overrides declares an explicit exception per public verb.
+      # Operator order 2026-12-08: no recipe is ever wrapped in
+      # `systemd-run --user`; doing it is a grave offense, so there is no
+      # cgroup scope, no MemoryMax and no CPUQuota here.
       admission:
         # Operator 2026-11-19 (flext-lgbai): every real checkout keeps the
         # load gate; only the test fabric renders fixture projects with false.
         host_load_gate: true
         max_load5: 20
-        memory_limit_gb: 8
         max_processes: 2
         # Operator 2026-11-22: load above the limit is never a reason to stop;
         # only the heavy full forms are refused there. Every other verb always
-        # starts and runs under the idle-priority run limits.
+        # starts.
         gated_verbs: [check-full, tests-full, mod-full]
         refusal_guidance:
-        - Do not wait for the load to drop; run the lighter form now, it runs at idle priority.
+        - Do not wait for the load to drop; run the lighter form now.
         - Prefer make tests (incremental Testmon) over make tests-full; run tests-full only occasionally.
         - Prefer a narrow make mod RULES=<rule ids> over a full make mod, and make check over the on-demand make check-full.
         - Use at most 2 workers and never run heavy verbs in parallel across lanes.
