@@ -218,9 +218,7 @@ class TestsFlextInfraDocsBuildReceipts:
         tm.that(captured.err, has="missing.md")
         tm.that(captured.err, has=f"-m {c.Infra.DOCS_ENGINE_MODULE} build --strict")
         terminal = [
-            record
-            for record in records
-            if record.level == c.LogLevel.CRITICAL.lower()
+            record for record in records if record.level == c.LogLevel.CRITICAL.lower()
         ]
         tm.that(len(terminal), eq=1, msg=captured.err)
         primary = tm.not_none(terminal[0].exception)

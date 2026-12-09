@@ -906,7 +906,7 @@ _upg_lifecycle:
 	case " $(CUSTOM_DECLARED_TARGETS) " in \
 		*" post-upg "*) $(SELF_MAKE) post-upg ;; \
 	esac; \
-	$(if $(filter {{ make.ci.value }},$({{ make.ci.variable }})),:,{{ direnv_allow_governed() }})
+	$(if $(filter {{ make.ci.value }},$({{ make.ci.variable }})),:,PATH="$$(dirname "$$mise_bin"):$$PATH" {{ direnv_allow_governed() }})
 
 # Lock resolves a changed dependency declaration (a newly declared requirement)
 # into the UV locks and keeps every pin they already hold; only upg moves a pin.
