@@ -125,6 +125,11 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Checkout
+        if: >-
+          github.event_name == 'workflow_dispatch' ||
+          (github.event_name == 'workflow_run' &&
+           github.event.workflow_run.head_repository.full_name == github.repository &&
+           github.event.workflow_run.head_sha == needs.identity.outputs.ref)
         uses: actions/checkout@v7
         with:
           repository: ${{ github.repository }}
@@ -209,6 +214,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Checkout release commit
+        if: github.event_name == 'workflow_dispatch'
         uses: actions/checkout@v7
         with:
           repository: ${{ github.repository }}
