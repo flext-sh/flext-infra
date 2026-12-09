@@ -6,7 +6,9 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import sys
 from io import StringIO
+from traceback import extract_tb
 from typing import TYPE_CHECKING
 
 from flext_infra import config
@@ -67,7 +69,13 @@ class TestsFlextInfraDepsModernizerMainExtra:
     def test_run_fails_when_selected_project_has_invalid_toml(
         modernizer_workspace_with_projects: Path,
     ) -> None:
-        """Invalid TOML in a declared member escapes before any write."""
+        """Invalid TOML in a declared member escapes before any write or FATAL."""
+        records: list[p.LoggingRecord] = []
+        u.configure_structlog(
+            settings=m.StructlogOptions(
+                async_logging=False, observers=(records.append,)
+            ),
+        )
         selected_pyproject = (
             modernizer_workspace_with_projects / "selected" / c.PYPROJECT_FILENAME
         )
@@ -76,12 +84,6 @@ class TestsFlextInfraDepsModernizerMainExtra:
         tm.fail(expected)
         original = tm.not_none(expected.exception)
         traceback = tm.not_none(original.__traceback__)
-        records: list[p.LoggingRecord] = []
-        u.configure_structlog(
-            settings=m.StructlogOptions(
-                async_logging=False, observers=(records.append,)
-            ),
-        )
         root_pyproject = modernizer_workspace_with_projects / c.PYPROJECT_FILENAME
         root_before = root_pyproject.read_bytes()
         modernizer = FlextInfraPyprojectModernizer(
@@ -151,18 +153,23 @@ class TestsFlextInfraDepsModernizerMainExtra:
         expected = u.Infra.recover_live_pyproject_text(source)
         tm.fail(expected)
         original_traceback = tm.not_none(tm.not_none(expected.exception).__traceback__)
+        expected_command = FlextInfraPyprojectModernizer(repository_root=root).execute()
+        tm.fail(expected_command)
         stream = StringIO()
         records: list[p.LoggingRecord] = []
-        cli = FlextInfraCli(
-            structlog_options=m.StructlogOptions(
-                async_logging=False,
-                handlers=(u.create_logging_handler(stream=stream),),
-                observers=(records.append,),
-            ),
-        )
-
         tm.that(
-            cli.main([
+            FlextInfraCli(
+                structlog_options=m.StructlogOptions(
+                    async_logging=False,
+                    handlers=(
+                        u.create_logging_handler(stream=stream),
+                        u.create_logging_handler(
+                            stream=sys.stderr, console_renderer=True
+                        ),
+                    ),
+                    observers=(records.append,),
+                ),
+            ).main([
                 c.Infra.CLI_GROUP_DEPS,
                 *(("--trace",) if trace else ()),
                 "modernize",
@@ -173,34 +180,59 @@ class TestsFlextInfraDepsModernizerMainExtra:
             ]),
             eq=1,
         )
-        captured = capsys.readouterr()
-        tm.that(captured.out, eq="")
-        tm.that(captured.err, eq="")
-        diagnostic = stream.getvalue()
-        tm.that(diagnostic, has=f"docs pyproject TOML is invalid: {selected}")
-        tm.that(diagnostic, has=str(tm.not_none(expected.exception)))
-        tm.that(diagnostic, has=c.ErrorCode.VALIDATION_ERROR)
-        tm.that("_declared_project_read_failure" in diagnostic, eq=trace)
+
+        diagnostic = capsys.readouterr()
+        tm.that(diagnostic.out, eq="")
+        tm.that(diagnostic.err, has=f"docs pyproject TOML is invalid: {selected}")
+        tm.that(diagnostic.err, has=str(tm.not_none(expected.exception)))
+        tm.that(diagnostic.err, has=c.ErrorCode.VALIDATION_ERROR)
+        if trace:
+            tm.that(diagnostic.err, has="stack_trace")
+        else:
+            tm.that(
+                diagnostic.err,
+                lacks=["Traceback (most recent call last)", "stack_trace"],
+            )
         entries = [
             m.ConfigMap.model_validate_json(line)
             for line in stream.getvalue().splitlines()
         ]
         events = [
-            entry
-            for entry in entries
-            if entry.get("event")
-            == f"docs pyproject TOML is invalid: {selected}: {tm.fail(expected)}"
+            entry for entry in entries if entry.get("event") == expected_command.error
         ]
         tm.that(len(events), eq=1)
         tm.that(events[0].get("level"), eq=c.LogLevel.CRITICAL.lower())
         tm.that(events[0].get("error_code"), eq=c.ErrorCode.VALIDATION_ERROR)
         tm.that(events[0].get("error_data"), eq=tm.not_none(expected.error_data))
-        fatal_events = [
-            entry
-            for entry in entries
-            if entry.get("level") == c.LogLevel.CRITICAL.lower()
-        ]
-        tm.that(len(fatal_events), eq=1)
+        tm.that("stack_trace" in events[0], eq=trace)
+        if trace:
+            for index, (stack, error) in enumerate(
+                zip(
+                    u.Cli.json_as_mapping_list(events[0].get("stack_trace")),
+                    (
+                        tm.not_none(expected_command.exception),
+                        tm.not_none(expected.exception),
+                    ),
+                    strict=True,
+                )
+            ):
+                tm.that(stack.get("exc_type"), eq=type(error).__name__)
+                tm.that(stack.get("exc_value"), eq=str(error))
+                tm.that(stack.get("is_cause"), eq=index > 0)
+                frames = u.Cli.json_as_mapping_list(stack.get("frames"))
+                tm.that(bool(frames), eq=True)
+                origin = extract_tb(tm.not_none(error.__traceback__))[-1]
+                tm.that(frames[-1].get("filename"), eq=origin.filename)
+                tm.that(frames[-1].get("lineno"), eq=origin.lineno)
+                tm.that(frames[-1].get("name"), eq=origin.name)
+        tm.that(
+            [
+                entry
+                for entry in entries
+                if entry.get("level") == c.LogLevel.CRITICAL.lower()
+            ],
+            len=1,
+        )
         terminal = [
             record for record in records if record.level == c.LogLevel.CRITICAL.lower()
         ]

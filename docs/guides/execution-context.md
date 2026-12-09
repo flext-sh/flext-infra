@@ -1,7 +1,7 @@
 # Execution context
 
 <!--
-Revision 2026-12-08.6; supersedes 2026-12-08.5.
+Revision 2026-12-08.7; supersedes 2026-12-08.6.
 Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 -->
 
@@ -5344,6 +5344,35 @@ CLI supplies command argument normalization, JSON serialization,
 and process and file primitives. Infra's API composes these capabilities
 with its repository scope, dependency order and release policy. Services receive their
 collaborators through explicit protocol ports.
+
+Terminal failure handling follows
+[FLEXT ADR-001](https://github.com/flext-sh/flext/blob/6051b2dedb0c103a4dfa7144e0bd0945ce96f32e/docs/architecture/adr/001-railway-oriented-programming.md#decision).
+The public CLI finalizer owns the single FATAL event for a final failed exit.
+Infra's dispatcher passes the original Result to `finalize_result`.
+The native CLI finalizer derives `ProcessExit` status from the Result metadata;
+logging preserves the original code, data and cause.
+Missing groups, unknown groups and missing subcommands retain their help and
+status 1 through failed Results. Explicit help retains status 0.
+
+The `deps modernize` route propagates the modernizer's Result to that finalizer.
+It does not emit a second terminal event before the dispatcher owns the exit.
+Native finding severities, child statuses and published bytes retain their
+existing contracts. Qualification uses the installed CLI provider, including
+its native causal formatter: one terminal event, preserved failure metadata,
+normal and trace diagnostics, and unchanged successful help and payload output.
+The provider and this consumer must be qualified together after native dependency
+upgrade; documentation and source preparation alone do not attest adoption.
+
+Generation handles a missing file during admission through the existing Core
+operation-failure factory. Only entry into the admission context is covered:
+the failed Result retains that same exception and traceback. Collaborator binding,
+generation and context cleanup keep their original exception behavior. The CLI
+finalizer emits the terminal event for an admission failure; the API propagates it
+without logging or provisioning a replacement runtime.
+
+A Mise lookup that finds nothing on PATH does not establish that provisioning is
+absent. Activate the provisioned environment or invoke the installed Mise
+executable with `exec --`. Run `make setup` only when Mise has not been provisioned.
 
 The workspace JSON formatter unwraps the CLI serializer's Result. An encoding
 failure propagates with its available cause. Group argument normalization consumes

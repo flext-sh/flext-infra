@@ -8,9 +8,9 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from pathlib import Path
+from traceback import extract_tb
 
-from flext_infra import FlextInfraCli
-from tests import c, m, t, tm, u
+from tests import FlextInfraCli, c, m, p, t, tm, u
 
 
 class TestsFlextInfraDocsBuildReceipts:
@@ -203,17 +203,45 @@ class TestsFlextInfraDocsBuildReceipts:
         marker = collision / "preserved.txt"
         _ = marker.write_bytes(b"existing physical directory\n")
         before = u.Tests.curated_docs_source_bytes(repository)
+        records: list[p.LoggingRecord] = []
+        u.configure_structlog(
+            settings=m.StructlogOptions(
+                async_logging=False, observers=(records.append,)
+            ),
+        )
 
         tm.that(TestsFlextInfraDocsBuildReceipts._build(repository, trace=trace), eq=1)
 
         captured = capsys.readouterr()
         tm.that(captured.err, has="missing.md")
         tm.that(captured.err, has=f"-m {c.Infra.DOCS_ENGINE_MODULE} build --strict")
-        tm.that(captured.err, has="RuntimeError: Cannot unwrap failed result")
+        terminal = [
+            record for record in records if record.level == c.LogLevel.CRITICAL.lower()
+        ]
+        tm.that(terminal, len=1)
+        error = tm.instance(terminal[0].exception, RuntimeError)
+        tm.that(str(error), has="Cannot unwrap failed result")
+        tm.that(
+            "\n".join(error.__notes__), has="docs build receipt publication failed"
+        )
+        tm.that("stack_trace" in terminal[0].context, eq=trace)
         if trace:
-            tm.that(captured.err, has="Traceback (most recent call last)")
+            stacks = u.Cli.json_as_mapping_list(terminal[0].context.get("stack_trace"))
+            tm.that(stacks, len=1)
+            tm.that(stacks[0].get("exc_type"), eq=type(error).__name__)
+            tm.that(stacks[0].get("exc_value"), eq=str(error))
+            tm.that(stacks[0].get("exc_notes"), eq=error.__notes__)
+            tm.that(stacks[0].get("is_cause"), eq=False)
+            frames = u.Cli.json_as_mapping_list(stacks[0].get("frames"))
+            tm.that(bool(frames), eq=True)
+            origin = extract_tb(tm.not_none(error.__traceback__))[-1]
+            tm.that(frames[-1].get("filename"), eq=origin.filename)
+            tm.that(frames[-1].get("lineno"), eq=origin.lineno)
+            tm.that(frames[-1].get("name"), eq=origin.name)
         else:
-            tm.that(captured.err, lacks="Traceback (most recent call last)")
+            tm.that(
+                captured.err, lacks=["Traceback (most recent call last)", "stack_trace"]
+            )
         tm.that(captured.err, has="docs build receipt publication failed")
         tm.that(collision.is_dir(), eq=True)
         tm.that(marker.read_bytes(), eq=b"existing physical directory\n")

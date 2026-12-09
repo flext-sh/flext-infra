@@ -44,7 +44,11 @@ class FlextInfraUtilitiesMiseBinary:
             return r[Path].fail(f"tool is not declared by the toolchain owner: {name}")
         reader = shutil.which(c.Infra.MISE)
         if reader is None:
-            return r[Path].fail("Mise executable is absent; run make setup")
+            return r[Path].fail(
+                "Mise executable is absent from PATH; activate the provisioned "
+                "environment or use 'mise exec --' via the installed executable; "
+                "run make setup only if Mise has not been provisioned"
+            )
         selector = tool.selector or tool.name
         # Mise resolves from the runtime manifest that declares the tool: an
         # attached member shares its containing workspace's runtime.
@@ -173,7 +177,11 @@ class FlextInfraUtilitiesMiseBinary:
         """
         selected = shutil.which(c.Infra.MISE)
         if selected is None:
-            return r[Path].fail("Mise executable is absent; run make setup")
+            return r[Path].fail(
+                "Mise executable is absent from PATH; activate the provisioned "
+                "environment or use 'mise exec --' via the installed executable; "
+                "run make setup only if Mise has not been provisioned"
+            )
         reader = Path(selected)
         return FlextInfraUtilitiesMiseBinary.committed_mise_self_release(
             owner_root,
