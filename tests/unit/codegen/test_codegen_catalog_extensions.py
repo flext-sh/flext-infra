@@ -264,21 +264,35 @@ class TestsFlextInfraCodegenCatalogExtensions:
 
     @staticmethod
     @c.Tests.MARK.parametrize(
+        ("source_only", "policy"),
+        [
+            (False, ""),
+            (True, ""),
+            (True, "[tool.uv]\nexclude-newer = 2026-01-01T00:00:00Z\n"),
+        ],
+        ids=("complete", "source", "source-temporal"),
+    )
+    @c.Tests.MARK.parametrize(
         "groups",
         ["", "[dependency-groups]\n", '[dependency-groups]\nqa = ["authored>=1"]\n'],
     )
     def test_dependency_admission_preserves_absent_native_groups(
         tmp_path: Path,
         groups: str,
+        policy: str,
+        *,
+        source_only: bool,
     ) -> None:
-        """Reading provenance never invents dev/codegen groups or a root table."""
-        source = '[project]\nname = "consumer"\nversion = "0.1.0"\n' + groups
+        """Source scoping retains absence and the complete default read contract."""
+        source = '[project]\nname = "consumer"\nversion = "0.1.0"\n' + groups + policy
         path = tmp_path / c.PYPROJECT_FILENAME
         path.write_text(source, encoding=c.DEFAULT_ENCODING)
 
         tm.that(
-            tm.ok(u.Infra.declared_dependency_payload(path)),
-            eq=tm.not_none(u.Cli.toml_mapping_from_text(source)),
+            tm.ok(u.Infra.declared_dependency_payload(path, source_only=source_only)),
+            eq=tm.not_none(
+                u.Cli.toml_mapping_from_text(groups if source_only else source)
+            ),
         )
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 

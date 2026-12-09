@@ -40,11 +40,17 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
         pyproject_path: Path,
         *,
         regenerate_managed_tools: bool = False,
+        source_only: bool = False,
     ) -> p.Result[t.JsonMapping]:
         """Read owner-recovered TOML without admitting generated group inputs.
 
+        The default retains the complete JSON-compatible document. Source
+        detection admits only requirement and workspace-source leaves, so
+        unrelated native TOML values do not enter its JSON boundary.
+
         Returns:
-            The parsed mapping with authored dependency-group entries only.
+            The complete mapping or requested source leaves, with authored
+            dependency-group entries only.
 
         """
         text = cls.live_pyproject_text(
@@ -58,7 +64,13 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
                     ),
                 )
             return r[t.JsonMapping].from_failure(text)
-        payload = u.Cli.toml_mapping_from_text(text.value)
+        if source_only:
+            document = u.Cli.toml_read_document(pyproject_path, source=text.value)
+            if document.failure:
+                return r[t.JsonMapping].from_failure(document)
+            payload = cls._dependency_source_payload(document.value)
+        else:
+            payload = u.Cli.toml_mapping_from_text(text.value)
         if payload is None:
             return r[t.JsonMapping].fail(
                 f"pyproject is not valid TOML: {pyproject_path}",
@@ -74,6 +86,32 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
                     return r[t.JsonMapping].from_failure(custom)
                 groups[selected] = cls.dependency_group_wire(custom.value)
         return r[t.JsonMapping].ok(payload)
+
+    @staticmethod
+    def _dependency_source_payload(document: t.Cli.TomlDocument) -> t.JsonMapping:
+        """Admit only the native leaves consumed by dependency-source detection.
+
+        Returns:
+            Present requirement and workspace-source leaves in their native shape.
+
+        """
+        native = document.unwrap()
+        payload: t.JsonDict = {}
+        for path in (
+            (c.Infra.PROJECT, c.Infra.DEPENDENCIES),
+            (c.Infra.PROJECT, c.Infra.OPTIONAL_DEPENDENCIES),
+            (c.Infra.DEPENDENCY_GROUPS,),
+            (c.Infra.TOOL, "uv", "sources"),
+        ):
+            value: object = native
+            for segment in path:
+                if not isinstance(value, Mapping) or segment not in value:
+                    break
+                value = value[segment]
+            else:
+                parent = u.Cli.toml_mapping_ensure_path(payload, path[:-1])
+                parent[path[-1]] = u.json_value_adapter().validate_python(value)
+        return payload
 
     @staticmethod
     def recover_live_pyproject_text(raw: str) -> p.Result[str]:
