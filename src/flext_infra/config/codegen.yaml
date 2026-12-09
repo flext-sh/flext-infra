@@ -1550,7 +1550,7 @@ Infra:
         # Qualify the resolved checker against FLEXT generic type aliases
         # (nested RootModel bases, inherited model_validate_json); flext-5dbxq.7
         # owns any required adaptation before integration.
-        - pyrefly>=1.2.0,<1.6
+        - pyrefly>=1.5.0,<1.6
         - pytest>=9.1.1
         - hypothesis
         - pytest-asyncio
