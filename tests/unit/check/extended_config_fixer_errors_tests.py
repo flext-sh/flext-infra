@@ -18,6 +18,21 @@ if TYPE_CHECKING:
 class TestsFlextInfraExtendedConfigFixerErrors:
     """Exercise ``FlextInfraConfigFixer`` only through its public surface."""
 
+    @u.Tests.fixture
+    @staticmethod
+    def _selected_project(tmp_path: Path) -> Path:
+        """Prepare the selected project's real Git checkout.
+
+        Returns:
+            The prepared project directory.
+
+        """
+        return u.Tests.mk_project(
+            tmp_path,
+            "project1",
+            pyproject="[tool.pyrefly]\nsearch-path = []\n",
+        )
+
     @staticmethod
     @c.Tests.MARK.parametrize(
         ("pyproject", "name"),
@@ -40,16 +55,11 @@ class TestsFlextInfraExtendedConfigFixerErrors:
         tm.ok(result, eq=())
 
     @staticmethod
+    @c.Tests.MARK.usefixtures("_selected_project")
     def test_run_returns_verbose_messages_for_selected_project(
         tmp_path: Path,
     ) -> None:
         """Test run returns verbose messages for selected project."""
-        u.Tests.mk_project(
-            tmp_path,
-            "project1",
-            pyproject="[tool.pyrefly]\nsearch-path = []\n",
-        )
-
         result = FlextInfraConfigFixer(repository_root=tmp_path).run(
             ["project1"],
             verbose=True,
@@ -65,13 +75,10 @@ class TestsFlextInfraExtendedConfigFixerErrors:
     @staticmethod
     def test_run_dry_run_preserves_file_while_reporting_fixes(
         tmp_path: Path,
+        _selected_project: Path,
     ) -> None:
         """Test run dry run preserves file while reporting fixes."""
-        project_dir = u.Tests.mk_project(
-            tmp_path,
-            "project1",
-            pyproject="[tool.pyrefly]\nsearch-path = []\n",
-        )
+        project_dir = _selected_project
         pyproject = project_dir / c.PYPROJECT_FILENAME
         original = pyproject.read_text(encoding="utf-8")
 

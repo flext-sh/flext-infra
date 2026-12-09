@@ -15,6 +15,7 @@ from tests import c, tm, u
 class TestsFlextInfraExtendedCliEntry:
     """Tests for the check CLI entry points."""
 
+    @u.Tests.fixture
     @staticmethod
     def _workspace(tmp_path: Path) -> Path:
         workspace = tmp_path / "workspace"
@@ -58,16 +59,16 @@ class TestsFlextInfraExtendedCliEntry:
             eq=1,
         )
 
+    @staticmethod
     def test_run_without_projects_evaluates_only_the_repository(
-        self,
-        tmp_path: Path,
+        _workspace: Path,
     ) -> None:
         """An omitted --projects is the repository itself, never its members.
 
         The declared member carries a syntax error that a member scan would
         report, so a green run proves the root evaluated only itself.
         """
-        workspace = self._workspace(tmp_path)
+        workspace = _workspace
         (workspace / c.PYPROJECT_FILENAME).write_text(
             '[project]\nname = "workspace"\nversion = "0.1.0"\n',
             encoding="utf-8",
@@ -91,10 +92,11 @@ class TestsFlextInfraExtendedCliEntry:
             eq=0,
         )
 
+    @staticmethod
     @c.Tests.MARK.slow
-    def test_with_projects_success(self, tmp_path: Path) -> None:
+    def test_with_projects_success(_workspace: Path) -> None:
         """A real lint run succeeds for the explicitly selected workspace member."""
-        workspace = self._workspace(tmp_path)
+        workspace = _workspace
         tm.that(
             FlextInfraCli.infra_main([
                 "check",
@@ -109,9 +111,10 @@ class TestsFlextInfraExtendedCliEntry:
             eq=0,
         )
 
-    def test_with_projects_failure(self, tmp_path: Path) -> None:
+    @staticmethod
+    def test_with_projects_failure(_workspace: Path) -> None:
         """Test with projects failure."""
-        workspace = self._workspace(tmp_path)
+        workspace = _workspace
         broken_file = workspace / "p1" / "src" / "broken.py"
         broken_file.write_text("def broken(:\n", encoding="utf-8")
         tm.that(
@@ -140,12 +143,13 @@ class TestsFlextInfraExtendedCliEntry:
             FlextInfraCli.infra_main(["check", "fix-pyrefly-settings", "--help"]), eq=0
         )
 
+    @staticmethod
     def test_run_cli_anchors_relative_reports_dir_at_repository_root(
-        self,
         tmp_path: Path,
+        _workspace: Path,
     ) -> None:
         """A relative ``--reports-dir`` never lands under the caller's cwd."""
-        workspace = self._workspace(tmp_path)
+        workspace = _workspace
         caller = tmp_path / "caller"
         caller.mkdir(parents=True, exist_ok=True)
         relative_reports = Path("reports/check")
