@@ -12,7 +12,7 @@ from pathlib import Path
 
 from flext_infra import config
 from flext_infra.codegen import FlextInfraCodegenConform
-from tests import c, m, t, tm, u
+from tests import c, m, p, t, tm, u
 from tests.unit.codegen.pyproject_conform_support import (
     TestsFlextInfraPyprojectConformSupport,
 )
@@ -41,26 +41,7 @@ class TestsFlextInfraCodegenPyprojectConform(TestsFlextInfraPyprojectConformSupp
         (tmp_path / c.PYPROJECT_FILENAME).write_text(
             source, encoding=c.DEFAULT_ENCODING
         )
-        u.Tests.initialize_git_repo(tmp_path)
-        u.Tests.copy_tracked_mise_seeds(tmp_path)
-        target = m.Infra.RepositoryConformTarget.model_validate({
-            "repository": (workspace.repository),
-            "root": (tmp_path),
-            "toolchain_root": (tmp_path),
-            "make_profile": (workspace.repository.role),
-            "canonical_project_name": (workspace.repository.distribution),
-            "ci_enabled": (False),
-            "gascity_enabled": (False),
-        })
-        inputs = FlextInfraCodegenConform.Generate.resolve_render_inputs(
-            target=target,
-            workspace=workspace,
-            codegen=config.Infra.codegen,
-            tooling_runtime=None,
-            managed_artifacts=tm.ok(
-                u.Infra.snapshot_project_managed_artifacts(tmp_path)
-            ),
-        )
+        inputs = self._composition_inputs(tmp_path, workspace)
         first = tm.ok(
             FlextInfraCodegenConform.Generate.compose_project_artifact(
                 tmp_path,
@@ -83,7 +64,6 @@ class TestsFlextInfraCodegenPyprojectConform(TestsFlextInfraPyprojectConformSupp
         )
         tm.that(second, eq=first)
 
-    @staticmethod
     @c.Tests.MARK.parametrize(
         ("member_source", "exclude_newer", "conflicting"),
         [
@@ -94,6 +74,7 @@ class TestsFlextInfraCodegenPyprojectConform(TestsFlextInfraPyprojectConformSupp
         ids=("preserve", "conflict", "managed-temporal"),
     )
     def test_artifact_composition_preserves_authored_uv_sources(
+        self,
         tmp_path: Path,
         member_source: str,
         exclude_newer: str,
@@ -147,25 +128,7 @@ class TestsFlextInfraCodegenPyprojectConform(TestsFlextInfraPyprojectConformSupp
         )
         path = tmp_path / c.PYPROJECT_FILENAME
         path.write_text(live, encoding=c.DEFAULT_ENCODING)
-        u.Tests.initialize_git_repo(tmp_path)
-        u.Tests.copy_tracked_mise_seeds(tmp_path)
-        inputs = FlextInfraCodegenConform.Generate.resolve_render_inputs(
-            target=m.Infra.RepositoryConformTarget.model_validate({
-                "repository": workspace.repository,
-                "root": tmp_path,
-                "toolchain_root": tmp_path,
-                "make_profile": workspace.repository.role,
-                "canonical_project_name": workspace.repository.distribution,
-                "ci_enabled": False,
-                "gascity_enabled": False,
-            }),
-            workspace=workspace,
-            codegen=config.Infra.codegen,
-            tooling_runtime=None,
-            managed_artifacts=tm.ok(
-                u.Infra.snapshot_project_managed_artifacts(tmp_path),
-            ),
-        )
+        inputs = self._composition_inputs(tmp_path, workspace)
         result = FlextInfraCodegenConform.Generate.compose_project_artifact(
             tmp_path,
             c.PYPROJECT_FILENAME,
@@ -808,4 +771,33 @@ class TestsFlextInfraCodegenPyprojectConform(TestsFlextInfraPyprojectConformSupp
         tm.that(
             u.Tests.toml_strings_at(rendered, "dependency-groups", "dev"),
             eq=(declared,),
+        )
+
+    @staticmethod
+    def _composition_inputs(
+        root: Path,
+        workspace: p.Infra.WorkspaceSpec,
+    ) -> p.Infra.CodegenRenderInputs:
+        """Prepare composition inputs for one live project.
+
+        Returns:
+            The inputs for the declared workspace and its live project source.
+
+        """
+        u.Tests.initialize_git_repo(root)
+        u.Tests.copy_tracked_mise_seeds(root)
+        return FlextInfraCodegenConform.Generate.resolve_render_inputs(
+            target=m.Infra.RepositoryConformTarget.model_validate({
+                "repository": workspace.repository,
+                "root": root,
+                "toolchain_root": root,
+                "make_profile": workspace.repository.role,
+                "canonical_project_name": workspace.repository.distribution,
+                "ci_enabled": False,
+                "gascity_enabled": False,
+            }),
+            workspace=workspace,
+            codegen=config.Infra.codegen,
+            tooling_runtime=None,
+            managed_artifacts=tm.ok(u.Infra.snapshot_project_managed_artifacts(root)),
         )
