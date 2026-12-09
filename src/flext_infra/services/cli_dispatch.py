@@ -13,7 +13,6 @@ from typing import TYPE_CHECKING, ClassVar
 from flext_cli import FlextCli
 
 from flext_infra import c, u
-from flext_infra._models import FlextInfraModelsBase
 from flext_infra.services import FlextInfraCliRouteService
 
 if TYPE_CHECKING:
@@ -111,14 +110,6 @@ class FlextInfraCliDispatchService(FlextInfraCliRouteService, FlextCli):
             prog_name=f"{self.app_name} {group}",
             args=normalized_args,
         )
-        if result.success:
-            return c.Infra.PROCESS_SUCCESS_EXIT_CODE
-        if result.error_code == c.Infra.PROCESS_EXIT_ERROR_CODE:
-            process_exit = FlextInfraModelsBase.ProcessExit.model_validate(
-                result.error_data
-            )
-            exit_code: int = process_exit.exit_code
-            return exit_code
         return self.finalize_result(result)
 
 

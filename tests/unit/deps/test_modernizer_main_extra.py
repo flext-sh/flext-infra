@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 from flext_infra import config
 from flext_infra.cli import FlextInfraCli
 from flext_infra.deps import FlextInfraPyprojectModernizer
-from tests import c, m, t, tm, u
+from tests import c, m, p, t, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -63,6 +63,7 @@ class TestsFlextInfraDepsModernizerMainExtra:
         tm.that(audit_exit, eq=0)
 
     @staticmethod
+    @c.Tests.MARK.usefixtures("restore_logging")
     def test_run_fails_when_selected_project_has_invalid_toml(
         modernizer_workspace_with_projects: Path,
     ) -> None:
@@ -75,6 +76,12 @@ class TestsFlextInfraDepsModernizerMainExtra:
         tm.fail(expected)
         original = tm.not_none(expected.exception)
         traceback = tm.not_none(original.__traceback__)
+        records: list[p.LoggingRecord] = []
+        u.configure_structlog(
+            settings=m.StructlogOptions(
+                async_logging=False, observers=(records.append,)
+            ),
+        )
         root_pyproject = modernizer_workspace_with_projects / c.PYPROJECT_FILENAME
         root_before = root_pyproject.read_bytes()
         modernizer = FlextInfraPyprojectModernizer(
@@ -110,6 +117,14 @@ class TestsFlextInfraDepsModernizerMainExtra:
         tm.ok(original.__traceback__ is traceback)
         tm.that(root_pyproject.read_bytes(), eq=root_before)
         tm.that(selected_pyproject.read_text(encoding="utf-8"), eq="[invalid")
+        tm.that(
+            [
+                record
+                for record in records
+                if record.level == c.LogLevel.CRITICAL.lower()
+            ],
+            eq=[],
+        )
 
     @staticmethod
     @c.Tests.MARK.parametrize("trace", [False, True], ids=("normal", "trace"))
@@ -135,33 +150,37 @@ class TestsFlextInfraDepsModernizerMainExtra:
         }
         expected = u.Infra.recover_live_pyproject_text(source)
         tm.fail(expected)
+        original_traceback = tm.not_none(tm.not_none(expected.exception).__traceback__)
         stream = StringIO()
+        records: list[p.LoggingRecord] = []
         cli = FlextInfraCli(
             structlog_options=m.StructlogOptions(
                 async_logging=False,
                 handlers=(u.create_logging_handler(stream=stream),),
+                observers=(records.append,),
             ),
         )
 
-        exit_code = cli.main([
-            c.Infra.CLI_GROUP_DEPS,
-            *(("--trace",) if trace else ()),
-            "modernize",
-            "--repository-root",
-            str(root),
-            "--projects",
-            "selected",
-        ])
-
-        tm.that(exit_code, eq=1)
-        diagnostic = capsys.readouterr().err
+        tm.that(
+            cli.main([
+                c.Infra.CLI_GROUP_DEPS,
+                *(("--trace",) if trace else ()),
+                "modernize",
+                "--repository-root",
+                str(root),
+                "--projects",
+                "selected",
+            ]),
+            eq=1,
+        )
+        captured = capsys.readouterr()
+        tm.that(captured.out, eq="")
+        tm.that(captured.err, eq="")
+        diagnostic = stream.getvalue()
         tm.that(diagnostic, has=f"docs pyproject TOML is invalid: {selected}")
         tm.that(diagnostic, has=str(tm.not_none(expected.exception)))
         tm.that(diagnostic, has=c.ErrorCode.VALIDATION_ERROR)
-        if trace:
-            tm.that(diagnostic, has="Traceback (most recent call last)")
-        else:
-            tm.that(diagnostic, lacks="Traceback (most recent call last)")
+        tm.that("_declared_project_read_failure" in diagnostic, eq=trace)
         entries = [
             m.ConfigMap.model_validate_json(line)
             for line in stream.getvalue().splitlines()
@@ -169,7 +188,8 @@ class TestsFlextInfraDepsModernizerMainExtra:
         events = [
             entry
             for entry in entries
-            if entry.get("event") == "deps modernize rejected invalid project TOML"
+            if entry.get("event")
+            == f"docs pyproject TOML is invalid: {selected}: {tm.fail(expected)}"
         ]
         tm.that(len(events), eq=1)
         tm.that(events[0].get("level"), eq=c.LogLevel.CRITICAL.lower())
@@ -181,6 +201,14 @@ class TestsFlextInfraDepsModernizerMainExtra:
             if entry.get("level") == c.LogLevel.CRITICAL.lower()
         ]
         tm.that(len(fatal_events), eq=1)
+        terminal = [
+            record for record in records if record.level == c.LogLevel.CRITICAL.lower()
+        ]
+        tm.that(terminal, len=1)
+        tm.that(terminal[0].exception, is_=ValueError)
+        tm.ok(tm.not_none(terminal[0].exception).__cause__ is expected.exception)
+        tm.ok(tm.not_none(expected.exception).__traceback__ is original_traceback)
+        tm.that("stack_trace" in terminal[0].context, eq=trace)
         for path, before in originals.items():
             tm.that(path.read_bytes(), eq=before)
 
