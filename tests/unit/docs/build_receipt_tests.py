@@ -10,7 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from flext_infra import FlextInfraCli
-from tests import c, m, t, tm, u
+from tests import c, m, p, t, tm, u
 
 
 class TestsFlextInfraDocsBuildReceipts:
@@ -204,16 +204,70 @@ class TestsFlextInfraDocsBuildReceipts:
         _ = marker.write_bytes(b"existing physical directory\n")
         before = u.Tests.curated_docs_source_bytes(repository)
 
+        records: list[p.LoggingRecord] = []
+        u.configure_structlog(
+            settings=m.StructlogOptions(
+                async_logging=False,
+                observers=(records.append,),
+            ),
+        )
+
         tm.that(TestsFlextInfraDocsBuildReceipts._build(repository, trace=trace), eq=1)
 
         captured = capsys.readouterr()
         tm.that(captured.err, has="missing.md")
         tm.that(captured.err, has=f"-m {c.Infra.DOCS_ENGINE_MODULE} build --strict")
-        tm.that(captured.err, has="RuntimeError: Cannot unwrap failed result")
+        terminal = [
+            record
+            for record in records
+            if record.level == c.LogLevel.CRITICAL.lower()
+        ]
+        tm.that(len(terminal), eq=1, msg=captured.err)
+        primary = tm.not_none(terminal[0].exception)
+        tm.that(primary, is_=RuntimeError)
+        tm.that(str(primary), has="Cannot unwrap failed result")
+        tm.that(terminal[0].message, eq=str(primary))
+
+        failure_note = m.ConfigMap.model_validate_json(primary.__notes__[0])
+        tm.that(
+            failure_note["error_code"],
+            eq=c.Cli.ERROR_CODE_PROCESS_EXIT,
+        )
+        tm.that(
+            failure_note["error_data"],
+            eq={"exit_code": 1, "timed_out": False, "forwarded_signal": None},
+        )
+        tm.that(
+            str(primary),
+            eq=c.ERR_RESULT_CANNOT_UNWRAP.format(error=failure_note["error"]),
+        )
+
         if trace:
-            tm.that(captured.err, has="Traceback (most recent call last)")
+            stacks = [
+                u.Cli.JSON_MAPPING_ADAPTER.validate_python(value, strict=True)
+                for value in u.Cli.JSON_LIST_ADAPTER.validate_python(
+                    terminal[0].context["stack_trace"], strict=True
+                )
+            ]
+            tm.that(len(stacks), eq=1)
+            tm.that(stacks[0]["exc_type"], eq="RuntimeError")
+            tm.that(stacks[0]["exc_value"], eq=str(primary))
+            tm.that(stacks[0]["exc_notes"], eq=primary.__notes__)
+            tm.that(
+                bool(
+                    u.Cli.JSON_LIST_ADAPTER.validate_python(
+                        stacks[0]["frames"], strict=True
+                    )
+                ),
+                eq=True,
+            )
         else:
-            tm.that(captured.err, lacks="Traceback (most recent call last)")
+            tm.that(terminal[0].context, lacks="stack_trace")
+            tm.that(
+                captured.err,
+                has="RuntimeError: Cannot unwrap failed result",
+                lacks=["Traceback (most recent call last)", '  File "'],
+            )
         tm.that(captured.err, has="docs build receipt publication failed")
         tm.that(collision.is_dir(), eq=True)
         tm.that(marker.read_bytes(), eq=b"existing physical directory\n")
