@@ -6,12 +6,15 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from contextlib import ExitStack
+
 from flext_cli import FlextCli
 
 from flext_infra import (
     c,
     codegen,
     config,
+    e,
     h,
     m,
     p,
@@ -78,10 +81,11 @@ class FlextInfraCodegenHandlers:
     ) -> p.Result[p.Infra.CodegenResult]:
         """Generate projections only inside the declared workspace topology.
 
-        Exceptions from collaborator binding or generation propagate unchanged.
+        Missing files during admission return a failed Result with their cause.
+        Collaborator binding, generation and cleanup exceptions propagate unchanged.
 
         Returns:
-            The delegated generation Result, including any reported failure.
+            The original admission failure or the delegated generation Result.
 
         """
         requested = request.root.expanduser().resolve()
@@ -124,11 +128,21 @@ class FlextInfraCodegenHandlers:
                 "environment; run make setup and make check in the target checkout"
             )
         u.Infra.gate_health_refuse(requested, gates=("check",))
-        with u.Infra.gate_admitted(
-            c.Infra.GATE_ADMISSION_GENERATION,
-            requested,
-            config.Infra.gate_admission.generation,
-        ):
+        with ExitStack() as stack:
+            try:
+                stack.enter_context(
+                    u.Infra.gate_admitted(
+                        c.Infra.GATE_ADMISSION_GENERATION,
+                        requested,
+                        config.Infra.gate_admission.generation,
+                    )
+                )
+            except FileNotFoundError as exc:
+                return e.fail_operation(
+                    "admit code generation",
+                    exc,
+                    result_type=r[p.Infra.CodegenResult],
+                )
             return codegen.FlextInfraCodegenConform.Generate.execute_request(
                 request,
                 execution_context=self,
