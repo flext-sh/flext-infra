@@ -138,11 +138,13 @@ class TestsFlextInfraReleaseCheckoutCredentials:
         for name, admission in (
             (
                 "version",
-                "github.event_name == 'workflow_dispatch' || "
-                "(github.event_name == 'workflow_run' && "
-                "github.event.workflow_run.head_repository.full_name "
-                "== github.repository && "
-                "github.event.workflow_run.head_sha == needs.identity.outputs.ref)",
+                (
+                    "github.event_name == 'workflow_dispatch' || "
+                    "(github.event_name == 'workflow_run' && "
+                    "github.event.workflow_run.head_repository.full_name "
+                    "== github.repository && "
+                    "github.event.workflow_run.head_sha == needs.identity.outputs.ref)"
+                ),
             ),
             ("publish", "github.event_name == 'workflow_dispatch'"),
         ):
