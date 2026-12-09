@@ -147,6 +147,21 @@ class TestsFlextInfraCodegenVscode:
             selected.parent.parent.resolve(),
             eq=(project_root / c.Infra.ENVIRONMENT_DIRECTORY).resolve(),
         )
+        for root, rendered in (
+            (project_root, result.value),
+            (standalone_root, standalone.value),
+        ):
+            document = u.Tests.json_payload(rendered)
+            executable = u.type_adapter(str).validate_python(
+                document["pyrefly.lspPath"]
+            )
+            expected_interpreter = u.Infra.runtime_python(root)
+            tm.that(
+                (root / executable).resolve(),
+                eq=expected_interpreter.with_name(
+                    f"{c.Infra.PYREFLY}{expected_interpreter.suffix}"
+                ),
+            )
 
     def test_invalid_json_fails_without_producing_a_document(
         self,
