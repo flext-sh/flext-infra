@@ -6,9 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from flext_infra import config
-from flext_infra.maintenance import FlextInfraMaintenanceSonarcloud
-from tests import c, m, tm
+from tests import FlextInfraMaintenanceSonarcloud, c, config, m, tm
 
 
 class TestsFlextInfraSonarcloudSyncIdentity:
@@ -20,6 +18,12 @@ class TestsFlextInfraSonarcloudSyncIdentity:
         [
             ((0, 1), (1, 0), True),
             ((0, 0, 1), (0, 1, 1), False),
+            ((0, 1), (0, 0), False),
+            ((0, 1), (0,), False),
+            ((0, 1), (), False),
+            ((), (), True),
+            ((), (0,), False),
+            ((0, 0, 1), (1, 0, 0), True),
         ],
     )
     def test_sync_compares_rule_resource_multiplicities(
@@ -28,7 +32,7 @@ class TestsFlextInfraSonarcloudSyncIdentity:
         *,
         expected: bool,
     ) -> None:
-        """Server order is immaterial; repeating a different pair is divergence."""
+        """Empty, missing and repeated values retain exact structural identity."""
         pairs = (("python:S1000", "a.py"), ("python:S1001", "b.py"))
         policy = config.Infra.codegen.sonarcloud
         plan = m.Infra.SonarcloudSettingsPlan(
