@@ -1,7 +1,7 @@
 # Execution context
 
 <!--
-Revision 2026-12-08.7; supersedes 2026-12-08.6.
+Revision 2026-12-08.8; supersedes 2026-12-08.7.
 Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 -->
 
@@ -311,6 +311,14 @@ publication. Component publication does not replace full generation acceptance o
 justify a speed claim against a larger workload. The input-stage log includes its
 native PID so profile/process evidence is bound to that invocation, not a shared
 latest-artifact filename.
+
+Scoped template generation elects the tooling context it consumes without
+projecting unrelated Python sources. The `markdown` surface reads the declared
+Rumdl policy through the same native tooling election used by scoped metadata;
+it publishes only its selected configuration. Source-derived metadata and custom
+generation retain their existing initializer and facade planning. A missing
+unselected Python provider cannot expand a template-only request into that source
+cohort, and invalid selected tooling still propagates its original failure.
 
 The setup integration owner also requires native lazy-export publication in the
 initial authorized bootstrap. Its authored
