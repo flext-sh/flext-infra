@@ -222,8 +222,7 @@ class TestsFlextInfraGateAdmission:
         tm.that(output.outcome.raw_return_code, eq=status)
         tm.that(str(tmp_path) in output.stdout, eq=True)
         entries = [
-            m.ConfigMap.model_validate_json(line)
-            for line in output.stderr.splitlines()
+            m.ConfigMap.model_validate_json(line) for line in output.stderr.splitlines()
         ]
         fatal_events = [
             entry
@@ -265,6 +264,7 @@ class TestsFlextInfraGateAdmission:
             FlextInfraCli.runtime_bootstrap_options().settings_type,
             p.ModelType,
         )
+        env_prefix = tm.instance(settings_type.model_config.get("env_prefix"), str)
         return tm.ok(
             u.Cli.run_raw(
                 [
@@ -285,10 +285,7 @@ class TestsFlextInfraGateAdmission:
                 options=m.Cli.ProcessOptions(
                     env={
                         **cls._environment(tmp_path, "normal"),
-                        (
-                            f"{settings_type.model_config['env_prefix']}"
-                            "LOGGING_PROFILE"
-                        ): "json",
+                        f"{env_prefix}LOGGING_PROFILE": "json",
                     },
                     remove_env_keys=[c.Infra.GATE_ADMISSION_TICKET_ENV],
                 ),

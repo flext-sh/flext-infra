@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import sys
 from io import StringIO
+from traceback import extract_tb
 from typing import TYPE_CHECKING
 
 from flext_infra import config
@@ -151,6 +152,8 @@ class TestsFlextInfraDepsModernizerMainExtra:
         }
         expected = u.Infra.recover_live_pyproject_text(source)
         tm.fail(expected)
+        expected_command = FlextInfraPyprojectModernizer(repository_root=root).execute()
+        tm.fail(expected_command)
         stream = StringIO()
         cli = FlextInfraCli(
             structlog_options=m.StructlogOptions(
@@ -178,22 +181,44 @@ class TestsFlextInfraDepsModernizerMainExtra:
         tm.that(diagnostic, has=str(tm.not_none(expected.exception)))
         tm.that(diagnostic, has=c.ErrorCode.VALIDATION_ERROR)
         if trace:
-            tm.that(diagnostic, has="Traceback (most recent call last)")
+            tm.that(diagnostic, has="stack_trace")
         else:
-            tm.that(diagnostic, lacks="Traceback (most recent call last)")
+            tm.that(
+                diagnostic,
+                lacks=["Traceback (most recent call last)", "stack_trace"],
+            )
         entries = [
             m.ConfigMap.model_validate_json(line)
             for line in stream.getvalue().splitlines()
         ]
         events = [
-            entry
-            for entry in entries
-            if entry.get("event") == f"docs pyproject TOML is invalid: {selected}"
+            entry for entry in entries if entry.get("event") == expected_command.error
         ]
         tm.that(len(events), eq=1)
         tm.that(events[0].get("level"), eq=c.LogLevel.CRITICAL.lower())
         tm.that(events[0].get("error_code"), eq=c.ErrorCode.VALIDATION_ERROR)
         tm.that(events[0].get("error_data"), eq=tm.not_none(expected.error_data))
+        tm.that("stack_trace" in events[0], eq=trace)
+        if trace:
+            for index, (stack, error) in enumerate(
+                zip(
+                    u.Cli.json_as_mapping_list(events[0].get("stack_trace")),
+                    (
+                        tm.not_none(expected_command.exception),
+                        tm.not_none(expected.exception),
+                    ),
+                    strict=True,
+                )
+            ):
+                tm.that(stack.get("exc_type"), eq=type(error).__name__)
+                tm.that(stack.get("exc_value"), eq=str(error))
+                tm.that(stack.get("is_cause"), eq=index > 0)
+                frames = u.Cli.json_as_mapping_list(stack.get("frames"))
+                tm.that(bool(frames), eq=True)
+                origin = extract_tb(tm.not_none(error.__traceback__))[-1]
+                tm.that(frames[-1].get("filename"), eq=origin.filename)
+                tm.that(frames[-1].get("lineno"), eq=origin.lineno)
+                tm.that(frames[-1].get("name"), eq=origin.name)
         fatal_events = [
             entry
             for entry in entries
