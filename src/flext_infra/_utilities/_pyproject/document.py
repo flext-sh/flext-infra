@@ -38,6 +38,8 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
     def declared_dependency_payload(
         cls,
         pyproject_path: Path,
+        *,
+        regenerate_managed_tools: bool = False,
     ) -> p.Result[t.JsonMapping]:
         """Read owner-recovered TOML without admitting generated group inputs.
 
@@ -45,7 +47,9 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
             The parsed mapping with authored dependency-group entries only.
 
         """
-        text = cls.live_pyproject_text(pyproject_path)
+        text = cls.live_pyproject_text(
+            pyproject_path, regenerate_managed_tools=regenerate_managed_tools
+        )
         if text.failure:
             if text.error_code == c.ErrorCode.VALIDATION_ERROR:
                 text = text.map_error(

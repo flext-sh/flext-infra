@@ -488,9 +488,15 @@ class TestsFlextInfraCodegenCatalogExtensions:
             tm.that(result.error, has="outside owner-declared TOML sections")
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=content)
 
-    @staticmethod
+    @c.Tests.MARK.parametrize(
+        "exclude_newer",
+        [None, "2026-01-01T00:00:00Z"],
+        ids=("empty", "managed-member-temporal"),
+    )
     def test_infra_repository_identity_fails_loud_when_undeclared(
+        self,
         tmp_path: Path,
+        exclude_newer: str | None,
     ) -> None:
         """A checkout that declares the infra distribution nowhere fails loudly."""
         codegen = config.Infra.codegen
@@ -501,6 +507,20 @@ class TestsFlextInfraCodegenCatalogExtensions:
             '[project]\nname = "acme-platform"\nversion = "0.1.0"\ndependencies = []\n',
             encoding="utf-8",
         )
+
+        if exclude_newer is not None:
+            member = self._repository(
+                "acme-charts",
+                path="acme-charts",
+                role=c.Infra.MakeProfile.STANDALONE,
+            )
+            remote = self._member_remote(tmp_path, member)
+            member_root = self._attach_member_submodule(root, member, remote)
+            (member_root / c.PYPROJECT_FILENAME).write_text(
+                f'[project]\nname = "{member.distribution}"\nversion = "0.1.0"\n'
+                f"[tool.uv]\nexclude-newer = {exclude_newer}\n",
+                encoding=c.DEFAULT_ENCODING,
+            )
 
         result = u.Infra.configured_repository_ref(
             codegen=codegen,
