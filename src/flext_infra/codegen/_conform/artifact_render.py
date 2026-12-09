@@ -311,10 +311,13 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
         if live.failure:
             return live
         document = u.Cli.toml_read_document(live_path, source=live.value)
-        if document.failure or u.validate_value(
-            u.Cli.JSON_MAPPING_ADAPTER,
-            document.value.unwrap(),
-        ).failure:
+        if (
+            document.failure
+            or u.validate_value(
+                u.Cli.JSON_MAPPING_ADAPTER,
+                document.value.unwrap(),
+            ).failure
+        ):
             live = u.Infra.pyproject_regeneration_source(live.value)
         return live.flat_map(
             lambda live_text: u.Infra.overlay_preserved(rendered, live_text),

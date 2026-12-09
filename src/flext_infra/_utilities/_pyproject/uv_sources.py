@@ -401,7 +401,7 @@ class FlextInfraUtilitiesPyprojectUvSources(FlextInfraUtilitiesPyprojectRequirem
             sources[name] = expected
         if members:
             native_workspace = u.Cli.toml_mapping_ensure_table(payload, "workspace")
-            native_workspace["members"] = list[str]()
+            native_workspace["members"] = list[t.JsonValue]()
             native_workspace["exclude"] = [member.path.as_posix() for member in members]
         else:
             payload.pop("workspace", None)
