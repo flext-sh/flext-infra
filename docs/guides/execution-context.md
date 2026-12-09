@@ -1,7 +1,7 @@
 # Execution context
 
 <!--
-Revision 2026-12-09.2; supersedes 2026-12-08.8.
+Revision 2026-12-09.3; supersedes 2026-12-09.2.
 Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 -->
 
@@ -3244,6 +3244,11 @@ Reusable real-file cohort construction belongs to the existing pytest fixture
 owner; the public-behavior tests receive those validated declarations directly.
 Candidate bootstrap tests provision the source and target repositories in fixture
 setup. Their timed calls exercise recovery, publication, and replay on those repos.
+Git worktree-retirement fixtures also construct and initialize their real repositories,
+submodules and linked lanes before the timed call. The calls create dirty state or
+private history, execute retirement, and assert refusal and preservation or successful
+cleanup. Fixture preparation keeps the ordinary timeout, case selection and native
+Git error propagation unchanged.
 Each target and each post-publication proof receives a fresh conform planner
 for its elected checkout. The campaign combines their plans before publication;
 prior target identities and pre-publication witnesses stay in their own plan.
