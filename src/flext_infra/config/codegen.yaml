@@ -2228,6 +2228,12 @@ Infra:
         # clean-machine images validating bootstrap and make verbs everywhere.
         .github/workflows/ci-matrix.yml:
           source: base/.github/workflows/ci-matrix.yml.j2
+          requires_artifacts:
+          - tests/fixtures/ci/docker/ubuntu.Dockerfile
+          - tests/fixtures/ci/docker/debian.Dockerfile
+          - tests/fixtures/ci/docker/fedora.Dockerfile
+          - tests/fixtures/ci/docker/alpine.Dockerfile
+          - tests/fixtures/ci/docker/arch.Dockerfile
           # The manual dispatch matrix is projected to EVERY
           # repository (root and members alike); dispatch-only, never bound
           # to the integration line.
