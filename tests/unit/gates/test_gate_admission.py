@@ -232,14 +232,10 @@ class TestsFlextInfraGateAdmission:
             for event in events
             if event.get("level") == c.LogLevel.CRITICAL.lower()
         ]
-        tm.that(
-            len(terminal), eq=int(status != c.Infra.PROCESS_SUCCESS_EXIT_CODE)
-        )
+        tm.that(len(terminal), eq=int(status != c.Infra.PROCESS_SUCCESS_EXIT_CODE))
         if status:
             tm.that(terminal[0].get("event"), eq=f"Process exited with code {status}")
-            tm.that(
-                terminal[0].get("error_code"), eq=c.Infra.PROCESS_EXIT_ERROR_CODE
-            )
+            tm.that(terminal[0].get("error_code"), eq=c.Infra.PROCESS_EXIT_ERROR_CODE)
             tm.that(
                 terminal[0].get("error_data"),
                 eq=m.Infra.ProcessExit(

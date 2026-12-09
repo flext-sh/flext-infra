@@ -150,8 +150,7 @@ class TestsFlextInfraDepsModernizerMainExtra:
         }
         expected = u.Infra.recover_live_pyproject_text(source)
         tm.fail(expected)
-        original = tm.not_none(expected.exception)
-        original_traceback = tm.not_none(original.__traceback__)
+        original_traceback = tm.not_none(tm.not_none(expected.exception).__traceback__)
         stream = StringIO()
         records: list[p.LoggingRecord] = []
         cli = FlextInfraCli(
@@ -162,23 +161,24 @@ class TestsFlextInfraDepsModernizerMainExtra:
             ),
         )
 
-        exit_code = cli.main([
-            c.Infra.CLI_GROUP_DEPS,
-            *(("--trace",) if trace else ()),
-            "modernize",
-            "--repository-root",
-            str(root),
-            "--projects",
-            "selected",
-        ])
-
-        tm.that(exit_code, eq=1)
+        tm.that(
+            cli.main([
+                c.Infra.CLI_GROUP_DEPS,
+                *(("--trace",) if trace else ()),
+                "modernize",
+                "--repository-root",
+                str(root),
+                "--projects",
+                "selected",
+            ]),
+            eq=1,
+        )
         captured = capsys.readouterr()
         tm.that(captured.out, eq="")
         tm.that(captured.err, eq="")
         diagnostic = stream.getvalue()
         tm.that(diagnostic, has=f"docs pyproject TOML is invalid: {selected}")
-        tm.that(diagnostic, has=str(original))
+        tm.that(diagnostic, has=str(tm.not_none(expected.exception)))
         tm.that(diagnostic, has=c.ErrorCode.VALIDATION_ERROR)
         tm.that("_declared_project_read_failure" in diagnostic, eq=trace)
         entries = [
@@ -204,10 +204,9 @@ class TestsFlextInfraDepsModernizerMainExtra:
             record for record in records if record.level == c.LogLevel.CRITICAL.lower()
         ]
         tm.that(terminal, len=1)
-        contextual = tm.not_none(terminal[0].exception)
-        tm.that(contextual, is_=ValueError)
-        tm.ok(contextual.__cause__ is original)
-        tm.ok(original.__traceback__ is original_traceback)
+        tm.that(terminal[0].exception, is_=ValueError)
+        tm.ok(tm.not_none(terminal[0].exception).__cause__ is expected.exception)
+        tm.ok(tm.not_none(expected.exception).__traceback__ is original_traceback)
         tm.that("stack_trace" in terminal[0].context, eq=trace)
         for path, before in originals.items():
             tm.that(path.read_bytes(), eq=before)
