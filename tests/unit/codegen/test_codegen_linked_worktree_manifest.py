@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import infra
+from flext_infra import config, infra
 from flext_infra.codegen import FlextInfraCodegenConform
 from flext_infra.workspace import FlextInfraWorkspaceDetector
 from tests import c, m, tm, u
@@ -80,7 +80,12 @@ class TestsFlextInfraCodegenLinkedWorktreeManifest:
         planned = {item.path: item for item in plan.files}
         tm.that(
             set(planned),
-            eq={lane / item for item in c.Infra.MAKEFILE_BOOTSTRAP_DESTINATIONS},
+            eq={
+                lane / item
+                for item in config.Infra.codegen.templates.artifact_closure(
+                    c.Infra.MAKEFILE_BOOTSTRAP_DESTINATIONS
+                )
+            },
         )
         makefile_plan = planned[lane / c.Infra.MAKEFILE_FILENAME]
         tm.that(

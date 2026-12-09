@@ -2417,6 +2417,7 @@ Infra:
             policy: full
         Makefile:
           source: base/Makefile.j2
+          requires_artifacts: [ .mise.toml, .envrc ]
           # The generic conform engine is the single Makefile owner for every
           # profile; every profile renders the same local verb bodies. A
           # project never owns a verb: customisation lives exclusively in

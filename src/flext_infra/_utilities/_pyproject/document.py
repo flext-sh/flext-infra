@@ -76,15 +76,16 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
                 f"pyproject is not valid TOML: {pyproject_path}",
             )
         groups = u.Cli.toml_mapping_path(payload, (c.Infra.DEPENDENCY_GROUPS,))
-        if groups is not None:
-            for group in (str(c.Infra.DEV), c.Infra.DependencyGroup.CODEGEN):
-                selected = cls.dependency_group_name(tuple(groups), str(group))
-                if selected not in groups:
-                    continue
-                custom = cls.custom_dev_additions(payload, text.value, group=selected)
-                if custom.failure:
-                    return r[t.JsonMapping].from_failure(custom)
-                groups[selected] = cls.dependency_group_wire(custom.value)
+        if groups is None:
+            return r[t.JsonMapping].ok(payload)
+        for group in (str(c.Infra.DEV), c.Infra.DependencyGroup.CODEGEN):
+            selected = cls.dependency_group_name(tuple(groups), str(group))
+            if selected not in groups:
+                continue
+            custom = cls.custom_dev_additions(payload, text.value, group=selected)
+            if custom.failure:
+                return r[t.JsonMapping].from_failure(custom)
+            groups[selected] = cls.dependency_group_wire(custom.value)
         return r[t.JsonMapping].ok(payload)
 
     @staticmethod

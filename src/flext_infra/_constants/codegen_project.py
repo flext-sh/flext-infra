@@ -212,7 +212,7 @@ class FlextInfraConstantsCodegenProject(FlextInfraConstantsConfig):
     MAKEFILE_BOOTSTRAP_DESTINATIONS: ClassVar[frozenset[str]] = frozenset({
         FlextInfraConstantsSharedInfra.MAKEFILE_FILENAME,
     })
-    "The Makefile surface: the generated Makefile alone."
+    "Makefile surface roots; the artifact catalog owns their dependency closure."
     BOOTSTRAP_GENERATION_PASSES_MAX: ClassVar[int] = 4
     "Generation passes a new project's bootstrap may take to reach its fixed point."
     MISE_LOCK_ANNOTATION: ClassVar[str] = "~"
