@@ -398,7 +398,6 @@ class FlextInfraUtilitiesPyprojectUvSources(FlextInfraUtilitiesPyprojectRequirem
             if found and found[0] != name:
                 u.Cli.toml_remove_key_if_present(sources, found[0])
             u.Cli.toml_sync_value(sources, name, expected)
-        u.Cli.toml_remove_key_if_present(uv, "workspace")
         if members:
             native_workspace = u.Cli.toml_ensure_table(uv, "workspace")
             u.Cli.toml_sync_value(native_workspace, "members", [])
@@ -407,6 +406,8 @@ class FlextInfraUtilitiesPyprojectUvSources(FlextInfraUtilitiesPyprojectRequirem
                 "exclude",
                 tuple(member.path.as_posix() for member in members),
             )
+        else:
+            u.Cli.toml_remove_key_if_present(uv, "workspace")
         return r[Sequence[str]].ok(tuple(sorted(names)))
 
     @classmethod
