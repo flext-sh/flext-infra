@@ -373,10 +373,11 @@ class FlextInfraUtilitiesPyprojectUvSources(FlextInfraUtilitiesPyprojectRequirem
                 "candidate source overrides local members: "
                 + ", ".join(sorted(conflicting)),
             )
-        sources = u.Cli.toml_ensure_table(uv, "sources")
-        declared = u.json_mapping_adapter().validate_python(
-            u.Cli.toml_unwrap_item(sources)
+        payload = dict(
+            u.json_mapping_adapter().validate_python(u.Cli.toml_unwrap_item(uv))
         )
+        sources = u.Cli.toml_mapping_ensure_table(payload, "sources")
+        declared = dict(sources)
         legacy: t.JsonValue = {"workspace": True}
         for member in members:
             name = canonicalize_name(member.distribution)
@@ -396,17 +397,15 @@ class FlextInfraUtilitiesPyprojectUvSources(FlextInfraUtilitiesPyprojectRequirem
                     f"native source: {name}",
                 )
             if found and found[0] != name:
-                u.Cli.toml_remove_key_if_present(sources, found[0])
-            u.Cli.toml_sync_value(sources, name, expected)
-        u.Cli.toml_remove_key_if_present(uv, "workspace")
+                del sources[found[0]]
+            sources[name] = expected
         if members:
-            native_workspace = u.Cli.toml_ensure_table(uv, "workspace")
-            u.Cli.toml_sync_value(native_workspace, "members", [])
-            u.Cli.toml_sync_string_list(
-                native_workspace,
-                "exclude",
-                tuple(member.path.as_posix() for member in members),
-            )
+            native_workspace = u.Cli.toml_mapping_ensure_table(payload, "workspace")
+            native_workspace["members"] = list[t.JsonValue]()
+            native_workspace["exclude"] = [member.path.as_posix() for member in members]
+        else:
+            payload.pop("workspace", None)
+        u.Cli.toml_sync_document_values(uv, payload, prune=True)
         return r[Sequence[str]].ok(tuple(sorted(names)))
 
     @classmethod

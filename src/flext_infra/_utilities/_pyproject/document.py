@@ -38,14 +38,24 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
     def declared_dependency_payload(
         cls,
         pyproject_path: Path,
+        *,
+        regenerate_managed_tools: bool = False,
+        source_only: bool = False,
     ) -> p.Result[t.JsonMapping]:
         """Read owner-recovered TOML without admitting generated group inputs.
 
+        The default retains the complete JSON-compatible document. Source
+        detection admits only requirement and workspace-source leaves, so
+        unrelated native TOML values do not enter its JSON boundary.
+
         Returns:
-            The parsed mapping with authored dependency-group entries only.
+            The complete mapping or requested source leaves, with authored
+            dependency-group entries only.
 
         """
-        text = cls.live_pyproject_text(pyproject_path)
+        text = cls.live_pyproject_text(
+            pyproject_path, regenerate_managed_tools=regenerate_managed_tools
+        )
         if text.failure:
             if text.error_code == c.ErrorCode.VALIDATION_ERROR:
                 text = text.map_error(
@@ -54,22 +64,55 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
                     ),
                 )
             return r[t.JsonMapping].from_failure(text)
-        payload = u.Cli.toml_mapping_from_text(text.value)
+        if source_only:
+            document = u.Cli.toml_read_document(pyproject_path, source=text.value)
+            if document.failure:
+                return r[t.JsonMapping].from_failure(document)
+            payload = cls._dependency_source_payload(document.value)
+        else:
+            payload = u.Cli.toml_mapping_from_text(text.value)
         if payload is None:
             return r[t.JsonMapping].fail(
                 f"pyproject is not valid TOML: {pyproject_path}",
             )
         groups = u.Cli.toml_mapping_path(payload, (c.Infra.DEPENDENCY_GROUPS,))
-        if groups is not None:
-            for group in (str(c.Infra.DEV), c.Infra.DependencyGroup.CODEGEN):
-                selected = cls.dependency_group_name(tuple(groups), str(group))
-                if selected not in groups:
-                    continue
-                custom = cls.custom_dev_additions(payload, text.value, group=selected)
-                if custom.failure:
-                    return r[t.JsonMapping].from_failure(custom)
-                groups[selected] = cls.dependency_group_wire(custom.value)
+        if groups is None:
+            return r[t.JsonMapping].ok(payload)
+        for group in (str(c.Infra.DEV), c.Infra.DependencyGroup.CODEGEN):
+            selected = cls.dependency_group_name(tuple(groups), str(group))
+            if selected not in groups:
+                continue
+            custom = cls.custom_dev_additions(payload, text.value, group=selected)
+            if custom.failure:
+                return r[t.JsonMapping].from_failure(custom)
+            groups[selected] = cls.dependency_group_wire(custom.value)
         return r[t.JsonMapping].ok(payload)
+
+    @staticmethod
+    def _dependency_source_payload(document: t.Cli.TomlDocument) -> t.JsonMapping:
+        """Admit only the native leaves consumed by dependency-source detection.
+
+        Returns:
+            Present requirement and workspace-source leaves in their native shape.
+
+        """
+        native = document.unwrap()
+        payload: t.JsonDict = {}
+        for path in (
+            (c.Infra.PROJECT, c.Infra.DEPENDENCIES),
+            (c.Infra.PROJECT, c.Infra.OPTIONAL_DEPENDENCIES),
+            (c.Infra.DEPENDENCY_GROUPS,),
+            (c.Infra.TOOL, "uv", "sources"),
+        ):
+            value: object = native
+            for segment in path:
+                if not isinstance(value, Mapping) or segment not in value:
+                    break
+                value = value[segment]
+            else:
+                parent = u.Cli.toml_mapping_ensure_path(payload, path[:-1])
+                parent[path[-1]] = u.json_value_adapter().validate_python(value)
+        return payload
 
     @staticmethod
     def recover_live_pyproject_text(raw: str) -> p.Result[str]:
@@ -192,16 +235,15 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
                     ),
                 )
             return result_type.from_failure(live)
-        # The facade returns None for unparseable text rather than raising, so
-        # the invalid case is named here instead of reaching model_validate as
-        # a None that fails with a shape error about the wrong subject.
-        payload = u.Cli.toml_mapping_from_text(live.value)
-        if payload is None:
-            return result_type.fail(
-                f"cannot read project metadata from {project_root}: "
-                f"{c.PYPROJECT_FILENAME} is not valid TOML",
+        parsed = u.Cli.toml_read_document(path, source=live.value)
+        if parsed.failure:
+            return result_type.from_failure(parsed).map_error(
+                lambda error: (
+                    f"cannot read project metadata from {project_root}: {error}"
+                ),
             )
         try:
+            payload = parsed.value.unwrap()
             document = m.PyprojectDocument.model_validate(payload)
             packaging = m.Infra.ProjectPackagingDeclaration.model_validate(payload)
             metadata = u.build_project_metadata(project_root, document)
@@ -300,30 +342,6 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
         if not payload:
             return {}
         return payload
-
-    @classmethod
-    def sync_document_values(
-        cls,
-        document: t.Cli.TomlDocument | t.Cli.TomlTable,
-        payload: t.JsonMapping,
-    ) -> None:
-        """Synchronize changed semantic values through the original TOML tree."""
-        for key, value in payload.items():
-            if u.Cli.toml_value(document, key) == value:
-                continue
-            child = u.Cli.toml_table_child(document, key)
-            if child is not None and isinstance(value, Mapping):
-                cls.sync_document_values(child, value)
-            elif isinstance(value, list) and all(
-                isinstance(item, str) for item in value
-            ):
-                u.Cli.toml_sync_string_list(
-                    document,
-                    key,
-                    tuple(item for item in value if isinstance(item, str)),
-                )
-            else:
-                u.Cli.toml_sync_value(document, key, value)
 
     @staticmethod
     def tool_flext_meta(project_root: Path) -> t.JsonMapping:
@@ -993,18 +1011,6 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
         payload = u.Cli.toml_as_mapping(source)
         if payload is None:
             return r[str].fail("canonical pyproject document is not a TOML mapping")
-        tool = u.Cli.toml_mapping_child(payload, c.Infra.TOOL)
-        if tool is not None:
-            uv = u.Cli.toml_mapping_child(tool, "uv")
-            if uv is not None:
-                payload = u.json_mapping_adapter().validate_python({
-                    **payload,
-                    c.Infra.TOOL: {
-                        **tool,
-                        "uv": {key: uv[key] for key in sorted(uv)},
-                    },
-                })
-        normalized = u.Cli.toml_document_from_mapping(payload)
         groups = u.Cli.toml_table_child(source, c.Infra.DEPENDENCY_GROUPS)
         if groups is not None:
             for group in (str(c.Infra.DEV), c.Infra.DependencyGroup.CODEGEN):
@@ -1018,11 +1024,11 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
                 if custom.failure:
                     return r[str].from_failure(custom)
                 FlextInfraUtilitiesPyprojectOverlay.sync_member_dev_provenance(
-                    normalized,
+                    source,
                     custom=custom.value,
                     group=group,
                 )
-        rendered = u.Cli.toml_dumps(normalized)
+        rendered = u.Cli.toml_dumps(source)
         if u.Cli.toml_parse_text(rendered) is None:
             return r[str].fail("canonical pyproject rendering produced invalid TOML")
         return r[str].ok(rendered)
@@ -1081,28 +1087,12 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
 
         """
         cls._remove_legacy_tooling(source)
+        u.Cli.toml_ensure_tool_table(source)
         project = u.Cli.toml_table_child(source, c.Infra.PROJECT)
         optional = (
             u.Cli.toml_table_child(project, c.Infra.OPTIONAL_DEPENDENCIES)
             if project is not None
             else None
-        )
-        deptry = u.Cli.toml_ensure_path(source, (c.Infra.TOOL, c.Infra.DEPTRY))
-        u.Cli.toml_sync_string_list(
-            deptry,
-            "optional_dependencies_dev_groups",
-            [
-                group
-                for group in (
-                    FlextInfraUtilitiesNativeTooling.native_tool_setting(
-                        config.Infra.tooling,
-                        c.Infra.DEPTRY,
-                        "optional_dependencies_dev_groups",
-                        TypeForm(Sequence[str]),
-                    )
-                )
-                if optional is not None and group in optional
-            ],
         )
         typecheck_paths = cls._sync_typecheck_paths(source)
         if typecheck_paths.failure:
@@ -1125,6 +1115,23 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
         )
         if sources_result.failure:
             return r[bool].from_failure(sources_result)
+        deptry = u.Cli.toml_ensure_path(source, (c.Infra.TOOL, c.Infra.DEPTRY))
+        u.Cli.toml_sync_string_list(
+            deptry,
+            "optional_dependencies_dev_groups",
+            [
+                group
+                for group in (
+                    FlextInfraUtilitiesNativeTooling.native_tool_setting(
+                        config.Infra.tooling,
+                        c.Infra.DEPTRY,
+                        "optional_dependencies_dev_groups",
+                        TypeForm(Sequence[str]),
+                    )
+                )
+                if optional is not None and group in optional
+            ],
+        )
         provenance_result = cls._validate_dependency_provenance(
             source,
             workspace=workspace,
