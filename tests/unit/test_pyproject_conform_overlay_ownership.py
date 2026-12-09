@@ -66,7 +66,7 @@ class TestsFlextInfraPyprojectConformOverlayOwnership(
                 options=options,
             )
         )
-        tm.that(repeated, eq=rendered)
+        tm.that(repeated, eq=rendered, msg=f"first={rendered!r}\nsecond={repeated!r}")
 
     @staticmethod
     def test_overlay_keeps_an_authored_direct_reference() -> None:
