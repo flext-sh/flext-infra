@@ -32,6 +32,7 @@ Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 - [Runtime environment](#runtime-environment)
   - [Heavy-gate admission (ADR-032)](#heavy-gate-admission-adr-032)
   - [Check engine contract](#check-engine-contract)
+- [Setup orchestration and shared capabilities](#setup-orchestration-and-shared-capabilities)
 - [Mise toolchain](#mise-toolchain)
   - [Self-Managed Mise and Reality Proof (mise-proof)](#self-managed-mise-and-reality-proof-mise-proof)
   - [Generation Staging, Transaction Journals, and Modernization](#generation-staging-transaction-journals-and-modernization)
@@ -276,15 +277,33 @@ selectors through `make.native_environment_unset` and pass the elected root and
 interpreter explicitly. Verification does not rewrite locks. The new upgrade
 route remains a target until native help and execution prove it.
 
-Infra maintenance is requested with `/infra-maintain <full PR head SHA>` in
-the PR conversation. The integration branch owns the issue-comment workflow.
-A repository writer can request native generation and upgrade for an open
-same-repository PR at that exact head. The runner builds with read-only
-repository permissions. A separate job constructs an immutable Git candidate
-from the native Makefile, package metadata and locks. The connector compares
-the candidate against the requested parent and advances the PR ref with an
-expected-head lease and `force=false`. This publication triggers ordinary
-PR validation. Approval CI continues to install frozen locks.
+The integration branch owns the issue-comment workflow for exact-head
+operations on an open same-repository PR. Its authored template adds projection-only
+generation to native maintenance. A repository writer requests
+`/infra-maintain <full PR head SHA>` for native Makefile/package generation,
+upgrade, frozen setup and checking. Its outputs remain Makefile,
+pyproject.toml, uv.lock and mise.lock.
+
+`/infra-generate <full PR head SHA>` requests projection generation from the
+installed locked runtime, independently of dependency upgrade. It invokes the
+public `codegen generate` surfaces makefile, pyproject, mise-config, envrc and
+workflows. The existing surface contract and captured codegen inputs supply
+the destination list, including the declared workflows and
+`.pre-commit-config.yaml`. No workflow filename inventory is copied into the
+runner. The operation compares lock bytes and modes before and after both
+generation passes and qualification. A second pass must preserve every
+projection byte, mode and absence. Frozen setup and checking must preserve that
+fixed point. Any unexpected tracked or untracked destination blocks export.
+
+Both operations build with read-only repository permissions. A separate job
+rechecks the requested PR head, validates the generation payload's bounded
+paths and creates an immutable Git candidate from the native outputs. It
+executes no candidate code and advances no ref. The connector compares the
+candidate against the requested parent and advances the PR ref with an
+expected-head lease and `force=false`, triggering ordinary PR validation.
+Approval CI continues to install frozen locks. The generation listener becomes
+available only after the canonical producer has regenerated and published the
+workflow; changing its template alone does not activate it.
 
 Bootstrap rollout uses the existing declared `codegen generate` surfaces for makefile,
 pyproject, mise-config, envrc and workflows. Each retains normal native admission and
@@ -292,6 +311,66 @@ publication. Component publication does not replace full generation acceptance o
 justify a speed claim against a larger workload. The input-stage log includes its
 native PID so profile/process evidence is bound to that invocation, not a shared
 latest-artifact filename.
+
+The setup integration owner also requires native lazy-export publication in the
+initial authorized bootstrap. Its authored
+`src/flext_infra/workspace/setup_integration.py` declares
+`FlextInfraWorkspaceSetupIntegration` in `__all__`; the owning public package is
+`flext_infra.workspace`. The root package and `services` need no new export for
+this class. The existing workspace route owner already publishes both commands.
+
+Use the following order in the exact candidate's installed locked runtime:
+
+1. Keep the bootstrap importable while its generated workspace initializer is
+   stale. A package-level import of the new class in the generation executor
+   would require that export before generation could repair it. The workspace
+   route table also resolves both setup handlers when any workspace command is
+   registered.
+
+2. Publish the selected package through the existing public generator:
+
+    ```bash
+    .venv/bin/flext-infra codegen generate --root "$PWD" --scope self \
+      --what lazy-init --module flext_infra.workspace
+    ```
+
+    The required destination is
+    `src/flext_infra/workspace/__init__.py`. The native generation receipt owns
+    the complete path cohort, including any selected descendants and coupled
+    dependencies. Preserve that cohort; do not replace it with a manually
+    predicted file list or edit the initializer. The separate
+    `codegen lazy-init` command checks drift and does not publish.
+
+3. Once that native cohort exists in the bootstrap checkout, migrate the
+   authored consumers to their existing package aliases:
+   `workspace_services.FlextInfraWorkspaceSetupIntegration.authorize_envrc` in
+   `codegen/_conform/execute.py`, and
+   `workspace.FlextInfraWorkspaceSetupIntegration.authorize_environments` /
+   `workspace.FlextInfraWorkspaceSetupIntegration.install_hooks` in
+   `services/cli_routes_workspace.py`. Remove their direct imports from
+   `workspace.setup_integration`. Generation does not rewrite authored consumer
+   imports; this source change follows the existing import/refactoring owner.
+
+4. Repeat the same native generation after the consumer change, then qualify
+   the coherent source-and-projection candidate through frozen setup, checking
+   and the real public setup integration tests. Preserve lock bytes and modes
+   and require the generated cohort to remain at its fixed point before
+   publication.
+
+Lazy-init has a dynamic surface contract: its `destinations` is `None`. It is
+not another component of the bounded `/infra-generate` payload. Its existing
+path guard remains unchanged; the initial authorized bootstrap owns this
+additional native surface and its receipt.
+
+This reconciliation retains the integration branch's checked-in Makefile, Make
+protocol projection, Mise configuration, workflow and workspace initializer.
+Their source changes still require native publication, together with the generated
+Make commands guide whose source belongs to the parent workspace. The retained
+projections do not activate the new listener or lazy exports; the retained Makefile
+does not invoke the new setup integration routes.
+Current provider adoption, native projection publication and the declared CI remain
+unqualified for this combined candidate. The resolved maintenance review remains
+closed; this status records the remaining publication work.
 
 A read-only conformance CHECK keeps the stale-projection failure and reports each
 pending destination's observed and normalized desired SHA256 digests, modes and
@@ -657,6 +736,10 @@ policy retain their existing explicit rendering and attestation boundaries.
 Release-version starts its lane from a clean checkout on the integration branch
 (see [Durable Git state capture, Git primitives and lane
 publication](git-state-capture.md#git-primitives-and-lane-publication)).
+A published release lane leaves `HEAD` at its produced commit; a no-op retains the
+starting commit. The workflow reads that native result instead of deriving the
+version or release decision itself.
+
 The scoped Git API separates `prepare_publication`, `publication_scope`, and
 `commit_publications`. Its live admission binds the prior ownership, integration
 tip, caller ref and exact original index. Native producers retain their original
@@ -670,9 +753,45 @@ not ignore a path by name or modify the shared index. The owned ref is published
 through a native ref transaction after hook, original-index and fresh-tip checks,
 without switching the caller's checkout. New or copied admission/receipt models
 cannot replace the original live authority.
-The release workflow dispatch takes one optional `tag`. Tag dispatch retains the
-existing publication path; dispatch without a tag, like a push, validates the
-event's exact SHA through canonical CI and then runs versioning only.
+The generated Release workflow observes completed `CI` runs through `workflow_run`
+on the declared integration branch. Automatic versioning admits only a successful
+`push` run from the same repository, branch and `.github/workflows/ci.yml` path,
+with a nonempty `head_sha`. Identity checks out `workflow_run.head_sha` and verifies
+that `HEAD` is that exact commit. The triggering run's canonical setup, primary
+check and incremental tests are the automatic candidate proof; Release does not
+repeat them for the same SHA. A failed, cancelled, skipped or unrelated run admits
+no release effect. `workflow_run` uses the default branch's workflow definition,
+so that generated definition must be merged into the default branch before this
+trigger can execute; its event SHA is not the upstream candidate SHA.
+
+Dispatch retains the optional `tag` input and always runs canonical candidate CI.
+Tag dispatch keeps the existing publication path. Dispatch without a tag validates
+the event's exact SHA and runs versioning only. Reusable CI retains the caller's
+event context, including Infra's authored `make tests-full` qualification for
+`workflow_dispatch`; successful push CI never substitutes for that manual scope.
+`make release-version` remains the sole owner of planning and release-lane effects.
+Its final nonempty SHA receives `version-ci` only when it differs from the candidate
+already approved by upstream or manual CI. An unchanged SHA reuses that proof;
+a produced release commit still receives its own blocking CI because token-created
+pull requests do not trigger another workflow automatically. Publication continues
+to require explicit tag dispatch and successful candidate CI.
+
+Automatic `version-ci` inherits `workflow_run` and attempts the configured
+exact-key cache restore. The current save policy admits only branch pushes and
+explicit dispatch, so this run does not save a cache. A version stamp can change
+the cache key through `pyproject.toml` while leaving the locks unchanged. A
+subsequent branch push may install cold and save the new entry. This affects
+cache reuse; the required checks and test coverage remain unchanged.
+
+Release serializes its effects by the upstream integration branch or dispatch ref
+with `cancel-in-progress: false`. Its group is distinct from called CI groups,
+which retain their event and exact-candidate identities. Both `version` and
+`version-ci` use explicit `!cancelled()` and dependency-result checks to prevent
+the skipped manual `candidate-ci` from suppressing them transitively. `version`
+admits that skipped dependency only after a successful upstream identity;
+`version-ci` requires successful identity and version jobs and a new, nonempty SHA.
+A skipped or failed identity never supplies approval. Release-plan and Docs
+build/check retain their independent existing contracts.
 The lifecycle separates three explicit operations: generation projects native
 declarations from their owners, explicit upgrade resolves and writes locks, and
 setup installs them without rewriting manifests, locks, source pins or versions.
@@ -2122,7 +2241,9 @@ Every generated `direnv` invocation, in Make and in `.envrc` publication, runs t
 executable the project's locked Mise toolchain resolves (`mise which direnv`), never
 a `direnv` found on the caller's `PATH`.
 Make verbs declare their activation requirement in `make.verbs`; activation is
-required by default before handlers and hooks. `make check` keeps that boundary:
+required by default before handlers and hooks. Activated verbs with custom hooks
+share the public runner after environment validation. Verbs without activation
+retain their physical-interpreter prerequisite. `make check` keeps that boundary:
 a missing or invalid environment stops before hooks or convergence. A local check
 then converges generation, repairs and formatting through its private phase
 handlers; those handlers do not declare public `gen`, `fix` or `fmt` verbs.
@@ -3266,6 +3387,70 @@ without the gate's interpreter binding resolves whichever interpreter its proces
 finds first and is therefore invalid evidence; checker results count only from the
 gate's own invocation in the real tree under the project configuration.
 
+## Setup orchestration and shared capabilities
+
+Revision 2026-12-08.4; supersedes 2026-12-08.3 — Marlon Costa
+<marlon.costa@datacosmos.com.br>, Datacosmos.
+
+The Makefile exposes the project interface and performs the cold native
+provisioning that must precede Python. After provisioning, workspace operations
+compose the existing package capabilities. Moving code into a helper does not
+justify another process runner, file publisher, configuration loader or command
+registry.
+
+| Responsibility                                                         | Existing owner                                                           | Infra orchestration                                                          |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| Typed requests, results and original failure metadata                  | `flext-core` models and `r`                                              | Compose the declared request and propagate the first failure.                |
+| Native processes, explicit environment removals, deadlines and signals | `flext-cli` `ProcessOptions`, `run_live` and `capture`                   | Select the operation and its authenticated runtime.                          |
+| File observations, reentrant locks, guarded publication and modes      | `flext-cli` `FileChange`, `file_changes_lock` and `publish_file_changes` | Plan only the hook sections owned by setup.                                  |
+| Tools and native platform resolution                                   | Mise and `u.Infra.managed_mise_binary`                                   | Consume the committed tool identity without selecting an ambient executable. |
+| Python packages and committed resolution                               | uv and the project's `pyproject.toml`                                    | Setup installs frozen inputs; upgrade owns resolution and lock writes.       |
+| Git membership, checkout identity and runtime topology                 | Existing Infra Git and workspace owners                                  | Validate every governed target before the first integration effect.          |
+
+The public `workspace authorize-environments` and `workspace install-hooks`
+operations run after native provisioning. Their request is the existing
+`WorkspaceRequest`; neither operation provisions a second runtime. Setup
+authorizes existing environment projections in all governed checkouts. Codegen
+uses the same authorization owner with only the paths it actually published.
+A missing governed checkout is an error, including a declared member without
+Python metadata. An explicitly unmanaged member remains outside the operation.
+
+Hook publication preserves foreign bytes and changes only setup's marked
+sections. The validator runs before foreign integrations and a failed validator
+stops the hook. Linked worktrees resolve the invoking checkout at execution time.
+The pre-push section restores Git's reference input for the following owners.
+The native Prek installer cannot replace this policy directly: its legacy hook
+runs before its managed gates, whereas the FLEXT validator must run first.
+
+The implementation reuses the file, process and runtime APIs in the committed
+dependency graph. The historical native maintenance output
+[3099fc2a](https://github.com/flext-sh/flext-infra/commit/3099fc2aec2adcd08da22529fc69d7c4d00822e9)
+resolved
+[flext-cli 947e9c35](https://github.com/flext-sh/flext-cli/tree/947e9c35399a64d7a625bd71dc51c015455ecee3)
+and
+[flext-core c4d82172](https://github.com/flext-sh/flext-core/tree/c4d8217256209095f5d09743d9a526d427cdeb1c).
+That receipt belongs to its historical revision. This reconciliation retains the
+integration lock `77d7f03321e7070abbe97af9180f026b4343c58a`, produced natively by
+[644ad85a](https://github.com/flext-sh/flext-infra/commit/644ad85a77b471983a098ec02ed005dcd43f1d65),
+with CLI `9f33897a` and Core `340470b3`. It preserves the newer dependency pins
+without byte reconciliation. It does not qualify adoption of current providers
+or this combined source. Only native `make upg` writes the resolved locks.
+
+The [historical CI receipt](https://github.com/flext-sh/flext-infra/actions/runs/47853469043)
+for `3204b837db0c8103e0198d8aae757b665098151d` records ten public setup integration
+cases passing on 2026-12-07 through the then-declared focused route:
+
+```sh
+.venv/bin/flext-infra workspace tests --repository-root "$PWD" --scope self --file tests/unit/workspace/test_setup_integration.py
+```
+
+That receipt belongs to the historical revision. The current reconciliation retains
+the test sources and markers and removes the ad hoc `post-tests` selector hook.
+The declared CI sequence is `make setup`, `make check` and `make tests`; normal
+Testmon selection remains owned by the test runner. A manual file selector is not
+a new closure gate or proof that the current candidate exercised those ten cases.
+Native generation remains a separate operation, never a test-hook side effect.
+
 ## Mise toolchain
 
 ### Self-Managed Mise and Reality Proof (`mise-proof`)
@@ -3298,6 +3483,21 @@ global configuration has the distinct path `.mise/config.toml` under that same
 runtime owner; its absence does not select the operator's global configuration.
 Project resolution writes the project lock in project scope. It never classifies
 the project manifest as global or updates unrelated host tools.
+
+The Mise template declares native `auto_install = false`, matching Make's
+`MISE_AUTO_INSTALL=0` admission. The retained Mise projection still requires native
+generation to adopt that declaration. Setup and upgrade install explicitly;
+runtime commands consume the installed toolchain. This setting does not
+authenticate a same-named binary on `PATH`, so exact executable selection still
+uses `mise which`. The pinned release documents this setting in
+[its native configuration](https://github.com/jdx/mise/blob/v2026.12.1/settings.toml).
+
+The Makefile template declares acquisition, staging cleanup, network admission
+and locked tool installation once with `override define`. Each existing recipe
+expands those operations inside its own shell, preserving its exit status,
+traps and native jobserver descriptors. A present acquisition executable that
+fails its version probe stops with that failure; it never selects installation
+as recovery.
 
 Only explicit generation publishes a changed Makefile. Upgrade consumes that
 projection and never regenerates it or reinvokes itself after publication.
@@ -5082,6 +5282,44 @@ methods without their binding. Native method/receiver identity audits remain
 diagnostic evidence; the unneeded leaf-receiver rewrite was not published.
 
 ## Service foundation
+
+Expected failures follow
+[FLEXT ADR-001](https://github.com/flext-sh/flext/blob/6051b2dedb0c103a4dfa7144e0bd0945ce96f32e/docs/architecture/adr/001-railway-oriented-programming.md#decision).
+The service or CLI that understands the operation owns its treatment and logging.
+APIs retain the original Result or declared exception, including cause, code and
+structured data. Independent healthy work continues under its declared policy;
+failed or unreached work remains explicit in the aggregate outcome.
+
+Core's public `u.trace`, `u.debug`, `u.info`, `u.warning`, `u.error` and
+`u.fatal` methods own structured logging. Infra must not add another logger,
+infer recovery from a message or emit the same failure at each propagation layer.
+WARNING requires evidence of no functional impact. ERROR records verified recovery,
+or a daemon's declared permission to continue after failure. The final failed CLI
+exit emits FATAL once, including a controlled nonzero exit; a daemon emits FATAL
+only for grave unrecoverable termination. Only the process owner or supervisor
+terminates; logging itself never exits.
+
+Native finding severities, original child statuses and gate verdicts remain report
+data; operational logging cannot rewrite them. Expected input rejection retains its
+typed failure or declared exception contract and never becomes a success string.
+The installed provider and public boundary still require runtime qualification;
+this source reconciliation does not establish that terminal adoption.
+
+Hook publication and the existing no-validator retirement rule use `u.info`.
+The service preserves the elected Core composition and threshold; it neither creates
+a logger nor configures its sinks. These completed operations do not invent a
+recovered failure or change the original failure returns. Native OSError or ValueError
+from a diagnostic sink returns through the service's existing Result boundary with
+its original cause. Notification failure does not roll back files already published.
+
+The real no-validator test elects INFO and requires one diagnostic while retaining
+its filesystem and provisioning checks. A public CLI service test closes its real
+synchronous sink and requires a failed Result, original ValueError and traceback,
+with the already-published foreign hook bytes preserved.
+
+Cold Make/Mise/uv bootstrap retains native stderr, statuses and early receipts;
+this logging contract does not introduce Python or an installed SDK before
+provisioning succeeds.
 
 The project service foundation must preserve the local service and its canonical
 command-context inheritance through the public `s` export. Rebinding an imported

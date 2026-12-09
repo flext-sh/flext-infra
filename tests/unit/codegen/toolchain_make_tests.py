@@ -27,9 +27,15 @@ class TestsFlextInfraToolchainMake:
             encoding=c.DEFAULT_ENCODING,
         )
 
+    @u.Tests.fixture
     @staticmethod
-    def test_setup_preserves_a_present_bootstrap_failure(tmp_path: Path) -> None:
-        """A damaged executable stops setup before acquisition can replace its error."""
+    def bootstrap_failure_project(tmp_path: Path) -> tuple[Path, Path]:
+        """Render the real project before its bootstrap executable is damaged.
+
+        Returns:
+            The project root and its admitted native Mise executable.
+
+        """
         native = tm.ok(
             u.Infra.managed_mise_self(tm.not_none(u.Infra.project_root(Path(__file__))))
         )
@@ -44,9 +50,20 @@ class TestsFlextInfraToolchainMake:
             ),
         )
         TestsFlextInfraToolchainMake._render_project(project)
+        return project, native
+
+    @staticmethod
+    def test_setup_preserves_a_present_bootstrap_failure(
+        tmp_path: Path,
+        bootstrap_failure_project: tuple[Path, Path],
+    ) -> None:
+        """A damaged executable stops setup before acquisition can replace its error."""
+        project, native = bootstrap_failure_project
         toolchain = tm.ok(u.Infra.load_codegen_policy(project)).toolchain
         storage = tmp_path / "mise-data"
-        bootstrap = storage / toolchain.mise_bootstrap_binary
+        bootstrap = storage / (
+            toolchain.mise_bootstrap_binary + (".exe" if os.name == "nt" else "")
+        )
         bootstrap.parent.mkdir(parents=True)
         with native.open("rb") as stream:
             damaged = stream.read(8)

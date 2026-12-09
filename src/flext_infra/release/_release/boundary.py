@@ -121,18 +121,18 @@ class FlextInfraReleaseReleaseBoundary(FlextInfraProjectSelectionServiceBase[boo
 
         """
         name, path = target
-        return m.Infra.BuildRecord(
-            project=name,
-            path=str(path.resolve()),
-            exit_code=exit_code,
-            log=str(log.resolve()),
-            artifacts=tuple(artifacts),
-            commit_oid=source[0].commit_oid if source is not None else None,
-            source_date_epoch=source[0].source_date_epoch
-            if source is not None
-            else None,
-            source_license_sha256=source[1] if source is not None else None,
-        )
+        return m.Infra.BuildRecord.model_validate({
+            "project": name,
+            "path": str(path.resolve()),
+            "exit_code": exit_code,
+            "log": str(log.resolve()),
+            "artifacts": tuple(artifacts),
+            "commit_oid": source[0].commit_oid if source is not None else None,
+            "source_date_epoch": (
+                source[0].source_date_epoch if source is not None else None
+            ),
+            "source_license_sha256": source[1] if source is not None else None,
+        })
 
 
 __all__: list[str] = ["FlextInfraReleaseReleaseBoundary"]

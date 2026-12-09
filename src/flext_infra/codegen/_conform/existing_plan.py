@@ -200,7 +200,9 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
             frozenset({c.Infra.ENVRC_FILENAME}),
             frozenset({c.Infra.GITIGNORE}),
             frozenset({c.Infra.MISE_TOML_FILENAME}),
-            c.Infra.MAKEFILE_BOOTSTRAP_DESTINATIONS,
+            codegen.templates.artifact_closure(
+                c.Infra.MAKEFILE_BOOTSTRAP_DESTINATIONS
+            ),
         }:
             return None
         return self._plan_existing_bootstrap(
@@ -855,28 +857,28 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         root = target.root
         repository = target.repository
         project, metadata = identity
-        return m.Infra.ToolingContextRequest(
+        return m.Infra.ToolingContextRequest.model_validate({
             # The declared runtime root (Make's RUNTIME_ROOT) owns the
             # environment; undeclared, runtime_environment_dir derives the
             # superproject root for a submodule and the checkout's own root
             # otherwise.
-            environment_dir=u.Infra.runtime_environment_dir(
+            "environment_dir": u.Infra.runtime_environment_dir(
                 root, runtime_root=settings.fetch_global().Infra.runtime_root
             ),
-            planned_sources={
+            "planned_sources": {
                 plan.path: plan.desired_content.decode(c.DEFAULT_ENCODING)
                 for plan in planned
                 if plan.path.suffix == c.Infra.EXT_PYTHON
                 and plan.desired_content is not None
             },
-            project_name=repository.distribution,
-            package_name=metadata.package_name,
-            path=root / c.PYPROJECT_FILENAME,
-            codegen=codegen,
-            runtime_dependency_overlay=project.runtime_dependency_overlay,
-            declared_project_dependencies=tuple(metadata.project.dependencies),
-            topology=self._existing_topology(target, codegen),
-        )
+            "project_name": repository.distribution,
+            "package_name": metadata.package_name,
+            "path": root / c.PYPROJECT_FILENAME,
+            "codegen": codegen,
+            "runtime_dependency_overlay": project.runtime_dependency_overlay,
+            "declared_project_dependencies": tuple(metadata.project.dependencies),
+            "topology": self._existing_topology(target, codegen),
+        })
 
     def _plan_existing_control(
         self,

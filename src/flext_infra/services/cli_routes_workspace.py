@@ -552,6 +552,20 @@ class FlextInfraWorkspaceRoutes:
             ),
             *u.Infra.result_routes((
                 (
+                    "authorize-environments",
+                    "Authorize existing direnv projections in governed local checkouts",
+                    m.Infra.WorkspaceRequest,
+                    workspace.FlextInfraWorkspaceSetupIntegration.authorize_environments,
+                    None,
+                ),
+                (
+                    "install-hooks",
+                    "Install or retire setup's managed local Git hook sections",
+                    m.Infra.WorkspaceRequest,
+                    workspace.FlextInfraWorkspaceSetupIntegration.install_hooks,
+                    None,
+                ),
+                (
                     c.Infra.VERB_TEST,
                     "Run native persistent incremental tests",
                     m.Infra.WorkspaceTestsRequest,
