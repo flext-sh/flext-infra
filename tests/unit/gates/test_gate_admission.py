@@ -18,6 +18,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
+from flext_cli import FlextCliSettings
 
 from flext_infra import FlextInfraConfig
 from tests import c, m, p, tm, u
@@ -222,6 +223,29 @@ class TestsFlextInfraGateAdmission:
         )
         tm.that(output.outcome.raw_return_code, eq=status)
         tm.that(str(tmp_path) in output.stdout, eq=True)
+        events = [
+            m.ConfigMap.model_validate_json(line)
+            for line in output.stderr.splitlines()
+        ]
+        terminal = [
+            event
+            for event in events
+            if event.get("level") == c.LogLevel.CRITICAL.lower()
+        ]
+        tm.that(
+            len(terminal), eq=int(status != c.Infra.PROCESS_SUCCESS_EXIT_CODE)
+        )
+        if status:
+            tm.that(terminal[0].get("event"), eq=f"Process exited with code {status}")
+            tm.that(
+                terminal[0].get("error_code"), eq=c.Infra.PROCESS_EXIT_ERROR_CODE
+            )
+            tm.that(
+                terminal[0].get("error_data"),
+                eq=m.Infra.ProcessExit(
+                    exit_code=status, classification="failure"
+                ).model_dump(),
+            )
 
     @classmethod
     @pytest.mark.slow
@@ -241,6 +265,9 @@ class TestsFlextInfraGateAdmission:
             The native route output, including its shell status.
 
         """
+        profile_variable = (
+            f"{FlextCliSettings.model_config.get('env_prefix')}LOGGING_PROFILE"
+        )
         return tm.ok(
             u.Cli.run_raw(
                 [
@@ -259,7 +286,10 @@ class TestsFlextInfraGateAdmission:
                 ],
                 timeout=10,
                 options=m.Cli.ProcessOptions(
-                    env=cls._environment(tmp_path, "normal"),
+                    env={
+                        **cls._environment(tmp_path, "normal"),
+                        profile_variable: "json",
+                    },
                     remove_env_keys=[c.Infra.GATE_ADMISSION_TICKET_ENV],
                 ),
             )
