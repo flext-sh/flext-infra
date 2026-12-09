@@ -2632,6 +2632,17 @@ initializer.
 
 ### Editor Settings, Pyrefly Analysis, and Tooling YAML Pairs
 
+Revision 2026-12-09.1 — Marlon Costa <marlon.costa@datacosmos.com.br>, Datacosmos.
+
+The shared Pyrefly dependency requirement is declared once in
+`Infra.codegen.scaffold.project.dev`. Project generation consumes that requirement
+by normalized distribution name, replacing stale constraints in the generated
+development group. Each checkout's native `uv.lock` records the exact release;
+only `make upg` resolves it, and `make setup` installs the frozen result. A fleet
+upgrade must regenerate the consuming declarations, resolve every governed lock
+through `make upg`, and qualify the installed checker on each exact revision.
+A successful run of an older checker does not qualify the new release.
+
 When the checkout owns the distributed configuration file, its project declaration
 uses the derived `<stem>.project.yaml` file beside that default. The local layer
 remains `<stem>.local.yaml`. This keeps project editor declarations separate from
