@@ -18,10 +18,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from flext_cli import FlextCliSettings
 
-from flext_infra import FlextInfraConfig
-from tests import c, m, p, tm, u
+from tests import FlextInfraCli, FlextInfraConfig, c, m, p, tm, u
 from tests.fixtures import TestsFlextInfraGateAdmissionHolder
 
 pytestmark = c.Tests.MARK.slow
@@ -263,6 +261,10 @@ class TestsFlextInfraGateAdmission:
             The native route output with JSON logging and its shell status.
 
         """
+        settings_type = tm.instance(
+            FlextInfraCli.runtime_bootstrap_options().settings_type,
+            p.ModelType,
+        )
         return tm.ok(
             u.Cli.run_raw(
                 [
@@ -284,7 +286,7 @@ class TestsFlextInfraGateAdmission:
                     env={
                         **cls._environment(tmp_path, "normal"),
                         (
-                            f"{FlextCliSettings.model_config['env_prefix']}"
+                            f"{settings_type.model_config['env_prefix']}"
                             "LOGGING_PROFILE"
                         ): "json",
                     },
