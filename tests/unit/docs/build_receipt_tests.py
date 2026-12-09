@@ -8,9 +8,9 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from pathlib import Path
+from traceback import extract_tb
 
-from flext_infra import FlextInfraCli
-from tests import c, m, p, t, tm, u
+from tests import FlextInfraCli, c, m, p, t, tm, u
 
 
 class TestsFlextInfraDocsBuildReceipts:
@@ -227,6 +227,9 @@ class TestsFlextInfraDocsBuildReceipts:
         tm.that(primary, is_=RuntimeError)
         tm.that(str(primary), has="Cannot unwrap failed result")
         tm.that(terminal[0].message, eq=str(primary))
+        tm.that(
+            "\n".join(primary.__notes__), has="docs build receipt publication failed"
+        )
 
         failure_note = m.ConfigMap.model_validate_json(primary.__notes__[0])
         tm.that(
@@ -253,20 +256,24 @@ class TestsFlextInfraDocsBuildReceipts:
             tm.that(stacks[0]["exc_type"], eq="RuntimeError")
             tm.that(stacks[0]["exc_value"], eq=str(primary))
             tm.that(stacks[0]["exc_notes"], eq=primary.__notes__)
-            tm.that(
-                bool(
-                    u.Cli.JSON_LIST_ADAPTER.validate_python(
-                        stacks[0]["frames"], strict=True
-                    )
-                ),
-                eq=True,
-            )
+            tm.that(stacks[0]["is_cause"], eq=False)
+            frames = [
+                u.Cli.JSON_MAPPING_ADAPTER.validate_python(value, strict=True)
+                for value in u.Cli.JSON_LIST_ADAPTER.validate_python(
+                    stacks[0]["frames"], strict=True
+                )
+            ]
+            tm.that(bool(frames), eq=True)
+            origin = extract_tb(tm.not_none(primary.__traceback__))[-1]
+            tm.that(frames[-1].get("filename"), eq=origin.filename)
+            tm.that(frames[-1].get("lineno"), eq=origin.lineno)
+            tm.that(frames[-1].get("name"), eq=origin.name)
         else:
             tm.that(terminal[0].context, lacks="stack_trace")
             tm.that(
                 captured.err,
                 has="RuntimeError: Cannot unwrap failed result",
-                lacks=["Traceback (most recent call last)", '  File "'],
+                lacks=["Traceback (most recent call last)", '  File "', "stack_trace"],
             )
         tm.that(captured.err, has="docs build receipt publication failed")
         tm.that(collision.is_dir(), eq=True)

@@ -200,9 +200,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
             frozenset({c.Infra.ENVRC_FILENAME}),
             frozenset({c.Infra.GITIGNORE}),
             frozenset({c.Infra.MISE_TOML_FILENAME}),
-            codegen.templates.artifact_closure(
-                c.Infra.MAKEFILE_BOOTSTRAP_DESTINATIONS
-            ),
+            codegen.templates.artifact_closure(c.Infra.MAKEFILE_BOOTSTRAP_DESTINATIONS),
         }:
             return None
         return self._plan_existing_bootstrap(
