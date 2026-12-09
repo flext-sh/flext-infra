@@ -399,12 +399,12 @@ class FlextInfraUtilitiesPyprojectUvSources(FlextInfraUtilitiesPyprojectRequirem
             if found and found[0] != name:
                 del sources[found[0]]
             sources[name] = expected
-        payload.pop("workspace", None)
         if members:
-            payload["workspace"] = {
-                "members": list[str](),
-                "exclude": [member.path.as_posix() for member in members],
-            }
+            native_workspace = u.Cli.toml_mapping_ensure_table(payload, "workspace")
+            native_workspace["members"] = list[str]()
+            native_workspace["exclude"] = [member.path.as_posix() for member in members]
+        else:
+            payload.pop("workspace", None)
         u.Cli.toml_sync_document_values(uv, payload, prune=True)
         return r[Sequence[str]].ok(tuple(sorted(names)))
 
