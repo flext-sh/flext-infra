@@ -188,7 +188,8 @@ class TestsFlextInfraDepsModernizerMainExtra:
         events = [
             entry
             for entry in entries
-            if entry.get("event") == f"docs pyproject TOML is invalid: {selected}"
+            if entry.get("event")
+            == f"docs pyproject TOML is invalid: {selected}: {tm.fail(expected)}"
         ]
         tm.that(len(events), eq=1)
         tm.that(events[0].get("level"), eq=c.LogLevel.CRITICAL.lower())
