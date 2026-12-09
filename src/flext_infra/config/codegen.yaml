@@ -1230,6 +1230,8 @@ Infra:
       # Layer composition appends pairs; the final occurrence replaces the whole value.
       # Environment tokens resolve against the opened workspace or standalone checkout.
       runtime_environment_token: '${runtimeEnvironment}'
+      # These consumers resolve raw paths and do not expand VS Code variables.
+      relative_runtime_keys: [ pyrefly.lspPath ]
       settings:
       - [ python-envs.workspaceSearchPaths, [ ./.venv ] ]
       - [ terminal.integrated.env.linux, { PATH: '${runtimeEnvironment}/bin:${env:PATH}', VIRTUAL_ENV: '${runtimeEnvironment}' } ]

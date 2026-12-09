@@ -711,10 +711,13 @@ class TestsFlextInfraVscodeOwnerMergePublication:
                 tm.that(projected.resolve(), eq=u.Infra.runtime_python(root))
             elif key == "pyrefly.lspPath":
                 executable = u.type_adapter(str).validate_python(doc[key])
-                projected = root / executable.removeprefix("${workspaceFolder}/")
+                projected = root / executable
+                expected_interpreter = u.Infra.runtime_python(root)
                 tm.that(
-                    projected.parent.resolve(),
-                    eq=u.Infra.runtime_python(root).parent,
+                    projected.resolve(),
+                    eq=expected_interpreter.with_name(
+                        f"{c.Infra.PYREFLY}{expected_interpreter.suffix}"
+                    ),
                 )
             else:
                 tm.that(
@@ -859,7 +862,18 @@ class TestsFlextInfraVscodeOwnerMergePublication:
         for key, expected in member_expected.items():
             if key in config.Infra.codegen.vscode.stripped_keys:
                 continue
-            tm.that(doc[key], eq=expected)
+            if key == "pyrefly.lspPath":
+                expected_interpreter = u.Infra.runtime_python(parent)
+                tm.that(
+                    Path(
+                        member, u.type_adapter(str).validate_python(doc[key])
+                    ).resolve(),
+                    eq=expected_interpreter.with_name(
+                        f"{c.Infra.PYREFLY}{expected_interpreter.suffix}"
+                    ),
+                )
+            else:
+                tm.that(doc[key], eq=expected)
         tm.that(
             doc["operator.note"],
             eq="${workspaceFolder}/.venv-is-not-the-environment",

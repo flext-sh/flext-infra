@@ -1,7 +1,7 @@
 # Execution context
 
 <!--
-Revision 2026-12-08.8; supersedes 2026-12-08.7.
+Revision 2026-12-09.2; supersedes 2026-12-08.8.
 Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 -->
 
@@ -2632,7 +2632,7 @@ initializer.
 
 ### Editor Settings, Pyrefly Analysis, and Tooling YAML Pairs
 
-Revision 2026-12-09.1 — Marlon Costa <marlon.costa@datacosmos.com.br>, Datacosmos.
+Revision 2026-12-09.2 — Marlon Costa <marlon.costa@datacosmos.com.br>, Datacosmos.
 
 The shared Pyrefly dependency requirement is declared once in
 `Infra.codegen.scaffold.project.dev`. Project generation consumes that requirement
@@ -2659,10 +2659,17 @@ owns generation; the retired `make gen-editor` spelling is not an execution rout
 Its `${workspaceFolder}` environment tokens remain
 portable in workspace members, independent checkouts and linked worktrees.
 The declared generation-time environment token resolves through the runtime
-topology owner to a relative path anchored at `${workspaceFolder}`. Opening an
-attached member alone still selects the workspace environment; opening an
-independent project selects that project's environment. A nearby `.venv` is
-never ownership evidence. Setup does not rewrite or untrack editor files.
+topology owner to a relative path anchored at `${workspaceFolder}` by default.
+`relative_runtime_keys` declares consumers that require a raw relative path
+instead. The standalone Pyrefly extension's `pyrefly.lspPath` uses that form:
+[its native resolver](https://github.com/pyrefly-org/pyrefly/blob/1.5.0/lsp/src/lsp-path.ts)
+expands home-relative paths and resolves workspace-relative paths against the
+first opened folder, without interpolating `${workspaceFolder}`. Tests consume the emitted
+path unchanged and verify the complete executable destination. Other declared
+settings and project overrides retain their existing variable binding.
+Opening an attached member alone still selects the workspace environment;
+opening an independent project selects that project's environment. A nearby
+`.venv` is never ownership evidence. Setup does not rewrite or untrack editor files.
 The workspace uses one analyzer program and its opened interpreter. Its generated
 `[tool.pyrefly]` table lists every declared Python root in `project-includes`;
 its `search-path` keeps the source import root first and the project root last,
@@ -2682,11 +2689,16 @@ tooling/editor owners. A serialized path is not proof that imports resolved
 through it. Acceptance exercises root, attached-member and independent
 contexts and records the actual engine/configuration/import origin.
 
-Editor diagnostics use `Pylance + Pyrefly`: Pylance finds the Pyrefly installed
-in the selected environment and combines its diagnostics with its own language
-features. Acceptance verifies the launched version, inferred types, definitions
+Editor diagnostics use `Pylance + Pyrefly`: Pylance combines Pyrefly diagnostics
+with its own language features. Its separate `python.analysis.pyreflyVersion`
+setting follows the [Pylance contract](https://github.com/microsoft/pylance-release#settings-and-customization):
+an empty value permits environment discovery or automatic download; a version
+string requests a separate download; a local executable path selects that binary.
+The standalone extension's `pyrefly.lspPath` does not configure this backend.
+Acceptance verifies the launched version, inferred types, definitions
 and published diagnostics through the running editor; a serialized setting is
-not runtime evidence. Indexing covers all owned source files, while dependency
+not runtime evidence. Projection tests do not establish editor activation or
+Windows execution. Indexing covers all owned source files, while dependency
 sources remain available for import typing without becoming workspace symbols.
 The artifact catalog produces file patterns for file artifacts and recursive
 patterns for directories across editor watchers and analyzer exclusions. Git's
