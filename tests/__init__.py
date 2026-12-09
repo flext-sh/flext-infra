@@ -226,6 +226,7 @@ if TYPE_CHECKING:
         FlextInfraWorkspaceLockCompleteness,
         FlextInfraWorkspaceNativeReference,
         FlextInfraWorkspacePropagation,
+        FlextInfraWorkspaceSetupIntegration,
     )
     from tests.base import TestsFlextInfraServiceBase, s
     from tests.constants import TestsFlextInfraConstants, c
@@ -407,6 +408,7 @@ __all__: tuple[str, ...] = (
     "FlextInfraWorkspaceNativeReference",
     "FlextInfraWorkspacePropagation",
     "FlextInfraWorkspaceRoutes",
+    "FlextInfraWorkspaceSetupIntegration",
     "FlextInfraWorktreeService",
     "FlextInfraWrapperRootNamespaceRefactor",
     "TestsFlextInfraConstants",
@@ -610,6 +612,7 @@ install_lazy_exports(
         "FlextInfraWorkspaceNativeReference": "flext_infra.workspace",
         "FlextInfraWorkspacePropagation": "flext_infra.workspace",
         "FlextInfraWorkspaceRoutes": "flext_infra.services",
+        "FlextInfraWorkspaceSetupIntegration": "flext_infra.workspace",
         "FlextInfraWorktreeService": "flext_infra",
         "FlextInfraWrapperRootNamespaceRefactor": "flext_infra.refactor",
         "TestsFlextInfraConstants": ".constants",

@@ -140,8 +140,7 @@ class FlextInfraUtilitiesManagedConflicts:
         """
         declared = tuple(tuple(item.split(".")) for item in owned)
         return all(
-            any(path[: len(owner)] == owner for owner in declared)
-            for path in paths
+            any(path[: len(owner)] == owner for owner in declared) for path in paths
         )
 
     @classmethod
@@ -177,10 +176,7 @@ class FlextInfraUtilitiesManagedConflicts:
                     continue
             pending.append(line)
             quote = cls._toml_quote_after_line(line, quote)
-            if (
-                quote is None
-                and u.Cli.toml_parse_text("".join(pending)) is not None
-            ):
+            if quote is None and u.Cli.toml_parse_text("".join(pending)) is not None:
                 pending.clear()
         return r[tuple[tuple[str, ...], ...]].ok(tuple(paths))
 
@@ -439,10 +435,7 @@ class FlextInfraUtilitiesManagedConflicts:
                 continue
             pending.append(line)
             quote = cls._toml_quote_after_line(line, quote)
-            if (
-                quote is None
-                and u.Cli.toml_parse_text("".join(pending)) is not None
-            ):
+            if quote is None and u.Cli.toml_parse_text("".join(pending)) is not None:
                 recovered.extend(pending)
                 pending.clear()
         return r[tuple[str, bool]].ok((content, False))

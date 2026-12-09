@@ -64,7 +64,7 @@ class TestsFlextInfraWorktreeProvisioningGitlinks:
 
     @staticmethod
     def test_dirty_governed_gitlink_fails_untouched(
-        provisioning_gitlink_lane: tuple[Path, Path, str]
+        provisioning_gitlink_lane: tuple[Path, Path, str],
     ) -> None:
         """Test dirty governed gitlink fails untouched."""
         lane, _source_root, _recorded = provisioning_gitlink_lane
@@ -78,7 +78,7 @@ class TestsFlextInfraWorktreeProvisioningGitlinks:
     @staticmethod
     @c.Tests.MARK.parametrize("provisioning_gitlink_lane", [False], indirect=True)
     def test_content_only_gitlink_is_never_materialized(
-        provisioning_gitlink_lane: tuple[Path, Path, str]
+        provisioning_gitlink_lane: tuple[Path, Path, str],
     ) -> None:
         """Test content only gitlink is never materialized."""
         lane, _source_root, _recorded = provisioning_gitlink_lane

@@ -265,10 +265,10 @@ class FlextInfraCheckWorkspaceCheckReports:
         results = outcome.results
         total_findings = sum(project.total_findings for project in results)
         success = sum(
-            project_summary.complete
-            and all(project.passed for project in project_summary.results)
+            all(project.passed for project in project_summary.results)
             for target in summary.targets
             for project_summary in (cls._project_summary(summary, target),)
+            if project_summary.complete
         )
         u.Cli.summary(
             m.Infra.SummaryStats(
@@ -292,28 +292,30 @@ class FlextInfraCheckWorkspaceCheckReports:
             )
         u.Cli.info(f"Reports: {report_base / c.Infra.CHECK_REPORT_MARKDOWN_FILENAME}")
         u.Cli.info(f"         {report_base / c.Infra.CHECK_REPORT_SARIF_FILENAME}")
-        if total_findings > 0:
-            u.Cli.info("Findings by project:")
-            for project in sorted(
-                results,
-                key=operator.attrgetter("total_findings"),
-                reverse=True,
-            ):
-                if project.total_findings == 0:
+        if total_findings <= 0:
+            return
+        u.Cli.info("Findings by project:")
+        for project in sorted(
+            results,
+            key=operator.attrgetter("total_findings"),
+            reverse=True,
+        ):
+            if project.total_findings == 0:
+                continue
+            breakdown = ", ".join(
+                f"{gate}={project.gates[gate].finding_count}"
+                for gate in summary.requested_gates
+                if gate in project.gates and project.gates[gate].finding_count
+            )
+            u.Cli.info(
+                f"{project.project:30s} {project.total_findings:6d}  ({breakdown})",
+            )
+            for gate in summary.requested_gates:
+                execution = project.gates.get(gate)
+                if execution is None:
                     continue
-                breakdown = ", ".join(
-                    f"{gate}={project.gates[gate].finding_count}"
-                    for gate in summary.requested_gates
-                    if gate in project.gates and project.gates[gate].finding_count
-                )
-                u.Cli.info(
-                    f"{project.project:30s} {project.total_findings:6d}  ({breakdown})",
-                )
-                for gate in summary.requested_gates:
-                    execution = project.gates.get(gate)
-                    if execution is not None:
-                        for issue in execution.issues:
-                            u.Cli.info(f"  {gate}: {issue.formatted}")
+                for issue in execution.issues:
+                    u.Cli.info(f"  {gate}: {issue.formatted}")
 
 
 __all__: list[str] = ["FlextInfraCheckWorkspaceCheckReports"]
