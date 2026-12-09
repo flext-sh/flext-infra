@@ -20,7 +20,7 @@ class TestsFlextInfraExtendedConfigFixerErrors:
 
     @u.Tests.fixture
     @staticmethod
-    def _selected_project(tmp_path: Path) -> Path:
+    def selected_project(tmp_path: Path) -> Path:
         """Prepare the selected project's real Git checkout.
 
         Returns:
@@ -55,7 +55,7 @@ class TestsFlextInfraExtendedConfigFixerErrors:
         tm.ok(result, eq=())
 
     @staticmethod
-    @c.Tests.MARK.usefixtures("_selected_project")
+    @c.Tests.MARK.usefixtures("selected_project")
     def test_run_returns_verbose_messages_for_selected_project(
         tmp_path: Path,
     ) -> None:
@@ -75,10 +75,10 @@ class TestsFlextInfraExtendedConfigFixerErrors:
     @staticmethod
     def test_run_dry_run_preserves_file_while_reporting_fixes(
         tmp_path: Path,
-        _selected_project: Path,
+        selected_project: Path,
     ) -> None:
         """Test run dry run preserves file while reporting fixes."""
-        project_dir = _selected_project
+        project_dir = selected_project
         pyproject = project_dir / c.PYPROJECT_FILENAME
         original = pyproject.read_text(encoding="utf-8")
 
