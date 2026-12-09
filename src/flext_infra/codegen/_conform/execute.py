@@ -368,16 +368,16 @@ class FlextInfraCodegenConformExecute(FlextInfraCodegenConformPlan):
         finally:
             self.state.provider_plans = previous
         return result_type.ok(
-            m.Infra.CodegenPlan(
-                request=request,
-                repositories=selected,
-                workspace=workspace,
-                uv_environments=(),
-                files=u.Infra.codegen_compose_file_plans(
+            m.Infra.CodegenPlan.model_validate({
+                "request": request,
+                "repositories": selected,
+                "workspace": workspace,
+                "uv_environments": (),
+                "files": u.Infra.codegen_compose_file_plans(
                     tuple(file for outcome in outcomes for file in outcome.files)
                 ),
-                outcomes=outcomes,
-            )
+                "outcomes": outcomes,
+            })
         )
 
     @staticmethod
@@ -849,22 +849,22 @@ class FlextInfraCodegenConformExecute(FlextInfraCodegenConformPlan):
 
         """
         return tuple(
-            m.Infra.CodegenPlan(
-                request=plan.request,
-                workspace=plan.workspace,
-                uv_environments=plan.uv_environments,
-                repositories=tuple(repositories[name] for name in sorted(component)),
-                files=tuple(
+            m.Infra.CodegenPlan.model_validate({
+                "request": plan.request,
+                "workspace": plan.workspace,
+                "uv_environments": plan.uv_environments,
+                "repositories": tuple(repositories[name] for name in sorted(component)),
+                "files": tuple(
                     file
                     for file in plan.files
                     if projects[file.project].intersection(component)
                 ),
-                outcomes=tuple(
+                "outcomes": tuple(
                     outcome
                     for outcome in plan.outcomes
                     if outcome.repository in component
                 ),
-            )
+            })
             for component in u.Cli.dag_strongly_connected(edges)
         )
 

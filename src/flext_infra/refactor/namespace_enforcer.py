@@ -158,10 +158,10 @@ class FlextInfraNamespaceEnforcer(
                     ),
                 )
             )
-        return m.Infra.WorkspaceEnforcementReport(
-            workspace=str(self._repository_root),
-            projects=tuple(projects),
-        )
+        return m.Infra.WorkspaceEnforcementReport.model_validate({
+            "workspace": str(self._repository_root),
+            "projects": tuple(projects),
+        })
 
     @staticmethod
     def _plan(root: Path) -> p.Infra.CodemodRulePlan:

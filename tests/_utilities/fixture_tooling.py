@@ -50,27 +50,27 @@ class TestsFlextInfraUtilitiesToolingFixture:
             testmon_db = cached_runner_project / cache.database_filename
             tooling = u.Infra.load_tooling_inputs(cached_runner_project).unwrap()
             policy = tooling.document.tools.pytest
-            return validate.FlextInfraPytestRunner(
-                repository_root=cached_runner_project,
-                tooling=tooling.document,
-                ci_context=ci_context,
-                collection_command_prefix=(
+            return validate.FlextInfraPytestRunner.model_validate({
+                "repository_root": cached_runner_project,
+                "tooling": tooling.document,
+                "ci_context": ci_context,
+                "collection_command_prefix": (
                     (sys.executable, "-c", c.Infra.PYTEST_PROFILE_LAUNCHER)
                     if profile_collection
                     else ()
                 ),
-                started_at_monotonic=time.monotonic(),
-                target=cache.target_directory,
-                target_file=target_file,
-                reports=cache.reports_directory,
-                testmon_db=testmon_db,
-                config_receipts=(
+                "started_at_monotonic": time.monotonic(),
+                "target": cache.target_directory,
+                "target_file": target_file,
+                "reports": cache.reports_directory,
+                "testmon_db": testmon_db,
+                "config_receipts": (
                     cached_runner_project / cache.config_receipts_directory
                 ),
-                slow_phase=slow_phase,
-                run_timeout_seconds=policy.run_timeout_seconds,
-                termination_grace_seconds=policy.termination_grace_seconds,
-            )
+                "slow_phase": slow_phase,
+                "run_timeout_seconds": policy.run_timeout_seconds,
+                "termination_grace_seconds": policy.termination_grace_seconds,
+            })
 
         @staticmethod
         def declared_project_runner(
