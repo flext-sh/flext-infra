@@ -140,6 +140,11 @@ jobs:
 {{- superproject_checkout("needs.identity.outputs.ref", push=true) }}
 {%- else %}
       - name: Checkout
+        if: >-
+          {% raw %}github.event_name == 'workflow_dispatch' ||
+          (github.event_name == 'workflow_run' &&
+           github.event.workflow_run.head_repository.full_name == github.repository &&
+           github.event.workflow_run.head_sha == needs.identity.outputs.ref){% endraw %}
         uses: {{ github_actions["checkout"].repository }}@{{ github_actions["checkout"].version }}
         with:
           repository: {% raw %}${{ github.repository }}{% endraw %}
@@ -208,6 +213,7 @@ jobs:
 {{- superproject_checkout("needs.identity.outputs.ref", push=true) }}
 {%- else %}
       - name: Checkout release commit
+        if: github.event_name == 'workflow_dispatch'
         uses: {{ github_actions["checkout"].repository }}@{{ github_actions["checkout"].version }}
         with:
           repository: {% raw %}${{ github.repository }}{% endraw %}

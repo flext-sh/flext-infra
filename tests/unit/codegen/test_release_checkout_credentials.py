@@ -135,11 +135,22 @@ class TestsFlextInfraReleaseCheckoutCredentials:
         tm.that(candidate["secrets"], eq="inherit")
         inputs = u.Cli.JSON_MAPPING_ADAPTER.validate_python(candidate["with"])
         tm.that(inputs["ref"], eq="${{ needs.identity.outputs.ref }}")
-        for name in ("version", "publish"):
+        for name, admission in (
+            (
+                "version",
+                "github.event_name == 'workflow_dispatch' || "
+                "(github.event_name == 'workflow_run' && "
+                "github.event.workflow_run.head_repository.full_name "
+                "== github.repository && "
+                "github.event.workflow_run.head_sha == needs.identity.outputs.ref)",
+            ),
+            ("publish", "github.event_name == 'workflow_dispatch'"),
+        ):
             job = u.Cli.JSON_MAPPING_ADAPTER.validate_python(jobs[name])
             tm.that(job["needs"], eq=["identity", "candidate-ci"])
             steps = u.json_list_adapter().validate_python(job["steps"])
             checkout = u.Cli.JSON_MAPPING_ADAPTER.validate_python(steps[0])
+            tm.that(" ".join(str(checkout["if"]).split()), eq=admission)
             checkout_inputs = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
                 checkout["with"]
             )
