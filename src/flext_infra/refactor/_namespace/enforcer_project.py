@@ -63,16 +63,16 @@ class FlextInfraRefactorNamespaceEnforcerProject:
                 tuple(entry for _, entry in after_findings)
             ),
         )
-        return m.Infra.ProjectEnforcementReport(
-            project=project_root.name,
-            project_root=str(project_root),
-            rule_deltas=rule_deltas,
-            relocation_findings=len(after_findings),
-            relocation_resolved=sum(row.resolved for row in relocation_deltas),
-            relocation_persisted=sum(row.persisted for row in relocation_deltas),
-            relocation_introduced=sum(row.introduced for row in relocation_deltas),
-            files_scanned=len(py_files),
-        )
+        return m.Infra.ProjectEnforcementReport.model_validate({
+            "project": project_root.name,
+            "project_root": str(project_root),
+            "rule_deltas": rule_deltas,
+            "relocation_findings": len(after_findings),
+            "relocation_resolved": sum(row.resolved for row in relocation_deltas),
+            "relocation_persisted": sum(row.persisted for row in relocation_deltas),
+            "relocation_introduced": sum(row.introduced for row in relocation_deltas),
+            "files_scanned": len(py_files),
+        })
 
 
 __all__: list[str] = ["FlextInfraRefactorNamespaceEnforcerProject"]

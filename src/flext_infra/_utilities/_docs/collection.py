@@ -543,11 +543,11 @@ class FlextInfraUtilitiesDocsCollection(FlextInfraUtilitiesDocsCollectionSources
                 msg = f"collection publication target changed after capture: {path}"
                 raise ValueError(msg)
             plans.append(planned)
-        return m.Infra.PlanCollectionBundle(
-            files=tuple(plans),
-            revisions=tuple(revisions),
-            coverage=tuple(state.coverage),
-        )
+        return m.Infra.PlanCollectionBundle.model_validate({
+            "files": tuple(plans),
+            "revisions": tuple(revisions),
+            "coverage": tuple(state.coverage),
+        })
 
     @classmethod
     def docs_collect_plan_files(
