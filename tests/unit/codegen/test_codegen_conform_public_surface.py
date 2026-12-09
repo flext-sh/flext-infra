@@ -15,7 +15,7 @@ from pathlib import Path
 from flext_infra import FlextInfraConfig, config, infra
 from flext_infra.codegen import FlextInfraCodegenConform, FlextInfraCodegenMakeBootstrap
 from flext_infra.services import FlextInfraCodegenRoutes
-from tests import c, m, p, tm, u
+from tests import c, m, p, t, tm, u
 from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
 
 pytestmark = [c.Tests.MARK.slow]
@@ -186,7 +186,8 @@ class TestsFlextInfraCodegenConformPublicSurface:
         (root / c.Infra.ENVRC_FILENAME).write_text(
             legacy_envrc, encoding=c.DEFAULT_ENCODING
         )
-        project_tools = {"node": {"version": "26"}}
+        node_version = "26"
+        project_tools: t.JsonDict = {"node": {"version": node_version}}
         overlay = root / c.CONFIG_DIR_NAME / "tooling.yaml"
         overlay.parent.mkdir(exist_ok=True)
         tm.ok(
@@ -205,7 +206,7 @@ class TestsFlextInfraCodegenConformPublicSurface:
         tm.that(
             tools[codegen.toolchain.mise_selector], eq=codegen.toolchain.mise_version
         )
-        tm.that(tools["node"], eq=project_tools["node"]["version"])
+        tm.that(tools["node"], eq=node_version)
         tm.that(
             (root / c.Infra.ENVRC_FILENAME).read_text(encoding=c.DEFAULT_ENCODING),
             lacks=legacy_envrc,
