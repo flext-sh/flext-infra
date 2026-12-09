@@ -264,21 +264,35 @@ class TestsFlextInfraCodegenCatalogExtensions:
 
     @staticmethod
     @c.Tests.MARK.parametrize(
+        ("source_only", "policy"),
+        [
+            (False, ""),
+            (True, ""),
+            (True, "[tool.uv]\nexclude-newer = 2026-01-01T00:00:00Z\n"),
+        ],
+        ids=("complete", "source", "source-temporal"),
+    )
+    @c.Tests.MARK.parametrize(
         "groups",
         ["", "[dependency-groups]\n", '[dependency-groups]\nqa = ["authored>=1"]\n'],
     )
     def test_dependency_admission_preserves_absent_native_groups(
         tmp_path: Path,
         groups: str,
+        policy: str,
+        *,
+        source_only: bool,
     ) -> None:
-        """Reading provenance never invents dev/codegen groups or a root table."""
-        source = '[project]\nname = "consumer"\nversion = "0.1.0"\n' + groups
+        """Source scoping retains absence and the complete default read contract."""
+        source = '[project]\nname = "consumer"\nversion = "0.1.0"\n' + groups + policy
         path = tmp_path / c.PYPROJECT_FILENAME
         path.write_text(source, encoding=c.DEFAULT_ENCODING)
 
         tm.that(
-            tm.ok(u.Infra.declared_dependency_payload(path)),
-            eq=tm.not_none(u.Cli.toml_mapping_from_text(source)),
+            tm.ok(u.Infra.declared_dependency_payload(path, source_only=source_only)),
+            eq=tm.not_none(
+                u.Cli.toml_mapping_from_text(groups if source_only else source)
+            ),
         )
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
@@ -488,9 +502,15 @@ class TestsFlextInfraCodegenCatalogExtensions:
             tm.that(result.error, has="outside owner-declared TOML sections")
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=content)
 
-    @staticmethod
+    @c.Tests.MARK.parametrize(
+        "exclude_newer",
+        [None, "2026-01-01T00:00:00Z"],
+        ids=("empty", "managed-member-temporal"),
+    )
     def test_infra_repository_identity_fails_loud_when_undeclared(
+        self,
         tmp_path: Path,
+        exclude_newer: str | None,
     ) -> None:
         """A checkout that declares the infra distribution nowhere fails loudly."""
         codegen = config.Infra.codegen
@@ -501,6 +521,20 @@ class TestsFlextInfraCodegenCatalogExtensions:
             '[project]\nname = "acme-platform"\nversion = "0.1.0"\ndependencies = []\n',
             encoding="utf-8",
         )
+
+        if exclude_newer is not None:
+            member = self._repository(
+                "acme-charts",
+                path="acme-charts",
+                role=c.Infra.MakeProfile.STANDALONE,
+            )
+            remote = self._member_remote(tmp_path, member)
+            member_root = self._attach_member_submodule(root, member, remote)
+            (member_root / c.PYPROJECT_FILENAME).write_text(
+                f'[project]\nname = "{member.distribution}"\nversion = "0.1.0"\n'
+                f"[tool.uv]\nexclude-newer = {exclude_newer}\n",
+                encoding=c.DEFAULT_ENCODING,
+            )
 
         result = u.Infra.configured_repository_ref(
             codegen=codegen,

@@ -1,7 +1,5 @@
-{#- The generated-file header is not rendered here: the pyproject projection
-is a parse-merge-dump of this render and the live CUSTOM surface, which drops
-every comment. Its composition owner (compose_project_artifact) prepends the
-single header constant c.Infra.BANNER to the final projection. -#}
+{#- The composition owner publishes the generated-file header and render
+provenance once over the retained native TOML document. -#}
 {#- Seed standalone-valid requirements. The native workspace conformer elects
 member sources at the root without rewriting the members' package metadata.
 Dependency lists remain CUSTOM after scaffolding. -#}
@@ -171,7 +169,7 @@ path = {{ hatch_build_hook_path | tojson }}
 
 {{ tooling_runtime.configuration }}
 
-# [MANAGED] tool.uv
+# [MANAGED] tool.uv.link-mode, tool.uv.package, tool.uv.cache-keys
 [tool.uv]
 link-mode = "{{ uv_link_mode }}"
 {% if not package %}

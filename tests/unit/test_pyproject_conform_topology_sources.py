@@ -389,7 +389,7 @@ class TestsFlextInfraPyprojectConformTopologySources(
                 options=options,
             ),
         )
-        tm.that(second, eq=rendered)
+        tm.that(second, eq=rendered, msg=f"first={rendered!r}\nsecond={second!r}")
 
     def test_internal_candidates_exclude_the_reciprocal_self_requirement(
         self,

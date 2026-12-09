@@ -305,13 +305,22 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
             return r[str].from_failure(state)
         if state.value.content is None:
             return u.Infra.overlay_preserved(rendered, None)
-        return (
-            u.Infra
-            .recover_live_pyproject_text(
-                state.value.content.decode(c.DEFAULT_ENCODING),
-            )
-            .flat_map(u.Infra.pyproject_regeneration_source)
-            .flat_map(lambda live_text: u.Infra.overlay_preserved(rendered, live_text))
+        live = u.Infra.recover_live_pyproject_text(
+            state.value.content.decode(c.DEFAULT_ENCODING),
+        )
+        if live.failure:
+            return live
+        document = u.Cli.toml_read_document(live_path, source=live.value)
+        if (
+            document.failure
+            or u.validate_value(
+                u.Cli.JSON_MAPPING_ADAPTER,
+                document.value.unwrap(),
+            ).failure
+        ):
+            live = u.Infra.pyproject_regeneration_source(live.value)
+        return live.flat_map(
+            lambda live_text: u.Infra.overlay_preserved(rendered, live_text),
         )
 
     @classmethod

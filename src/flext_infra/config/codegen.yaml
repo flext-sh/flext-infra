@@ -2437,12 +2437,12 @@ Infra:
           # policy: no ignore_errors, unapproved Ruff ignore or relaxed strictness.
           enforce: [ ENFORCE-020 ]
           # CUSTOM vs MANAGED (humans read comments; this block is the owner):
-          #   conflict_sections = MANAGED tables (template wins on make check)
+          #   conflict_sections = MANAGED TOML paths (owner wins on make check)
           #   preserve_project_keys = CUSTOM [project] keys (live wins on merge)
           #   [project] keys the template writes that are not in preserve_project_keys
           #     (requires-python) are MANAGED; live dependencies stay CUSTOM and
           #     the profile rows are seeded beside them
-          #   [tool.*] absent from conflict_sections (bandit, …) is CUSTOM
+          #   tool paths outside conflict_sections (bandit, …) are CUSTOM
           ownership:
             owner: codegen
             policy: merge
@@ -2450,13 +2450,17 @@ Infra:
             - build-system
             - dependency-groups
             - tool.pytest.ini_options
-            - tool.uv
             - tool.uv.environments
             - tool.uv.link-mode
             - tool.uv.package
             - tool.uv.constraint-dependencies
             - tool.uv.override-dependencies
+            - tool.uv.exclude-dependencies
+            - tool.uv.exclude-newer
+            - tool.uv.exclude-newer-package
+            - tool.uv.required-version
             - tool.uv.workspace.members
+            - tool.uv.workspace.exclude
             # Build targets and uv cache keys derive entirely from the packaging
             # declarations (ensure_packaging + template): a retired entry such as
             # a force-included package copy must leave on the next gen instead of
