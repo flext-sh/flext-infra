@@ -1,7 +1,7 @@
 # Execution context
 
 <!--
-Revision 2026-12-08.5; supersedes 2026-12-08.4.
+Revision 2026-12-08.6; supersedes 2026-12-08.5.
 Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 -->
 
@@ -736,6 +736,10 @@ policy retain their existing explicit rendering and attestation boundaries.
 Release-version starts its lane from a clean checkout on the integration branch
 (see [Durable Git state capture, Git primitives and lane
 publication](git-state-capture.md#git-primitives-and-lane-publication)).
+A published release lane leaves `HEAD` at its produced commit; a no-op retains the
+starting commit. The workflow reads that native result instead of deriving the
+version or release decision itself.
+
 The scoped Git API separates `prepare_publication`, `publication_scope`, and
 `commit_publications`. Its live admission binds the prior ownership, integration
 tip, caller ref and exact original index. Native producers retain their original
@@ -749,9 +753,45 @@ not ignore a path by name or modify the shared index. The owned ref is published
 through a native ref transaction after hook, original-index and fresh-tip checks,
 without switching the caller's checkout. New or copied admission/receipt models
 cannot replace the original live authority.
-The release workflow dispatch takes one optional `tag`. Tag dispatch retains the
-existing publication path; dispatch without a tag, like a push, validates the
-event's exact SHA through canonical CI and then runs versioning only.
+The generated Release workflow observes completed `CI` runs through `workflow_run`
+on the declared integration branch. Automatic versioning admits only a successful
+`push` run from the same repository, branch and `.github/workflows/ci.yml` path,
+with a nonempty `head_sha`. Identity checks out `workflow_run.head_sha` and verifies
+that `HEAD` is that exact commit. The triggering run's canonical setup, primary
+check and incremental tests are the automatic candidate proof; Release does not
+repeat them for the same SHA. A failed, cancelled, skipped or unrelated run admits
+no release effect. `workflow_run` uses the default branch's workflow definition,
+so that generated definition must be merged into the default branch before this
+trigger can execute; its event SHA is not the upstream candidate SHA.
+
+Dispatch retains the optional `tag` input and always runs canonical candidate CI.
+Tag dispatch keeps the existing publication path. Dispatch without a tag validates
+the event's exact SHA and runs versioning only. Reusable CI retains the caller's
+event context, including Infra's authored `make tests-full` qualification for
+`workflow_dispatch`; successful push CI never substitutes for that manual scope.
+`make release-version` remains the sole owner of planning and release-lane effects.
+Its final nonempty SHA receives `version-ci` only when it differs from the candidate
+already approved by upstream or manual CI. An unchanged SHA reuses that proof;
+a produced release commit still receives its own blocking CI because token-created
+pull requests do not trigger another workflow automatically. Publication continues
+to require explicit tag dispatch and successful candidate CI.
+
+Automatic `version-ci` inherits `workflow_run` and attempts the configured
+exact-key cache restore. The current save policy admits only branch pushes and
+explicit dispatch, so this run does not save a cache. A version stamp can change
+the cache key through `pyproject.toml` while leaving the locks unchanged. A
+subsequent branch push may install cold and save the new entry. This affects
+cache reuse; the required checks and test coverage remain unchanged.
+
+Release serializes its effects by the upstream integration branch or dispatch ref
+with `cancel-in-progress: false`. Its group is distinct from called CI groups,
+which retain their event and exact-candidate identities. Both `version` and
+`version-ci` use explicit `!cancelled()` and dependency-result checks to prevent
+the skipped manual `candidate-ci` from suppressing them transitively. `version`
+admits that skipped dependency only after a successful upstream identity;
+`version-ci` requires successful identity and version jobs and a new, nonempty SHA.
+A skipped or failed identity never supplies approval. Release-plan and Docs
+build/check retain their independent existing contracts.
 The lifecycle separates three explicit operations: generation projects native
 declarations from their owners, explicit upgrade resolves and writes locks, and
 setup installs them without rewriting manifests, locks, source pins or versions.
