@@ -747,6 +747,7 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
         """
         payload = FlextInfraUtilitiesPyprojectConform.declared_dependency_payload(
             pyproject_path,
+            source_only=True,
         )
         if payload.failure:
             return r[tuple[str, str]].from_failure(payload)

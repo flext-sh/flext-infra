@@ -85,6 +85,9 @@ class TestsFlextInfraCodegenPyprojectConform(TestsFlextInfraPyprojectConformSupp
 
     @staticmethod
     @c.Tests.MARK.parametrize(
+        "inline_sources", [False, True], ids=("table-sources", "inline-sources")
+    )
+    @c.Tests.MARK.parametrize(
         ("member_source", "exclude_newer", "conflicting"),
         [
             ("workspace = true", '"P1D"', False),
@@ -99,6 +102,7 @@ class TestsFlextInfraCodegenPyprojectConform(TestsFlextInfraPyprojectConformSupp
         exclude_newer: str,
         *,
         conflicting: bool,
+        inline_sources: bool,
     ) -> None:
         """Preserve native sources and policy through complete artifact composition."""
         member = u.Tests.repository_ref("acme-charts", path=Path("member"))
@@ -121,6 +125,25 @@ class TestsFlextInfraCodegenPyprojectConform(TestsFlextInfraPyprojectConformSupp
             "[tool.uv]\n"
             f'link-mode = "{config.Infra.codegen.toolchain.uv_link_mode}"\n'
         )
+        native_sources = (
+            "[tool.uv.sources]\n"
+            'vendor-client = {path = "vendor/client", editable = true} '
+            f"{comments[1]}\n"
+            f"{member.distribution} = {{{member_source}}}\n"
+            "retired-member = {workspace = true}\n"
+            f"{comments[3]}\n"
+            'former-member = {path = "former-member", editable = true}\n'
+        )
+        if inline_sources:
+            native_sources = (
+                f"{comments[3]}\n"
+                "sources = {"
+                'vendor-client = {path = "vendor/client", editable = true}, '
+                f"{member.distribution} = {{{member_source}}}, "
+                "retired-member = {workspace = true}, "
+                'former-member = {path = "former-member", editable = true}'
+                f"}} {comments[1]}\n"
+            )
         live = (
             f'[project]\nname = "{workspace.repository.distribution}"\n'
             'version = "0.1.0"\n'
@@ -133,13 +156,7 @@ class TestsFlextInfraCodegenPyprojectConform(TestsFlextInfraPyprojectConformSupp
             'link-mode = "copy"\n'
             f"exclude-newer = {exclude_newer}\n"
             'index-strategy = "first-index"\n'
-            "[tool.uv.sources]\n"
-            'vendor-client = {path = "vendor/client", editable = true} '
-            f"{comments[1]}\n"
-            f"{member.distribution} = {{{member_source}}}\n"
-            "retired-member = {workspace = true}\n"
-            f"{comments[3]}\n"
-            'former-member = {path = "former-member", editable = true}\n'
+            f"{native_sources}"
             "[[tool.uv.index]]\n"
             f"{comments[2]}\n"
             'name = "private"\nurl = "https://packages.example.test/simple"\n'
