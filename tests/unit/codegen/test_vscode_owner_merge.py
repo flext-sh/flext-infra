@@ -527,6 +527,7 @@ class TestsFlextInfraVscodeOwnerMergePublication:
         tm.fail((root / c.Infra.VENV_DIR).exists())
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_invalid_member_config_keeps_versioned_workspace_settings(
         attached_workspace_member: tuple[Path, Path],
     ) -> None:
@@ -560,7 +561,7 @@ class TestsFlextInfraVscodeOwnerMergePublication:
             infra.codegen_conform(
                 m.Infra.CodegenConformRequest(
                     root=root,
-                    what=c.Infra.CodegenConformSurface.MAKEFILE,
+                    what=c.Infra.CodegenConformSurface.EDITOR,
                     scope=c.Infra.CodegenConformScope.ALL,
                     mode=c.Infra.CodegenConformMode.APPLY,
                 ),
