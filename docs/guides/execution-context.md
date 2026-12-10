@@ -1,7 +1,7 @@
 # Execution context
 
 <!--
-Revision 2026-12-08.7; supersedes 2026-12-08.6.
+Revision 2026-12-09.3; supersedes 2026-12-09.2.
 Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 -->
 
@@ -311,6 +311,14 @@ publication. Component publication does not replace full generation acceptance o
 justify a speed claim against a larger workload. The input-stage log includes its
 native PID so profile/process evidence is bound to that invocation, not a shared
 latest-artifact filename.
+
+Scoped template generation elects the tooling context it consumes without
+projecting unrelated Python sources. The `markdown` surface reads the declared
+Rumdl policy through the same native tooling election used by scoped metadata;
+it publishes only its selected configuration. Source-derived metadata and custom
+generation retain their existing initializer and facade planning. A missing
+unselected Python provider cannot expand a template-only request into that source
+cohort, and invalid selected tooling still propagates its original failure.
 
 The setup integration owner also requires native lazy-export publication in the
 initial authorized bootstrap. Its authored
@@ -2624,6 +2632,17 @@ initializer.
 
 ### Editor Settings, Pyrefly Analysis, and Tooling YAML Pairs
 
+Revision 2026-12-09.2 — Marlon Costa <marlon.costa@datacosmos.com.br>, Datacosmos.
+
+The shared Pyrefly dependency requirement is declared once in
+`Infra.codegen.scaffold.project.dev`. Project generation consumes that requirement
+by normalized distribution name, replacing stale constraints in the generated
+development group. Each checkout's native `uv.lock` records the exact release;
+only `make upg` resolves it, and `make setup` installs the frozen result. A fleet
+upgrade must regenerate the consuming declarations, resolve every governed lock
+through `make upg`, and qualify the installed checker on each exact revision.
+A successful run of an older checker does not qualify the new release.
+
 When the checkout owns the distributed configuration file, its project declaration
 uses the derived `<stem>.project.yaml` file beside that default. The local layer
 remains `<stem>.local.yaml`. This keeps project editor declarations separate from
@@ -2640,10 +2659,17 @@ owns generation; the retired `make gen-editor` spelling is not an execution rout
 Its `${workspaceFolder}` environment tokens remain
 portable in workspace members, independent checkouts and linked worktrees.
 The declared generation-time environment token resolves through the runtime
-topology owner to a relative path anchored at `${workspaceFolder}`. Opening an
-attached member alone still selects the workspace environment; opening an
-independent project selects that project's environment. A nearby `.venv` is
-never ownership evidence. Setup does not rewrite or untrack editor files.
+topology owner to a relative path anchored at `${workspaceFolder}` by default.
+`relative_runtime_keys` declares consumers that require a raw relative path
+instead. The standalone Pyrefly extension's `pyrefly.lspPath` uses that form:
+[its native resolver](https://github.com/pyrefly-org/pyrefly/blob/1.5.0/lsp/src/lsp-path.ts)
+expands home-relative paths and resolves workspace-relative paths against the
+first opened folder, without interpolating `${workspaceFolder}`. Tests consume the emitted
+path unchanged and verify the complete executable destination. Other declared
+settings and project overrides retain their existing variable binding.
+Opening an attached member alone still selects the workspace environment;
+opening an independent project selects that project's environment. A nearby
+`.venv` is never ownership evidence. Setup does not rewrite or untrack editor files.
 The workspace uses one analyzer program and its opened interpreter. Its generated
 `[tool.pyrefly]` table lists every declared Python root in `project-includes`;
 its `search-path` keeps the source import root first and the project root last,
@@ -2663,11 +2689,16 @@ tooling/editor owners. A serialized path is not proof that imports resolved
 through it. Acceptance exercises root, attached-member and independent
 contexts and records the actual engine/configuration/import origin.
 
-Editor diagnostics use `Pylance + Pyrefly`: Pylance finds the Pyrefly installed
-in the selected environment and combines its diagnostics with its own language
-features. Acceptance verifies the launched version, inferred types, definitions
+Editor diagnostics use `Pylance + Pyrefly`: Pylance combines Pyrefly diagnostics
+with its own language features. Its separate `python.analysis.pyreflyVersion`
+setting follows the [Pylance contract](https://github.com/microsoft/pylance-release#settings-and-customization):
+an empty value permits environment discovery or automatic download; a version
+string requests a separate download; a local executable path selects that binary.
+The standalone extension's `pyrefly.lspPath` does not configure this backend.
+Acceptance verifies the launched version, inferred types, definitions
 and published diagnostics through the running editor; a serialized setting is
-not runtime evidence. Indexing covers all owned source files, while dependency
+not runtime evidence. Projection tests do not establish editor activation or
+Windows execution. Indexing covers all owned source files, while dependency
 sources remain available for import typing without becoming workspace symbols.
 The artifact catalog produces file patterns for file artifacts and recursive
 patterns for directories across editor watchers and analyzer exclusions. Git's
@@ -3213,6 +3244,11 @@ Reusable real-file cohort construction belongs to the existing pytest fixture
 owner; the public-behavior tests receive those validated declarations directly.
 Candidate bootstrap tests provision the source and target repositories in fixture
 setup. Their timed calls exercise recovery, publication, and replay on those repos.
+Git worktree-retirement fixtures also construct and initialize their real repositories,
+submodules and linked lanes before the timed call. The calls create dirty state or
+private history, execute retirement, and assert refusal and preservation or successful
+cleanup. Fixture preparation keeps the ordinary timeout, case selection and native
+Git error propagation unchanged.
 Each target and each post-publication proof receives a fresh conform planner
 for its elected checkout. The campaign combines their plans before publication;
 prior target identities and pre-publication witnesses stay in their own plan.

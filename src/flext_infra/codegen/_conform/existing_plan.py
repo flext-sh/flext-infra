@@ -229,7 +229,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         managed_artifacts = u.Infra.snapshot_project_managed_artifacts(target.root)
         if managed_artifacts.failure:
             return result_type.from_failure(managed_artifacts)
-        if not (contract.tooling or contract.custom):
+        if not contract.custom and (not contract.tooling or not contract.pyproject):
             untooled_runtime = self._existing_untooled_runtime(
                 target, codegen, contract, identity, managed_artifacts.value
             )
@@ -292,13 +292,13 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         identity: tuple[p.Infra.ProjectSpec, p.ProjectMetadata],
         managed_artifacts: p.Infra.ProjectManagedArtifactsSnapshot,
     ) -> p.Result[p.Infra.ToolingRuntimeContext] | None:
-        """Resolve the full live-source runtime consumed by a scoped pyproject.
+        """Resolve scoped tooling from metadata without projecting Python sources.
 
         Returns:
-            The elected pyproject runtime, no runtime, or its original failure.
+            The elected tooling runtime, no runtime, or its original failure.
 
         """
-        if contract.pyproject:
+        if contract.pyproject or contract.tooling:
             return dependency_services.FlextInfraPyprojectModernizer(
                 repository_root=target.root,
                 skip_check=True,

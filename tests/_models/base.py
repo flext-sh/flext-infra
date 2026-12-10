@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
-from flext_cli import m, t
+from flext_infra import m, t
 
 
 class TestsFlextInfraModelsBase:
@@ -42,6 +42,9 @@ class TestsFlextInfraModelsBase:
             default="",
             description="Native warning identities sidecar",
         )
+
+    class ServerFieldValue(m.Infra.SonarcloudIssueFieldValue):
+        """Native server subtype with a distinct model identity."""
 
 
 __all__: list[str] = ["TestsFlextInfraModelsBase"]

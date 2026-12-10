@@ -74,6 +74,20 @@ class TestsFlextInfraProtocolsBase:
             """Native warning identities sidecar."""
             ...
 
+    @runtime_checkable
+    class ServerFieldValue(FlextInfraProtocols.BaseModel, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def rule_key(self) -> t.NonEmptyStr:
+            """Sonar rule key."""
+            ...
+
+        @property
+        def resource_key(self) -> t.NonEmptyStr:
+            """Project-relative resource."""
+            ...
+
 
 __all__: list[str] = [
     "TestsFlextInfraProtocolsBase",

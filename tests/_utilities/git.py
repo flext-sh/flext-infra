@@ -325,6 +325,33 @@ class TestsFlextInfraUtilitiesGit:
         return u.Infra.runtime_python(runtime_root)
 
     @staticmethod
+    def git_add_submodule(repository: Path, source: Path, name: str) -> None:
+        """Add and commit ``source`` as a file-protocol submodule named ``name``."""
+        _ = TestsFlextInfraUtilitiesGit.git_run(
+            repository,
+            "-c",
+            "protocol.file.allow=always",
+            "submodule",
+            "add",
+            str(source),
+            name,
+        )
+        _ = TestsFlextInfraUtilitiesGit.git_run(repository, "commit", "-am", name)
+
+    @staticmethod
+    def git_update_submodules(lane: Path) -> None:
+        """Initialize every declared submodule inside the lane checkout."""
+        _ = TestsFlextInfraUtilitiesGit.git_run(
+            lane,
+            "-c",
+            "protocol.file.allow=always",
+            "submodule",
+            c.MergeStrategy.UPDATE,
+            "--init",
+            "--recursive",
+        )
+
+    @staticmethod
     def _read_origin_url(repo_root: Path, remote: str) -> str:
         """Return the configured URL for ``remote`` or "" when it is absent.
 

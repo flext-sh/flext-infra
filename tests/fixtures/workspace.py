@@ -331,6 +331,44 @@ def git_lane_repository(tmp_path: Path) -> tuple[Path, Path, str]:
 
 
 @pytest.fixture
+def git_submodule_lane(tmp_path: Path) -> tuple[Path, Path]:
+    """Construct a real submodule and linked lane before the timed test call.
+
+    Returns:
+        The primary repository and initialized linked lane.
+
+    """
+    repository = u.Tests.git_repository(tmp_path)
+    source = u.Tests.git_repository(tmp_path, "member-source")
+    u.Tests.git_add_submodule(repository, source, "member")
+    lane = u.Tests.git_linked_lane(tmp_path, repository, "fixture-lane")
+    u.Tests.git_update_submodules(lane)
+    return repository, lane
+
+
+@pytest.fixture
+def git_nested_submodule_lane(tmp_path: Path, ignored: bool) -> tuple[Path, Path]:
+    """Construct the nested lane with its declared ignored-file policy.
+
+    Returns:
+        The primary repository and initialized nested-submodule lane.
+
+    """
+    repository = u.Tests.git_repository(tmp_path)
+    nested_source = u.Tests.git_repository(tmp_path, "nested-source")
+    member_source = u.Tests.git_repository(tmp_path, "member-source")
+    if ignored:
+        (nested_source / ".gitignore").write_text("dirty.txt\n", encoding="utf-8")
+        u.Tests.git_run(nested_source, "add", ".gitignore")
+        u.Tests.git_run(nested_source, "commit", "-m", "Ignore fixture notes")
+    u.Tests.git_add_submodule(member_source, nested_source, "nested")
+    u.Tests.git_add_submodule(repository, member_source, "member")
+    lane = u.Tests.git_linked_lane(tmp_path, repository, "dirty-lane")
+    u.Tests.git_update_submodules(lane)
+    return repository, lane
+
+
+@pytest.fixture
 def infra_git_repo(
     infra_test_workspace: Path, session_runtime: p.Tests.SessionRuntime
 ) -> Path:

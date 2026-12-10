@@ -26,11 +26,13 @@ class TestsFlextInfraSonarcloudSyncIdentity:
             ((0, 0, 1), (1, 0, 0), True),
         ],
     )
+    @c.Tests.MARK.parametrize("native_subtype", [False, True])
     def test_sync_compares_rule_resource_multiplicities(
         planned: tuple[int, ...],
         observed: tuple[int, ...],
         *,
         expected: bool,
+        native_subtype: bool,
     ) -> None:
         """Empty, missing and repeated values retain exact structural identity."""
         pairs = (("python:S1000", "a.py"), ("python:S1001", "b.py"))
@@ -53,12 +55,23 @@ class TestsFlextInfraSonarcloudSyncIdentity:
                 {
                     "key": plan.setting_key,
                     "fieldValues": tuple(
-                        {"ruleKey": pairs[index][0], "resourceKey": pairs[index][1]}
+                        m.Tests.ServerFieldValue(
+                            ruleKey=pairs[index][0],
+                            resourceKey=pairs[index][1],
+                        )
+                        if native_subtype
+                        else {
+                            "ruleKey": pairs[index][0],
+                            "resourceKey": pairs[index][1],
+                        }
                         for index in observed
                     ),
                 },
             ),
         })
+        if native_subtype:
+            for value in readback.settings[0].field_values:
+                tm.instance(value, m.Tests.ServerFieldValue)
         tm.that(
             FlextInfraMaintenanceSonarcloud.in_sync_with(plan, readback),
             eq=expected,
