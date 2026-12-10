@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from flext_core.lazy import defer_lazy_instances, install_lazy_exports
+from flext_core.lazy import install_lazy_exports
 
 if TYPE_CHECKING:
     from flext_tests import td, tf, tk, tm
@@ -641,11 +641,4 @@ install_lazy_exports(
         "x": "flext_infra",
     },
     public_exports=__all__,
-)
-
-defer_lazy_instances(
-    __name__,
-    globals(),
-    {"config": "flext_infra", "settings": "flext_infra"},
-    ("config", "settings"),
 )
