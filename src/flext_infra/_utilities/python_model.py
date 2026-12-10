@@ -78,6 +78,20 @@ class FlextInfraUtilitiesPythonModel:
         return facts
 
     @classmethod
+    def python_model_exports_source(cls, source: str) -> Sequence[str]:
+        """Return the names a source text publishes through its ``__all__``.
+
+        This is the one reader of ``__all__`` for text that has no run, so the
+        literal forms and the generated ``tuple(_LAZY_IMPORTS)`` form share it.
+
+        Returns:
+            The declared names, empty when the text declares none.
+
+        """
+        facts = cls._python_model_facts(Path(), "", ast.parse(source))
+        return cls.python_model_exports(facts) or ()
+
+    @classmethod
     def _python_model_facts(
         cls, path: Path, name: str, tree: ast.Module
     ) -> p.Infra.PythonModuleFacts:
@@ -95,8 +109,6 @@ class FlextInfraUtilitiesPythonModel:
             imports={},
             classes={},
             class_exports={},
-            class_members={},
-            class_standin_defects={},
             values={},
         )
         for node, parent in cls._python_model_statements(tree):
@@ -110,12 +122,6 @@ class FlextInfraUtilitiesPythonModel:
                     draft.classes[node.name] = tuple(map(ast.unparse, node.bases))
                     draft.class_exports[node.name] = cls._python_model_class_exports(
                         node
-                    )
-                    draft.class_members[node.name] = cls._python_model_class_members(
-                        node
-                    )
-                    draft.class_standin_defects[node.name] = (
-                        cls._python_model_standin_defects(node)
                     )
                 case ast.FunctionDef() | ast.AsyncFunctionDef():
                     cls._python_model_bind(draft, node.name, "function")
@@ -145,8 +151,6 @@ class FlextInfraUtilitiesPythonModel:
             exports=cls._python_model_literal(draft.exports),
             classes=draft.classes,
             class_exports=draft.class_exports,
-            class_members=draft.class_members,
-            class_standin_defects=draft.class_standin_defects,
             values=draft.values,
             runtime_imports=cls._python_model_runtime_imports(tree.body),
             runtime_names=cls._python_model_runtime_names(tree.body),
@@ -162,8 +166,6 @@ class FlextInfraUtilitiesPythonModel:
         draft.members[member] = kind
         draft.classes.pop(member, None)
         draft.class_exports.pop(member, None)
-        draft.class_members.pop(member, None)
-        draft.class_standin_defects.pop(member, None)
         draft.values.pop(member, None)
 
     @classmethod
@@ -223,7 +225,39 @@ class FlextInfraUtilitiesPythonModel:
             if node.value is not None:
                 draft.values[name] = ast.unparse(node.value)
             if name == "__all__":
-                draft.exports = cls._python_model_all(node.value)
+                draft.exports = cls._python_model_derived_all(
+                    draft, node.value
+                ) or cls._python_model_all(node.value)
+
+    @staticmethod
+    def _python_model_derived_all(
+        draft: p.Infra.PythonModuleFactsDraft, value: ast.expr | None
+    ) -> list[str | None] | None:
+        """Read ``__all__ = tuple(NAME)`` over an earlier literal dict ``NAME``.
+
+        The generated initializer derives ``__all__`` from its literal
+        ``_LAZY_IMPORTS``; the exports are that dict's string keys.
+
+        Returns:
+            The dict keys, or ``None`` for any other expression.
+
+        """
+        if not (
+            isinstance(value, ast.Call)
+            and isinstance(value.func, ast.Name)
+            and value.func.id == "tuple"
+            and len(value.args) == 1
+            and isinstance(value.args[0], ast.Name)
+            and value.args[0].id in draft.values
+        ):
+            return None
+        try:
+            mapping = ast.literal_eval(draft.values[value.args[0].id])
+        except ValueError:
+            return None
+        if not isinstance(mapping, dict):
+            return None
+        return [key if isinstance(key, str) else None for key in mapping]
 
     @classmethod
     def _python_model_on_augment(
@@ -315,149 +349,6 @@ class FlextInfraUtilitiesPythonModel:
             ):
                 bound.add(statement.name)
         return cls._python_model_literal(exports)
-
-    @classmethod
-    def _python_model_class_members(cls, node: ast.ClassDef) -> Sequence[str]:
-        """Return the names one class body binds at class creation.
-
-        An annotation without a value binds no class attribute, and a
-        declaration under ``if TYPE_CHECKING:`` never binds one at runtime.
-
-        Returns:
-            The bound names in declaration order.
-
-        """
-        type_only = {
-            inner
-            for statement in node.body
-            if isinstance(statement, ast.If)
-            and cls._python_model_head(statement.test) == "TYPE_CHECKING"
-            for inner, _ in cls._python_model_statements(statement)
-        }
-        bound: dict[str, None] = {}
-        for statement, _ in cls._python_model_statements(node):
-            if statement in type_only:
-                continue
-            if isinstance(
-                statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
-            ):
-                bound[statement.name] = None
-            elif isinstance(statement, ast.TypeAlias) and isinstance(
-                statement.name, ast.Name
-            ):
-                bound[statement.name.id] = None
-            elif isinstance(statement, ast.Assign) or (
-                isinstance(statement, ast.AnnAssign) and statement.value is not None
-            ):
-                bound.update(dict.fromkeys(cls._python_model_assigned(statement)))
-        return tuple(bound)
-
-    @classmethod
-    def _python_model_standin_defects(cls, node: ast.ClassDef) -> Sequence[str]:
-        """Return each construct of one class a stand-in cannot represent.
-
-        A stand-in carries no dunder of its class and is not the real class in
-        the facade's MRO (root ADR-018 stand-in composition law, rule 5).
-
-        Returns:
-            One description per construct, in source order.
-
-        """
-        lazy = c.Infra
-        defects = [
-            f"base {ast.unparse(base)} makes it a Protocol namespace"
-            for base in node.bases
-            if cls._python_model_head(base) == "Protocol"
-        ]
-        defects.extend(
-            f"metaclass {ast.unparse(keyword.value)}"
-            for keyword in node.keywords
-            if keyword.arg == "metaclass"
-            and not (isinstance(keyword.value, ast.Name) and keyword.value.id == "type")
-        )
-        type_only = {
-            inner
-            for statement in node.body
-            if isinstance(statement, ast.If)
-            and cls._python_model_head(statement.test) == "TYPE_CHECKING"
-            for inner, _ in cls._python_model_statements(statement)
-        }
-        for statement, _ in cls._python_model_statements(node):
-            if statement in type_only:
-                continue
-            match statement:
-                case ast.FunctionDef() | ast.AsyncFunctionDef():
-                    name = statement.name
-                    if name.startswith("__") and name.endswith("__"):
-                        defects.append(f"dunder {name}")
-                    decorators = map(cls._python_model_head, statement.decorator_list)
-                    defects.extend(
-                        f"decorator {decorator} on {name}"
-                        for decorator in decorators
-                        if decorator in lazy.LAZY_INIT_STANDIN_FIELD_DECORATORS
-                    )
-                    defects.extend(
-                        f"{call} in {name}"
-                        for call in cls._python_model_self_bound_calls(
-                            statement, node.name
-                        )
-                    )
-                case ast.AnnAssign(target=ast.Name(id=name)) if (
-                    not name.startswith("_")
-                    and cls._python_model_head(statement.annotation)
-                    != lazy.LAZY_INIT_STANDIN_CLASS_ANNOTATION
-                ):
-                    defects.append(f"field-like annotated attribute {name}")
-                case ast.Assign() | ast.AnnAssign() if "__slots__" in (
-                    cls._python_model_assigned(statement)
-                ):
-                    defects.append("dunder __slots__")
-                case _:
-                    pass
-        return tuple(defects)
-
-    @staticmethod
-    def _python_model_head(node: ast.expr) -> str:
-        """Return the last dotted name of an expression, through calls and subscripts.
-
-        Returns:
-            ``Protocol`` for ``typing.Protocol[T]``, ``computed_field`` for
-            ``computed_field(repr=False)``; empty for another expression.
-
-        """
-        while isinstance(node, (ast.Call, ast.Subscript)):
-            node = node.func if isinstance(node, ast.Call) else node.value
-        match node:
-            case ast.Name(id=name) | ast.Attribute(attr=name):
-                return name
-            case _:
-                return ""
-
-    @staticmethod
-    def _python_model_self_bound_calls(
-        method: ast.FunctionDef | ast.AsyncFunctionDef, owner: str
-    ) -> Sequence[str]:
-        """Return each call of one method that binds to the real part class.
-
-        A zero-argument ``super()`` and an ``isinstance`` against the part's own
-        class resolve against the class itself, never the facade composing it.
-
-        Returns:
-            ``super()`` or ``isinstance(..., <owner>)`` per offending call.
-
-        """
-        found: list[str] = []
-        for call in ast.walk(method):
-            match call:
-                case ast.Call(func=ast.Name(id="super"), args=[]):
-                    found.append("zero-argument super()")
-                case ast.Call(func=ast.Name(id="isinstance"), args=[_, kinds]):
-                    names = kinds.elts if isinstance(kinds, ast.Tuple) else [kinds]
-                    if any(isinstance(n, ast.Name) and n.id == owner for n in names):
-                        found.append(f"isinstance(..., {owner})")
-                case _:
-                    pass
-        return tuple(found)
 
     @classmethod
     def _python_model_runtime_import_nodes(

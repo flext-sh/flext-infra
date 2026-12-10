@@ -190,7 +190,7 @@ class FlextInfraUtilitiesRopeMovePublication:
                 name,
                 c.Infra.LAZY_EXPORT_MAPPING_ARGUMENT_INDEX,
                 keyword="lazy_imports",
-                sequence_keywords=("public_exports", "deferred_members"),
+                sequence_keywords=("public_exports",),
                 argument_selectors=(0, 1, "module_name", "module_globals"),
             ):
                 region = mapping.call_region

@@ -79,7 +79,7 @@ class TestsFlextInfraCodegenVersionFile:
         result = svc.execute()
 
         tm.ok(result)
-        version_file = pkg / "__version__.py"
+        version_file = pkg / "version.py"
         tm.ok(version_file.exists())
 
     def test_generated_file_contains_class_name(self, tmp_path: Path) -> None:
@@ -89,7 +89,7 @@ class TestsFlextInfraCodegenVersionFile:
 
         svc.execute()
 
-        version_file = pkg / "__version__.py"
+        version_file = pkg / "version.py"
         content = version_file.read_text(encoding="utf-8")
         tm.that(content, has="DemoProjectVersion")
 

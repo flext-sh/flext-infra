@@ -10,13 +10,15 @@ import json
 from pathlib import Path
 from typing import ClassVar, cast
 
+from flext_cli import u
 from rope.base.exceptions import ModuleNotFoundError as RopeModuleNotFoundError
 from rope.base.pyobjects import PyClass, PyFunction
 from rope.base.resources import File
 from rope.contrib.autoimport import AutoImport
 
-from flext_infra import p, r, t, u
+from flext_infra import p, r, t
 from flext_infra._utilities._rope import FlextInfraUtilitiesRopeImports
+from flext_infra._utilities._rope.core import FlextInfraUtilitiesRopeCore
 
 
 class FlextInfraUtilitiesRopeMissingImports:
@@ -43,7 +45,7 @@ class FlextInfraUtilitiesRopeMissingImports:
         """
         payload = FlextInfraUtilitiesRopeMissingImports._findings(repository_root)
         repaired: list[dict[str, str]] = []
-        with u.Infra.open_project(repository_root) as project:
+        with FlextInfraUtilitiesRopeCore.open_project(repository_root) as project:
             autoimport = AutoImport(project)
             FlextInfraUtilitiesRopeMissingImports._prime(project, autoimport)
             for raw in payload:

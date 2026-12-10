@@ -17,24 +17,16 @@ if TYPE_CHECKING:
     from flext_infra._models._git.worktree_state import FlextInfraModelsGitWorktreeState
 
 
-__all__: tuple[str, ...] = (
-    "FlextInfraModelsGitIdentity",
-    "FlextInfraModelsGitWorktreeFacts",
-    "FlextInfraModelsGitWorktreeState",
-)
+_LAZY_IMPORTS = {
+    "FlextInfraModelsGitIdentity": ".identity",
+    "FlextInfraModelsGitWorktreeFacts": ".worktree_facts",
+    "FlextInfraModelsGitWorktreeState": ".worktree_state",
+}
+__all__ = tuple(_LAZY_IMPORTS)
 
 install_lazy_exports(
     __name__,
     globals(),
-    {
-        "FlextInfraModelsGitIdentity": ".identity",
-        "FlextInfraModelsGitWorktreeFacts": ".worktree_facts",
-        "FlextInfraModelsGitWorktreeState": ".worktree_state",
-    },
+    _LAZY_IMPORTS,
     public_exports=__all__,
-    deferred_members=(
-        "FlextInfraModelsGitIdentity",
-        "FlextInfraModelsGitWorktreeFacts",
-        "FlextInfraModelsGitWorktreeState",
-    ),
 )

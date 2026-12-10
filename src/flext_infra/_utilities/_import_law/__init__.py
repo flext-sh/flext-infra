@@ -30,33 +30,19 @@ if TYPE_CHECKING:
     )
 
 
-__all__: tuple[str, ...] = (
-    "FlextInfraUtilitiesImportLawAst",
-    "FlextInfraUtilitiesImportLawGraph",
-    "FlextInfraUtilitiesImportLawNormalization",
-    "FlextInfraUtilitiesImportLawPlacement",
-    "FlextInfraUtilitiesImportLawPolicy",
-    "FlextInfraUtilitiesImportLawRoutes",
-)
+_LAZY_IMPORTS = {
+    "FlextInfraUtilitiesImportLawAst": ".ast",
+    "FlextInfraUtilitiesImportLawGraph": ".graph",
+    "FlextInfraUtilitiesImportLawNormalization": ".normalization",
+    "FlextInfraUtilitiesImportLawPlacement": ".placement",
+    "FlextInfraUtilitiesImportLawPolicy": ".policy",
+    "FlextInfraUtilitiesImportLawRoutes": ".routes",
+}
+__all__ = tuple(_LAZY_IMPORTS)
 
 install_lazy_exports(
     __name__,
     globals(),
-    {
-        "FlextInfraUtilitiesImportLawAst": ".ast",
-        "FlextInfraUtilitiesImportLawGraph": ".graph",
-        "FlextInfraUtilitiesImportLawNormalization": ".normalization",
-        "FlextInfraUtilitiesImportLawPlacement": ".placement",
-        "FlextInfraUtilitiesImportLawPolicy": ".policy",
-        "FlextInfraUtilitiesImportLawRoutes": ".routes",
-    },
+    _LAZY_IMPORTS,
     public_exports=__all__,
-    deferred_members=(
-        "FlextInfraUtilitiesImportLawAst",
-        "FlextInfraUtilitiesImportLawGraph",
-        "FlextInfraUtilitiesImportLawNormalization",
-        "FlextInfraUtilitiesImportLawPlacement",
-        "FlextInfraUtilitiesImportLawPolicy",
-        "FlextInfraUtilitiesImportLawRoutes",
-    ),
 )

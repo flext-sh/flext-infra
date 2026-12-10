@@ -33,43 +33,28 @@ if TYPE_CHECKING:
     from flext_infra.codegen.version_file import FlextInfraCodegenVersionFile
 
 
-__all__: tuple[str, ...] = (
-    "FlextInfraCodegenCensus",
-    "FlextInfraCodegenConform",
-    "FlextInfraCodegenConsolidator",
-    "FlextInfraCodegenExecution",
-    "FlextInfraCodegenFixer",
-    "FlextInfraCodegenLayout",
-    "FlextInfraCodegenLazyInit",
-    "FlextInfraCodegenMakeBootstrap",
-    "FlextInfraCodegenMiseToolchainProof",
-    "FlextInfraCodegenMiseToolchainRepair",
-    "FlextInfraCodegenPyTyped",
-    "FlextInfraCodegenScaffolder",
-    "FlextInfraCodegenVersionFile",
-    "FlextInfraGatesCodegenQuality",
-    "FlextInfraStagedPackage",
-)
+_LAZY_IMPORTS = {
+    "FlextInfraCodegenCensus": ".census",
+    "FlextInfraCodegenConform": ".conform",
+    "FlextInfraCodegenConsolidator": ".consolidator",
+    "FlextInfraCodegenExecution": ".execution",
+    "FlextInfraCodegenFixer": ".fixer",
+    "FlextInfraCodegenLayout": ".layout",
+    "FlextInfraCodegenLazyInit": ".lazy_init",
+    "FlextInfraCodegenMakeBootstrap": ".make_bootstrap",
+    "FlextInfraCodegenMiseToolchainProof": ".mise_toolchain_proof",
+    "FlextInfraCodegenMiseToolchainRepair": ".mise_toolchain_repair",
+    "FlextInfraCodegenPyTyped": ".py_typed",
+    "FlextInfraCodegenScaffolder": ".scaffolder",
+    "FlextInfraCodegenVersionFile": ".version_file",
+    "FlextInfraGatesCodegenQuality": ".constants_quality_gate",
+    "FlextInfraStagedPackage": ".staged_package",
+}
+__all__ = tuple(_LAZY_IMPORTS)
 
 install_lazy_exports(
     __name__,
     globals(),
-    {
-        "FlextInfraCodegenCensus": ".census",
-        "FlextInfraCodegenConform": ".conform",
-        "FlextInfraCodegenConsolidator": ".consolidator",
-        "FlextInfraCodegenExecution": ".execution",
-        "FlextInfraCodegenFixer": ".fixer",
-        "FlextInfraCodegenLayout": ".layout",
-        "FlextInfraCodegenLazyInit": ".lazy_init",
-        "FlextInfraCodegenMakeBootstrap": ".make_bootstrap",
-        "FlextInfraCodegenMiseToolchainProof": ".mise_toolchain_proof",
-        "FlextInfraCodegenMiseToolchainRepair": ".mise_toolchain_repair",
-        "FlextInfraCodegenPyTyped": ".py_typed",
-        "FlextInfraCodegenScaffolder": ".scaffolder",
-        "FlextInfraCodegenVersionFile": ".version_file",
-        "FlextInfraGatesCodegenQuality": ".constants_quality_gate",
-        "FlextInfraStagedPackage": ".staged_package",
-    },
+    _LAZY_IMPORTS,
     public_exports=__all__,
 )

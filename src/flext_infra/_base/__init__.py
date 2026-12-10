@@ -16,11 +16,15 @@ if TYPE_CHECKING:
     from flext_infra._base.projects import FlextInfraBaseProjects
 
 
-__all__: tuple[str, ...] = ("FlextInfraBasePayload", "FlextInfraBaseProjects")
+_LAZY_IMPORTS = {
+    "FlextInfraBasePayload": ".payload",
+    "FlextInfraBaseProjects": ".projects",
+}
+__all__ = tuple(_LAZY_IMPORTS)
 
 install_lazy_exports(
     __name__,
     globals(),
-    {"FlextInfraBasePayload": ".payload", "FlextInfraBaseProjects": ".projects"},
+    _LAZY_IMPORTS,
     public_exports=__all__,
 )

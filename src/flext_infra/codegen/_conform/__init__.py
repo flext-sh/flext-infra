@@ -36,33 +36,23 @@ if TYPE_CHECKING:
     )
 
 
-__all__: tuple[str, ...] = (
-    "FlextInfraCodegenConformArtifactRender",
-    "FlextInfraCodegenConformBootstrap",
-    "FlextInfraCodegenConformContextRender",
-    "FlextInfraCodegenConformEditor",
-    "FlextInfraCodegenConformExecute",
-    "FlextInfraCodegenConformExistingPlan",
-    "FlextInfraCodegenConformFilePlans",
-    "FlextInfraCodegenConformPlan",
-    "FlextInfraCodegenConformPyprojectPolicy",
-    "FlextInfraCodegenConformScaffoldPlan",
-)
+_LAZY_IMPORTS = {
+    "FlextInfraCodegenConformArtifactRender": ".artifact_render",
+    "FlextInfraCodegenConformBootstrap": ".bootstrap",
+    "FlextInfraCodegenConformContextRender": ".context_render",
+    "FlextInfraCodegenConformEditor": ".editor",
+    "FlextInfraCodegenConformExecute": ".execute",
+    "FlextInfraCodegenConformExistingPlan": ".existing_plan",
+    "FlextInfraCodegenConformFilePlans": ".file_plans",
+    "FlextInfraCodegenConformPlan": ".plan",
+    "FlextInfraCodegenConformPyprojectPolicy": ".pyproject_policy",
+    "FlextInfraCodegenConformScaffoldPlan": ".scaffold_plan",
+}
+__all__ = tuple(_LAZY_IMPORTS)
 
 install_lazy_exports(
     __name__,
     globals(),
-    {
-        "FlextInfraCodegenConformArtifactRender": ".artifact_render",
-        "FlextInfraCodegenConformBootstrap": ".bootstrap",
-        "FlextInfraCodegenConformContextRender": ".context_render",
-        "FlextInfraCodegenConformEditor": ".editor",
-        "FlextInfraCodegenConformExecute": ".execute",
-        "FlextInfraCodegenConformExistingPlan": ".existing_plan",
-        "FlextInfraCodegenConformFilePlans": ".file_plans",
-        "FlextInfraCodegenConformPlan": ".plan",
-        "FlextInfraCodegenConformPyprojectPolicy": ".pyproject_policy",
-        "FlextInfraCodegenConformScaffoldPlan": ".scaffold_plan",
-    },
+    _LAZY_IMPORTS,
     public_exports=__all__,
 )

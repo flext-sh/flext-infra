@@ -21,24 +21,16 @@ if TYPE_CHECKING:
     )
 
 
-__all__: tuple[str, ...] = (
-    "FlextInfraProtocolsGitIdentity",
-    "FlextInfraProtocolsGitWorktreeFacts",
-    "FlextInfraProtocolsGitWorktreeState",
-)
+_LAZY_IMPORTS = {
+    "FlextInfraProtocolsGitIdentity": ".identity",
+    "FlextInfraProtocolsGitWorktreeFacts": ".worktree_facts",
+    "FlextInfraProtocolsGitWorktreeState": ".worktree_state",
+}
+__all__ = tuple(_LAZY_IMPORTS)
 
 install_lazy_exports(
     __name__,
     globals(),
-    {
-        "FlextInfraProtocolsGitIdentity": ".identity",
-        "FlextInfraProtocolsGitWorktreeFacts": ".worktree_facts",
-        "FlextInfraProtocolsGitWorktreeState": ".worktree_state",
-    },
+    _LAZY_IMPORTS,
     public_exports=__all__,
-    deferred_members=(
-        "FlextInfraProtocolsGitIdentity",
-        "FlextInfraProtocolsGitWorktreeFacts",
-        "FlextInfraProtocolsGitWorktreeState",
-    ),
 )

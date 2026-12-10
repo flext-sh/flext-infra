@@ -15,11 +15,12 @@ if TYPE_CHECKING:
     from flext_infra.workspace._rope.query import FlextInfraWorkspaceRopeQuery
 
 
-__all__: tuple[str, ...] = ("FlextInfraWorkspaceRopeQuery",)
+_LAZY_IMPORTS = {"FlextInfraWorkspaceRopeQuery": ".query"}
+__all__ = tuple(_LAZY_IMPORTS)
 
 install_lazy_exports(
     __name__,
     globals(),
-    {"FlextInfraWorkspaceRopeQuery": ".query"},
+    _LAZY_IMPORTS,
     public_exports=__all__,
 )

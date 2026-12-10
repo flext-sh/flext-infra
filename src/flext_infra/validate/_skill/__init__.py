@@ -17,11 +17,12 @@ if TYPE_CHECKING:
     )
 
 
-__all__: tuple[str, ...] = ("FlextInfraValidateSkillRuleRunner",)
+_LAZY_IMPORTS = {"FlextInfraValidateSkillRuleRunner": ".rule_runner"}
+__all__ = tuple(_LAZY_IMPORTS)
 
 install_lazy_exports(
     __name__,
     globals(),
-    {"FlextInfraValidateSkillRuleRunner": ".rule_runner"},
+    _LAZY_IMPORTS,
     public_exports=__all__,
 )

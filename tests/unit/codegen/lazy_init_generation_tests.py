@@ -72,7 +72,10 @@ class TestsFlextInfraLazyInitGeneration:
         TestsFlextInfraLazyInitGeneration._apply(repository)
         generated = u.Tests.generated_init(package)
 
-        tm.that(generated, has=f"from {package.name}.provider import Original, s")
+        tm.that(
+            generated,
+            has=f"from {package.name}.provider import Original, s",
+        )
         tm.that(generated, lacks="s = Original")
         tm.that(generated, has='"s": ".provider"')
         compile(generated, "__init__.py", "exec")
@@ -160,12 +163,12 @@ class TestsFlextInfraLazyInitGeneration:
     def test_root_initializer_carries_static_and_lazy_contracts(
         tmp_path: Path,
     ) -> None:
-        """The root publishes module exports and eager version, never children."""
+        """The root publishes module exports and the version entry, never children."""
         repository, package = u.Tests.demo_lazy_init_workspace(tmp_path)
         (package / "api.py").write_text(
             "class Demo: pass\n__all__ = ['Demo']\n", encoding=c.DEFAULT_ENCODING
         )
-        (package / "__version__.py").write_text(
+        (package / "version.py").write_text(
             "__version__ = '1.0.0'\n__all__ = ['__version__']\n",
             encoding=c.DEFAULT_ENCODING,
         )
@@ -183,23 +186,21 @@ class TestsFlextInfraLazyInitGeneration:
         tm.that(
             content,
             has=[
-                f"    from {package.name}.__version__ import __version__\n",
+                f"    from {package.name}.version import __version__\n",
                 f"    from {package.name}.api import Demo\n",
-                '__all__: tuple[str, ...] = ("Demo", "__version__")',
+                "__all__ = tuple(_LAZY_IMPORTS)",
                 '"Demo": ".api"',
+                '"__version__": ".version"',
                 "install_lazy_exports(",
             ],
         )
         tm.that(content, lacks=["services as services", '"services": ".services"'])
         runtime_prefix = content.split("if TYPE_CHECKING:", maxsplit=1)[0]
         tm.that(runtime_prefix, lacks=f"from {package.name}.api import Demo")
-        tm.that(runtime_prefix, lacks=f"from {package.name}.__version__ import")
+        tm.that(runtime_prefix, lacks=f"from {package.name}.version import")
         tm.that(
             content.split("install_lazy_exports(", maxsplit=2)[-1],
-            has=(
-                "if not TYPE_CHECKING:\n"
-                f"    from {package.name}.__version__ import __version__\n"
-            ),
+            lacks="__version__ import",
         )
         tm.that(content, lacks="DemoRunner")
         tm.that(u.Tests.generated_init(services), has='"DemoRunner": ".runner"')
@@ -285,7 +286,7 @@ class TestsFlextInfraLazyInitGeneration:
         TestsFlextInfraLazyInitGeneration._apply(repository)
         content = u.Tests.generated_init(package)
 
-        tm.that(content, has='__all__: tuple[str, ...] = ("Demo",)')
+        tm.that(content, has=['"Demo": ".api"', "__all__ = tuple(_LAZY_IMPORTS)"])
         tm.that(content, lacks=["DemoConversion", "_utilities"])
         tm.that(u.Tests.generated_init(private), has='"DemoConversion"')
 

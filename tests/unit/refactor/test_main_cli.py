@@ -201,14 +201,13 @@ class TestsFlextInfraRefactorMainCli:
         '"""Sample package."""\n\n'
         "from __future__ import annotations\n\n"
         "import typing as _t\n\n"
-        "from flext_core.lazy import build_lazy_import_map, install_lazy_exports\n\n"
+        "from flext_core.lazy import install_lazy_exports\n\n"
         "if _t.TYPE_CHECKING:\n"
         "    from sample_pkg.operations import helper_used, only_for_tests\n"
-        "_LAZY_IMPORTS = build_lazy_import_map(\n"
-        "    {\n"
-        '        ".operations": ("helper_used", "only_for_tests"),\n'
-        "    },\n"
-        ")\n\n"
+        "_LAZY_IMPORTS = {\n"
+        '    "helper_used": ".operations",\n'
+        '    "only_for_tests": ".operations",\n'
+        "}\n\n"
         "install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)\n\n"
         "__all__: list[str] = [\n"
         '    "helper_used",\n'

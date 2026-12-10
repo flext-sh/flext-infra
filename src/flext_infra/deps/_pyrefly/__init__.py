@@ -15,11 +15,12 @@ if TYPE_CHECKING:
     from flext_infra.deps._pyrefly.fix_steps import FlextInfraDepsPyreflyFixSteps
 
 
-__all__: tuple[str, ...] = ("FlextInfraDepsPyreflyFixSteps",)
+_LAZY_IMPORTS = {"FlextInfraDepsPyreflyFixSteps": ".fix_steps"}
+__all__ = tuple(_LAZY_IMPORTS)
 
 install_lazy_exports(
     __name__,
     globals(),
-    {"FlextInfraDepsPyreflyFixSteps": ".fix_steps"},
+    _LAZY_IMPORTS,
     public_exports=__all__,
 )

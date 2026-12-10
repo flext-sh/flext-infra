@@ -20,19 +20,15 @@ if TYPE_CHECKING:
     )
 
 
-__all__: tuple[str, ...] = (
-    "FlextInfraWorkspaceEnvironmentProvenanceEditable",
-    "FlextInfraWorkspaceEnvironmentProvenanceModuleSource",
-)
+_LAZY_IMPORTS = {
+    "FlextInfraWorkspaceEnvironmentProvenanceEditable": ".provenance_editable",
+    "FlextInfraWorkspaceEnvironmentProvenanceModuleSource": ".provenance_module_source",
+}
+__all__ = tuple(_LAZY_IMPORTS)
 
 install_lazy_exports(
     __name__,
     globals(),
-    {
-        "FlextInfraWorkspaceEnvironmentProvenanceEditable": ".provenance_editable",
-        "FlextInfraWorkspaceEnvironmentProvenanceModuleSource": (
-            ".provenance_module_source"
-        ),
-    },
+    _LAZY_IMPORTS,
     public_exports=__all__,
 )

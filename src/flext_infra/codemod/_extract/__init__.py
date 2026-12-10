@@ -15,11 +15,12 @@ if TYPE_CHECKING:
     from flext_infra.codemod._extract.duplicate import FlextInfraCodemodExtractDuplicate
 
 
-__all__: tuple[str, ...] = ("FlextInfraCodemodExtractDuplicate",)
+_LAZY_IMPORTS = {"FlextInfraCodemodExtractDuplicate": ".duplicate"}
+__all__ = tuple(_LAZY_IMPORTS)
 
 install_lazy_exports(
     __name__,
     globals(),
-    {"FlextInfraCodemodExtractDuplicate": ".duplicate"},
+    _LAZY_IMPORTS,
     public_exports=__all__,
 )

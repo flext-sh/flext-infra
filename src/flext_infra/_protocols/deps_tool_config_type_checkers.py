@@ -52,6 +52,11 @@ class FlextInfraProtocolsDepsToolConfigTypeCheckers:
             """Rule-level changes, each naming its checker."""
             ...
 
+        @property
+        def is_file_name_glob(self) -> bool:
+            """Tell whether the root is the one admitted glob, ``**/<file-name>``."""
+            ...
+
     @runtime_checkable
     class PyreflyConfig(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""

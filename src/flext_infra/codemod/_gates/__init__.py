@@ -18,21 +18,17 @@ if TYPE_CHECKING:
     from flext_infra.codemod._gates.scanner import FlextInfraModGateScanner
 
 
-__all__: tuple[str, ...] = (
-    "FlextInfraModGateFindings",
-    "FlextInfraModGateFixtures",
-    "FlextInfraModGateRunner",
-    "FlextInfraModGateScanner",
-)
+_LAZY_IMPORTS = {
+    "FlextInfraModGateFindings": ".findings",
+    "FlextInfraModGateFixtures": ".fixtures",
+    "FlextInfraModGateRunner": ".runner",
+    "FlextInfraModGateScanner": ".scanner",
+}
+__all__ = tuple(_LAZY_IMPORTS)
 
 install_lazy_exports(
     __name__,
     globals(),
-    {
-        "FlextInfraModGateFindings": ".findings",
-        "FlextInfraModGateFixtures": ".fixtures",
-        "FlextInfraModGateRunner": ".runner",
-        "FlextInfraModGateScanner": ".scanner",
-    },
+    _LAZY_IMPORTS,
     public_exports=__all__,
 )

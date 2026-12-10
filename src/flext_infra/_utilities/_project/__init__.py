@@ -20,21 +20,15 @@ if TYPE_CHECKING:
     )
 
 
-__all__: tuple[str, ...] = (
-    "FlextInfraUtilitiesProjectDiscoveryCandidates",
-    "FlextInfraUtilitiesProjectDiscoveryShape",
-)
+_LAZY_IMPORTS = {
+    "FlextInfraUtilitiesProjectDiscoveryCandidates": ".discovery_candidates",
+    "FlextInfraUtilitiesProjectDiscoveryShape": ".discovery_shape",
+}
+__all__ = tuple(_LAZY_IMPORTS)
 
 install_lazy_exports(
     __name__,
     globals(),
-    {
-        "FlextInfraUtilitiesProjectDiscoveryCandidates": ".discovery_candidates",
-        "FlextInfraUtilitiesProjectDiscoveryShape": ".discovery_shape",
-    },
+    _LAZY_IMPORTS,
     public_exports=__all__,
-    deferred_members=(
-        "FlextInfraUtilitiesProjectDiscoveryCandidates",
-        "FlextInfraUtilitiesProjectDiscoveryShape",
-    ),
 )

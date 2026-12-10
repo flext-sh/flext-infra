@@ -27,23 +27,18 @@ if TYPE_CHECKING:
     )
 
 
-__all__: tuple[str, ...] = (
-    "FlextInfraPytestFixtureElection",
-    "FlextInfraPytestRunnerBase",
-    "FlextInfraPytestRunnerCommand",
-    "FlextInfraPytestRunnerExecution",
-    "FlextInfraPytestRunnerReports",
-)
+_LAZY_IMPORTS = {
+    "FlextInfraPytestFixtureElection": ".fixture",
+    "FlextInfraPytestRunnerBase": ".base",
+    "FlextInfraPytestRunnerCommand": ".command",
+    "FlextInfraPytestRunnerExecution": ".execution",
+    "FlextInfraPytestRunnerReports": ".reports",
+}
+__all__ = tuple(_LAZY_IMPORTS)
 
 install_lazy_exports(
     __name__,
     globals(),
-    {
-        "FlextInfraPytestFixtureElection": ".fixture",
-        "FlextInfraPytestRunnerBase": ".base",
-        "FlextInfraPytestRunnerCommand": ".command",
-        "FlextInfraPytestRunnerExecution": ".execution",
-        "FlextInfraPytestRunnerReports": ".reports",
-    },
+    _LAZY_IMPORTS,
     public_exports=__all__,
 )

@@ -28,37 +28,25 @@ if TYPE_CHECKING:
     from flext_infra.codemod.text_gates import FlextInfraModTextGateEngine
 
 
-__all__: tuple[str, ...] = (
-    "FlextInfraApplyRenames",
-    "FlextInfraCodemodAstScan",
-    "FlextInfraCodemodBatchApply",
-    "FlextInfraCodemodDuplicateApply",
-    "FlextInfraCodemodExtract",
-    "FlextInfraCodemodRename",
-    "FlextInfraCodemodSemanticApply",
-    "FlextInfraCodemodSnapshotReconciler",
-    "FlextInfraCodemodSnapshotRefresh",
-    "FlextInfraModGateEngine",
-    "FlextInfraModReplacements",
-    "FlextInfraModTextGateEngine",
-)
+_LAZY_IMPORTS = {
+    "FlextInfraApplyRenames": ".apply_renames",
+    "FlextInfraCodemodAstScan": ".ast_scan",
+    "FlextInfraCodemodBatchApply": ".batch_apply",
+    "FlextInfraCodemodDuplicateApply": ".duplicate_apply",
+    "FlextInfraCodemodExtract": ".extract",
+    "FlextInfraCodemodRename": ".rename",
+    "FlextInfraCodemodSemanticApply": ".semantic_apply",
+    "FlextInfraCodemodSnapshotReconciler": ".snapshot_reconciler",
+    "FlextInfraCodemodSnapshotRefresh": ".snapshot_refresh",
+    "FlextInfraModGateEngine": ".batch_gates",
+    "FlextInfraModReplacements": ".batch_replacements",
+    "FlextInfraModTextGateEngine": ".text_gates",
+}
+__all__ = tuple(_LAZY_IMPORTS)
 
 install_lazy_exports(
     __name__,
     globals(),
-    {
-        "FlextInfraApplyRenames": ".apply_renames",
-        "FlextInfraCodemodAstScan": ".ast_scan",
-        "FlextInfraCodemodBatchApply": ".batch_apply",
-        "FlextInfraCodemodDuplicateApply": ".duplicate_apply",
-        "FlextInfraCodemodExtract": ".extract",
-        "FlextInfraCodemodRename": ".rename",
-        "FlextInfraCodemodSemanticApply": ".semantic_apply",
-        "FlextInfraCodemodSnapshotReconciler": ".snapshot_reconciler",
-        "FlextInfraCodemodSnapshotRefresh": ".snapshot_refresh",
-        "FlextInfraModGateEngine": ".batch_gates",
-        "FlextInfraModReplacements": ".batch_replacements",
-        "FlextInfraModTextGateEngine": ".text_gates",
-    },
+    _LAZY_IMPORTS,
     public_exports=__all__,
 )

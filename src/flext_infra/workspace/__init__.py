@@ -41,43 +41,28 @@ if TYPE_CHECKING:
     )
 
 
-__all__: tuple[str, ...] = (
-    "FlextInfraBindingService",
-    "FlextInfraNativeSetup",
-    "FlextInfraRopeWorkspace",
-    "FlextInfraRuntimeDependencyCollector",
-    "FlextInfraWorkspaceDetector",
-    "FlextInfraWorkspaceEnvironment",
-    "FlextInfraWorkspaceEnvironmentContracts",
-    "FlextInfraWorkspaceEnvironmentProvenance",
-    "FlextInfraWorkspaceFleetGaps",
-    "FlextInfraWorkspaceFlextEditable",
-    "FlextInfraWorkspaceGovernance",
-    "FlextInfraWorkspaceLockCompleteness",
-    "FlextInfraWorkspaceNativeReference",
-    "FlextInfraWorkspacePropagation",
-    "FlextInfraWorkspaceSetupIntegration",
-)
+_LAZY_IMPORTS = {
+    "FlextInfraBindingService": ".flext_binding",
+    "FlextInfraNativeSetup": ".native_setup",
+    "FlextInfraRopeWorkspace": ".rope",
+    "FlextInfraRuntimeDependencyCollector": ".runtime_dependencies",
+    "FlextInfraWorkspaceDetector": ".detector",
+    "FlextInfraWorkspaceEnvironment": ".environment",
+    "FlextInfraWorkspaceEnvironmentContracts": ".environment_contracts",
+    "FlextInfraWorkspaceEnvironmentProvenance": ".environment_provenance",
+    "FlextInfraWorkspaceFleetGaps": ".fleet_gaps",
+    "FlextInfraWorkspaceFlextEditable": ".flext_editable",
+    "FlextInfraWorkspaceGovernance": ".governance",
+    "FlextInfraWorkspaceLockCompleteness": ".lock_completeness",
+    "FlextInfraWorkspaceNativeReference": ".native_reference",
+    "FlextInfraWorkspacePropagation": ".propagation",
+    "FlextInfraWorkspaceSetupIntegration": ".setup_integration",
+}
+__all__ = tuple(_LAZY_IMPORTS)
 
 install_lazy_exports(
     __name__,
     globals(),
-    {
-        "FlextInfraBindingService": ".flext_binding",
-        "FlextInfraNativeSetup": ".native_setup",
-        "FlextInfraRopeWorkspace": ".rope",
-        "FlextInfraRuntimeDependencyCollector": ".runtime_dependencies",
-        "FlextInfraWorkspaceDetector": ".detector",
-        "FlextInfraWorkspaceEnvironment": ".environment",
-        "FlextInfraWorkspaceEnvironmentContracts": ".environment_contracts",
-        "FlextInfraWorkspaceEnvironmentProvenance": ".environment_provenance",
-        "FlextInfraWorkspaceFleetGaps": ".fleet_gaps",
-        "FlextInfraWorkspaceFlextEditable": ".flext_editable",
-        "FlextInfraWorkspaceGovernance": ".governance",
-        "FlextInfraWorkspaceLockCompleteness": ".lock_completeness",
-        "FlextInfraWorkspaceNativeReference": ".native_reference",
-        "FlextInfraWorkspacePropagation": ".propagation",
-        "FlextInfraWorkspaceSetupIntegration": ".setup_integration",
-    },
+    _LAZY_IMPORTS,
     public_exports=__all__,
 )

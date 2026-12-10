@@ -16,17 +16,15 @@ if TYPE_CHECKING:
     from flext_infra.codemod._rename.symbols import FlextInfraCodemodRenameSymbols
 
 
-__all__: tuple[str, ...] = (
-    "FlextInfraCodemodRenameSources",
-    "FlextInfraCodemodRenameSymbols",
-)
+_LAZY_IMPORTS = {
+    "FlextInfraCodemodRenameSources": ".sources",
+    "FlextInfraCodemodRenameSymbols": ".symbols",
+}
+__all__ = tuple(_LAZY_IMPORTS)
 
 install_lazy_exports(
     __name__,
     globals(),
-    {
-        "FlextInfraCodemodRenameSources": ".sources",
-        "FlextInfraCodemodRenameSymbols": ".symbols",
-    },
+    _LAZY_IMPORTS,
     public_exports=__all__,
 )

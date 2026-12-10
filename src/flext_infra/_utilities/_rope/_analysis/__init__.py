@@ -35,36 +35,20 @@ if TYPE_CHECKING:
     )
 
 
-__all__: tuple[str, ...] = (
-    "FlextInfraUtilitiesRopeAnalysisAstHelpers",
-    "FlextInfraUtilitiesRopeAnalysisBase",
-    "FlextInfraUtilitiesRopeAnalysisExports",
-    "FlextInfraUtilitiesRopeAnalysisImportState",
-    "FlextInfraUtilitiesRopeAnalysisIntrospection",
-    "FlextInfraUtilitiesRopeAnalysisSourceScan",
-    "FlextInfraUtilitiesRopeAnalysisWorkspace",
-)
+_LAZY_IMPORTS = {
+    "FlextInfraUtilitiesRopeAnalysisAstHelpers": ".asthelpers",
+    "FlextInfraUtilitiesRopeAnalysisBase": ".base",
+    "FlextInfraUtilitiesRopeAnalysisExports": ".exports",
+    "FlextInfraUtilitiesRopeAnalysisImportState": ".importstate",
+    "FlextInfraUtilitiesRopeAnalysisIntrospection": ".introspection",
+    "FlextInfraUtilitiesRopeAnalysisSourceScan": ".sourcescan",
+    "FlextInfraUtilitiesRopeAnalysisWorkspace": ".rope_analysis_workspace",
+}
+__all__ = tuple(_LAZY_IMPORTS)
 
 install_lazy_exports(
     __name__,
     globals(),
-    {
-        "FlextInfraUtilitiesRopeAnalysisAstHelpers": ".asthelpers",
-        "FlextInfraUtilitiesRopeAnalysisBase": ".base",
-        "FlextInfraUtilitiesRopeAnalysisExports": ".exports",
-        "FlextInfraUtilitiesRopeAnalysisImportState": ".importstate",
-        "FlextInfraUtilitiesRopeAnalysisIntrospection": ".introspection",
-        "FlextInfraUtilitiesRopeAnalysisSourceScan": ".sourcescan",
-        "FlextInfraUtilitiesRopeAnalysisWorkspace": ".rope_analysis_workspace",
-    },
+    _LAZY_IMPORTS,
     public_exports=__all__,
-    deferred_members=(
-        "FlextInfraUtilitiesRopeAnalysisAstHelpers",
-        "FlextInfraUtilitiesRopeAnalysisBase",
-        "FlextInfraUtilitiesRopeAnalysisExports",
-        "FlextInfraUtilitiesRopeAnalysisImportState",
-        "FlextInfraUtilitiesRopeAnalysisIntrospection",
-        "FlextInfraUtilitiesRopeAnalysisSourceScan",
-        "FlextInfraUtilitiesRopeAnalysisWorkspace",
-    ),
 )

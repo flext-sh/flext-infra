@@ -18,21 +18,17 @@ if TYPE_CHECKING:
     from flext_infra._promoted.registry import FlextInfraPromotedRegistry
 
 
-__all__: tuple[str, ...] = (
-    "FlextInfraPromotedBase",
-    "FlextInfraPromotedDiscovery",
-    "FlextInfraPromotedDispatch",
-    "FlextInfraPromotedRegistry",
-)
+_LAZY_IMPORTS = {
+    "FlextInfraPromotedBase": ".base",
+    "FlextInfraPromotedDiscovery": ".discovery",
+    "FlextInfraPromotedDispatch": ".dispatch",
+    "FlextInfraPromotedRegistry": ".registry",
+}
+__all__ = tuple(_LAZY_IMPORTS)
 
 install_lazy_exports(
     __name__,
     globals(),
-    {
-        "FlextInfraPromotedBase": ".base",
-        "FlextInfraPromotedDiscovery": ".discovery",
-        "FlextInfraPromotedDispatch": ".dispatch",
-        "FlextInfraPromotedRegistry": ".registry",
-    },
+    _LAZY_IMPORTS,
     public_exports=__all__,
 )

@@ -857,7 +857,7 @@ class FlextInfraUtilitiesDocsApi:
             for module in target_map.values()
             if module.startswith(package_name)
             and "._" not in module
-            and not module.endswith(".__version__")
+            and not module.endswith(f".{c.Infra.VERSION_MODULE}")
         })
 
     @staticmethod

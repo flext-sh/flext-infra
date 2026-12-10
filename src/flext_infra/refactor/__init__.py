@@ -31,35 +31,24 @@ if TYPE_CHECKING:
     )
 
 
-__all__: tuple[str, ...] = (
-    "FlextInfraAccessorMigrationOrchestrator",
-    "FlextInfraNamespaceEnforcer",
-    "FlextInfraNamespaceRelocationCascade",
-    "FlextInfraProjectClassifier",
-    "FlextInfraRefactorAccessor",
-    "FlextInfraRefactorCensus",
-    "FlextInfraRefactorNamespace",
-    "FlextInfraRefactorProject",
-    "FlextInfraRefactorViolationsSweep",
-    "FlextInfraRefactorWrapper",
-    "FlextInfraWrapperRootNamespaceRefactor",
-)
+_LAZY_IMPORTS = {
+    "FlextInfraAccessorMigrationOrchestrator": ".accessor_migration",
+    "FlextInfraNamespaceEnforcer": ".namespace_enforcer",
+    "FlextInfraNamespaceRelocationCascade": ".namespace_relocations",
+    "FlextInfraProjectClassifier": ".project_classifier",
+    "FlextInfraRefactorAccessor": ".accessor",
+    "FlextInfraRefactorCensus": ".census",
+    "FlextInfraRefactorNamespace": ".namespace",
+    "FlextInfraRefactorProject": ".project",
+    "FlextInfraRefactorViolationsSweep": ".violations_sweep",
+    "FlextInfraRefactorWrapper": ".wrapper",
+    "FlextInfraWrapperRootNamespaceRefactor": ".wrapper_root_namespace",
+}
+__all__ = tuple(_LAZY_IMPORTS)
 
 install_lazy_exports(
     __name__,
     globals(),
-    {
-        "FlextInfraAccessorMigrationOrchestrator": ".accessor_migration",
-        "FlextInfraNamespaceEnforcer": ".namespace_enforcer",
-        "FlextInfraNamespaceRelocationCascade": ".namespace_relocations",
-        "FlextInfraProjectClassifier": ".project_classifier",
-        "FlextInfraRefactorAccessor": ".accessor",
-        "FlextInfraRefactorCensus": ".census",
-        "FlextInfraRefactorNamespace": ".namespace",
-        "FlextInfraRefactorProject": ".project",
-        "FlextInfraRefactorViolationsSweep": ".violations_sweep",
-        "FlextInfraRefactorWrapper": ".wrapper",
-        "FlextInfraWrapperRootNamespaceRefactor": ".wrapper_root_namespace",
-    },
+    _LAZY_IMPORTS,
     public_exports=__all__,
 )

@@ -17,11 +17,12 @@ if TYPE_CHECKING:
     )
 
 
-__all__: tuple[str, ...] = ("FlextInfraRefactorNamespaceEnforcerProject",)
+_LAZY_IMPORTS = {"FlextInfraRefactorNamespaceEnforcerProject": ".enforcer_project"}
+__all__ = tuple(_LAZY_IMPORTS)
 
 install_lazy_exports(
     __name__,
     globals(),
-    {"FlextInfraRefactorNamespaceEnforcerProject": ".enforcer_project"},
+    _LAZY_IMPORTS,
     public_exports=__all__,
 )

@@ -29,23 +29,18 @@ if TYPE_CHECKING:
     )
 
 
-__all__: tuple[str, ...] = (
-    "FlextInfraCodemodLoopPhaseAccessorRename",
-    "FlextInfraCodemodLoopPhaseDuplicateApply",
-    "FlextInfraCodemodLoopPhaseFacadeComponents",
-    "FlextInfraCodemodLoopPhaseImportNormalization",
-    "FlextInfraCodemodLoopPhaseNamespaceRelocation",
-)
+_LAZY_IMPORTS = {
+    "FlextInfraCodemodLoopPhaseAccessorRename": ".phase_accessor_rename",
+    "FlextInfraCodemodLoopPhaseDuplicateApply": ".phase_duplicate_apply",
+    "FlextInfraCodemodLoopPhaseFacadeComponents": ".phase_facade_components",
+    "FlextInfraCodemodLoopPhaseImportNormalization": ".phase_import_normalization",
+    "FlextInfraCodemodLoopPhaseNamespaceRelocation": ".phase_namespace_relocation",
+}
+__all__ = tuple(_LAZY_IMPORTS)
 
 install_lazy_exports(
     __name__,
     globals(),
-    {
-        "FlextInfraCodemodLoopPhaseAccessorRename": ".phase_accessor_rename",
-        "FlextInfraCodemodLoopPhaseDuplicateApply": ".phase_duplicate_apply",
-        "FlextInfraCodemodLoopPhaseFacadeComponents": ".phase_facade_components",
-        "FlextInfraCodemodLoopPhaseImportNormalization": ".phase_import_normalization",
-        "FlextInfraCodemodLoopPhaseNamespaceRelocation": ".phase_namespace_relocation",
-    },
+    _LAZY_IMPORTS,
     public_exports=__all__,
 )

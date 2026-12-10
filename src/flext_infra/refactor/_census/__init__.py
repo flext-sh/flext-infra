@@ -23,27 +23,20 @@ if TYPE_CHECKING:
     from flext_infra.refactor._census.render import FlextInfraRefactorCensusRender
 
 
-__all__: tuple[str, ...] = (
-    "FlextInfraRefactorCensusCollect",
-    "FlextInfraRefactorCensusCollectHelpers",
-    "FlextInfraRefactorCensusFilters",
-    "FlextInfraRefactorCensusObjects",
-    "FlextInfraRefactorCensusProject",
-    "FlextInfraRefactorCensusRemoval",
-    "FlextInfraRefactorCensusRender",
-)
+_LAZY_IMPORTS = {
+    "FlextInfraRefactorCensusCollect": ".collect",
+    "FlextInfraRefactorCensusCollectHelpers": ".collect_helpers",
+    "FlextInfraRefactorCensusFilters": ".filters",
+    "FlextInfraRefactorCensusObjects": ".objects",
+    "FlextInfraRefactorCensusProject": ".project",
+    "FlextInfraRefactorCensusRemoval": ".removal",
+    "FlextInfraRefactorCensusRender": ".render",
+}
+__all__ = tuple(_LAZY_IMPORTS)
 
 install_lazy_exports(
     __name__,
     globals(),
-    {
-        "FlextInfraRefactorCensusCollect": ".collect",
-        "FlextInfraRefactorCensusCollectHelpers": ".collect_helpers",
-        "FlextInfraRefactorCensusFilters": ".filters",
-        "FlextInfraRefactorCensusObjects": ".objects",
-        "FlextInfraRefactorCensusProject": ".project",
-        "FlextInfraRefactorCensusRemoval": ".removal",
-        "FlextInfraRefactorCensusRender": ".render",
-    },
+    _LAZY_IMPORTS,
     public_exports=__all__,
 )

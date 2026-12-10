@@ -16,14 +16,15 @@ if TYPE_CHECKING:
     from flext_infra.release.release import FlextInfraReleaseRelease
 
 
-__all__: tuple[str, ...] = ("FlextInfraReleaseOrchestrator", "FlextInfraReleaseRelease")
+_LAZY_IMPORTS = {
+    "FlextInfraReleaseOrchestrator": ".orchestrator",
+    "FlextInfraReleaseRelease": ".release",
+}
+__all__ = tuple(_LAZY_IMPORTS)
 
 install_lazy_exports(
     __name__,
     globals(),
-    {
-        "FlextInfraReleaseOrchestrator": ".orchestrator",
-        "FlextInfraReleaseRelease": ".release",
-    },
+    _LAZY_IMPORTS,
     public_exports=__all__,
 )

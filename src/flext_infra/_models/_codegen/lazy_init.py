@@ -54,19 +54,6 @@ class FlextInfraModelsCodegenLazyInit:
             Mapping[str, Sequence[str] | None],
             m.Field(description="Class-level ``__all__`` names per defined class"),
         ]
-        class_members: Annotated[
-            Mapping[str, Sequence[str]],
-            m.Field(description="Names each defined class body binds, in order"),
-        ]
-        class_standin_defects: Annotated[
-            Mapping[str, Sequence[str]],
-            m.Field(
-                description=(
-                    "Constructs of each defined class body a stand-in cannot "
-                    "represent (ADR-018 stand-in composition law, rule 5)"
-                ),
-            ),
-        ]
         values: Annotated[
             Mapping[str, str],
             m.Field(description="Source text of each assigned top-level value"),
@@ -111,14 +98,6 @@ class FlextInfraModelsCodegenLazyInit:
         class_exports: Annotated[
             t.Port[dict[str, Sequence[str] | None]],
             m.Field(description="Class-level exports so far"),
-        ]
-        class_members: Annotated[
-            t.Port[dict[str, Sequence[str]]],
-            m.Field(description="Class body bindings so far"),
-        ]
-        class_standin_defects: Annotated[
-            t.Port[dict[str, Sequence[str]]],
-            m.Field(description="Class body stand-in defects so far"),
         ]
         values: Annotated[
             t.Port[dict[str, str]],
@@ -209,36 +188,11 @@ class FlextInfraModelsCodegenLazyInit:
         lazy_map: t.LazyAliasMap = m.Field(
             description="Lazy import map: export name to module/attribute target.",
         )
-        eager_dunders: t.LazyAliasMap = m.Field(
-            description=(
-                "Dunder exports bound eagerly right after the lazy installer. "
-                "Required for the ``__version__.py`` submodule case where the "
-                "submodule name collides with the dunder string it exports — "
-                "the first submodule load rebinds the package attribute to the "
-                "module, so only an eager binding pins the canonical string; "
-                "running after the installer lets the submodule consume the "
-                "package's own facades without an initialization cycle."
-            ),
-        )
         child_packages_for_lazy: Sequence[str] = m.Field(
             default_factory=tuple,
             description=(
                 "Importable direct child packages recorded as metadata; "
                 "their symbols are not reexported by an ancestor."
-            ),
-        )
-        deferred_exports: Sequence[str] = m.Field(
-            default_factory=tuple,
-            description=(
-                "Facade-composed class exports published as stand-ins; their "
-                "members and bases are resolved at run time from the code."
-            ),
-        )
-        deferred_instances: Sequence[str] = m.Field(
-            default_factory=tuple,
-            description=(
-                "Declared configuration-root exports published as stand-ins "
-                "that build the root on first attribute read."
             ),
         )
 
@@ -478,37 +432,12 @@ class FlextInfraModelsCodegenLazyInit:
         runtime_import_lines: t.NonEmptyStr = m.Field(
             description="Isort-ordered runtime imports of the lazy helpers.",
         )
-        eager_binding_lines: str = m.Field(
-            default_factory=str,
-            description=(
-                "Runtime-only eager dunder bindings emitted after the lazy "
-                "installer, so the bound submodule may consume the package's "
-                "own facades while its static contract stays in TYPE_CHECKING."
-            ),
-        )
         type_checking_lines: str = m.Field(
             default_factory=str,
             description="Static declarations for public lazy exports.",
         )
-        exports_tuple: t.NonEmptyStr = m.Field(
-            description="Canonical rendered root ``__all__`` tuple.",
-        )
         lazy_export_mapping: t.NonEmptyStr = m.Field(
-            description="Literal elected export-to-target installer argument.",
-        )
-        deferred_exports_argument: str = m.Field(
-            default_factory=str,
-            description=(
-                "Line-prefixed ``deferred_members`` installer argument naming "
-                "the stand-in exports; empty when the package defers none."
-            ),
-        )
-        deferred_instances_call: str = m.Field(
-            default_factory=str,
-            description=(
-                "``defer_lazy_instances`` call bound after the installer; empty "
-                "when the package defers no configuration root."
-            ),
+            description="Literal ``_LAZY_IMPORTS = {...}`` initializer assignment.",
         )
 
     class QualityGateCheck(m.ArbitraryTypesModel):

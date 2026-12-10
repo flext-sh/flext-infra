@@ -56,49 +56,31 @@ if TYPE_CHECKING:
     )
 
 
-__all__: tuple[str, ...] = (
-    "TestsFlextInfraCodemodCompatReadAllLetters",
-    "TestsFlextInfraCodemodDeepImportOwnRoot",
-    "TestsFlextInfraCodemodGeneratedModuleUtility",
-    "TestsFlextInfraCodemodImportCycleSourceScan",
-    "TestsFlextInfraCodemodModuleMemberImportHeader",
-    "TestsFlextInfraCodemodOwnPackageRoles",
-    "TestsFlextInfraCodemodOwnPackageScans",
-    "TestsFlextInfraCodemodScanCacheBatchProgress",
-    "TestsFlextInfraCodemodScanCacheContentKey",
-    "TestsFlextInfraConcreteMixinShells",
-    "TestsFlextInfraModSelectionPreflight",
-    "TestsFlextInfraPromotedHeaderMigration",
-    "TestsFlextInfraTestAssertionCutover",
-    "TestsFlextInfraTestNamespaceImportCutover",
-)
+_LAZY_IMPORTS = {
+    "TestsFlextInfraCodemodCompatReadAllLetters": ".test_compat_read_all_letters",
+    "TestsFlextInfraCodemodDeepImportOwnRoot": ".test_deep_import_own_root",
+    "TestsFlextInfraCodemodGeneratedModuleUtility": ".test_generated_module_utility",
+    "TestsFlextInfraCodemodImportCycleSourceScan": (
+        ".test_codemod_import_cycle_source_scan"
+    ),
+    "TestsFlextInfraCodemodModuleMemberImportHeader": (
+        ".test_module_member_import_header"
+    ),
+    "TestsFlextInfraCodemodOwnPackageRoles": ".test_codemod_own_package_roles",
+    "TestsFlextInfraCodemodOwnPackageScans": ".test_codemod_own_package_scans",
+    "TestsFlextInfraCodemodScanCacheBatchProgress": ".test_scan_cache_batch_progress",
+    "TestsFlextInfraCodemodScanCacheContentKey": ".test_scan_cache_content_key",
+    "TestsFlextInfraConcreteMixinShells": ".test_concrete_mixin_shells",
+    "TestsFlextInfraModSelectionPreflight": ".test_mod_selection_preflight",
+    "TestsFlextInfraPromotedHeaderMigration": ".test_promoted_header_migration",
+    "TestsFlextInfraTestAssertionCutover": ".test_assertion_cutover",
+    "TestsFlextInfraTestNamespaceImportCutover": ".test_namespace_import_cutover",
+}
+__all__ = tuple(_LAZY_IMPORTS)
 
 install_lazy_exports(
     __name__,
     globals(),
-    {
-        "TestsFlextInfraCodemodCompatReadAllLetters": ".test_compat_read_all_letters",
-        "TestsFlextInfraCodemodDeepImportOwnRoot": ".test_deep_import_own_root",
-        "TestsFlextInfraCodemodGeneratedModuleUtility": (
-            ".test_generated_module_utility"
-        ),
-        "TestsFlextInfraCodemodImportCycleSourceScan": (
-            ".test_codemod_import_cycle_source_scan"
-        ),
-        "TestsFlextInfraCodemodModuleMemberImportHeader": (
-            ".test_module_member_import_header"
-        ),
-        "TestsFlextInfraCodemodOwnPackageRoles": ".test_codemod_own_package_roles",
-        "TestsFlextInfraCodemodOwnPackageScans": ".test_codemod_own_package_scans",
-        "TestsFlextInfraCodemodScanCacheBatchProgress": (
-            ".test_scan_cache_batch_progress"
-        ),
-        "TestsFlextInfraCodemodScanCacheContentKey": ".test_scan_cache_content_key",
-        "TestsFlextInfraConcreteMixinShells": ".test_concrete_mixin_shells",
-        "TestsFlextInfraModSelectionPreflight": ".test_mod_selection_preflight",
-        "TestsFlextInfraPromotedHeaderMigration": ".test_promoted_header_migration",
-        "TestsFlextInfraTestAssertionCutover": ".test_assertion_cutover",
-        "TestsFlextInfraTestNamespaceImportCutover": ".test_namespace_import_cutover",
-    },
+    _LAZY_IMPORTS,
     public_exports=__all__,
 )

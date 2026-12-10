@@ -17,19 +17,16 @@ if TYPE_CHECKING:
     from flext_infra.codegen._fixer.workspace import FlextInfraCodegenFixerWorkspace
 
 
-__all__: tuple[str, ...] = (
-    "FlextInfraCodegenFixerPasses",
-    "FlextInfraCodegenFixerResults",
-    "FlextInfraCodegenFixerWorkspace",
-)
+_LAZY_IMPORTS = {
+    "FlextInfraCodegenFixerPasses": ".passes",
+    "FlextInfraCodegenFixerResults": ".results",
+    "FlextInfraCodegenFixerWorkspace": ".workspace",
+}
+__all__ = tuple(_LAZY_IMPORTS)
 
 install_lazy_exports(
     __name__,
     globals(),
-    {
-        "FlextInfraCodegenFixerPasses": ".passes",
-        "FlextInfraCodegenFixerResults": ".results",
-        "FlextInfraCodegenFixerWorkspace": ".workspace",
-    },
+    _LAZY_IMPORTS,
     public_exports=__all__,
 )

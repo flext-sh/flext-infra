@@ -45,7 +45,7 @@ class TestsFlextInfraLazyInitProcessing:
         tm.that(result, eq=0)
         tm.that(content, contains='"m": ".models"')
         tm.that(content, contains="install_lazy_exports(")
-        tm.that(content, contains="__all__: tuple[str, ...]")
+        tm.that(content, contains="__all__ = tuple(_LAZY_IMPORTS)")
         compile(content, "__init__.py", "exec")
 
     @staticmethod
@@ -163,7 +163,7 @@ class TestsFlextInfraLazyInitProcessing:
         tm.that(apply_result, eq=0)
         for content in contents:
             tm.that(content, contains="install_lazy_exports(")
-            tm.that(content, contains="__all__: tuple[str, ...]")
+            tm.that(content, contains="__all__ = tuple(_LAZY_IMPORTS)")
         level_four_imports = {
             (node.module, alias.name)
             for node in ast.walk(ast.parse(contents[-1]))

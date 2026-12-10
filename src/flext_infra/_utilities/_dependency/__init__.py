@@ -17,12 +17,12 @@ if TYPE_CHECKING:
     )
 
 
-__all__: tuple[str, ...] = ("FlextInfraUtilitiesDependencyDeptry",)
+_LAZY_IMPORTS = {"FlextInfraUtilitiesDependencyDeptry": ".deptry"}
+__all__ = tuple(_LAZY_IMPORTS)
 
 install_lazy_exports(
     __name__,
     globals(),
-    {"FlextInfraUtilitiesDependencyDeptry": ".deptry"},
+    _LAZY_IMPORTS,
     public_exports=__all__,
-    deferred_members=("FlextInfraUtilitiesDependencyDeptry",),
 )

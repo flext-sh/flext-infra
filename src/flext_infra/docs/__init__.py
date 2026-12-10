@@ -23,31 +23,22 @@ if TYPE_CHECKING:
     from flext_infra.docs.validator import FlextInfraDocValidator
 
 
-__all__: tuple[str, ...] = (
-    "FlextInfraDocAuditor",
-    "FlextInfraDocBuilder",
-    "FlextInfraDocCollector",
-    "FlextInfraDocFixer",
-    "FlextInfraDocFormatter",
-    "FlextInfraDocGenerator",
-    "FlextInfraDocServer",
-    "FlextInfraDocServiceBase",
-    "FlextInfraDocValidator",
-)
+_LAZY_IMPORTS = {
+    "FlextInfraDocAuditor": ".auditor",
+    "FlextInfraDocBuilder": ".builder",
+    "FlextInfraDocCollector": ".collector",
+    "FlextInfraDocFixer": ".fixer",
+    "FlextInfraDocFormatter": ".formatter",
+    "FlextInfraDocGenerator": ".generator",
+    "FlextInfraDocServer": ".server",
+    "FlextInfraDocServiceBase": ".base",
+    "FlextInfraDocValidator": ".validator",
+}
+__all__ = tuple(_LAZY_IMPORTS)
 
 install_lazy_exports(
     __name__,
     globals(),
-    {
-        "FlextInfraDocAuditor": ".auditor",
-        "FlextInfraDocBuilder": ".builder",
-        "FlextInfraDocCollector": ".collector",
-        "FlextInfraDocFixer": ".fixer",
-        "FlextInfraDocFormatter": ".formatter",
-        "FlextInfraDocGenerator": ".generator",
-        "FlextInfraDocServer": ".server",
-        "FlextInfraDocServiceBase": ".base",
-        "FlextInfraDocValidator": ".validator",
-    },
+    _LAZY_IMPORTS,
     public_exports=__all__,
 )

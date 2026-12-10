@@ -15,11 +15,12 @@ if TYPE_CHECKING:
     from flext_infra._cprofile.entry import FlextInfraCprofileEntry
 
 
-__all__: tuple[str, ...] = ("FlextInfraCprofileEntry",)
+_LAZY_IMPORTS = {"FlextInfraCprofileEntry": ".entry"}
+__all__ = tuple(_LAZY_IMPORTS)
 
 install_lazy_exports(
     __name__,
     globals(),
-    {"FlextInfraCprofileEntry": ".entry"},
+    _LAZY_IMPORTS,
     public_exports=__all__,
 )

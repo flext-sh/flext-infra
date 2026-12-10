@@ -22,21 +22,17 @@ if TYPE_CHECKING:
     )
 
 
-__all__: tuple[str, ...] = (
-    "FlextInfraPyprojectModernizerBase",
-    "FlextInfraPyprojectModernizerDocument",
-    "FlextInfraPyprojectModernizerRun",
-    "FlextInfraPyprojectModernizerTooling",
-)
+_LAZY_IMPORTS = {
+    "FlextInfraPyprojectModernizerBase": ".base",
+    "FlextInfraPyprojectModernizerDocument": ".document",
+    "FlextInfraPyprojectModernizerRun": ".run",
+    "FlextInfraPyprojectModernizerTooling": ".tooling",
+}
+__all__ = tuple(_LAZY_IMPORTS)
 
 install_lazy_exports(
     __name__,
     globals(),
-    {
-        "FlextInfraPyprojectModernizerBase": ".base",
-        "FlextInfraPyprojectModernizerDocument": ".document",
-        "FlextInfraPyprojectModernizerRun": ".run",
-        "FlextInfraPyprojectModernizerTooling": ".tooling",
-    },
+    _LAZY_IMPORTS,
     public_exports=__all__,
 )

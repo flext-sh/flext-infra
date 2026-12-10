@@ -17,11 +17,12 @@ if TYPE_CHECKING:
     )
 
 
-__all__: tuple[str, ...] = ("FlextInfraTransformersSemanticPublication",)
+_LAZY_IMPORTS = {"FlextInfraTransformersSemanticPublication": ".publication"}
+__all__ = tuple(_LAZY_IMPORTS)
 
 install_lazy_exports(
     __name__,
     globals(),
-    {"FlextInfraTransformersSemanticPublication": ".publication"},
+    _LAZY_IMPORTS,
     public_exports=__all__,
 )

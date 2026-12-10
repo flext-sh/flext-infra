@@ -21,36 +21,20 @@ if TYPE_CHECKING:
     from flext_infra._typings.rope_native import FlextInfraTypesRopeNative
 
 
-__all__: tuple[str, ...] = (
-    "FlextInfraTypesAdapters",
-    "FlextInfraTypesBase",
-    "FlextInfraTypesCollections",
-    "FlextInfraTypesCst",
-    "FlextInfraTypesPytest",
-    "FlextInfraTypesRope",
-    "FlextInfraTypesRopeNative",
-)
+_LAZY_IMPORTS = {
+    "FlextInfraTypesAdapters": ".adapters",
+    "FlextInfraTypesBase": ".base",
+    "FlextInfraTypesCollections": ".collections",
+    "FlextInfraTypesCst": ".cst_surface",
+    "FlextInfraTypesPytest": ".pytest_surface",
+    "FlextInfraTypesRope": ".rope",
+    "FlextInfraTypesRopeNative": ".rope_native",
+}
+__all__ = tuple(_LAZY_IMPORTS)
 
 install_lazy_exports(
     __name__,
     globals(),
-    {
-        "FlextInfraTypesAdapters": ".adapters",
-        "FlextInfraTypesBase": ".base",
-        "FlextInfraTypesCollections": ".collections",
-        "FlextInfraTypesCst": ".cst_surface",
-        "FlextInfraTypesPytest": ".pytest_surface",
-        "FlextInfraTypesRope": ".rope",
-        "FlextInfraTypesRopeNative": ".rope_native",
-    },
+    _LAZY_IMPORTS,
     public_exports=__all__,
-    deferred_members=(
-        "FlextInfraTypesAdapters",
-        "FlextInfraTypesBase",
-        "FlextInfraTypesCollections",
-        "FlextInfraTypesCst",
-        "FlextInfraTypesPytest",
-        "FlextInfraTypesRope",
-        "FlextInfraTypesRopeNative",
-    ),
 )

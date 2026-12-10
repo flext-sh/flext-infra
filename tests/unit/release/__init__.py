@@ -9,11 +9,12 @@ from __future__ import annotations
 
 from flext_core.lazy import install_lazy_exports
 
-__all__: tuple[str, ...] = ()
+_LAZY_IMPORTS = {}
+__all__ = tuple(_LAZY_IMPORTS)
 
 install_lazy_exports(
     __name__,
     globals(),
-    {},
+    _LAZY_IMPORTS,
     public_exports=__all__,
 )

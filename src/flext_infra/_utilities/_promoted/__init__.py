@@ -32,33 +32,19 @@ if TYPE_CHECKING:
     )
 
 
-__all__: tuple[str, ...] = (
-    "FlextInfraUtilitiesPromotedCommands",
-    "FlextInfraUtilitiesPromotedExecution",
-    "FlextInfraUtilitiesPromotedHeader",
-    "FlextInfraUtilitiesPromotedInvocation",
-    "FlextInfraUtilitiesPromotedRendering",
-    "FlextInfraUtilitiesPromotedWorkspace",
-)
+_LAZY_IMPORTS = {
+    "FlextInfraUtilitiesPromotedCommands": ".commands",
+    "FlextInfraUtilitiesPromotedExecution": ".execution",
+    "FlextInfraUtilitiesPromotedHeader": ".header",
+    "FlextInfraUtilitiesPromotedInvocation": ".invocation",
+    "FlextInfraUtilitiesPromotedRendering": ".rendering",
+    "FlextInfraUtilitiesPromotedWorkspace": ".workspace",
+}
+__all__ = tuple(_LAZY_IMPORTS)
 
 install_lazy_exports(
     __name__,
     globals(),
-    {
-        "FlextInfraUtilitiesPromotedCommands": ".commands",
-        "FlextInfraUtilitiesPromotedExecution": ".execution",
-        "FlextInfraUtilitiesPromotedHeader": ".header",
-        "FlextInfraUtilitiesPromotedInvocation": ".invocation",
-        "FlextInfraUtilitiesPromotedRendering": ".rendering",
-        "FlextInfraUtilitiesPromotedWorkspace": ".workspace",
-    },
+    _LAZY_IMPORTS,
     public_exports=__all__,
-    deferred_members=(
-        "FlextInfraUtilitiesPromotedCommands",
-        "FlextInfraUtilitiesPromotedExecution",
-        "FlextInfraUtilitiesPromotedHeader",
-        "FlextInfraUtilitiesPromotedInvocation",
-        "FlextInfraUtilitiesPromotedRendering",
-        "FlextInfraUtilitiesPromotedWorkspace",
-    ),
 )
