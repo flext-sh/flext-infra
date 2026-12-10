@@ -174,7 +174,7 @@ if [ "$(GITHUB_CREDENTIAL_SOURCE)" = command ] && { [ "$(GITHUB_CREDENTIAL_STATU
 
 {% macro mise_declared_reader(project_root, toolchain) -%}
 	MISE_LOCKFILE=0 "$(BOOTSTRAP_MISE)" -C "{{ project_root }}" install --yes "{{ toolchain.mise_selector }}"; \
-	mise_reader="$$(MISE_LOCKFILE=0 "$(BOOTSTRAP_MISE)" -C "{{ project_root }}" which mise)"; \
+	mise_reader="$$(MISE_LOCKFILE=0 "$(BOOTSTRAP_MISE)" -C "{{ project_root }}" which mise --tool "{{ toolchain.mise_selector }}")"; \
 	if [ "$${OS:-}" = Windows_NT ]; then mise_reader="$$(cygpath --unix "$$mise_reader")"; fi; \
 {% if toolchain.mise_version != "latest" %}	case "$$(MISE_LOCKFILE=0 "$$mise_reader" --version)" in \
 		"{{ toolchain.mise_version }} "*) : ;; \
