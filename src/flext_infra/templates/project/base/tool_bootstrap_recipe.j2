@@ -2,8 +2,9 @@
     places Mise at its default $(BOOTSTRAP_MISE), shared by every checkout. It
     runs when that executable is absent or, under a pinned mise_version, older
     than the pin (the committed min_version would make it refuse every later
-    command); a newer one is kept. It reads the checkout's config through the
-    Makefile's MISE_TRUSTED_CONFIG_PATHS and never writes the trust store.
+    command); a newer one is kept. A present executable's version failure stops
+    acquisition with its native status. It reads the checkout's config through
+    the Makefile's MISE_TRUSTED_CONFIG_PATHS and never writes the trust store.
     The POSIX installer deletes its target before extracting, so it installs
     into a stage beside $(BOOTSTRAP_MISE) and one rename publishes the binary:
     concurrent verbs never find the path missing. Its directory comes from a
@@ -19,7 +20,7 @@
 {% if toolchain.mise_version == "latest" %}	if [ ! -x "$(BOOTSTRAP_MISE)" ]; then \
 	unset MISE_VERSION; \
 {% else %}	mise_acquired=; \
-	if [ -x "$(BOOTSTRAP_MISE)" ]; then mise_acquired="$$("$(BOOTSTRAP_MISE)" --version)" || mise_acquired=; mise_acquired="$${mise_acquired%% *}"; fi; \
+	if [ -x "$(BOOTSTRAP_MISE)" ]; then mise_acquired="$$("$(BOOTSTRAP_MISE)" --version)"; mise_acquired="$${mise_acquired%% *}"; fi; \
 	if [ -z "$${mise_acquired}" ] || [ "$$(printf '%s\n%s\n' "{{ toolchain.mise_version }}" "$${mise_acquired}" | sort -V | head -n 1)" != "{{ toolchain.mise_version }}" ]; then \
 	export MISE_VERSION="{{ toolchain.mise_version }}"; \
 {% endif %}	export MISE_INSTALL_FROM_GITHUB=1 MISE_INSTALL_HELP=0; \
@@ -48,21 +49,6 @@
 		fi;
 {%- endmacro %}
 
-{#- A selected credential command that failed or printed nothing refuses
-    anonymous network access. Setup's bootstrap recipe has its report open
-    already; the standalone network-verb prerequisite passes ``report`` so
-    the report opens only on refusal. -#}
-{% macro github_credential_refusal(make, report="") -%}
-if [ "$(GITHUB_CREDENTIAL_SOURCE)" = command ] && { [ "$(GITHUB_CREDENTIAL_STATUS)" != 0 ] || [ -z "$${GITHUB_TOKEN:-}" ]; }; then \
-{% if report %}		{{ report }} \
-{% endif %}		bootstrap_stage=network-auth; \
-		printf '%s\n' '$(GITHUB_AUTH_DIAGNOSTIC)' >&2; \
-		printf 'ERROR: the declared GitHub credential command %s exited %s without a token; refusing anonymous network access\n' '{{ make.github_credential_command | join(" ") }}' '$(GITHUB_CREDENTIAL_STATUS)' >&2; \
-		[ "$(GITHUB_CREDENTIAL_STATUS)" = 0 ] || exit "$(GITHUB_CREDENTIAL_STATUS)"; \
-		exit 2; \
-	fi;
-{%- endmacro %}
-
 {% macro mise_network_admission() -%}
 	bootstrap_stage=network-auth; \
 	if git config --global --get-regexp '^url\.https?://[^ /]+:[^ /]+@.*\.insteadof$$' >/dev/null; then \
@@ -82,7 +68,7 @@ if [ "$(GITHUB_CREDENTIAL_SOURCE)" = command ] && { [ "$(GITHUB_CREDENTIAL_STATU
     ``upgrade`` moves the pins a lock already holds; without it a changed
     declaration resolves and every existing pin stays. -#}
 {% macro uv_lock_resolution(upgrade) -%}
-	{{ mise_network_admission() }} \
+	$(MISE_NETWORK_ADMISSION) \
 	mise_bin="$(MISE)"; \
 	$(RESOLVE_DESIRED_PYTHON); \
 	set -f; \
@@ -99,13 +85,7 @@ if [ "$(GITHUB_CREDENTIAL_SOURCE)" = command ] && { [ "$(GITHUB_CREDENTIAL_STATU
 {#- Authorize direnv on every governed checkout that ships an .envrc so
     submodules and worktrees never trip ".envrc is blocked". -#}
 {% macro direnv_allow_governed() -%}
-	set -f; \
-	$(GOVERNED_CHECKOUTS); \
-	for checkout in $$checkouts; do \
-		if [ "$$checkout" = . ]; then allow_root="$$root"; else allow_root="$$root/$$checkout"; fi; \
-		[ ! -f "$$allow_root/.envrc" ] || $(DIRENV) allow "$$allow_root"; \
-	done; \
-	set +f
+$(PROJECT_FLEXT_INFRA) workspace authorize-environments --repository-root "$(PROJECT_ROOT)"
 {%- endmacro %}
 
 {#- Native installation preserves valid pins: setup installs current committed
@@ -181,15 +161,6 @@ if [ "$(GITHUB_CREDENTIAL_SOURCE)" = command ] && { [ "$(GITHUB_CREDENTIAL_STATU
 		*) printf 'ERROR: the resolved Mise reader %s does not report the declared {{ toolchain.mise_version }}; run make upg\n' "$$mise_reader" >&2; exit 2 ;; \
 	esac; \
 {% endif %}	"$$mise_reader" trust "{{ project_root }}/.mise.toml"; \
-{%- endmacro %}
-
-{#- Setup acquires the declared Mise, provisions the committed self pin, and
-    installs the declared toolchain from that pin before the lifecycle. -#}
-{#- Acquisition belongs to setup's earlier _setup_trust stage, which runs it
-    once; provisioning only reads the locked self pin and installs from it. -#}
-{% macro mise_toolchain_provision(project_root, toolchain, install_tools) -%}
-{{ mise_locked_reader(project_root, toolchain) }}
-	{{ mise_install(project_root, install_tools, locked=true, mise='"$$mise_reader"', platform_tools=toolchain.mise_platform_tools) }}
 {%- endmacro %}
 
 {#- Syntax preflight of one committed TOML lock (a projection never
@@ -285,7 +256,7 @@ set -f; \
 		{% endif %}mv "{% if toolchain.native_isolation %}$${bootstrap_pending}{% else %}$${bootstrap_report}.pending{% endif %}" "$${bootstrap_report}"; \
 	}; \
 	trap 'bootstrap_status=$$?; trap - EXIT; \
-		{{ mise_staging_cleanup() }} \
+		$(MISE_STAGING_CLEANUP) \
 		if bootstrap_publish_report; then :; else \
 			bootstrap_report_status=$$?; \
 			printf "ERROR: bootstrap evidence publication failed (exit %s); original exit %s\n" "$${bootstrap_report_status}" "$${bootstrap_status}" >&2; \
@@ -307,15 +278,32 @@ set -f; \
 
 {% macro tool_bootstrap_recipe(target, project_root, toolchain, install_tools, lifecycle, make, report_literal, report_relative_path) -%}
 {% set mise_selector = toolchain.mise_selector -%}
+# Shared native operations expand inside the caller's recipe and traps.
+override define MISE_ACQUISITION
+{{ mise_acquisition(project_root, toolchain) }}
+endef
+
+override define MISE_STAGING_CLEANUP
+{{ mise_staging_cleanup() }}
+endef
+
+override define MISE_NETWORK_ADMISSION
+{{ mise_network_admission() }}
+endef
+
+override define MISE_INSTALL
+{{ mise_install(project_root, install_tools, locked=true, mise='"$$mise_reader"', platform_tools=toolchain.mise_platform_tools) }}
+endef
+
 .PHONY: {{ target }}
 
 # The lifecycle invokes recursive make through mise, so preserve jobserver FDs.
 {{ target }}:
 	+@set -eu; \
 	{{ bootstrap_operation_report(project_root, toolchain, report_literal, report_relative_path) }} \
-	{{ github_credential_refusal(make) }} \
-	{{ mise_network_admission() }} \
-	{{ mise_toolchain_provision(project_root, toolchain, install_tools) }} \
+	$(MISE_NETWORK_ADMISSION) \
+	{{ mise_locked_reader(project_root, toolchain) }}
+	$(MISE_INSTALL) \
 	mise_active="$$(MISE_LOCKED=1 "$${mise_reader}" -C "{{ project_root }}" tool "{{ mise_selector }}" --active)"; \
 	mise_binary="$${mise_reader}"; \
 	{#- A hosted runner hands later steps only the GITHUB_PATH entries. They are

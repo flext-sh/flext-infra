@@ -299,13 +299,13 @@ Infra:
       # (mappings merge). Remove an entry once its fix ages past the cooldown.
       dependency_cooldown_exceptions:
         soupsieve: GHSA-mmhr-3c5m-f64f
-      # Native uv default on Linux/macOS: copy-on-write clone from the uv cache.
-      # The cache (~/.cache/uv) and the checkouts share one btrfs filesystem
-      # here, so `copy` duplicated about 1 GB per environment, twice per upg,
-      # and pushed setup past its bound under load (flext-r3rs4). uv falls back
-      # to copy with its own warning where the cache lives on another
-      # filesystem; that project then declares its measured override.
-      uv_link_mode: clone
+      # Copy keeps each environment's package inodes independent of the uv cache.
+      # uv clone may fall back to hardlinks, so another install can change
+      # nlink/ctime during an authenticated read. Copy previously duplicated
+      # about 1 GB per environment, twice per upg, on the shared btrfs cache
+      # and exceeded setup's bound under load (flext-r3rs4). Keep the cache
+      # and existing bounds; qualify the copy cost through native setup.
+      uv_link_mode: copy
       editable_sources: {}
       uv_environments: [ "sys_platform == 'linux'", "sys_platform == 'darwin'" ]
       # Security floors become [tool.uv] constraint-dependencies in every
@@ -334,7 +334,7 @@ Infra:
       # override-dependencies bind only this project's own resolution, never
       # the metadata an installer of this distribution resolves.
       uv_override_dependencies:
-      - rope @ git+https://github.com/marlon-costa-dc/rope.git@1745c16c46142a7580c848d24fe4978c3022bbd9
+      - rope @ git+https://github.com/marlon-costa-dc/rope.git@29730e558b185e4db44216ba43f0270547906e8b
       # Moving selectors consumed by generated .mise.toml and CI. Only
       # `make upg` resolves them to the newest release and writes mise.lock;
       # setup installs exactly what the committed lock pins, and only these
@@ -453,7 +453,6 @@ Infra:
           binary: prek
           arguments: [ --version ]
           pattern: "^prek {version}$"
-      # The declared GitHub credential command (make.github_credential_command).
       - name: gh
         version: latest
         version_probe:
@@ -738,23 +737,23 @@ Infra:
       scan_batch_files: 64
       # Host admission and run limits of every public verb (ADR-032): on the
       # shared host a verb refuses to start while the 5-minute load average
-      # exceeds max_load5, and each recipe runs in a cgroup scope bounded by
-      # memory_limit_gb and max_processes CPUs. overrides declares an explicit
-      # exception per public verb. Every verb runs at idle CPU and IO weight,
-      # so agents use light processes instead of waiting for the load.
+      # exceeds max_load5, and max_processes sizes each recipe's Python worker
+      # pools. overrides declares an explicit exception per public verb.
+      # Operator order 2026-12-08: no recipe is ever wrapped in
+      # `systemd-run --user`; doing it is a grave offense, so there is no
+      # cgroup scope, no MemoryMax and no CPUQuota here.
       admission:
         # Operator 2026-11-19 (flext-lgbai): every real checkout keeps the
         # load gate; only the test fabric renders fixture projects with false.
         host_load_gate: true
         max_load5: 20
-        memory_limit_gb: 8
         max_processes: 2
         # Operator 2026-11-22: load above the limit is never a reason to stop;
         # only the heavy full forms are refused there. Every other verb always
-        # starts and runs under the idle-priority run limits.
+        # starts.
         gated_verbs: [check-full, tests-full, mod-full]
         refusal_guidance:
-        - Do not wait for the load to drop; run the lighter form now, it runs at idle priority.
+        - Do not wait for the load to drop; run the lighter form now.
         - Prefer make tests (incremental Testmon) over make tests-full; run tests-full only occasionally.
         - Prefer a narrow make mod RULES=<rule ids> over a full make mod, and make check over the on-demand make check-full.
         - Use at most 2 workers and never run heavy verbs in parallel across lanes.
@@ -828,12 +827,6 @@ Infra:
       ruff_cache:
         external_storage_directory: flext/infra/ruff
       # Public verbs execute their declared operation without mode selectors.
-      # The local GitHub credential (memory github-credential-declared-sources,
-      # operator 2026-10-01): the caller's exported token, else this command
-      # when it is installed, else anonymous. Each source is selected once
-      # before any effect; a selected command that fails or prints nothing
-      # stops the network verbs, never degrading to anonymous. CI never runs it.
-      github_credential_command: [ gh, auth, token ]
       native_environment_unset:
       - MISE_PYTHON_UV_VENV_AUTO
       - UV_PROJECT
@@ -1237,6 +1230,8 @@ Infra:
       # Layer composition appends pairs; the final occurrence replaces the whole value.
       # Environment tokens resolve against the opened workspace or standalone checkout.
       runtime_environment_token: '${runtimeEnvironment}'
+      # These consumers resolve raw paths and do not expand VS Code variables.
+      relative_runtime_keys: [ pyrefly.lspPath ]
       settings:
       - [ python-envs.workspaceSearchPaths, [ ./.venv ] ]
       - [ terminal.integrated.env.linux, { PATH: '${runtimeEnvironment}/bin:${env:PATH}', VIRTUAL_ENV: '${runtimeEnvironment}' } ]
@@ -1554,10 +1549,10 @@ Infra:
         # re-sync; declared here so every projected project keeps it.
         - editables>=0.6
         - pymdown-extensions
-        # 1.5.0 is not yet qualified against the FLEXT generic type aliases
-        # (nested RootModel bases, inherited model_validate_json): flext-5dbxq.7
-        # owns the adaptation. Keep the last green checker until then.
-        - pyrefly>=1.2.0,<1.5
+        # Qualify the resolved checker against FLEXT generic type aliases
+        # (nested RootModel bases, inherited model_validate_json); flext-5dbxq.7
+        # owns any required adaptation before integration.
+        - pyrefly>=1.5.0,<1.6
         - pytest>=9.1.1
         - hypothesis
         - pytest-asyncio
@@ -2235,6 +2230,12 @@ Infra:
         # clean-machine images validating bootstrap and make verbs everywhere.
         .github/workflows/ci-matrix.yml:
           source: base/.github/workflows/ci-matrix.yml.j2
+          requires_artifacts:
+          - tests/fixtures/ci/docker/ubuntu.Dockerfile
+          - tests/fixtures/ci/docker/debian.Dockerfile
+          - tests/fixtures/ci/docker/fedora.Dockerfile
+          - tests/fixtures/ci/docker/alpine.Dockerfile
+          - tests/fixtures/ci/docker/arch.Dockerfile
           # The manual dispatch matrix is projected to EVERY
           # repository (root and members alike); dispatch-only, never bound
           # to the integration line.
@@ -2424,6 +2425,7 @@ Infra:
             policy: full
         Makefile:
           source: base/Makefile.j2
+          requires_artifacts: [ .mise.toml, .envrc ]
           # The generic conform engine is the single Makefile owner for every
           # profile; every profile renders the same local verb bodies. A
           # project never owns a verb: customisation lives exclusively in
@@ -2443,12 +2445,12 @@ Infra:
           # policy: no ignore_errors, unapproved Ruff ignore or relaxed strictness.
           enforce: [ ENFORCE-020 ]
           # CUSTOM vs MANAGED (humans read comments; this block is the owner):
-          #   conflict_sections = MANAGED tables (template wins on make check)
+          #   conflict_sections = MANAGED TOML paths (owner wins on make check)
           #   preserve_project_keys = CUSTOM [project] keys (live wins on merge)
           #   [project] keys the template writes that are not in preserve_project_keys
           #     (requires-python) are MANAGED; live dependencies stay CUSTOM and
           #     the profile rows are seeded beside them
-          #   [tool.*] absent from conflict_sections (bandit, …) is CUSTOM
+          #   tool paths outside conflict_sections (bandit, …) are CUSTOM
           ownership:
             owner: codegen
             policy: merge
@@ -2456,13 +2458,17 @@ Infra:
             - build-system
             - dependency-groups
             - tool.pytest.ini_options
-            - tool.uv
             - tool.uv.environments
             - tool.uv.link-mode
             - tool.uv.package
             - tool.uv.constraint-dependencies
             - tool.uv.override-dependencies
+            - tool.uv.exclude-dependencies
+            - tool.uv.exclude-newer
+            - tool.uv.exclude-newer-package
+            - tool.uv.required-version
             - tool.uv.workspace.members
+            - tool.uv.workspace.exclude
             # Build targets and uv cache keys derive entirely from the packaging
             # declarations (ensure_packaging + template): a retired entry such as
             # a force-included package copy must leave on the next gen instead of

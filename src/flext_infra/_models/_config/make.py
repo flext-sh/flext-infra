@@ -549,17 +549,6 @@ class FlextInfraModelsConfigMake(
                 description="Inherited selectors excluded from native project execution"
             ),
         ]
-        github_credential_command: Annotated[
-            tuple[t.NonEmptyStr, ...],
-            m.Field(
-                min_length=1,
-                description=(
-                    "Declared local GitHub credential command: selected once, "
-                    "outside CI, when the caller exports no GitHub token and "
-                    "its executable is installed; its failure stops the verb"
-                ),
-            ),
-        ]
         setup_timeout_seconds: Annotated[
             int,
             m.Field(
@@ -741,10 +730,6 @@ class FlextInfraModelsConfigMake(
             t.PositiveFloat | None,
             m.Field(description="Highest 5-minute load average that admits the verb"),
         ] = None
-        memory_limit_gb: Annotated[
-            t.PositiveInt | None,
-            m.Field(description="Memory limit of each verb recipe, in GiB"),
-        ] = None
         max_processes: Annotated[
             t.PositiveInt | None,
             m.Field(description="CPU limit of each verb recipe"),
@@ -757,30 +742,22 @@ class FlextInfraModelsConfigMake(
             t.PositiveFloat,
             m.Field(description="Highest 5-minute load average that admits the verb"),
         ]
-        memory_limit_gb: Annotated[
-            t.PositiveInt,
-            m.Field(description="Memory limit of each verb recipe, in GiB"),
-        ]
         max_processes: Annotated[
             t.PositiveInt,
             m.Field(description="CPU limit of each verb recipe"),
         ]
 
-        @m.computed_field
-        @property
-        def memory_limit_bytes(self) -> int:
-            """Memory limit in bytes, the unit MemoryMax accepts."""
-            return self.memory_limit_gb * c.Infra.BYTES_PER_GIB
-
     class MakeAdmissionSpec(MakeAdmissionLimitsSpec):
         """Host admission and run limits of every public Make verb.
 
         ADR-032: on the shared host every verb refuses to start above
-        ``max_load5`` and runs bounded by ``memory_limit_gb`` and
-        ``max_processes``; ``overrides`` declares explicit verb exceptions.
-        ``host_load_gate`` false renders a Makefile without the load refusal,
-        for fixture projects the test fabric builds inside an admitted verb;
-        the run limits stay in force.
+        ``max_load5`` and sizes its Python worker pools by ``max_processes``;
+        ``overrides`` declares explicit verb exceptions. ``host_load_gate``
+        false renders a Makefile without the load refusal, for fixture
+        projects the test fabric builds inside an admitted verb.
+
+        Operator order 2026-12-08: no recipe is ever wrapped in
+        ``systemd-run --user``, so no cgroup memory bound is declared here.
         """
 
         host_load_gate: Annotated[
@@ -834,7 +811,6 @@ class FlextInfraModelsConfigMake(
             return {
                 verb: FlextInfraModelsConfigMake.MakeAdmissionLimitsSpec(
                     max_load5=override.max_load5 or self.max_load5,
-                    memory_limit_gb=override.memory_limit_gb or self.memory_limit_gb,
                     max_processes=override.max_processes or self.max_processes,
                 )
                 for verb, override in self.overrides.items()

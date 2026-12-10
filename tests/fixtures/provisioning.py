@@ -482,11 +482,6 @@ def _provision_make_template(
     system_tools = u.Tests.system_path_without_mise(
         parent, search_path=os.get_exec_path()
     )
-    credential_provider = (
-        system_tools / config.Infra.codegen.make.github_credential_command[0]
-    )
-    if credential_provider.is_symlink():
-        credential_provider.unlink()
     custom = root / c.Infra.CUSTOM_MAKE_FILENAME
     custom.write_text(
         custom.read_text(encoding="utf-8") + ".PHONY: post-upg post-status\n"

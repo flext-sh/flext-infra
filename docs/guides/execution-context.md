@@ -1,6 +1,9 @@
 # Execution context
 
-<!-- Revision 2026-12-02.1; supersedes 2026-12-01.3; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!--
+Revision 2026-12-09.3; supersedes 2026-12-09.2.
+Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
+-->
 
 <!-- TOC START -->
 
@@ -29,6 +32,7 @@
 - [Runtime environment](#runtime-environment)
   - [Heavy-gate admission (ADR-032)](#heavy-gate-admission-adr-032)
   - [Check engine contract](#check-engine-contract)
+- [Setup orchestration and shared capabilities](#setup-orchestration-and-shared-capabilities)
 - [Mise toolchain](#mise-toolchain)
   - [Self-Managed Mise and Reality Proof (mise-proof)](#self-managed-mise-and-reality-proof-mise-proof)
   - [Generation Staging, Transaction Journals, and Modernization](#generation-staging-transaction-journals-and-modernization)
@@ -48,6 +52,7 @@
 - [Census consumer evidence](#census-consumer-evidence)
 - [Abstraction-boundary project identity](#abstraction-boundary-project-identity)
 - [Service foundation](#service-foundation)
+  - [Core, CLI, and Infra ownership](#core-cli-and-infra-ownership)
 - [Import normalization](#import-normalization)
 - [Codemod scanner contract](#codemod-scanner-contract)
   - [ast-grep Scanner, Binding Inference, and Source Previews](#ast-grep-scanner-binding-inference-and-source-previews)
@@ -272,15 +277,33 @@ selectors through `make.native_environment_unset` and pass the elected root and
 interpreter explicitly. Verification does not rewrite locks. The new upgrade
 route remains a target until native help and execution prove it.
 
-Infra maintenance is requested with `/infra-maintain <full PR head SHA>` in
-the PR conversation. The integration branch owns the issue-comment workflow.
-A repository writer can request native generation and upgrade for an open
-same-repository PR at that exact head. The runner builds with read-only
-repository permissions. A separate job constructs an immutable Git candidate
-from the native Makefile, package metadata and locks. The connector compares
-the candidate against the requested parent and advances the PR ref with an
-expected-head lease and `force=false`. This publication triggers ordinary
-PR validation. Approval CI continues to install frozen locks.
+The integration branch owns the issue-comment workflow for exact-head
+operations on an open same-repository PR. Its authored template adds projection-only
+generation to native maintenance. A repository writer requests
+`/infra-maintain <full PR head SHA>` for native Makefile/package generation,
+upgrade, frozen setup and checking. Its outputs remain Makefile,
+pyproject.toml, uv.lock and mise.lock.
+
+`/infra-generate <full PR head SHA>` requests projection generation from the
+installed locked runtime, independently of dependency upgrade. It invokes the
+public `codegen generate` surfaces makefile, pyproject, mise-config, envrc and
+workflows. The existing surface contract and captured codegen inputs supply
+the destination list, including the declared workflows and
+`.pre-commit-config.yaml`. No workflow filename inventory is copied into the
+runner. The operation compares lock bytes and modes before and after both
+generation passes and qualification. A second pass must preserve every
+projection byte, mode and absence. Frozen setup and checking must preserve that
+fixed point. Any unexpected tracked or untracked destination blocks export.
+
+Both operations build with read-only repository permissions. A separate job
+rechecks the requested PR head, validates the generation payload's bounded
+paths and creates an immutable Git candidate from the native outputs. It
+executes no candidate code and advances no ref. The connector compares the
+candidate against the requested parent and advances the PR ref with an
+expected-head lease and `force=false`, triggering ordinary PR validation.
+Approval CI continues to install frozen locks. The generation listener becomes
+available only after the canonical producer has regenerated and published the
+workflow; changing its template alone does not activate it.
 
 Bootstrap rollout uses the existing declared `codegen generate` surfaces for makefile,
 pyproject, mise-config, envrc and workflows. Each retains normal native admission and
@@ -288,6 +311,74 @@ publication. Component publication does not replace full generation acceptance o
 justify a speed claim against a larger workload. The input-stage log includes its
 native PID so profile/process evidence is bound to that invocation, not a shared
 latest-artifact filename.
+
+Scoped template generation elects the tooling context it consumes without
+projecting unrelated Python sources. The `markdown` surface reads the declared
+Rumdl policy through the same native tooling election used by scoped metadata;
+it publishes only its selected configuration. Source-derived metadata and custom
+generation retain their existing initializer and facade planning. A missing
+unselected Python provider cannot expand a template-only request into that source
+cohort, and invalid selected tooling still propagates its original failure.
+
+The setup integration owner also requires native lazy-export publication in the
+initial authorized bootstrap. Its authored
+`src/flext_infra/workspace/setup_integration.py` declares
+`FlextInfraWorkspaceSetupIntegration` in `__all__`; the owning public package is
+`flext_infra.workspace`. The root package and `services` need no new export for
+this class. The existing workspace route owner already publishes both commands.
+
+Use the following order in the exact candidate's installed locked runtime:
+
+1. Keep the bootstrap importable while its generated workspace initializer is
+   stale. A package-level import of the new class in the generation executor
+   would require that export before generation could repair it. The workspace
+   route table also resolves both setup handlers when any workspace command is
+   registered.
+
+2. Publish the selected package through the existing public generator:
+
+    ```bash
+    .venv/bin/flext-infra codegen generate --root "$PWD" --scope self \
+      --what lazy-init --module flext_infra.workspace
+    ```
+
+    The required destination is
+    `src/flext_infra/workspace/__init__.py`. The native generation receipt owns
+    the complete path cohort, including any selected descendants and coupled
+    dependencies. Preserve that cohort; do not replace it with a manually
+    predicted file list or edit the initializer. The separate
+    `codegen lazy-init` command checks drift and does not publish.
+
+3. Once that native cohort exists in the bootstrap checkout, migrate the
+   authored consumers to their existing package aliases:
+   `workspace_services.FlextInfraWorkspaceSetupIntegration.authorize_envrc` in
+   `codegen/_conform/execute.py`, and
+   `workspace.FlextInfraWorkspaceSetupIntegration.authorize_environments` /
+   `workspace.FlextInfraWorkspaceSetupIntegration.install_hooks` in
+   `services/cli_routes_workspace.py`. Remove their direct imports from
+   `workspace.setup_integration`. Generation does not rewrite authored consumer
+   imports; this source change follows the existing import/refactoring owner.
+
+4. Repeat the same native generation after the consumer change, then qualify
+   the coherent source-and-projection candidate through frozen setup, checking
+   and the real public setup integration tests. Preserve lock bytes and modes
+   and require the generated cohort to remain at its fixed point before
+   publication.
+
+Lazy-init has a dynamic surface contract: its `destinations` is `None`. It is
+not another component of the bounded `/infra-generate` payload. Its existing
+path guard remains unchanged; the initial authorized bootstrap owns this
+additional native surface and its receipt.
+
+This reconciliation retains the integration branch's checked-in Makefile, Make
+protocol projection, Mise configuration, workflow and workspace initializer.
+Their source changes still require native publication, together with the generated
+Make commands guide whose source belongs to the parent workspace. The retained
+projections do not activate the new listener or lazy exports; the retained Makefile
+does not invoke the new setup integration routes.
+Current provider adoption, native projection publication and the declared CI remain
+unqualified for this combined candidate. The resolved maintenance review remains
+closed; this status records the remaining publication work.
 
 A read-only conformance CHECK keeps the stale-projection failure and reports each
 pending destination's observed and normalized desired SHA256 digests, modes and
@@ -305,7 +396,7 @@ direct subsystem and cold-bootstrap executions have succeeded. This stage is a h
 prerequisite, not a second installer or an exception to runtime-first acceptance.
 
 Before worker coding, align the affected authored documentation and local route
-with canonical `~/agents/rules/architecture/engineering-core.md`,
+with canonical `~/agents/rules/law.md`,
 `~/agents/rules/testing/observable-runtime.md` and the canonical `make-check` and
 `verification-loop` skill sources. Do not edit installed `~/.agents/` copies or
 duplicate universal rule bodies. Establish the actual public runtime contract,
@@ -455,10 +546,27 @@ A project source that no longer imports still has every lock written and
 installed. Setup runs `uv sync --frozen` in place on the physical `.venv`, and
 the upgrade executor likewise on its own environment (operator decision
 `operator-decision-2026-11-13-venv-sync-in-place`): uv creates or updates the
-environment from the shared uv cache with clone link mode, and a sync that already
-satisfies the lock changes nothing, so no run stages, copies or exchanges a second
-environment. Bytecode follows uv's native default (compiled by Python on first
-import). The editable binding, its environment-owned receipt and the real
+environment from the shared uv cache with the configured link mode. The source
+policy and checked-in setup and project projections in this checkout select
+`copy` after native generation.
+uv's [`clone` fallback](https://github.com/astral-sh/uv/blob/0.13.9/crates/uv-fs/src/link.rs#L266-L281)
+tries hardlinks before copies. A later install from the same cache can therefore
+change an existing environment's `st_nlink` and `st_ctime_ns`. Copy mode keeps
+package inodes independent while preserving the shared cache and the existing
+setup timeout. The earlier `flext-r3rs4` measurement found about 1 GB copied per
+environment, twice per upgrade; native setup qualification must still establish
+that cost stays inside its declared bound.
+
+A sync that already satisfies the lock changes nothing. This repair does not
+migrate existing environments; a no-op sync preserves their installed files.
+Fresh CI and bootstrap environments in this checkout are configured to use the
+adopted copy default; other checkouts still require native projection adoption.
+Migration of existing environments remains an open prerequisite for claiming their inode
+isolation. The environment-provisioning owner still needs to define and qualify
+that migration path.
+No run stages, copies or exchanges a second environment. Bytecode follows uv's
+native default (compiled by Python on first import). The editable binding, its
+environment-owned receipt and the real
 Python/console validation follow the sync. No sync targets a directory without its
 native environment marker or a Mise base interpreter. This contract supersedes the
 staged environment and atomic exchange. Native ``--refresh`` retains its
@@ -636,6 +744,10 @@ policy retain their existing explicit rendering and attestation boundaries.
 Release-version starts its lane from a clean checkout on the integration branch
 (see [Durable Git state capture, Git primitives and lane
 publication](git-state-capture.md#git-primitives-and-lane-publication)).
+A published release lane leaves `HEAD` at its produced commit; a no-op retains the
+starting commit. The workflow reads that native result instead of deriving the
+version or release decision itself.
+
 The scoped Git API separates `prepare_publication`, `publication_scope`, and
 `commit_publications`. Its live admission binds the prior ownership, integration
 tip, caller ref and exact original index. Native producers retain their original
@@ -649,9 +761,45 @@ not ignore a path by name or modify the shared index. The owned ref is published
 through a native ref transaction after hook, original-index and fresh-tip checks,
 without switching the caller's checkout. New or copied admission/receipt models
 cannot replace the original live authority.
-The release workflow dispatch takes one optional `tag`. Tag dispatch retains the
-existing publication path; dispatch without a tag, like a push, validates the
-event's exact SHA through canonical CI and then runs versioning only.
+The generated Release workflow observes completed `CI` runs through `workflow_run`
+on the declared integration branch. Automatic versioning admits only a successful
+`push` run from the same repository, branch and `.github/workflows/ci.yml` path,
+with a nonempty `head_sha`. Identity checks out `workflow_run.head_sha` and verifies
+that `HEAD` is that exact commit. The triggering run's canonical setup, primary
+check and incremental tests are the automatic candidate proof; Release does not
+repeat them for the same SHA. A failed, cancelled, skipped or unrelated run admits
+no release effect. `workflow_run` uses the default branch's workflow definition,
+so that generated definition must be merged into the default branch before this
+trigger can execute; its event SHA is not the upstream candidate SHA.
+
+Dispatch retains the optional `tag` input and always runs canonical candidate CI.
+Tag dispatch keeps the existing publication path. Dispatch without a tag validates
+the event's exact SHA and runs versioning only. Reusable CI retains the caller's
+event context, including Infra's authored `make tests-full` qualification for
+`workflow_dispatch`; successful push CI never substitutes for that manual scope.
+`make release-version` remains the sole owner of planning and release-lane effects.
+Its final nonempty SHA receives `version-ci` only when it differs from the candidate
+already approved by upstream or manual CI. An unchanged SHA reuses that proof;
+a produced release commit still receives its own blocking CI because token-created
+pull requests do not trigger another workflow automatically. Publication continues
+to require explicit tag dispatch and successful candidate CI.
+
+Automatic `version-ci` inherits `workflow_run` and attempts the configured
+exact-key cache restore. The current save policy admits only branch pushes and
+explicit dispatch, so this run does not save a cache. A version stamp can change
+the cache key through `pyproject.toml` while leaving the locks unchanged. A
+subsequent branch push may install cold and save the new entry. This affects
+cache reuse; the required checks and test coverage remain unchanged.
+
+Release serializes its effects by the upstream integration branch or dispatch ref
+with `cancel-in-progress: false`. Its group is distinct from called CI groups,
+which retain their event and exact-candidate identities. Both `version` and
+`version-ci` use explicit `!cancelled()` and dependency-result checks to prevent
+the skipped manual `candidate-ci` from suppressing them transitively. `version`
+admits that skipped dependency only after a successful upstream identity;
+`version-ci` requires successful identity and version jobs and a new, nonempty SHA.
+A skipped or failed identity never supplies approval. Release-plan and Docs
+build/check retain their independent existing contracts.
 The lifecycle separates three explicit operations: generation projects native
 declarations from their owners, explicit upgrade resolves and writes locks, and
 setup installs them without rewriting manifests, locks, source pins or versions.
@@ -1268,6 +1416,33 @@ read one structural workspace. Borrowed projects remain owned by their caller. C
 snapshots
 and their authenticated indexes retain their source epoch; a process-global
 registry is not a substitute for the existing invocation-scoped DI.
+
+MOD's planning workspace passes its authenticated candidate project into the
+existing `workspace_snapshot(..., source_project=project)` boundary. Its DSL,
+workspace index and snapshot read the same proposed bytes. The borrowed engine
+retains the original physical file states as publication witnesses and keeps
+the declared source-folder election. Opening a second physical snapshot inside
+that candidate would separate semantic queries from snapshot consumers.
+
+The accessor phase borrows that engine through
+`workspace_planned_source_view`. Temporary target sources retain inherited
+candidate plans, including initializer exports outside the target mapping.
+Success and failure both restore the incoming view. This outer binding creates
+no second project and does not close the borrowed engine. The apply path
+consumes the authenticated source inventory directly, retaining the captured
+physical preimages.
+
+A selected CSV campaign uses the runner's existing occurrence report for
+`--check` and `--dry-run`. The handler does not plan the same inspection again
+after emitting progress. Applying a campaign still performs its physical
+post-publication scan. The batch loop retains its scans after CSV effects,
+model refresh and convergence checks; an inspection report does not replace
+those boundaries.
+
+The singular callback factory constructs only its configured owner. The batch
+composition retains its declared phase order, and facade planning shares its
+one phase instance with artifact planning. Selection ambiguity, catalogue
+authentication, physical scope and symlink checks remain admission duties.
 
 Publication verification admits the complete cohort of original receipt identities
 at its authenticated Rope read owner before observing current sources. Only that
@@ -2074,7 +2249,9 @@ Every generated `direnv` invocation, in Make and in `.envrc` publication, runs t
 executable the project's locked Mise toolchain resolves (`mise which direnv`), never
 a `direnv` found on the caller's `PATH`.
 Make verbs declare their activation requirement in `make.verbs`; activation is
-required by default before handlers and hooks. `make check` keeps that boundary:
+required by default before handlers and hooks. Activated verbs with custom hooks
+share the public runner after environment validation. Verbs without activation
+retain their physical-interpreter prerequisite. `make check` keeps that boundary:
 a missing or invalid environment stops before hooks or convergence. A local check
 then converges generation, repairs and formatting through its private phase
 handlers; those handlers do not declare public `gen`, `fix` or `fmt` verbs.
@@ -2455,6 +2632,17 @@ initializer.
 
 ### Editor Settings, Pyrefly Analysis, and Tooling YAML Pairs
 
+Revision 2026-12-09.2 — Marlon Costa <marlon.costa@datacosmos.com.br>, Datacosmos.
+
+The shared Pyrefly dependency requirement is declared once in
+`Infra.codegen.scaffold.project.dev`. Project generation consumes that requirement
+by normalized distribution name, replacing stale constraints in the generated
+development group. Each checkout's native `uv.lock` records the exact release;
+only `make upg` resolves it, and `make setup` installs the frozen result. A fleet
+upgrade must regenerate the consuming declarations, resolve every governed lock
+through `make upg`, and qualify the installed checker on each exact revision.
+A successful run of an older checker does not qualify the new release.
+
 When the checkout owns the distributed configuration file, its project declaration
 uses the derived `<stem>.project.yaml` file beside that default. The local layer
 remains `<stem>.local.yaml`. This keeps project editor declarations separate from
@@ -2471,10 +2659,17 @@ owns generation; the retired `make gen-editor` spelling is not an execution rout
 Its `${workspaceFolder}` environment tokens remain
 portable in workspace members, independent checkouts and linked worktrees.
 The declared generation-time environment token resolves through the runtime
-topology owner to a relative path anchored at `${workspaceFolder}`. Opening an
-attached member alone still selects the workspace environment; opening an
-independent project selects that project's environment. A nearby `.venv` is
-never ownership evidence. Setup does not rewrite or untrack editor files.
+topology owner to a relative path anchored at `${workspaceFolder}` by default.
+`relative_runtime_keys` declares consumers that require a raw relative path
+instead. The standalone Pyrefly extension's `pyrefly.lspPath` uses that form:
+[its native resolver](https://github.com/pyrefly-org/pyrefly/blob/1.5.0/lsp/src/lsp-path.ts)
+expands home-relative paths and resolves workspace-relative paths against the
+first opened folder, without interpolating `${workspaceFolder}`. Tests consume the emitted
+path unchanged and verify the complete executable destination. Other declared
+settings and project overrides retain their existing variable binding.
+Opening an attached member alone still selects the workspace environment;
+opening an independent project selects that project's environment. A nearby
+`.venv` is never ownership evidence. Setup does not rewrite or untrack editor files.
 The workspace uses one analyzer program and its opened interpreter. Its generated
 `[tool.pyrefly]` table lists every declared Python root in `project-includes`;
 its `search-path` keeps the source import root first and the project root last,
@@ -2494,11 +2689,16 @@ tooling/editor owners. A serialized path is not proof that imports resolved
 through it. Acceptance exercises root, attached-member and independent
 contexts and records the actual engine/configuration/import origin.
 
-Editor diagnostics use `Pylance + Pyrefly`: Pylance finds the Pyrefly installed
-in the selected environment and combines its diagnostics with its own language
-features. Acceptance verifies the launched version, inferred types, definitions
+Editor diagnostics use `Pylance + Pyrefly`: Pylance combines Pyrefly diagnostics
+with its own language features. Its separate `python.analysis.pyreflyVersion`
+setting follows the [Pylance contract](https://github.com/microsoft/pylance-release#settings-and-customization):
+an empty value permits environment discovery or automatic download; a version
+string requests a separate download; a local executable path selects that binary.
+The standalone extension's `pyrefly.lspPath` does not configure this backend.
+Acceptance verifies the launched version, inferred types, definitions
 and published diagnostics through the running editor; a serialized setting is
-not runtime evidence. Indexing covers all owned source files, while dependency
+not runtime evidence. Projection tests do not establish editor activation or
+Windows execution. Indexing covers all owned source files, while dependency
 sources remain available for import typing without becoming workspace symbols.
 The artifact catalog produces file patterns for file artifacts and recursive
 patterns for directories across editor watchers and analyzer exclusions. Git's
@@ -2793,13 +2993,18 @@ a line and rejects a commit. These rules belong to `_pyproject/requirements.py` 
 integration line, resolve it or prove its runtime. Fix the owning declaration and
 regenerate through `make check`; manual installs do not replace the cycle.
 
-A workspace root preserves declared Git requirements and publishes its declared
-package members in `[tool.uv.workspace].members`. Its `[tool.uv.sources]` entries
-bind the root package, when present, and members through `workspace = true`.
-Native UV owns source lowering and dependency resolution against one workspace
-lock. Conflicting authored sources for a declared member fail explicitly.
-Publishable members retain their package requirements for independent checkouts,
-which own their native project declarations, lock and physical environment.
+A workspace root preserves declared Git requirements and binds its declared package
+members as editable paths in `[tool.uv.sources]`, with matching overrides. It
+excludes those members from the native workspace so each member retains its own
+lock under ADR-030. A declared member's legacy `workspace = true` source migrates
+to that binding. Conflicting authored sources for a declared member fail explicitly.
+
+Native source conformance preserves entries outside those declared members. A
+package name, `workspace = true` or `editable = true` does not establish generated
+ownership or authorize deletion. Unknown declarations remain inputs to native UV;
+the resolver owns any resulting source failure. Publishable members retain their
+package requirements for independent checkouts, which own their native project
+declarations, lock and physical environment.
 
 Development groups, included groups, extras and markers retain their declared
 categories. Workspace membership does not promote packages or reciprocal development
@@ -3039,6 +3244,11 @@ Reusable real-file cohort construction belongs to the existing pytest fixture
 owner; the public-behavior tests receive those validated declarations directly.
 Candidate bootstrap tests provision the source and target repositories in fixture
 setup. Their timed calls exercise recovery, publication, and replay on those repos.
+Git worktree-retirement fixtures also construct and initialize their real repositories,
+submodules and linked lanes before the timed call. The calls create dirty state or
+private history, execute retirement, and assert refusal and preservation or successful
+cleanup. Fixture preparation keeps the ordinary timeout, case selection and native
+Git error propagation unchanged.
 Each target and each post-publication proof receives a fresh conform planner
 for its elected checkout. The campaign combines their plans before publication;
 prior target identities and pre-publication witnesses stay in their own plan.
@@ -3082,10 +3292,11 @@ prefix for these verbs.
   `mod-full`; `mod-full` is an unselected `make mod`); the effective capacity is the
   smaller of it and the pressure capacity. Every heavy verb holds one ticket for its
   whole run: `make check` converges generation, repair and formatting inside the
-  admitted check route, so the child `make` inherits the ticket. Each recipe runs in a
-  cgroup scope within the caller's systemd slice. The recipe limits are 2 CPUs and
-  8 GiB (`max_processes: 2` and `memory_limit_gb: 8` in `config/codegen.yaml`).
-  The caller's slice supplies any shared ceiling across invocations.
+  admitted check route, so the child `make` inherits the ticket. No recipe is ever
+  wrapped in `systemd-run --user`: doing it is a grave offense (operator order
+  2026-12-08), so there is no cgroup scope, no `MemoryMax` and no `CPUQuota`.
+  `max_processes: 2` in `config/codegen.yaml` sizes each recipe's Python worker
+  pools through `PYTHON_CPU_COUNT`.
   A converging local check is admitted as a mutating gate
   (`check-converge`, `check-full-converge`), so two of them on overlapping
   workspaces serialize.
@@ -3212,6 +3423,70 @@ without the gate's interpreter binding resolves whichever interpreter its proces
 finds first and is therefore invalid evidence; checker results count only from the
 gate's own invocation in the real tree under the project configuration.
 
+## Setup orchestration and shared capabilities
+
+Revision 2026-12-08.4; supersedes 2026-12-08.3 — Marlon Costa
+<marlon.costa@datacosmos.com.br>, Datacosmos.
+
+The Makefile exposes the project interface and performs the cold native
+provisioning that must precede Python. After provisioning, workspace operations
+compose the existing package capabilities. Moving code into a helper does not
+justify another process runner, file publisher, configuration loader or command
+registry.
+
+| Responsibility                                                         | Existing owner                                                           | Infra orchestration                                                          |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| Typed requests, results and original failure metadata                  | `flext-core` models and `r`                                              | Compose the declared request and propagate the first failure.                |
+| Native processes, explicit environment removals, deadlines and signals | `flext-cli` `ProcessOptions`, `run_live` and `capture`                   | Select the operation and its authenticated runtime.                          |
+| File observations, reentrant locks, guarded publication and modes      | `flext-cli` `FileChange`, `file_changes_lock` and `publish_file_changes` | Plan only the hook sections owned by setup.                                  |
+| Tools and native platform resolution                                   | Mise and `u.Infra.managed_mise_binary`                                   | Consume the committed tool identity without selecting an ambient executable. |
+| Python packages and committed resolution                               | uv and the project's `pyproject.toml`                                    | Setup installs frozen inputs; upgrade owns resolution and lock writes.       |
+| Git membership, checkout identity and runtime topology                 | Existing Infra Git and workspace owners                                  | Validate every governed target before the first integration effect.          |
+
+The public `workspace authorize-environments` and `workspace install-hooks`
+operations run after native provisioning. Their request is the existing
+`WorkspaceRequest`; neither operation provisions a second runtime. Setup
+authorizes existing environment projections in all governed checkouts. Codegen
+uses the same authorization owner with only the paths it actually published.
+A missing governed checkout is an error, including a declared member without
+Python metadata. An explicitly unmanaged member remains outside the operation.
+
+Hook publication preserves foreign bytes and changes only setup's marked
+sections. The validator runs before foreign integrations and a failed validator
+stops the hook. Linked worktrees resolve the invoking checkout at execution time.
+The pre-push section restores Git's reference input for the following owners.
+The native Prek installer cannot replace this policy directly: its legacy hook
+runs before its managed gates, whereas the FLEXT validator must run first.
+
+The implementation reuses the file, process and runtime APIs in the committed
+dependency graph. The historical native maintenance output
+[3099fc2a](https://github.com/flext-sh/flext-infra/commit/3099fc2aec2adcd08da22529fc69d7c4d00822e9)
+resolved
+[flext-cli 947e9c35](https://github.com/flext-sh/flext-cli/tree/947e9c35399a64d7a625bd71dc51c015455ecee3)
+and
+[flext-core c4d82172](https://github.com/flext-sh/flext-core/tree/c4d8217256209095f5d09743d9a526d427cdeb1c).
+That receipt belongs to its historical revision. This reconciliation retains the
+integration lock `77d7f03321e7070abbe97af9180f026b4343c58a`, produced natively by
+[644ad85a](https://github.com/flext-sh/flext-infra/commit/644ad85a77b471983a098ec02ed005dcd43f1d65),
+with CLI `9f33897a` and Core `340470b3`. It preserves the newer dependency pins
+without byte reconciliation. It does not qualify adoption of current providers
+or this combined source. Only native `make upg` writes the resolved locks.
+
+The [historical CI receipt](https://github.com/flext-sh/flext-infra/actions/runs/47853469043)
+for `3204b837db0c8103e0198d8aae757b665098151d` records ten public setup integration
+cases passing on 2026-12-07 through the then-declared focused route:
+
+```sh
+.venv/bin/flext-infra workspace tests --repository-root "$PWD" --scope self --file tests/unit/workspace/test_setup_integration.py
+```
+
+That receipt belongs to the historical revision. The current reconciliation retains
+the test sources and markers and removes the ad hoc `post-tests` selector hook.
+The declared CI sequence is `make setup`, `make check` and `make tests`; normal
+Testmon selection remains owned by the test runner. A manual file selector is not
+a new closure gate or proof that the current candidate exercised those ten cases.
+Native generation remains a separate operation, never a test-hook side effect.
+
 ## Mise toolchain
 
 ### Self-Managed Mise and Reality Proof (`mise-proof`)
@@ -3244,6 +3519,21 @@ global configuration has the distinct path `.mise/config.toml` under that same
 runtime owner; its absence does not select the operator's global configuration.
 Project resolution writes the project lock in project scope. It never classifies
 the project manifest as global or updates unrelated host tools.
+
+The Mise template declares native `auto_install = false`, matching Make's
+`MISE_AUTO_INSTALL=0` admission. The retained Mise projection still requires native
+generation to adopt that declaration. Setup and upgrade install explicitly;
+runtime commands consume the installed toolchain. This setting does not
+authenticate a same-named binary on `PATH`, so exact executable selection still
+uses `mise which`. The pinned release documents this setting in
+[its native configuration](https://github.com/jdx/mise/blob/v2026.12.1/settings.toml).
+
+The Makefile template declares acquisition, staging cleanup, network admission
+and locked tool installation once with `override define`. Each existing recipe
+expands those operations inside its own shell, preserving its exit status,
+traps and native jobserver descriptors. A present acquisition executable that
+fails its version probe stops with that failure; it never selects installation
+as recovery.
 
 Only explicit generation publishes a changed Makefile. Upgrade consumes that
 projection and never regenerates it or reinvokes itself after publication.
@@ -3549,46 +3839,29 @@ level, the divergence remains a failure.
 
 ## Bootstrap credentials
 
-The GitHub credential is selected once per public Make operation: the first
-non-empty of the caller's exported `GITHUB_TOKEN`, `GH_TOKEN`, `MISE_GITHUB_TOKEN`,
-then the installed `gh auth token` producer in the declared local or unset CI
-context. The command runs from the host home with Mise tool auto-install
-disabled. Internal recursive entries retain that selection and its extraction
-status. A producer absent at election leaves the operation anonymous even when
-tool provisioning or activation later exposes it. A new public entry elects again
-and ignores caller-supplied internal selection state. `setup` first trusts the
-checkout and elects in `_setup_provision`; attached members delegate `setup` and
-`upg` before the physical workspace owner elects.
+Local tools inherit the checkout environment prepared by the host. Make preserves
+exported `GITHUB_TOKEN`, `GH_TOKEN` and `MISE_GITHUB_TOKEN` as supplied; each native
+tool owns the interpretation and precedence of its supported credentials. Make
+does not discover a credential producer, invoke `gh auth token`, or copy a token
+between aliases. Credentials remain in the environment, never recursive Make
+arguments. The unrelated `GITHUB_API_TOKEN` remains unexported.
 
-Make exports the selected value as `GITHUB_TOKEN`, `GH_TOKEN`, and
-`MISE_GITHUB_TOKEN`, so gh, uv, and mise read the same credential and no inherited
-alias can shadow it; `GITHUB_API_TOKEN` is unexported. Credentials remain in the
-environment, never recursive Make arguments. Only the non-secret source and
-extraction status travel with internal Make dispatch. Native Mise inherits the
-credential exports. The generated Make and direnv owners isolate global/system
-configuration discovery; other caller environment values remain inherited.
-When declared by the repository, `make status` reports the elected source, native
-extraction status, token presence and CI context once.
-The workspace-environment and network-credential
-guards report the same metadata on refusal, to stderr. If the checkout
-defers election, the diagnostic reports the known caller alias or `none`
-with extraction `not-selected`. An environment credential never reports a
-command extraction. A successful bootstrap adds no such diagnostic.
+An offline verb requires no authentication. When the requested operation needs
+network access, its backend retains the native authentication diagnostic and
+failure status. An invalid supplied token does not select an anonymous retry,
+another source or a fallback producer. The bootstrap report continues to record
+the actual failed stage and its effects.
 
-Optional credentials do not block offline verbs. In `setup` and `upg`, a selected
-gh producer's failure retains its native diagnostic and exit status before the
-first Mise lock or install; success with an empty credential also fails with exit 2
-before provisioning. The shared guard records the refusal in the existing typed
-bootstrap operation report as `network-auth`, with the original exit status
-and no provisioned files.
-CI classification and caller precedence are unchanged. An invalid supplied token
-preserves the backend's native error, without an
-anonymous retry or source switch. CI jobs inject `GITHUB_TOKEN`; containers receive
-the variable or a BuildKit secret explicitly.
+The existing Git workspace, physical-environment and credential-bearing global
+URL-rewrite guards retain their own diagnostics and failure status. Host and
+runtime Mise scope isolation remains in force. `make status` retains its runtime
+operation; Make no longer invents credential-selection or extraction metadata.
 
-The Make test launcher strips inherited GitHub credential aliases. The caller
-credential test supplies one alias explicitly. The host credential test supplies
-only its own `gh` configuration and lets Make select the declared host producer.
+Hosted workflows supply the job identity declared in their workflow. CI
+classification is unchanged. Containers receive their credential variable or a
+BuildKit secret explicitly. The Make test launcher strips inherited credential
+aliases; authentication scenarios supply their own environment and exercise the
+real native child without extracting the host's stored token.
 
 ## Evidence and checkpoints
 
@@ -3716,10 +3989,16 @@ or link them into published documentation without explicit publication authoriza
 
 `flext-infra refactor mod --check` inspects the governed source inventory without
 rewriting it. Its typed rule and law selectors retain their declared scope.
-Native `isinstance` and None assertions retain Python's type narrowing. Assertions
-with a message retain its evaluation on failure. Their automatic matcher rewrites
-are retired: unused return values lose narrowing, while generated conditionals
-duplicate language behavior. Explicit matcher calls remain available for observations.
+The elected `TEST_ASSERT_TO_MATCHER` phase plans matcher rewrites from logical
+assertion statements ([PR #2195](https://github.com/flext-sh/flext-infra/pull/2195)).
+Multi-line asserts with an internal comment remain for review to preserve their
+content.
+Checks of function-local names use `name = tm.instance(name, Type)` for a
+single `isinstance` type and `name = tm.not_none(name)` for `name is not None`,
+preserving the typed return. Global and nonlocal names remain observations
+without a new local assignment. Messages other than literal strings must remain
+unevaluated until failure: `if not (...): tm.reject(message)`. Literal string
+messages use `msg=`. Explicit matcher calls remain available for observations.
 The text catalog composes Infra's shared rules with each project's local
 `config/rules/mod/sed.yaml`. A domain-specific rule belongs to that project's
 catalog; copying it into the shared catalog creates an ambiguous owner and blocks
@@ -4026,11 +4305,17 @@ The CLI entry profiles the whole command once. The generated gen, mod, check and
 tests recipes declare the destination through `FLEXT_INFRA_PROFILE_OUTPUT` (make
 `generation_profile_path`, `modification_profile_path`, `check_profile_path` and
 `tests_profile_path`).
+The clock elects the immutable capture path and asks the report owner to prepare
+its publication before creating directories, starting the profiler or invoking
+the command. That preparation validates one report model. Finalization rechecks
+the current paths through the report owner's single admission policy before
+reading or rendering the same model; the captured operation may have moved its
+directory. Nested operations join the current capture before this preparation
+and create no additional report destination. When execution refuses a current
+report path, its typed result carries the original exception; the CLI finalizer
+propagates that cause through `unwrap()`.
 The check route's captured checker child writes its own profile beside its gate
-receipts. The private
-`flext_infra._profile_entry` module survives only as a deprecated pass-through for
-Makefiles not yet regenerated, and is deleted once none calls it (bead
-`flext-dngq7`). Raw profiles,
+receipts. Profiling enters through the public `python -m flext_infra` CLI. Raw profiles,
 including the existing clock's immutable per-invocation versions, remain in the
 authenticated exact worktree Git control directory's report tree; they are not
 copied into the source repository. The report reader admits a selected native
@@ -4733,7 +5018,7 @@ The declaration identifies its physical `checkout-root`, the original
 `runtime-trees` and `runtime-files`. Its optional environment contains only
 executable, loader and terminal inputs. The runner captures the project's
 native Git inventory and the declared head, index, refs and object files
-after the existing Make and systemd admission. The Git metadata belongs to
+after the existing Make admission. The Git metadata belongs to
 the source project itself, with its own object store. The selected checkout
 owns its own Testmon state.
 The launcher authenticates the declared runtime roots on the retained
@@ -5034,6 +5319,44 @@ diagnostic evidence; the unneeded leaf-receiver rewrite was not published.
 
 ## Service foundation
 
+Expected failures follow
+[FLEXT ADR-001](https://github.com/flext-sh/flext/blob/6051b2dedb0c103a4dfa7144e0bd0945ce96f32e/docs/architecture/adr/001-railway-oriented-programming.md#decision).
+The service or CLI that understands the operation owns its treatment and logging.
+APIs retain the original Result or declared exception, including cause, code and
+structured data. Independent healthy work continues under its declared policy;
+failed or unreached work remains explicit in the aggregate outcome.
+
+Core's public `u.trace`, `u.debug`, `u.info`, `u.warning`, `u.error` and
+`u.fatal` methods own structured logging. Infra must not add another logger,
+infer recovery from a message or emit the same failure at each propagation layer.
+WARNING requires evidence of no functional impact. ERROR records verified recovery,
+or a daemon's declared permission to continue after failure. The final failed CLI
+exit emits FATAL once, including a controlled nonzero exit; a daemon emits FATAL
+only for grave unrecoverable termination. Only the process owner or supervisor
+terminates; logging itself never exits.
+
+Native finding severities, original child statuses and gate verdicts remain report
+data; operational logging cannot rewrite them. Expected input rejection retains its
+typed failure or declared exception contract and never becomes a success string.
+The installed provider and public boundary still require runtime qualification;
+this source reconciliation does not establish that terminal adoption.
+
+Hook publication and the existing no-validator retirement rule use `u.info`.
+The service preserves the elected Core composition and threshold; it neither creates
+a logger nor configures its sinks. These completed operations do not invent a
+recovered failure or change the original failure returns. Native OSError or ValueError
+from a diagnostic sink returns through the service's existing Result boundary with
+its original cause. Notification failure does not roll back files already published.
+
+The real no-validator test elects INFO and requires one diagnostic while retaining
+its filesystem and provisioning checks. A public CLI service test closes its real
+synchronous sink and requires a failed Result, original ValueError and traceback,
+with the already-published foreign hook bytes preserved.
+
+Cold Make/Mise/uv bootstrap retains native stderr, statuses and early receipts;
+this logging contract does not introduce Python or an installed SDK before
+provisioning succeeds.
+
 The project service foundation must preserve the local service and its canonical
 command-context inheritance through the public `s` export. Rebinding an imported
 type alias to another class can retain the upstream identity in static consumers.
@@ -5049,6 +5372,58 @@ selector.
 The local service-import law is
 authoritative: a conflicting named-import candidate requires explicit contract
 resolution rather than silently substituting an import or inventing undeclared exports.
+
+### Core, CLI, and Infra ownership
+
+Core supplies Results, typed models, settings, context and service runtime.
+CLI supplies command argument normalization, JSON serialization,
+and process and file primitives. Infra's API composes these capabilities
+with its repository scope, dependency order and release policy. Services receive their
+collaborators through explicit protocol ports.
+
+Terminal failure handling follows
+[FLEXT ADR-001](https://github.com/flext-sh/flext/blob/6051b2dedb0c103a4dfa7144e0bd0945ce96f32e/docs/architecture/adr/001-railway-oriented-programming.md#decision).
+The public CLI finalizer owns the single FATAL event for a final failed exit.
+Infra's dispatcher passes the original Result to `finalize_result`.
+The native CLI finalizer derives `ProcessExit` status from the Result metadata;
+logging preserves the original code, data and cause.
+Missing groups, unknown groups and missing subcommands retain their help and
+status 1 through failed Results. Explicit help retains status 0.
+
+The `deps modernize` route propagates the modernizer's Result to that finalizer.
+It does not emit a second terminal event before the dispatcher owns the exit.
+Native finding severities, child statuses and published bytes retain their
+existing contracts. Qualification uses the installed CLI provider, including
+its native causal formatter: one terminal event, preserved failure metadata,
+normal and trace diagnostics, and unchanged successful help and payload output.
+The provider and this consumer must be qualified together after native dependency
+upgrade; documentation and source preparation alone do not attest adoption.
+
+Generation handles a missing file during admission through the existing Core
+operation-failure factory. Only entry into the admission context is covered:
+the failed Result retains that same exception and traceback. Collaborator binding,
+generation and context cleanup keep their original exception behavior. The CLI
+finalizer emits the terminal event for an admission failure; the API propagates it
+without logging or provisioning a replacement runtime.
+
+A Mise lookup that finds nothing on PATH does not establish that provisioning is
+absent. Activate the provisioned environment or invoke the installed Mise
+executable with `exec --`. Run `make setup` only when Mise has not been provisioned.
+
+The workspace JSON formatter unwraps the CLI serializer's Result. An encoding
+failure propagates with its available cause. Group argument normalization consumes
+the `list[str]` returned by `u.Cli.reorder_prefixed_options` directly. The shared
+option declarations remain the input to that owner.
+
+The existing Infra dependency owner, exposed as
+`u.Infra.workspace_dependency_roots`, receives the already observed repository
+references and explicit governed roots from both `mod` and workspace tests.
+It checks coverage of physical roots and rejects duplicate or missing roots before
+reading dependency manifests. It then returns dependency order and the mapping
+from distributions to their roots. Scope remains the caller's observed scope.
+Mod retains its invocation root; tests order the elected runtime workspace and
+reuse the submitted context for that repository. The dependency reader retains
+its existing manifest authority and native exception behavior.
 
 ## Import normalization
 

@@ -11,8 +11,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from flext_infra import config
-from tests import c, m, tm, u
+from tests import c, config, m, tm, u
 
 
 class TestsFlextInfraToolchainMake:
@@ -27,6 +26,74 @@ class TestsFlextInfraToolchainMake:
             u.Tests.conform_makefile_text(project, workspace),
             encoding=c.DEFAULT_ENCODING,
         )
+
+    @u.Tests.fixture
+    @staticmethod
+    def bootstrap_failure_project(tmp_path: Path) -> tuple[Path, Path]:
+        """Render the real project before its bootstrap executable is damaged.
+
+        Returns:
+            The project root and its admitted native Mise executable.
+
+        """
+        native = tm.ok(
+            u.Infra.managed_mise_self(tm.not_none(u.Infra.project_root(Path(__file__))))
+        )
+        pinned = tm.ok(u.Cli.capture([str(native), "--version"])).split()[0]
+        project = tmp_path / "project"
+        directory = project / c.CONFIG_DIR_NAME
+        directory.mkdir(parents=True)
+        tm.ok(
+            u.Cli.yaml_dump(
+                directory / c.Infra.CODEGEN_CONFIG_FILENAME,
+                {"Infra": {"codegen": {"toolchain": {"mise_version": pinned}}}},
+            ),
+        )
+        TestsFlextInfraToolchainMake._render_project(project)
+        return project, native
+
+    @staticmethod
+    def test_setup_preserves_a_present_bootstrap_failure(
+        tmp_path: Path,
+        bootstrap_failure_project: tuple[Path, Path],
+    ) -> None:
+        """A damaged executable stops setup before acquisition can replace its error."""
+        project, native = bootstrap_failure_project
+        toolchain = tm.ok(u.Infra.load_codegen_policy(project)).toolchain
+        storage = tmp_path / "mise-data"
+        bootstrap = storage / (
+            toolchain.mise_bootstrap_binary + (".exe" if os.name == "nt" else "")
+        )
+        bootstrap.parent.mkdir(parents=True)
+        with native.open("rb") as stream:
+            damaged = stream.read(8)
+        bootstrap.write_bytes(damaged)
+        bootstrap.chmod(0o755)
+        observed = tm.ok(
+            u.Cli.run_raw(
+                ["/bin/sh", "-c", '"$1" --version', "sh", str(bootstrap)],
+                cwd=project,
+            ),
+        )
+        tm.fail(u.Cli.process_succeeded(observed.outcome))
+
+        setup = tm.ok(
+            u.Tests.run_isolated_make(
+                ["--no-print-directory", "setup"],
+                cwd=project,
+                env={
+                    c.Infra.MISE_BOOTSTRAP_STORAGE_ROOT_VARIABLE: str(storage),
+                    "https_proxy": "http://127.0.0.1:9",
+                    "HTTPS_PROXY": "http://127.0.0.1:9",
+                },
+            ),
+        )
+
+        tm.fail(u.Cli.process_succeeded(setup.outcome))
+        tm.that(setup.stderr, has=f"Error {observed.outcome.raw_return_code}")
+        tm.that(setup.stderr, lacks="curl:")
+        tm.that(bootstrap.read_bytes(), eq=damaged)
+        tm.that(tuple(bootstrap.parent.iterdir()), eq=(bootstrap,))
 
     @staticmethod
     @c.Tests.MARK.slow

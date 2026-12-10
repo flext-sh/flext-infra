@@ -14,6 +14,18 @@ class FlextInfraCodegenRoutes:
     """Own check, codegen, and dependency command routes."""
 
     @staticmethod
+    def execute_modernize(
+        command: deps.FlextInfraPyprojectModernizer,
+    ) -> p.Result[bool]:
+        """Propagate modernization failures to the native CLI finalizer.
+
+        Returns:
+            The modernizer Result for the native CLI finalizer.
+
+        """
+        return command.execute()
+
+    @staticmethod
     def execute_repair_mise_platforms(
         request: p.Infra.WorkspaceRequest,
     ) -> p.Result[bool]:
@@ -252,7 +264,7 @@ class FlextInfraCodegenRoutes:
                 "modernize",
                 "Modernize workspace pyproject files",
                 deps.FlextInfraPyprojectModernizer,
-                deps.FlextInfraPyprojectModernizer.execute,
+                FlextInfraCodegenRoutes.execute_modernize,
                 None,
             ),
             (

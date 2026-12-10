@@ -176,6 +176,10 @@ class FlextInfraUtilitiesPytestConfigDependencies:
             Reads resolve through the singleton node's own path. Another
             instance of an observed model (a reloaded or test-built config)
             records the union of that model's leaves.
+
+            The model-field owner propagates ``TypeError`` when a config
+            node's class lacks model metadata.
+
             """
             depth = c.Infra.PYTEST_CONFIG_RECEIPT_DEPTH
             leaves: dict[tuple[str, ...], str] = {}
@@ -187,7 +191,7 @@ class FlextInfraUtilitiesPytestConfigDependencies:
                 nodes.append((path, node, owned))
                 if not isinstance(node, p.BaseModel):
                     continue
-                for name in type(node).model_fields:
+                for name in self._model_fields(node):
                     key = (*path, name)
                     value = node.__dict__[name]
                     if isinstance(value, p.BaseModel) and len(key) < depth:
@@ -245,6 +249,9 @@ class FlextInfraUtilitiesPytestConfigDependencies:
         def canonical(cls, value: t.Infra.ConfigLeafValue) -> t.JsonValue:
             """Return a hash-seed independent JSON form of one leaf value.
 
+            The model-field owner propagates ``TypeError`` when a model
+            value's class lacks model metadata.
+
             Returns:
                 The value with models as mappings, sets sorted and other
                 scalars as their text.
@@ -254,7 +261,7 @@ class FlextInfraUtilitiesPytestConfigDependencies:
                 case p.BaseModel():
                     return {
                         name: cls.canonical(value.__dict__[name])
-                        for name in type(value).model_fields
+                        for name in cls._model_fields(value)
                     }
                 case Mapping():
                     return {key: cls.canonical(item) for key, item in value.items()}
@@ -269,6 +276,26 @@ class FlextInfraUtilitiesPytestConfigDependencies:
                     return value
                 case _:
                     return str(value)
+
+        @staticmethod
+        def _model_fields(value: p.BaseModel) -> Mapping[str, p.ModelField]:
+            """Return the native class field mapping used by config receipts.
+
+            Returns:
+                The model class's original field mapping.
+
+            Raises:
+                TypeError: The class lacks model field metadata.
+
+            """
+            model_type = type(value)
+            if not isinstance(model_type, p.ModelFields):
+                msg = (
+                    f"{model_type.__qualname__} must expose model_fields "
+                    "class metadata for config receipts"
+                )
+                raise TypeError(msg)
+            return model_type.model_fields
 
         def install(
             self,

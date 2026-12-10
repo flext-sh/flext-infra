@@ -50,27 +50,27 @@ class TestsFlextInfraUtilitiesToolingFixture:
             testmon_db = cached_runner_project / cache.database_filename
             tooling = u.Infra.load_tooling_inputs(cached_runner_project).unwrap()
             policy = tooling.document.tools.pytest
-            return validate.FlextInfraPytestRunner(
-                repository_root=cached_runner_project,
-                tooling=tooling.document,
-                ci_context=ci_context,
-                collection_command_prefix=(
+            return validate.FlextInfraPytestRunner.model_validate({
+                "repository_root": cached_runner_project,
+                "tooling": tooling.document,
+                "ci_context": ci_context,
+                "collection_command_prefix": (
                     (sys.executable, "-c", c.Infra.PYTEST_PROFILE_LAUNCHER)
                     if profile_collection
                     else ()
                 ),
-                started_at_monotonic=time.monotonic(),
-                target=cache.target_directory,
-                target_file=target_file,
-                reports=cache.reports_directory,
-                testmon_db=testmon_db,
-                config_receipts=(
+                "started_at_monotonic": time.monotonic(),
+                "target": cache.target_directory,
+                "target_file": target_file,
+                "reports": cache.reports_directory,
+                "testmon_db": testmon_db,
+                "config_receipts": (
                     cached_runner_project / cache.config_receipts_directory
                 ),
-                slow_phase=slow_phase,
-                run_timeout_seconds=policy.run_timeout_seconds,
-                termination_grace_seconds=policy.termination_grace_seconds,
-            )
+                "slow_phase": slow_phase,
+                "run_timeout_seconds": policy.run_timeout_seconds,
+                "termination_grace_seconds": policy.termination_grace_seconds,
+            })
 
         @staticmethod
         def declared_project_runner(
@@ -380,6 +380,8 @@ class TestsFlextInfraUtilitiesToolingFixture:
                             binary,
                             "build",
                             "--wheel",
+                            "--link-mode",
+                            config.Infra.codegen.toolchain.uv_link_mode,
                             "--python",
                             sys.executable,
                             "--out-dir",
@@ -521,6 +523,8 @@ class TestsFlextInfraUtilitiesToolingFixture:
                 "pip",
                 "install",
                 "--no-deps",
+                "--link-mode",
+                config.Infra.codegen.toolchain.uv_link_mode,
                 "--python",
                 str(u.Infra.runtime_environment_dir(root)),
                 "--editable",
@@ -757,12 +761,9 @@ class TestsFlextInfraUtilitiesToolingFixture:
     ) -> p.Result[p.Cli.CommandOutput]:
         """Run Make without undeclared state inherited from outer pytest.
 
-        The network bootstrap asks gh for a token when no GITHUB_TOKEN is set.
-        gh here reads an owned empty configuration directory and
-        reaches no keyring (the session bus is disabled), so the host
-        operator's stored credential never enters a test implicitly. Provisioning
-        may explicitly supply the credential already elected by its root Make;
-        private values are unwrapped only at the child-process boundary.
+        An isolated CLI configuration and session bus keep the operator's
+        stored credentials out of test subprocesses. Tests can explicitly
+        provide private values at the child-process boundary.
 
         Returns:
             The resulting ``p.Result[p.Cli.CommandOutput]``.

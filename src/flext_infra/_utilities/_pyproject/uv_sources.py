@@ -358,8 +358,9 @@ class FlextInfraUtilitiesPyprojectUvSources(FlextInfraUtilitiesPyprojectRequirem
 
         ADR-030: each member locks its own ``uv.lock``; the root binds every
         member as an editable path source and overrides it, so the root lock
-        is their composition. Legacy workspace sources migrate, and sources of
-        members no longer governed by ``.gitmodules`` retire with them.
+        is their composition. A declared member's legacy workspace source migrates.
+        Other native sources remain authored input: their name, workspace flag or
+        editable flag supplies no authority to retire them.
 
         Returns:
             The member distributions the root overrides, or the conflicting source.
@@ -372,10 +373,11 @@ class FlextInfraUtilitiesPyprojectUvSources(FlextInfraUtilitiesPyprojectRequirem
                 "candidate source overrides local members: "
                 + ", ".join(sorted(conflicting)),
             )
-        sources = u.Cli.toml_ensure_table(uv, "sources")
-        declared = u.json_mapping_adapter().validate_python(
-            u.Cli.toml_unwrap_item(sources)
+        payload = dict(
+            u.json_mapping_adapter().validate_python(u.Cli.toml_unwrap_item(uv))
         )
+        sources = u.Cli.toml_mapping_ensure_table(payload, "sources")
+        declared = dict(sources)
         legacy: t.JsonValue = {"workspace": True}
         for member in members:
             name = canonicalize_name(member.distribution)
@@ -395,23 +397,15 @@ class FlextInfraUtilitiesPyprojectUvSources(FlextInfraUtilitiesPyprojectRequirem
                     f"native source: {name}",
                 )
             if found and found[0] != name:
-                u.Cli.toml_remove_key_if_present(sources, found[0])
-            u.Cli.toml_sync_value(sources, name, expected)
-        for key, existing in declared.items():
-            if canonicalize_name(key) not in names and (
-                existing == legacy
-                or (isinstance(existing, Mapping) and existing.get("editable") is True)
-            ):
-                u.Cli.toml_remove_key_if_present(sources, key)
-        u.Cli.toml_remove_key_if_present(uv, "workspace")
+                del sources[found[0]]
+            sources[name] = expected
         if members:
-            native_workspace = u.Cli.toml_ensure_table(uv, "workspace")
-            u.Cli.toml_sync_value(native_workspace, "members", [])
-            u.Cli.toml_sync_string_list(
-                native_workspace,
-                "exclude",
-                tuple(member.path.as_posix() for member in members),
-            )
+            native_workspace = u.Cli.toml_mapping_ensure_table(payload, "workspace")
+            native_workspace["members"] = list[t.JsonValue]()
+            native_workspace["exclude"] = [member.path.as_posix() for member in members]
+        else:
+            payload.pop("workspace", None)
+        u.Cli.toml_sync_document_values(uv, payload, prune=True)
         return r[Sequence[str]].ok(tuple(sorted(names)))
 
     @classmethod

@@ -44,6 +44,15 @@ class FlextInfraProtocolsConfigTemplates:
             ...
 
         @property
+        def relative_runtime_keys(self) -> tuple[t.NonEmptyStr, ...]:
+            """Structural member projected from the owning model.
+
+            Settings whose runtime token binds to a raw relative path without VS
+            Code variable interpolation.
+            """
+            ...
+
+        @property
         def map_union_settings(self) -> Mapping[str, t.JsonMapping]:
             """VS Code objects union-merged over project settings."""
             ...
