@@ -72,6 +72,15 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
                 has_devcontainer: bool = False
                 workspace_repositories: tuple[p.Infra.RepositoryRef, ...] = ()
                 cooldown_excluded_dependencies: tuple[t.NonEmptyStr, ...] = ()
+                post_merge_run: bool = dataclasses.field(
+                    default_factory=lambda: config.Infra.codegen.ci_post_merge_run,
+                )
+                docs_only_paths: tuple[t.NonEmptyStr, ...] = dataclasses.field(
+                    default_factory=lambda: config.Infra.codegen.ci_docs_only_paths,
+                )
+                timeout_minutes: int = dataclasses.field(
+                    default_factory=lambda: config.Infra.codegen.ci_timeout_minutes,
+                )
 
             @staticmethod
             def ci_trigger_branches(repository_branch: str) -> tuple[str, ...]:
@@ -149,6 +158,9 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
                     "system_packages": overrides.system_packages,
                     "packages_read": overrides.packages_read,
                     "docs_site_publish": overrides.docs_site_publish,
+                    "post_merge_run": overrides.post_merge_run,
+                    "docs_only_paths": overrides.docs_only_paths,
+                    "timeout_minutes": overrides.timeout_minutes,
                     "python_version": codegen.toolchain.python_version,
                     "github_actions": codegen.github_actions,
                     "toolchain": codegen.toolchain,

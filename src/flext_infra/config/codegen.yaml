@@ -583,6 +583,21 @@ Infra:
     # packages: read; every other distribution and job stays contents-only.
     # Org repositories declare themselves in their own config/codegen.yaml.
     ci_package_registry_read: []
+    # CI cost policy. ci_post_merge_run false narrows the push trigger of ci.yml
+    # to the tool-cache key files (uv.lock, mise.lock, pyproject.toml,
+    # .mise.toml): a normal merge does not rerun CI, a dependency change still
+    # does and saves the cache; pull_request still reports the required `ci`
+    # check on every PR.
+    # ci_docs_only_paths are git glob pathspecs and OPT-IN (empty = fast path
+    # off): a pull request touching only them reports `ci` green without cache,
+    # apt, setup, check and tests. List only paths that `make check` does not
+    # govern (for example docs/** and mkdocs.yml); AGENTS.md, skills/** and
+    # **/*.md are governed by `make check`, so listing them would let a change to
+    # a governed file skip its own gate. A repository opts in from its own
+    # config/codegen.yaml; any of these keys may be overridden there.
+    ci_post_merge_run: true
+    ci_docs_only_paths: []
+    ci_timeout_minutes: 20
     # Distributions whose docs must stay private: the generated Docs workflow
     # builds and checks the site but never uploads or deploys it to Pages.
     # Repositories declare themselves in their own config/codegen.yaml.
