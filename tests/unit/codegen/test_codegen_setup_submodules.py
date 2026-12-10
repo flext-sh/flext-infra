@@ -38,7 +38,7 @@ class TestsFlextInfraCodegenSetupSubmodules:
 
     @staticmethod
     def _git(root: Path, *arguments: str) -> str:
-        return tm.ok(u.Cli.capture(["git", *arguments], cwd=root)).strip()
+        return tm.ok(u.Cli.run(["git", *arguments], cwd=root, returns="stdout")).strip()
 
     @classmethod
     def _commit_repository(cls, root: Path, branch: str, marker: str) -> None:

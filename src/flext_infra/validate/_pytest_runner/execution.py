@@ -127,11 +127,12 @@ class FlextInfraPytestRunnerExecution(
                 selection_manifest=selection_manifest,
             )
         return (
-            u.Cli.run_to_file(
+            u.Cli.run(
                 command,
-                stdout_file,
+                output_file=stdout_file,
                 cwd=self.repository_root,
                 options=options,
+                check=False,
             ),
             None,
         )
@@ -212,15 +213,16 @@ class FlextInfraPytestRunnerExecution(
             ),
         )
         return (
-            u.Cli.run_to_file(
+            u.Cli.run(
                 command,
-                stdout_file,
+                output_file=stdout_file,
                 cwd=checkout,
                 options=m.Cli.ProcessOptions(
                     live=options.live,
                     deadline=options.deadline,
                     isolation=isolation,
                 ),
+                check=False,
             ),
             output_inventory.root,
         )

@@ -136,7 +136,7 @@ class TestsFlextInfraScannerHelpers:
         tmp_path: Path,
     ) -> None:
         """A valid empty Git scope stays distinct from an external scope."""
-        init_result = u.Cli.run_raw(["git", "init"], cwd=tmp_path)
+        init_result = u.Cli.run(["git", "init"], cwd=tmp_path, check=False)
         tm.ok(init_result)
         tm.ok(u.Cli.process_succeeded(init_result.value.outcome))
         scope = tmp_path / "empty"

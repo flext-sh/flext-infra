@@ -287,7 +287,7 @@ class TestsFlextInfraAuditorCommandContract:
         source_guide.parent.mkdir(parents=True)
         u.write_file(source_guide, "# Local\n\nStandalone-owned guidance.\n")
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     "git",
                     "-c",
@@ -299,6 +299,7 @@ class TestsFlextInfraAuditorCommandContract:
                     "member",
                 ],
                 cwd=workspace,
+                returns="ok",
             ),
         )
         member = workspace / "member"

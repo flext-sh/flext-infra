@@ -38,14 +38,17 @@ class TestsFlextInfraRuleCatalogScope:
             plan, project.parent / "native-stage"
         )
         tm.ok(
-            u.Cli.capture([
-                c.Infra.SG,
-                "scan",
-                "-c",
-                str(staged.config),
-                "--update-all",
-                str(project / "src"),
-            ])
+            u.Cli.run(
+                [
+                    c.Infra.SG,
+                    "scan",
+                    "-c",
+                    str(staged.config),
+                    "--update-all",
+                    str(project / "src"),
+                ],
+                returns="stdout",
+            )
         )
 
     @staticmethod

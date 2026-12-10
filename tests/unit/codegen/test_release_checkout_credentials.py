@@ -178,7 +178,9 @@ class TestsFlextInfraReleaseCheckoutCredentials:
             "GITHUB_OUTPUT": str(output),
         }):
             process = tm.ok(
-                u.Cli.run_raw(["bash", "-eu", "-c", str(classify["run"])], cwd=root)
+                u.Cli.run(
+                    ["bash", "-eu", "-c", str(classify["run"])], cwd=root, check=False
+                )
             )
         tm.that(u.Cli.process_succeeded(process.outcome), eq=succeeds)
         if succeeds:
@@ -272,10 +274,12 @@ class TestsFlextInfraReleaseCheckoutCredentials:
             ],
             ["git", "checkout", "--detach", "HEAD"],
         ):
-            tm.ok(u.Cli.run_checked(command, cwd=tmp_path))
-        candidate = tm.ok(u.Cli.capture(["git", "rev-parse", "HEAD"], cwd=tmp_path))
+            tm.ok(u.Cli.run(command, cwd=tmp_path, returns="ok"))
+        candidate = tm.ok(
+            u.Cli.run(["git", "rev-parse", "HEAD"], cwd=tmp_path, returns="stdout")
+        )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     "env",
                     f"INTEGRATION_BRANCH={branch}",
@@ -285,14 +289,21 @@ class TestsFlextInfraReleaseCheckoutCredentials:
                     str(admission["run"]),
                 ],
                 cwd=tmp_path,
+                returns="ok",
             ),
         )
         tm.that(
-            tm.ok(u.Cli.capture(["git", "branch", "--show-current"], cwd=tmp_path)),
+            tm.ok(
+                u.Cli.run(
+                    ["git", "branch", "--show-current"], cwd=tmp_path, returns="stdout"
+                )
+            ),
             eq=branch,
         )
         tm.that(
-            tm.ok(u.Cli.capture(["git", "rev-parse", "HEAD"], cwd=tmp_path)),
+            tm.ok(
+                u.Cli.run(["git", "rev-parse", "HEAD"], cwd=tmp_path, returns="stdout")
+            ),
             eq=candidate,
         )
 

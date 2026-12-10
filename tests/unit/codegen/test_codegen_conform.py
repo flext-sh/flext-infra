@@ -723,11 +723,12 @@ class TestsFlextInfraCodegenConform:
             for part in (str(root / "src"), os.environ.get("PYTHONPATH", ""))
             if part
         )
-        process = u.Cli.capture(
+        process = u.Cli.run(
             [sys.executable, "-m", package_name, "ping"],
             cwd=root,
             options=m.Cli.ProcessOptions(env={**os.environ, "PYTHONPATH": pythonpath}),
             timeout=c.Infra.TIMEOUT_DEFAULT,
+            returns="stdout",
         )
         tm.ok(process, eq="✅ pong")
 
@@ -761,10 +762,11 @@ class TestsFlextInfraCodegenConform:
         pinned = tm.ok(u.Infra.locked_mise_version(root, selector, tool.version))
         install_root = Path(
             tm.ok(
-                u.Cli.capture(
+                u.Cli.run(
                     (str(reader), "-C", str(root), "where", f"{selector}@{pinned}"),
                     cwd=root,
                     timeout=c.Infra.TIMEOUT_SHORT,
+                    returns="stdout",
                 ),
             ),
         )
@@ -856,11 +858,12 @@ class TestsFlextInfraCodegenConform:
             extra_root in config.Infra.tooling.tools.pyrefly.path_rules.env_dirs,
             eq=False,
         )
-        tm.ok(u.Cli.run_checked(["git", "add", "-A"], cwd=root))
+        tm.ok(u.Cli.run(["git", "add", "-A"], cwd=root, returns="ok"))
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 ["git", "commit", "-q", "-m", "Seed python root beyond env_dirs"],
                 cwd=root,
+                returns="ok",
             ),
         )
 

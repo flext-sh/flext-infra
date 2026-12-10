@@ -77,9 +77,10 @@ class FlextInfraGitAttestationFixtures:
         )
         key_path = root / "signing_key"
         tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key_path)],
                 cwd=root,
+                check=False,
             ),
         )
         u.Tests.git_bootstrap(root, ("config", "user.signingkey", str(key_path)))
@@ -171,7 +172,7 @@ class FlextInfraGitAttestationFixtures:
             / tm.ok(u.Infra.load_codegen_inputs(root)).spec.make.gate_receipts_directory
         )
         previous = set(receipts.rglob(c.Infra.GATE_ORIGINAL_RECEIPT_FILENAME))
-        tm.ok(u.Cli.run_raw(["make", c.Infra.VERB_CHECK], cwd=root))
+        tm.ok(u.Cli.run(["make", c.Infra.VERB_CHECK], cwd=root, check=False))
         published = (
             set(receipts.rglob(c.Infra.GATE_ORIGINAL_RECEIPT_FILENAME)) - previous
         )
@@ -527,7 +528,7 @@ class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
         for key, value in declarations:
             u.Tests.git_bootstrap(tmp_path, ("config", key, value))
         native = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [
                     sys.executable,
                     "-m",
@@ -545,6 +546,7 @@ class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
                     },
                     remove_env_keys=u.Tests.isolated_git_keys(),
                 ),
+                check=False,
             ),
         )
         process = m.Cli.ProcessOutcome.model_validate(
@@ -620,7 +622,7 @@ class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
             encoding="utf-8",
         )
         native = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     "git",
                     "config",
@@ -631,6 +633,7 @@ class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
                     c.Infra.GIT_SIGNING_CONFIGURATION_KEYS[0],
                 ),
                 cwd=tmp_path,
+                check=False,
             )
         )
         process = m.Cli.ProcessOutcome.model_validate(
@@ -1073,9 +1076,10 @@ class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
         tm.ok(u.Infra.git_create_gate_attestation(request, self._context(tmp_path)))
         foreign = tmp_path / "foreign-signing-key"
         tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(foreign)],
                 cwd=tmp_path,
+                check=False,
             ),
         )
         allowed.write_text(
@@ -1104,7 +1108,7 @@ class TestsFlextInfraGithubGateEvidenceValidation(FlextInfraGitAttestationFixtur
         started = datetime.now(UTC)
         command = ["make", c.Infra.VERB_CHECK, "ATTEST_PROBE_DELAY=2"]
         command_digest = f"sha256:{u.Cli.sha256_content(' '.join(command))}"
-        interrupted = tm.ok(u.Cli.run_raw(command, cwd=tmp_path, timeout=1))
+        interrupted = tm.ok(u.Cli.run(command, cwd=tmp_path, timeout=1, check=False))
         tm.ok(interrupted.outcome.timed_out)
         updated = source.model_copy(
             update={
@@ -1423,9 +1427,10 @@ class TestsFlextInfraGithubTreeAttestation(FlextInfraGitAttestationFixtures):
         )
         foreign = tmp_path / "foreign-signing-key"
         tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(foreign)],
                 cwd=tmp_path,
+                check=False,
             ),
         )
         allowed.write_text(

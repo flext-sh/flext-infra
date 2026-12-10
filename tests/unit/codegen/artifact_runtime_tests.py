@@ -152,7 +152,7 @@ class TestsArtifactRuntime:
         # By default uv builds the wheel from its newly built sdist.
         build_selection = ("--wheel",) if archive_kind == "wheel" else ()
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     uv,
                     "build",
@@ -164,6 +164,7 @@ class TestsArtifactRuntime:
                 ],
                 cwd=repository.parent,
                 options=options,
+                returns="ok",
             ),
         )
         if archive_kind == "sdist":
@@ -252,10 +253,11 @@ class TestsArtifactRuntime:
             ),
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [uv, "lock", "--python", sys.executable],
                 cwd=consumer,
                 options=consumer_options,
+                returns="ok",
             ),
         )
         synced = tm.ok(
@@ -354,7 +356,7 @@ class TestsArtifactRuntime:
             )
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     str(python),
                     "-I",
@@ -368,14 +370,16 @@ class TestsArtifactRuntime:
                 ],
                 cwd=consumer,
                 options=consumer_options,
+                returns="ok",
             ),
         )
         if subject == "infra":
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     [str(python), "-I", "-m", package_name, "--help"],
                     cwd=consumer,
                     options=consumer_options,
+                    returns="ok",
                 ),
             )
         tm.that(

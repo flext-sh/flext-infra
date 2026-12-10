@@ -305,7 +305,7 @@ class TestsFlextInfraRepositoryLocalTopology:
         root = member.parents[1]
         relative = member.relative_to(root).as_posix()
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 (
                     c.Infra.GIT,
                     "config",
@@ -316,6 +316,7 @@ class TestsFlextInfraRepositoryLocalTopology:
                     c.ParserBooleanToken.FALSE,
                 ),
                 cwd=root,
+                returns="ok",
             ),
         )
 
@@ -370,7 +371,7 @@ class TestsFlextInfraRepositoryLocalTopology:
             (c.Infra.GIT, "submodule", "absorbgitdirs", "--", relative),
             (c.Infra.GIT, "submodule", "deinit", "-f", "--", relative),
         ):
-            tm.ok(u.Cli.run_checked(command, cwd=root))
+            tm.ok(u.Cli.run(command, cwd=root, returns="ok"))
 
         request = u.Tests.conform_request(
             root,
@@ -495,7 +496,7 @@ class TestsFlextInfraRepositoryLocalTopology:
         # Participation is declared natively: an absent flag inherits it, so
         # the provider-owned service opts out in its own .gitmodules section.
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 (
                     c.Infra.GIT,
                     "config",
@@ -505,6 +506,7 @@ class TestsFlextInfraRepositoryLocalTopology:
                     c.ParserBooleanToken.FALSE,
                 ),
                 cwd=root,
+                returns="ok",
             ),
         )
 

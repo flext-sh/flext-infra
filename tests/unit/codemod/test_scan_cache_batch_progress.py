@@ -41,8 +41,13 @@ class TestsFlextInfraCodemodScanCacheBatchProgress:
             if cls.remaining == 0:
                 return r[p.Cli.ProcessOutcome].fail("scanner stopped by its budget")
             cls.remaining -= 1
-            return infra_u.Cli.run_to_file(
-                cmd, output_file, cwd, timeout, options=options
+            return infra_u.Cli.run(
+                cmd,
+                output_file=output_file,
+                cwd=cwd,
+                timeout=timeout,
+                options=options,
+                check=False,
             )
 
     @staticmethod

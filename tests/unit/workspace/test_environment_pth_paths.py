@@ -253,7 +253,7 @@ class TestsFlextInfraEnvironmentPthPaths:
     ) -> None:
         """Observe the actual site loader without executing import hooks."""
         observation = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-I",
@@ -262,6 +262,7 @@ class TestsFlextInfraEnvironmentPthPaths:
                     str(site_packages),
                 ),
                 cwd=tmp_path,
+                check=False,
             )
         )
         tm.that(

@@ -415,7 +415,7 @@ class TestsFlextInfraCodemodGate:
             ("src/vendor",),
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 (
                     "git",
                     "config",
@@ -425,6 +425,7 @@ class TestsFlextInfraCodemodGate:
                     c.ParserBooleanToken.FALSE,
                 ),
                 cwd=project,
+                returns="ok",
             ),
         )
         vendor = project / "src" / "vendor"

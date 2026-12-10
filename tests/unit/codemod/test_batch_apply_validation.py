@@ -162,7 +162,7 @@ class TestsFlextInfraCodemodBatchApplyValidation:
             for path, source in sources.items():
                 tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
         else:
-            output = tm.ok(u.Cli.run_raw(command))
+            output = tm.ok(u.Cli.run(command, check=False))
             tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
         if entry == "noop":
             published = consumer.read_text(encoding=c.DEFAULT_ENCODING)

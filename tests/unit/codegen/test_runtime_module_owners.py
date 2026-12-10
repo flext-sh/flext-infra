@@ -208,7 +208,7 @@ for singleton in (config, settings):
 """
         for order in permutations(("classes", "submodules", "aliases")):
             process = tm.ok(
-                u.Cli.run_raw(
+                u.Cli.run(
                     [
                         sys.executable,
                         "-c",
@@ -219,6 +219,7 @@ for singleton in (config, settings):
                         *order,
                     ],
                     cwd=root,
+                    check=False,
                 )
             )
             tm.that(

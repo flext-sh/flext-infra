@@ -93,7 +93,7 @@ class TestsFlextInfraUtilitiesHermeticGit:
             The raw resolver command outcome.
 
         """
-        return u.Cli.run_raw(
+        return u.Cli.run(
             [
                 c.Infra.UV,
                 "lock",
@@ -112,6 +112,7 @@ class TestsFlextInfraUtilitiesHermeticGit:
                 },
                 remove_env_keys=(*c.Tests.MAKE_ISOLATION_ENV_KEYS, "UV_OFFLINE"),
             ),
+            check=False,
         )
 
     @classmethod
@@ -152,7 +153,7 @@ class TestsFlextInfraUtilitiesHermeticGit:
         """
         url, _branch, sha = source
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     c.Infra.GIT,
                     "clone",
@@ -162,13 +163,15 @@ class TestsFlextInfraUtilitiesHermeticGit:
                 ],
                 cwd=repository.parent,
                 options=options,
+                returns="ok",
             ),
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "checkout", "--detach", sha],
                 cwd=repository,
                 options=options,
+                returns="ok",
             ),
         )
         return tm.ok(u.Infra.git_identity(m.Infra.GitRepoRequest(repo_root=repository)))
@@ -216,9 +219,10 @@ class TestsFlextInfraUtilitiesHermeticGit:
                 repository = repositories[directory]
                 tm.that(repository.distribution, eq=package.get("name"))
                 head = tm.ok(
-                    u.Cli.capture(
+                    u.Cli.run(
                         [c.Infra.GIT, "rev-parse", c.Infra.GIT_HEAD],
                         cwd=directory,
+                        returns="stdout",
                     ),
                 ).strip()
                 sources[repository.url] = (
@@ -235,9 +239,10 @@ class TestsFlextInfraUtilitiesHermeticGit:
             config.Infra.codegen.infra_repository.distribution,
         ).url
         head = tm.ok(
-            u.Cli.capture(
+            u.Cli.run(
                 [c.Infra.GIT, "rev-parse", c.Infra.GIT_HEAD],
                 cwd=project_root,
+                returns="stdout",
             ),
         ).strip()
         sources[infra] = (
@@ -457,12 +462,13 @@ class TestsFlextInfraUtilitiesHermeticGit:
             if not pending:
                 break
             probe = tm.ok(
-                u.Cli.run_raw(
+                u.Cli.run(
                     [c.Infra.GIT, "cat-file", "--batch-check"],
                     cwd=database,
                     options=m.Cli.ProcessOptions(
                         input_data="".join(f"{sha}^{{commit}}\n" for sha in pending),
                     ),
+                    check=False,
                 ),
             )
             if not u.Cli.process_succeeded(probe.outcome):
@@ -503,7 +509,9 @@ class TestsFlextInfraUtilitiesHermeticGit:
         """
         cache = Path(
             tm.ok(
-                u.Cli.capture([c.Infra.UV, "cache", "dir"], cwd=project_root),
+                u.Cli.run(
+                    [c.Infra.UV, "cache", "dir"], cwd=project_root, returns="stdout"
+                ),
             ).strip(),
         )
         context = tm.ok(FlextInfraWorkspaceDetector.resolution_context(project_root))
@@ -531,16 +539,19 @@ class TestsFlextInfraUtilitiesHermeticGit:
             parts = urlsplit(url)
             mirror = mirrors / parts.netloc / parts.path.lstrip("/")
             tm.ok(
-                u.Cli.run_checked([
-                    c.Infra.GIT,
-                    "init",
-                    "--quiet",
-                    "--bare",
-                    str(mirror),
-                ]),
+                u.Cli.run(
+                    [
+                        c.Infra.GIT,
+                        "init",
+                        "--quiet",
+                        "--bare",
+                        str(mirror),
+                    ],
+                    returns="ok",
+                ),
             )
             common = tm.ok(
-                u.Cli.capture(
+                u.Cli.run(
                     [
                         c.Infra.GIT,
                         "rev-parse",
@@ -548,6 +559,7 @@ class TestsFlextInfraUtilitiesHermeticGit:
                         "--git-common-dir",
                     ],
                     cwd=origin,
+                    returns="stdout",
                 ),
             ).strip()
             tm.ok(
@@ -557,9 +569,10 @@ class TestsFlextInfraUtilitiesHermeticGit:
                 ),
             )
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     [c.Infra.GIT, "update-ref", f"refs/heads/{rev}", sha],
                     cwd=mirror,
+                    returns="ok",
                 ),
             )
             mirrored.append(f"{url}@{rev}#{sha}")

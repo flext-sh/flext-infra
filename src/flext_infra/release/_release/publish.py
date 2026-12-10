@@ -124,9 +124,10 @@ class FlextInfraReleaseReleasePublish(FlextInfraReleaseReleaseBuild):
 
         """
         root = ctx.repository_root.resolve()
-        tagged = u.Cli.capture(
+        tagged = u.Cli.run(
             [c.Infra.GIT, "rev-parse", "--verify", f"refs/tags/{ctx.tag}^{{commit}}"],
             cwd=root,
+            returns="stdout",
         )
         if tagged.failure:
             return r[bool].from_failure(tagged)
@@ -137,9 +138,10 @@ class FlextInfraReleaseReleasePublish(FlextInfraReleaseReleaseBuild):
             expected = tagged.value.strip()
             if project != root:
                 relative = project.relative_to(root).as_posix()
-                entry = u.Cli.capture(
+                entry = u.Cli.run(
                     [c.Infra.GIT, "ls-tree", tagged.value.strip(), "--", relative],
                     cwd=root,
+                    returns="stdout",
                 )
                 if entry.failure:
                     return r[bool].from_failure(entry)
@@ -283,9 +285,10 @@ class FlextInfraReleaseReleasePublish(FlextInfraReleaseReleaseBuild):
         """
         result_type = r[tuple[p.Infra.GithubReleaseIdentity, ...]]
         root = ctx.repository_root
-        tagged = u.Cli.capture(
+        tagged = u.Cli.run(
             [c.Infra.GIT, "rev-parse", "--verify", f"refs/tags/{ctx.tag}^{{commit}}"],
             cwd=root,
+            returns="stdout",
         )
         if tagged.failure:
             return result_type.from_failure(tagged)
@@ -430,7 +433,7 @@ class FlextInfraReleaseReleasePublish(FlextInfraReleaseReleaseBuild):
         if waves.failure:
             return r[bool].from_failure(waves)
         for wave in waves.value:
-            uploaded = u.Cli.run_checked(
+            uploaded = u.Cli.run(
                 [
                     c.Infra.UV,
                     "publish",
@@ -444,6 +447,7 @@ class FlextInfraReleaseReleasePublish(FlextInfraReleaseReleaseBuild):
                     *(path for project in wave for path in artifacts[project]),
                 ],
                 cwd=ctx.repository_root,
+                returns="ok",
             )
             if uploaded.failure:
                 return uploaded

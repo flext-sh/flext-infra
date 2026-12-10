@@ -54,7 +54,7 @@ class TestsFlextInfraLaneOwnsAnIsolatedEnvironment:
         (child / "child.txt").write_text("clean\n", encoding=c.DEFAULT_ENCODING)
         u.Tests.initialize_git_repo(child)
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     c.Infra.GIT,
                     "-c",
@@ -65,12 +65,14 @@ class TestsFlextInfraLaneOwnsAnIsolatedEnvironment:
                     "member",
                 ],
                 cwd=repository,
+                returns="ok",
             ),
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "commit", "-am", "test: declare member"],
                 cwd=repository,
+                returns="ok",
             ),
         )
 
@@ -143,9 +145,10 @@ class TestsFlextInfraLaneOwnsAnIsolatedEnvironment:
         repository = self._repository(tmp_path)
         self._declare_child(tmp_path, repository)
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "submodule", "deinit", "-f", "member"],
                 cwd=repository,
+                returns="ok",
             ),
         )
         lane = self._lane(repository, "feature/lane-gitlink")

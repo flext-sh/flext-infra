@@ -92,7 +92,7 @@ class TestsFlextInfraMarkdownModule:
             encoding="utf-8",
         )
         output = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-m",
@@ -114,6 +114,7 @@ class TestsFlextInfraMarkdownModule:
                     env={"PYTEST_DISABLE_PLUGIN_AUTOLOAD": c.ParserBooleanToken.ONE},
                     remove_env_keys=("PYTEST_ADDOPTS",),
                 ),
+                check=False,
             ),
         )
         tm.that(output.outcome.timed_out, eq=False)

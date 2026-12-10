@@ -74,27 +74,35 @@ class TestsFlextInfraCodegenCatalogExtensions:
             ),
         )
         member_head = tm.ok(
-            u.Cli.capture([c.Infra.GIT, "rev-parse", "HEAD"], cwd=member_source),
+            u.Cli.run(
+                [c.Infra.GIT, "rev-parse", "HEAD"], cwd=member_source, returns="stdout"
+            ),
         )
         bare_repo = tmp_path / f"{member.name}.git"
         tm.ok(
-            u.Cli.run_checked([
-                c.Infra.GIT,
-                "clone",
-                "--bare",
-                member_source.as_posix(),
-                bare_repo.as_posix(),
-            ]),
+            u.Cli.run(
+                [
+                    c.Infra.GIT,
+                    "clone",
+                    "--bare",
+                    member_source.as_posix(),
+                    bare_repo.as_posix(),
+                ],
+                returns="ok",
+            ),
         )
         tm.ok(
-            u.Cli.run_checked([
-                c.Infra.GIT,
-                "--git-dir",
-                bare_repo.as_posix(),
-                "update-ref",
-                f"refs/heads/{u.Tests.provider_branch()}",
-                member_head,
-            ]),
+            u.Cli.run(
+                [
+                    c.Infra.GIT,
+                    "--git-dir",
+                    bare_repo.as_posix(),
+                    "update-ref",
+                    f"refs/heads/{u.Tests.provider_branch()}",
+                    member_head,
+                ],
+                returns="ok",
+            ),
         )
         return bare_repo, member_head
 
@@ -110,7 +118,7 @@ class TestsFlextInfraCodegenCatalogExtensions:
         """
         bare_repo, member_head = remote
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     c.Infra.GIT,
                     "-c",
@@ -123,17 +131,19 @@ class TestsFlextInfraCodegenCatalogExtensions:
                     member.name,
                 ],
                 cwd=repository_root,
+                returns="ok",
             ),
         )
         member_checkout = repository_root / member.name
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "remote", "set-url", "origin", member.url],
                 cwd=member_checkout,
+                returns="ok",
             ),
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     c.Infra.GIT,
                     "config",
@@ -141,10 +151,11 @@ class TestsFlextInfraCodegenCatalogExtensions:
                     c.ParserBooleanToken.TRUE,
                 ],
                 cwd=member_checkout,
+                returns="ok",
             ),
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     c.Infra.GIT,
                     "update-ref",
@@ -152,6 +163,7 @@ class TestsFlextInfraCodegenCatalogExtensions:
                     member_head,
                 ],
                 cwd=member_checkout,
+                returns="ok",
             ),
         )
         return member_checkout
@@ -656,22 +668,28 @@ class TestsFlextInfraCodegenCatalogExtensions:
             (member.name,),
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "add", c.Infra.GITMODULES, member.name],
                 cwd=repository_root,
+                returns="ok",
             ),
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "commit", "-q", "-m", "Attach governed member"],
                 cwd=repository_root,
+                returns="ok",
             ),
         )
         root_head = tm.ok(
-            u.Cli.capture([c.Infra.GIT, "rev-parse", "HEAD"], cwd=repository_root),
+            u.Cli.run(
+                [c.Infra.GIT, "rev-parse", "HEAD"],
+                cwd=repository_root,
+                returns="stdout",
+            ),
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     c.Infra.GIT,
                     "update-ref",
@@ -679,6 +697,7 @@ class TestsFlextInfraCodegenCatalogExtensions:
                     root_head,
                 ],
                 cwd=repository_root,
+                returns="ok",
             ),
         )
         declared_gitmodules = gitmodules.read_bytes()

@@ -37,7 +37,7 @@ class TestsFlextInfraConstantsInfraExtra:
         tm.ok(u.Cli.atomic_write_text_file(staged / "constants.py", projected))
         digest = hashlib.sha256(projected.encode()).hexdigest()
         output = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -57,6 +57,7 @@ class TestsFlextInfraConstantsInfraExtra:
                 ),
                 cwd=tmp_path,
                 options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(tmp_path)}),
+                check=False,
             )
         )
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
@@ -116,7 +117,7 @@ class TestsFlextInfraConstantsInfraExtra:
             )
         )
         output = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -134,6 +135,7 @@ class TestsFlextInfraConstantsInfraExtra:
                 ),
                 cwd=root,
                 options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                check=False,
             )
         )
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)

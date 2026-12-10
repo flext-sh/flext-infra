@@ -76,7 +76,7 @@ class TestsFlextInfraGateAdmission:
         ci = FlextInfraConfig.fetch_global().Infra.codegen.make.ci
         budget_seconds, repeat = policy
         return tm.ok(
-            u.Cli.process_start(
+            u.Cli.run(
                 [
                     sys.executable,
                     "-m",
@@ -101,6 +101,7 @@ class TestsFlextInfraGateAdmission:
                         if key not in environment
                     ],
                 ),
+                returns="process",
             )
         )
 
@@ -119,7 +120,7 @@ class TestsFlextInfraGateAdmission:
         """
         ci = FlextInfraConfig.fetch_global().Infra.codegen.make.ci
         return tm.ok(
-            u.Cli.process_start(
+            u.Cli.run(
                 [
                     sys.executable,
                     "-m",
@@ -143,6 +144,7 @@ class TestsFlextInfraGateAdmission:
                         if key not in environment
                     ],
                 ),
+                returns="process",
             )
         )
 
@@ -242,7 +244,7 @@ class TestsFlextInfraGateAdmission:
 
         """
         return tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [
                     sys.executable,
                     "-m",
@@ -262,6 +264,7 @@ class TestsFlextInfraGateAdmission:
                     env=cls._environment(tmp_path, "normal"),
                     remove_env_keys=[c.Infra.GATE_ADMISSION_TICKET_ENV],
                 ),
+                check=False,
             )
         )
 

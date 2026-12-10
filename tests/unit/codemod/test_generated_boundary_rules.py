@@ -108,15 +108,18 @@ class TestsFlextInfraCodemodGeneratedBoundaryRules:
                 {"ruleDirs": ["rules"], "utilDirs": ["utils"]},
             )
         )
-        output = u.Cli.capture([
-            c.Infra.SG,
-            "scan",
-            "-c",
-            str(catalog / "sgconfig.yml"),
-            "--info",
-            "--json=compact",
-            str(repository),
-        ]).unwrap()
+        output = u.Cli.run(
+            [
+                c.Infra.SG,
+                "scan",
+                "-c",
+                str(catalog / "sgconfig.yml"),
+                "--info",
+                "--json=compact",
+                str(repository),
+            ],
+            returns="stdout",
+        ).unwrap()
         return sorted(
             f"{Path(finding['file']).name}:{finding['ruleId'].partition('--')[0]}"
             for finding in json.loads(output)

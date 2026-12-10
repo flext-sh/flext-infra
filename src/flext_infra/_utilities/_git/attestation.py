@@ -125,9 +125,10 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             The effective scope/origin/value, or a native absent-key observation.
 
         """
-        query = u.Cli.run_raw(
+        query = u.Cli.run(
             ("git", "config", "get", "--null", "--show-origin", "--show-scope", key),
             cwd=root,
+            check=False,
         )
         if query.failure:
             return r[p.Infra.GitSigningConfigObservation].from_failure(query)
@@ -262,9 +263,9 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             report_root / c.Infra.GATE_CAPTURE_START_FILENAME,
             started_capture.model_dump_json(round_trip=True) + "\n",
         ).unwrap()
-        native = u.Cli.run_to_file(
+        native = u.Cli.run(
             command,
-            report_root / "execution.log",
+            output_file=report_root / "execution.log",
             cwd=root,
             # A profiled capture profiles the captured check command itself.
             options=m.Cli.ProcessOptions(
@@ -279,6 +280,7 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
                     else None
                 ),
             ),
+            check=False,
         )
         if native.failure:
             return r[p.Infra.GateCaptureReport].from_failure(native)
@@ -1133,7 +1135,7 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             The successful verification output, or the native refusal.
 
         """
-        verification = u.Cli.run_raw(
+        verification = u.Cli.run(
             [
                 "git",
                 "-c",
@@ -1145,6 +1147,7 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
                 tag,
             ],
             cwd=repo_root,
+            check=False,
         )
         if verification.failure:
             return r[p.Cli.CommandOutput].from_failure(verification)

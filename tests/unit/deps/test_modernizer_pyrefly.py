@@ -68,19 +68,23 @@ class TestsFlextInfraModernizerPyrefly:
         tmp_path: Path,
     ) -> None:
         """Keep shared analyzer config invariant across checkout topologies."""
-        tm.ok(u.Cli.run_raw(["git", "init"], cwd=tmp_path))
+        tm.ok(u.Cli.run(["git", "init"], cwd=tmp_path, check=False))
         u.Tests.copy_tracked_mise_seeds(tmp_path)
         u.Infra.runtime_environment_dir(tmp_path).mkdir(parents=True)
         child_origin = tmp_path / "child-origin"
         child_origin.mkdir()
-        tm.ok(u.Cli.run_raw(["git", "init"], cwd=child_origin))
+        tm.ok(u.Cli.run(["git", "init"], cwd=child_origin, check=False))
         pyproject_text = "[project]\nname = 'fixture-child'\nversion = '0.1.0'\n"
         (child_origin / c.PYPROJECT_FILENAME).write_text(
             pyproject_text, encoding="utf-8"
         )
-        tm.ok(u.Cli.run_raw(["git", "add", c.PYPROJECT_FILENAME], cwd=child_origin))
         tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
+                ["git", "add", c.PYPROJECT_FILENAME], cwd=child_origin, check=False
+            )
+        )
+        tm.ok(
+            u.Cli.run(
                 [
                     "git",
                     "-c",
@@ -92,13 +96,14 @@ class TestsFlextInfraModernizerPyrefly:
                     "fixture",
                 ],
                 cwd=child_origin,
+                check=False,
             ),
         )
         workspace = tmp_path / "workspace"
         workspace.mkdir()
-        tm.ok(u.Cli.run_raw(["git", "init"], cwd=workspace))
+        tm.ok(u.Cli.run(["git", "init"], cwd=workspace, check=False))
         tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [
                     "git",
                     "-c",
@@ -109,13 +114,15 @@ class TestsFlextInfraModernizerPyrefly:
                     "attached",
                 ],
                 cwd=workspace,
+                check=False,
             ),
         )
         linked = tmp_path / "linked"
         tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 ["git", "worktree", "add", "--detach", str(linked)],
                 cwd=child_origin,
+                check=False,
             ),
         )
         for project_dir in (workspace / "attached", linked):

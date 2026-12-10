@@ -27,7 +27,9 @@ class TestsFlextInfraMiseAcquisitionFailure:
         The fixture selects the real installed release so the pinned-version
         acquisition contract remains exercised when policy selects latest.
         """
-        release = tm.ok(u.Cli.capture([c.Infra.MISE, "--version"])).split()[0]
+        release = tm.ok(
+            u.Cli.run([c.Infra.MISE, "--version"], returns="stdout")
+        ).split()[0]
         shape = (
             u.Tests.MakeEnvironmentShape(project_name=c.Infra.PKG_ROOT)
             if profile is c.Infra.MakeProfile.WORKSPACE
@@ -77,9 +79,10 @@ class TestsFlextInfraMiseAcquisitionFailure:
         executable.mkdir(parents=True)
         executable.chmod(0o755)
         native = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 ["sh", "-c", 'exec "$1" --version', "sh", executable.as_posix()],
                 cwd=project,
+                check=False,
             ),
         )
         tm.that(

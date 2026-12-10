@@ -236,7 +236,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
 
         """
         outcome = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     executable,
                     "-c",
@@ -251,6 +251,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
                 options=m.Cli.ProcessOptions(
                     env={"PYTHONPATH": str(site_packages)},
                 ),
+                check=False,
             ),
         )
         u.Tests.record_dependency_command_output(outcome)

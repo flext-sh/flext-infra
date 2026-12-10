@@ -324,10 +324,14 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
             u.Tests.initialize_git_repo(project_root, origin_url=repository.url)
             u.Tests.provider(repository.provider)
             baseline = tm.ok(
-                u.Cli.capture(["git", "rev-parse", "HEAD"], cwd=project_root),
+                u.Cli.run(
+                    ["git", "rev-parse", "HEAD"],
+                    cwd=project_root,
+                    returns="stdout",
+                ),
             )
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     [
                         "git",
                         "config",
@@ -338,7 +342,7 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
                 ),
             )
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     [
                         "git",
                         "update-ref",
@@ -458,7 +462,7 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
                 )
             else:
                 tm.ok(
-                    u.Cli.run_checked(
+                    u.Cli.run(
                         ["direnv", "allow", str(project_root)],
                         cwd=project_root,
                     ),
@@ -493,7 +497,7 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
                 origin_url=u.Tests.repository_ref(root.name, role=profile).url,
             )
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     [
                         "git",
                         "config",

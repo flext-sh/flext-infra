@@ -17,7 +17,9 @@ class TestsFlextInfraWorktreeProvisioningGitlinks:
 
     @staticmethod
     def _git(root: Path, *arguments: str) -> str:
-        return tm.ok(u.Cli.capture([c.Infra.GIT, *arguments], cwd=root)).strip()
+        return tm.ok(
+            u.Cli.run([c.Infra.GIT, *arguments], cwd=root, returns="stdout")
+        ).strip()
 
     @staticmethod
     def _source(tmp_path: Path, name: str) -> Path:

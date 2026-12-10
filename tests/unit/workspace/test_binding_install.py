@@ -153,7 +153,7 @@ class TestsFlextInfraBindingInstall:
                 print("rejected", provenance.error, flush=True)
             """)
         outcome = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (sys.executable, "-c", consumer, str(root), origin_case),
                 cwd=context,
                 options=m.Cli.ProcessOptions(
@@ -164,6 +164,7 @@ class TestsFlextInfraBindingInstall:
                         "UV_PROJECT_ENVIRONMENT",
                     ),
                 ),
+                check=False,
             ),
         )
         u.Tests.record_dependency_command_output(outcome)

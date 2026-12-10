@@ -25,7 +25,7 @@ class TestsFlextInfraUtilitiesProjectDiscovery:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         """A ceiling-bounded checkout never probes Git below its root."""
-        tm.ok(u.Cli.run_checked(["git", "init", "-q"], cwd=tmp_path))
+        tm.ok(u.Cli.run(["git", "init", "-q"], cwd=tmp_path, returns="ok"))
         (tmp_path / ".gitignore").write_text("/ignored/\n", encoding="utf-8")
         for name in ("owned", "ignored"):
             (tmp_path / name).mkdir()

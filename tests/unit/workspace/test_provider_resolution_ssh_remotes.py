@@ -24,9 +24,10 @@ class TestsFlextInfraProviderResolutionAcceptsSshRemotes:
     def _repoint_origin(root: Path, url: str) -> None:
         """Rewrite ``origin`` the way the generated CI deploy-key step does."""
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "remote", "set-url", "origin", url],
                 cwd=root,
+                returns="ok",
             ),
         )
 

@@ -443,7 +443,7 @@ class TestsFlextInfraCodegenCandidateBootstrap:
 
         """
         observed = tm.ok(
-            u.Cli.capture(
+            u.Cli.run(
                 [
                     sys.executable,
                     "-c",
@@ -459,6 +459,7 @@ class TestsFlextInfraCodegenCandidateBootstrap:
                 options=m.Cli.ProcessOptions(
                     env={"PYTHONPATH": str(checkout / "src")},
                 ),
+                returns="stdout",
             ),
         )
         return observed.strip()

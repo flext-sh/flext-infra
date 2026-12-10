@@ -214,5 +214,5 @@ class TestsFlextInfraDeclarationImportConsumers:
             proposed.update({edit.file_path: edit.updated_source for edit in edits})
             tm.that(u.Infra.declaration_relocation_findings(rope, proposed), empty=True)
         path.write_text(proposed[path], encoding="utf-8")
-        output = tm.ok(u.Cli.run_raw((sys.executable, "-I", str(path))))
+        output = tm.ok(u.Cli.run((sys.executable, "-I", str(path)), check=False))
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)

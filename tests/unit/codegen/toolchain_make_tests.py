@@ -33,7 +33,9 @@ class TestsFlextInfraToolchainMake:
         native = tm.ok(
             u.Infra.managed_mise_self(tm.not_none(u.Infra.project_root(Path(__file__))))
         )
-        pinned = tm.ok(u.Cli.capture([str(native), "--version"])).split()[0]
+        pinned = tm.ok(u.Cli.run([str(native), "--version"], returns="stdout")).split()[
+            0
+        ]
         project = tmp_path / "project"
         directory = project / c.CONFIG_DIR_NAME
         directory.mkdir(parents=True)
@@ -52,9 +54,10 @@ class TestsFlextInfraToolchainMake:
         bootstrap.write_bytes(damaged)
         bootstrap.chmod(0o755)
         observed = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 ["/bin/sh", "-c", '"$1" --version', "sh", str(bootstrap)],
                 cwd=project,
+                check=False,
             ),
         )
         tm.fail(u.Cli.process_succeeded(observed.outcome))
@@ -100,13 +103,14 @@ class TestsFlextInfraToolchainMake:
         if database_inspection:
             environment.update({"CI": "true", "GITHUB_ACTIONS": "true"})
         process = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [str(native_make), *flags, "help", f"MAKE_COMMAND={c.Infra.MAKE}"],
                 cwd=project,
                 options=m.Cli.ProcessOptions(
                     env=environment,
                     remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                 ),
+                check=False,
             )
         )
 
@@ -146,13 +150,14 @@ class TestsFlextInfraToolchainMake:
             data_home = home / toolchain.mise_bootstrap.posix_data_home
             environment["XDG_DATA_HOME"] = ""
         process = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [c.Infra.MAKE, "-pn", "help"],
                 cwd=project,
                 options=m.Cli.ProcessOptions(
                     env=environment,
                     remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                 ),
+                check=False,
             )
         )
 
@@ -198,7 +203,7 @@ class TestsFlextInfraToolchainMake:
         TestsFlextInfraToolchainMake._render_project(project)
         ci = config.Infra.codegen.make.ci
         process = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [c.Infra.MAKE, "-pn", "help"],
                 cwd=project,
                 options=m.Cli.ProcessOptions(
@@ -211,6 +216,7 @@ class TestsFlextInfraToolchainMake:
                     },
                     remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                 ),
+                check=False,
             )
         )
 
@@ -231,7 +237,7 @@ class TestsFlextInfraToolchainMake:
         TestsFlextInfraToolchainMake._render_project(project)
         ci = config.Infra.codegen.make.ci
         process = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [c.Infra.MAKE, "-pn", "help"],
                 cwd=project,
                 options=m.Cli.ProcessOptions(
@@ -243,6 +249,7 @@ class TestsFlextInfraToolchainMake:
                     },
                     remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                 ),
+                check=False,
             )
         )
 

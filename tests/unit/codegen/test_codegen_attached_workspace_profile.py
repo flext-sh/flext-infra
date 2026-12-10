@@ -165,16 +165,19 @@ class TestsFlextInfraCodegenAttachedWorkspaceProfile:
         _, member = self._attached_workspace(tmp_path)
         lane = tmp_path / "lane"
         tm.ok(
-            u.Cli.run_checked((
-                "git",
-                "-C",
-                str(member),
-                "worktree",
-                "add",
-                "-b",
-                "lane",
-                str(lane),
-            ))
+            u.Cli.run(
+                (
+                    "git",
+                    "-C",
+                    str(member),
+                    "worktree",
+                    "add",
+                    "-b",
+                    "lane",
+                    str(lane),
+                ),
+                returns="ok",
+            )
         )
         attached = self._member_files(member, member, c.Infra.CodegenConformScope.SELF)
         linked = self._member_files(lane, lane, c.Infra.CodegenConformScope.SELF)
@@ -261,16 +264,19 @@ class TestsFlextInfraCodegenAttachedWorkspaceProfile:
         _, member = self._attached_workspace(tmp_path)
         lane = tmp_path / "lane-runtime"
         tm.ok(
-            u.Cli.run_checked((
-                "git",
-                "-C",
-                str(member),
-                "worktree",
-                "add",
-                "-b",
-                "lane-runtime",
-                str(lane),
-            ))
+            u.Cli.run(
+                (
+                    "git",
+                    "-C",
+                    str(member),
+                    "worktree",
+                    "add",
+                    "-b",
+                    "lane-runtime",
+                    str(lane),
+                ),
+                returns="ok",
+            )
         )
         owner = tm.ok(u.Infra.runtime_owner_root(lane))
         tm.that(owner, eq=lane.resolve())

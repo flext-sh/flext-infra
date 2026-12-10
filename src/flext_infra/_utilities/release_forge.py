@@ -26,7 +26,7 @@ class FlextInfraUtilitiesReleaseForge:
             The remote commit SHA, or the first read failure.
 
         """
-        return u.Cli.capture(
+        return u.Cli.run(
             [
                 c.Infra.GH,
                 "api",
@@ -35,6 +35,7 @@ class FlextInfraUtilitiesReleaseForge:
                 ".sha",
             ],
             cwd=root,
+            returns="stdout",
         ).map(str.strip)
 
     @staticmethod
@@ -55,9 +56,10 @@ class FlextInfraUtilitiesReleaseForge:
             failure.
 
         """
-        captured = u.Cli.capture(
+        captured = u.Cli.run(
             [c.Infra.GH, "api", endpoint, "--paginate", "--jq", page_filter],
             cwd=root,
+            returns="stdout",
         )
         if captured.failure:
             return r[tuple[TPage, ...]].from_failure(captured)
@@ -129,7 +131,7 @@ class FlextInfraUtilitiesReleaseForge:
             Success once ``gh`` wrote the asset, or its failure.
 
         """
-        return u.Cli.run_checked(
+        return u.Cli.run(
             [
                 c.Infra.GH,
                 "release",
@@ -141,6 +143,7 @@ class FlextInfraUtilitiesReleaseForge:
                 str(destination),
             ],
             cwd=root,
+            returns="ok",
         )
 
     @staticmethod
@@ -156,7 +159,7 @@ class FlextInfraUtilitiesReleaseForge:
             Success once the draft exists, or the native failure.
 
         """
-        return u.Cli.run_checked(
+        return u.Cli.run(
             [
                 c.Infra.GH,
                 "release",
@@ -170,6 +173,7 @@ class FlextInfraUtilitiesReleaseForge:
                 str(notes),
             ],
             cwd=root,
+            returns="ok",
         )
 
     @staticmethod
@@ -184,9 +188,8 @@ class FlextInfraUtilitiesReleaseForge:
             Success once every file was uploaded, or the native failure.
 
         """
-        return u.Cli.run_checked(
-            [c.Infra.GH, "release", "upload", tag, *paths],
-            cwd=root,
+        return u.Cli.run(
+            [c.Infra.GH, "release", "upload", tag, *paths], cwd=root, returns="ok"
         )
 
     @staticmethod
@@ -197,9 +200,10 @@ class FlextInfraUtilitiesReleaseForge:
             Success once the release is public, or the native failure.
 
         """
-        return u.Cli.run_checked(
+        return u.Cli.run(
             [c.Infra.GH, "release", "edit", tag, "--draft=false"],
             cwd=root,
+            returns="ok",
         )
 
 

@@ -479,12 +479,15 @@ class TestsFlextInfraCodegenLazyInitService:
 
         tm.ok(result.success)
         tm.that(u.Tests.lazy_init_effects(planned), eq=(str(init_path),))
-        ruff_check = u.Cli.run_raw([
-            c.Infra.RUFF,
-            c.Infra.CHECK,
-            "--no-fix",
-            str(init_path),
-        ])
+        ruff_check = u.Cli.run(
+            [
+                c.Infra.RUFF,
+                c.Infra.CHECK,
+                "--no-fix",
+                str(init_path),
+            ],
+            check=False,
+        )
         tm.ok(ruff_check.success)
         tm.that(
             u.Cli.process_succeeded(ruff_check.value.outcome),
@@ -521,20 +524,23 @@ class TestsFlextInfraCodegenLazyInitService:
         result = u.Tests.materialize_lazy_init(service)
         tm.ok(result.success)
 
-        formatted = u.Cli.run_raw([
-            c.Infra.RUFF,
-            "format",
-            "--check",
-            "--config",
-            str(Path(__file__).resolve().parents[3] / c.PYPROJECT_FILENAME),
-            "--line-length",
-            str(
-                u.Infra.native_tool_setting(
-                    config.Infra.tooling, "ruff", "line-length", int
-                )
-            ),
-            str(package_root / c.Infra.INIT_PY),
-        ])
+        formatted = u.Cli.run(
+            [
+                c.Infra.RUFF,
+                "format",
+                "--check",
+                "--config",
+                str(Path(__file__).resolve().parents[3] / c.PYPROJECT_FILENAME),
+                "--line-length",
+                str(
+                    u.Infra.native_tool_setting(
+                        config.Infra.tooling, "ruff", "line-length", int
+                    )
+                ),
+                str(package_root / c.Infra.INIT_PY),
+            ],
+            check=False,
+        )
         tm.ok(formatted.success)
         tm.that(
             u.Cli.process_succeeded(formatted.value.outcome),
@@ -590,15 +596,18 @@ class TestsFlextInfraCodegenLazyInitService:
             u.Tests.generated_init(unit_root / "_models"),
             has='"TestsUnitModels": ".base"',
         )
-        formatted = u.Cli.run_raw([
-            c.Infra.RUFF,
-            "format",
-            "--check",
-            "--config",
-            str(Path(__file__).resolve().parents[3] / c.PYPROJECT_FILENAME),
-            str(generated),
-            *(str(child) for child in children),
-        ])
+        formatted = u.Cli.run(
+            [
+                c.Infra.RUFF,
+                "format",
+                "--check",
+                "--config",
+                str(Path(__file__).resolve().parents[3] / c.PYPROJECT_FILENAME),
+                str(generated),
+                *(str(child) for child in children),
+            ],
+            check=False,
+        )
         tm.ok(formatted.success)
         tm.that(
             u.Cli.process_succeeded(formatted.value.outcome),

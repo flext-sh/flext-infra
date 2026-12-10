@@ -53,7 +53,7 @@ class TestsFlextInfraPytestRunnerConnectivity:
             tm.fail(outcome.timed_out)
             tm.that(outcome.forwarded_signal, none=True)
             return
-        u.Cli.run_checked([*c.Cli.GIT_INIT_COMMAND, str(root)]).unwrap()
+        u.Cli.run([*c.Cli.GIT_INIT_COMMAND, str(root)], returns="ok").unwrap()
         with socket.socket() as listener:
             listener.bind(("127.0.0.1", 0))
             listener.listen(32)

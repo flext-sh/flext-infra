@@ -303,9 +303,10 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         )
         for project in (root, member):
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     ["mise", "trust", str(project / c.Infra.MISE_TOML_FILENAME)],
                     options=m.Cli.ProcessOptions(env=native_env),
+                    returns="ok",
                 ),
             )
         lock_paths = tuple(
@@ -410,7 +411,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
             ci.variable: ci.local_value,
         }
         observed = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-I",
@@ -429,6 +430,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
                     env=context_env,
                     remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                 ),
+                check=False,
             ),
         )
         process = tm.ok(
@@ -480,10 +482,11 @@ class TestsFlextInfraMakefileBootstrapSoundness:
 
         """
         created = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [str(binary), "venv", "--python", sys.executable, str(environment)],
                 cwd=environment.parent,
                 options=native_options,
+                check=False,
             ),
         )
         tm.that(
@@ -511,7 +514,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
 
         """
         observed = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-I",
@@ -530,6 +533,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
                     env=env,
                     remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                 ),
+                check=False,
             ),
         )
         tm.that(
@@ -685,20 +689,22 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         )
         owner = Path(
             tm.ok(
-                u.Cli.capture(
+                u.Cli.run(
                     [str(binary), "workspace", "dir", "--project", str(project)],
                     cwd=project,
                     options=native_options,
+                    returns="stdout",
                 ),
             ).strip(),
         ).resolve()
         tm.that(owner, eq=project.resolve())
         environment = project / c.Infra.ENVIRONMENT_DIRECTORY
         provisioned = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [str(binary), "venv", "--python", sys.executable, str(environment)],
                 cwd=project,
                 options=native_options,
+                check=False,
             ),
         )
         tm.that(
@@ -784,7 +790,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         marker = boundary / c.Infra.GIT_DIR
         marker.symlink_to(tmp_path / "missing-git-directory", target_is_directory=True)
         native_error = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [
                     c.Infra.GIT,
                     "-C",
@@ -797,6 +803,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
                 options=m.Cli.ProcessOptions(
                     remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                 ),
+                check=False,
             ),
         )
         tm.ok(native_error.outcome.raw_return_code != 0)
@@ -889,17 +896,18 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         )
         owner = Path(
             tm.ok(
-                u.Cli.capture(
+                u.Cli.run(
                     [str(binary), "workspace", "dir", "--project", str(member)],
                     cwd=member,
                     options=native_options,
+                    returns="stdout",
                 ),
             ).strip(),
         ).resolve()
         tm.that(owner, eq=root.resolve())
         environment = root / c.Infra.ENVIRONMENT_DIRECTORY
         created = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [
                     str(binary),
                     "venv",
@@ -909,6 +917,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
                 ],
                 cwd=root,
                 options=native_options,
+                check=False,
             ),
         )
         tm.that(
@@ -1203,11 +1212,12 @@ class TestsFlextInfraHookRetirement:
         )
         env = {**os.environ, **bootstrap_env, "CI": ""}
         process = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 ("sh", "hooks-recipe.sh"),
                 cwd=root,
-                env=env,
+                options=m.Cli.ProcessOptions(env=env),
                 timeout=c.Infra.TIMEOUT_SHORT,
+                check=False,
             )
         )
         output = process.stdout + process.stderr
@@ -1264,11 +1274,12 @@ class TestsFlextInfraHookRetirement:
         tm.ok(recipe.is_file())
         env = {**os.environ, **bootstrap_env, "CI": ""}
         process = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 ("sh", "hooks-recipe.sh"),
                 cwd=root,
-                env=env,
+                options=m.Cli.ProcessOptions(env=env),
                 timeout=c.Infra.TIMEOUT_SHORT,
+                check=False,
             )
         )
         output = process.stdout + process.stderr

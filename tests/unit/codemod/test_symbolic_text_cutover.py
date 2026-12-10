@@ -56,7 +56,7 @@ class TestsFlextInfraSymbolicTextCutover:
         consumer = root / "scope_consumer.py"
         consumer.write_text(source, encoding="utf-8")
         output = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-I",
@@ -68,6 +68,7 @@ class TestsFlextInfraSymbolicTextCutover:
                     str(root),
                     str(consumer),
                 ),
+                check=False,
             ),
         )
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)

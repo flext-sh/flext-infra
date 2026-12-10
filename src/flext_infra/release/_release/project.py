@@ -225,7 +225,7 @@ class FlextInfraReleaseReleaseProject(FlextInfraReleaseReleaseMetadata):
             The resulting ``p.Result[p.Cli.CommandOutput]``.
 
         """
-        return u.Cli.run_raw(
+        return u.Cli.run(
             [
                 *c.Infra.RELEASE_UV_BUILD_ARGS,
                 "--build-constraints",
@@ -246,6 +246,7 @@ class FlextInfraReleaseReleaseProject(FlextInfraReleaseReleaseMetadata):
                 },
                 remove_env_keys=c.Infra.UV_RELEASE_POLICY_ENV_KEYS,
             ),
+            check=False,
         )
 
     @classmethod

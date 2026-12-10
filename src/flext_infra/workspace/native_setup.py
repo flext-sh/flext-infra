@@ -122,11 +122,8 @@ class FlextInfraNativeSetup:
         cwd: Path,
         options: p.Cli.ProcessOptions,
     ) -> str:
-        result = u.Cli.run_raw(
-            argv,
-            cwd=cwd,
-            options=options,
-            timeout=c.Infra.TIMEOUT_SHORT,
+        result = u.Cli.run(
+            argv, cwd=cwd, options=options, timeout=c.Infra.TIMEOUT_SHORT, check=False
         ).unwrap()
         if (
             not u.Cli.process_succeeded(result.outcome)
@@ -144,7 +141,7 @@ class FlextInfraNativeSetup:
         *,
         pass_fds: tuple[int, ...] = (),
     ) -> p.Cli.CommandBytesOutput:
-        result = u.Cli.run_bytes(
+        result = u.Cli.run(
             argv,
             cwd=cwd,
             options=m.Cli.ProcessOptions(
@@ -153,6 +150,8 @@ class FlextInfraNativeSetup:
                 inherit_environment=False,
             ),
             timeout=c.Infra.TIMEOUT_DEFAULT,
+            check=False,
+            returns="bytes",
         ).unwrap()
         if not u.Cli.process_succeeded(result.outcome):
             error = result.stderr.decode(c.DEFAULT_ENCODING, errors="replace")

@@ -292,9 +292,10 @@ class TestsFlextInfraUvNativeResolution:
         if source_kind == "git":
             u.Tests.initialize_git_repo(provider)
             revision = tm.ok(
-                u.Cli.capture(
+                u.Cli.run(
                     [c.Infra.GIT, "rev-parse", c.Infra.GIT_HEAD],
                     cwd=provider,
+                    returns="stdout",
                 ),
             ).strip()
             source = (
@@ -434,7 +435,11 @@ class TestsFlextInfraUvNativeResolution:
         u.Tests.write_native_resolution_project(remote, root_name)
         u.Tests.initialize_git_repo(remote)
         revision = tm.ok(
-            u.Cli.capture([c.Infra.GIT, "rev-parse", c.Infra.GIT_HEAD], cwd=remote),
+            u.Cli.run(
+                [c.Infra.GIT, "rev-parse", c.Infra.GIT_HEAD],
+                cwd=remote,
+                returns="stdout",
+            ),
         ).strip()
         u.Tests.write_native_resolution_project(
             provider,
@@ -443,9 +448,10 @@ class TestsFlextInfraUvNativeResolution:
         )
         u.Tests.initialize_git_repo(provider)
         provider_revision = tm.ok(
-            u.Cli.capture(
+            u.Cli.run(
                 [c.Infra.GIT, "rev-parse", c.Infra.GIT_HEAD],
                 cwd=provider,
+                returns="stdout",
             ),
         ).strip()
         development = (

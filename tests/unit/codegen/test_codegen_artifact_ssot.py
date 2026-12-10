@@ -86,17 +86,20 @@ class TestsFlextInfraCodegenArtifactSsot:
     def test_configuration_load_never_starts_the_graph_engine() -> None:
         """A fresh process validates the whole configuration without NetworkX."""
         loaded = tm.ok(
-            u.Cli.capture([
-                sys.executable,
-                "-I",
-                "-c",
-                (
-                    "import sys\n"
-                    "from flext_infra import config\n"
-                    "config.Infra.codegen.templates.entries\n"
-                    "print('networkx' in sys.modules)"
-                ),
-            ])
+            u.Cli.run(
+                [
+                    sys.executable,
+                    "-I",
+                    "-c",
+                    (
+                        "import sys\n"
+                        "from flext_infra import config\n"
+                        "config.Infra.codegen.templates.entries\n"
+                        "print('networkx' in sys.modules)"
+                    ),
+                ],
+                returns="stdout",
+            )
         )
         tm.that(loaded, eq="False")
 

@@ -30,14 +30,17 @@ class TestsFlextInfraCodemodTypeSetRules:
             tm.ok(u.Cli.yaml_dump(catalog / "rules" / f"{identity}.yml", document))
         for _pass in range(2):
             tm.ok(
-                u.Cli.capture([
-                    c.Infra.SG,
-                    "scan",
-                    "-c",
-                    str(catalog / "sgconfig.yml"),
-                    "--update-all",
-                    str(source),
-                ])
+                u.Cli.run(
+                    [
+                        c.Infra.SG,
+                        "scan",
+                        "-c",
+                        str(catalog / "sgconfig.yml"),
+                        "--update-all",
+                        str(source),
+                    ],
+                    returns="stdout",
+                )
             )
 
     @staticmethod

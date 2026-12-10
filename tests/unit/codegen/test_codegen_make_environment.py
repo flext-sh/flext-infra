@@ -70,7 +70,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
             template, tmp_path, c.Infra.MakeProfile.STANDALONE
         )
         u.Tests.copy_tracked_mise_seeds(root, source_root=template)
-        tm.ok(u.Cli.run_checked(["direnv", "allow", str(root)], cwd=root))
+        tm.ok(u.Cli.run(["direnv", "allow", str(root)], cwd=root, returns="ok"))
         return root
 
     @u.Tests.fixture
@@ -178,9 +178,10 @@ class TestsFlextInfraCodegenMakeEnvironment:
         checkout = tm.not_none(u.Infra.project_root(Path(__file__)))
         mise = tm.ok(u.Infra.managed_mise_self(checkout))
         version = tm.ok(
-            u.Cli.capture(
+            u.Cli.run(
                 [str(mise), "-C", str(checkout), "current", "gh"],
                 cwd=checkout,
+                returns="stdout",
             ),
         ).strip()
         host_config = tmp_path / "host-config"
@@ -229,7 +230,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
         runtime-scoped Mise variables never hide the host's gh from it.
         """
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     "uv",
                     "venv",
@@ -238,6 +239,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
                     str(status_checkout / ".venv"),
                 ],
                 cwd=status_checkout,
+                returns="ok",
             ),
         )
         (status_checkout / "auth_probe.py").write_text(
@@ -560,7 +562,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
             # location differs from the managed interpreter selected by Mise.
             runtime_environment.parent.mkdir(parents=True, exist_ok=True)
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     [
                         sys.executable,
                         "-m",
@@ -570,6 +572,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
                         str(runtime_environment),
                     ],
                     cwd=project_root,
+                    returns="ok",
                 ),
             )
             previous_environment_marker.write_text(
@@ -858,12 +861,13 @@ class TestsFlextInfraCodegenMakeEnvironment:
         manifest = tmp_path / c.Infra.MISE_TOML_FILENAME
         manifest.write_text("[env]\n", encoding=c.DEFAULT_ENCODING)
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.MISE, "trust", str(manifest)],
                 cwd=tmp_path,
                 options=m.Cli.ProcessOptions(
                     env={"XDG_STATE_HOME": str(external), **environment},
                 ),
+                returns="ok",
             ),
         )
         tm.that(any(directories["MISE_STATE_DIR"].iterdir()), eq=True)
@@ -1183,9 +1187,10 @@ class TestsFlextInfraCodegenMakeEnvironment:
             encoding="utf-8",
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 (c.Infra.CLI_DIRENV, "allow", str(plain_checkout)),
                 cwd=plain_checkout,
+                returns="ok",
             ),
         )
         process = tm.ok(

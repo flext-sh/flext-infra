@@ -35,7 +35,7 @@ class TestsFlextInfraRepositoryGitmodulesContract:
                 issue_prefix="without-origin",
             ),
         )
-        tm.ok(u.Cli.run_checked(["git", "remote", "remove", "origin"], cwd=root))
+        tm.ok(u.Cli.run(["git", "remote", "remove", "origin"], cwd=root, returns="ok"))
 
         result = FlextInfraWorkspaceDetector.load_workspace_spec(root)
 
@@ -168,10 +168,12 @@ class TestsFlextInfraRepositoryGitmodulesContract:
         child_path = Path("fixture-child")
         u.Tests.WorktreeFixture.write_gitmodules(root, (child_path.as_posix(),))
         recorded = tm.ok(
-            u.Cli.capture([c.Infra.GIT, "rev-parse", c.Infra.GIT_HEAD], cwd=root),
+            u.Cli.run(
+                [c.Infra.GIT, "rev-parse", c.Infra.GIT_HEAD], cwd=root, returns="stdout"
+            ),
         ).strip()
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     c.Infra.GIT,
                     "update-index",
@@ -180,6 +182,7 @@ class TestsFlextInfraRepositoryGitmodulesContract:
                     f"160000,{recorded},{child_path.as_posix()}",
                 ],
                 cwd=root,
+                returns="ok",
             ),
         )
         (root / child_path).mkdir()
@@ -234,15 +237,18 @@ class TestsFlextInfraRepositoryGitmodulesContract:
     ) -> None:
         """Accept a governed checkout declared on the published integration line."""
         root = u.Tests.WorktreeFixture.governed_workspace(tmp_path, "integration-line")
-        baseline = tm.ok(u.Cli.capture([c.Infra.GIT, "rev-parse", "HEAD"], cwd=root))
+        baseline = tm.ok(
+            u.Cli.run([c.Infra.GIT, "rev-parse", "HEAD"], cwd=root, returns="stdout")
+        )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "update-ref", "refs/remotes/origin/develop", baseline],
                 cwd=root,
+                returns="ok",
             ),
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     c.Infra.GIT,
                     "update-ref",
@@ -250,6 +256,7 @@ class TestsFlextInfraRepositoryGitmodulesContract:
                     f"refs/remotes/origin/{u.Tests.provider_branch()}",
                 ],
                 cwd=root,
+                returns="ok",
             ),
         )
         _ = u.Tests.WorktreeFixture.attach_member_child(root)

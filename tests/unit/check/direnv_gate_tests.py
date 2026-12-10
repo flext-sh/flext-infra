@@ -29,9 +29,11 @@ class TestsFlextInfraDirenvGate:
 
         """
         allow = (c.Infra.CLI_DIRENV, "allow", str(root))
-        tm.ok(u.Cli.run_checked(allow, cwd=root))
+        tm.ok(u.Cli.run(allow, cwd=root, returns="ok"))
         execution = FlextInfraGatesDirenv(root).check(root, u.Tests.gate_context(root))
-        tm.ok(u.Cli.run_checked((c.Infra.CLI_DIRENV, "deny", str(root)), cwd=root))
+        tm.ok(
+            u.Cli.run((c.Infra.CLI_DIRENV, "deny", str(root)), cwd=root, returns="ok")
+        )
         return execution
 
     @staticmethod

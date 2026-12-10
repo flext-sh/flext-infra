@@ -261,9 +261,10 @@ def _publish_fixture(tmp_path: Path) -> tuple[Path, m.Infra.ReleasePhaseDispatch
     """Return a tagged repository and its publish dispatch context."""
     repository = u.Tests.git_repository(tmp_path / "repository")
     tm.ok(
-        u.Cli.run_checked(
+        u.Cli.run(
             [c.Infra.GIT, "tag", "-a", "v0.1.0", "-m", "v0.1.0"],
             cwd=repository,
+            returns="ok",
         ),
     )
     notes = repository / "docs" / "releases" / "v0.1.0.md"

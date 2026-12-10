@@ -91,7 +91,7 @@ class FlextInfraUtilitiesPromotedExecution(FlextInfraUtilitiesPromotedInvocation
             if bash is None:
                 cls.promoted_fail(message.BASH_MISSING)
             argv = (bash, str(command.path))
-        result = u.Cli.run_raw(
+        result = u.Cli.run(
             argv,
             cwd=project_root,
             options=m.Cli.ProcessOptions(
@@ -99,6 +99,7 @@ class FlextInfraUtilitiesPromotedExecution(FlextInfraUtilitiesPromotedInvocation
                 remove_env_keys=(c.Infra.ORCHESTRATOR_ENV_PYTHONPATH,),
             ),
             capture=False,
+            check=False,
         )
         if result.failure:
             # The process error is literal text, never a message template.

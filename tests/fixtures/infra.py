@@ -151,7 +151,7 @@ def native_cprofile(tmp_path: Path) -> Path:
     workload = tmp_path / "profile_workload.py"
     workload.write_text("sum(range(3))\n", encoding=c.DEFAULT_ENCODING)
     tm.ok(
-        u.Cli.run_checked(
+        u.Cli.run(
             (
                 sys.executable,
                 "-m",
@@ -161,6 +161,7 @@ def native_cprofile(tmp_path: Path) -> Path:
                 str(workload),
             ),
             cwd=tmp_path,
+            returns="ok",
         )
     )
     return profile
@@ -730,7 +731,7 @@ def mod_workspace(
     workspace = installed_dependency_path.parent / template.name
     u.Tests.reflink_copy_tree(template, workspace)
     tm.ok(
-        u.Cli.run_checked(
+        u.Cli.run(
             (
                 u.Tests.managed_uv(),
                 "pip",
@@ -746,6 +747,7 @@ def mod_workspace(
                 str(wheel),
             ),
             cwd=workspace,
+            returns="ok",
         ),
     )
     u.Tests.initialize_git_repo(workspace)
@@ -756,7 +758,7 @@ def mod_workspace(
         )
     )
     tm.ok(
-        u.Cli.run_checked(
+        u.Cli.run(
             (
                 u.Tests.managed_uv(),
                 "pip",
@@ -770,6 +772,7 @@ def mod_workspace(
                 f"{c.Infra.PYREFLY}=={version(c.Infra.PYREFLY)}",
             ),
             cwd=workspace,
+            returns="ok",
         )
     )
     return workspace

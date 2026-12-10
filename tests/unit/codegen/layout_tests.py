@@ -28,7 +28,7 @@ class TestsFlextInfraCodegenLayout:
 
         """
         process = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [
                     sys.executable,
                     "-c",
@@ -49,6 +49,7 @@ class TestsFlextInfraCodegenLayout:
                         ),
                     },
                 ),
+                check=False,
             ),
         )
         tm.that(

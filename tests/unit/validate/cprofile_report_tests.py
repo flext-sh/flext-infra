@@ -37,7 +37,7 @@ class TestsFlextInfraCProfileReport:
             ),
             inputs=u.Infra.load_codegen_inputs(root).unwrap(),
         )
-        outcome = u.Cli.run_raw(command, cwd=root).unwrap().outcome
+        outcome = u.Cli.run(command, cwd=root, check=False).unwrap().outcome
         lock.write_text("version = 1\nrevision = 2\n", encoding=c.DEFAULT_ENCODING)
         report = u.Infra.git_finish_gate_capture(
             m.Infra.GateCaptureFinishRequest.model_validate({
@@ -140,7 +140,7 @@ class TestsFlextInfraCProfileReport:
             artifact.with_suffix(".pstats.json").write_text(
                 receipt.model_dump_json(), encoding=c.DEFAULT_ENCODING
             )
-        terminated = tm.ok(u.Cli.run_raw(command, cwd=tmp_path))
+        terminated = tm.ok(u.Cli.run(command, cwd=tmp_path, check=False))
         tm.that(terminated.outcome.raw_return_code, eq=-signal.SIGTERM)
         (directory / "suite-outcome.json").write_text(
             terminated.outcome.model_dump_json(), encoding=c.DEFAULT_ENCODING
@@ -222,9 +222,10 @@ class TestsFlextInfraCProfileReport:
                 encoding=c.DEFAULT_ENCODING,
             )
         process = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (sys.executable, "-c", f"raise SystemExit({exit_code})"),
                 cwd=tmp_path,
+                check=False,
             )
         )
         (directory / f"{stage}-outcome.json").write_text(
@@ -233,9 +234,10 @@ class TestsFlextInfraCProfileReport:
         )
         if stage == "inventory":
             selected = tm.ok(
-                u.Cli.run_raw(
+                u.Cli.run(
                     (sys.executable, "-c", "raise SystemExit(0)"),
                     cwd=tmp_path,
+                    check=False,
                 )
             )
             (directory / "selection-outcome.json").write_text(
@@ -287,7 +289,7 @@ class TestsFlextInfraCProfileReport:
         profile = reports / "workload.pstats"
         output = profile.with_suffix(".txt")
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     sys.executable,
                     "-m",
@@ -297,6 +299,7 @@ class TestsFlextInfraCProfileReport:
                     str(driver),
                 ],
                 cwd=external,
+                returns="ok",
             ),
         )
         tm.ok(
@@ -354,7 +357,7 @@ class TestsFlextInfraCProfileReport:
             encoding=c.DEFAULT_ENCODING,
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     sys.executable,
                     "-m",
@@ -364,13 +367,14 @@ class TestsFlextInfraCProfileReport:
                     str(profile_target),
                 ],
                 cwd=workspace,
+                returns="ok",
             ),
         )
         selected_profile = (
             profile_path if absolute_profile else profile_path.relative_to(workspace)
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     sys.executable,
                     "-m",
@@ -378,6 +382,7 @@ class TestsFlextInfraCProfileReport:
                     str(selected_profile),
                 ],
                 cwd=workspace,
+                returns="ok",
             ),
         )
         rendered = profile_path.with_suffix(".txt").read_text(
@@ -401,7 +406,7 @@ class TestsFlextInfraCProfileReport:
         output_path = report_dir / "profile.txt"
         profile_target = repository_root / "profile_target.py"
         profile_target.write_text("_ = sum(range(10))\n", encoding="utf-8")
-        profiled = u.Cli.run_checked(
+        profiled = u.Cli.run(
             [
                 sys.executable,
                 "-m",
@@ -411,6 +416,7 @@ class TestsFlextInfraCProfileReport:
                 str(profile_target),
             ],
             cwd=repository_root,
+            returns="ok",
         )
         tm.ok(profiled)
         context = m.Infra.PytestRunContext(

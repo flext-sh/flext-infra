@@ -89,10 +89,8 @@ class FlextInfraValidateSkillRuleRunner:
         for pat in exclude_globs:
             cmd.extend(["--globs", f"!{pat}"])
         cmd.append(str(project_path))
-        result_wrapper = u.Cli.run_raw(
-            cmd,
-            cwd=project_path,
-            timeout=c.Infra.TIMEOUT_DEFAULT,
+        result_wrapper = u.Cli.run(
+            cmd, cwd=project_path, timeout=c.Infra.TIMEOUT_DEFAULT, check=False
         )
         if result_wrapper.failure:
             msg = result_wrapper.error or "ast-grep execution failed"
@@ -208,10 +206,8 @@ class FlextInfraValidateSkillRuleRunner:
         cmd.extend(["--repository", str(project_path)])
         if bool(rule.get("pass_mode")):
             cmd.extend(["--mode", mode.value])
-        result_wrapper = u.Cli.run_raw(
-            cmd,
-            cwd=project_path,
-            timeout=c.Infra.TIMEOUT_DEFAULT,
+        result_wrapper = u.Cli.run(
+            cmd, cwd=project_path, timeout=c.Infra.TIMEOUT_DEFAULT, check=False
         )
         if result_wrapper.failure:
             msg = result_wrapper.error or "custom rule execution failed"

@@ -669,7 +669,7 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
         else:
             environment = {}
         process = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [c.Infra.MAKE, "--no-print-directory", "check"],
                 cwd=root,
                 options=m.Cli.ProcessOptions(
@@ -679,6 +679,7 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
                         *((policy.ci.variable,) if context == "all" else ()),
                     ),
                 ),
+                check=False,
             ),
         )
 

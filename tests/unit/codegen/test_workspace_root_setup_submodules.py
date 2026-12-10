@@ -22,7 +22,7 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
 
     @staticmethod
     def _git_stdout(repository: Path, *args: str) -> str:
-        process = tm.ok(u.Cli.run_raw([c.Infra.GIT, *args], cwd=repository))
+        process = tm.ok(u.Cli.run([c.Infra.GIT, *args], cwd=repository, check=False))
         tm.ok(u.Cli.process_succeeded(process.outcome))
         return process.stdout.strip()
 
@@ -40,10 +40,11 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
     ) -> p.Cli.CommandOutput:
         native_make = tm.not_none(shutil.which(c.Infra.MAKE, path=os.defpath))
         return tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [native_make, *args],
                 cwd=workspace,
                 options=m.Cli.ProcessOptions(env=env),
+                check=False,
             ),
         )
 
@@ -94,25 +95,26 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
         cls._write_member_package(member)
         u.Tests.initialize_git_repo(member)
         tm.ok(
-            u.Cli.run_checked(
-                [c.Infra.GIT, "checkout", "-b", "0.12.0-dev"],
-                cwd=member,
+            u.Cli.run(
+                [c.Infra.GIT, "checkout", "-b", "0.12.0-dev"], cwd=member, returns="ok"
             ),
         )
-        tm.ok(u.Cli.run_checked([c.Infra.GIT, "checkout", "main"], cwd=member))
+        tm.ok(u.Cli.run([c.Infra.GIT, "checkout", "main"], cwd=member, returns="ok"))
         remote_root = tmp_path / "member-remote"
         remote_root.mkdir()
         origin = u.Tests.configure_local_origin(member, remote_root)
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "push", "-u", c.Infra.GIT_ORIGIN, "0.12.0-dev"],
                 cwd=member,
+                returns="ok",
             ),
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "symbolic-ref", "HEAD", "refs/heads/0.12.0-dev"],
                 cwd=origin,
+                returns="ok",
             ),
         )
         return origin
@@ -130,7 +132,7 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
         u.Tests.copy_tracked_mise_seeds(source)
         u.Tests.initialize_git_repo(source)
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     "git",
                     "-c",
@@ -144,40 +146,45 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
                     "flext-core",
                 ],
                 cwd=source,
+                returns="ok",
             ),
         )
         u.Tests.commit_git_changes(source, "Declare workspace project")
         tm.ok(
-            u.Cli.run_checked(
-                [c.Infra.GIT, "checkout", "-b", "0.12.0-dev"],
-                cwd=source,
+            u.Cli.run(
+                [c.Infra.GIT, "checkout", "-b", "0.12.0-dev"], cwd=source, returns="ok"
             ),
         )
-        tm.ok(u.Cli.run_checked([c.Infra.GIT, "checkout", "main"], cwd=source))
+        tm.ok(u.Cli.run([c.Infra.GIT, "checkout", "main"], cwd=source, returns="ok"))
         remote_root = tmp_path / "workspace-remote"
         remote_root.mkdir()
         workspace_origin = u.Tests.configure_local_origin(source, remote_root)
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "push", "-u", c.Infra.GIT_ORIGIN, "0.12.0-dev"],
                 cwd=source,
+                returns="ok",
             ),
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "symbolic-ref", "HEAD", "refs/heads/0.12.0-dev"],
                 cwd=workspace_origin,
+                returns="ok",
             ),
         )
         checkout = tmp_path / "workspace-checkout"
         tm.ok(
-            u.Cli.run_checked([
-                "git",
-                "clone",
-                "-q",
-                str(workspace_origin),
-                str(checkout),
-            ]),
+            u.Cli.run(
+                [
+                    "git",
+                    "clone",
+                    "-q",
+                    str(workspace_origin),
+                    str(checkout),
+                ],
+                returns="ok",
+            ),
         )
         return checkout
 
@@ -234,7 +241,7 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
         rendered = self._render_repository_root_makefile(tmp_path)
         workspace = self._create_uninitialized_workspace(tmp_path, rendered)
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     c.Infra.GIT,
                     "config",
@@ -244,6 +251,7 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
                     "invalid-boolean",
                 ],
                 cwd=workspace,
+                returns="ok",
             ),
         )
         env = os.environ.copy()
@@ -281,7 +289,11 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
         second = self._run_setup(workspace, env)
         tm.ok(u.Cli.process_succeeded(second.outcome))
         tm.that(self._git_state(child), eq=state)
-        tm.ok(u.Cli.run_checked([c.Infra.GIT, "switch", "-c", "conflict"], cwd=child))
+        tm.ok(
+            u.Cli.run(
+                [c.Infra.GIT, "switch", "-c", "conflict"], cwd=child, returns="ok"
+            )
+        )
         process = self._run_setup(workspace, env)
 
         # An initialized checkout on its own named change lane is never
@@ -316,7 +328,7 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
         workspace = self._create_uninitialized_workspace(tmp_path, rendered)
         missing_origin = tmp_path / "missing-member-origin"
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     c.Infra.GIT,
                     "config",
@@ -326,6 +338,7 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
                     str(missing_origin),
                 ],
                 cwd=workspace,
+                returns="ok",
             ),
         )
         credential = "test-submodule-credential-never-log"

@@ -102,14 +102,17 @@ class TestsFlextInfraLayoutScopeIngress:
                     },
                 )
             )
-            outcome = u.Cli.capture([
-                c.Infra.SG,
-                "scan",
-                "-c",
-                str(catalog / "sgconfig.yml"),
-                "--json=compact",
-                str(source),
-            ])
+            outcome = u.Cli.run(
+                [
+                    c.Infra.SG,
+                    "scan",
+                    "-c",
+                    str(catalog / "sgconfig.yml"),
+                    "--json=compact",
+                    str(source),
+                ],
+                returns="stdout",
+            )
             if identity in utilities:
                 tm.that(tm.ok(outcome), eq="[]")
             else:

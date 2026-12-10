@@ -283,10 +283,10 @@ class TestsFlextInfraModRuleFixtureSnapshots:
             "else:\n    print(('ok', events))\n"
         )
         original = tm.ok(
-            u.Cli.run_raw((sys.executable, "-c", prefix + source + suffix))
+            u.Cli.run((sys.executable, "-c", prefix + source + suffix), check=False)
         )
         converted = tm.ok(
-            u.Cli.run_raw((sys.executable, "-c", prefix + rewritten + suffix))
+            u.Cli.run((sys.executable, "-c", prefix + rewritten + suffix), check=False)
         )
         tm.that(converted.stdout, eq=original.stdout)
         tm.that(converted.stderr, eq=original.stderr)
@@ -418,7 +418,7 @@ class TestsFlextInfraModRuleFixtureSnapshots:
             tm.that(published, eq=source.replace("value = foo(1)", "value = bar(1)"))
             tm.that(published, has=assertion)
             _ = ast.parse(published)
-            outcome = tm.ok(u.Cli.run_raw((sys.executable, str(sample))))
+            outcome = tm.ok(u.Cli.run((sys.executable, str(sample)), check=False))
             tm.that(outcome.exit_code, eq=0, msg=outcome.stderr)
             after = tm.ok(
                 FlextInfraModGateEngine.scan(tmp_path, fix=False, selection=selected)
@@ -485,7 +485,7 @@ class TestsFlextInfraModRuleFixtureSnapshots:
                 "else:\n    tm.that(verdict, truth=True)\n"
                 f"tm.that(events, eq={expected_events!r})\n"
             )
-            outcome = tm.ok(u.Cli.run_raw((sys.executable, "-c", source)))
+            outcome = tm.ok(u.Cli.run((sys.executable, "-c", source), check=False))
             tm.that(outcome.exit_code, eq=0, msg=outcome.stderr)
             tm.that(outcome.stderr, eq="")
 
@@ -559,7 +559,7 @@ class TestsFlextInfraModRuleFixtureSnapshots:
             fixed = tm.instance(snapshot["fixed"], str)
             _ = ast.parse(fixed)
             if "class Payload(m.ArbitraryTypesModel):" in fixed:
-                outcome = tm.ok(u.Cli.run_raw((sys.executable, "-c", fixed)))
+                outcome = tm.ok(u.Cli.run((sys.executable, "-c", fixed), check=False))
                 tm.that(outcome.exit_code, eq=0, msg=outcome.stderr)
                 tm.that(outcome.stderr, eq="")
                 runtime_consumers += 1

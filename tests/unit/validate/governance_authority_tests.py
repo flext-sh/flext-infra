@@ -20,9 +20,10 @@ class TestsFlextInfraGovernanceAuthority:
     def _common_dir(self) -> Path:
         return Path(
             tm.ok(
-                u.Cli.capture(
+                u.Cli.run(
                     ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
                     cwd=self.ROOT,
+                    returns="stdout",
                 ),
             ),
         )
@@ -41,9 +42,10 @@ class TestsFlextInfraGovernanceAuthority:
         resolve_root = super_modules[0].parent.parent if super_modules else self.ROOT
         return Path(
             tm.ok(
-                u.Cli.capture(
+                u.Cli.run(
                     ["git", "rev-parse", "--path-format=absolute", "--show-toplevel"],
                     cwd=resolve_root,
+                    returns="stdout",
                 ),
             ),
         )

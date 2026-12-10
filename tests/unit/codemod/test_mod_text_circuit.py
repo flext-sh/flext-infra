@@ -146,7 +146,9 @@ class TestsFlextInfraModTextGateEngine:
             ),
         )
         output = tm.ok(
-            u.Cli.capture([sys.executable, str(target)], cwd=mod_workspace),
+            u.Cli.run(
+                [sys.executable, str(target)], cwd=mod_workspace, returns="stdout"
+            ),
         )
         tm.that(output.strip(), eq="input!")
         before = target.read_bytes()

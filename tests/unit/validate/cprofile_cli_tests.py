@@ -27,12 +27,13 @@ class TestsFlextInfraCProfileCli:
         original: bytes | None = None
         for _ in range(2):
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     (sys.executable, "-m", "flext_infra", "--help"),
                     cwd=tmp_path,
                     options=m.Cli.ProcessOptions(
                         env={"FLEXT_INFRA_PROFILE_OUTPUT": str(output)}
                     ),
+                    returns="ok",
                 )
             )
             profiles = sorted(tmp_path.glob("profile-*.pstats"))
@@ -72,15 +73,20 @@ class TestsFlextInfraCProfileCli:
         occupied = tmp_path / "occupied.pstats"
         occupied.mkdir()
         reference = tm.ok(
-            u.Cli.run_raw(
-                (sys.executable, "-m", "flext_infra", *arguments), cwd=tmp_path
+            u.Cli.run(
+                (sys.executable, "-m", "flext_infra", *arguments),
+                cwd=tmp_path,
+                check=False,
             )
         )
         profiled = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (sys.executable, "-m", "flext_infra", *arguments),
                 cwd=tmp_path,
-                env={"FLEXT_INFRA_PROFILE_OUTPUT": str(occupied)},
+                options=m.Cli.ProcessOptions(
+                    env={"FLEXT_INFRA_PROFILE_OUTPUT": str(occupied)}
+                ),
+                check=False,
             )
         )
         tm.that(profiled.stdout, eq=reference.stdout)
@@ -110,16 +116,20 @@ class TestsFlextInfraCProfileCli:
             "runpy.run_module(module, run_name='__main__')\n"
         )
         reference = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (sys.executable, "-c", consumer, "flext_infra", "--help"),
                 cwd=tmp_path,
+                check=False,
             )
         )
         profiled = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (sys.executable, "-c", consumer, "flext_infra", "--help"),
                 cwd=tmp_path,
-                env={"FLEXT_INFRA_PROFILE_OUTPUT": str(occupied)},
+                options=m.Cli.ProcessOptions(
+                    env={"FLEXT_INFRA_PROFILE_OUTPUT": str(occupied)}
+                ),
+                check=False,
             )
         )
         tm.fail(u.Cli.process_succeeded(reference.outcome))

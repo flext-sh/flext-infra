@@ -63,7 +63,7 @@ class TestsFlextInfraUtilitiesGit:
         arguments = (
             ("switch", branch) if local_exists else ("switch", "--create", branch)
         )
-        tm.ok(u.Cli.run_checked([c.Infra.GIT, *arguments], cwd=repo_root))
+        tm.ok(u.Cli.run([c.Infra.GIT, *arguments], cwd=repo_root, returns="ok"))
         return branch
 
     @staticmethod
@@ -73,7 +73,7 @@ class TestsFlextInfraUtilitiesGit:
         current = tm.ok(
             u.Infra.git_current_branch(m.Infra.GitRepoRequest(repo_root=repo_root)),
         ).text
-        run = u.Cli.run_checked
+        run = u.Cli.run
         tm.ok(run([c.Infra.GIT, "switch", "--create", branch], cwd=repo_root))
         change = repo_root / "CHANGES.md"
         with change.open("a", encoding="utf-8") as handle:
@@ -173,7 +173,9 @@ class TestsFlextInfraUtilitiesGit:
             The repository-local Git variables a fixture must not inherit.
 
         """
-        declared = u.Cli.capture([c.Infra.GIT, "rev-parse", "--local-env-vars"])
+        declared = u.Cli.run(
+            [c.Infra.GIT, "rev-parse", "--local-env-vars"], returns="stdout"
+        )
         tm.ok(declared)
         return tuple(declared.value.split())
 
@@ -196,13 +198,14 @@ class TestsFlextInfraUtilitiesGit:
         permitting the file transport for a local bare origin.
         """
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, *command],
                 cwd=repo_root,
                 options=m.Cli.ProcessOptions(
                     env=overrides,
                     remove_env_keys=TestsFlextInfraUtilitiesGit.isolated_git_keys(),
                 ),
+                returns="ok",
             ),
         )
 
@@ -339,7 +342,9 @@ class TestsFlextInfraUtilitiesGit:
 
         """
         result = tm.ok(
-            u.Cli.run_raw([c.Infra.GIT, "remote", "get-url", remote], cwd=repo_root),
+            u.Cli.run(
+                [c.Infra.GIT, "remote", "get-url", remote], cwd=repo_root, check=False
+            ),
         )
         if not u.Cli.process_succeeded(result.outcome):
             return ""
@@ -353,7 +358,7 @@ class TestsFlextInfraUtilitiesGit:
             The resulting ``bool``.
 
         """
-        return tm.ok(u.Cli.run_checked(["git", *args], cwd=repo_root))
+        return tm.ok(u.Cli.run(["git", *args], cwd=repo_root, returns="ok"))
 
     @staticmethod
     def git_capture(repo_root: Path, *args: str) -> str:
@@ -363,7 +368,7 @@ class TestsFlextInfraUtilitiesGit:
             The resulting ``str``.
 
         """
-        return tm.ok(u.Cli.capture(["git", *args], cwd=repo_root))
+        return tm.ok(u.Cli.run(["git", *args], cwd=repo_root, returns="stdout"))
 
 
 __all__: list[str] = ["TestsFlextInfraUtilitiesGit"]

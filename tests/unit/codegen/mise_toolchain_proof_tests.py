@@ -122,7 +122,7 @@ class TestsFlextInfraMiseToolchainProof:
         entry = cls._native_entry()
         reader = tm.ok(u.Infra.managed_mise_self(root))
         installation = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     str(reader),
                     "-C",
@@ -132,6 +132,7 @@ class TestsFlextInfraMiseToolchainProof:
                 ),
                 cwd=root,
                 timeout=c.Infra.TIMEOUT_SHORT,
+                check=False,
             )
         )
         tm.ok(u.Cli.process_succeeded(installation.outcome))
@@ -151,7 +152,7 @@ class TestsFlextInfraMiseToolchainProof:
         reader = tm.ok(u.Infra.managed_mise_self(root))
         binary = tm.ok(u.Infra.managed_mise_binary(c.Infra.UV, root))
         process = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     str(reader),
                     "-C",
@@ -181,6 +182,7 @@ class TestsFlextInfraMiseToolchainProof:
                         "MISE_GLOBAL_CONFIG_FILE": str(tmp_path / "config.toml"),
                     }
                 ),
+                check=False,
             ),
         )
         tm.that(

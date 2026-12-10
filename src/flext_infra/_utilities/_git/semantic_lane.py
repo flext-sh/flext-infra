@@ -109,9 +109,10 @@ class FlextInfraUtilitiesGitSemanticLane:
         produced = cls._git_produce_lane(request, produce)
         if produced.failure:
             return produced
-        ahead = u.Cli.capture(
+        ahead = u.Cli.run(
             [c.Infra.GIT, "rev-list", "--count", f"{request.base}..{request.branch}"],
             cwd=base.value,
+            returns="stdout",
         )
         if ahead.failure:
             return r[bool].from_failure(ahead)
@@ -134,7 +135,7 @@ class FlextInfraUtilitiesGitSemanticLane:
             [c.Infra.GIT, "switch", request.base],
             [c.Infra.GIT, "branch", "--delete", request.branch],
         ):
-            outcome = u.Cli.run_checked(command, cwd=root)
+            outcome = u.Cli.run(command, cwd=root, returns="ok")
             if outcome.failure:
                 return outcome
         return r[bool].ok(value=False)
@@ -148,18 +149,20 @@ class FlextInfraUtilitiesGitSemanticLane:
 
         """
         root, branch = request.repo_root, request.branch
-        local = u.Cli.capture(
+        local = u.Cli.run(
             [c.Infra.GIT, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}"],
             cwd=root,
+            returns="stdout",
         )
-        fetched = u.Cli.run_checked(
-            [c.Infra.GIT, "fetch", c.Infra.GIT_ORIGIN, branch],
-            cwd=root,
+        fetched = u.Cli.run(
+            [c.Infra.GIT, "fetch", c.Infra.GIT_ORIGIN, branch], cwd=root, returns="ok"
         )
         if local.success:
-            switched = u.Cli.run_checked([c.Infra.GIT, "switch", branch], cwd=root)
+            switched = u.Cli.run(
+                [c.Infra.GIT, "switch", branch], cwd=root, returns="ok"
+            )
         elif fetched.success:
-            switched = u.Cli.run_checked(
+            switched = u.Cli.run(
                 [
                     c.Infra.GIT,
                     "switch",
@@ -168,11 +171,11 @@ class FlextInfraUtilitiesGitSemanticLane:
                     f"refs/remotes/{c.Infra.GIT_ORIGIN}/{branch}",
                 ],
                 cwd=root,
+                returns="ok",
             )
         else:
-            return u.Cli.run_checked(
-                [c.Infra.GIT, "switch", "--create", branch],
-                cwd=root,
+            return u.Cli.run(
+                [c.Infra.GIT, "switch", "--create", branch], cwd=root, returns="ok"
             )
         if switched.failure:
             return switched
@@ -210,7 +213,7 @@ class FlextInfraUtilitiesGitSemanticLane:
         conflicted = listed.value
         if not conflicted:
             return r[bool].fail(merge_error)
-        attributes = u.Cli.capture(
+        attributes = u.Cli.run(
             [
                 c.Infra.GIT,
                 "check-attr",
@@ -220,6 +223,7 @@ class FlextInfraUtilitiesGitSemanticLane:
                 *conflicted,
             ],
             cwd=root,
+            returns="stdout",
         )
         if attributes.failure:
             return r[bool].from_failure(attributes)
@@ -311,7 +315,7 @@ class FlextInfraUtilitiesGitSemanticLane:
             return r[bool].from_failure(pushed)
         # Only an open pull request is the lane's: a merged or closed one on
         # the same head (the previous release) is history and never edited.
-        listed = u.Cli.capture(
+        listed = u.Cli.run(
             [
                 c.Infra.GH,
                 "pr",
@@ -328,6 +332,7 @@ class FlextInfraUtilitiesGitSemanticLane:
                 ".[].number",
             ],
             cwd=root,
+            returns="stdout",
         )
         if listed.failure:
             return r[bool].from_failure(listed)
@@ -341,7 +346,7 @@ class FlextInfraUtilitiesGitSemanticLane:
             if numbers
             else [c.Infra.GH, "pr", "create", "--base", request.base, "--head", branch]
         )
-        return u.Cli.run_checked(
+        return u.Cli.run(
             [
                 *command,
                 "--title",
@@ -350,6 +355,7 @@ class FlextInfraUtilitiesGitSemanticLane:
                 str(request.body_file),
             ],
             cwd=root,
+            returns="ok",
         )
 
 

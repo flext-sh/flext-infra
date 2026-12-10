@@ -139,7 +139,7 @@ class TestsFlextInfraLazyInitProcessing:
         contents = tuple(
             path.read_text(encoding=c.DEFAULT_ENCODING) for path in generated_paths
         )
-        u.Cli.run_raw(
+        u.Cli.run(
             [
                 c.Infra.RUFF,
                 c.Infra.FORMAT,
@@ -147,8 +147,9 @@ class TestsFlextInfraLazyInitProcessing:
                 *(str(path) for path in generated_paths),
             ],
             cwd=repository_root,
+            check=False,
         ).unwrap()
-        u.Cli.run_raw(
+        u.Cli.run(
             [
                 c.Infra.RUFF,
                 c.Infra.CHECK,
@@ -156,6 +157,7 @@ class TestsFlextInfraLazyInitProcessing:
                 *(str(path) for path in generated_paths),
             ],
             cwd=repository_root,
+            check=False,
         ).unwrap()
         check_result = u.Tests.run_lazy_init(repository_root, check_only=True)
         after = tuple(path.read_bytes() for path in generated_paths)

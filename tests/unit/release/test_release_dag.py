@@ -39,7 +39,7 @@ class TestsFlextInfraReleaseDag:
         )
         for selected in (workspace, workspace / member_name):
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     [
                         "flext-infra",
                         "release",
@@ -50,6 +50,7 @@ class TestsFlextInfraReleaseDag:
                         "plan",
                     ],
                     cwd=workspace,
+                    returns="ok",
                 ),
             )
             plan = m.Infra.ReleasePlan.model_validate_json(

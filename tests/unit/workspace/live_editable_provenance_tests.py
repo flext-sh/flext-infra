@@ -54,7 +54,7 @@ class TestsLiveEditableProvenance:
         )
         uv = u.Tests.managed_uv()
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 (
                     uv,
                     "sync",
@@ -66,6 +66,7 @@ class TestsLiveEditableProvenance:
                 options=m.Cli.ProcessOptions(
                     remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                 ),
+                returns="ok",
             ),
         )
         return workspace, members
@@ -73,7 +74,7 @@ class TestsLiveEditableProvenance:
     @staticmethod
     def _verify(root: Path) -> p.Cli.CommandOutput:
         outcome = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-m",
@@ -88,6 +89,7 @@ class TestsLiveEditableProvenance:
                     env={c.Infra.ENV_VAR_GITHUB_ACTIONS: ""},
                     remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                 ),
+                check=False,
             ),
         )
         u.Cli.emit_raw(outcome.stdout)
@@ -98,7 +100,7 @@ class TestsLiveEditableProvenance:
     def _import(root: Path, member: Path, expected: str) -> None:
         package = f"{u.Infra.project_package_name(member)}.live_probe"
         observation = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     str(u.Infra.runtime_python(root)),
                     "-I",
@@ -115,6 +117,7 @@ class TestsLiveEditableProvenance:
                 options=m.Cli.ProcessOptions(
                     remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                 ),
+                check=False,
             ),
         )
         tm.that(
@@ -232,7 +235,7 @@ class TestsLiveEditableProvenance:
         module.unlink()
         tm.that(self._select(root), eq=0)
         observation = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     str(u.Infra.runtime_python(root)),
                     "-I",
@@ -249,6 +252,7 @@ class TestsLiveEditableProvenance:
                 options=m.Cli.ProcessOptions(
                     remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                 ),
+                check=False,
             )
         )
         tm.that(
@@ -355,14 +359,15 @@ class TestsLiveEditableProvenance:
         else:
             foreign = tmp_path / "foreign-member"
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     (c.Infra.GIT, "clone", str(member), str(foreign)),
                     cwd=root,
+                    returns="ok",
                 ),
             )
             uv = u.Tests.managed_uv()
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     (
                         uv,
                         "pip",
@@ -377,6 +382,7 @@ class TestsLiveEditableProvenance:
                         str(foreign),
                     ),
                     cwd=root,
+                    returns="ok",
                 ),
             )
         result = self._verify(root)

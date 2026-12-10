@@ -133,7 +133,7 @@ class TestsFlextInfraCheckReportProgress:
         )
 
         process = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     str(consumer),
@@ -145,6 +145,7 @@ class TestsFlextInfraCheckReportProgress:
                 ),
                 cwd=workspace,
                 timeout=config.Infra.tooling.tools.pytest.run_timeout_seconds,
+                check=False,
             ),
         )
 

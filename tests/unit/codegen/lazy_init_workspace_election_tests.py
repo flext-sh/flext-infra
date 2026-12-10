@@ -40,7 +40,7 @@ class TestsFlextInfraLazyInitWorkspaceElection:
         )
         u.Tests.provision_checkout(workspace)
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 (
                     u.Tests.managed_uv(),
                     "pip",
@@ -55,6 +55,7 @@ class TestsFlextInfraLazyInitWorkspaceElection:
                     ),
                 ),
                 cwd=workspace,
+                returns="ok",
             )
         )
 

@@ -129,7 +129,7 @@ class FlextInfraUtilitiesDocsBuild:
                 created=created,
             ).unwrap()
             u.Cli.verify_guarded_directory_chain(plan, created)
-            result = u.Cli.run_checked(
+            result = u.Cli.run(
                 (
                     sys.executable,
                     "-m",
@@ -143,6 +143,7 @@ class FlextInfraUtilitiesDocsBuild:
                     str(site_dir),
                 ),
                 cwd=settings.parent,
+                returns="ok",
             )
             try:
                 result.unwrap()
@@ -221,7 +222,7 @@ class FlextInfraUtilitiesDocsBuild:
                 site_dir="",
                 passed=False,
             )
-        _ = u.Cli.run_live(
+        _ = u.Cli.run(
             (
                 sys.executable,
                 "-m",
@@ -235,6 +236,7 @@ class FlextInfraUtilitiesDocsBuild:
                 *(() if livereload else ("--no-livereload",)),
             ),
             cwd=settings.resolve().parent,
+            capture=False,
         ).unwrap()
         return m.Infra.DocsPhaseReport(
             phase="serve",

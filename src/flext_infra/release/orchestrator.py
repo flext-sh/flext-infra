@@ -111,7 +111,9 @@ class FlextInfraReleaseOrchestrator(
             self.logger.info("release_version_none", current=ctx.version)
         if not plan.value.releasable or ctx.dry_run:
             return r[bool].ok(value=True)
-        exists = u.Cli.capture([c.Infra.GIT, "tag", "-l", plan.value.tag], cwd=root)
+        exists = u.Cli.run(
+            [c.Infra.GIT, "tag", "-l", plan.value.tag], cwd=root, returns="stdout"
+        )
         if exists.failure:
             return r[bool].from_failure(exists)
         if exists.value.strip():
@@ -199,9 +201,10 @@ class FlextInfraReleaseOrchestrator(
 
         """
         root = ctx.repository_root
-        head = u.Cli.capture(
+        head = u.Cli.run(
             [c.Infra.GIT, "log", "-1", "--format=%s%n%H", c.Infra.GIT_HEAD],
             cwd=root,
+            returns="stdout",
         )
         if head.failure:
             return r[bool].from_failure(head)
@@ -212,15 +215,16 @@ class FlextInfraReleaseOrchestrator(
         subject, oid = located.value
         if ctx.dry_run:
             return r[bool].ok(value=True)
-        existing = u.Cli.capture(
+        existing = u.Cli.run(
             [c.Infra.GIT, "rev-list", "-n", c.ParserBooleanToken.ONE, ctx.tag],
             cwd=root,
+            returns="stdout",
         )
         if existing.success and existing.value.strip():
             if existing.value.strip() != oid:
                 return r[bool].fail(f"release tag {ctx.tag} already points elsewhere")
         else:
-            created = u.Cli.run_checked(
+            created = u.Cli.run(
                 # Tag the release commit's own oid: when HEAD moved past it
                 # (hot lane), the tag must still mark the released state.
                 [
@@ -233,12 +237,12 @@ class FlextInfraReleaseOrchestrator(
                     oid,
                 ],
                 cwd=root,
+                returns="ok",
             )
             if created.failure:
                 return created
-        return u.Cli.run_checked(
-            [c.Infra.GIT, "push", c.Infra.GIT_ORIGIN, ctx.tag],
-            cwd=root,
+        return u.Cli.run(
+            [c.Infra.GIT, "push", c.Infra.GIT_ORIGIN, ctx.tag], cwd=root, returns="ok"
         )
 
     @staticmethod
@@ -263,7 +267,7 @@ class FlextInfraReleaseOrchestrator(
         if u.Infra.release_subject(subject, version):
             return result_type.ok((subject, head_oid))
         expected = c.Infra.RELEASE_COMMIT_SUBJECT.format(version=version)
-        located = u.Cli.capture(
+        located = u.Cli.run(
             [
                 c.Infra.GIT,
                 "log",
@@ -274,6 +278,7 @@ class FlextInfraReleaseOrchestrator(
                 c.Infra.GIT_HEAD,
             ],
             cwd=root,
+            returns="stdout",
         )
         if located.failure:
             return result_type.from_failure(located)

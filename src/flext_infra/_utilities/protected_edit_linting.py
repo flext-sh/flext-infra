@@ -849,7 +849,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
         for path in paths:
             grouped.setdefault(cls._command_cwd(path, path.parent), []).append(path)
         for project, members in grouped.items():
-            executed = u.Cli.run_checked(
+            executed = u.Cli.run(
                 (
                     *cls._workspace_tool_command(c.Infra.RUFF),
                     *arguments,
@@ -861,6 +861,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
                     remove_env_keys=cls._COMMAND_ENV_REMOVE_KEYS,
                 ),
                 timeout=cls._gate_deadline(),
+                returns="ok",
             )
             if executed.failure:
                 return r[bool].from_failure(executed)
@@ -891,7 +892,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
             f"{'staged' if settings else 'none'} project={command_cwd} path={path}"
         ).unwrap()
         environment = cls._ruff_environment()
-        executed = u.Cli.run_raw(
+        executed = u.Cli.run(
             (
                 *cls._workspace_tool_command(c.Infra.RUFF),
                 *arguments,
@@ -907,6 +908,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
                 input_data=source,
             ),
             timeout=cls._gate_deadline(),
+            check=False,
         )
         if executed.failure:
             return r[str].from_failure(executed)
@@ -1540,7 +1542,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
         environment = dict(cls._command_env())
         if tool_name == c.Infra.RUFF:
             environment = dict(cls._ruff_environment())
-        run_result = u.Cli.run_raw(
+        run_result = u.Cli.run(
             cmd,
             cwd=command_cwd,
             options=m.Cli.ProcessOptions(
@@ -1549,6 +1551,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
                 input_data=source,
             ),
             timeout=cls._gate_deadline(),
+            check=False,
         )
         return cls.lint_gate_result(tool_name, run_result)
 

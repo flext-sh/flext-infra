@@ -201,7 +201,7 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
 
         """
         result_type = r[tuple[str, Sequence[str]]]
-        tags = u.Cli.capture(
+        tags = u.Cli.run(
             [
                 c.Infra.GIT,
                 "tag",
@@ -211,6 +211,7 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
                 c.Infra.TAG_FORMAT.format(version="[0-9]*"),
             ],
             cwd=root,
+            returns="stdout",
         )
         if tags.failure:
             return result_type.from_failure(tags)
@@ -288,9 +289,10 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
         base_oid, head_oid = resolved.value
         if base_oid == head_oid:
             return r[bool].ok(value=True)
-        base = u.Cli.capture(
+        base = u.Cli.run(
             [c.Infra.GIT, "show", f"{base_oid}:{c.PYPROJECT_FILENAME}"],
             cwd=root,
+            returns="stdout",
         ).flat_map(u.Infra.project_version_from_text)
         if base.failure:
             return r[bool].from_failure(base)
@@ -321,7 +323,7 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
         branch = cls._integration_branch(root)
         if branch.failure:
             return result_type.from_failure(branch)
-        base = u.Cli.capture(
+        base = u.Cli.run(
             [
                 c.Infra.GIT,
                 "merge-base",
@@ -329,8 +331,11 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
                 c.Infra.GIT_HEAD,
             ],
             cwd=root,
+            returns="stdout",
         )
-        head = u.Cli.capture([c.Infra.GIT, "rev-parse", c.Infra.GIT_HEAD], cwd=root)
+        head = u.Cli.run(
+            [c.Infra.GIT, "rev-parse", c.Infra.GIT_HEAD], cwd=root, returns="stdout"
+        )
         if base.failure or head.failure:
             return result_type.from_failure(base if base.failure else head)
         return result_type.ok((base.value.strip(), head.value.strip()))
@@ -374,7 +379,7 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
             Commit subjects reachable from HEAD since ``since``.
 
         """
-        log = u.Cli.capture(
+        log = u.Cli.run(
             [
                 c.Infra.GIT,
                 "log",
@@ -383,6 +388,7 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
                 f"{since}..{c.Infra.GIT_HEAD}",
             ],
             cwd=root,
+            returns="stdout",
         )
         return log.map(cls._record_subjects)
 

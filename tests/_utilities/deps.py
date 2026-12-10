@@ -58,7 +58,7 @@ class TestsFlextInfraUtilitiesDeps:
             / ("Scripts" if os.name == "nt" else "bin")
             / ("python.exe" if os.name == "nt" else "python")
         )
-        result = u.Cli.run_raw(
+        result = u.Cli.run(
             [
                 str(python),
                 "-m",
@@ -71,6 +71,7 @@ class TestsFlextInfraUtilitiesDeps:
             ],
             cwd=root,
             options=m.Cli.ProcessOptions(env=environment),
+            check=False,
         )
         if result.success:
             TestsFlextInfraUtilitiesDeps.record_dependency_command_output(

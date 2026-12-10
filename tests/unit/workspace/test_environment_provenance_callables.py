@@ -250,7 +250,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenanceCallables:
             "assert module.producer.__qualname__ in rejected.error, rejected.error\n"
         )
         process = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [
                     str(u.Infra.runtime_python(root)),
                     "-c",
@@ -259,6 +259,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenanceCallables:
                     package_name,
                 ],
                 cwd=root,
+                check=False,
             ),
         )
         tm.that(

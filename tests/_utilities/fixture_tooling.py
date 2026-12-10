@@ -133,7 +133,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
             policy = config.Infra.tooling.tools.pytest
             log = output.with_suffix(".log")
             outcome = tm.ok(
-                u.Cli.run_to_file(
+                u.Cli.run(
                     (
                         sys.executable,
                         "-m",
@@ -141,7 +141,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
                         "profile",
                         str(output),
                     ),
-                    log,
+                    output_file=log,
                     cwd=runner.repository_root,
                     options=m.Cli.ProcessOptions(
                         env=u.Cli.process_env(
@@ -165,6 +165,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
                             termination_grace_seconds=policy.termination_grace_seconds,
                         ),
                     ),
+                    check=False,
                 ),
             )
             if not u.Cli.process_succeeded(outcome):
@@ -183,7 +184,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
 
             """
             return tm.ok(
-                u.Cli.run_raw(
+                u.Cli.run(
                     (
                         sys.executable,
                         "-c",
@@ -193,6 +194,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
                     ),
                     cwd=output.parent,
                     timeout=config.Infra.tooling.tools.pytest.run_timeout_seconds,
+                    check=False,
                 ),
             )
 
@@ -375,7 +377,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
                     for stale in owner.glob(".staging-*"):
                         shutil.rmtree(stale)
                     staging = Path(mkdtemp(dir=owner, prefix=".staging-"))
-                    built = u.Cli.run_checked(
+                    built = u.Cli.run(
                         (
                             binary,
                             "build",
@@ -389,6 +391,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
                             str(project),
                         ),
                         cwd=project,
+                        returns="ok",
                     )
                     if built.failure:
                         shutil.rmtree(staging)
@@ -421,9 +424,10 @@ class TestsFlextInfraUtilitiesToolingFixture:
         environment = u.Infra.runtime_environment_dir(root)
         environment.parent.mkdir(parents=True, exist_ok=True)
         TestsFlextInfraUtilitiesToolingFixture.managed_uv()
-        created = u.Cli.run_checked(
+        created = u.Cli.run(
             [str(binary.value), "venv", "--python", sys.executable, str(environment)],
             cwd=root,
+            returns="ok",
         )
         if created.failure:
             return created
@@ -487,7 +491,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
         )
         if bound.failure:
             return r[bool].from_failure(bound)
-        return u.Cli.run_checked(
+        return u.Cli.run(
             (
                 str(uv),
                 "pip",
@@ -501,6 +505,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
                 *(str(wheel) for wheel in wheels.value),
             ),
             cwd=root,
+            returns="ok",
         )
 
     @classmethod
@@ -517,7 +522,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
         binary = u.Infra.managed_mise_binary(c.Infra.UV, Path.cwd())
         if binary.failure:
             return r[bool].from_failure(binary)
-        return u.Cli.run_checked(
+        return u.Cli.run(
             (
                 str(binary.value),
                 "pip",
@@ -531,6 +536,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
                 str(root),
             ),
             cwd=root,
+            returns="ok",
         )
 
     @classmethod
@@ -634,9 +640,10 @@ class TestsFlextInfraUtilitiesToolingFixture:
         environments and Git objects it copies.
         """
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 ("cp", "-a", "--reflink=auto", str(source), str(destination)),
                 cwd=source.parent,
+                returns="ok",
             )
         )
 
@@ -672,9 +679,10 @@ class TestsFlextInfraUtilitiesToolingFixture:
             u.Infra.managed_mise_self(tm.not_none(u.Infra.project_root(Path(__file__))))
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 (str(reader), "trust", str(root / c.Infra.MISE_TOML_FILENAME)),
                 cwd=root,
+                returns="ok",
             )
         )
 
@@ -773,7 +781,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
 
         """
         with TemporaryDirectory(prefix="flext-gh-") as gh_config:
-            return u.Cli.run_raw(
+            return u.Cli.run(
                 [c.Infra.MAKE, *args],
                 cwd=cwd,
                 options=m.Cli.ProcessOptions(
@@ -794,6 +802,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
                     ),
                 ),
                 capture=capture,
+                check=False,
             )
 
     @staticmethod

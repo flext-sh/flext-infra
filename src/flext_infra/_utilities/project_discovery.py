@@ -1102,7 +1102,7 @@ class FlextInfraUtilitiesProjectDiscovery(
         )
         if binary.failure:
             return result_type.from_failure(binary)
-        discovered = u.Cli.run_raw(
+        discovered = u.Cli.run(
             (str(binary.value), "workspace", "dir", "--project", str(project_root)),
             cwd=project_root,
             timeout=c.Infra.TIMEOUT_SHORT,
@@ -1110,6 +1110,7 @@ class FlextInfraUtilitiesProjectDiscovery(
                 env={"MISE_AUTO_INSTALL": c.ParserBooleanToken.ZERO},
                 remove_env_keys=config.Infra.codegen.make.native_environment_unset,
             ),
+            check=False,
         )
         if discovered.failure:
             return result_type.from_failure(discovered)

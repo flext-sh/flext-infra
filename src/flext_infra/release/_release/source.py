@@ -54,7 +54,7 @@ class FlextInfraReleaseReleaseSource(FlextInfraReleaseReleaseArtifact):
 
         """
         result_type = r[p.Infra.SourceSnapshot]
-        identity = u.Cli.capture(
+        identity = u.Cli.run(
             [
                 c.Infra.GIT,
                 "show",
@@ -64,6 +64,7 @@ class FlextInfraReleaseReleaseSource(FlextInfraReleaseReleaseArtifact):
             ],
             cwd=project_path,
             timeout=c.Infra.TIMEOUT_MEDIUM,
+            returns="stdout",
         )
         if identity.failure:
             return result_type.from_failure(identity)
@@ -96,10 +97,11 @@ class FlextInfraReleaseReleaseSource(FlextInfraReleaseReleaseArtifact):
 
         """
         archive_path = stage_path.parent / f"{stage_path.name}.tar"
-        archived = u.Cli.run_checked(
+        archived = u.Cli.run(
             [c.Infra.GIT, "archive", "--format=tar", f"--output={archive_path}", oid],
             cwd=project_path,
             timeout=c.Infra.TIMEOUT_MEDIUM,
+            returns="ok",
         )
         if archived.failure:
             return r[bool].from_failure(archived)
@@ -183,7 +185,7 @@ class FlextInfraReleaseReleaseSource(FlextInfraReleaseReleaseArtifact):
             return r[bool].fail(
                 policy.error or f"release Gitleaks policy is empty: {gitleaks_config}",
             )
-        scan = u.Cli.run_raw(
+        scan = u.Cli.run(
             [
                 c.Infra.GITLEAKS,
                 "dir",
@@ -205,6 +207,7 @@ class FlextInfraReleaseReleaseSource(FlextInfraReleaseReleaseArtifact):
             options=m.Cli.ProcessOptions(
                 remove_env_keys=c.Infra.GITLEAKS_POLICY_ENV_KEYS,
             ),
+            check=False,
         )
         if scan.failure:
             return r[bool].from_failure(scan)

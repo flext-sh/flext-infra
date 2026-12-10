@@ -111,7 +111,7 @@ class TestsFlextInfraCodegenPyprojectConform(TestsFlextInfraPyprojectConformSupp
         )
         (root / c.PYPROJECT_FILENAME).write_text(rendered, encoding="utf-8")
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     "uv",
                     "pip",
@@ -124,6 +124,7 @@ class TestsFlextInfraCodegenPyprojectConform(TestsFlextInfraPyprojectConformSupp
                     str(root / c.PYPROJECT_FILENAME),
                 ],
                 cwd=parent,
+                returns="ok",
             ),
         )
         tm.fail((root / "uv.lock").exists())

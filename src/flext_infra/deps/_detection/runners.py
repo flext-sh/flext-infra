@@ -71,7 +71,7 @@ class FlextInfraDepsDetectionRunners:
             The resulting ``p.Result[tuple[Sequence[str], int]]``.
 
         """
-        result = u.Cli.run_raw(
+        result = u.Cli.run(
             [
                 c.Infra.UV,
                 "pip",
@@ -81,6 +81,7 @@ class FlextInfraDepsDetectionRunners:
             ],
             cwd=repository_root,
             timeout=c.Infra.TIMEOUT_SHORT,
+            check=False,
         )
         if result.failure:
             return r[tuple[Sequence[str], int]].from_failure(result)

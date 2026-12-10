@@ -196,7 +196,7 @@ class TestsFacadeGenericPublication:
 
         """
         checked = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-m",
@@ -215,6 +215,7 @@ class TestsFacadeGenericPublication:
                     str(report),
                 ),
                 cwd=root,
+                check=False,
             )
         )
         u.Cli.emit_raw(checked.stdout)

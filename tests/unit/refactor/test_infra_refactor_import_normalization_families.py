@@ -527,7 +527,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
             normalized = normalized.replace("if TYPE_CHECKING:", "if True:")
             module.write_text(normalized, encoding="utf-8")
         outcome = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -545,6 +545,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
                 ),
                 cwd=project,
                 options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                check=False,
             )
         )
         tm.that(outcome.exit_code, eq=0)
@@ -614,7 +615,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
             eq=1,
         )
         outcome = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -628,6 +629,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
                 options=m.Cli.ProcessOptions(
                     env={"PYTHONPATH": f"{project}:{application.parent}"}
                 ),
+                check=False,
             )
         )
         tm.that(outcome.exit_code, eq=0)
@@ -669,7 +671,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
         )
         (package / "_config.py").write_text(normalized, encoding="utf-8")
         outcome = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -682,6 +684,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
                 ),
                 cwd=project,
                 options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                check=False,
             )
         )
         tm.that(outcome.exit_code, eq=0)

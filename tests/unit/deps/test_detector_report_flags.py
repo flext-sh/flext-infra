@@ -32,7 +32,7 @@ class TestsFlextInfraDepsDetectorReportFlags:
             encoding="utf-8",
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     os.environ.get("UV", c.Infra.UV),
                     "pip",
@@ -42,6 +42,7 @@ class TestsFlextInfraDepsDetectorReportFlags:
                     "requests",
                 ],
                 cwd=root,
+                returns="ok",
             ),
         )
         arguments = ("--no-fail",) if no_fail else ()

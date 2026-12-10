@@ -128,11 +128,12 @@ class TestsFlextInfraCodegenManifestlessExisting:
         for relative, content in seeded.items():
             tm.ok(u.Cli.atomic_write_text_file(root / relative, content))
         u.Tests.write_project_beads_config(root, config.Infra.name)
-        tm.ok(u.Cli.run_checked(["git", "add", "-A"], cwd=root))
+        tm.ok(u.Cli.run(["git", "add", "-A"], cwd=root, returns="ok"))
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 ["git", "commit", "-q", "--no-verify", "-m", "Seed manifestless tree"],
                 cwd=root,
+                returns="ok",
             ),
         )
 

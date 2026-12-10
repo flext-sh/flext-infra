@@ -59,7 +59,9 @@ def suite_cache_home(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]
 
     """
     spec = config.Infra.codegen.make.ruff_cache
-    uv_cache = u.Cli.capture([c.Infra.UV, "cache", "dir"]).unwrap().strip()
+    uv_cache = (
+        u.Cli.run([c.Infra.UV, "cache", "dir"], returns="stdout").unwrap().strip()
+    )
     cache_home = tmp_path_factory.mktemp("xdg-cache")
     with u.Tests.env_vars_context({
         "UV_CACHE_DIR": uv_cache,

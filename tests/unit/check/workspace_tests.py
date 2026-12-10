@@ -99,8 +99,10 @@ class TestsFlextInfraWorkspaceChecker:
             encoding="utf-8",
         )
         u.Tests.declare_workspace_projects(tmp_path, (project_dir.name,))
-        init_result = u.Cli.run_raw([c.Infra.GIT, "init"], cwd=tmp_path)
-        add_result = u.Cli.run_raw([c.Infra.GIT, "add", "flext-core"], cwd=tmp_path)
+        init_result = u.Cli.run([c.Infra.GIT, "init"], cwd=tmp_path, check=False)
+        add_result = u.Cli.run(
+            [c.Infra.GIT, "add", "flext-core"], cwd=tmp_path, check=False
+        )
         tm.ok(init_result)
         tm.ok(add_result)
 
