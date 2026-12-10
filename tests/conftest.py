@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 from flext_cli import FlextCliSettings
 
-from flext_infra import config
+from flext_infra import config, settings
 from flext_infra.services import FlextInfraCliModProgress
 from tests import c, m, p, tm, u
 
@@ -132,6 +132,12 @@ def pytest_sessionstart(session: pytest.Session) -> None:
 
     """
     os.environ[_SCRATCH_PUBLICATION_VARIABLE] = c.ParserBooleanToken.FALSE
+    # A shell entered through another project's direnv exports that project's
+    # RUNTIME_ROOT; tests derive the runtime from their own checkout, so the
+    # inherited declaration never reaches mise (it read the foreign, untrusted
+    # config of that project).
+    os.environ.pop("RUNTIME_ROOT", None)
+    type(settings.fetch_global()).reset_for_testing()
     # Tests trust throwaway checkouts; in the user's Mise store those entries
     # outlived their directories by the tens of thousands (flext-0eo4p). Every
     # trust write stays in session-owned state; the repository's own config and
