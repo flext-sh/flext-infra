@@ -205,16 +205,6 @@ class FlextInfraProtocolsConfigContexts:
             ...
 
         @property
-        def executor_installs_project(self) -> bool:
-            """Structural member projected from the owning model.
-
-            The project belongs to the infrastructure distribution's runtime
-            closure, so the upgrade executor installs the project's locked non-
-            editable build instead of excluding it.
-            """
-            ...
-
-        @property
         def runtime_supplies_infra(self) -> bool:
             """Structural member projected from the owning model.
 

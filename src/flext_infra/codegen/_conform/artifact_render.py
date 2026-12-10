@@ -1150,12 +1150,6 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
                     *codegen.toolchain.mise_install_keys,
                     *project_mise_tools,
                 )),
-                "executor_installs_project": (
-                    u.Infra.dep_name(target.repository.distribution)
-                    in u.Infra.installed_runtime_closure(
-                        codegen.infra_repository.distribution,
-                    )
-                ),
                 "runtime_supplies_infra": (
                     u.Infra.dep_name(codegen.infra_repository.distribution)
                     in {
