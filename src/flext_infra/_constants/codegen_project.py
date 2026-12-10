@@ -252,6 +252,10 @@ class FlextInfraConstantsCodegenProject(FlextInfraConstantsConfig):
     "mise.lock platform suffix of a Linux host without glibc."
     GIT_URL_SUFFIX: ClassVar[str] = ".git"
     "Canonical clone-URL suffix every governed RepositoryRef URL carries."
+    # Characters a ci_docs_only_paths glob may use: it is single-quoted into the
+    # generated shell step, so quotes, spaces and shell metacharacters are
+    # rejected at the model boundary.
+    CI_PATHSPEC_PATTERN: ClassVar[str] = r"^[A-Za-z0-9._*/-]+$"
     CUSTOM_CI_STEPS_FILENAME: ClassVar[str] = ".github/ci-custom-steps.yml"
     """Project-owned steps injected into generated CI, symmetric to custom.mk.
 

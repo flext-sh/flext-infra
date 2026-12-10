@@ -596,6 +596,32 @@ class FlextInfraProtocolsConfigArtifact:
             ...
 
         @property
+        def ci_post_merge_run(self) -> bool:
+            """Structural member projected from the owning model.
+
+            Run the generated ci workflow on every push to the integration
+            branches; False restricts the push trigger to the cache-key files.
+            """
+            ...
+
+        @property
+        def ci_docs_only_paths(self) -> tuple[t.NonEmptyStr, ...]:
+            """Structural member projected from the owning model.
+
+            Git glob pathspecs naming documentation-only changes that take the ci
+            fast path; empty disables it.
+            """
+            ...
+
+        @property
+        def ci_timeout_minutes(self) -> int:
+            """Structural member projected from the owning model.
+
+            timeout-minutes of the generated ci job.
+            """
+            ...
+
+        @property
         def docs_site_unpublished(self) -> tuple[t.NonEmptyStr, ...]:
             """Structural member projected from the owning model.
 

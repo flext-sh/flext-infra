@@ -1,0 +1,4 @@
+{#- Single owner of the files whose content keys the tool cache: the restore key
+    hashes them and ci.yml narrows its post-merge push to them, so the run that
+    saves the cache fires exactly when its key can change. -#}
+{%- set toolchain_cache_key_files = ("uv.lock", "mise.lock", "pyproject.toml", ".mise.toml") -%}
