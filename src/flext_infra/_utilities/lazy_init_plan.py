@@ -503,56 +503,6 @@ class FlextInfraUtilitiesLazyInitPlan:
         )
 
     @classmethod
-    def _lazy_init_instance_deferrals(
-        cls, run: FlextInfraModelsCodegenLazyInit.LazyInitRun
-    ) -> Mapping[Path, FlextInfraModelsCodegenLazyInit.LazyInitPlan]:
-        """Defer each declared configuration root in every initializer exporting it.
-
-        The owning project declares the roots whose validation is costly; the
-        initializer publishes each as a stand-in built on first attribute read,
-        so importing the package validates no configuration.
-
-        Returns:
-            Each plan that gained deferred roots, by package directory.
-
-        Raises:
-            ValueError: If a declared root is exported by no initializer of its
-                project.
-
-        """
-        updated: dict[Path, FlextInfraModelsCodegenLazyInit.LazyInitPlan] = {}
-        declared: dict[Path, tuple[str, ...]] = {}
-        exported: dict[Path, set[str]] = {}
-        for package_dir, plan in run.plans.items():
-            root = FlextInfraUtilitiesLazyInitRender.lazy_init_project_root(
-                run.model, plan.context.pkg_dir
-            )
-            if root not in declared:
-                declared[root] = (
-                    FlextInfraUtilitiesProjectManagedArtifacts
-                    .load_repository_declaration_inputs(
-                        root, source_project=run.model.source_project
-                    )
-                    .unwrap()
-                    .spec.deferred_instances
-                )
-            names = tuple(name for name in declared[root] if name in plan.lazy_map)
-            exported.setdefault(root, set()).update(names)
-            if names:
-                updated[package_dir] = plan.model_copy(
-                    update={"deferred_instances": names}
-                )
-        missing = {
-            root: sorted(set(names) - exported[root])
-            for root, names in declared.items()
-            if set(names) - exported[root]
-        }
-        if missing:
-            msg = f"deferred instances are exported by no initializer: {missing}"
-            raise ValueError(msg)
-        return updated
-
-    @classmethod
     def _lazy_init_deferrals(
         cls, run: FlextInfraModelsCodegenLazyInit.LazyInitRun
     ) -> Mapping[Path, FlextInfraModelsCodegenLazyInit.LazyInitPlan]:
@@ -560,15 +510,15 @@ class FlextInfraUtilitiesLazyInitPlan:
 
         The facade root classes stay real. Selection waits until every package
         is planned, because composition resolves through the packages that
-        publish each part. Declared configuration roots are deferred first, so
-        the class selection reads those plans.
+        publish each part.
 
         Returns:
             Each plan that gained stand-ins, by package directory.
 
         """
-        updated = dict(cls._lazy_init_instance_deferrals(run))
-        run.plans.update(updated)
+        # Retired (2026-12-10): deferred_instances / FlextLazyInstance removed per
+        # operator decision; configuration roots now resolve through the normal
+        # lazy export map. No instance deferral is computed anymore.
         # A class that binds no member, and a class the package's own
         # import-time code reads, is not deferred (root ADR-018 stand-in
         # composition law, rule 5): an empty stand-in is invalid, and a
@@ -583,6 +533,7 @@ class FlextInfraUtilitiesLazyInitPlan:
             )
             if not cls._lazy_init_binds_nothing(run, owner)
         )
+        updated: dict[Path, FlextInfraModelsCodegenLazyInit.LazyInitPlan] = {}
         for package_dir, plan in tuple(run.plans.items()):
             scope = (plan.context, plan.lazy_map)
             deferred = tuple(

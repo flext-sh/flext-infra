@@ -107,7 +107,6 @@ class FlextInfraUtilitiesLazyInitRender:
                 docstring=cls._lazy_init_docstring(plan, project_root, model),
                 runtime_import_lines=cls._lazy_init_runtime_imports(
                     helpers,
-                    deferring=bool(plan.deferred_instances),
                 ),
                 type_checking_lines="\n".join(
                     cls._lazy_init_type_checking(public, first_party)
@@ -118,9 +117,6 @@ class FlextInfraUtilitiesLazyInitRender:
                 deferred_exports_argument=cls._lazy_init_deferred_exports(
                     plan.deferred_exports
                 ),
-                deferred_instances_call=cls._lazy_init_instances_call({
-                    name: entries[name] for name in plan.deferred_instances
-                }),
             ),
         ).unwrap()
         compile(rendered, str(plan.context.init_path), "exec")
@@ -232,9 +228,7 @@ class FlextInfraUtilitiesLazyInitRender:
         )
 
     @classmethod
-    def _lazy_init_runtime_imports(
-        cls, helpers: Sequence[str], *, deferring: bool
-    ) -> str:
+    def _lazy_init_runtime_imports(cls, helpers: Sequence[str]) -> str:
         """Render the lazy-helper import, the only pre-installer runtime import.
 
         Returns:
@@ -243,35 +237,10 @@ class FlextInfraUtilitiesLazyInitRender:
         """
         names = sorted({
             *(helpers or ("install_lazy_exports",)),
-            *(("defer_lazy_instances",) if deferring else ()),
         })
         return "\n".join(
             cls.source_import_lines("", c.Infra.LAZY_BOOTSTRAP_MODULE, names)
         )
-
-    @classmethod
-    def _lazy_init_instances_call(cls, entries: t.LazyAliasMap) -> str:
-        """Render the ``defer_lazy_instances`` call bound after the installer.
-
-        It receives exactly the lazy entries of the deferred roots, so it
-        resolves each root through the module the installer maps it to.
-
-        Returns:
-            The call source, empty when no configuration root is deferred.
-
-        """
-        if not entries:
-            return ""
-        names = sorted(entries, key=cls.lazy_init_export_key)
-        quoted = ", ".join(f'"{name}"' for name in names)
-        return "\n".join((
-            "defer_lazy_instances(",
-            "    __name__,",
-            "    globals(),",
-            cls._lazy_init_mapping(entries),
-            f"    ({quoted}{',' if len(names) == 1 else ''}),",
-            ")",
-        ))
 
     @classmethod
     def _lazy_init_eager_bindings(

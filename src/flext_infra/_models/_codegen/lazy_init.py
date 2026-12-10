@@ -234,13 +234,6 @@ class FlextInfraModelsCodegenLazyInit:
                 "members and bases are resolved at run time from the code."
             ),
         )
-        deferred_instances: Sequence[str] = m.Field(
-            default_factory=tuple,
-            description=(
-                "Declared configuration-root exports published as stand-ins "
-                "that build the root on first attribute read."
-            ),
-        )
 
     class RopeModuleIndexEntry(m.ContractModel):
         """Generic Rope-backed index entry for one Python module resource."""
@@ -501,13 +494,6 @@ class FlextInfraModelsCodegenLazyInit:
             description=(
                 "Line-prefixed ``deferred_members`` installer argument naming "
                 "the stand-in exports; empty when the package defers none."
-            ),
-        )
-        deferred_instances_call: str = m.Field(
-            default_factory=str,
-            description=(
-                "``defer_lazy_instances`` call bound after the installer; empty "
-                "when the package defers no configuration root."
             ),
         )
 

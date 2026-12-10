@@ -21,10 +21,6 @@ install_lazy_exports(
 {{ lazy_export_mapping }}
     public_exports=__all__,{{ deferred_exports_argument }}
 )
-{%- if deferred_instances_call %}
-
-{{ deferred_instances_call }}
-{%- endif %}
 {%- if eager_binding_lines %}
 
 {{ eager_binding_lines }}
