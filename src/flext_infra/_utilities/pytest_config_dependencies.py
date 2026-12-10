@@ -289,13 +289,14 @@ class FlextInfraUtilitiesPytestConfigDependencies:
 
             """
             model_type = type(value)
-            if not isinstance(model_type, p.ModelFields):
+            fields = getattr(model_type, "model_fields", None)
+            if not isinstance(fields, Mapping):
                 msg = (
                     f"{model_type.__qualname__} must expose model_fields "
                     "class metadata for config receipts"
                 )
                 raise TypeError(msg)
-            return model_type.model_fields
+            return fields
 
         def install(
             self,
