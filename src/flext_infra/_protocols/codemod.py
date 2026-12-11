@@ -392,6 +392,11 @@ class FlextInfraProtocolsCodemod:
             ...
 
         @property
+        def kind(self) -> tuple[t.NonEmptyStr, ...]:
+            """Native node kinds admitting a match."""
+            ...
+
+        @property
         def implementation_owner(self) -> tuple[t.NonEmptyStr, t.NonEmptyStr] | None:
             """Native module and primitive whose backend stays native."""
             ...
