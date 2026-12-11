@@ -234,7 +234,8 @@ class FlextInfraValidateFreshImport(s[bool]):
                 )
             body = "".join(
                 c.Infra.FRESH_IMPORT_EXPORT_IMPORT_CODE.format(
-                    package=plan.context.current_pkg
+                    package=plan.context.current_pkg,
+                    max_modules=config.Infra.codegen.fresh_import_max_modules,
                 )
                 + origin_code
                 + c.Infra.FRESH_IMPORT_EXPORT_RESOLVE_CODE.format(
@@ -247,7 +248,8 @@ class FlextInfraValidateFreshImport(s[bool]):
         else:
             body = (
                 c.Infra.FRESH_IMPORT_EXPORT_IMPORT_CODE.format(
-                    package=layout.package_name
+                    package=layout.package_name,
+                    max_modules=config.Infra.codegen.fresh_import_max_modules,
                 )
                 + origin_code
                 + c.Infra.FRESH_IMPORT_EXPORT_RESOLVE_CODE.format(
@@ -286,7 +288,10 @@ class FlextInfraValidateFreshImport(s[bool]):
                 m.Infra.FreshImportProbe(
                     subject=package,
                     code=FlextInfraValidateFreshImport._probe_prelude()
-                    + c.Infra.FRESH_IMPORT_EXPORT_IMPORT_CODE.format(package=package)
+                    + c.Infra.FRESH_IMPORT_EXPORT_IMPORT_CODE.format(
+                        package=package,
+                        max_modules=config.Infra.codegen.fresh_import_max_modules,
+                    )
                     + origin_code
                     + c.Infra.FRESH_IMPORT_EXPORT_RESOLVE_CODE.format(
                         exports=(),

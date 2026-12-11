@@ -214,7 +214,20 @@ class FlextInfraConstantsSharedInfra:
         FlextInfraConstantsCheck.PYTEST_PROFILE_CLOCK_MODULE
     )
     FRESH_IMPORT_EXPORT_IMPORT_CODE: ClassVar[str] = (
+        "_modules_before = set(sys.modules)\n"
         "module = importlib.import_module({package!r})\n"
+        "_modules_loaded = set(sys.modules) - _modules_before\n"
+        "if len(_modules_loaded) > {max_modules!r}:\n"
+        "    raise ImportError(\n"
+        "        f'{{module.__name__}}: the import added {{len(_modules_loaded)}} '\n"
+        "        f'modules, over the {{max_modules!r}} budget'\n"
+        "    )\n"
+        "_eager = [n for n in getattr(module, '__all__', ()) if n in vars(module)]\n"
+        "if _eager:\n"
+        "    raise ImportError(\n"
+        "        f'{{module.__name__}}: pre-discovery bound {{_eager[:5]}} '\n"
+        "        'before the first access'\n"
+        "    )\n"
     )
     # The origin gate runs between the import and the name resolution: a
     # module loaded from outside this checkout must fail with the origin
