@@ -209,15 +209,14 @@ class TestsFlextInfraAuditorStaleSymbols:
             (
                 '"""Demo package."""\n\n'
                 "from typing import TYPE_CHECKING\n\n"
-                "from demo_pkg._exports import DEMO_PUBLIC_EXPORTS\n"
                 "from flext_core.lazy import install_lazy_exports\n\n"
                 "if TYPE_CHECKING:\n"
                 "    from demo_pkg.facade import LiveSymbol as LiveSymbol\n\n"
+                "__all__ = (\"LiveSymbol\",)\n\n"
                 "install_lazy_exports(\n"
                 "    __name__,\n"
                 "    globals(),\n"
                 "    {},\n"
-                "    public_exports=DEMO_PUBLIC_EXPORTS,\n"
                 ")\n"
             ),
         )
@@ -264,33 +263,10 @@ class TestsFlextInfraAuditorStaleSymbols:
             package_root / "__init__.py",
             (
                 '"""Demo package."""\n\n'
-                "from demo_pkg._exports import DEMO_LAZY_IMPORTS, DEMO_PUBLIC_EXPORTS\n"
                 "from flext_core.lazy import install_lazy_exports\n\n"
-                "install_lazy_exports(\n"
-                "    __name__,\n"
-                "    globals(),\n"
-                "    DEMO_LAZY_IMPORTS,\n"
-                "    public_exports=DEMO_PUBLIC_EXPORTS,\n"
-                ")\n"
-            ),
-        )
-        self._write(
-            package_root / "_exports.py",
-            (
-                '"""Demo export registry."""\n\n'
-                "from demo_pkg._exports_part import DEMO_LAZY_IMPORTS_PART\n\n"
-                "DEMO_LAZY_IMPORTS = {**DEMO_LAZY_IMPORTS_PART}\n"
-                'DEMO_PUBLIC_EXPORTS: tuple[str, ...] = ("LiveSymbol",)\n'
-            ),
-        )
-        self._write(
-            package_root / "_exports_part.py",
-            (
-                '"""Demo export registry part."""\n\n'
-                "from flext_core.lazy import build_lazy_import_map\n\n"
-                "DEMO_LAZY_IMPORTS_PART = build_lazy_import_map(\n"
-                "    {'.facade': ('LiveSymbol',)},\n"
-                ")\n"
+                "_LAZY_IMPORTS = {\"LiveSymbol\": \".facade\"}\n"
+                "__all__ = (\"LiveSymbol\",)\n\n"
+                "install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)\n"
             ),
         )
         self._write_demo_facade(package_root)
