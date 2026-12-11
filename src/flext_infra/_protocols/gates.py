@@ -474,12 +474,16 @@ class FlextInfraProtocolsGates:
 
         @property
         def tree_sha(self) -> str | None:
-            """Observed start commit tree."""
+            """Worktree tree the gates read at start."""
             ...
 
         @property
         def dirty(self) -> bool | None:
-            """Observed start WIP state."""
+            """Structural member projected from the owning model.
+
+            True when any submodule worktree has local changes at start; an
+            uninitialised submodule has no worktree and is clean.
+            """
             ...
 
         @property
@@ -494,12 +498,16 @@ class FlextInfraProtocolsGates:
 
         @property
         def after_tree_sha(self) -> str | None:
-            """Observed end commit tree."""
+            """Worktree tree observed after the run."""
             ...
 
         @property
         def after_dirty(self) -> bool | None:
-            """Observed end WIP state."""
+            """Structural member projected from the owning model.
+
+            True when any submodule worktree has local changes after the run; an
+            uninitialised submodule has no worktree and is clean.
+            """
             ...
 
     @runtime_checkable
@@ -567,12 +575,16 @@ class FlextInfraProtocolsGates:
 
         @property
         def tree_sha(self) -> str | None:
-            """Observed committed tree."""
+            """Worktree tree the gates read."""
             ...
 
         @property
         def dirty(self) -> bool | None:
-            """Observed tracked and untracked WIP."""
+            """Structural member projected from the owning model.
+
+            True when any submodule worktree has local changes at start; an
+            uninitialised submodule has no worktree and is clean.
+            """
             ...
 
         @property
