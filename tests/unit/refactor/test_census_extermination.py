@@ -206,6 +206,38 @@ class TestsFlextInfraCensusExtermination:
         tm.that(by_kind["wrapper"].reason, eq="requires delegation proof")
 
     @staticmethod
+    def test_one_call_helper_is_classified_with_its_inline_cure(
+        tmp_path: Path,
+    ) -> None:
+        """One-call helpers carry the inline cure; repeated parameters reject."""
+        path = tmp_path / "helpers.py"
+        source = (
+            "def clone(value):\n"
+            "    return factory(value, 1)\n"
+            "def doubled(value):\n"
+            "    return formatter(value, value)\n"
+        )
+        _aliases, _duplicates, shortest = FlextInfraRefactorCensus.extermination_rows(
+            sources={path: source},
+            objects=(
+                TestsFlextInfraCensusExtermination._object(
+                    path, "clone", kind="function"
+                ),
+                TestsFlextInfraCensusExtermination._object(
+                    path, "doubled", kind="function"
+                ),
+            ),
+            duplicates=(),
+            census_kinds=frozenset({"helper"}),
+        )
+        by_target = {row.target: row for row in shortest}
+        tm.that(by_target["clone"].kind, eq="single-statement")
+        tm.that(by_target["clone"].canonical_form, eq="factory(value, 1)")
+        tm.that(by_target["clone"].cure, eq="inline-helper")
+        # A parameter evaluated more than once cannot be inlined safely.
+        tm.that("doubled" in by_target, eq=False)
+
+    @staticmethod
     def test_canonical_rebinds_shells_and_entrypoints_are_lawful(
         tmp_path: Path,
     ) -> None:
