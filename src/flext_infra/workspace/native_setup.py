@@ -6,8 +6,6 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from typing import cast
-
 import base64
 import platform
 import shutil
@@ -16,6 +14,7 @@ import sys
 import tempfile
 from importlib.metadata import distribution
 from pathlib import Path
+from typing import cast
 
 from flext_cli import config as cli_config
 
@@ -124,9 +123,7 @@ class FlextInfraNativeSetup:
         cwd: Path,
         options: p.Cli.ProcessOptions,
     ) -> str:
-        result = cast(
-            "p.Cli.CommandBytesOutput",
-            u.Cli.run(
+        result = u.Cli.run(
             argv,
             m.Cli.RunRequest.model_validate({
                 **m.Cli.ProcessOptions.model_validate(
