@@ -133,7 +133,9 @@ class TestsFlextInfraPytestRunnerZeroTest:
             "testmon_db": testmon_db,
             "apply_changes": True,
             "slow_phase": slow_phase,
-            "target_file": target_file,
+            "target_selection": (
+                (str(target_file),) if target_file is not None else ()
+            ),
             "run_timeout_seconds": timeout,
             "termination_grace_seconds": policy.termination_grace_seconds,
         })

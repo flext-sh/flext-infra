@@ -346,8 +346,8 @@ class FlextInfraProtocolsGates:
             ...
 
         @property
-        def target_file(self) -> Path | None:
-            """Original selected test file."""
+        def target_selection(self) -> tuple[str, ...]:
+            """Original selected test entries."""
             ...
 
         @property

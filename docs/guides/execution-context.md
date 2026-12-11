@@ -2020,8 +2020,9 @@ the complete applicable population
 The 2026-10-26 operator order supersedes the forced complete-run behavior:
 unchanged tests are not rerun merely because the verb was invoked again. Selection
 and execution share one persistent database and aggregate deadline, with no second
-execution pass. The common catalog has no manual
-file selector. When the selection cannot finish inside the invocation deadline (a
+execution pass. The only selector of the common catalog is the typed `TESTS`
+list of `make tests`, validated at the CLI boundary. When the selection
+cannot finish inside the invocation deadline (a
 new Testmon environment selects the whole population), the run stops at its suite
 stop instant and reports `outcome=incomplete`, after Testmon has made every
 executed result durable: under xdist through the shutdown marker, in a single
@@ -3463,7 +3464,7 @@ cases passing on 2026-12-07 through the then-declared focused route:
 That receipt belongs to the historical revision. The current reconciliation retains
 the test sources and markers and removes the ad hoc `post-tests` selector hook.
 The declared CI sequence is `make setup`, `make check` and `make tests`; normal
-Testmon selection remains owned by the test runner. A manual file selector is not
+Testmon selection remains owned by the test runner. The `TESTS` selector is not
 a new closure gate or proof that the current candidate exercised those ten cases.
 Native generation remains a separate operation, never a test-hook side effect.
 
@@ -4952,10 +4953,9 @@ ignored by `.gitignore`. The runner binds Testmon to that path for selection and
 execution, even when pytest discovers a nested configuration root. The same
 path goes into the run receipt and SQLite integrity inspection. The runner
 discards an inherited `TESTMON_DATAFILE` value.
-The explicit single-file operation runs that file once and records it in the
-same database. The file uses the full execution mode with per-item deadlines,
-including for its declared slow tests. It has no aggregate deadline even when
-the caller originally constructed the runner for incremental execution.
+A declared `TESTS` selection runs exactly its entries once and records them in the
+same database. It uses the full execution mode with per-item deadlines, including
+for its declared slow tests, and keeps the configured suite deadline.
 No empty marker phase is invoked or converted to success. Zero execution is accepted
 only as an integrity-checked cache hit with complete inventory/deselection accounting.
 The SQLite owner checkpoints and checks the integrity of that database before

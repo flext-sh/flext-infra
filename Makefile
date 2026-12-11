@@ -242,9 +242,11 @@ override export PROJECT_ROOT := $(MAKEFILE_ROOT)
 # reader needs (flext-s2ugf.2.5). Set before any parse-time Mise read.
 override MISE_PATH_LIST_SEPARATOR := $(if $(filter Windows_NT,$(OS)),;,:)
 override export MISE_TRUSTED_CONFIG_PATHS := $(PROJECT_ROOT)/.mise.toml
-# The common tests verb always runs the complete configured target. Its suite
-# cannot be narrowed by a caller's environment or command-line assignment.
+# The common tests verb runs the complete configured target. Only the typed
+# TESTS selection of `make tests` narrows it, through the CLI boundary that
+# validates every entry; the target itself is never caller-selectable.
 override export FLEXT_PYTEST_TARGET_RAW := tests
+override export TESTS := $(value TESTS)
 # === SECTION: REPOSITORY_ROOT isolation (managed) ===
 # Source: authenticated physical Git boundary and governed native UV membership.
 # Discovery clears repository selectors inherited from recursive Make before
@@ -815,8 +817,8 @@ VERB_ARGUMENTS_check-full :=
 VERB_DESCRIPTION_lints := Read-only fast format, lint and type check of this repository (Ruff format check, Ruff lint and Pyrefly) without convergence, generation or tests.
 VERB_ARGUMENTS_lints :=
 
-VERB_DESCRIPTION_tests := Run native incremental tests through the persistent Testmon selection.
-VERB_ARGUMENTS_tests :=
+VERB_DESCRIPTION_tests := Run native incremental tests through the persistent Testmon selection; TESTS="<path-or-node-id> ..." runs exactly that selection inside the test root, slow-marked items included, under the same per-test and run budgets.
+VERB_ARGUMENTS_tests := TESTS
 
 VERB_DESCRIPTION_tests-full := Run the complete selected inventory once and record it in Testmon.
 VERB_ARGUMENTS_tests-full :=
@@ -1322,13 +1324,21 @@ _builtin_converge_all: _builtin_require_environment
 		before="$$after"; \
 	done
 
+# TESTS crosses the shell boundary as environment data: it is split on
+# whitespace only, never globbed or parsed as shell, and each entry becomes one
+# literal `--tests` argument validated by the typed CLI boundary.
 _builtin_tests_all: _builtin_require_environment
-	@FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/.reports/tests/route.pstats" $(PROJECT_FLEXT_INFRA) workspace tests --repository-root "$(PROJECT_ROOT)" --scope "self"
+	@set -eu; set -f; \
+	set --; \
+	for entry in $$TESTS; do set -- "$$@" --tests "$$entry"; done; \
+	FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/.reports/tests/route.pstats" $(PROJECT_FLEXT_INFRA) workspace tests --repository-root "$(PROJECT_ROOT)" --scope "self" "$$@"
 
 _builtin_tests_full_all: _builtin_require_environment
+	@$(if $(value TESTS),$(error TESTS selects only the tests verb, not tests-full)):
 	@FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/.reports/tests/route.pstats" $(PROJECT_FLEXT_INFRA) workspace tests-full --repository-root "$(PROJECT_ROOT)" --scope "self"
 
 _builtin_tests_harness_all: _builtin_require_environment
+	@$(if $(value TESTS),$(error TESTS selects only the tests verb, not tests-harness)):
 	@FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/.reports/tests/route.pstats" $(PROJECT_FLEXT_INFRA) workspace tests-harness --repository-root "$(PROJECT_ROOT)" --scope "self"$(if $(MARKER), --marker "$$MARKER")
 
 # The private formatting phase is format-only: ruff formats Python, the

@@ -324,8 +324,8 @@ class FlextInfraModelsGates(FlextInfraModelsDuplication):
             c.Infra.PytestExecutionMode, m.Field(description="Native test operation")
         ]
         target: Annotated[Path, m.Field(description="Repository-relative test root")]
-        target_file: Annotated[
-            Path | None, m.Field(description="Original selected test file")
+        target_selection: Annotated[
+            tuple[str, ...], m.Field(description="Original selected test entries")
         ]
         ci_context: Annotated[bool, m.Field(description="Original CI selection")]
         slow_phase: Annotated[bool, m.Field(description="Original slow-test phase")]
@@ -335,8 +335,11 @@ class FlextInfraModelsGates(FlextInfraModelsDuplication):
 
         @m.model_validator(mode="after")
         def _validate_targets(self) -> Self:
-            for path in (self.target, self.target_file):
-                if path is not None and (path.is_absolute() or ".." in path.parts):
+            for path in (
+                self.target,
+                *(Path(entry.partition("::")[0]) for entry in self.target_selection),
+            ):
+                if path.is_absolute() or ".." in path.parts:
                     msg = "original test selection must remain repository-relative"
                     raise ValueError(msg)
             return self
