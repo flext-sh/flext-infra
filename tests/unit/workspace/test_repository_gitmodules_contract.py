@@ -11,6 +11,8 @@ from pathlib import Path
 from flext_infra.workspace import FlextInfraWorkspaceDetector
 from tests import c, tm, u
 
+pytestmark = c.Tests.MARK.slow
+
 
 class TestsFlextInfraRepositoryGitmodulesContract:
     """Prove the declared .gitmodules contract and its provider identity."""

@@ -15,6 +15,9 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
 
+pytestmark = c.Tests.MARK.slow
+
+
 class TestsFlextInfraSetupOperationBatch:
     """Repository scopes retain independent failures and successful real effects."""
 
