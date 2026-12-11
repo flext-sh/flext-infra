@@ -1,0 +1,90 @@
+id: rewire-cli-run-variants
+valid:
+- |
+  from flext_cli import m, u
+  outcome = u.Cli.run(command, m.Cli.RunRequest(cwd=root))
+- |
+  from flext_cli import m, u
+  outcome = u.Cli.run(command, m.Cli.RunRequest(cwd=root, check=False))
+- |
+  from flext_cli import u
+  outcome = other.run_raw(command, cwd=root)
+- |
+  from flext_cli import u
+  outcome = u.Cli.capture_all(command, cwd=root)
+- |
+  # the facade is not bound as the plain name `u`: the emitted text would be unbound
+  import flext_cli
+  outcome = flext_cli.u.Cli.run_raw(command, cwd=root)
+- |
+  from flext_cli import u
+  outcome = u.Cli.run_raw(command, root)
+- |
+  from flext_cli import u
+  outcome = u.Cli.run_raw(command, **launch)
+- |
+  from flext_cli import u
+  outcome = u.Cli.capture(command, capture=False)
+- |
+  from flext_cli import u
+  outcome = u.Cli.run_checked(command, options=launch_options)
+- |
+  from flext_cli import u
+  outcome = u.Cli.run_raw(
+      command,
+      # kept: a comment inside the call has no argument to move with
+      cwd=root,
+  )
+- |
+  from flext_cli import u
+  outcome = u.Cli.run_raw(command, cwd=root, options=m.Cli.ProcessOptions(**launch))
+- |
+  from flext_cli import u
+  outcome = u.Cli.run_to_file(command, target, cwd=root)
+invalid:
+- |
+  from flext_cli import u
+  outcome = u.Cli.run_raw(command, cwd=root)
+- |
+  from flext_cli import u
+  outcome = u.Cli.run_live(command, options=m.Cli.ProcessOptions(env=environment), cwd=root)
+- |
+  from flext_cli import u
+  outcome = u.Cli.run_checked(command, timeout=30, options=m.Cli.ProcessOptions(input_data=payload), cwd=root)
+- |
+  from flext_cli import u
+  outcome = u.Cli.run_to_file(command, timeout=30, cwd=root, output_file=target)
+- |
+  from flext_cli import u
+  outcome = u.Cli.run_raw(command, options=m.Cli.ProcessOptions())
+- |
+  from flext_cli import u
+  outcome = u.Cli.run_raw(command, cwd=root, timeout=30)
+- |
+  from flext_cli import u
+  outcome = u.Cli.run_raw(command)
+- |
+  from flext_cli import u
+  outcome = u.Cli.run_checked(command, cwd=root)
+- |
+  from flext_cli import u
+  outcome = u.Cli.run_live(command, cwd=root)
+- |
+  from flext_cli import u
+  outcome = u.Cli.capture(command, cwd=root)
+- |
+  from flext_cli import u
+  outcome = u.Cli.run_bytes(command, cwd=root)
+- |
+  from flext_cli import u
+  outcome = u.Cli.run_to_file(command, output_file=target, cwd=root)
+- |
+  from flext_cli import u
+  outcome = u.Cli.run_raw(command, cwd=root, options=m.Cli.ProcessOptions(env=environment))
+- |
+  from flext_cli import u
+  outcome = u.Cli.capture(
+      [c.Infra.GIT, "rev-parse", c.Infra.GIT_HEAD],
+      options=m.Cli.ProcessOptions(env=environment, input_data=payload),
+      cwd=root,
+  )

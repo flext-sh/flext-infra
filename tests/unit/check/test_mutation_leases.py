@@ -6,7 +6,6 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from flext_infra.gates import FlextInfraGatesRuffFormat
@@ -62,7 +61,7 @@ class TestsFlextInfraMutationLeases:
             apply_fixes=True,
             selected_files=(target,) if not git_owned else (),
         )
-        with ThreadPoolExecutor(max_workers=1) as pool:
+        with u.Infra.bounded_pool(1) as pool:
             with u.Cli.file_changes_lock(u.Infra.mutation_lock_path(root).unwrap()):
                 applied = pool.submit(gate.fix, root, context)
                 with u.Tests.raises(TimeoutError):

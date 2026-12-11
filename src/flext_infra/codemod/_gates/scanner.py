@@ -6,8 +6,6 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import concurrent.futures
-import os
 import sys
 import tempfile
 from collections.abc import Mapping, MutableMapping, Sequence
@@ -108,26 +106,20 @@ class FlextInfraModGateScanner(FlextInfraModGateFixtures, FlextInfraModGateFindi
         )
 
     @classmethod
-    def _scan_batch_workers(cls, batch_count: int) -> int:
-        """Bound concurrent batch subprocesses to available CPU headroom.
+    def _scan_batch_workers(cls, batch_count: int, remaining: int | None) -> int:
+        """Bound concurrent batch subprocesses to the execution budget.
+
+        Each batch worker scans with the pool's ``share`` as its thread budget,
+        so workers times scan threads stay inside the budget.
 
         Returns:
             Number of concurrent batch workers.
 
         """
-        if batch_count <= 1:
-            return 1
-        cpu_budget = (
-            os.process_cpu_count() or config.Infra.codegen.lint_snapshot_workers
-        )
-        sg_threads = max(1, u.Infra.ast_grep_scan_threads())
-        return max(
-            1,
-            min(
-                batch_count,
-                config.Infra.codegen.lint_snapshot_workers,
-                max(2, cpu_budget // sg_threads),
-            ),
+        return u.Infra.pool_width(
+            config.Infra.codegen.lint_snapshot_workers,
+            items=batch_count,
+            remaining=remaining,
         )
 
     @classmethod
@@ -207,7 +199,7 @@ class FlextInfraModGateScanner(FlextInfraModGateFixtures, FlextInfraModGateFindi
             scanned = cls._scan_batch(
                 root,
                 ruleset,
-                (batch, context),
+                (batch, context, context.parallel_share),
                 directory / str(start),
                 artifact_root=artifact_root,
             )
@@ -277,10 +269,10 @@ class FlextInfraModGateScanner(FlextInfraModGateFixtures, FlextInfraModGateFindi
                 frozenset[Path],
             ]
         ] = []
-        workers = cls._scan_batch_workers(len(indexed_batches))
+        workers = cls._scan_batch_workers(len(indexed_batches), context.parallel_share)
         pending = iter(indexed_batches)
         stopped = False
-        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+        with u.Infra.bounded_pool(workers, remaining=context.parallel_share) as pool:
             while not stopped and (wave := tuple(islice(pending, workers))):
                 futures = tuple(
                     (
@@ -289,7 +281,7 @@ class FlextInfraModGateScanner(FlextInfraModGateFixtures, FlextInfraModGateFindi
                             cls._scan_batch,
                             root,
                             ruleset,
-                            (batch, context),
+                            (batch, context, pool.share),
                             directory / str(start),
                             artifact_root=artifact_root,
                         ),
@@ -446,7 +438,7 @@ class FlextInfraModGateScanner(FlextInfraModGateFixtures, FlextInfraModGateFindi
         cls,
         root: Path,
         ruleset: p.Infra.CodemodRuleset,
-        selection: tuple[frozenset[Path], p.Infra.ModScanSourceContext],
+        selection: tuple[frozenset[Path], p.Infra.ModScanSourceContext, int | None],
         scratch: Path,
         *,
         artifact_root: Path,
@@ -459,11 +451,14 @@ class FlextInfraModGateScanner(FlextInfraModGateFixtures, FlextInfraModGateFindi
     ]:
         """Scan one batch of uncached sources in one native invocation.
 
+        The selection's last member is the batch pool's ``share``; ``None`` lets
+        the scan use the whole execution budget.
+
         Returns:
             The batch's native stderr receipt, outcome and per-source records.
 
         """
-        batch, context = selection
+        batch, context, remaining = selection
         scanned_file, stderr_file = (
             scratch.with_name(f"{scratch.name}-{name}")
             for name in ("scanned", "stderr")
@@ -476,7 +471,8 @@ class FlextInfraModGateScanner(FlextInfraModGateFixtures, FlextInfraModGateFindi
                 targets=tuple(
                     path.relative_to(root).as_posix() for path in sorted(batch)
                 ),
-                json_stream=True,
+                flags=(c.Infra.SG_JSON_STREAM,),
+                remaining=remaining,
             ),
             outputs=(scanned_file, stderr_file, artifact_root),
             finding_exit_code=1,

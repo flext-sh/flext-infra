@@ -45,21 +45,14 @@ class TestsFlextInfraLazyInitProcessing:
         tm.that(result, eq=0)
         tm.that(content, contains='"m": ".models"')
         tm.that(content, contains="install_lazy_exports(")
-        tm.that(content, contains="__all__: tuple[str, ...]")
+        tm.that(content, contains='__all__ = ("m",)')
         compile(content, "__init__.py", "exec")
 
     @staticmethod
     def test_check_only_reports_drift_without_writing(tmp_path: Path) -> None:
         """Report initializer drift while preserving every source byte."""
-        repository_root, package_root = u.Tests.create_lazy_init_workspace(tmp_path)
-        u.Tests.write_lazy_init_namespace_module(
-            package_root / "models.py",
-            class_name="FlextTestsModels",
-            alias="m",
-        )
-        init_path = package_root / c.Infra.INIT_PY
+        _, _, init_path, service = u.Tests.lazy_init_scenario(tmp_path)
         original = init_path.read_bytes()
-        service = u.Tests.create_lazy_init_service(repository_root)
 
         result = service.plan_files()
 
@@ -163,7 +156,7 @@ class TestsFlextInfraLazyInitProcessing:
         tm.that(apply_result, eq=0)
         for content in contents:
             tm.that(content, contains="install_lazy_exports(")
-            tm.that(content, contains="__all__: tuple[str, ...]")
+            tm.that(content, contains="__all__ = (")
         level_four_imports = {
             (node.module, alias.name)
             for node in ast.walk(ast.parse(contents[-1]))

@@ -396,11 +396,6 @@ class FlextInfraProtocolsConfigMake:
             """Inherited selectors excluded from native project execution."""
             ...
 
-        @property
-        def setup_timeout_seconds(self) -> int:
-            """Native environment installation wall-time budget."""
-            ...
-
     @runtime_checkable
     class MakeHarnessSpec(MakeExecutionSpec, Protocol):
         """Structural data contract projected from the owning model."""
@@ -410,17 +405,6 @@ class FlextInfraProtocolsConfigMake:
             self,
         ) -> FlextInfraProtocolsConfigMake.MakeHarnessSpecTestmonCacheSpec:
             """Testmon's native database filename and runner paths."""
-            ...
-
-        @property
-        def executor_environment(
-            self,
-        ) -> FlextInfraProtocolsConfigMake.MakeHarnessSpecExecutorEnvironmentSpec:
-            """Structural member projected from the owning model.
-
-            Isolated environment that runs the residual flext-infra upgrade step
-            without importing the project.
-            """
             ...
 
         @property
@@ -513,35 +497,14 @@ class FlextInfraProtocolsConfigMake:
             ...
 
     @runtime_checkable
-    class MakeHarnessSpecExecutorEnvironmentSpec(
-        FlextInfraProtocolsConfigContract.ConfigContract, Protocol
-    ):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def directory(self) -> Path:
-            """Runtime-root-relative executor environment."""
-            ...
-
-        @property
-        def dependency_group(self) -> t.NonEmptyStr:
-            """Dependency group whose frozen closure pins flext-infra."""
-            ...
-
-    @runtime_checkable
     class MakeAdmissionOverrideSpec(
         FlextInfraProtocolsConfigContract.ConfigContract, Protocol
     ):
         """Structural data contract projected from the owning model."""
 
         @property
-        def max_load5(self) -> t.PositiveFloat | None:
-            """Highest 5-minute load average that admits the verb."""
-            ...
-
-        @property
         def max_processes(self) -> t.PositiveInt | None:
-            """CPU limit of each verb recipe."""
+            """Worker limit of each verb recipe."""
             ...
 
     @runtime_checkable
@@ -551,13 +514,8 @@ class FlextInfraProtocolsConfigMake:
         """Structural data contract projected from the owning model."""
 
         @property
-        def max_load5(self) -> t.PositiveFloat:
-            """Highest 5-minute load average that admits the verb."""
-            ...
-
-        @property
         def max_processes(self) -> t.PositiveInt:
-            """CPU limit of each verb recipe."""
+            """Worker limit of each verb recipe."""
             ...
 
     @runtime_checkable
@@ -568,8 +526,17 @@ class FlextInfraProtocolsConfigMake:
         def host_load_gate(self) -> bool:
             """Structural member projected from the owning model.
 
-            Whether rendered verbs refuse above max_load5; false only for test-
-            fabric fixture projects (ADR-032).
+            Whether verbs point the gate queue at the host pressure snapshot; false
+            only for test-fabric fixture projects (ADR-032).
+            """
+            ...
+
+        @property
+        def pressure_file(self) -> str:
+            """Structural member projected from the owning model.
+
+            ADR-0044 pressure snapshot path under $XDG_STATE_HOME (default
+            ~/.local/state).
             """
             ...
 
@@ -580,24 +547,6 @@ class FlextInfraProtocolsConfigMake:
             t.NonEmptyStr, FlextInfraProtocolsConfigMake.MakeAdmissionOverrideSpec
         ]:
             """Explicit per-verb exceptions to the defaults."""
-            ...
-
-        @property
-        def gated_verbs(self) -> tuple[t.NonEmptyStr, ...]:
-            """Structural member projected from the owning model.
-
-            Heavy verb forms the load gate refuses above max_load5; every other verb
-            always starts inside the run limits.
-            """
-            ...
-
-        @property
-        def refusal_guidance(self) -> tuple[str, ...]:
-            """Structural member projected from the owning model.
-
-            Lighter-route guidance printed with every refusal; plain Make text
-            without '$', '#' or newlines.
-            """
             ...
 
         @property

@@ -77,6 +77,7 @@ class TestsFlextInfraCiWorkflowCiRows:
     @c.Tests.MARK.parametrize(
         "profile", [c.Infra.MakeProfile.STANDALONE, c.Infra.MakeProfile.WORKSPACE]
     )
+    @c.Tests.MARK.slow
     def test_ci_runs_only_the_declared_ci_rows(
         profile: c.Infra.MakeProfile,
     ) -> None:
@@ -205,6 +206,7 @@ class TestsFlextInfraCiWorkflowCiRows:
     @c.Tests.MARK.parametrize(
         "profile", [c.Infra.MakeProfile.STANDALONE, c.Infra.MakeProfile.WORKSPACE]
     )
+    @c.Tests.MARK.slow
     def test_docs_runs_the_primary_check_once(profile: c.Infra.MakeProfile) -> None:
         """The docs workflow runs one unconditional primary check."""
         root, spec = TestsFlextInfraCiWorkflowCiRows._spec(profile)

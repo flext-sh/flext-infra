@@ -586,10 +586,10 @@ class FlextInfraPytestRunnerReports(FlextInfraPytestRunnerBase):
             # suite.
             names = (
                 ("inventory",)
-                # A whole-target run (the declared single file) collects its
+                # A whole-target run (the declared selection) collects its
                 # inventory directly and never runs a separate selection
                 # collection, so only the inventory receipt exists.
-                if self.target_file is not None and selection_plan.inventory_collected
+                if bool(self.target_selection) and selection_plan.inventory_collected
                 else (
                     ("selection",)
                     if context.execution_mode.is_incremental

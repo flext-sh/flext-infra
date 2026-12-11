@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, ClassVar
 from flext_cli import u
 
 from flext_infra import FlextInfraSettings, c, config, m, r
+from flext_infra._utilities import FlextInfraUtilitiesExecutionBudget
 
 if TYPE_CHECKING:
     from flext_infra import p, t
@@ -24,7 +25,7 @@ if os.name != "nt":
     import pwd
 
 
-class FlextInfraUtilitiesBase:
+class FlextInfraUtilitiesBase(FlextInfraUtilitiesExecutionBudget):
     """Base utilities for flext-infra project.
 
     Provides primitive helpers used across all infra utility subclasses.
@@ -285,15 +286,12 @@ class FlextInfraUtilitiesBase:
                 return kind
         return None
 
-    @staticmethod
-    def ast_grep_scan_threads() -> int:
-        """Declared ast-grep scan threads, bounded by the CPUs this process may use.
-
-        The Make admission prelude exports ``PYTHON_CPU_COUNT`` with the verb's
-        declared CPUs, so the process CPU count carries that limit (ADR-032).
+    @classmethod
+    def ast_grep_scan_threads(cls, *, remaining: int | None = None) -> int:
+        """Declared ast-grep scan threads, bounded by the width left to this run.
 
         Returns:
-            ``min(declared scan_threads, os.process_cpu_count())``.
+            The declared ``scan_threads`` as a pool width.
 
         """
         declared = getattr(
@@ -301,7 +299,7 @@ class FlextInfraUtilitiesBase:
             "scan_threads",
             config.Infra.codegen.make.scan_threads,
         )
-        return min(declared, os.process_cpu_count() or declared)
+        return cls.pool_width(declared, remaining=remaining)
 
     @staticmethod
     def ast_grep_scan_command(
@@ -309,10 +307,14 @@ class FlextInfraUtilitiesBase:
         *,
         rule_ids: Sequence[str] = (),
         targets: Sequence[str] = (".",),
-        json_stream: bool = False,
-        update_all: bool = False,
+        flags: Sequence[str] = (),
+        remaining: int | None = None,
     ) -> Sequence[str]:
         """Build one ast-grep scan command with explicit cwd-relative targets.
+
+        ``flags`` are extra native scan flags (JSON stream, update-all);
+        ``remaining`` is the width the calling pool left to this scan (its
+        ``share``); omitted, the scan may use the whole execution budget.
 
         Returns:
             The resulting ``Sequence[str]``.
@@ -345,7 +347,7 @@ class FlextInfraUtilitiesBase:
         ]
         command.extend([
             c.Infra.SG_THREADS_FLAG,
-            str(FlextInfraUtilitiesBase.ast_grep_scan_threads()),
+            str(FlextInfraUtilitiesBase.ast_grep_scan_threads(remaining=remaining)),
         ])
         selected_rule_ids = (
             tuple(rule_ids)
@@ -364,10 +366,7 @@ class FlextInfraUtilitiesBase:
             c.Infra.SG_FILTER_FLAG,
             f"^(?:{rule_pattern})$",
         ])
-        if json_stream:
-            command.append("--json=stream")
-        if update_all:
-            command.append(c.Infra.SG_UPDATE_ALL)
+        command.extend(flags)
         command.extend(targets)
         return tuple(command)
 

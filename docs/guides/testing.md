@@ -5,13 +5,14 @@
 
 > Project profile: `flext-infra`
 
-<!-- Revision 2026-12-08.1; supersedes 2026-11-29.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-11-29.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
 - [Test design](#test-design)
 - [Pydantic and type checking](#pydantic-and-type-checking)
 - [Canonical execution](#canonical-execution)
+  - [Declared selection (TESTS)](#declared-selection-tests)
 - [Generated documentation](#generated-documentation)
 - [Execution budgets and the shared runner](#execution-budgets-and-the-shared-runner)
 - [Related guides](#related-guides)
@@ -49,9 +50,7 @@ environment. Do not assume another city's activation or connection settings.
 - For tests of generated Make recipes, the test fabric declares
   `make.admission.host_load_gate: false` in the fixture's untracked
   `config/codegen.local.yaml`. For tests of host load refusal, keep admission
-  enabled and exercise the refusal. *(Superseded 2026-12-10: admission waits in a
-  queue and never refuses; see the
-  ADR-032 amendment.)* Both cases retain the CPU and memory limits.
+  enabled and exercise the refusal. Both cases retain the CPU and memory limits.
 - Generated project bootstrap calls the shared `install_local_packages` owner
   directly at collection time. A per-project class that only forwards that call
   adds no behavior and duplicates the same implementation across the fleet.
@@ -60,10 +59,7 @@ environment. Do not assume another city's activation or connection settings.
   in tests, examples, or golden files.
 - Use real, bounded dependencies. Mocks, fakes, stubs, patching, monkeypatch mutation,
   and assertions about private construction are prohibited.
-- Preserve warning diagnostics and the runner's native gate verdict under
-  ADR-001.
-  A warning label alone does not establish failure. Unexpected skips, empty
-  collection, and suppressed failures remain red.
+- Treat warnings, unexpected skips, empty collection, and suppressed failures as red.
   Connectivity prerequisite skips follow root `AGENTS.md`, section "Production
   Readiness And Connectivity Tests"; they never prove the omitted service works.
 
@@ -104,10 +100,33 @@ make tests
 `make tests` discovers the complete applicable inventory and executes native
 incremental Testmon selection once, retaining the project's persistent database.
 It does not add a full rerun. The generated Make boundary fixes the population
-to the typed project/workspace declarations; caller variables cannot replace it
-with a file or narrower directory. The runner accounts for collection, selection,
+to the typed project/workspace declarations; caller variables cannot replace it.
+The runner accounts for collection, selection,
 execution and declared exclusions through its existing typed receipts. Never
 clear or replace the database, or invoke the underlying runner directly.
+
+### Declared selection (`TESTS`)
+
+A slice proves its own tests through Make with the one narrowing the boundary
+admits:
+
+```bash
+make tests TESTS="tests/unit/foo/test_bar.py tests/unit/baz/test_q.py::TestsQ::test_one"
+```
+
+`TESTS` is a whitespace-separated list that crosses the shell boundary as
+environment data: it is never parsed or globbed as shell, and each entry becomes
+one literal `--tests` argument of the typed `flext-infra workspace tests`
+option, which narrows the run to the owning repository. Each entry is a path inside the
+project's declared test root (`make.testmon_cache.target_directory`), optionally
+followed by a pytest node id after `::`. The boundary validates every entry once
+and fails loudly on an absolute or non-normalized path, a path outside the test
+root, a missing path, a symlink, or a node id on a directory. The run executes
+exactly the declared items: slow-marked tests are included and no marker
+deselection applies. The per-test budgets (`ordinary-timeout-seconds`,
+`slow-timeout-seconds`), the run deadline and host admission come from the same
+`tooling.yaml` policy as the unselected run. Without `TESTS`, `make tests` and
+`make tests-full` keep their Testmon semantics unchanged.
 
 The supported Testmon environment combines installed toolchain provenance, the
 elected pytest policy and the marker scope. Separating marker scopes preserves
@@ -156,18 +175,18 @@ fixtures declares that provisioning in its `custom.mk` `_custom-tests-harness`
 hook, which ends in `_builtin-tests-harness`.
 
 CI approval runs setup, the primary check, and `make tests` in the fast
-`GLOBAL_INCREMENTAL` mode. Marker selection in the
+`GLOBAL_INCREMENTAL` mode. The `fast_ci` rule of the
 [pytest runner command](https://github.com/flext-sh/flext-infra/blob/0.12.0-dev/src/flext_infra/validate/_pytest_runner/command.py)
-owns that scope, and the
+owns that mode, and the
 [CI workflow](https://github.com/flext-sh/flext-infra/blob/0.12.0-dev/.github/workflows/ci.yml)
 runs its approval steps.
-In CI, that mode deselects `slow` and the configured external-gate markers,
-including Docker and remote services. Local `make tests` also deselects `slow`;
-its external-gate applicability remains with the same runner owner.
-`make tests-full` retains applicable `slow` items; harness gates keep their
-separate execution scope.
+That mode deselects `slow` and the configured external-gate markers, including
+Docker and remote services. Local `make tests` and `make tests-full` retain
+applicable `slow` items; harness gates keep their separate execution scope.
 The generated pre-commit hook runs the rows declared for its own context.
 No compatibility aliases or file selectors belong to these operations.
+Only `make tests` accepts the `TESTS` selector; `tests-full` and `tests-harness`
+refuse it.
 
 The complete suite retains its declared services, network access and authentication
 requirements. Connectivity prerequisite skips follow root `AGENTS.md`; they never
@@ -282,10 +301,9 @@ without receipts every test depends on every config file and each run reselects
 the whole suite. A fresh checkout starts with an empty database, so its first
 runs select every applicable item in the elected marker scope; each run stores the
 results its workers flushed, and the
-selection shrinks until a run fits the suite budget. Expensive selected tests
-delay that warm-up. A test over the ordinary budget is repaired or receives its
-declared `slow` classification; its acceptance must come from a mode that actually
-selects it.
+selection shrinks until a run fits the suite budget. Slow tests delay that warm-up
+directly, which is why a test over the ordinary budget is fixed or marked `slow`,
+never left to consume the suite clock.
 
 CLI coverage runs in-process through `u.Tests.cli_in_process`, which owns stream
 capture, the environment scope and termination-handler restoration; the caller keeps

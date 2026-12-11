@@ -15,11 +15,9 @@ if TYPE_CHECKING:
     from flext_infra._codemod.scan_cache import FlextInfraCodemodScanCache
 
 
-__all__: tuple[str, ...] = ("FlextInfraCodemodScanCache",)
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextInfraCodemodScanCache": ".scan_cache",
+}
+__all__ = ("FlextInfraCodemodScanCache",)
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {"FlextInfraCodemodScanCache": ".scan_cache"},
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

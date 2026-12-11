@@ -36,6 +36,15 @@ class FlextInfraModelsConfigRender(FlextInfraModelsConfigSonarcloud):
             tuple[t.NonEmptyStr, ...],
             m.Field(description="sonar.cpd.exclusions duplication-scope patterns"),
         ] = ()
+        additional_test_directories: Annotated[
+            tuple[t.NonEmptyStr, ...],
+            m.Field(
+                description=(
+                    "Repository-relative native test directories in addition to "
+                    "the Python test root; included as tests, never suppressed"
+                ),
+            ),
+        ] = ()
         api_url: Annotated[
             t.NonEmptyStr,
             m.Field(

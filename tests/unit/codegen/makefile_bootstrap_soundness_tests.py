@@ -134,34 +134,30 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         tm.that(check_body, lacks="--apply")
 
     @staticmethod
-    def test_upg_pre_resolution_executor_follows_declared_sources(
+    def test_upg_runs_flext_infra_from_the_runtime_environment(
         tmp_path: Path,
     ) -> None:
-        """The pre-resolution executor and lock honor the same scope."""
+        """Every upg flext_infra step uses the runtime interpreter; no side venv."""
         root, _ = u.Tests.render_make_environment(
-            tmp_path / "upg-executor", c.Infra.MakeProfile.STANDALONE
+            tmp_path / "upg-runtime", c.Infra.MakeProfile.STANDALONE
         )
         rendered = (root / "Makefile").read_text(encoding=c.DEFAULT_ENCODING)
-        tm.that(
-            rendered,
-            has=(
-                "SYNC_UPGRADE_EXECUTOR_PRE_RESOLUTION_RECIPE = "
-                "$(call SYNC_UPGRADE_EXECUTOR_WITH,--no-frozen $(UV_UPGRADE_ARGS))"
-            ),
-        )
-        tm.that(
-            rendered,
-            has=(
-                "SYNC_UPGRADE_EXECUTOR_RECIPE = "
-                "$(call SYNC_UPGRADE_EXECUTOR_WITH,--frozen)"
-            ),
-        )
         lifecycle = rendered.split("_upg_lifecycle:", 1)[1].split("\n\n", 1)[0]
-        tm.that(lifecycle, has="$(UV) lock $(UV_UPGRADE_ARGS)")
-        tm.ok(
-            lifecycle.index("SYNC_UPGRADE_EXECUTOR_PRE_RESOLUTION_RECIPE")
-            < lifecycle.index("$(SYNC_UPGRADE_EXECUTOR_RECIPE)")
+        tm.that(
+            rendered,
+            has="override FLEXT_INFRA_PYTHON := $(RUNTIME_PYTHON)",
         )
+        tm.that(
+            rendered,
+            has=(
+                "override RUNTIME_VENV := "
+                f"$(RUNTIME_ROOT)/{c.Infra.ENVIRONMENT_DIRECTORY}"
+            ),
+        )
+        for verb in ("cooldown-admission", "upg-bounds", "verify-pin-convergence"):
+            tm.that(lifecycle, has=f"$(PROJECT_FLEXT_INFRA) deps {verb}")
+        tm.that(lifecycle, has="$(UV) lock $(UV_UPGRADE_ARGS)")
+        tm.that(rendered.lower(), lacks="executor")
 
     @staticmethod
     @c.Tests.MARK.parametrize("profile", list(c.Infra.MakeProfile))

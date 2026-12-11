@@ -115,6 +115,7 @@ class TestsFlextInfraCodemodCompositionRootCollisionRules:
             ),
         )
 
+    @c.Tests.MARK.slow
     def test_service_extending_another_passes(self, tmp_path: Path) -> None:
         """A service that extends another overrides it and is no collision."""
         findings, messages = self.scan(

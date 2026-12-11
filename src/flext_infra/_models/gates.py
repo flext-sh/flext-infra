@@ -7,7 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, ClassVar, Literal, Self
@@ -168,6 +168,15 @@ class FlextInfraModelsGates(FlextInfraModelsDuplication):
             ),
         ] = None
         reports_dir: Annotated[Path, m.Field(description="Reports output directory")]
+        parallel_share: Annotated[
+            t.PositiveInt | None,
+            m.Field(
+                description=(
+                    "Width the calling wave left to this gate (its worker share); "
+                    "absent lets the gate use the whole execution budget"
+                ),
+            ),
+        ] = None
         apply_fixes: Annotated[
             bool,
             m.Field(description="Execute supported repairs instead of checking"),
@@ -324,8 +333,8 @@ class FlextInfraModelsGates(FlextInfraModelsDuplication):
             c.Infra.PytestExecutionMode, m.Field(description="Native test operation")
         ]
         target: Annotated[Path, m.Field(description="Repository-relative test root")]
-        target_file: Annotated[
-            Path | None, m.Field(description="Original selected test file")
+        target_selection: Annotated[
+            tuple[str, ...], m.Field(description="Original selected test entries")
         ]
         ci_context: Annotated[bool, m.Field(description="Original CI selection")]
         slow_phase: Annotated[bool, m.Field(description="Original slow-test phase")]
@@ -335,8 +344,11 @@ class FlextInfraModelsGates(FlextInfraModelsDuplication):
 
         @m.model_validator(mode="after")
         def _validate_targets(self) -> Self:
-            for path in (self.target, self.target_file):
-                if path is not None and (path.is_absolute() or ".." in path.parts):
+            for path in (
+                self.target,
+                *(Path(entry.partition("::")[0]) for entry in self.target_selection),
+            ):
+                if path.is_absolute() or ".." in path.parts:
                     msg = "original test selection must remain repository-relative"
                     raise ValueError(msg)
             return self
@@ -474,10 +486,20 @@ class FlextInfraModelsGates(FlextInfraModelsDuplication):
         tree_sha: Annotated[
             str | None,
             m.Field(
-                pattern=r"^[a-f0-9]{40}$", description="Observed start commit tree"
+                pattern=r"^[a-f0-9]{40}$",
+                description="Worktree tree the gates read at start",
             ),
         ]
-        dirty: Annotated[bool | None, m.Field(description="Observed start WIP state")]
+        dirty: Annotated[
+            bool | None,
+            m.Field(
+                description=(
+                    "True when any submodule worktree has local changes at "
+                    "start; an uninitialised submodule has no worktree and is "
+                    "clean."
+                )
+            ),
+        ]
         after_repository: Annotated[
             str | None, m.Field(description="Observed end origin")
         ]
@@ -487,10 +509,20 @@ class FlextInfraModelsGates(FlextInfraModelsDuplication):
         ]
         after_tree_sha: Annotated[
             str | None,
-            m.Field(pattern=r"^[a-f0-9]{40}$", description="Observed end commit tree"),
+            m.Field(
+                pattern=r"^[a-f0-9]{40}$",
+                description="Worktree tree observed after the run",
+            ),
         ]
         after_dirty: Annotated[
-            bool | None, m.Field(description="Observed end WIP state")
+            bool | None,
+            m.Field(
+                description=(
+                    "True when any submodule worktree has local changes after "
+                    "the run; an uninitialised submodule has no worktree and "
+                    "is clean."
+                )
+            ),
         ]
 
     class GateCaptureBeginRequest(m.ContractModel):
@@ -525,9 +557,18 @@ class FlextInfraModelsGates(FlextInfraModelsDuplication):
         ]
         repository: Annotated[str | None, m.Field(description="Observed origin")]
         commit_sha: Annotated[str | None, m.Field(description="Observed commit")]
-        tree_sha: Annotated[str | None, m.Field(description="Observed committed tree")]
+        tree_sha: Annotated[
+            str | None, m.Field(description="Worktree tree the gates read")
+        ]
         dirty: Annotated[
-            bool | None, m.Field(description="Observed tracked and untracked WIP")
+            bool | None,
+            m.Field(
+                description=(
+                    "True when any submodule worktree has local changes at "
+                    "start; an uninitialised submodule has no worktree and is "
+                    "clean."
+                )
+            ),
         ]
         runtime_identity: Annotated[str, m.Field(description="Original native runtime")]
         context_digest: Annotated[
@@ -613,201 +654,14 @@ class FlextInfraModelsGates(FlextInfraModelsDuplication):
             m.Field(description="Actual capture or candidate eligibility failures"),
         ] = ()
 
-    class GateAttestationPredicate(m.ContractModel):
-        """Signed workspace execution, stored on an observational Git anchor."""
-
-        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(
-            extra="forbid",
-            frozen=True,
-            strict=False,
-            use_enum_values=False,
-        )
-
-        schema_version: Annotated[
-            c.Infra.GateAttestationSchema,
-            m.Field(description="Predicate schema identity"),
-        ] = c.Infra.GateAttestationSchema.V3
-        anchor_oid: Annotated[
-            str,
-            m.Field(
-                pattern=r"^[a-f0-9]{40}$", description="Original receipt's Git blob"
-            ),
-        ]
-        signer: Annotated[
-            t.NonEmptyStr,
-            m.Field(description="Allowed-signers principal"),
-        ]
-        toolchain_digest: Annotated[
-            t.NonEmptyStr,
-            m.Field(description="SHA-256 toolchain digest"),
-        ]
-        context_digest: Annotated[
-            str,
-            m.Field(
-                pattern=r"^sha256:[a-f0-9]{64}$", description="Exact execution context"
-            ),
-        ]
-        receipt: Annotated[
-            FlextInfraModelsGates.GateReportEvidence,
-            m.Field(
-                description="Original private producer receipt identity and digest"
-            ),
-        ]
-        covered_gates: Annotated[
-            Sequence[str],
-            m.Field(
-                min_length=1, max_length=1, description="Exactly covered original stage"
-            ),
-        ]
-        commands: Annotated[
-            tuple[
-                FlextInfraModelsGates.GateCommandEvidence,
-                ...,
-            ],
-            m.Field(
-                min_length=1, max_length=1, description="Original accepted execution"
-            ),
-        ]
-
-        @m.model_validator(mode="after")
-        def _validate_predicate(self) -> Self:
-            if not re.fullmatch(r"sha256:[0-9a-f]{64}", self.toolchain_digest):
-                msg = "toolchain_digest must be sha256:<64 lowercase hex>"
-                raise ValueError(msg)
-            gates = tuple(item.gate for item in self.commands)
-            covered_gates = tuple(self.covered_gates)
-            if (
-                len(gates) != len(set(gates))
-                or len(covered_gates) != len(set(covered_gates))
-                or gates != covered_gates
-            ):
-                msg = "covered_gates and command evidence must match one-to-one"
-                raise ValueError(msg)
-            return self
-
-    class GateAttestationCreateRequest(m.ContractModel):
-        """Consume one original receipt and create its immutable signed stage proof."""
-
-        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(use_enum_values=False)
-
-        workspace: Annotated[str, m.Field(description="Git repository root")] = "."
-        signer: Annotated[
-            t.NonEmptyStr,
-            m.Field(description="Allowed-signers principal"),
-        ]
-        gates: Annotated[
-            Sequence[str],
-            m.Field(
-                min_length=1, max_length=1, description="Original canonical Make stage"
-            ),
-        ]
-        receipt: Annotated[Path, m.Field(description="Original producer receipt JSON")]
-        context_digest: Annotated[
-            str,
-            m.Field(
-                pattern=r"^sha256:[a-f0-9]{64}$",
-                description="Expected execution context",
-            ),
-        ]
-        policy: Annotated[
-            c.Infra.GateAcceptancePolicy,
-            m.Field(description="Exact policy requested for this original evidence"),
-        ]
-        policy_digest: Annotated[
-            str,
-            m.Field(
-                pattern=r"^sha256:[a-f0-9]{64}$", description="Expected recorded policy"
-            ),
-        ]
-        allowed_signers: Annotated[
-            t.NonEmptyStr,
-            m.Field(description="Trust file used before new or repeated publication"),
-        ]
-
-        @m.model_validator(mode="after")
-        def _validate_gates(self) -> Self:
-            if len(self.gates) != len(set(self.gates)):
-                msg = "attestation gates must be unique"
-                raise ValueError(msg)
-            return self
-
-    class GateAttestationVerifyRequest(m.ContractModel):
-        """Verify one original workspace receipt and its signed storage anchor."""
-
-        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(use_enum_values=False)
-
-        workspace: Annotated[str, m.Field(description="Git repository root")] = "."
-        allowed_signers: Annotated[
-            t.NonEmptyStr,
-            m.Field(description="OpenSSH allowed_signers file"),
-        ]
-        expected_gates: Annotated[
-            Sequence[str],
-            m.Field(min_length=1, max_length=1, description="Required original stage"),
-        ]
-        context_digest: Annotated[
-            str,
-            m.Field(
-                pattern=r"^sha256:[a-f0-9]{64}$",
-                description="Expected execution context",
-            ),
-        ]
-        policy: Annotated[
-            c.Infra.GateAcceptancePolicy,
-            m.Field(description="Required policy for stage reuse"),
-        ]
-        policy_digest: Annotated[
-            str,
-            m.Field(
-                pattern=r"^sha256:[a-f0-9]{64}$", description="Required recorded policy"
-            ),
-        ]
-        receipt: Annotated[
-            Path, m.Field(description="Exact original workspace receipt")
-        ]
-        output: Annotated[
-            str | None,
-            m.Field(description="Optional path receiving the verified predicate JSON"),
-        ] = None
-
-        @m.model_validator(mode="after")
-        def _validate_expected_gates(self) -> Self:
-            if len(self.expected_gates) != len(set(self.expected_gates)):
-                msg = "expected attestation gates must be unique"
-                raise ValueError(msg)
-            return self
-
-    class GateAttestationReport(m.ContractModel):
-        """Verified or newly created signed gate attestation."""
-
-        tag: Annotated[t.NonEmptyStr, m.Field(description="Full attestation tag")]
-        anchor_oid: Annotated[
-            t.NonEmptyStr, m.Field(description="Original receipt blob")
-        ]
-        signer: Annotated[
-            t.NonEmptyStr,
-            m.Field(description="Verified signer principal"),
-        ]
-        covered_gates: Annotated[Sequence[str], m.Field(description="Covered gates")]
-        context_digest: Annotated[
-            str, m.Field(description="Verified execution context")
-        ]
-        reused: Annotated[
-            bool, m.Field(description="Existing immutable proof was reused")
-        ] = False
-
     class GateTreeAttestationVerifyRequest(m.ContractModel):
-        """Verify that signed original receipts cover one exact Git tree."""
+        """Verify that signed v4 tags cover every required gate of one Git tree."""
 
         workspace: Annotated[str, m.Field(description="Git repository root")] = "."
-        allowed_signers: Annotated[
-            t.NonEmptyStr,
-            m.Field(description="OpenSSH allowed_signers file of trusted signers"),
-        ]
         expected_gates: Annotated[
             Sequence[str],
             m.Field(min_length=1, description="Gates whose proof the tree requires"),
-        ]
+        ] = c.Infra.GATE_ATTESTATION_REQUIRED_GATES
         revision: Annotated[
             t.NonEmptyStr,
             m.Field(description="Revision whose tree must be attested"),
@@ -821,165 +675,13 @@ class FlextInfraModelsGates(FlextInfraModelsDuplication):
             return self
 
     class GateTreeAttestationReport(m.ContractModel):
-        """Signed proofs that together cover every required gate of one tree."""
+        """Signed tags that together prove every required gate of one tree."""
 
         tree_sha: Annotated[t.NonEmptyStr, m.Field(description="Attested Git tree")]
-        attestations: Annotated[
-            Sequence[FlextInfraModelsGates.GateAttestationReport],
-            m.Field(min_length=1, description="One verified proof per required gate"),
-        ]
-
-    class GateCandidateIdentity(m.ContractModel):
-        """Exact Git candidate identity for admission decisions."""
-
-        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(
-            extra="forbid", frozen=True, strict=False, use_enum_values=False
-        )
-
-        repository: Annotated[
-            t.NonEmptyStr, m.Field(description="Observed origin remote URL")
-        ]
-        head_oid: Annotated[
-            str,
-            m.Field(pattern=r"^[a-f0-9]{40}$", description="Candidate HEAD commit"),
-        ]
-        base_oid: Annotated[
-            str | None,
-            m.Field(
-                pattern=r"^[a-f0-9]{40}$",
-                description="Optional base commit for PR checks",
-            ),
-        ] = None
-        tree_oid: Annotated[
-            str,
-            m.Field(pattern=r"^[a-f0-9]{40}$", description="Candidate commit tree"),
-        ]
-        merge_oid: Annotated[
-            str | None,
-            m.Field(
-                pattern=r"^[a-f0-9]{40}$",
-                description="Optional synthetic merge commit for PR checks",
-            ),
-        ] = None
-        dirty: Annotated[bool, m.Field(description="Candidate has uncommitted WIP")]
-        changed_paths_digest: Annotated[
-            str | None,
-            m.Field(
-                pattern=r"^sha256:[a-f0-9]{64}$",
-                description="Digest of changed paths when dirty",
-            ),
-        ] = None
-
-    class GateCandidateAdmissionRequest(m.ContractModel):
-        """Request to admit a candidate against an attested proof."""
-
-        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(use_enum_values=False)
-
-        workspace: Annotated[str, m.Field(description="Git repository root")] = "."
-        candidate: Annotated[
-            FlextInfraModelsGates.GateCandidateIdentity,
-            m.Field(description="Exact candidate identity as a JSON object"),
-        ]
-        allowed_signers: Annotated[
-            t.NonEmptyStr,
-            m.Field(description="OpenSSH allowed_signers file"),
-        ]
-        expected_gates: Annotated[
+        tags: Annotated[
             Sequence[str],
-            m.Field(min_length=1, max_length=1, description="Required original stage"),
+            m.Field(min_length=1, description="One proving tag per required gate"),
         ]
-        context_digest: Annotated[
-            str,
-            m.Field(
-                pattern=r"^sha256:[a-f0-9]{64}$",
-                description="Expected execution context",
-            ),
-        ]
-        policy: Annotated[
-            c.Infra.GateAcceptancePolicy,
-            m.Field(description="Required policy for stage reuse"),
-        ]
-        policy_digest: Annotated[
-            str,
-            m.Field(
-                pattern=r"^sha256:[a-f0-9]{64}$", description="Required recorded policy"
-            ),
-        ]
-        receipt: Annotated[
-            Path, m.Field(description="Exact original workspace receipt")
-        ]
-        require_clean: Annotated[
-            bool,
-            m.Field(
-                description="Require native_outcome CLEAN (not just complete_execution)"
-            ),
-        ] = True
-        merge_check: Annotated[
-            bool,
-            m.Field(description="Admit for PR merge (requires clean candidate)"),
-        ] = False
-        ttl_seconds: Annotated[
-            int,
-            m.Field(ge=0, description="Maximum attestation age in seconds"),
-        ] = 86400
-
-        @m.model_validator(mode="before")
-        @classmethod
-        def _parse_candidate_json(cls, values: object) -> object:
-            if not isinstance(values, Mapping):
-                return values
-            candidate = values.get("candidate")
-            if not isinstance(candidate, str):
-                return values
-            return {
-                **values,
-                "candidate": (
-                    FlextInfraModelsGates.GateCandidateIdentity.model_validate_json(
-                        candidate
-                    )
-                ),
-            }
-
-        @m.model_validator(mode="after")
-        def _validate_expected_gates(self) -> Self:
-            if len(self.expected_gates) != len(set(self.expected_gates)):
-                msg = "expected admission gates must be unique"
-                raise ValueError(msg)
-            return self
-
-    class GateCandidateAdmissionReport(m.ContractModel):
-        """Result of a candidate admission decision."""
-
-        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(
-            extra="forbid", frozen=True, strict=False, use_enum_values=False
-        )
-
-        eligible: Annotated[bool, m.Field(description="Candidate is eligible")]
-        reasons: Annotated[
-            tuple[str, ...],
-            m.Field(description="Human-readable admission reasons"),
-        ] = ()
-        attestation: (
-            Annotated[
-                FlextInfraModelsGates.GateAttestationReport,
-                m.Field(description="Verified attestation if eligible"),
-            ]
-            | None
-        ) = None
-        candidate_head: Annotated[
-            str | None,
-            m.Field(
-                pattern=r"^[a-f0-9]{40}$",
-                description="Candidate head that was evaluated",
-            ),
-        ] = None
-        attested_head: Annotated[
-            str | None,
-            m.Field(
-                pattern=r"^[a-f0-9]{40}$",
-                description="Attested head from the proof",
-            ),
-        ] = None
 
 
 __all__: list[str] = ["FlextInfraModelsGates"]

@@ -38,6 +38,13 @@ class FlextInfraModelsSettings:
             validation_alias="FLEXT_STANDALONE",
             description="Force standalone mode and skip workspace auto-detection.",
         )
+        git_command_timeout_seconds: int = m.Field(
+            default=120,
+            ge=1,
+            le=3600,
+            validation_alias="FLEXT_INFRA_GIT_COMMAND_TIMEOUT_SECONDS",
+            description="Deadline in seconds for bounded native Git commands.",
+        )
         repository_root: Path | None = m.Field(
             default=None,
             validation_alias="FLEXT_REPOSITORY_ROOT",

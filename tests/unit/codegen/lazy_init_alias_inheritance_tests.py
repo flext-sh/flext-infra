@@ -41,10 +41,7 @@ def _external_parent_child_sources(
         f'__all__: list[str] = ["{class_name}", "c"]\n',
         encoding=c.Infra.ENCODING_DEFAULT,
     )
-    tm.that(u.Tests.run_lazy_init(repository_root), eq=0)
-    generated = child_root.joinpath(c.Infra.INIT_PY).read_text(
-        encoding=c.DEFAULT_ENCODING,
-    )
+    generated = u.Tests.LazyInit.generated(repository_root, child_root)
     entries, _refs = u.Infra.lazy_import_mapping_source(generated)
     return dict(entries)
 
@@ -265,10 +262,7 @@ class TestsFlextInfraLazyInitAliasInheritance:
             encoding=c.Infra.ENCODING_DEFAULT,
         )
 
-        tm.that(u.Tests.run_lazy_init(repository_root), eq=0)
-        generated = child_root.joinpath(c.Infra.INIT_PY).read_text(
-            encoding=c.DEFAULT_ENCODING,
-        )
+        generated = u.Tests.LazyInit.generated(repository_root, child_root)
 
         tm.that(
             generated.splitlines(),
@@ -340,6 +334,30 @@ class TestsFlextInfraLazyInitAliasInheritance:
         tm.that(u.Tests.run_lazy_init(repository_root, check_only=True), eq=0)
 
     @staticmethod
+    def test_upstream_letters_survive_regeneration_of_a_literal_map_parent(
+        tmp_path: Path,
+    ) -> None:
+        """Letters a generated parent only maps (no static import) stay entries.
+
+        The parent's initializer binds ``r``, ``d``, ``e``, ``h`` and ``x``
+        solely through its literal ``_LAZY_IMPORTS``; regeneration follows that
+        map to the declaring module and keeps them as entries of the parent.
+        """
+        repository_root, child_root = u.Tests.create_lazy_init_workspace(
+            tmp_path,
+            project_name="flext-literal-parent",
+            package_name="flext_literal_child",
+        )
+        sources = _external_parent_child_sources(
+            repository_root,
+            child_root,
+            class_name="FlextLiteralParentChildConstants",
+        )
+
+        tm.that(sources.get("flext_cli", ()), has=["d", "e", "h", "r", "x"])
+        tm.that(u.Tests.run_lazy_init(repository_root, check_only=True), eq=0)
+
+    @staticmethod
     def test_letters_cross_a_namespace_directory_intermediate_facade(
         tmp_path: Path,
     ) -> None:
@@ -379,10 +397,7 @@ class TestsFlextInfraLazyInitAliasInheritance:
             '__all__: list[str] = ["FlextTestNamespaceChildConstants", "c"]\n',
             encoding=c.Infra.ENCODING_DEFAULT,
         )
-        tm.that(u.Tests.run_lazy_init(repository_root), eq=0)
-        generated = child_root.joinpath(c.Infra.INIT_PY).read_text(
-            encoding=c.DEFAULT_ENCODING,
-        )
+        generated = u.Tests.LazyInit.generated(repository_root, child_root)
         entries, _refs = u.Infra.lazy_import_mapping_source(generated)
         inherited = {name for names in dict(entries).values() for name in names}
         tm.that(inherited, has="r")

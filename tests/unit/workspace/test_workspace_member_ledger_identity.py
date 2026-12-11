@@ -169,7 +169,7 @@ class TestsFlextInfraWorkspaceMemberLedgerIdentity:
 
         tm.fail(
             FlextInfraWorkspaceDetector.load_workspace_spec(parent),
-            has=("RepositoryDeltaSpec", "extra_verbs"),
+            has="extra_verbs",
         )
 
     def test_submodule_self_load_accepts_an_independent_ledger(

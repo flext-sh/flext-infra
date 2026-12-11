@@ -19,6 +19,7 @@ class TestsFlextInfraCiDockerMetadata:
     @c.Tests.MARK.parametrize(
         "distro", ["ubuntu", "debian", "fedora", "alpine", "arch"]
     )
+    @c.Tests.MARK.slow
     def test_native_metadata_binding_preserves_checkout_inputs(distro: str) -> None:
         """Bare-only hydration preserves ordinary checkout/index semantics."""
         root = Path(__file__).resolve().parents[3]

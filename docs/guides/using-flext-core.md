@@ -108,23 +108,14 @@ listing merged in
 [flext-core #846](https://github.com/flext-sh/flext-core/pull/846) at
 [`d60fe521`](https://github.com/flext-sh/flext-core/commit/d60fe521cae45eca96c3c55c788cee8b2dcce862).
 Its strict-shape, typed-refusal and parity acceptance remain owed under
-ADR-028 Decision 20 items 7-9. ~~That merge also does not establish the lazy
-runtime's refusal, cause-preservation or descendant-cache acceptance.~~
-(Superseded 2026-12-10: typed-refusal and descendant-cache acceptance are no
-longer owed; the lazy runtime has no stand-ins or caches of predicted members,
-see below.) The generator, fleet propagation and strict gate remain the
-following stages under `flext-j56gi`, `flext-r01ic` and `flext-jedsn`.
+ADR-028 Decision 20 items 7-9. That merge also does not establish the lazy
+runtime's refusal, cause-preservation or descendant-cache acceptance. The
+generator, fleet propagation and strict gate remain the following stages
+under `flext-j56gi`, `flext-r01ic` and `flext-jedsn`.
 
-Each kind of class has one form. ~~The lazy runtime is owned by
-ADR-018, lazy discovery on use;~~
-Superseded 2026-12-10. The lazy runtime follows
-ADR-018, no pre-discovery
-and
-Import the real parts:
-`import pkg` loads nothing; the package map holds export name to module; the
-first access imports that module and its real parts through the native MRO; a
-missing name raises `AttributeError`; there are no stand-ins. The
-service-operation catalogue is owned by
+Each kind of class has one form. The lazy runtime is owned by
+ADR-018, lazy discovery on use;
+the service-operation catalogue by
 ADR-028 Decision 20.
 
 | Kind                                | Form                                                                                                                                                                                                                                                            | Prohibited                                             |
@@ -199,7 +190,7 @@ from flext_core import FlextSettings, m
 class GreetingSettings(FlextSettings):
     """Greeting settings read from ``GREETING_*`` environment variables."""
 
-    model_config = SettingsConfigDict(env_prefix="GREETING_")
+    model_config = m.SettingsConfigDict(env_prefix="GREETING_")
 ```
 
 Family internals may consume settings/config through the acyclic layer-zero contract.

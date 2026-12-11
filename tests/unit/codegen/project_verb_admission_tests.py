@@ -67,13 +67,13 @@ class TestsFlextInfraCodegenProjectVerbAdmission:
     ) -> None:
         """A project override of a canonical verb keeps the library overrides."""
         root = TestsFlextInfraCodegenProjectVerbAdmission._declare(
-            tmp_path, (), {c.Infra.VERB_CHECK: {"max_load5": 97}}
+            tmp_path, (), {c.Infra.VERB_CHECK: {"max_processes": 3}}
         )
         limits = tm.ok(u.Infra.load_codegen_inputs(root)).spec.make.admission
-        tm.that(limits.verb_limits[c.Infra.VERB_CHECK].max_load5, eq=97)
+        tm.that(limits.verb_limits[c.Infra.VERB_CHECK].max_processes, eq=3)
         library = config.Infra.codegen.make.admission
         tm.that(set(library.overrides) <= set(limits.overrides), eq=True)
-        tm.that(limits.max_load5, eq=library.max_load5)
+        tm.that(limits.max_processes, eq=library.max_processes)
 
     @staticmethod
     def test_project_verb_override_renders_its_admission_block(
@@ -83,10 +83,10 @@ class TestsFlextInfraCodegenProjectVerbAdmission:
         root = TestsFlextInfraCodegenProjectVerbAdmission._declare(
             tmp_path,
             (m.Infra.MakeVerbSpec(name="deploy", description="Deploy the project."),),
-            {"deploy": {"max_load5": 160}},
+            {"deploy": {"max_processes": 3}},
         )
         inputs = tm.ok(u.Infra.load_codegen_inputs(root))
-        tm.that(inputs.spec.make.admission.verb_limits["deploy"].max_load5, eq=160)
+        tm.that(inputs.spec.make.admission.verb_limits["deploy"].max_processes, eq=3)
         repository = u.Tests.repository_ref(
             TestsFlextInfraCodegenProjectVerbAdmission.PROJECT,
             role=c.Infra.MakeProfile.STANDALONE,
@@ -98,7 +98,7 @@ class TestsFlextInfraCodegenProjectVerbAdmission:
             rendered,
             has=(
                 "ifeq ($(ADMISSION_VERB),deploy)\n"
-                "override ADMISSION_MAX_LOAD5 := 160.0\n"
+                "override ADMISSION_MAX_PROCESSES := 3\n"
             ),
         )
 
@@ -106,7 +106,7 @@ class TestsFlextInfraCodegenProjectVerbAdmission:
     def test_unknown_verb_override_fails_loud(tmp_path: Path) -> None:
         """An override naming no canonical or project verb is refused."""
         root = TestsFlextInfraCodegenProjectVerbAdmission._declare(
-            tmp_path, (), {"undeclared-verb": {"max_load5": 160}}
+            tmp_path, (), {"undeclared-verb": {"max_processes": 3}}
         )
         tm.fail(
             u.Infra.load_codegen_inputs(root),
@@ -114,14 +114,22 @@ class TestsFlextInfraCodegenProjectVerbAdmission:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
-        ("gate_key", "gate_value"),
-        [("host_load_gate", False), ("gated_verbs", ["tests-full"])],
-    )
+    def test_workers_beyond_the_law_fail_loud(tmp_path: Path) -> None:
+        """No verb override may size more workers than the execution budget."""
+        root = TestsFlextInfraCodegenProjectVerbAdmission._declare(
+            tmp_path,
+            (),
+            {
+                c.Infra.VERB_CHECK: {
+                    "max_processes": config.Infra.execution_budget.max_parallel + 1
+                }
+            },
+        )
+        tm.fail(u.Infra.load_codegen_inputs(root), has="max_processes")
+
+    @staticmethod
     def test_tracked_project_layer_cannot_declare_the_load_gate(
         tmp_path: Path,
-        gate_key: str,
-        gate_value: t.JsonValue,
     ) -> None:
         """Only the packaged SSOT or the untracked local layer owns the gate."""
         root = TestsFlextInfraCodegenProjectVerbAdmission._declare(tmp_path, (), {})
@@ -135,7 +143,7 @@ class TestsFlextInfraCodegenProjectVerbAdmission:
                     {
                         "Infra": {
                             "codegen": {
-                                "make": {"admission": {gate_key: gate_value}},
+                                "make": {"admission": {"host_load_gate": False}},
                             },
                         },
                     },
@@ -144,170 +152,48 @@ class TestsFlextInfraCodegenProjectVerbAdmission:
         )
         tm.fail(
             u.Infra.load_codegen_inputs(root),
-            has=f"make.admission.{gate_key} is declared only by",
+            has="make.admission.host_load_gate is declared only by",
         )
 
     @staticmethod
     @c.Tests.MARK.parametrize(
-        ("gate", "gated", "refused"),
+        ("gate", "published", "exported"),
         [
-            (True, ["help"], True),
-            (False, ["help"], False),
-            (True, [], False),
+            (True, True, True),
+            (True, False, False),
+            (False, True, False),
         ],
     )
-    def test_local_layer_load_gate_decides_the_refusal(
+    def test_verb_points_the_gate_queue_at_the_published_snapshot(
         tmp_path: Path,
         *,
         gate: bool,
-        gated: list[t.JsonValue],
-        refused: bool,
+        published: bool,
+        exported: bool,
     ) -> None:
-        """A limit below any host load refuses only a gated verb with the gate on."""
+        """A verb exports the ADR-0044 snapshot to the ADR-032 queue, never refusing."""
         root, _ = u.Tests.render_make_environment(
             tmp_path,
             c.Infra.MakeProfile.STANDALONE,
             shape=u.Tests.MakeEnvironmentShape(
-                local_admission={
-                    "host_load_gate": gate,
-                    "max_load5": 0.001,
-                    "gated_verbs": gated,
-                },
+                local_admission={"host_load_gate": gate},
             ),
         )
+        state = tmp_path / "state"
+        snapshot = state / config.Infra.codegen.make.admission.pressure_file
+        if published:
+            snapshot.parent.mkdir(parents=True)
+            snapshot.write_text('{"level": "critical"}', encoding="utf-8")
         process = tm.ok(
-            u.Tests.run_isolated_make(["--no-print-directory", "help"], cwd=root)
-        )
-        tm.that(u.Cli.process_succeeded(process.outcome), eq=not refused)
-        if refused:
-            tm.that(process.stderr, has="Refused: 5-minute load average")
-
-    @staticmethod
-    @c.Tests.MARK.parametrize(
-        ("goals", "phase", "from_environment", "refused"),
-        [
-            ((c.Infra.VERB_CHECK,), None, False, False),
-            ((c.Infra.VERB_CHECK,), c.Infra.CheckPhase.PRIMARY, False, False),
-            ((c.Infra.VERB_CHECK,), c.Infra.CheckPhase.COMPLETE, False, True),
-            ((c.Infra.VERB_CHECK_FULL,), None, False, True),
-            ((c.Infra.VERB_CHECK_FULL,), c.Infra.CheckPhase.PRIMARY, False, True),
-            ((c.Infra.VERB_CHECK_FULL,), c.Infra.CheckPhase.COMPLETE, False, True),
-            ((c.Infra.VERB_CHECK_FULL,), c.Infra.CheckPhase.PRIMARY, True, True),
-            (
-                (c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL),
-                c.Infra.CheckPhase.PRIMARY,
-                False,
-                True,
-            ),
-            (
-                (c.Infra.VERB_CHECK_FULL, c.Infra.VERB_CHECK),
-                c.Infra.CheckPhase.PRIMARY,
-                False,
-                True,
-            ),
-            (
-                (c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL),
-                c.Infra.CheckPhase.PRIMARY,
-                True,
-                True,
-            ),
-            (
-                (c.Infra.VERB_CHECK_FULL, c.Infra.VERB_CHECK),
-                c.Infra.CheckPhase.PRIMARY,
-                True,
-                True,
-            ),
-        ],
-    )
-    def test_gated_check_full_refuses_only_the_complete_phase(
-        tmp_path: Path,
-        *,
-        goals: tuple[str, ...],
-        phase: c.Infra.CheckPhase | None,
-        from_environment: bool,
-        refused: bool,
-    ) -> None:
-        """Every full-check goal keeps admission despite an external primary phase."""
-        root, _ = u.Tests.render_make_environment(
-            tmp_path,
-            c.Infra.MakeProfile.STANDALONE,
-            shape=u.Tests.MakeEnvironmentShape(
-                local_admission={
-                    "host_load_gate": True,
-                    "max_load5": 0.001,
-                    "gated_verbs": ["check-full"],
-                },
-            ),
-        )
-        selector = (
-            [f"CHECK_PHASE={phase.value}"]
-            if phase is not None and not from_environment
-            else []
-        )
-        environment = (
-            {"CHECK_PHASE": phase.value}
-            if phase is not None and from_environment
-            else {}
-        )
-        with u.Tests.env_vars_context(vars_to_clear=("CHECK_PHASE",)):
-            process = tm.ok(
-                u.Tests.run_isolated_make(
-                    ["--no-print-directory", *goals, *selector],
-                    cwd=root,
-                    env=environment,
-                )
+            u.Tests.run_isolated_make(
+                ["--no-print-directory", "--print-data-base", "--dry-run", "help"],
+                cwd=root,
+                env={"XDG_STATE_HOME": str(state)},
             )
-        tm.that("Refused: 5-minute load average" in process.stderr, eq=refused)
-        if len(goals) == 1:
-            tm.that("of 'check-full'" in process.stderr, eq=refused)
-        if refused:
-            tm.fail(u.Cli.process_succeeded(process.outcome))
-
-    @staticmethod
-    @c.Tests.MARK.parametrize(
-        ("goals", "phase"),
-        [
-            ((c.Infra.VERB_CHECK_FULL,), None),
-            ((c.Infra.VERB_CHECK,), c.Infra.CheckPhase.COMPLETE),
-            (
-                (c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL),
-                c.Infra.CheckPhase.COMPLETE,
-            ),
-            (
-                (c.Infra.VERB_CHECK_FULL, c.Infra.VERB_CHECK),
-                c.Infra.CheckPhase.COMPLETE,
-            ),
-        ],
-    )
-    def test_commit_check_forms_keep_light_admission(
-        tmp_path: Path,
-        goals: tuple[str, ...],
-        phase: c.Infra.CheckPhase | None,
-    ) -> None:
-        """Commit checks retain light admission for every requested check form."""
-        root, _ = u.Tests.render_make_environment(
-            tmp_path,
-            c.Infra.MakeProfile.STANDALONE,
-            shape=u.Tests.MakeEnvironmentShape(
-                local_admission={
-                    "host_load_gate": True,
-                    "max_load5": 0.001,
-                    "gated_verbs": [c.Infra.VERB_CHECK_FULL],
-                },
-            ),
         )
-        selector = [] if phase is None else [f"CHECK_PHASE={phase.value}"]
-        ci = config.Infra.codegen.make.ci
-        with u.Tests.env_vars_context(vars_to_clear=("CHECK_PHASE",)):
-            process = tm.ok(
-                u.Tests.run_isolated_make(
-                    ["--no-print-directory", *goals, *selector],
-                    cwd=root,
-                    env={ci.variable: ci.pre_commit_value},
-                ),
-            )
-        tm.that(process.stderr, lacks="Refused: 5-minute load average")
-        tm.that(process.stderr, lacks="of 'check-full'")
+        tm.that(u.Cli.process_succeeded(process.outcome), eq=True)
+        declared = f"{c.Infra.GATE_ADMISSION_PRESSURE_FILE_ENV} := {snapshot}"
+        tm.that(declared in process.stdout, eq=exported)
 
     @staticmethod
     @c.Tests.MARK.parametrize("verb", [c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL])
