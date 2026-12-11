@@ -13,7 +13,7 @@ from pathlib import Path
 from flext_infra import infra
 from tests import c, m, p, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = [c.Tests.MARK.slow, c.Tests.MARK.usefixtures("isolated_gate_admission")]
 
 
 class TestsFlextInfraLazyInitPublishedRuntime:
@@ -69,7 +69,7 @@ class TestsFlextInfraLazyInitPublishedRuntime:
         metadata = tm.ok(u.Infra.read_project_metadata_result(repository))
         version_name = c.Infra.DUNDER_VERSION
         version = metadata.project.version
-        package.joinpath(f"{version_name}.py").write_text(
+        package.joinpath(f"{c.Infra.VERSION_MODULE}.py").write_text(
             "class FlextVersion:\n"
             f"    {version_name}: str = {version!r}\n"
             f"{version_name} = FlextVersion.{version_name}\n"

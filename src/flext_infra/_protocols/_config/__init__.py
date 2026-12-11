@@ -59,7 +59,28 @@ if TYPE_CHECKING:
     )
 
 
-__all__: tuple[str, ...] = (
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextInfraProtocolsConfigArtifact": ".artifact",
+    "FlextInfraProtocolsConfigBeads": ".beads",
+    "FlextInfraProtocolsConfigContexts": ".contexts",
+    "FlextInfraProtocolsConfigContract": ".contract",
+    "FlextInfraProtocolsConfigExternalCache": ".external_cache",
+    "FlextInfraProtocolsConfigMake": ".make",
+    "FlextInfraProtocolsConfigMakeClean": ".make_clean",
+    "FlextInfraProtocolsConfigMakeDocs": ".make_docs",
+    "FlextInfraProtocolsConfigProvider": ".provider",
+    "FlextInfraProtocolsConfigRefactorCampaigns": ".refactor_campaigns",
+    "FlextInfraProtocolsConfigRelease": ".release",
+    "FlextInfraProtocolsConfigRender": ".render",
+    "FlextInfraProtocolsConfigRepository": ".repository",
+    "FlextInfraProtocolsConfigRoot": ".root",
+    "FlextInfraProtocolsConfigScaffold": ".scaffold",
+    "FlextInfraProtocolsConfigSonarcloud": ".sonarcloud",
+    "FlextInfraProtocolsConfigStatic": ".static",
+    "FlextInfraProtocolsConfigTemplates": ".templates",
+    "FlextInfraProtocolsConfigWorkspace": ".workspace",
+}
+__all__ = (
     "FlextInfraProtocolsConfigArtifact",
     "FlextInfraProtocolsConfigBeads",
     "FlextInfraProtocolsConfigContexts",
@@ -81,50 +102,4 @@ __all__: tuple[str, ...] = (
     "FlextInfraProtocolsConfigWorkspace",
 )
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "FlextInfraProtocolsConfigArtifact": ".artifact",
-        "FlextInfraProtocolsConfigBeads": ".beads",
-        "FlextInfraProtocolsConfigContexts": ".contexts",
-        "FlextInfraProtocolsConfigContract": ".contract",
-        "FlextInfraProtocolsConfigExternalCache": ".external_cache",
-        "FlextInfraProtocolsConfigMake": ".make",
-        "FlextInfraProtocolsConfigMakeClean": ".make_clean",
-        "FlextInfraProtocolsConfigMakeDocs": ".make_docs",
-        "FlextInfraProtocolsConfigProvider": ".provider",
-        "FlextInfraProtocolsConfigRefactorCampaigns": ".refactor_campaigns",
-        "FlextInfraProtocolsConfigRelease": ".release",
-        "FlextInfraProtocolsConfigRender": ".render",
-        "FlextInfraProtocolsConfigRepository": ".repository",
-        "FlextInfraProtocolsConfigRoot": ".root",
-        "FlextInfraProtocolsConfigScaffold": ".scaffold",
-        "FlextInfraProtocolsConfigSonarcloud": ".sonarcloud",
-        "FlextInfraProtocolsConfigStatic": ".static",
-        "FlextInfraProtocolsConfigTemplates": ".templates",
-        "FlextInfraProtocolsConfigWorkspace": ".workspace",
-    },
-    public_exports=__all__,
-    deferred_members=(
-        "FlextInfraProtocolsConfigArtifact",
-        "FlextInfraProtocolsConfigBeads",
-        "FlextInfraProtocolsConfigContexts",
-        "FlextInfraProtocolsConfigContract",
-        "FlextInfraProtocolsConfigExternalCache",
-        "FlextInfraProtocolsConfigMake",
-        "FlextInfraProtocolsConfigMakeClean",
-        "FlextInfraProtocolsConfigMakeDocs",
-        "FlextInfraProtocolsConfigProvider",
-        "FlextInfraProtocolsConfigRefactorCampaigns",
-        "FlextInfraProtocolsConfigRelease",
-        "FlextInfraProtocolsConfigRender",
-        "FlextInfraProtocolsConfigRepository",
-        "FlextInfraProtocolsConfigRoot",
-        "FlextInfraProtocolsConfigScaffold",
-        "FlextInfraProtocolsConfigSonarcloud",
-        "FlextInfraProtocolsConfigStatic",
-        "FlextInfraProtocolsConfigTemplates",
-        "FlextInfraProtocolsConfigWorkspace",
-    ),
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

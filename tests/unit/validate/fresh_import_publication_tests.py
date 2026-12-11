@@ -43,7 +43,6 @@ def _probe_publication(
         action=c.Infra.LazyInitAction.WRITE,
         exports=tuple(exports),
         lazy_map={},
-        eager_dunders={},
     )
 
 
