@@ -695,6 +695,30 @@ class FlextInfraProtocolsCensus:
             ...
 
     @runtime_checkable
+    class PydanticRebuildCensus(FlextInfraProtocolsBase.FrozenArbitrary, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def package(self) -> str:
+            """Owning FLEXT package."""
+            ...
+
+        @property
+        def file_path(self) -> Path:
+            """Declaring source file."""
+            ...
+
+        @property
+        def line(self) -> t.PositiveInt:
+            """Call line."""
+            ...
+
+        @property
+        def generated(self) -> bool:
+            """Whether the declaration is generated."""
+            ...
+
+    @runtime_checkable
     class PydanticParityCensus(FlextInfraProtocolsBase.FrozenArbitrary, Protocol):
         """Structural data contract projected from the owning model."""
 
@@ -780,6 +804,13 @@ class FlextInfraProtocolsCensus:
             self,
         ) -> tuple[FlextInfraProtocolsCensus.PydanticDuplicateModelCensus, ...]:
             """Exact duplicate declaration payloads."""
+            ...
+
+        @property
+        def rebuilds(
+            self,
+        ) -> tuple[FlextInfraProtocolsCensus.PydanticRebuildCensus, ...]:
+            """Banned model_rebuild calls."""
             ...
 
     @runtime_checkable

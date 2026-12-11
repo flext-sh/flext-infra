@@ -9,6 +9,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import ast
 from collections.abc import Iterator, Mapping
 from functools import cache
 from pathlib import Path
@@ -106,6 +107,50 @@ class FlextInfraUtilitiesRopePydantic:
             if position is None:
                 continue
             yield c.Infra.PYDANTIC_MODEL_REBUILD_NAME, position[0]
+
+    @staticmethod
+    def module_from_text(source: str, filename: str) -> t.Infra.RopeAstNode:
+        """Parse one in-memory module text inside the Rope family owner.
+
+        Returns:
+            The parsed module node.
+
+        """
+        return ast.parse(source, filename=filename)
+
+    @staticmethod
+    def member_map(node: t.Infra.RopeAstNode) -> Mapping[str, str]:
+        """Flatten one module's declared members to name -> annotation text.
+
+        Returns:
+            Every nested class member, prefixed by its owning class name.
+
+        """
+        rows: dict[str, str] = {}
+        for child in getattr(node, "body", ()):
+            kind = type(child).__name__
+            if kind == c.Infra.PARITY_CLASS_KIND:
+                owner = getattr(child, "name", "")
+                rows.update({
+                    f"{owner}.{name}": text
+                    for name, text in FlextInfraUtilitiesRopePydantic.member_map(
+                        child,
+                    ).items()
+                })
+            elif kind == c.Infra.PARITY_FUNCTION_KIND:
+                signature = ast.unparse(child.args)
+                if child.returns is not None:
+                    signature += " -> " + ast.unparse(child.returns)
+                rows[child.name] = signature
+            elif kind == c.Infra.PARITY_ANNOTATION_KIND:
+                rows[child.target.id] = ast.unparse(child.annotation)
+            elif kind == c.Infra.PARITY_ASSIGN_KIND:
+                rows.update({
+                    target.id: ""
+                    for target in child.targets
+                    if type(target).__name__ == "Name"
+                })
+        return rows
 
     @staticmethod
     @cache
