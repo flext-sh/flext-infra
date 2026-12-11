@@ -156,17 +156,17 @@ class FlextInfraNativeSetup:
         result = cast(
             "p.Cli.CommandBytesOutput",
             u.Cli.run(
-            argv,
-            m.Cli.RunRequest(
-                cwd=cwd,
-                pass_fds=pass_fds,
-                env={"HOME": str(cwd), "TMPDIR": str(cwd)},
-                inherit_environment=False,
-                timeout=c.Infra.TIMEOUT_DEFAULT,
-                check=False,
-                output=c.Cli.ProcessOutputMode.BYTES,
-            ),
-        ).unwrap(),
+                argv,
+                m.Cli.RunRequest(
+                    cwd=cwd,
+                    pass_fds=pass_fds,
+                    env={"HOME": str(cwd), "TMPDIR": str(cwd)},
+                    inherit_environment=False,
+                    timeout=c.Infra.TIMEOUT_DEFAULT,
+                    check=False,
+                    output=c.Cli.ProcessOutputMode.BYTES,
+                ),
+            ).unwrap(),
         )
         if not u.Cli.process_succeeded(result.outcome):
             error = result.stderr.decode(c.DEFAULT_ENCODING, errors="replace")
