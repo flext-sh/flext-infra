@@ -208,17 +208,9 @@ class TestsFlextInfraCodegenLazyInit:
                 _VALID_TESTS_INIT if authored else "",
             )
             original = (src_init.read_bytes(), excluded_init.read_bytes())
-            with u.Infra.facade_source_project(repository) as (source_project, sources):
-                planned = {
-                    plan.path
-                    for plan in tm.ok(
-                        FlextInfraCodegenLazyInit(
-                            repository_root=repository
-                        ).plan_files(source_project=source_project)
-                    )
-                }
-                tm.ok(src_init in sources)
-                tm.that(sources, lacks=excluded_init)
+            sources, planned = u.Tests.LazyInit.scan(repository)
+            tm.ok(src_init in sources)
+            tm.that(sources, lacks=excluded_init)
             tm.that(src_init in planned, eq=not authored)
             tm.that(planned, lacks=excluded_init)
             tm.that((src_init.read_bytes(), excluded_init.read_bytes()), eq=original)
@@ -249,17 +241,9 @@ class TestsFlextInfraCodegenLazyInit:
                 _VALID_TESTS_INIT if authored else "",
             )
             original = (src_init.read_bytes(), excluded_init.read_bytes())
-            with u.Infra.facade_source_project(repository) as (source_project, sources):
-                planned = {
-                    plan.path
-                    for plan in tm.ok(
-                        FlextInfraCodegenLazyInit(
-                            repository_root=repository
-                        ).plan_files(source_project=source_project)
-                    )
-                }
-                tm.ok(src_init in sources)
-                tm.that(sources, lacks=excluded_init)
+            sources, planned = u.Tests.LazyInit.scan(repository)
+            tm.ok(src_init in sources)
+            tm.that(sources, lacks=excluded_init)
             tm.that(src_init in planned, eq=not authored)
             tm.that(planned, lacks=excluded_init)
             tm.that((src_init.read_bytes(), excluded_init.read_bytes()), eq=original)
