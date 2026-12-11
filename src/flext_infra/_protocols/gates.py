@@ -921,11 +921,6 @@ class FlextInfraProtocolsGates:
             """Candidate has uncommitted WIP."""
             ...
 
-        @property
-        def changed_paths_digest(self) -> str | None:
-            """Digest of changed paths when dirty."""
-            ...
-
     @runtime_checkable
     class GateCandidateAdmissionRequest(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""

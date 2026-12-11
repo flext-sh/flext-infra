@@ -516,10 +516,10 @@ toolchain nor a corrupt lock stops it:
    either is a host operation, outside project verbs.
 
 Setup runs `uv sync --frozen` in place on the physical `.venv`
-(operator decision `operator-decision-2026-11-13-venv-sync-in-place`): uv creates or updates the
-environment from the shared uv cache with the configured link mode. The source
-policy and checked-in setup and project projections in this checkout select
-`copy` after native generation.
+(operator decision `operator-decision-2026-11-13-venv-sync-in-place`): uv creates
+or updates the environment from the shared uv cache with the configured link
+mode. The source policy and checked-in setup and project projections in this
+checkout select `copy` after native generation.
 uv's [`clone` fallback](https://github.com/astral-sh/uv/blob/0.13.9/crates/uv-fs/src/link.rs#L266-L281)
 tries hardlinks before copies. A later install from the same cache can therefore
 change an existing environment's `st_nlink` and `st_ctime_ns`. Copy mode keeps
@@ -5117,10 +5117,19 @@ capture and report-binding owner. The regular structured CI artifact preserves t
 public original receipts and their required structured reports, while omitting private
 checkpoints, commands and capture errors. The Make policy and receipt directory come
 from the typed codegen specification.
-Each receipt records the index tree (`git write-tree`): the tree the next commit
-writes, which equals `HEAD^{tree}` on a clean checkout. A change outside the index
-(unstaged or untracked) marks the receipt dirty, because the tested bytes would differ
-from the committed tree. The commit hook runs `check-primary` and `tests-primary`, so
+Each receipt binds the converged worktree tree: the tree written from a scratch copy of
+the index after `git add -A`, so unstaged and untracked files are in it and the real
+index is untouched (the scratch `add -A` writes their blobs into the object database as
+unreachable objects, which `git gc` collects). It equals `HEAD^{tree}` on a clean checkout. `dirty` means
+submodule dirt only: a submodule entry that `git status --porcelain=v2
+--ignore-submodules=none` lists (moved commit, modified or untracked content, gitlink
+added or removed, or an added repository at any depth), because the tree records a
+submodule only as its gitlink. An uninitialised submodule has no worktree and is
+clean. A dirty candidate is refused at admission, and the same predicate runs before and
+after the gate. Every Git command the capture runs is bounded by
+`git_command_timeout_seconds`, and a Git failure fails the capture; the residual limit
+is that GitPython's own object-database reads (`head.commit`, `is_valid`,
+`active_branch`) and `Git.refresh` are not bounded by that setting. The commit hook runs `check-primary` and `tests-primary`, so
 one commit records one receipt per gate (ADR-038 decision 7, attestation amendment
 2026-12-04). Infra produces receipts only: signing, tag publication, verification and
 admission belong to the attestation signer named by ADR-037, which reads these

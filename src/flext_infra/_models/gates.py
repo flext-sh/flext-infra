@@ -477,10 +477,20 @@ class FlextInfraModelsGates(FlextInfraModelsDuplication):
         tree_sha: Annotated[
             str | None,
             m.Field(
-                pattern=r"^[a-f0-9]{40}$", description="Observed start commit tree"
+                pattern=r"^[a-f0-9]{40}$",
+                description="Worktree tree the gates read at start",
             ),
         ]
-        dirty: Annotated[bool | None, m.Field(description="Observed start WIP state")]
+        dirty: Annotated[
+            bool | None,
+            m.Field(
+                description=(
+                    "True when any submodule worktree has local changes at "
+                    "start; an uninitialised submodule has no worktree and is "
+                    "clean."
+                )
+            ),
+        ]
         after_repository: Annotated[
             str | None, m.Field(description="Observed end origin")
         ]
@@ -490,10 +500,20 @@ class FlextInfraModelsGates(FlextInfraModelsDuplication):
         ]
         after_tree_sha: Annotated[
             str | None,
-            m.Field(pattern=r"^[a-f0-9]{40}$", description="Observed end commit tree"),
+            m.Field(
+                pattern=r"^[a-f0-9]{40}$",
+                description="Worktree tree observed after the run",
+            ),
         ]
         after_dirty: Annotated[
-            bool | None, m.Field(description="Observed end WIP state")
+            bool | None,
+            m.Field(
+                description=(
+                    "True when any submodule worktree has local changes after "
+                    "the run; an uninitialised submodule has no worktree and "
+                    "is clean."
+                )
+            ),
         ]
 
     class GateCaptureBeginRequest(m.ContractModel):
@@ -528,9 +548,18 @@ class FlextInfraModelsGates(FlextInfraModelsDuplication):
         ]
         repository: Annotated[str | None, m.Field(description="Observed origin")]
         commit_sha: Annotated[str | None, m.Field(description="Observed commit")]
-        tree_sha: Annotated[str | None, m.Field(description="Observed committed tree")]
+        tree_sha: Annotated[
+            str | None, m.Field(description="Worktree tree the gates read")
+        ]
         dirty: Annotated[
-            bool | None, m.Field(description="Observed tracked and untracked WIP")
+            bool | None,
+            m.Field(
+                description=(
+                    "True when any submodule worktree has local changes at "
+                    "start; an uninitialised submodule has no worktree and is "
+                    "clean."
+                )
+            ),
         ]
         runtime_identity: Annotated[str, m.Field(description="Original native runtime")]
         context_digest: Annotated[
@@ -865,13 +894,6 @@ class FlextInfraModelsGates(FlextInfraModelsDuplication):
             ),
         ] = None
         dirty: Annotated[bool, m.Field(description="Candidate has uncommitted WIP")]
-        changed_paths_digest: Annotated[
-            str | None,
-            m.Field(
-                pattern=r"^sha256:[a-f0-9]{64}$",
-                description="Digest of changed paths when dirty",
-            ),
-        ] = None
 
     class GateCandidateAdmissionRequest(m.ContractModel):
         """Request to admit a candidate against an attested proof."""
