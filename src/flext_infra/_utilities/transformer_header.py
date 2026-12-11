@@ -9,6 +9,7 @@ from __future__ import annotations
 import ast
 import operator
 from collections.abc import MutableSequence
+from pathlib import Path
 
 from flext_infra import c
 from flext_infra._utilities import FlextInfraUtilitiesTransformerHeaderParser
@@ -111,7 +112,7 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
         tree = ast.parse(source)
         if not cls._alias_used(tree, source, alias):
             return source
-        if alias in FlextInfraUtilitiesTransformerHeader._import_aliases(tree):
+        if alias in cls._header_import_aliases(tree):
             deferred = (
                 not runtime_required
                 and "from __future__ import annotations" in source
@@ -375,7 +376,7 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
         if provider is None:
             return source
         loaded = cls._loaded_names(tree)
-        imported = FlextInfraUtilitiesTransformerHeader._import_aliases(tree)
+        imported = cls._header_import_aliases(tree)
         for letter in sorted(letters):
             if (
                 (letter in loaded or cls._dotted_reference(source, letter))
@@ -387,6 +388,94 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
                 )
                 imported |= {letter}
         return source
+
+    @classmethod
+    def bind_module_members(cls, source: str, *, package_root: Path) -> str:
+        """Bind each used but unbound member of an imported subpackage.
+
+        A module-member rewrite turns ``docs.X`` into ``X``; the source still
+        imports the subpackage (``from flext_infra import docs``), and the
+        subpackage's initializer is the declaration of every name it
+        publishes. Each loaded, unbound, published name is imported from that
+        subpackage. Only real subpackages of ``package_root`` are followed.
+
+        Returns:
+            Source with every resolvable unqualified member imported.
+
+        """
+        tree = ast.parse(source)
+        imported = cls._header_import_aliases(tree)
+        loaded = cls._loaded_names(tree)
+        additions: list[str] = []
+        for node in tree.body:
+            if not (
+                isinstance(node, ast.ImportFrom)
+                and node.module is not None
+                and node.level == 0
+            ):
+                continue
+            parts = node.module.split(".")
+            relative = parts[1:] if parts[0] == package_root.name else parts
+            for alias in node.names:
+                subpackage = package_root.joinpath(*relative, alias.name)
+                initializer = subpackage / c.Infra.INIT_PY
+                if not initializer.is_file():
+                    continue
+                published = cls._initializer_names(initializer.read_text())
+                additions.extend(
+                    f"from {node.module}.{alias.name} import {name}\n"
+                    for name in sorted(published - imported)
+                    if name in loaded and not cls.alias_locally_bound(source, name)
+                )
+        if not additions:
+            return source
+        lines = source.splitlines(keepends=True)
+        header_starts = ("import ", "from ")
+        last_import = max(
+            (
+                index
+                for index, line in enumerate(lines)
+                if line.startswith(header_starts)
+            ),
+            default=-1,
+        )
+        unique = list(dict.fromkeys(additions))
+        return "".join(
+            (*lines[: last_import + 1], *unique, *lines[last_import + 1 :])
+        )
+
+    @staticmethod
+    def _initializer_names(source: str) -> frozenset[str]:
+        """Return the names a generated initializer publishes in its lazy map.
+
+        Returns:
+            The literal ``_LAZY_IMPORTS`` keys, empty when absent.
+
+        """
+        tree = ast.parse(source)
+        for node in tree.body:
+            mapping: ast.Dict | None = None
+            if isinstance(node, ast.Assign) and isinstance(node.value, ast.Dict):
+                if any(
+                    isinstance(target, ast.Name) and target.id == "_LAZY_IMPORTS"
+                    for target in node.targets
+                ):
+                    mapping = node.value
+            elif (
+                isinstance(node, ast.AnnAssign)
+                and isinstance(node.target, ast.Name)
+                and node.target.id == "_LAZY_IMPORTS"
+                and isinstance(node.value, ast.Dict)
+            ):
+                mapping = node.value
+            if mapping is None:
+                continue
+            return frozenset(
+                key.value
+                for key in mapping.keys
+                if isinstance(key, ast.Constant) and isinstance(key.value, str)
+            )
+        return frozenset()
 
     @staticmethod
     def _mirror_provider(
@@ -511,10 +600,10 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
             The lexical import bindings of the module.
 
         """
-        return FlextInfraUtilitiesTransformerHeader._import_aliases(ast.parse(source))
+        return cls._header_import_aliases(ast.parse(source))
 
     @staticmethod
-    def _import_aliases(tree: ast.Module) -> frozenset[str]:
+    def _header_import_aliases(tree: ast.Module) -> frozenset[str]:
         """Return names bound by module-level imports of a parsed module.
 
         Returns:

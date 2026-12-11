@@ -334,6 +334,12 @@ class FlextInfraModReplacements:
         candidate = u.Infra.bind_sibling_letters(
             candidate.decode(c.DEFAULT_ENCODING)
         ).encode(c.DEFAULT_ENCODING)
+        # An unqualified facade member is read from the subpackage that
+        # publishes it, resolved inside this checkout only.
+        candidate = u.Infra.bind_module_members(
+            candidate.decode(c.DEFAULT_ENCODING),
+            package_root=root / path.relative_to(root).parts[0],
+        ).encode(c.DEFAULT_ENCODING)
         if exact_replacements:
             final: p.Result[str] = r[str].ok(candidate.decode(c.DEFAULT_ENCODING))
             ast.parse(final.value, filename=str(path))
