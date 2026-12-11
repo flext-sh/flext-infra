@@ -191,6 +191,9 @@ class TestsFlextInfraUtilitiesToolingFixture:
                     ),
                     cwd=output.parent,
                     timeout=config.Infra.tooling.tools.pytest.run_timeout_seconds,
+                    options=m.Cli.ProcessOptions(
+                        env={c.Infra.PYTEST_PROFILE_CHILD_ROOT_ENV: str(output.parent)}
+                    ),
                 ),
             )
 
