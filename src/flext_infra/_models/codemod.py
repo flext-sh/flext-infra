@@ -446,6 +446,10 @@ class FlextInfraModelsCodemod:
             default=(),
             description="Native Rope lexical scopes admitting a match",
         )
+        kind: t.DocumentInput[tuple[t.NonEmptyStr, ...]] = m.Field(
+            default=(),
+            description="Native node kinds admitting a match",
+        )
         implementation_owner: (
             t.DocumentInput[tuple[t.NonEmptyStr, t.NonEmptyStr]] | None
         ) = m.Field(
