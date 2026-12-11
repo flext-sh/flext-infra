@@ -200,10 +200,17 @@ class TestsFlextInfraRuleCatalogScope:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_a_fresh_consumer_builds_the_same_typed_rules(
         expected_catalog_rule: tuple[Path, Path],
     ) -> None:
-        """A fresh process derives the same public plan from authored sources."""
+        """A fresh process derives the same public plan from authored sources.
+
+        The proof needs a cold interpreter that composes the whole
+        ``flext_infra`` facade stack (``u.Infra`` resolves every utility mixin
+        and the config models). That costs 1.5 to 2.3 s of wall time (measured)
+        before the catalog is read, so it is a genuinely slow capability.
+        """
         project, expected_path = expected_catalog_rule
         _ = u.Tests.run_lazy_init_probe(
             """

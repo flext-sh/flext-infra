@@ -16,7 +16,9 @@ from pathlib import Path
 
 import pytest
 from flext_cli import FlextCliSettings
+from flext_core import resolve_lazy_members
 
+import flext_infra
 from flext_infra import config
 from flext_infra.services import FlextInfraCliModProgress
 from tests import c, m, p, tm, u
@@ -66,6 +68,34 @@ def suite_cache_home(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]
         spec.data_home_environment_variable: str(cache_home),
     }):
         yield cache_home
+
+
+@pytest.fixture(scope="session")
+def suite_lazy_exports_resolved() -> None:
+    """Resolve the facades' lazy members once per worker, before any test call.
+
+    Lazy members load their modules on first access, and an item deadline
+    measures the test call only (``item-deadline-call-only``); session setup
+    belongs to the suite deadline. Without this, the first test of each worker
+    pays the cold import chain of the facade namespaces it touches. Only the
+    five facade families and the namespaces nested in them are resolved, as
+    the canonical resolver derives them from the classes; deferred models stay
+    deferred, and the completeness gate owns forcing their builds.
+    """
+    pending = [
+        getattr(package, letter)
+        for package in (flext_infra, sys.modules[__package__ or ""])
+        for letter in ("c", "t", "p", "m", "u")
+    ]
+    while pending:
+        klass = pending.pop()
+        resolve_lazy_members(klass)
+        pending.extend(
+            nested
+            for nested in vars(klass).values()
+            if isinstance(nested, type)
+            and nested.__qualname__.startswith(f"{klass.__qualname__}.")
+        )
 
 
 @pytest.fixture
@@ -185,7 +215,11 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     """
     # A usefixtures marker added here is too late for the computed fixture
     # closure; pytest resolves the closure list itself at setup.
-    suite_fixtures = ("suite_cache_home", "runner_ci_context_cleared")
+    suite_fixtures = (
+        "suite_cache_home",
+        "suite_lazy_exports_resolved",
+        "runner_ci_context_cleared",
+    )
     for item in items:
         if isinstance(item, pytest.Function):
             item.fixturenames[:0] = [
