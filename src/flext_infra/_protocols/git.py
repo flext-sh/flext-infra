@@ -223,6 +223,11 @@ class FlextInfraProtocolsGit(
             """Whether the worktree is locked."""
             ...
 
+        @property
+        def prunable(self) -> t.NonEmptyStr | None:
+            """Git reason for a stale registration; absent when healthy."""
+            ...
+
     @runtime_checkable
     class GitWorktreeListReport(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
