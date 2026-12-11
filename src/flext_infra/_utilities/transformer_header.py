@@ -9,6 +9,7 @@ from __future__ import annotations
 import ast
 import operator
 from collections.abc import MutableSequence
+from pathlib import Path
 
 from flext_infra import c
 from flext_infra._utilities import FlextInfraUtilitiesTransformerHeaderParser
@@ -387,6 +388,65 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
                 )
                 imported |= {letter}
         return source
+
+    @classmethod
+    def bind_module_members(cls, source: str, *, package_root: Path) -> str:
+        """Bind each used member of an imported subpackage from that subpackage.
+
+        A rewrite that unqualifies ``docs.X`` to ``X`` reads the member from
+        the subpackage that publishes it: the source already imports the
+        subpackage (``from flext_infra import docs``), so the member's owner
+        is ``flext_infra.docs``. Only real subpackages of ``package_root``
+        are followed, and an already bound or locally bound name is kept.
+
+        Returns:
+            Source with every resolvable unqualified member imported.
+
+        """
+        tree = ast.parse(source)
+        imported = FlextInfraUtilitiesTransformerHeader._import_aliases(tree)
+        additions: list[str] = []
+        for node in tree.body:
+            if not (
+                isinstance(node, ast.ImportFrom)
+                and node.module is not None
+                and node.level == 0
+            ):
+                continue
+            parts = node.module.split(".")
+            relative = parts[1:] if parts[0] == package_root.name else parts
+            for alias in node.names:
+                child = alias.asname or alias.name
+                subpackage = package_root.joinpath(*relative, alias.name)
+                if not (subpackage / c.Infra.INIT_PY).is_file():
+                    continue
+                additions.extend(
+                    f"from {node.module}.{alias.name} import {used.attr}\n"
+                    for used in ast.walk(tree)
+                    if (
+                        isinstance(used, ast.Attribute)
+                        and isinstance(used.value, ast.Name)
+                        and used.value.id == child
+                        and used.attr not in imported
+                        and not cls.alias_locally_bound(source, used.attr)
+                    )
+                )
+        if not additions:
+            return source
+        lines = source.splitlines(keepends=True)
+        header_starts = ("import ", "from ")
+        last_import = max(
+            (
+                index
+                for index, line in enumerate(lines)
+                if line.startswith(header_starts)
+            ),
+            default=-1,
+        )
+        unique = list(dict.fromkeys(additions))
+        return "".join(
+            (*lines[: last_import + 1], *unique, *lines[last_import + 1 :])
+        )
 
     @staticmethod
     def _mirror_provider(
