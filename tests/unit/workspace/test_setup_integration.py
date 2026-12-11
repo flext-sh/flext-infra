@@ -8,8 +8,10 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import os
+import shlex
 import shutil
 import sys
+import time
 from io import StringIO
 from pathlib import Path
 
@@ -186,6 +188,121 @@ class TestsFlextInfraSetupIntegration:
         failed = tm.ok(u.Cli.run((str(hook),), cwd=root))
         tm.that(failed.outcome.raw_return_code, ne=0)
         tm.fail((root / "foreign-hook-ran").exists())
+
+    @staticmethod
+    def _await_pid(path: Path, *, timeout: float = 10.0) -> int:
+        """Wait for a process marker file and return the recorded identifier.
+
+        Returns:
+            The process identifier written by the marker owner.
+
+        Raises:
+            AssertionError: The marker was not written before the deadline.
+
+        """
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            try:
+                content = path.read_text(encoding=c.DEFAULT_ENCODING).strip()
+            except FileNotFoundError:
+                content = ""
+            if content:
+                return int(content)
+            time.sleep(0.05)
+        msg = f"process marker was not written: {path}"
+        raise AssertionError(msg)
+
+    @staticmethod
+    def _process_gone(pid: int, *, timeout: float = 10.0) -> bool:
+        """Return whether the process disappeared before the deadline."""
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return True
+            time.sleep(0.05)
+        return False
+
+    def test_validator_binds_runner_lifetime_to_the_hook(self, tmp_path: Path) -> None:
+        """Terminating the hook terminates the runner instead of orphaning it."""
+        root = self._checkout(tmp_path)
+        self._validator(root)
+        markers = tmp_path / "markers"
+        markers.mkdir()
+        recorded = markers / "runner.pid"
+        release = markers / "runner.release"
+        runner = tmp_path / "prek"
+        runner.write_text(
+            "#!/bin/sh\n"
+            f"printf '%s\\n' \"$$\" > {shlex.quote(str(recorded))}\n"
+            f"while [ ! -e {shlex.quote(str(release))} ]; do sleep 0.05; done\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        runner.chmod(c.Infra.SETUP_HOOK_MODE)
+        process = tm.ok(
+            u.Cli.process_start(
+                (
+                    str(root / c.Infra.GIT_HOOK_VALIDATOR_RELPATH),
+                    c.Infra.SETUP_PRE_COMMIT_STAGE,
+                ),
+                cwd=root,
+                options=m.Cli.ProcessOptions(env={"PREK": str(runner)}),
+            )
+        )
+        try:
+            runner_pid = self._await_pid(recorded)
+            tm.ok(process.terminate())
+            tm.ok(process.wait(timeout=c.Infra.TIMEOUT_SHORT))
+            tm.ok(self._process_gone(runner_pid))
+        finally:
+            release.touch()
+
+    def test_installed_hook_binds_validator_lifetime(self, tmp_path: Path) -> None:
+        """Hook termination reaches the validator with and without foreign sections."""
+        root = self._checkout(tmp_path)
+        validator = root / c.Infra.GIT_HOOK_VALIDATOR_RELPATH
+        validator.parent.mkdir(parents=True, exist_ok=True)
+        validator.write_text(
+            "#!/bin/sh\n"
+            'markers="${FLEXT_TEST_MARKERS:?}"\n'
+            'printf \'%s\\n\' "$$" > "${markers}/$1.pid"\n'
+            'while [ ! -e "${markers}/$1.release" ]; do sleep 0.05; done\n',
+            encoding=c.DEFAULT_ENCODING,
+        )
+        validator.chmod(c.Infra.SETUP_HOOK_MODE)
+        hook = root / ".git" / "hooks" / "pre-commit"
+        foreign_sections = (
+            b"",
+            b"printf foreign > foreign-hook-ran\n",
+        )
+        for index, foreign in enumerate(foreign_sections):
+            markers = tmp_path / f"markers-{index}"
+            markers.mkdir()
+            release = markers / f"{c.Infra.SETUP_PRE_COMMIT_STAGE}.release"
+            if foreign:
+                hook.write_bytes(c.Infra.SETUP_HOOK_SHEBANG + foreign)
+            installed = self._run(root, "install-hooks")
+            tm.that(installed.outcome.raw_return_code, eq=0, msg=installed.stderr)
+            process = tm.ok(
+                u.Cli.process_start(
+                    (str(hook),),
+                    cwd=root,
+                    options=m.Cli.ProcessOptions(
+                        env={"FLEXT_TEST_MARKERS": str(markers)}
+                    ),
+                    capture=False,
+                )
+            )
+            try:
+                validator_pid = self._await_pid(
+                    markers / f"{c.Infra.SETUP_PRE_COMMIT_STAGE}.pid"
+                )
+                tm.ok(process.terminate())
+                tm.ok(process.wait(timeout=c.Infra.TIMEOUT_SHORT))
+                tm.ok(self._process_gone(validator_pid))
+            finally:
+                release.touch()
 
     def test_missing_prek_refuses_installation_without_provisioning(
         self, tmp_path: Path

@@ -25,15 +25,6 @@ class FlextInfraProtocolsConfigRender:
         """Structural data contract projected from the owning model."""
 
         @property
-        def additional_test_directories(self) -> tuple[t.NonEmptyStr, ...]:
-            """Structural member projected from the owning model.
-
-            Repository-relative native test directories in addition to the
-            Python test root; included as tests, never suppressed.
-            """
-            ...
-
-        @property
         def exclusions(self) -> tuple[t.NonEmptyStr, ...]:
             """Structural member projected from the owning model.
 
@@ -45,6 +36,15 @@ class FlextInfraProtocolsConfigRender:
         @property
         def cpd_exclusions(self) -> tuple[t.NonEmptyStr, ...]:
             """sonar.cpd.exclusions duplication-scope patterns."""
+            ...
+
+        @property
+        def additional_test_directories(self) -> tuple[t.NonEmptyStr, ...]:
+            """Structural member projected from the owning model.
+
+            Repository-relative native test directories in addition to the Python
+            test root; included as tests, never suppressed.
+            """
             ...
 
         @property
