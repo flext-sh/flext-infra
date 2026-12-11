@@ -5736,6 +5736,12 @@ When canonical child profiling is selected, pytest runs through the existing
 explicit profiler launcher and records a unique artifact in the run's child
 profile directory. Profiling does not reintroduce the parent's import path or
 change plugin selection, native arguments, or validation deadlines.
+The launcher admits its artifact destination once at the child boundary: the
+destination must be absolute and normalized, and its resolved directory must
+stay under the declared child profile root. Before preserving a replaced
+artifact, the publisher proves the preservation destination is that artifact's
+sibling in the same resolved directory with no symlink at the destination, so a
+checkpoint can never link across directories.
 The shared profiler clock checkpoints measured progress on SIGTERM, then restores
 and delegates the previous native termination handling. Timed-out or signalled
 children therefore remain failures with their original outcomes; a partial profile

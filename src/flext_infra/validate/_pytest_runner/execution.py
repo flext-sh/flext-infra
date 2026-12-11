@@ -93,6 +93,9 @@ class FlextInfraPytestRunnerExecution(
             overrides[c.Infra.PYTEST_PROFILE_PROCESS_DIRECTORY_ENV] = (
                 self.pytest_policy().profile_process_directory
             )
+            overrides[c.Infra.PYTEST_PROFILE_CHILD_ROOT_ENV] = str(
+                self.repository_root / self.reports
+            )
         if execution_mode.records_testmon and self.testmon_db is not None:
             overrides[c.Infra.PYTEST_ENV_TESTMON_DATAFILE] = str(self.testmon_db)
         inherited_keys = (
