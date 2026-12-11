@@ -307,18 +307,21 @@ class FlextInfraModReplacements:
         for start, end, replacement in sorted(
             set(replacements), key=lambda item: (item[0], -item[1])
         ):
-            if all(
-                end <= kept_start or start >= kept_end
-                for kept_start, kept_end, _ in elected
-            ):
+            kept = True
+            for kept_start, kept_end, _ in elected:
+                disjoint = end <= kept_start or start >= kept_end
+                nested = start >= kept_start and end <= kept_end
+                if not disjoint and not nested:
+                    return r[bytes].fail(
+                        f"ast-grep replacements cross: {path} {start}:{end} "
+                        f"over {kept_start}:{kept_end}"
+                    )
+                kept = kept and disjoint
+            if kept:
                 elected.append((start, end, replacement))
         updated = content
-        boundary = len(updated)
         for start, end, replacement in sorted(elected, reverse=True):
-            if end > boundary:
-                return r[bytes].fail(f"ast-grep replacements overlap: {path}")
             updated = updated[:start] + replacement + updated[end:]
-            boundary = start
         return r[bytes].ok(updated)
 
     @classmethod
