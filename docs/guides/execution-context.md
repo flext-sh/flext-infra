@@ -5259,6 +5259,21 @@ the filename is considered only outside a family directory. Conflicting family
 directories fail before classification instead of selecting by catalog order.
 Package-relative filenames alone cannot identify a nested family.
 
+The census is the single evaluator of the classes it owns: compatibility
+aliases, pass-through wrappers, ceremony declarations, identity duplicates,
+single-statement helpers and helper duplication. A declarative rule never
+evaluates the same fact beside it: when the census covers a rule's fact, the rule
+is retired together with the census row that replaces it (ADR-028 Decision 18,
+one law one owner). Every fixable census row runs its owned cure inside the same
+semantic transaction, and the rescan must return no remaining fixable row; a
+class whose cure is not yet expressible stays detect-only with its owner
+declared, never as a second engine.
+
+Census classification is policy data: selectors, owners and cure commands live
+in typed configuration (`c.Infra.CENSUS_*` today), and a new class is a
+configuration row consumed by the one engine, not a new detector. Each class
+carries a benchmark with its typed budget, and a regression fails the gate.
+
 The public refactor census report retains `Object.all_reference_sites` separately
 from `runtime_reference_sites` and `script_reference_sites`. Each evidence site
 includes the Rope character offset, path, line and surface. Exact path/offset
