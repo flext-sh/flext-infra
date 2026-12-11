@@ -23,6 +23,30 @@ class FlextInfraGatesRuntimeIntegrity(FlextInfraGates):
     gate_id: ClassVar[str] = c.Infra.RUNTIME_INTEGRITY
     gate_name: ClassVar[str] = "Runtime Integrity"
 
+    def _native_issue(
+        self,
+        native: p.Cli.CommandOutput,
+        name: str,
+        project_dir: Path,
+    ) -> p.Infra.Issue:
+        """Report a failed owner, naming the repair for a stale environment.
+
+        Returns:
+            The owner's native failure issue.
+
+        """
+        issue = self._command_error_issue(native, name, str(project_dir))
+        if name != c.Infra.ENVIRONMENT_SYNC:
+            return issue
+        return issue.model_copy(
+            update={
+                "message": (
+                    f"installed environment does not match uv.lock; "
+                    f"run `make setup`. {issue.message}"
+                )
+            }
+        )
+
     def native_execution(
         self,
         name: str,
@@ -39,11 +63,7 @@ class FlextInfraGatesRuntimeIntegrity(FlextInfraGates):
         started = time.monotonic()
         native = self._run(command, project_dir, ctx)
         passed = u.Cli.process_succeeded(native.outcome)
-        issues = (
-            ()
-            if passed
-            else (self._command_error_issue(native, name, str(project_dir)),)
-        )
+        issues = () if passed else (self._native_issue(native, name, project_dir),)
         component_ctx = ctx.model_copy(update={"reports_dir": ctx.reports_dir / name})
         return self._build_gate_execution(
             m.Infra.GateExecutionParams.model_validate({
@@ -131,6 +151,24 @@ class FlextInfraGatesRuntimeIntegrity(FlextInfraGates):
                     "verify-lock",
                     "--repository-root",
                     str(runtime_root),
+                ),
+            ),
+            (
+                c.Infra.ENVIRONMENT_SYNC,
+                (
+                    str(uv),
+                    "sync",
+                    "--check",
+                    "--frozen",
+                    "--inexact",
+                    "--all-extras",
+                    "--all-groups",
+                    "--no-install-workspace",
+                    "--no-python-downloads",
+                    "--project",
+                    str(runtime_root),
+                    "--python",
+                    str(python),
                 ),
             ),
             (

@@ -43,6 +43,8 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
     RUNTIME_INTEGRITY: ClassVar[str] = "runtime-integrity"
     # Runtime-integrity component proving uv.lock matches its manifest.
     LOCK_FRESHNESS: ClassVar[str] = "lock-freshness"
+    # Runtime-integrity component proving the installed .venv matches uv.lock.
+    ENVIRONMENT_SYNC: ClassVar[str] = "environment-sync"
     ENFORCEMENT_CATALOG: ClassVar[str] = "enforcement-catalog"
     PYDANTIC_CENSUS: ClassVar[str] = "pydantic-census"
 
