@@ -17,7 +17,7 @@ from functools import cache
 from pathlib import Path
 from tempfile import TemporaryDirectory, mkdtemp
 
-from flext_infra import r, u, validate, workspace
+from flext_infra import r, u, validate
 from tests import c, config, m, p, t, tm
 from tests._utilities import (
     TestsFlextInfraUtilitiesGit,
@@ -242,7 +242,11 @@ class TestsFlextInfraUtilitiesToolingFixture:
         """
         # A linked worktree is never a registered submodule: its primary
         # checkout names the superproject that owns the sibling sources. The
-        # checkout under test stays its own source, never the primary's copy.
+        # topology comes from the superproject's Git declarations and each
+        # member's own project metadata, so no member declaration is parsed by
+        # this checkout's models from another checkout. The member whose path
+        # is the primary is the checkout under test, which stands in for it; a
+        # standalone checkout (no superproject) is its own single member.
         checkout = tm.not_none(u.Infra.project_root(Path(__file__)))
         primary = tm.ok(
             u.Infra.git_primary_worktree_root(
@@ -252,16 +256,21 @@ class TestsFlextInfraUtilitiesToolingFixture:
         source_root = tm.ok(
             u.Infra.git_repository_root(m.Infra.GitRepoRequest(repo_root=primary))
         ).repository_root
-        specification = tm.ok(
-            workspace.FlextInfraWorkspaceDetector.load_workspace_spec(source_root),
+        declarations = tm.ok(u.Infra.git_submodule_declarations(source_root))
+        members = (
+            *((source_root,) if source_root == primary else ()),
+            *(
+                source_root / declaration.path
+                for declaration in declarations
+                if declaration.managed is not False
+            ),
+        )
+        owners = tuple(
+            checkout if member.resolve() == primary else member for member in members
         )
         return {
-            repository.distribution: (
-                checkout
-                if (source_root / repository.path).resolve() == primary
-                else source_root / repository.path
-            )
-            for repository in (specification.repository, *specification.subprojects)
+            tm.ok(u.Infra.read_project_metadata_result(owner)).project.name: owner
+            for owner in owners
         }
 
     @classmethod
