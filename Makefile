@@ -15,13 +15,11 @@ override SHELL := /bin/sh
 # The verb detects its context natively before host admission or shell
 # probes (ADR-037): GitHub Actions exports GITHUB_ACTIONS=true and prek
 # exports PREK_HOOK_STAGE to every Git hook it runs. Callers pass no context
-# parameter; a bare `make <verb>` verifies in CI, runs the commit-stage gates
-# in the pre-commit hook and the local gate set in the pre-push hook, always
-# in the primary check phase.
+# parameter; a bare `make <verb>` verifies in CI and runs the local gate set
+# in the pre-push hook, always in the primary check phase. The pre-commit hook
+# selects no CI token: it runs setup and verify-attestation only.
 ifeq ($(GITHUB_ACTIONS),true)
 override CI := Y
-else ifeq ($(PREK_HOOK_STAGE),pre-commit)
-override CI := C
 else ifeq ($(PREK_HOOK_STAGE),pre-push)
 override CI := N
 endif
@@ -43,7 +41,7 @@ endif
 # gated heavy form refuses to start while the 5-minute load average exceeds
 # its limit and every other verb always starts; a mod without RULES or LAWS is the full form,
 # named mod-full; check-full and a check without CHECK_PHASE=primary use the
-# full check form outside the commit stage. Overrides apply when
+# full check form. Overrides apply when
 # the invocation names exactly one verb.
 # The default phase is assigned before admission reads it, so a bare
 # `make check` is the primary form and never the gated check-full.
@@ -51,8 +49,7 @@ CHECK_PHASE ?= primary
 ifeq ($(MAKELEVEL)$(filter Y,$(CI)),0)
 override ADMISSION_VERBS := $(or $(MAKECMDGOALS),$(.DEFAULT_GOAL),help)
 override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(filter mod,$(verb)),$(if $(strip $(RULES)$(LAWS)),mod,mod-full),$(verb)))
-override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(filter check,$(verb)),$(if $(filter primary,$(CHECK_PHASE))$(filter C,$(CI)),check,check-full),$(verb)))
-override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(and $(filter check-full,$(verb)),$(filter C,$(CI))),check,$(verb)))
+override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(filter check,$(verb)),$(if $(filter primary,$(CHECK_PHASE)),check,check-full),$(verb)))
 override ADMISSION_VERB := $(if $(word 2,$(ADMISSION_VERBS)),,$(ADMISSION_VERBS))
 override ADMISSION_MAX_LOAD5 := 20.0
 override ADMISSION_MAX_PROCESSES := 2
@@ -352,7 +349,7 @@ endif
 # === SECTION: verb dispatch (managed) ===
 # Source: config:make.verbs and the canonical gate vocabulary. A verb exists
 # only in the profiles it declares (make.verbs[].profiles).
-override PUBLIC_VERBS := setup upg mod check check-full lints tests tests-full tests-harness help build clean mod-snapshots release-plan release-version release-tag release-build release-publish
+override PUBLIC_VERBS := setup upg mod check check-full verify-attestation lints tests tests-full tests-harness help build clean mod-snapshots release-plan release-version release-tag release-build release-publish
 SCRIPT_VERBS := mod-snapshots
 
 CUSTOM_MAKEFILE := $(MAKEFILE_ROOT)/custom.mk
@@ -812,6 +809,9 @@ VERB_ARGUMENTS_check := CHECK_PHASE
 VERB_DESCRIPTION_check-full := On demand, run the existing check hooks and handler with the complete phase, including the context'"'"'s full gate partition and, outside commit hooks, projection and documentation validation. Local execution first converges generation, repairs and formatting; CI and commit hooks skip convergence.
 VERB_ARGUMENTS_check-full :=
 
+VERB_DESCRIPTION_verify-attestation := Verify, without running any gate, that signed gate receipts cover the exact tree written from the Git index (the tree being committed); the commit hook and CI consume it.
+VERB_ARGUMENTS_verify-attestation :=
+
 VERB_DESCRIPTION_lints := Read-only fast format, lint and type check of this repository (Ruff format check, Ruff lint and Pyrefly) without convergence, generation or tests.
 VERB_ARGUMENTS_lints :=
 
@@ -857,7 +857,7 @@ VERB_HELP_LINE = printf '  %-16s %s\n' '$(1)' '$(VERB_DESCRIPTION_$(1))'$(if $(s
 ifeq ($(VERB_CONTRACT),)
 PROFILE_VERBS_PLAIN :=
 PROFILE_VERBS_DISPATCH := help clean
-PROFILE_VERBS_ACTIVATED := mod check check-full lints tests tests-full tests-harness build release-plan release-version release-tag release-build release-publish
+PROFILE_VERBS_ACTIVATED := mod check check-full verify-attestation lints tests tests-full tests-harness build release-plan release-version release-tag release-build release-publish
 PROFILE_VERBS_HOOKED := $(foreach v,$(PROFILE_VERBS_ACTIVATED),$(if $(filter pre-$(v) _custom-$(v) post-$(v),$(CUSTOM_DECLARED_TARGETS)),$(v)))
 PROFILE_VERBS_DIRECT := $(filter-out $(PROFILE_VERBS_HOOKED),$(PROFILE_VERBS_ACTIVATED))
 
@@ -1291,10 +1291,9 @@ _builtin_build_artifacts:
 # the private generation, repair and formatting phases; CI and hooks never do.
 # Primary selects only make.check_prerequisite_gates. Complete checking uses
 # each gate's declared stage to select its partition: CI=Y runs
-# make.check_gates_ci, CI=C (the commit hook) runs
-# make.pre_commit_check_gates, CI=N runs
+# make.check_gates_ci, CI=N runs
 # make.check_gates_local, and an absent CI token runs every active gate.
-# Outside CI and the commit hook, the admitted check route first converges
+# Outside CI, the admitted check route first converges
 # generation, repair and formatting inside its own queue ticket: passes repeat
 # until Git trees for the root and declared members stop changing; a workspace
 # still moving after
@@ -1302,7 +1301,7 @@ _builtin_build_artifacts:
 # nothing, so its read-only gates fail when any byte would change.
 override CHECK_CONVERGE_MAX_PASSES := 5
 _builtin_check_all: _builtin_require_environment
-	@$(if $(CHECK_PROFILE),FLEXT_INFRA_PROFILE=$(CHECK_PROFILE) ,)$(if $(filter C,$(CI)),CI=C )FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/.reports/check/route.pstats" $(PROJECT_FLEXT_INFRA) workspace check --repository-root "$(PROJECT_ROOT)"$(if $(CHECK_PHASE), --phase "$$CHECK_PHASE")
+	@$(if $(CHECK_PROFILE),FLEXT_INFRA_PROFILE=$(CHECK_PROFILE) ,)FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/.reports/check/route.pstats" $(PROJECT_FLEXT_INFRA) workspace check --repository-root "$(PROJECT_ROOT)"$(if $(CHECK_PHASE), --phase "$$CHECK_PHASE")
 
 _builtin_converge_all: _builtin_require_environment
 	@snapshot() ( \
@@ -1391,6 +1390,15 @@ _builtin-check: _builtin_check_all
 
 _builtin-check-full:
 	+@$(SELF_MAKE) _activated-check CHECK_PHASE=complete
+
+# Verification only: the signed receipts must cover the exact tree written from
+# the index (the tree being committed); no gate runs and nothing is retried. The
+# trusted signers come only from Git's own gpg.ssh.allowedSignersFile, which the
+# verifier reads.
+_builtin-verify-attestation: _builtin_require_environment
+	@set -eu; \
+	tree="$$(git -C "$(PROJECT_ROOT)" write-tree)"; \
+	$(PROJECT_FLEXT_INFRA) workspace verify-tree-attestation --workspace "$(PROJECT_ROOT)" --revision "$$tree"
 
 _builtin-lints: _builtin_require_environment
 	@$(PROJECT_FLEXT_INFRA) check run --repository-root "$(PROJECT_ROOT)" --gate-set check --scope self --gates format,lint,pyrefly

@@ -156,7 +156,6 @@ class TestsFlextInfraCodegenMakeCheckPartition:
         ci = make.ci
         expected = {
             ci.value: make.check_gates_ci,
-            ci.pre_commit_value: make.pre_commit_check_gates,
             ci.local_value: make.check_gates_local,
         }
         for token, gates in expected.items():
@@ -196,7 +195,7 @@ class TestsFlextInfraCodegenMakeCheckPartition:
     def test_partitions_derive_from_each_gate_declared_stage() -> None:
         """Every context partition is the stage-admitted slice of the default set.
 
-        The commit hook admits only commit-stage gates, CI admits the commit
+        CI admits the commit
         and CI stages, and local/pre-push runs keep every active gate.
         """
         make = config.Infra.codegen.make
@@ -212,15 +211,6 @@ class TestsFlextInfraCodegenMakeCheckPartition:
                 if stages[gate] in {c.Infra.GateStage.COMMIT, c.Infra.GateStage.CI}
             ),
         )
-        tm.that(
-            make.pre_commit_check_gates,
-            eq=tuple(
-                gate
-                for gate in make.check_gates_default
-                if stages[gate] is c.Infra.GateStage.COMMIT
-            ),
-        )
-        tm.ok(set(make.pre_commit_check_gates) <= set(make.check_gates_ci))
         tm.ok(set(make.check_gates_ci) <= set(make.check_gates_local))
 
     @staticmethod
@@ -237,7 +227,6 @@ class TestsFlextInfraCodegenMakeCheckPartition:
                 gate in make.check_gates_ci,
                 eq=stage in {c.Infra.GateStage.COMMIT, c.Infra.GateStage.CI},
             )
-            tm.fail(gate in make.pre_commit_check_gates)
 
     @staticmethod
     @c.Tests.MARK.parametrize("stage", tuple(c.Infra.GateStage))
@@ -263,10 +252,6 @@ class TestsFlextInfraCodegenMakeCheckPartition:
         tm.that(
             "fixture-project-gate" in active.check_gates_ci,
             eq=stage in {c.Infra.GateStage.COMMIT, c.Infra.GateStage.CI},
-        )
-        tm.that(
-            "fixture-project-gate" in active.pre_commit_check_gates,
-            eq=stage is c.Infra.GateStage.COMMIT,
         )
 
     @staticmethod
@@ -294,7 +279,7 @@ class TestsFlextInfraCodegenMakeCheckPartition:
             mode="json", exclude_computed_fields=True
         )
         ci = u.json_dict_adapter().validate_python(payload["ci"])
-        payload["ci"] = {**ci, "pre_commit_value": ci["value"]}
+        payload["ci"] = {**ci, "local_value": ci["value"]}
         with u.Tests.raises(e.PydanticValidationError, match="tokens must be distinct"):
             m.Infra.MakeSpec.model_validate(payload)
 
@@ -336,33 +321,29 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
         tm.fail(any("make pre-commit" in command for command in commands))
 
     @staticmethod
-    def test_pre_commit_runs_setup_then_check_then_tests() -> None:
-        """The commit hook provisions, checks and tests the index tree (ADR-038 d7)."""
+    def test_pre_commit_runs_setup_then_verify_attestation() -> None:
+        """The commit hook provisions, then only verifies the committed tree."""
         make = config.Infra.codegen.make
         tm.that(
             tuple(step.verb for step in make.workflow if "pre_commit" in step.contexts),
-            eq=(c.Infra.VERB_SETUP, c.Infra.VERB_CHECK, c.Infra.VERB_TEST),
+            eq=(c.Infra.VERB_SETUP, c.Infra.VERB_VERIFY_ATTESTATION),
         )
 
     @staticmethod
     @c.Tests.MARK.slow
-    def test_workspace_check_passes_the_commit_token_to_the_recipe(
+    def test_verify_attestation_recipe_verifies_the_written_index_tree(
         tmp_path: Path,
     ) -> None:
-        """The Make-only hook context reaches the native checker process."""
+        """The recipe verifies ``git write-tree``; signers come only from Git."""
         root, _ = u.Tests.render_make_environment(
             tmp_path, c.Infra.MakeProfile.STANDALONE
         )
-        ci = config.Infra.codegen.make.ci
         rendered = (root / "Makefile").read_text(encoding="utf-8")
-        recipe = rendered.split("\n_builtin_check_all:", 1)[1].splitlines()[1]
-        tm.that(
-            recipe,
-            has=(
-                f"$(if $(filter {ci.pre_commit_value},$({ci.variable})),"
-                f"{ci.variable}={ci.pre_commit_value} )"
-            ),
-        )
+        recipe = rendered.split("\n_builtin-verify-attestation:", 1)[1].split(
+            "\n\n", 1
+        )[0]
+        tm.that(recipe, has=["write-tree", "--revision", "verify-tree-attestation"])
+        tm.that(recipe, lacks="--allowed-signers")
 
     @staticmethod
     @c.Tests.MARK.slow
