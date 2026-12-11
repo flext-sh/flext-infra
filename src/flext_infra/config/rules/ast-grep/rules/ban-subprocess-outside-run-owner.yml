@@ -12,6 +12,7 @@ severity: error
 files:
   - "**/*.py"
 metadata:
+  enforce: [ENFORCE-129]
   # Only the native implementation closure of the canonical process starter
   # imports subprocess.
   scope:
@@ -42,5 +43,5 @@ rule:
                 regex: "^['\\\"]subprocess['\\\"]$"
 message: >-
   Only the native public process implementation spawns processes:
-  run commands through u.Cli.run, u.Cli.run_raw, u.Cli.run_checked
-  or u.Cli.process_start instead of importing subprocess.
+  run commands through u.Cli.run with an m.Cli.RunRequest instead of
+  importing subprocess (ENFORCE-129).
