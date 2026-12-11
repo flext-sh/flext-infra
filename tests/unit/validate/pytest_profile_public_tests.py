@@ -28,6 +28,7 @@ class TestsFlextInfraPytestProfile:
     @c.Tests.MARK.parametrize(
         c.HandlerType.EVENT, ["tempfile.mkstemp", "marshal.dumps"]
     )
+    @c.Tests.MARK.slow
     def test_sigterm_during_publication_never_reenters_snapshot(
         tmp_path: Path, handler: str, event: str
     ) -> None:
@@ -97,6 +98,7 @@ class TestsFlextInfraPytestProfile:
             tm.that(result.stdout.count("native-handler"), eq=1)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_interrupted_publication_preserves_the_previous_readable_profile(
         tmp_path: Path,
     ) -> None:
@@ -141,6 +143,7 @@ class TestsFlextInfraPytestProfile:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_startup_transfers_finalization_to_launcher(tmp_path: Path) -> None:
         """Startup and launcher share one profiler and publish the elected output."""
         output = tmp_path / "suite.pstats"
@@ -179,6 +182,7 @@ class TestsFlextInfraPytestProfile:
 
     @staticmethod
     @c.Tests.MARK.parametrize("cause", ["exception", "exit", "success"])
+    @c.Tests.MARK.slow
     def test_launcher_publication_failure_preserves_first_cause(
         tmp_path: Path, cause: str
     ) -> None:
@@ -220,6 +224,7 @@ class TestsFlextInfraPytestProfile:
             tm.that(result.stderr, has="profile publication failed")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_immutable_profile_is_linked_before_public_replacement(
         tmp_path: Path,
     ) -> None:

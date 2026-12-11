@@ -12,14 +12,12 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Iterable, Mapping, MutableSequence, Sequence
-from importlib import import_module
 from inspect import getsource
 from pathlib import Path
 from textwrap import dedent, indent
 from types import ModuleType
 from typing import Annotated, cast, override
 
-from flext_core import resolve_lazy_members
 from pydantic.warnings import UnsupportedFieldAttributeWarning
 from typing_extensions import TypeForm
 
@@ -397,14 +395,13 @@ class FlextInfraValidateFreshImport(s[bool]):
             "from pydantic.warnings import UnsupportedFieldAttributeWarning\n"
             "from typing import cast\n"
             "from typing_extensions import TypeForm\n"
-            "from flext_core import c, p, r, resolve_lazy_members, t, u\n"
+            "from flext_core import c, p, r, t, u\n"
             + getsource(FlextInfraWorkspaceEnvironmentProvenanceModuleSource)
             + "\nclass FlextInfraValidateFreshImport:\n"
             + "\n".join(
                 indent(dedent(getsource(method)), "    ")
                 for method in (
                     FlextInfraValidateFreshImport.require_complete_models,
-                    FlextInfraValidateFreshImport.require_complete_standin,
                     FlextInfraValidateFreshImport._require_schema_fields,
                 )
             )
@@ -424,9 +421,7 @@ class FlextInfraValidateFreshImport(s[bool]):
         use would. An annotation that stays unresolved (a ``TYPE_CHECKING``-
         only type, a misspelled name) still fails that build, and pydantic's
         own error escapes unchanged naming the unresolved name. Inherited
-        classes belong to their own package's probe. Every deferred member
-        along a reached class's MRO resolves first, so a broken deferred
-        capability fails exactly as its eager import would.
+        classes belong to their own package's probe.
 
         """
         package = module.__name__.partition(".")[0]
@@ -442,8 +437,6 @@ class FlextInfraValidateFreshImport(s[bool]):
             if klass in seen or not klass.__module__.startswith(prefix):
                 continue
             seen.add(klass)
-            resolve_lazy_members(klass)
-            FlextInfraValidateFreshImport.require_complete_standin(klass)
             if vars(klass).get("__pydantic_complete__") is False:
                 incomplete.append(klass)
             pending.extend(
@@ -463,47 +456,6 @@ class FlextInfraValidateFreshImport(s[bool]):
         FlextInfraValidateFreshImport._require_schema_fields(package, seen)
         for klass in owned:
             u.type_adapter(klass).rebuild(raise_errors=True)
-
-    @staticmethod
-    def require_complete_standin(klass: type) -> None:
-        """Fail when a stand-in does not list the runtime namespace of its class.
-
-        A stand-in carries its real class's module and qualified name. Every
-        non-dunder name the real class exposes at runtime, including names
-        bound by unpacking, decorators or ``setattr``, must be exposed by the
-        stand-in, and nothing else (root ADR-018 stand-in composition law,
-        rule 2). A real class is its own counterpart and passes unchanged.
-
-        Raises:
-            AttributeError: If the two runtime namespaces differ.
-
-        """
-        real = sys.modules.get(klass.__module__)
-        if real is None:
-            # A deferred stand-in carries its owner module's name while the lazy
-            # facade has not imported that module yet; the probe resolves the
-            # owner first, exactly as the class's first eager use would.
-            real = import_module(klass.__module__)
-        for part in klass.__qualname__.split("."):
-            real = getattr(real, part)
-        if real is klass:
-            return
-        standin_names, real_names = (
-            {
-                name
-                for name in dir(target)
-                if not (name.startswith("__") and name.endswith("__"))
-            }
-            for target in (klass, real)
-        )
-        if standin_names != real_names:
-            msg = (
-                f"stand-in {klass.__module__}.{klass.__qualname__} differs from "
-                f"its real class: missing {sorted(real_names - standin_names)}, "
-                f"extra {sorted(standin_names - real_names)}; fix: run make check "
-                "(ADR-018 stand-in composition law, rule 2)"
-            )
-            raise AttributeError(msg)
 
     @staticmethod
     def _require_schema_fields(package: str, classes: Iterable[type]) -> None:

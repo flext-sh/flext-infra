@@ -89,6 +89,7 @@ class TestsFlextInfraNestingCutoverOutput:
             tm.ok(line.startswith(" " * depth) or not line.startswith(" "))
             break
 
+    @c.Tests.MARK.slow
     def test_emitted_source_passes_the_whitespace_and_docstring_gates(
         self,
         tmp_path: Path,
@@ -118,6 +119,7 @@ class TestsFlextInfraNestingCutoverOutput:
     @c.Tests.MARK.parametrize(
         ("existing_owner", "documented"), [(False, False), (True, False), (True, True)]
     )
+    @c.Tests.MARK.slow
     def test_member_trivia_moves_with_code_not_classvar_payload(
         tmp_path: Path, *, existing_owner: bool, documented: bool
     ) -> None:
@@ -204,6 +206,7 @@ class TestsFlextInfraNestingCutoverOutput:
             ),
         ],
     )
+    @c.Tests.MARK.slow
     def test_ambiguous_generic_declaration_scope_fails_before_source_effects(
         tmp_path: Path, declaration: str, owner_body: str
     ) -> None:

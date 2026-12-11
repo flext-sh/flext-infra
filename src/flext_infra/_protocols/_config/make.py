@@ -408,17 +408,6 @@ class FlextInfraProtocolsConfigMake:
             ...
 
         @property
-        def executor_environment(
-            self,
-        ) -> FlextInfraProtocolsConfigMake.MakeHarnessSpecExecutorEnvironmentSpec:
-            """Structural member projected from the owning model.
-
-            Isolated environment that runs the residual flext-infra upgrade step
-            without importing the project.
-            """
-            ...
-
-        @property
         def gate_acceptance_policy(
             self,
         ) -> FlextInfraConstantsConfig.GateAcceptancePolicy:
@@ -505,22 +494,6 @@ class FlextInfraProtocolsConfigMake:
             Programs whose child processes never read project config; any other
             child makes its test depend on every config file.
             """
-            ...
-
-    @runtime_checkable
-    class MakeHarnessSpecExecutorEnvironmentSpec(
-        FlextInfraProtocolsConfigContract.ConfigContract, Protocol
-    ):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def directory(self) -> Path:
-            """Runtime-root-relative executor environment."""
-            ...
-
-        @property
-        def dependency_group(self) -> t.NonEmptyStr:
-            """Dependency group whose frozen closure pins flext-infra."""
             ...
 
     @runtime_checkable

@@ -40,7 +40,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
     def test_setup_installs_dependencies_before_invoking_installed_infra(
         generated_make_template: tuple[c.Infra.MakeProfile, Path],
     ) -> None:
-        """Floor admission uses a separate executor and setup uses its own venv."""
+        """Setup and upg both run flext_infra from the runtime environment."""
         _profile, project_root = generated_make_template
         makefile = (project_root / c.Infra.MAKEFILE_FILENAME).read_text(
             encoding=c.DEFAULT_ENCODING,
@@ -53,11 +53,11 @@ class TestsFlextInfraCodegenMakeUpgrade:
         )
         upgrade_steps = (
             '$(UV) lock --project "$(RUNTIME_ROOT)"',
-            "$(SYNC_UPGRADE_EXECUTOR_PRE_RESOLUTION_RECIPE)",
-            "$(EXECUTOR_FLEXT_INFRA) deps cooldown-admission",
+            "$(PROJECT_FLEXT_INFRA) deps cooldown-admission",
             "$(UV) lock $(UV_UPGRADE_ARGS)",
+            "$(PROJECT_FLEXT_INFRA) deps upg-bounds",
             "$(INSTALL_RUNTIME_RECIPE)",
-            "$(EXECUTOR_FLEXT_INFRA) deps verify-pin-convergence",
+            "$(PROJECT_FLEXT_INFRA) deps verify-pin-convergence",
         )
         for start, steps in (
             ("INSTALL_RUNTIME_RECIPE = ", setup_steps),

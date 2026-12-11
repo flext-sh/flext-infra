@@ -278,6 +278,7 @@ class TestsFlextInfraDepsLockIntegrity:
         """
         return FlextInfraLockIntegrityVerifier(repository_root=repository_root)
 
+    @c.Tests.MARK.slow
     def test_healthy_locks_verify_green(self, tmp_path: Path) -> None:
         """Parseable locks without repeated sections verify successfully."""
         (tmp_path / c.Infra.MISE_LOCK_FILENAME).write_text(
@@ -292,6 +293,7 @@ class TestsFlextInfraDepsLockIntegrity:
         tm.ok(result)
         tm.ok(result.value)
 
+    @c.Tests.MARK.slow
     def test_duplicated_sections_fail_with_the_native_parser_cause(
         self, tmp_path: Path
     ) -> None:
@@ -315,6 +317,7 @@ class TestsFlextInfraDepsLockIntegrity:
             has="Cannot declare ('tools', 'github:kucherenko/jscpd', 'options') twice",
         )
 
+    @c.Tests.MARK.slow
     def test_unparseable_lock_fails_with_parser_cause(self, tmp_path: Path) -> None:
         """A lock that is not TOML fails with the strict parser cause."""
         (tmp_path / c.Infra.MISE_LOCK_FILENAME).write_text(
@@ -353,6 +356,7 @@ class TestsFlextInfraDepsLockIntegrity:
             has=f"{c.Infra.UV_LOCK_FILENAME}: missing committed generated lock",
         )
 
+    @c.Tests.MARK.slow
     def test_verify_pin_convergence_passes_on_single_repo(self, tmp_path: Path) -> None:
         """A single repository with valid Git pins in uv.lock passes convergence."""
         sha_a = "a" * 40

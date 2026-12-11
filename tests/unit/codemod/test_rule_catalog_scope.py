@@ -84,6 +84,7 @@ class TestsFlextInfraRuleCatalogScope:
         tm.ok(u.Infra.codemod_target_environment(project))
         return project, rule
 
+    @c.Tests.MARK.slow
     def test_utility_only_generated_provider_drives_catalog_scope(
         self, prepared_catalog_checkout: tuple[Path, Path]
     ) -> None:
@@ -200,6 +201,7 @@ class TestsFlextInfraRuleCatalogScope:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_a_fresh_consumer_builds_the_same_typed_rules(
         expected_catalog_rule: tuple[Path, Path],
     ) -> None:

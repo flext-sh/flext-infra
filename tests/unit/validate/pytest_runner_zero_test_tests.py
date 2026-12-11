@@ -181,6 +181,7 @@ class TestsFlextInfraPytestRunnerZeroTest:
         tm.fail(accounting.owns_no_tests)
         tm.that(self._read(summary), has=["outcome=cache_hit\n", "exit=0\n"])
 
+    @c.Tests.MARK.slow
     def test_held_latest_pointer_lease_preserves_context_and_deadline(
         self,
         tmp_path: Path,

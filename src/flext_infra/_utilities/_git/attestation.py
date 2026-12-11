@@ -10,7 +10,9 @@ import os
 import platform
 import re
 import shlex
+import shutil
 import sys
+import tempfile
 from base64 import b64decode
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
@@ -18,12 +20,11 @@ from pathlib import Path
 from typing import ClassVar
 
 from flext_cli import u
-from git import GitCommandError
+from git import GitCommandError, GitError
 
 from flext_infra import c, m, p, r, settings
 from flext_infra._utilities import (
     FlextInfraUtilitiesBase,
-    FlextInfraUtilitiesProjectDiscovery,
     FlextInfraUtilitiesProjectManagedArtifacts,
 )
 from flext_infra._utilities._git import (
@@ -31,6 +32,7 @@ from flext_infra._utilities._git import (
     FlextInfraUtilitiesGitSemanticIdentity,
     FlextInfraUtilitiesGitWorktreeIO,
 )
+from flext_infra._utilities.runtime_owner import FlextInfraUtilitiesRuntimeOwner
 
 
 class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidence):
@@ -245,7 +247,7 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
                 "scope": c.Infra.CodegenConformScope.ALL,
             },
         )
-        started_capture = cls.git_begin_gate_capture(
+        begun = cls.git_begin_gate_capture(
             m.Infra.GateCaptureBeginRequest(
                 repository_root=root,
                 gate=c.Infra.VERB_CHECK,
@@ -258,6 +260,9 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             ),
             inputs=inputs,
         )
+        if begun.failure:
+            return r[p.Infra.GateCaptureReport].from_failure(begun)
+        started_capture = begun.value
         u.Cli.atomic_write_text_file(
             report_root / c.Infra.GATE_CAPTURE_START_FILENAME,
             started_capture.model_dump_json(round_trip=True) + "\n",
@@ -313,32 +318,122 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
         )
 
     @classmethod
-    def _index_tree(cls, root: Path) -> str:
-        """Return the tree the next commit records: the index, not ``HEAD``.
+    def _candidate_tree(cls, root: Path) -> str:
+        """Return the tree of the worktree bytes the gates read.
 
-        The commit hook tests the staged candidate, so the receipt binds the
-        tree ``git commit`` is about to write; on a clean checkout it equals
-        ``HEAD^{tree}``.
+        The gates read the worktree, which the converge step rewrites without
+        staging. The tree is written from a scratch copy of the index after
+        ``add -A`` (ignored paths stay out, untracked files go in), so the real
+        index is untouched and the receipt binds exactly what was tested; on a
+        clean checkout it equals ``HEAD^{tree}``.
 
         Returns:
-            The object id of the tree written from the current index.
+            The object id of the worktree tree written from the scratch index.
 
         """
-        return str(cls._repo(root).git.write_tree())
+        repo = cls._repo(root)
+        deadline = settings.Infra.git_command_timeout_seconds
+        source = Path(str(repo.working_tree_dir)) / str(
+            repo.git.rev_parse(
+                c.Infra.GIT_PATH_OPTION,
+                c.Infra.GIT_INDEX_NAME,
+                kill_after_timeout=deadline,
+            ),
+        )
+        with tempfile.TemporaryDirectory(dir=repo.common_dir) as staging:
+            scratch = Path(staging) / c.Infra.GIT_INDEX_NAME
+            if source.is_file():
+                # copy2 keeps the index mtime, so Git's racy-entry rehash still fires.
+                shutil.copy2(source, scratch)
+            with repo.git.custom_environment(GIT_INDEX_FILE=str(scratch)):
+                repo.git.add(c.Infra.GIT_ADD_ALL, kill_after_timeout=deadline)
+                return str(repo.git.write_tree(kill_after_timeout=deadline))
+
+    @classmethod
+    def _submodules_dirty(cls, root: Path) -> bool:
+        """Report whether any submodule worktree holds changes the tree cannot see.
+
+        The tree records a submodule only as its gitlink commit, so edits inside
+        it are invisible to ``_candidate_tree``. One ``status --porcelain=v2
+        --ignore-submodules=none --untracked-files=all`` at the repository root
+        reports them (nested submodules roll up into their parent). Every
+        tracked submodule entry (``S`` field) that status lists is dirty: a moved
+        commit, modified content, untracked files, or a gitlink added or
+        removed. An untracked directory entry is a nested repository (status
+        never descends into one), so an added submodule at any depth is dirty.
+        An uninitialised submodule has no worktree, so nothing in it can be
+        dirty and status lists nothing for it: it is clean. The capture start
+        and its after-check use this one predicate.
+
+        Returns:
+            Whether any submodule worktree has local changes.
+
+        """
+        repo = cls._repo(root)
+        with repo.git.custom_environment(GIT_OPTIONAL_LOCKS=c.ParserBooleanToken.ZERO):
+            report = str(
+                repo.git.status(
+                    c.Infra.GIT_STATUS_PORCELAIN_V2,
+                    c.Infra.GIT_STATUS_IGNORE_SUBMODULES_NONE,
+                    c.Infra.GIT_STATUS_UNTRACKED_ALL,
+                    c.Infra.GIT_STATUS_NUL_OPTION,
+                    kill_after_timeout=settings.Infra.git_command_timeout_seconds,
+                ),
+            )
+        base = Path(str(repo.working_tree_dir))
+        entries = iter(report.split("\0"))
+        for entry in entries:
+            kind, _, rest = entry.partition(" ")
+            if kind == c.Infra.GIT_STATUS_UNTRACKED:
+                if rest.endswith("/") and (base / rest / c.Infra.GIT_DIR).exists():
+                    return True
+                continue
+            if kind not in c.Infra.GIT_STATUS_TRACKED_KINDS:
+                continue
+            if kind == c.Infra.GIT_STATUS_RENAMED:
+                next(entries, None)  # the rename's original path follows its own NUL
+            submodule = rest.split(" ", maxsplit=2)[1]
+            if submodule.startswith(c.Infra.GIT_STATUS_SUBMODULE_PREFIX):
+                return True
+        return False
+
+    @classmethod
+    def _worktree_observation(cls, root: Path) -> p.Result[tuple[str, bool]]:
+        """Observe the worktree tree and the submodule dirt, bounded by the timeout.
+
+        Returns:
+            The tree id and the dirty flag, or the Git failure.
+
+        """
+        try:
+            return r[tuple[str, bool]].ok((
+                cls._candidate_tree(root),
+                cls._submodules_dirty(root),
+            ))
+        except (GitError, OSError, ValueError) as exc:
+            return r[tuple[str, bool]].fail(f"worktree observation failed: {exc}")
 
     @staticmethod
-    def _outside_index(porcelain: str) -> bool:
-        """Report whether any change lies outside the index.
+    def _has_git_entry(root: Path) -> bool:
+        """Report whether ``root`` is meant to be inside a repository.
 
-        A staged change (worktree column blank) is part of the candidate; an
-        unstaged or untracked change is not, so the tested bytes would differ
-        from the committed tree.
+        True when ``GIT_DIR`` is set, or when ``root`` or an ancestor holds a
+        ``.git`` file, directory or symlink, or is itself a bare repository root.
+        A broken ``.git`` is still an entry: the path is meant to be a repository.
 
         Returns:
-            Whether any porcelain entry has a worktree-side change.
+            Whether a repository is declared for ``root``.
 
         """
-        return any(line[1:2] != " " for line in porcelain.splitlines() if line.strip())
+        if os.environ.get(c.Infra.GIT_DIR_ENV):
+            return True
+        resolved = root.expanduser().resolve()
+        return any(
+            (candidate / c.Infra.GIT_DIR).exists()
+            or (candidate / c.Infra.GIT_DIR).is_symlink()
+            or all((candidate / name).exists() for name in c.Infra.GIT_BARE_MARKERS)
+            for candidate in (resolved, *resolved.parents)
+        )
 
     @classmethod
     def git_begin_gate_capture(
@@ -346,31 +441,42 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
         request: p.Infra.GateCaptureBeginRequest,
         *,
         inputs: p.Infra.CodegenInputs,
-    ) -> p.Infra.GateCaptureStart:
+    ) -> p.Result[p.Infra.GateCaptureStart]:
         """Inspect the candidate before its original producer executes.
 
         Returns:
-            The retained pre-execution capture record.
+            The retained pre-execution capture record, or the Git failure.
 
         """
         root = request.repository_root
         identity = FlextInfraUtilitiesGitSemanticIdentity.git_identity(
-            m.Infra.GitRepoRequest(repo_root=root)
+            m.Infra.GitRepoRequest(repo_root=root),
+            include_status=False,
         )
+        # A path with no ``.git`` entry up its tree is not a repository: the capture
+        # needs no Git identity there and records the issue. Any other identity
+        # failure (corrupt gitfile, git missing, registry disagreement) fails it.
+        if identity.failure and cls._has_git_entry(root):
+            return r[p.Infra.GateCaptureStart].from_failure(identity)
         policy = c.Infra.GateAcceptancePolicy(inputs.spec.make.gate_acceptance_policy)
-        return m.Infra.GateCaptureStart.model_validate({
+        born = identity.success and identity.value.head_oid is not None
+        observed = (
+            cls._worktree_observation(root)
+            if born
+            else r[tuple[str, bool]].ok(("", False))
+        )
+        if observed.failure:
+            return r[p.Infra.GateCaptureStart].from_failure(observed)
+        tree, dirty = observed.value
+        capture = m.Infra.GateCaptureStart.model_validate({
             "repository_root": (root),
             "gate": (request.gate),
             "command": (request.command),
             "intent": (request.intent),
             "repository": (identity.value.origin_remote if identity.success else None),
             "commit_sha": (identity.value.head_oid if identity.success else None),
-            "tree_sha": (cls._index_tree(root) if identity.success else None),
-            "dirty": (
-                cls._outside_index(identity.value.porcelain)
-                if identity.success
-                else None
-            ),
+            "tree_sha": (tree if born else None),
+            "dirty": (dirty if born else None),
             "runtime_identity": (request.runtime_identity),
             "issue": (identity.error if identity.failure else None),
             "context_digest": (
@@ -386,6 +492,7 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             "policy_digest": (f"sha256:{u.Cli.sha256_content(policy)}"),
             "started_at": (datetime.now(tz=UTC).isoformat()),
         })
+        return r[p.Infra.GateCaptureStart].ok(capture)
 
     @staticmethod
     def _gate_capture_context_digest(
@@ -414,7 +521,7 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             m.Infra.GitRepoRequest(repo_root=repository_root),
         ).unwrap()
         runtime_root = (
-            FlextInfraUtilitiesProjectDiscovery.runtime_owner_root(
+            FlextInfraUtilitiesRuntimeOwner.runtime_owner_root(
                 repository_root,
             ).unwrap()
             if inside_git.value
@@ -460,7 +567,8 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
         started = request.started
         root = started.repository_root
         after = FlextInfraUtilitiesGitSemanticIdentity.git_identity(
-            m.Infra.GitRepoRequest(repo_root=root)
+            m.Infra.GitRepoRequest(repo_root=root),
+            include_status=False,
         )
         issue: str | None = None
         if inputs.failure:
@@ -571,6 +679,15 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             return r[p.Infra.GateCommandEvidence].fail(
                 "original producer has no complete report inventory",
             )
+        born = after is not None and after.head_oid is not None
+        observed = (
+            cls._worktree_observation(started.repository_root)
+            if born
+            else r[tuple[str, bool]].ok(("", False))
+        )
+        if observed.failure:
+            return r[p.Infra.GateCommandEvidence].from_failure(observed)
+        after_tree, after_dirty = observed.value
         evidence = m.Infra.GateCommandEvidence.model_validate({
             "scope": ("workspace"),
             "runtime_identity": (started.runtime_identity),
@@ -598,12 +715,8 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             "dirty": (started.dirty),
             "after_repository": (after.origin_remote if after is not None else None),
             "after_commit_sha": (after.head_oid if after is not None else None),
-            "after_tree_sha": (
-                cls._index_tree(started.repository_root) if after is not None else None
-            ),
-            "after_dirty": (
-                cls._outside_index(after.porcelain) if after is not None else None
-            ),
+            "after_tree_sha": (after_tree if born else None),
+            "after_dirty": (after_dirty if born else None),
         })
         classified = cls._original_report_outcome(started.repository_root, evidence)
         if classified.failure:
@@ -676,7 +789,11 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
         if source.failure:
             return r[p.Infra.GateAttestationPredicate].from_failure(source)
         with FlextInfraUtilitiesGitWorktreeIO.git_stdin(source.value) as stream:
-            anchor = repo.git.hash_object("--stdin", istream=stream)
+            anchor = repo.git.hash_object(
+                c.Infra.GIT_STDIN_OPTION,
+                istream=stream,
+                kill_after_timeout=settings.Infra.git_command_timeout_seconds,
+            )
         predicate = m.Infra.GateAttestationPredicate.model_validate({
             "anchor_oid": (anchor),
             "signer": (request.signer),
@@ -778,7 +895,12 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             return r[str].from_failure(source)
         repo = cls._repo(repo_root)
         with FlextInfraUtilitiesGitWorktreeIO.git_stdin(source.value) as stream:
-            stored = repo.git.hash_object("-w", "--stdin", istream=stream)
+            stored = repo.git.hash_object(
+                c.Infra.GIT_WRITE_OPTION,
+                c.Infra.GIT_STDIN_OPTION,
+                istream=stream,
+                kill_after_timeout=settings.Infra.git_command_timeout_seconds,
+            )
         if stored != predicate.anchor_oid:
             return r[str].fail(
                 "stored receipt blob differs from the validated original"
@@ -790,6 +912,7 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             serialized,
             tag,
             predicate.anchor_oid,
+            kill_after_timeout=settings.Infra.git_command_timeout_seconds,
         )
         return r[str].ok(tag)
 
@@ -958,9 +1081,9 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
         # Step 4: TTL check.
         cls._check_ttl(evidence, request, reasons)
 
-        # Step 5: dirty workspace admission rules.
+        # Step 5: the receipt binds a worktree tree, never a dirty candidate.
         if candidate.dirty and not request.merge_check:
-            cls._check_dirty_workspace(evidence, candidate, request, reasons)
+            reasons.append("candidate has uncommitted WIP; admission requires clean")
 
         eligible = len(reasons) == 0
 
@@ -1076,21 +1199,6 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
                 )
         except (ValueError, TypeError) as exc:
             reasons.append(f"timestamp parse failed: {exc}")
-
-    @staticmethod
-    def _check_dirty_workspace(
-        evidence: p.Infra.GateCommandEvidence,
-        candidate: p.Infra.GateCandidateIdentity,
-        request: p.Infra.GateCandidateAdmissionRequest,
-        reasons: list[str],
-    ) -> None:
-        if evidence.dirty is not True:
-            reasons.append("attested evidence is not dirty but candidate is dirty")
-        if (
-            candidate.changed_paths_digest is not None
-            and evidence.context_digest != request.context_digest
-        ):
-            reasons.append("context digest mismatch for dirty candidate")
 
     @classmethod
     def _verified_gate_predicate(

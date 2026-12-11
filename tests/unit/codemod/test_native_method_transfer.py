@@ -16,6 +16,7 @@ class TestsFlextInfraNativeMethodTransfer:
     """Preserve actual method behavior and reject unproven ownership changes."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_nested_same_module_transfer_preserves_local_payload_binding(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
     ) -> None:
@@ -87,6 +88,7 @@ class TestsFlextInfraNativeMethodTransfer:
         ],
         ids=["occupied-destination", "receiver-value"],
     )
+    @c.Tests.MARK.slow
     def test_rejected_transfer_leaves_every_source_unchanged(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
         destination: str,
@@ -119,6 +121,7 @@ class TestsFlextInfraNativeMethodTransfer:
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_different_module_binding_cannot_change_a_transferred_method(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
     ) -> None:
