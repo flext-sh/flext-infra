@@ -366,14 +366,9 @@ class TestsFlextInfraCodegenLazyInitService:
     @staticmethod
     def test_second_check_is_byte_idempotent(tmp_path: Path) -> None:
         """A check after apply succeeds and preserves the generated initializer."""
-        repository_root, package_root = u.Tests.create_lazy_init_workspace(tmp_path)
-        u.Tests.write_lazy_init_namespace_module(
-            package_root / "models.py",
-            class_name="FlextTestsModels",
-            alias="m",
+        repository_root, _, init_path, apply_service = u.Tests.lazy_init_scenario(
+            tmp_path
         )
-        init_path = package_root / c.Infra.INIT_PY
-        apply_service = u.Tests.create_lazy_init_service(repository_root)
         apply_service.module = "flext_test_project"
         apply_service.apply_changes = True
 
@@ -394,15 +389,8 @@ class TestsFlextInfraCodegenLazyInitService:
         tmp_path: Path,
     ) -> None:
         """An unknown target fails loudly instead of planning the full workspace."""
-        repository_root, package_root = u.Tests.create_lazy_init_workspace(tmp_path)
-        u.Tests.write_lazy_init_namespace_module(
-            package_root / "models.py",
-            class_name="FlextTestsModels",
-            alias="m",
-        )
-        init_path = package_root / c.Infra.INIT_PY
+        _, _, init_path, service = u.Tests.lazy_init_scenario(tmp_path)
         original_init = init_path.read_bytes()
-        service = u.Tests.create_lazy_init_service(repository_root)
         service.module = "flext_missing"
         service.apply_changes = True
 
@@ -463,14 +451,7 @@ class TestsFlextInfraCodegenLazyInitService:
         tmp_path: Path,
     ) -> None:
         """An applied lazy-init artifact is Ruff-clean after batched validation."""
-        repository_root, package_root = u.Tests.create_lazy_init_workspace(tmp_path)
-        u.Tests.write_lazy_init_namespace_module(
-            package_root / "models.py",
-            class_name="FlextTestsModels",
-            alias="m",
-        )
-        init_path = package_root / c.Infra.INIT_PY
-        service = u.Tests.create_lazy_init_service(repository_root)
+        _, _, init_path, service = u.Tests.lazy_init_scenario(tmp_path)
         service.module = "flext_test_project"
         service.apply_changes = True
         planned = service.plan_files()
@@ -611,15 +592,10 @@ class TestsFlextInfraCodegenLazyInitService:
         tmp_path: Path,
     ) -> None:
         """The public route checks plans while conform alone owns publication."""
-        repository_root, package_root = u.Tests.create_lazy_init_workspace(tmp_path)
-        u.Tests.write_lazy_init_namespace_module(
-            package_root / "models.py",
-            class_name="FlextTestsModels",
-            alias="m",
+        repository_root, _, init_path, apply_service = u.Tests.lazy_init_scenario(
+            tmp_path
         )
-        init_path = package_root / c.Infra.INIT_PY
         original_init = init_path.read_bytes()
-        apply_service = u.Tests.create_lazy_init_service(repository_root)
         apply_service.module = "flext_test_project"
         apply_service.apply_changes = True
 
