@@ -201,7 +201,7 @@ class TestsFlextInfraCodegenPrivateDependencyAuth:
         # GitHub runs a ``shell: bash`` step as
         # ``bash --noprofile --norc -eo pipefail {0}``.
         executed = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     "bash",
                     "--noprofile",
@@ -211,14 +211,19 @@ class TestsFlextInfraCodegenPrivateDependencyAuth:
                     "-c",
                     str(step["run"]),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(
-                    env={
-                        **environment,
-                        "GITHUB_ENV": str(github_env),
-                        "GITHUB_REPOSITORY_OWNER": cls._OWNER,
-                    },
-                ),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions(
+                            env={
+                                **environment,
+                                "GITHUB_ENV": str(github_env),
+                                "GITHUB_REPOSITORY_OWNER": cls._OWNER,
+                            },
+                        )
+                    ),
+                    "cwd": root,
+                    "check": False,
+                }),
             ),
         )
         tm.ok(u.Cli.process_succeeded(executed.outcome))
@@ -241,10 +246,13 @@ class TestsFlextInfraCodegenPrivateDependencyAuth:
 
         """
         return tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (c.Infra.GIT, "config", "--get-urlmatch", "http.extraheader", url),
-                cwd=root,
-                options=m.Cli.ProcessOptions(env=environment),
+                m.Cli.RunRequest.model_validate({
+                    **dict(m.Cli.ProcessOptions(env=environment)),
+                    "cwd": root,
+                    "check": False,
+                }),
             ),
         )
 

@@ -54,20 +54,24 @@ class TestsLiveEditableProvenance:
         )
         uv = u.Tests.managed_uv()
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 (uv, "sync", "--all-packages"),
-                cwd=workspace,
-                options=m.Cli.ProcessOptions(
-                    remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
-                ),
-            ),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions(
+                            remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
+                        )
+                    ),
+                    "cwd": workspace,
+                }),
+            ).map(lambda _out: True),
         )
         return workspace, members
 
     @staticmethod
     def _verify(root: Path) -> p.Cli.CommandOutput:
         outcome = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-m",
@@ -77,11 +81,16 @@ class TestsLiveEditableProvenance:
                     "--repository-root",
                     str(root),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(
-                    env={c.Infra.ENV_VAR_GITHUB_ACTIONS: ""},
-                    remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
-                ),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions(
+                            env={c.Infra.ENV_VAR_GITHUB_ACTIONS: ""},
+                            remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
+                        )
+                    ),
+                    "cwd": root,
+                    "check": False,
+                }),
             ),
         )
         u.Cli.emit_raw(outcome.stdout)
@@ -92,7 +101,7 @@ class TestsLiveEditableProvenance:
     def _import(root: Path, member: Path, expected: str) -> None:
         package = f"{u.Infra.project_package_name(member)}.live_probe"
         observation = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     str(u.Infra.runtime_python(root)),
                     "-I",
@@ -105,10 +114,15 @@ class TestsLiveEditableProvenance:
                     ),
                     package,
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(
-                    remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
-                ),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions(
+                            remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
+                        )
+                    ),
+                    "cwd": root,
+                    "check": False,
+                }),
             ),
         )
         tm.that(
@@ -226,7 +240,7 @@ class TestsLiveEditableProvenance:
         module.unlink()
         tm.that(self._select(root), eq=0)
         observation = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     str(u.Infra.runtime_python(root)),
                     "-I",
@@ -239,10 +253,15 @@ class TestsLiveEditableProvenance:
                     ),
                     f"{package}.live_probe",
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(
-                    remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
-                ),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions(
+                            remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
+                        )
+                    ),
+                    "cwd": root,
+                    "check": False,
+                }),
             )
         )
         tm.that(
@@ -349,14 +368,14 @@ class TestsLiveEditableProvenance:
         else:
             foreign = tmp_path / "foreign-member"
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     (c.Infra.GIT, "clone", str(member), str(foreign)),
-                    cwd=root,
-                ),
+                    m.Cli.RunRequest(cwd=root),
+                ).map(lambda _out: True),
             )
             uv = u.Tests.managed_uv()
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     (
                         uv,
                         "pip",
@@ -368,8 +387,8 @@ class TestsLiveEditableProvenance:
                         "--editable",
                         str(foreign),
                     ),
-                    cwd=root,
-                ),
+                    m.Cli.RunRequest(cwd=root),
+                ).map(lambda _out: True),
             )
         result = self._verify(root)
         tm.ok(result.outcome.raw_return_code != 0)

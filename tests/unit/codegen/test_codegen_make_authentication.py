@@ -334,7 +334,10 @@ class TestsFlextInfraCodegenMakeAuthentication:
             ).read_bytes(),
         )
         candidate = tm.ok(
-            u.Cli.run_raw(["git", "rev-parse", "--verify", "HEAD"], cwd=project_root),
+            u.Cli.run(
+                ["git", "rev-parse", "--verify", "HEAD"],
+                m.Cli.RunRequest(cwd=project_root, check=False),
+            ),
         )
         tm.that(
             report.candidate_read_exit_code,

@@ -26,16 +26,21 @@ class FlextInfraUtilitiesReleaseForge:
             The remote commit SHA, or the first read failure.
 
         """
-        return u.Cli.capture(
-            [
-                c.Infra.GH,
-                "api",
-                f"repos/{{owner}}/{{repo}}/commits/{tag}",
-                "--jq",
-                ".sha",
-            ],
-            cwd=root,
-        ).map(str.strip)
+        return (
+            u.Cli
+            .run(
+                [
+                    c.Infra.GH,
+                    "api",
+                    f"repos/{{owner}}/{{repo}}/commits/{tag}",
+                    "--jq",
+                    ".sha",
+                ],
+                m.Cli.RunRequest(cwd=root),
+            )
+            .map(lambda _out: _out.stdout.strip())
+            .map(str.strip)
+        )
 
     @staticmethod
     def _release_forge_pages[TPage: p.StrictBoundaryModel](
@@ -55,10 +60,10 @@ class FlextInfraUtilitiesReleaseForge:
             failure.
 
         """
-        captured = u.Cli.capture(
+        captured = u.Cli.run(
             [c.Infra.GH, "api", endpoint, "--paginate", "--jq", page_filter],
-            cwd=root,
-        )
+            m.Cli.RunRequest(cwd=root),
+        ).map(lambda _out: _out.stdout.strip())
         if captured.failure:
             return r[tuple[TPage, ...]].from_failure(captured)
         pages: list[TPage] = []
@@ -129,7 +134,7 @@ class FlextInfraUtilitiesReleaseForge:
             Success once ``gh`` wrote the asset, or its failure.
 
         """
-        return u.Cli.run_checked(
+        return u.Cli.run(
             [
                 c.Infra.GH,
                 "release",
@@ -140,8 +145,8 @@ class FlextInfraUtilitiesReleaseForge:
                 "--output",
                 str(destination),
             ],
-            cwd=root,
-        )
+            m.Cli.RunRequest(cwd=root),
+        ).map(lambda _out: True)
 
     @staticmethod
     def release_forge_create_draft(
@@ -156,7 +161,7 @@ class FlextInfraUtilitiesReleaseForge:
             Success once the draft exists, or the native failure.
 
         """
-        return u.Cli.run_checked(
+        return u.Cli.run(
             [
                 c.Infra.GH,
                 "release",
@@ -169,8 +174,8 @@ class FlextInfraUtilitiesReleaseForge:
                 "--notes-file",
                 str(notes),
             ],
-            cwd=root,
-        )
+            m.Cli.RunRequest(cwd=root),
+        ).map(lambda _out: True)
 
     @staticmethod
     def release_forge_upload(
@@ -184,10 +189,9 @@ class FlextInfraUtilitiesReleaseForge:
             Success once every file was uploaded, or the native failure.
 
         """
-        return u.Cli.run_checked(
-            [c.Infra.GH, "release", "upload", tag, *paths],
-            cwd=root,
-        )
+        return u.Cli.run(
+            [c.Infra.GH, "release", "upload", tag, *paths], m.Cli.RunRequest(cwd=root)
+        ).map(lambda _out: True)
 
     @staticmethod
     def release_forge_publish(root: Path, tag: str) -> p.Result[bool]:
@@ -197,10 +201,10 @@ class FlextInfraUtilitiesReleaseForge:
             Success once the release is public, or the native failure.
 
         """
-        return u.Cli.run_checked(
+        return u.Cli.run(
             [c.Infra.GH, "release", "edit", tag, "--draft=false"],
-            cwd=root,
-        )
+            m.Cli.RunRequest(cwd=root),
+        ).map(lambda _out: True)
 
 
 __all__: list[str] = ["FlextInfraUtilitiesReleaseForge"]

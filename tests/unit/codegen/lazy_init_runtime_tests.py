@@ -256,7 +256,7 @@ class TestsFlextInfraLazyInitRuntime:
             tm.ok(package.name in graph)
             tm.that(modules[initializer.resolve()], eq=package.name)
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -268,7 +268,7 @@ class TestsFlextInfraLazyInitRuntime:
                         "assert Exported.marker is True\n"
                     ),
                 ),
-                cwd=package.parent,
+                m.Cli.RunRequest(cwd=package.parent, check=False),
             )
         )
         tm.that(u.Cli.process_succeeded(result.outcome), eq=True, msg=result.stderr)

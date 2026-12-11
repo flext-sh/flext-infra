@@ -849,19 +849,23 @@ class FlextInfraUtilitiesProtectedEditLinting:
         for path in paths:
             grouped.setdefault(cls._command_cwd(path, path.parent), []).append(path)
         for project, members in grouped.items():
-            executed = u.Cli.run_checked(
+            executed = u.Cli.run(
                 (
                     *cls._workspace_tool_command(c.Infra.RUFF),
                     *arguments,
                     *(str(path) for path in members),
                 ),
-                cwd=project,
-                options=m.Cli.ProcessOptions(
-                    env=cls._ruff_environment(),
-                    remove_env_keys=cls._COMMAND_ENV_REMOVE_KEYS,
-                ),
-                timeout=cls._gate_deadline(),
-            )
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions(
+                            env=cls._ruff_environment(),
+                            remove_env_keys=cls._COMMAND_ENV_REMOVE_KEYS,
+                        )
+                    ),
+                    "cwd": project,
+                    "timeout": cls._gate_deadline(),
+                }),
+            ).map(lambda _out: True)
             if executed.failure:
                 return r[bool].from_failure(executed)
         return r[bool].ok(value=True)
@@ -891,7 +895,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
             f"{'staged' if settings else 'none'} project={command_cwd} path={path}"
         ).unwrap()
         environment = cls._ruff_environment()
-        executed = u.Cli.run_raw(
+        executed = u.Cli.run(
             (
                 *cls._workspace_tool_command(c.Infra.RUFF),
                 *arguments,
@@ -900,13 +904,18 @@ class FlextInfraUtilitiesProtectedEditLinting:
                 str(path),
                 "-",
             ),
-            cwd=command_cwd,
-            options=m.Cli.ProcessOptions(
-                env=environment,
-                remove_env_keys=cls._COMMAND_ENV_REMOVE_KEYS,
-                input_data=source,
-            ),
-            timeout=cls._gate_deadline(),
+            m.Cli.RunRequest.model_validate({
+                **dict(
+                    m.Cli.ProcessOptions(
+                        env=environment,
+                        remove_env_keys=cls._COMMAND_ENV_REMOVE_KEYS,
+                        input_data=source,
+                    )
+                ),
+                "cwd": command_cwd,
+                "timeout": cls._gate_deadline(),
+                "check": False,
+            }),
         )
         if executed.failure:
             return r[str].from_failure(executed)
@@ -1349,7 +1358,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
     def _command_env() -> Mapping[str, str]:
         """Return subprocess env overrides for lint and validation commands.
 
-        ``run_raw`` merges this mapping over ``os.environ``, so keys can only be
+        ``run`` merges this mapping over ``os.environ``, so keys can only be
         dropped by passing ``_COMMAND_ENV_REMOVE_KEYS`` as ``remove_env_keys``.
 
         Returns:
@@ -1540,15 +1549,20 @@ class FlextInfraUtilitiesProtectedEditLinting:
         environment = dict(cls._command_env())
         if tool_name == c.Infra.RUFF:
             environment = dict(cls._ruff_environment())
-        run_result = u.Cli.run_raw(
+        run_result = u.Cli.run(
             cmd,
-            cwd=command_cwd,
-            options=m.Cli.ProcessOptions(
-                env=environment,
-                remove_env_keys=cls._COMMAND_ENV_REMOVE_KEYS,
-                input_data=source,
-            ),
-            timeout=cls._gate_deadline(),
+            m.Cli.RunRequest.model_validate({
+                **dict(
+                    m.Cli.ProcessOptions(
+                        env=environment,
+                        remove_env_keys=cls._COMMAND_ENV_REMOVE_KEYS,
+                        input_data=source,
+                    )
+                ),
+                "cwd": command_cwd,
+                "timeout": cls._gate_deadline(),
+                "check": False,
+            }),
         )
         return cls.lint_gate_result(tool_name, run_result)
 

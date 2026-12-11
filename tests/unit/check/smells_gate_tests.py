@@ -43,7 +43,7 @@ class TestsFlextInfraSmellsGate:
                 The unmodified native process result.
 
             """
-            return super().run_raw(
+            return super().run(
                 (
                     "sh",
                     "-c",
@@ -56,12 +56,23 @@ class TestsFlextInfraSmellsGate:
                     c.Infra.QLTY_BINARY,
                     *cmd,
                 ),
-                cwd=cwd,
-                timeout=timeout,
-                options=options,
-                capture=capture,
-                env=env,
-                remove_env_keys=remove_env_keys,
+                m.Cli.RunRequest.model_validate({
+                    **(
+                        m.Cli.ProcessOptions.model_validate(
+                            options, from_attributes=True
+                        ).model_dump()
+                        if options is not None
+                        else {}
+                    ),
+                    "cwd": cwd,
+                    "timeout": timeout,
+                    "check": False,
+                    "output": c.Cli.ProcessOutputMode.TEXT
+                    if capture
+                    else c.Cli.ProcessOutputMode.INHERIT,
+                    "env": env,
+                    "remove_env_keys": remove_env_keys or (),
+                }),
             )
 
     @u.Tests.fixture
@@ -321,7 +332,11 @@ class TestsFlextInfraSmellsGate:
 
     @staticmethod
     def _configure(root: Path) -> None:
-        tm.ok(u.Cli.run_checked(["git", "init", "-q", str(root)]))
+        tm.ok(
+            u.Cli.run(["git", "init", "-q", str(root)], m.Cli.RunRequest()).map(
+                lambda _out: True
+            )
+        )
         config_dir = root / c.Infra.QLTY_CONFIG_DIRNAME
         config_dir.mkdir()
         generated_config = (

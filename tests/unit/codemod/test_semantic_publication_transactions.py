@@ -411,10 +411,13 @@ class TestsFlextInfraSemanticPublicationTransactions:
 
         def reject(candidate_root: Path) -> p.Result[bool]:
             consumer = tm.ok(
-                u.Cli.run_raw((
-                    sys.executable,
-                    str(candidate_root / path.relative_to(mod_workspace)),
-                ))
+                u.Cli.run(
+                    (
+                        sys.executable,
+                        str(candidate_root / path.relative_to(mod_workspace)),
+                    ),
+                    m.Cli.RunRequest(check=False),
+                )
             )
             tm.fail(u.Cli.process_succeeded(consumer.outcome))
             if raises:
@@ -503,7 +506,7 @@ class TestsFlextInfraSemanticPublicationTransactions:
             tm.ok(result)
         tm.ok(initializer.read_bytes() != original)
         consumer = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -512,12 +515,19 @@ class TestsFlextInfraSemanticPublicationTransactions:
                         "assert FlextTestProjectService.execute()"
                     ),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(
-                    env={
-                        c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(package.parent),
-                    },
-                ),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions(
+                            env={
+                                c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(
+                                    package.parent
+                                ),
+                            },
+                        )
+                    ),
+                    "cwd": root,
+                    "check": False,
+                }),
             ),
         )
         tm.that(u.Cli.process_succeeded(consumer.outcome), eq=not rejected)

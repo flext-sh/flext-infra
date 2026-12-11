@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import c, p, tm, u
+from tests import c, m, p, tm, u
 
 
 class TestsFlextInfraCodemodModuleMemberImportHeader:
@@ -97,14 +97,17 @@ class TestsFlextInfraCodemodModuleMemberImportHeader:
         """Apply the staged catalog twice through the native scanner."""
         for _pass in range(2):
             tm.ok(
-                u.Cli.capture([
-                    c.Infra.SG,
-                    "scan",
-                    "-c",
-                    str(catalog),
-                    "--update-all",
-                    str(sources),
-                ])
+                u.Cli.run(
+                    [
+                        c.Infra.SG,
+                        "scan",
+                        "-c",
+                        str(catalog),
+                        "--update-all",
+                        str(sources),
+                    ],
+                    m.Cli.RunRequest(),
+                ).map(lambda _out: _out.stdout.strip())
             )
 
     @classmethod

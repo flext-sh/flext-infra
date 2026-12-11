@@ -12,7 +12,7 @@ import json
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from tests import c, p, tm, u
+from tests import c, m, p, tm, u
 
 
 class TestsFlextInfraCodemodGeneratedBoundaryRules:
@@ -108,15 +108,23 @@ class TestsFlextInfraCodemodGeneratedBoundaryRules:
                 {"ruleDirs": ["rules"], "utilDirs": ["utils"]},
             )
         )
-        output = u.Cli.capture([
-            c.Infra.SG,
-            "scan",
-            "-c",
-            str(catalog / "sgconfig.yml"),
-            "--info",
-            "--json=compact",
-            str(repository),
-        ]).unwrap()
+        output = (
+            u.Cli
+            .run(
+                [
+                    c.Infra.SG,
+                    "scan",
+                    "-c",
+                    str(catalog / "sgconfig.yml"),
+                    "--info",
+                    "--json=compact",
+                    str(repository),
+                ],
+                m.Cli.RunRequest(),
+            )
+            .map(lambda _out: _out.stdout.strip())
+            .unwrap()
+        )
         return sorted(
             f"{Path(finding['file']).name}:{finding['ruleId'].partition('--')[0]}"
             for finding in json.loads(output)

@@ -212,7 +212,9 @@ class FlextInfraUtilitiesCodemodNativeCascade:
         pass_ceiling = max(len(ruleset.rule_ids) + 1, c.Infra.NATIVE_CASCADE_MAX_PASSES)
         changed: tuple[Path, ...] = ()
         for _run in range(pass_ceiling):
-            executed = u.Cli.run_raw((str(binary), *command[1:]), cwd=preview).unwrap()
+            executed = u.Cli.run(
+                (str(binary), *command[1:]), m.Cli.RunRequest(cwd=preview, check=False)
+            ).unwrap()
             if not u.Cli.process_succeeded(executed.outcome):
                 msg = (
                     f"ast-grep native stage {ruleset.provider} failed "
@@ -260,7 +262,9 @@ class FlextInfraUtilitiesCodemodNativeCascade:
             targets=tuple(path.as_posix() for path in paths),
             json_stream=True,
         )
-        executed = u.Cli.run_raw((str(binary), *command[1:]), cwd=preview).unwrap()
+        executed = u.Cli.run(
+            (str(binary), *command[1:]), m.Cli.RunRequest(cwd=preview, check=False)
+        ).unwrap()
         return frozenset(
             str(u.Cli.json_as_mapping(u.Cli.json_loads(line).unwrap())["ruleId"])
             for line in (executed.stdout or "").splitlines()

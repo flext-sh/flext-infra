@@ -186,7 +186,7 @@ class FlextInfraWorkspaceFlextEditable:
             otherwise.
 
         """
-        installed = u.Cli.run_live(
+        installed = u.Cli.run(
             (
                 str(uv),
                 "pip",
@@ -205,8 +205,11 @@ class FlextInfraWorkspaceFlextEditable:
                     for argument in ("--editable", str(source))
                 ),
             ),
-            cwd=runtime_root,
-            timeout=c.Infra.TIMEOUT_LONG,
+            m.Cli.RunRequest(
+                cwd=runtime_root,
+                timeout=c.Infra.TIMEOUT_LONG,
+                output=c.Cli.ProcessOutputMode.INHERIT,
+            ),
         )
         if installed.failure:
             return r[bool].from_failure(installed)
@@ -250,10 +253,13 @@ class FlextInfraWorkspaceFlextEditable:
             bound = cls._bind_editables(runtime_root, sources, python=python, uv=uv)
             if bound.failure:
                 return bound
-        checked = u.Cli.run_live(
+        checked = u.Cli.run(
             (str(uv), "pip", "check", "--python", python),
-            cwd=runtime_root,
-            timeout=c.Infra.TIMEOUT_LONG,
+            m.Cli.RunRequest(
+                cwd=runtime_root,
+                timeout=c.Infra.TIMEOUT_LONG,
+                output=c.Cli.ProcessOutputMode.INHERIT,
+            ),
         )
         if checked.failure:
             return r[bool].from_failure(checked)

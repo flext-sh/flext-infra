@@ -127,12 +127,22 @@ class FlextInfraPytestRunnerExecution(
                 selection_manifest=selection_manifest,
             )
         return (
-            u.Cli.run_to_file(
+            u.Cli.run(
                 command,
-                stdout_file,
-                cwd=self.repository_root,
-                options=options,
-            ),
+                m.Cli.RunRequest.model_validate({
+                    **(
+                        m.Cli.ProcessOptions.model_validate(
+                            options, from_attributes=True
+                        ).model_dump()
+                        if options is not None
+                        else {}
+                    ),
+                    "cwd": self.repository_root,
+                    "check": False,
+                    "output": c.Cli.ProcessOutputMode.FILE,
+                    "output_file": stdout_file,
+                }),
+            ).map(lambda _out: _out.outcome),
             None,
         )
 
@@ -212,16 +222,22 @@ class FlextInfraPytestRunnerExecution(
             ),
         )
         return (
-            u.Cli.run_to_file(
+            u.Cli.run(
                 command,
-                stdout_file,
-                cwd=checkout,
-                options=m.Cli.ProcessOptions(
-                    live=options.live,
-                    deadline=options.deadline,
-                    isolation=isolation,
-                ),
-            ),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions(
+                            live=options.live,
+                            deadline=options.deadline,
+                            isolation=isolation,
+                        )
+                    ),
+                    "cwd": checkout,
+                    "check": False,
+                    "output": c.Cli.ProcessOutputMode.FILE,
+                    "output_file": stdout_file,
+                }),
+            ).map(lambda _out: _out.outcome),
             output_inventory.root,
         )
 

@@ -201,7 +201,7 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
 
         """
         result_type = r[tuple[str, Sequence[str]]]
-        tags = u.Cli.capture(
+        tags = u.Cli.run(
             [
                 c.Infra.GIT,
                 "tag",
@@ -210,8 +210,8 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
                 "--list",
                 c.Infra.TAG_FORMAT.format(version="[0-9]*"),
             ],
-            cwd=root,
-        )
+            m.Cli.RunRequest(cwd=root),
+        ).map(lambda _out: _out.stdout.strip())
         if tags.failure:
             return result_type.from_failure(tags)
         selected = u.Infra.latest_release_tag(tuple(tags.value.splitlines()))
@@ -288,10 +288,15 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
         base_oid, head_oid = resolved.value
         if base_oid == head_oid:
             return r[bool].ok(value=True)
-        base = u.Cli.capture(
-            [c.Infra.GIT, "show", f"{base_oid}:{c.PYPROJECT_FILENAME}"],
-            cwd=root,
-        ).flat_map(u.Infra.project_version_from_text)
+        base = (
+            u.Cli
+            .run(
+                [c.Infra.GIT, "show", f"{base_oid}:{c.PYPROJECT_FILENAME}"],
+                m.Cli.RunRequest(cwd=root),
+            )
+            .map(lambda _out: _out.stdout.strip())
+            .flat_map(u.Infra.project_version_from_text)
+        )
         if base.failure:
             return r[bool].from_failure(base)
         base_version = base.value
@@ -321,16 +326,18 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
         branch = cls._integration_branch(root)
         if branch.failure:
             return result_type.from_failure(branch)
-        base = u.Cli.capture(
+        base = u.Cli.run(
             [
                 c.Infra.GIT,
                 "merge-base",
                 f"{c.Infra.GIT_ORIGIN}/{branch.value}",
                 c.Infra.GIT_HEAD,
             ],
-            cwd=root,
-        )
-        head = u.Cli.capture([c.Infra.GIT, "rev-parse", c.Infra.GIT_HEAD], cwd=root)
+            m.Cli.RunRequest(cwd=root),
+        ).map(lambda _out: _out.stdout.strip())
+        head = u.Cli.run(
+            [c.Infra.GIT, "rev-parse", c.Infra.GIT_HEAD], m.Cli.RunRequest(cwd=root)
+        ).map(lambda _out: _out.stdout.strip())
         if base.failure or head.failure:
             return result_type.from_failure(base if base.failure else head)
         return result_type.ok((base.value.strip(), head.value.strip()))
@@ -374,7 +381,7 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
             Commit subjects reachable from HEAD since ``since``.
 
         """
-        log = u.Cli.capture(
+        log = u.Cli.run(
             [
                 c.Infra.GIT,
                 "log",
@@ -382,8 +389,8 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
                 cls._SUBJECT_BODY_FORMAT,
                 f"{since}..{c.Infra.GIT_HEAD}",
             ],
-            cwd=root,
-        )
+            m.Cli.RunRequest(cwd=root),
+        ).map(lambda _out: _out.stdout.strip())
         return log.map(cls._record_subjects)
 
     @staticmethod

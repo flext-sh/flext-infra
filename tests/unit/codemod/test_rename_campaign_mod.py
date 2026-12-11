@@ -87,7 +87,7 @@ class TestsFlextInfraRenameCampaignMod:
         guide = mod_workspace / "guide.md"
         guide.write_text("A campaign_token paragraph.\n", encoding="utf-8")
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-m",
@@ -100,6 +100,7 @@ class TestsFlextInfraRenameCampaignMod:
                     "csv:campaign",
                     *(() if apply else ("--check",)),
                 ),
+                m.Cli.RunRequest(check=False),
             ),
         )
         tm.that(u.Cli.process_succeeded(result.outcome), eq=apply, msg=result.stderr)
@@ -210,7 +211,7 @@ class TestsFlextInfraRenameCampaignMod:
         tm.that(preview.preview_diff, lacks="client.Ldif")
         tm.that(source.read_bytes(), eq=original)
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-m",
@@ -222,6 +223,7 @@ class TestsFlextInfraRenameCampaignMod:
                     "--rule",
                     "csv:campaign",
                 ),
+                m.Cli.RunRequest(check=False),
             ),
         )
         tm.that(u.Cli.process_succeeded(result.outcome), eq=True, msg=result.stderr)
@@ -318,7 +320,7 @@ class TestsFlextInfraRenameCampaignMod:
         guide = mod_workspace / "guide.md"
         guide.write_text("A campaign_token paragraph.\n", encoding="utf-8")
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-m",
@@ -328,6 +330,7 @@ class TestsFlextInfraRenameCampaignMod:
                     "--repository-root",
                     str(mod_workspace),
                 ),
+                m.Cli.RunRequest(check=False),
             ),
         )
         tm.fail(u.Cli.process_succeeded(result.outcome))
@@ -370,7 +373,7 @@ class TestsFlextInfraRenameCampaignMod:
             )
             expected = "CSV campaign scan root escapes repository"
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-m",
@@ -380,6 +383,7 @@ class TestsFlextInfraRenameCampaignMod:
                     "--repository-root",
                     str(mod_workspace),
                 ),
+                m.Cli.RunRequest(check=False),
             ),
         )
         tm.fail(u.Cli.process_succeeded(result.outcome))

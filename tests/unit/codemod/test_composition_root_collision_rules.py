@@ -10,7 +10,7 @@ import json
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from tests import c, tm, u
+from tests import c, m, tm, u
 
 
 class TestsFlextInfraCodemodCompositionRootCollisionRules:
@@ -48,14 +48,17 @@ class TestsFlextInfraCodemodCompositionRootCollisionRules:
             tm.ok(u.Cli.yaml_dump(catalog / "rules" / f"{rule_id}.yml", document))
         tm.ok(u.Cli.yaml_dump(catalog / "sgconfig.yml", {"ruleDirs": ["rules"]}))
         scan = tm.ok(
-            u.Cli.run_raw([
-                c.Infra.SG,
-                "scan",
-                "-c",
-                str(catalog / "sgconfig.yml"),
-                "--json=compact",
-                str(repository),
-            ])
+            u.Cli.run(
+                [
+                    c.Infra.SG,
+                    "scan",
+                    "-c",
+                    str(catalog / "sgconfig.yml"),
+                    "--json=compact",
+                    str(repository),
+                ],
+                m.Cli.RunRequest(check=False),
+            )
         )
         tm.fail(scan.outcome.timed_out)
         tm.that(scan.outcome.forwarded_signal, eq=None)

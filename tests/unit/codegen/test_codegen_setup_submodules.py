@@ -11,7 +11,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from flext_infra import config
-from tests import c, p, tm, u
+from tests import c, m, p, tm, u
 
 # The run-scoped template resolves a real toolchain through Make upg before any
 # item starts; each scenario provisions its own physical environment frozen
@@ -38,7 +38,11 @@ class TestsFlextInfraCodegenSetupSubmodules:
 
     @staticmethod
     def _git(root: Path, *arguments: str) -> str:
-        return tm.ok(u.Cli.capture(["git", *arguments], cwd=root)).strip()
+        return tm.ok(
+            u.Cli.run(["git", *arguments], m.Cli.RunRequest(cwd=root)).map(
+                lambda _out: _out.stdout.strip()
+            )
+        ).strip()
 
     @classmethod
     def _commit_repository(cls, root: Path, branch: str, marker: str) -> None:

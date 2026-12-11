@@ -301,11 +301,16 @@ class FlextInfraUtilitiesMiseBinary:
 
         """
         binary = binary.resolve(strict=True)
-        identity = u.Cli.run_raw(
+        identity = u.Cli.run(
             (str(binary), "--version"),
-            cwd=owner_root,
-            timeout=c.Infra.TIMEOUT_SHORT,
-            options=m.Cli.ProcessOptions(env=c.Infra.MISE_IDENTITY_PROBE_ENVIRONMENT),
+            m.Cli.RunRequest.model_validate({
+                **dict(
+                    m.Cli.ProcessOptions(env=c.Infra.MISE_IDENTITY_PROBE_ENVIRONMENT)
+                ),
+                "cwd": owner_root,
+                "timeout": c.Infra.TIMEOUT_SHORT,
+                "check": False,
+            }),
         )
         if identity.failure:
             return r[Path].from_failure(identity)
@@ -327,17 +332,23 @@ class FlextInfraUtilitiesMiseBinary:
         *,
         options: p.Cli.ProcessOptions | None = None,
     ) -> p.Result[Path]:
-        located = u.Cli.run_raw(
+        located = u.Cli.run(
             (str(reader), "-C", str(owner_root), "which", name),
-            cwd=owner_root,
-            timeout=c.Infra.TIMEOUT_SHORT,
-            options=(
-                options
-                if options is not None
-                else m.Cli.ProcessOptions(
-                    env={c.Infra.MISE_CEILING_PATHS: str(owner_root.parent)},
-                )
-            ),
+            m.Cli.RunRequest.model_validate({
+                **m.Cli.ProcessOptions.model_validate(
+                    options
+                    if options is not None
+                    else m.Cli.ProcessOptions(
+                        env={
+                            c.Infra.MISE_CEILING_PATHS: str(owner_root.parent),
+                        },
+                    ),
+                    from_attributes=True,
+                ).model_dump(),
+                "cwd": owner_root,
+                "timeout": c.Infra.TIMEOUT_SHORT,
+                "check": False,
+            }),
         )
         if located.failure:
             return r[Path].from_failure(located)

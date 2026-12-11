@@ -14,7 +14,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from tests import c, tm, u
+from tests import c, m, tm, u
 
 pytestmark = c.Tests.MARK.slow
 
@@ -30,7 +30,12 @@ class TestsFlextInfraFacadesDeferEveryPart:
             The script's standard output.
 
         """
-        result = tm.ok(u.Cli.run_raw((sys.executable, "-c", script), cwd=Path.cwd()))
+        result = tm.ok(
+            u.Cli.run(
+                (sys.executable, "-c", script),
+                m.Cli.RunRequest(cwd=Path.cwd(), check=False),
+            )
+        )
         tm.that(result.outcome.raw_return_code, eq=0, msg=result.stderr)
         return result.stdout
 

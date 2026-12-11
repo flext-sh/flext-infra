@@ -107,7 +107,7 @@ class TestsFlextInfraSonarcloudSettingsSync:
 
         """
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [
                     sys.executable,
                     "-m",
@@ -117,10 +117,15 @@ class TestsFlextInfraSonarcloudSettingsSync:
                     "--repository-root",
                     str(repository_root),
                 ],
-                options=m.Cli.ProcessOptions(
-                    env={"COLUMNS": "200", **(env or {})},
-                    remove_env_keys=() if env else ("SONAR_TOKEN",),
-                ),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions(
+                            env={"COLUMNS": "200", **(env or {})},
+                            remove_env_keys=() if env else ("SONAR_TOKEN",),
+                        )
+                    ),
+                    "check": False,
+                }),
             ),
         )
         return result.outcome.raw_return_code, result.stdout + result.stderr

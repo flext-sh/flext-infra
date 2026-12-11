@@ -68,8 +68,7 @@ class TestsFlextInfraDepsLockIntegrity:
         reader = tm.ok(u.Infra.managed_mise_self(source))
         native_failure = u.Cli.run(
             (str(reader), "lock", "--invalid-repair-option"),
-            cwd=source,
-            timeout=c.Infra.TIMEOUT_SHORT,
+            m.Cli.RunRequest(cwd=source, timeout=c.Infra.TIMEOUT_SHORT),
         )
         tm.fail(native_failure)
         calls: list[
@@ -238,11 +237,17 @@ class TestsFlextInfraDepsLockIntegrity:
         tm.that(result.error_data, eq=failure.error_data)
         tm.that(len(calls), eq=1)
         observed = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (str(reader), "-C", str(member), "config", "ls", "--json"),
-                cwd=member,
-                timeout=c.Infra.TIMEOUT_SHORT,
-                options=tm.not_none(calls[0][3]),
+                m.Cli.RunRequest.model_validate({
+                    **m.Cli.ProcessOptions.model_validate(
+                        tm.not_none(calls[0][3]),
+                        from_attributes=True,
+                    ).model_dump(),
+                    "cwd": member,
+                    "timeout": c.Infra.TIMEOUT_SHORT,
+                    "check": False,
+                }),
             ),
         )
         tm.that(

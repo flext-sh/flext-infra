@@ -75,19 +75,24 @@ class TestsFlextInfraCiMiseInstallResilience:
         home.mkdir()
         runner.mkdir()
         process = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 ["bash", "-c", self._rendered_step()],
-                cwd=project,
-                options=m.Cli.ProcessOptions(
-                    env={
-                        "PATH": "/usr/bin:/bin",
-                        "HOME": str(home),
-                        "RUNNER_OS": "Linux",
-                        "RUNNER_ARCH": "X64",
-                        "RUNNER_TEMP": str(runner),
-                        "GITHUB_PATH": str(github_path),
-                    },
-                ),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions(
+                            env={
+                                "PATH": "/usr/bin:/bin",
+                                "HOME": str(home),
+                                "RUNNER_OS": "Linux",
+                                "RUNNER_ARCH": "X64",
+                                "RUNNER_TEMP": str(runner),
+                                "GITHUB_PATH": str(github_path),
+                            },
+                        )
+                    ),
+                    "cwd": project,
+                    "check": False,
+                }),
             ),
         )
         output = process.stdout + process.stderr

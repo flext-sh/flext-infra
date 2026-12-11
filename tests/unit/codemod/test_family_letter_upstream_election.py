@@ -18,7 +18,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
-from tests import c, config, t, tm, u
+from tests import c, config, m, t, tm, u
 
 pytestmark = c.Tests.MARK.slow
 
@@ -132,14 +132,17 @@ class TestsFlextInfraCodemodFamilyLetterUpstreamElection:
             tm.ok(u.Cli.yaml_dump(catalog / "rules" / f"{identity}.yml", document))
         for _pass in range(2):
             tm.ok(
-                u.Cli.capture([
-                    c.Infra.SG,
-                    "scan",
-                    "-c",
-                    str(catalog / "sgconfig.yml"),
-                    "--update-all",
-                    str(sources),
-                ])
+                u.Cli.run(
+                    [
+                        c.Infra.SG,
+                        "scan",
+                        "-c",
+                        str(catalog / "sgconfig.yml"),
+                        "--update-all",
+                        str(sources),
+                    ],
+                    m.Cli.RunRequest(),
+                ).map(lambda _out: _out.stdout.strip())
             )
 
     @staticmethod

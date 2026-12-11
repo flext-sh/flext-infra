@@ -10,7 +10,7 @@ import shutil
 from pathlib import Path
 from typing import ClassVar
 
-from tests import c, tm, u
+from tests import c, m, tm, u
 
 
 class TestsFlextInfraCodemodModelConfigPresetChain:
@@ -75,14 +75,17 @@ class TestsFlextInfraCodemodModelConfigPresetChain:
 
         for _pass in range(2):
             tm.ok(
-                u.Cli.capture([
-                    c.Infra.SG,
-                    "scan",
-                    "-c",
-                    str(catalog / "sgconfig.yml"),
-                    "--update-all",
-                    str(source.parent),
-                ])
+                u.Cli.run(
+                    [
+                        c.Infra.SG,
+                        "scan",
+                        "-c",
+                        str(catalog / "sgconfig.yml"),
+                        "--update-all",
+                        str(source.parent),
+                    ],
+                    m.Cli.RunRequest(),
+                ).map(lambda _out: _out.stdout.strip())
             )
 
         converged = source.read_text(encoding=c.DEFAULT_ENCODING)
