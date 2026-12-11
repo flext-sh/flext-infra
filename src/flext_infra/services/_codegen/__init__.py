@@ -15,11 +15,7 @@ if TYPE_CHECKING:
     from flext_infra.services._codegen.vscode import FlextInfraCodegenVscode
 
 
-__all__: tuple[str, ...] = ("FlextInfraCodegenVscode",)
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {"FlextInfraCodegenVscode": ".vscode"}
+__all__ = ("FlextInfraCodegenVscode",)
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {"FlextInfraCodegenVscode": ".vscode"},
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

@@ -10,8 +10,6 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import ast
-import importlib.util
 import sys
 from collections.abc import Mapping, Sequence
 from graphlib import TopologicalSorter
@@ -35,7 +33,6 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
     FlextInfraUtilitiesLazyInitLetters,
     FlextInfraUtilitiesLazyInitRender,
-    FlextInfraUtilitiesProjectManagedArtifacts,
     FlextInfraUtilitiesPythonModel,
 )
 
@@ -192,12 +189,6 @@ class FlextInfraUtilitiesLazyInitPlan:
                 target is not None and target.name == c.Infra.DIR_TESTS
             ):
                 selected.append(package_dir)
-        deferrals = r[
-            Mapping[Path, FlextInfraModelsCodegenLazyInit.LazyInitPlan]
-        ].create_from_callable(lambda: cls._lazy_init_deferrals(run))
-        if deferrals.failure:
-            return result_type.from_failure(deferrals)
-        run.plans.update(deferrals.value)
         if run.collisions:
             return result_type.fail(
                 "lazy-init public export ownership is ambiguous: "
@@ -358,7 +349,6 @@ class FlextInfraUtilitiesLazyInitPlan:
                     ),
                     action=c.Infra.LazyInitAction.WRITE,
                     lazy_map={},
-                    eager_dunders={},
                 )
                 effects.append((
                     init_path,
@@ -446,7 +436,6 @@ class FlextInfraUtilitiesLazyInitPlan:
                 disposition="retained",
                 exports=tuple(sorted(exports)),
                 lazy_map={name: (context.current_pkg, name) for name in exports},
-                eager_dunders={},
                 child_packages_for_lazy=cls._lazy_init_child_packages(run, context),
             )
         residue = (
@@ -465,15 +454,6 @@ class FlextInfraUtilitiesLazyInitPlan:
         FlextInfraUtilitiesLazyInitLetters.lazy_init_resolve_aliases(
             run, context, lazy_map
         )
-        version = (
-            f"{context.current_pkg}.{c.Infra.DUNDER_VERSION}",
-            c.Infra.DUNDER_VERSION,
-        )
-        eager: t.MutableLazyAliasMap = (
-            {c.Infra.DUNDER_VERSION: lazy_map.pop(c.Infra.DUNDER_VERSION)}
-            if lazy_map.get(c.Infra.DUNDER_VERSION) == version
-            else {}
-        )
         facade_root = cls.lazy_init_is_facade_root(context)
         if facade_root and context.current_pkg == c.Infra.DIR_TESTS:
             FlextInfraUtilitiesLazyInitLetters.lazy_init_inherit_source(
@@ -481,7 +461,7 @@ class FlextInfraUtilitiesLazyInitPlan:
             )
             for name, target in c.Infra.TEST_RUNTIME_ALIAS_TARGETS.items():
                 lazy_map.setdefault(name, target)
-        if not lazy_map and not eager:
+        if not lazy_map:
             keeps = (
                 context.surface == c.Infra.DIR_TESTS
                 and context.current_pkg != c.Infra.DIR_TESTS
@@ -496,557 +476,10 @@ class FlextInfraUtilitiesLazyInitPlan:
             action=c.Infra.LazyInitAction.WRITE,
             ownership="generator",
             disposition="planned",
-            exports=tuple(sorted({*lazy_map, *eager})),
+            exports=tuple(sorted(lazy_map)),
             lazy_map=lazy_map,
-            eager_dunders=eager,
             child_packages_for_lazy=children,
         )
-
-    @classmethod
-    def _lazy_init_instance_deferrals(
-        cls, run: FlextInfraModelsCodegenLazyInit.LazyInitRun
-    ) -> Mapping[Path, FlextInfraModelsCodegenLazyInit.LazyInitPlan]:
-        """Defer each declared configuration root in every initializer exporting it.
-
-        The owning project declares the roots whose validation is costly; the
-        initializer publishes each as a stand-in built on first attribute read,
-        so importing the package validates no configuration.
-
-        Returns:
-            Each plan that gained deferred roots, by package directory.
-
-        Raises:
-            ValueError: If a declared root is exported by no initializer of its
-                project.
-
-        """
-        updated: dict[Path, FlextInfraModelsCodegenLazyInit.LazyInitPlan] = {}
-        declared: dict[Path, tuple[str, ...]] = {}
-        exported: dict[Path, set[str]] = {}
-        for package_dir, plan in run.plans.items():
-            root = FlextInfraUtilitiesLazyInitRender.lazy_init_project_root(
-                run.model, plan.context.pkg_dir
-            )
-            if root not in declared:
-                declared[root] = (
-                    FlextInfraUtilitiesProjectManagedArtifacts
-                    .load_repository_declaration_inputs(
-                        root, source_project=run.model.source_project
-                    )
-                    .unwrap()
-                    .spec.deferred_instances
-                )
-            names = tuple(name for name in declared[root] if name in plan.lazy_map)
-            exported.setdefault(root, set()).update(names)
-            if names:
-                updated[package_dir] = plan.model_copy(
-                    update={"deferred_instances": names}
-                )
-        missing = {
-            root: sorted(set(names) - exported[root])
-            for root, names in declared.items()
-            if set(names) - exported[root]
-        }
-        if missing:
-            msg = f"deferred instances are exported by no initializer: {missing}"
-            raise ValueError(msg)
-        return updated
-
-    @classmethod
-    def _lazy_init_deferrals(
-        cls, run: FlextInfraModelsCodegenLazyInit.LazyInitRun
-    ) -> Mapping[Path, FlextInfraModelsCodegenLazyInit.LazyInitPlan]:
-        """Give every class a facade composes by MRO a stand-in.
-
-        The facade root classes stay real. Selection waits until every package
-        is planned, because composition resolves through the packages that
-        publish each part. Declared configuration roots are deferred first, so
-        the class selection reads those plans.
-
-        Returns:
-            Each plan that gained stand-ins, by package directory.
-
-        """
-        updated = dict(cls._lazy_init_instance_deferrals(run))
-        run.plans.update(updated)
-        # A class that binds no member, and a class the package's own
-        # import-time code reads, is not deferred (root ADR-018 stand-in
-        # composition law, rule 5): an empty stand-in is invalid, and a
-        # stand-in published at import forbids an eager process.
-        roots = cls._lazy_init_facade_roots(run)
-        parts = frozenset(
-            owner
-            for owner in (
-                cls._lazy_init_facade_composed(run, roots)
-                - roots.keys()
-                - cls._lazy_init_import_time(run)
-            )
-            if not cls._lazy_init_binds_nothing(run, owner)
-        )
-        for package_dir, plan in tuple(run.plans.items()):
-            scope = (plan.context, plan.lazy_map)
-            deferred = tuple(
-                name for name, owner in sorted(plan.lazy_map.items()) if owner in parts
-            )
-            for name in deferred:
-                cls._lazy_init_require_part(run, scope, plan.lazy_map[name])
-            if deferred:
-                updated[package_dir] = plan.model_copy(
-                    update={"deferred_exports": deferred}
-                )
-        return updated
-
-    @classmethod
-    def _lazy_init_import_time(
-        cls, run: FlextInfraModelsCodegenLazyInit.LazyInitRun
-    ) -> frozenset[tuple[str, str]]:
-        """Return every in-package class the package's own import reads.
-
-        An eager dunder binding (``__version__``) loads its module while the
-        package initializes, and with it every in-package module that module
-        imports at runtime, transitively; each class those imports name runs
-        at import (root ADR-018 stand-in composition law, rule 5).
-
-        Returns:
-            The ``(module, class)`` of each class read at package import.
-
-        """
-        python = FlextInfraUtilitiesPythonModel
-        read: set[tuple[str, str]] = set()
-        for plan in run.plans.values():
-            scope = (plan.context, plan.lazy_map)
-            pending = [module for module, _ in plan.eager_dunders.values()]
-            loaded: set[str] = set()
-            while pending:
-                module = pending.pop()
-                facts = python.python_model_module(run.model, module)
-                if module in loaded or facts is None:
-                    continue
-                loaded.add(module)
-                for name in sorted(facts.runtime_names):
-                    dotted = facts.imports.get(name)
-                    if dotted in run.model.module_files:
-                        pending.append(dotted)
-                        continue
-                    target = cls._lazy_init_base_target(run, scope, dotted)
-                    if target is not None and (
-                        target[0].split(".", maxsplit=1)[0] == plan.context.surface
-                    ):
-                        read.add(target)
-                        pending.append(target[0])
-        return frozenset(read)
-
-    @classmethod
-    def _lazy_init_binds_nothing(
-        cls,
-        run: FlextInfraModelsCodegenLazyInit.LazyInitRun,
-        owner: tuple[str, str],
-    ) -> bool:
-        """Return whether a class body binds no member and names no base.
-
-        Returns:
-            ``True`` when its stand-in would be empty.
-
-        """
-        facts = FlextInfraUtilitiesPythonModel.python_model_module(run.model, owner[0])
-        return (
-            facts is not None
-            and owner[1] in facts.classes
-            and not facts.classes[owner[1]]
-            and not cls._lazy_init_body_members(facts, owner[1])
-        )
-
-    @classmethod
-    def _lazy_init_require_part(
-        cls,
-        run: FlextInfraModelsCodegenLazyInit.LazyInitRun,
-        scope: tuple[
-            FlextInfraModelsCodegenLazyInit.LazyInitPackageContext, t.LazyAliasMap
-        ],
-        owner: tuple[str, str],
-    ) -> None:
-        """Require a part and every in-package base a stand-in becomes representable.
-
-        The runtime resolves members and bases from the code (root ADR-018
-        stand-in composition law, rules 2 and 4); an in-package base becomes
-        a stand-in too, so rule 5 holds along the whole in-package walk. A
-        base another package publishes ends the walk at its boundary.
-
-        Raises:
-            ValueError: If a class of the walk is not a class of its package
-                or a stand-in cannot represent it.
-
-        """
-        pending, visited = [owner], set[tuple[str, str]]()
-        while pending:
-            module, name = pending.pop()
-            if (module, name) in visited:
-                continue
-            visited.add((module, name))
-            facts = FlextInfraUtilitiesPythonModel.python_model_module(
-                run.model, module
-            )
-            if facts is None or name not in facts.classes:
-                msg = f"deferred class {module}.{name} is not a class of its package"
-                raise ValueError(msg)
-            cls._lazy_init_require_representable(facts, (module, name))
-            for base in facts.classes[name]:
-                resolved = cls._lazy_init_base(run, scope, module, base)
-                if resolved is not None and not resolved[1]:
-                    pending.append(resolved[0])
-
-    @classmethod
-    def _lazy_init_base(
-        cls,
-        run: FlextInfraModelsCodegenLazyInit.LazyInitRun,
-        scope: tuple[
-            FlextInfraModelsCodegenLazyInit.LazyInitPackageContext, t.LazyAliasMap
-        ],
-        module: str,
-        base: str,
-    ) -> tuple[tuple[str, str], bool] | None:
-        """Resolve one base that a class of ``module`` names.
-
-        Returns:
-            ``(route, True)`` for a base another package's generated
-            initializer publishes, shared by its import route;
-            ``((module, class), False)`` for a class of this package; ``None``
-            for a builtin, a third-party class, or a class another package does
-            not publish through a generated initializer.
-
-        """
-        facts = FlextInfraUtilitiesPythonModel.python_model_module(run.model, module)
-        if facts is not None and base in facts.classes:
-            return (module, base), False
-        # An attribute base (``Root.Attr``) is shared through its root's route.
-        root, _, path = base.partition(".")
-        dotted = None if facts is None else facts.imports.get(root)
-        route = cls._lazy_init_ancestor_route(run, scope, dotted, root)
-        if route is not None:
-            return (route[0], f"{route[1]}.{path}" if path else route[1]), True
-        if path:
-            return None
-        target = cls._lazy_init_base_target(run, scope, dotted)
-        if target is None or target[0].split(".", maxsplit=1)[0] != scope[0].surface:
-            return None
-        return target, False
-
-    @staticmethod
-    def _lazy_init_require_representable(
-        facts: FlextInfraProtocolsCodegenLazyInit.PythonModuleFacts,
-        owner: tuple[str, str],
-    ) -> None:
-        """Reject a facade part whose class a stand-in cannot represent.
-
-        Raises:
-            ValueError: If the class body defines a dunder, a field-like
-                annotation, a Pydantic field decorator, a self-bound call, a
-                Protocol base or a non-``type`` metaclass (root ADR-018
-                stand-in composition law, rule 5).
-
-        """
-        defects = facts.class_standin_defects.get(owner[1], ())
-        if defects:
-            msg = (
-                f"facade part {owner[0]}.{owner[1]} cannot be a stand-in: "
-                f"{'; '.join(defects)}; fix: move each into a real class outside "
-                "the facade MRO, annotate class constants ClassVar, and pass the "
-                "class explicitly to super (ADR-018 stand-in composition law, "
-                "rule 5)"
-            )
-            raise ValueError(msg)
-
-    @staticmethod
-    def _lazy_init_body_members(
-        facts: FlextInfraProtocolsCodegenLazyInit.PythonModuleFacts, name: str
-    ) -> Sequence[str]:
-        """Return the non-dunder names one class body binds, mangled as stored.
-
-        Returns:
-            The member names in declaration order.
-
-        """
-        return tuple(
-            # A class-private name lives in the class namespace mangled.
-            f"_{name.lstrip('_')}{member}" if member.startswith("__") else member
-            for member in facts.class_members[name]
-            if not (member.startswith("__") and member.endswith("__"))
-        )
-
-    @classmethod
-    def _lazy_init_facade_roots(
-        cls, run: FlextInfraModelsCodegenLazyInit.LazyInitRun
-    ) -> Mapping[tuple[str, str], FlextInfraModelsCodegenLazyInit.LazyInitPlan]:
-        """Return the family facade class of each root-namespace module and its plan.
-
-        The namespace families (``c``, ``t``, ``p``, ``m``, ``u``, derived from
-        the core package) compose namespace mixins. Another root facade class is
-        a root only when its project declares it in ``deferred_facades``
-        (operator ruling 2026-11-19); its parts pass the same stand-in checks.
-
-        Returns:
-            The planned root package of each ``(module, class)`` facade pair.
-
-        Raises:
-            ValueError: If a declared facade class is defined by no root-package
-                module of its project.
-
-        """
-        python = FlextInfraUtilitiesPythonModel
-        families = FlextInfraUtilitiesCodegenNamespace.facade_families()
-        roots: dict[tuple[str, str], FlextInfraModelsCodegenLazyInit.LazyInitPlan] = {}
-        declared: dict[Path, frozenset[str]] = {}
-        found: dict[Path, set[str]] = {}
-        for plan in run.plans.values():
-            if not cls.lazy_init_is_facade_root(plan.context):
-                continue
-            project = FlextInfraUtilitiesLazyInitRender.lazy_init_project_root(
-                run.model, plan.context.pkg_dir
-            )
-            if project not in declared:
-                declared[project] = frozenset(
-                    FlextInfraUtilitiesProjectManagedArtifacts
-                    .load_repository_declaration_inputs(
-                        project, source_project=run.model.source_project
-                    )
-                    .unwrap()
-                    .spec.deferred_facades
-                )
-            entry = run.index.packages_by_dir.get(str(plan.context.pkg_dir))
-            for module in entry.modules if entry is not None else ():
-                if (
-                    module.file_path.suffix != c.Infra.EXT_PYTHON
-                    or module.file_path.parent != plan.context.pkg_dir
-                    or module.file_path.name == c.Infra.INIT_PY
-                ):
-                    continue
-                facts = python.python_model_module_at(
-                    run.model, module.file_path, module.module_name
-                )
-                owner = python.python_model_facade_owner(facts)
-                if owner is not None and owner[0] in families:
-                    roots[module.module_name, owner[1]] = plan
-                for name in declared[project] & facts.classes.keys():
-                    roots[module.module_name, name] = plan
-                    found.setdefault(project, set()).add(name)
-        missing = {
-            str(project): sorted(names - found.get(project, set()))
-            for project, names in declared.items()
-            if names - found.get(project, set())
-        }
-        if missing:
-            msg = f"deferred facades are defined by no root-package module: {missing}"
-            raise ValueError(msg)
-        return roots
-
-    @classmethod
-    def _lazy_init_facade_composed(
-        cls,
-        run: FlextInfraModelsCodegenLazyInit.LazyInitRun,
-        roots: Mapping[tuple[str, str], FlextInfraModelsCodegenLazyInit.LazyInitPlan],
-    ) -> frozenset[tuple[str, str]]:
-        """Return every in-package class a facade root class composes by MRO.
-
-        The facade roots are the classes the root namespaces publish as facades;
-        their bases, and those of the namespace classes nested in them, resolve
-        through the published routes. A base another package publishes ends the
-        walk, because that package's own plan decides its stand-ins, and so
-        does a base outside every package (a third-party class); a workspace
-        run and a standalone run therefore select the same parts.
-
-        Returns:
-            The ``(module, class)`` pair of each facade root and in-package base.
-
-        """
-        python = FlextInfraUtilitiesPythonModel
-        pending = [(*root, plan) for root, plan in roots.items()]
-        composed: set[tuple[str, str]] = set()
-        while pending:
-            module, name, plan = pending.pop()
-            if (module, name) in composed:
-                continue
-            facts = python.python_model_module(run.model, module)
-            if facts is None or name not in facts.classes:
-                continue
-            composed.add((module, name))
-            bases = (
-                *facts.classes[name],
-                *(
-                    python.python_model_namespace_bases(run.model, module, name)
-                    if (module, name) in roots
-                    else ()
-                ),
-            )
-            for base in bases:
-                resolved = cls._lazy_init_base(
-                    run, (plan.context, plan.lazy_map), module, base
-                )
-                if resolved is not None and not resolved[1]:
-                    pending.append((*resolved[0], plan))
-        return frozenset(composed)
-
-    @classmethod
-    def _lazy_init_ancestor_route(
-        cls,
-        run: FlextInfraModelsCodegenLazyInit.LazyInitRun,
-        scope: tuple[
-            FlextInfraModelsCodegenLazyInit.LazyInitPackageContext, t.LazyAliasMap
-        ],
-        dotted: str | None,
-        name: str,
-    ) -> tuple[str, str] | None:
-        """Return the import route of a base that another package publishes.
-
-        A base read from an installed package outside this surface, by its
-        class or by the package's letter, is shared exactly as the source
-        imports it when that package's generated initializer publishes the
-        name. An indexed workspace package keeps the native target/letter
-        resolution; the installed provider answers through the initializer the
-        project's module finder elects, requiring generator ownership, so a
-        standalone member and an external consumer render the same route.
-
-        Returns:
-            The ``(package, export)`` route, or ``None`` when the base is local,
-            a builtin, or published by no generated initializer.
-
-        """
-        module, separator, export = (dotted or "").rpartition(".")
-        name = export if separator else name
-        module = module or dotted or ""
-        root_package = module.split(".", maxsplit=1)[0]
-        if any(plan.context.current_pkg == root_package for plan in run.plans.values()):
-            # Indexed workspace packages keep the native target/letter
-            # resolution; this route narrows installed standalone providers.
-            return None
-
-        def resolve(provider: str) -> tuple[str, str] | None:
-            plan = next(
-                (
-                    plan
-                    for plan in run.plans.values()
-                    if plan.context.current_pkg == provider
-                ),
-                None,
-            )
-            if plan is not None:
-                facts = FlextInfraUtilitiesPythonModel.python_model_module_at(
-                    run.model, plan.context.init_path, provider
-                )
-                exports = (
-                    FlextInfraUtilitiesPythonModel.python_model_exports(facts) or ()
-                )
-                published = plan.ownership == "generator" and (
-                    name in plan.lazy_map or name in exports
-                )
-            else:
-                path = run.model.module_files.get(provider)
-                if path is None:
-                    try:
-                        spec = importlib.util.find_spec(provider)
-                    except (ImportError, AttributeError, ValueError):
-                        spec = None
-                    origin = getattr(spec, "origin", None)
-                    path = Path(origin) if origin is not None else None
-                source = (
-                    path.read_text(encoding=c.DEFAULT_ENCODING)
-                    if path is not None and path.is_file()
-                    else ""
-                )
-                published = source.startswith(
-                    c.Infra.AUTOGEN_MARKER
-                ) and name in FlextInfraUtilitiesLazyInitPlan._lazy_import_names(source)
-            return (provider, name) if published else None
-
-        surface = scope[0].surface
-        # A source imports the generated initializer either directly
-        # (``from flext_core import FlextTypes``) or through the module that
-        # re-exports it (``from flext_core.typings import FlextTypes``). The
-        # import route is the nearest provider that publishes the name, then
-        # the root package it belongs to; the root is the standalone route.
-        candidates = tuple(
-            dict.fromkeys(
-                provider
-                for provider in (module, root_package)
-                if provider and provider.split(".", maxsplit=1)[0] != surface
-            ),
-        )
-        return next(
-            (route for route in map(resolve, candidates) if route is not None),
-            None,
-        )
-
-    @staticmethod
-    def _lazy_import_names(source: str) -> frozenset[str]:
-        """Read a generated initializer's published names from its own source.
-
-        Returns:
-            The ``_LAZY_IMPORTS`` keys, or no names when the initializer has none.
-
-        """
-        try:
-            tree = ast.parse(source)
-        except SyntaxError:
-            return frozenset()
-        for node in tree.body:
-            if not isinstance(node, ast.Assign | ast.AnnAssign):
-                continue
-            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-            names = {target.id for target in targets if isinstance(target, ast.Name)}
-            value = node.value
-            if c.Infra.DUNDER_ALL in names and isinstance(value, (ast.Tuple, ast.List)):
-                return frozenset(
-                    element.value
-                    for element in value.elts
-                    if isinstance(element, ast.Constant)
-                    and isinstance(element.value, str)
-                )
-            if c.Infra.LAZY_IMPORTS not in names:
-                continue
-            if isinstance(value, ast.Dict):
-                return frozenset(
-                    key.value
-                    for key in value.keys
-                    if isinstance(key, ast.Constant) and isinstance(key.value, str)
-                )
-            return frozenset()
-        return frozenset()
-
-    @staticmethod
-    def _lazy_init_base_target(
-        run: FlextInfraModelsCodegenLazyInit.LazyInitRun,
-        scope: tuple[
-            FlextInfraModelsCodegenLazyInit.LazyInitPackageContext, t.LazyAliasMap
-        ],
-        dotted: str | None,
-    ) -> tuple[str, str] | None:
-        """Resolve one imported base through its published package route.
-
-        A family sibling resolves through the lazy map planned for that
-        package (this one, or a child decided before it); a module path
-        resolves to the class that module defines.
-
-        Returns:
-            The declaring ``(module, class)``, or ``None`` when unresolvable.
-
-        """
-        if dotted is None:
-            return None
-        context, lazy_map = scope
-        module, _, name = dotted.rpartition(".")
-        if module == context.current_pkg:
-            return lazy_map.get(name)
-        facts = FlextInfraUtilitiesPythonModel.python_model_module(run.model, module)
-        if facts is not None and name in facts.classes:
-            return (module, name)
-        published = next(
-            (
-                plan.lazy_map
-                for plan in run.plans.values()
-                if plan.context.current_pkg == module
-            ),
-            None,
-        )
-        return None if published is None else published.get(name)
 
     @staticmethod
     def _lazy_init_empty_plan(
@@ -1068,7 +501,6 @@ class FlextInfraUtilitiesLazyInitPlan:
             ownership="generator" if owned else None,
             disposition="planned" if owned else None,
             lazy_map={},
-            eager_dunders={},
             child_packages_for_lazy=child_packages,
         )
 
@@ -1187,9 +619,9 @@ class FlextInfraUtilitiesLazyInitPlan:
                 raise ValueError(msg)
             for name in names:
                 cls._lazy_init_add(run, lazy_map, name, (module_name, name))
-        version_path = context.pkg_dir / f"{c.Infra.DUNDER_VERSION}.py"
+        version_path = context.pkg_dir / f"{c.Infra.VERSION_MODULE}.py"
         if run.model.source_project.source_query(version_path, "isfile"):
-            version_module = f"{context.current_pkg}.{c.Infra.DUNDER_VERSION}"
+            version_module = f"{context.current_pkg}.{c.Infra.VERSION_MODULE}"
             lazy_map.update(
                 (name, (version_module, name))
                 for name in python.python_model_exports(

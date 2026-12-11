@@ -56,7 +56,27 @@ if TYPE_CHECKING:
     )
 
 
-__all__: tuple[str, ...] = (
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "TestsFlextInfraCodemodCompatReadAllLetters": ".test_compat_read_all_letters",
+    "TestsFlextInfraCodemodDeepImportOwnRoot": ".test_deep_import_own_root",
+    "TestsFlextInfraCodemodGeneratedModuleUtility": ".test_generated_module_utility",
+    "TestsFlextInfraCodemodImportCycleSourceScan": (
+        ".test_codemod_import_cycle_source_scan"
+    ),
+    "TestsFlextInfraCodemodModuleMemberImportHeader": (
+        ".test_module_member_import_header"
+    ),
+    "TestsFlextInfraCodemodOwnPackageRoles": ".test_codemod_own_package_roles",
+    "TestsFlextInfraCodemodOwnPackageScans": ".test_codemod_own_package_scans",
+    "TestsFlextInfraCodemodScanCacheBatchProgress": ".test_scan_cache_batch_progress",
+    "TestsFlextInfraCodemodScanCacheContentKey": ".test_scan_cache_content_key",
+    "TestsFlextInfraConcreteMixinShells": ".test_concrete_mixin_shells",
+    "TestsFlextInfraModSelectionPreflight": ".test_mod_selection_preflight",
+    "TestsFlextInfraPromotedHeaderMigration": ".test_promoted_header_migration",
+    "TestsFlextInfraTestAssertionCutover": ".test_assertion_cutover",
+    "TestsFlextInfraTestNamespaceImportCutover": ".test_namespace_import_cutover",
+}
+__all__ = (
     "TestsFlextInfraCodemodCompatReadAllLetters",
     "TestsFlextInfraCodemodDeepImportOwnRoot",
     "TestsFlextInfraCodemodGeneratedModuleUtility",
@@ -73,32 +93,4 @@ __all__: tuple[str, ...] = (
     "TestsFlextInfraTestNamespaceImportCutover",
 )
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "TestsFlextInfraCodemodCompatReadAllLetters": ".test_compat_read_all_letters",
-        "TestsFlextInfraCodemodDeepImportOwnRoot": ".test_deep_import_own_root",
-        "TestsFlextInfraCodemodGeneratedModuleUtility": (
-            ".test_generated_module_utility"
-        ),
-        "TestsFlextInfraCodemodImportCycleSourceScan": (
-            ".test_codemod_import_cycle_source_scan"
-        ),
-        "TestsFlextInfraCodemodModuleMemberImportHeader": (
-            ".test_module_member_import_header"
-        ),
-        "TestsFlextInfraCodemodOwnPackageRoles": ".test_codemod_own_package_roles",
-        "TestsFlextInfraCodemodOwnPackageScans": ".test_codemod_own_package_scans",
-        "TestsFlextInfraCodemodScanCacheBatchProgress": (
-            ".test_scan_cache_batch_progress"
-        ),
-        "TestsFlextInfraCodemodScanCacheContentKey": ".test_scan_cache_content_key",
-        "TestsFlextInfraConcreteMixinShells": ".test_concrete_mixin_shells",
-        "TestsFlextInfraModSelectionPreflight": ".test_mod_selection_preflight",
-        "TestsFlextInfraPromotedHeaderMigration": ".test_promoted_header_migration",
-        "TestsFlextInfraTestAssertionCutover": ".test_assertion_cutover",
-        "TestsFlextInfraTestNamespaceImportCutover": ".test_namespace_import_cutover",
-    },
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

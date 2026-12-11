@@ -18,17 +18,10 @@ if TYPE_CHECKING:
     from tests.unit.promoted.test_command_stem import TestsFlextInfraPromotedCommandStem
 
 
-__all__: tuple[str, ...] = (
-    "TestsFlextInfraPromotedCommandHeader",
-    "TestsFlextInfraPromotedCommandStem",
-)
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "TestsFlextInfraPromotedCommandHeader": ".test_command_header",
+    "TestsFlextInfraPromotedCommandStem": ".test_command_stem",
+}
+__all__ = ("TestsFlextInfraPromotedCommandHeader", "TestsFlextInfraPromotedCommandStem")
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "TestsFlextInfraPromotedCommandHeader": ".test_command_header",
-        "TestsFlextInfraPromotedCommandStem": ".test_command_stem",
-    },
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)
