@@ -1412,6 +1412,20 @@ class FlextInfraUtilitiesSemanticContracts(
                 module.source_code, self.project, module
             )
 
+        def _kind_admitted(self, match: p.Infra.RopeContractMatch) -> bool:
+            """Whether a match's native node kind is admitted by the rule.
+
+            Returns:
+                Whether the native node kind is admitted.
+
+            """
+            if not self.rule.kind:
+                return True
+            return (
+                isinstance(match, p.Infra.RopeKindAwareMatch)
+                and match.get_kind() in self.rule.kind
+            )
+
         def _primaries(
             self,
             module: p.Infra.RopeSourceModule,
@@ -1741,6 +1755,8 @@ class FlextInfraUtilitiesSemanticContracts(
             for match in refactors.semantic_finder(module).get_matches(
                 pattern, arguments
             ):
+                if not self._kind_admitted(match):
+                    continue
                 first, last = match.get_region()
                 if first <= region[0] < last == region[1] and all(
                     refactors.semantic_capture_region(module, match, f"value{index}")
@@ -1940,6 +1956,8 @@ class FlextInfraUtilitiesSemanticContracts(
                 for call in refactors.semantic_finder(module).get_matches(
                     pattern, {}, start=primary[0], end=match.get_region()[1]
                 ):
+                    if not self._kind_admitted(call):
+                        continue
                     calls.add(call.get_region())
                     if capture is not None:
                         regions.append(
@@ -2119,6 +2137,8 @@ class FlextInfraUtilitiesSemanticContracts(
                     start=literal.get_region()[0],
                     end=literal.get_region()[1],
                 ):
+                    if not self._kind_admitted(match):
+                        continue
                     if self._matches_domain(module, scope, match, domain[1]):
                         yield domain
 
@@ -2208,6 +2228,8 @@ class FlextInfraUtilitiesSemanticContracts(
                 start=context[1][0],
                 end=context[1][1],
             ):
+                if not self._kind_admitted(literal):
+                    continue
                 selected = literal.get_region()
                 if any(
                     start <= selected[0] < selected[1] <= stop
@@ -2253,6 +2275,8 @@ class FlextInfraUtilitiesSemanticContracts(
                 "${field}: ${contract} = ${default}",
             ):
                 for match in refactors.semantic_finder(module).get_matches(pattern, {}):
+                    if not self._kind_admitted(match):
+                        continue
                     changes, required = self._field_rewrites(module, match)
                     edits.update(((edit.start, edit.end), edit) for edit in changes)
                     imports.update(required)
