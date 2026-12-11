@@ -1,0 +1,11 @@
+id: rewrite-cli-run-checked-cwd-to-run
+snapshots:
+  "def check(command, root):\n    return u.Cli.run_checked(command, cwd=root)\n":
+    fixed: |
+      def check(command, root):
+          return u.Cli.run(command, m.Cli.RunRequest(cwd=root)).map(lambda _: True)
+    labels:
+    - source: u.Cli.run_checked(command, cwd=root)
+      style: primary
+      start: 37
+      end: 73

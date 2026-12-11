@@ -1,0 +1,17 @@
+# run_checked(cmd, cwd) is a deprecated pass-through; the request owns cwd.
+#
+# One fix per rule: this shape carries exactly the positional command and the
+# cwd keyword. The .map preserves run_checked's Result[bool] payload contract.
+id: rewrite-cli-run-checked-cwd-to-run
+language: python
+severity: error
+files:
+  - "src/**/*.py"
+  - "tests/**/*.py"
+  - "!tests/fixtures/**"
+rule:
+  pattern: $FACADE.Cli.run_checked($CMD, cwd=$CWD)
+fix: '$FACADE.Cli.run($CMD, m.Cli.RunRequest(cwd=$CWD)).map(lambda _: True)'
+message: >-
+  u.Cli.run_checked is deprecated; call u.Cli.run(cmd, m.Cli.RunRequest(cwd=...))
+  and map the payload to the old boolean contract.
