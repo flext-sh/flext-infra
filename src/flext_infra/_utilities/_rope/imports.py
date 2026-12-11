@@ -333,17 +333,17 @@ class FlextInfraUtilitiesRopeImports:
             dependent_paths = frozenset(str(path) for path in dependent_candidates)
 
         def admitted(resolved_path: Path) -> bool:
-            # The definition's own module is searched too: a same-module
-            # reference is a real reference, and Rope already excludes the
-            # definition occurrence itself from the result.
-            return resolved_path.name != c.Infra.INIT_PY and (
-                dependent_paths is None or str(resolved_path) in dependent_paths
+            return (
+                resolved_path != resolved_definition
+                and resolved_path.name != c.Infra.INIT_PY
+                and (dependent_paths is None or str(resolved_path) in dependent_paths)
             )
 
         return FlextInfraUtilitiesRopeImports._indexed_search_resources(
             rope_workspace,
             resource=resource,
             name=name,
+            definition_path=resolved_definition,
             occurrence_admitted=admitted,
         )
 
@@ -353,6 +353,7 @@ class FlextInfraUtilitiesRopeImports:
         *,
         resource: t.Infra.RopeResource,
         name: str,
+        definition_path: Path,
     ) -> tuple[t.Infra.RopeResource, ...]:
         """Build the report-only resource set that spans package reexports.
 
@@ -363,16 +364,16 @@ class FlextInfraUtilitiesRopeImports:
             The resulting ``tuple[t.Infra.RopeResource, ...]``.
 
         """
+        resolved_definition = definition_path.resolve()
 
         def admitted(resolved_path: Path) -> bool:
-            # Report-only callers index every surface, the definition's own
-            # module included; Rope skips the definition occurrence itself.
-            return resolved_path.exists()
+            return resolved_path != resolved_definition
 
         return FlextInfraUtilitiesRopeImports._indexed_search_resources(
             rope_workspace,
             resource=resource,
             name=name,
+            definition_path=resolved_definition,
             occurrence_admitted=admitted,
         )
 
@@ -382,6 +383,7 @@ class FlextInfraUtilitiesRopeImports:
         *,
         resource: t.Infra.RopeResource,
         name: str,
+        definition_path: Path,
         occurrence_admitted: Callable[[Path], bool],
     ) -> tuple[t.Infra.RopeResource, ...]:
         """Collect deduplicated Rope resources from the workspace name index.
@@ -394,7 +396,7 @@ class FlextInfraUtilitiesRopeImports:
 
         """
         occurrences = rope_workspace.name_index().get(name, ())
-        seen_paths: set[str] = set()
+        seen_paths = {str(definition_path)}
         resources: list[t.Infra.RopeResource] = [resource]
         for path, _surface, _lines in occurrences:
             resolved_path = path.resolve()

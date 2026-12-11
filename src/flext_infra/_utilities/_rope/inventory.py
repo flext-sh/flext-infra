@@ -810,6 +810,7 @@ class FlextInfraUtilitiesRopeInventory(FlextInfraUtilitiesRopeInventorySites):
                 options.rope_workspace,
                 resource=options.resource,
                 name=name,
+                definition_path=definition_path,
             )
         module_name = options.module_name
         dependent_import_targets = (
