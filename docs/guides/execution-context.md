@@ -5166,23 +5166,24 @@ selected native signing or verification action, not this observation.
 The CLI emits the typed report as JSON, excluding native values. Neither this
 observation nor original check/test capture selects signing: capture binds the
 typed target policy and producer evidence. Direct
-`u.Infra.git_create_gate_attestation` and `u.Infra.git_verify_gate_attestation`
-select signing/publication or signature verification; their required trust input and
-native key/signature failures remain fail-loud. A valid
+`u.Infra.git_publish_gate_attestation(lane, receipt, remote, tree)` and
+`u.Infra.git_verify_tree_attestation(tree)` select signing/publication or
+signature verification; their native key/signature failures remain fail-loud. A valid
 observation is never signed proof, and absent signing material does not gate unrelated
 offline producers.
 
-Candidate admission (`u.Infra.git_admit_gate_candidate`) builds on the V3 attestation
-primitives and decides whether an attested proof corresponds to a specific Git
-candidate (repository, head, tree, base, merge). It requires exact identity match,
-clean outcome under the clean-quality policy, TTL validity, and runtime identity
-agreement. A workspace proof without attested repository, head or tree is execution
-evidence only; merge admission rejects it instead of treating absent observations as a
-match. When the caller declares a merge identity, the attested after-commit must exist
-and match it. The canonical `workspace create-gate-attestation`,
-`workspace verify-gate-attestation` and `workspace admit-gate-candidate` routes expose
-these operations; admission itself does not invoke Make, publish GitHub checks, or
-modify repository state. Absent or incompatible proof never approves implicitly.
+flext-infra is the single owner of the gate attestation format (v4). A tree `T` (the
+converged `git write-tree` sha) is attested by one SSH-signed annotated tag per gate,
+`attest/gates/v4/<T>/<gate>/<digest>`, where `digest` is the sha256 hex of the receipt
+and the tag points at the receipt blob stored in the repository. Publishing refuses any
+receipt that is not CLEAN, started or ended dirty, or whose tree is not `T`, signs the
+tag with the native `gpg.format=ssh` and `user.signingkey`, and pushes only that tag.
+Verification reads the local `refs/tags/attest/gates/v4/<T>/*` tags, requires native
+`git verify-tag` against `gpg.ssh.allowedSignersFile`, and requires each blob to be a
+clean receipt of `T` whose gate and digest match the tag name; the default gate set is
+`(c.Infra.VERB_CHECK,)`. The `workspace verify-tree-attestation` route exposes this
+check. The v3 predicate format, its create/verify/admit operations and their routes are
+retired without an alias; v3 tags prove nothing.
 
 `smells` belongs to the registered push-stage gates. The local complete check
 includes it through `make.check_gates_default`. Primary admission uses its declared
