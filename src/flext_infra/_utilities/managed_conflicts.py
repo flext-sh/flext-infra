@@ -31,11 +31,41 @@ class FlextInfraUtilitiesManagedConflicts:
         return u.Cli.toml_parse_text(content) is not None
 
     @staticmethod
-    def _toml_quote_after_line(line: str, quote: str | None) -> str | None:
-        """Track TOML strings so apparent headers inside strings remain data.
+    def _toml_string_end(line: str, index: int, quote: str) -> int:
+        """Locate the end of a closing TOML string delimiter, with its extra quotes.
 
         Returns:
-            The delimiter of an open string, or None outside a string.
+            The index just past the delimiter.
+
+        """
+        length = len(quote)
+        if length == c.Infra.TOML_MULTILINE_QUOTE_LENGTH:
+            while line.startswith(quote[0], index + length):
+                length += 1
+        return index + length
+
+    @staticmethod
+    def _toml_open(quote: str | None, depth: int) -> bool:
+        """Tell whether a string, array or inline table is still open.
+
+        Returns:
+            True when the unit read so far cannot be a complete assignment.
+
+        """
+        return quote is not None or depth > 0
+
+    @classmethod
+    def _toml_scan_line(
+        cls,
+        line: str,
+        quote: str | None,
+        depth: int,
+    ) -> tuple[str | None, int]:
+        """Track TOML strings and bracket depth so headers inside strings stay data.
+
+        Returns:
+            The delimiter of an open string (or None) and the open array or
+            inline-table depth, which tell a unit is complete without reparsing.
 
         """
         index = 0
@@ -55,19 +85,29 @@ class FlextInfraUtilitiesManagedConflicts:
                     )
                     index += len(quote)
                     continue
+                if character in "[{":
+                    depth += 1
+                elif character in "]}":
+                    depth -= 1
             elif quote.startswith('"') and character == "\\":
                 index += 2
                 continue
             elif line.startswith(quote, index):
-                length = len(quote)
-                if length == c.Infra.TOML_MULTILINE_QUOTE_LENGTH:
-                    while line.startswith(quote[0], index + length):
-                        length += 1
-                index += length
+                index = cls._toml_string_end(line, index, quote)
                 quote = None
                 continue
             index += 1
-        return quote
+        return quote, depth
+
+    @classmethod
+    def _toml_quote_after_line(cls, line: str, quote: str | None) -> str | None:
+        """Track TOML strings so apparent headers inside strings remain data.
+
+        Returns:
+            The delimiter of an open string, or None outside a string.
+
+        """
+        return cls._toml_scan_line(line, quote, 0)[0]
 
     @classmethod
     def _toml_paths(
@@ -162,10 +202,11 @@ class FlextInfraUtilitiesManagedConflicts:
         if parsed.failure:
             return r[tuple[tuple[str, ...], ...]].from_failure(parsed)
         paths = [path for path in cls._toml_paths(parsed.value) if path != section[1]]
-        pending: list[str] = []
         quote: str | None = None
+        depth = 0
+        open_unit = False
         for line in source.splitlines(keepends=True):
-            if not pending and quote is None:
+            if not open_unit and quote is None:
                 header = cls._header_path(line)
                 if header.failure:
                     return r[tuple[tuple[str, ...], ...]].from_failure(header)
@@ -174,11 +215,26 @@ class FlextInfraUtilitiesManagedConflicts:
                     continue
                 if not line.strip() or line.lstrip().startswith("#"):
                     continue
-            pending.append(line)
-            quote = cls._toml_quote_after_line(line, quote)
-            if quote is None and u.Cli.toml_parse_text("".join(pending)) is not None:
-                pending.clear()
+            quote, depth = cls._toml_scan_line(line, quote, depth)
+            open_unit = cls._toml_open(quote, depth)
         return r[tuple[tuple[str, ...], ...]].ok(tuple(paths))
+
+    @classmethod
+    def _complete_paths(
+        cls,
+        source: str,
+        section: tuple[str, tuple[str, ...]],
+        state: tuple[str | None, int],
+    ) -> p.Result[tuple[tuple[str, ...], ...]]:
+        """Parse a pending unit only once its strings and brackets are closed.
+
+        Returns:
+            The unit paths, or a failure while the unit is still open or invalid.
+
+        """
+        if cls._toml_open(*state):
+            return r[tuple[tuple[str, ...], ...]].fail("TOML unit is still open")
+        return cls._assignment_paths(source, section)
 
     @classmethod
     def pyproject_regeneration_source(cls, source: str) -> p.Result[str]:
@@ -199,6 +255,8 @@ class FlextInfraUtilitiesManagedConflicts:
         pending: list[str] = []
         section: tuple[str, tuple[str, ...]] = ("", ())
         managed = False
+        quote: str | None = None
+        depth = 0
         for line in source.splitlines(keepends=True):
             header = (
                 cls._header_path(line) if not pending else r[tuple[str, ...]].ok(())
@@ -215,7 +273,8 @@ class FlextInfraUtilitiesManagedConflicts:
                     preserved.append(line)
                 continue
             pending.append(line)
-            parsed = cls._assignment_paths("".join(pending), section)
+            quote, depth = cls._toml_scan_line(line, quote, depth)
+            parsed = cls._complete_paths("".join(pending), section, (quote, depth))
             if parsed.failure:
                 continue
             if not managed and not cls._paths_are_owned(parsed.value, owned):
@@ -248,6 +307,7 @@ class FlextInfraUtilitiesManagedConflicts:
         assignments: MutableMapping[tuple[tuple[str, ...], ...], str] = {}
         section: tuple[str, tuple[str, ...]] = ("", ())
         quote: str | None = None
+        depth = 0
         for line in content.splitlines(keepends=True):
             header = (
                 cls._header_path(line)
@@ -265,9 +325,9 @@ class FlextInfraUtilitiesManagedConflicts:
                 recovered.append(line)
                 continue
             pending.append(line)
-            quote = cls._toml_quote_after_line(line, quote)
+            quote, depth = cls._toml_scan_line(line, quote, depth)
             assignment = "".join(pending)
-            parsed = cls._assignment_paths(assignment, section)
+            parsed = cls._complete_paths(assignment, section, (quote, depth))
             if parsed.failure:
                 continue
             if not cls._paths_are_owned(parsed.value, conflict_sections):
