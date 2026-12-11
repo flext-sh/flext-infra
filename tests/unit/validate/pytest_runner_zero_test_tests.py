@@ -133,7 +133,9 @@ class TestsFlextInfraPytestRunnerZeroTest:
             "testmon_db": testmon_db,
             "apply_changes": True,
             "slow_phase": slow_phase,
-            "target_file": target_file,
+            "target_selection": (
+                (str(target_file),) if target_file is not None else ()
+            ),
             "run_timeout_seconds": timeout,
             "termination_grace_seconds": policy.termination_grace_seconds,
         })
@@ -181,6 +183,7 @@ class TestsFlextInfraPytestRunnerZeroTest:
         tm.fail(accounting.owns_no_tests)
         tm.that(self._read(summary), has=["outcome=cache_hit\n", "exit=0\n"])
 
+    @c.Tests.MARK.slow
     def test_held_latest_pointer_lease_preserves_context_and_deadline(
         self,
         tmp_path: Path,

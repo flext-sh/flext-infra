@@ -363,6 +363,15 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
                 f"{ci.variable}={ci.pre_commit_value} )"
             ),
         )
+        # The commit hook and CI validate the invoked repository itself only;
+        # a local run keeps the global workspace admission (operator 2026-11-15).
+        tm.that(
+            recipe,
+            has=(
+                f"$(if $(filter {ci.value} {ci.pre_commit_value},"
+                f"$({ci.variable})), --scope self)"
+            ),
+        )
 
     @staticmethod
     @c.Tests.MARK.slow

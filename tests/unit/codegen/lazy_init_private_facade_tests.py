@@ -46,6 +46,7 @@ class TestsFlextInfraCodegenLazyInitPrivateFacade:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_nested_package_publishes_only_its_direct_exports(tmp_path: Path) -> None:
         """Direct service and private planner owners keep separate export surfaces."""
         repository_root, package_root = u.Tests.create_lazy_init_workspace(tmp_path)

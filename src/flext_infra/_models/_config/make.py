@@ -549,12 +549,6 @@ class FlextInfraModelsConfigMake(
                 description="Inherited selectors excluded from native project execution"
             ),
         ]
-        setup_timeout_seconds: Annotated[
-            int,
-            m.Field(
-                gt=0, description="Native environment installation wall-time budget"
-            ),
-        ]
 
     class MakeHarnessSpec(MakeExecutionSpec):
         """Test harness, cache, receipt and profile environment of the Make surface."""
@@ -610,69 +604,11 @@ class FlextInfraModelsConfigMake(
                         raise ValueError(msg)
                 return self
 
-        class ExecutorEnvironmentSpec(FlextInfraModelsConfigContract.ConfigContract):
-            """Isolated environment running ``make upg``'s residual flext-infra step.
-
-            Native uv syncs it from the project's frozen lock, selecting only the
-            dependency group that pins flext-infra and never installing the
-            project itself, so the step imports neither the project's source nor
-            the runtime environment. It is a uv-created virtual environment of
-            its own, never ``<RUNTIME_ROOT>/.venv`` and never a Mise base
-            interpreter.
-            """
-
-            directory: Annotated[
-                Path,
-                m.Field(description="Runtime-root-relative executor environment"),
-            ]
-            dependency_group: Annotated[
-                t.NonEmptyStr,
-                m.Field(
-                    description="Dependency group whose frozen closure pins flext-infra"
-                ),
-            ]
-
-            @m.model_validator(mode="after")
-            def _validate_directory(self) -> Self:
-                """Keep the executor inside its runtime root, apart from ``.venv``.
-
-                Returns:
-                    The resulting ``Self``.
-
-                Raises:
-                    ValueError: If the directory is absolute, escapes the root,
-                        or names the runtime environment.
-
-                """
-                parts = self.directory.parts
-                if (
-                    self.directory.is_absolute()
-                    or not parts
-                    or ".." in parts
-                    or parts[0] == c.Infra.ENVIRONMENT_DIRECTORY
-                ):
-                    msg = (
-                        "executor_environment.directory must be a relative path "
-                        "inside the runtime root, outside the runtime "
-                        f"environment: {self.directory}"
-                    )
-                    raise ValueError(msg)
-                return self
-
         testmon_cache: Annotated[
             TestmonCacheSpec,
             m.Field(
                 description="Testmon's native database filename and runner paths",
                 default_factory=TestmonCacheSpec,
-            ),
-        ]
-        executor_environment: Annotated[
-            ExecutorEnvironmentSpec,
-            m.Field(
-                description=(
-                    "Isolated environment that runs the residual flext-infra "
-                    "upgrade step without importing the project"
-                )
             ),
         ]
         gate_acceptance_policy: Annotated[
@@ -726,46 +662,59 @@ class FlextInfraModelsConfigMake(
     class MakeAdmissionOverrideSpec(FlextInfraModelsConfigContract.ConfigContract):
         """Explicit per-verb exception to the admission limits; unset keeps defaults."""
 
-        max_load5: Annotated[
-            t.PositiveFloat | None,
-            m.Field(description="Highest 5-minute load average that admits the verb"),
-        ] = None
         max_processes: Annotated[
             t.PositiveInt | None,
-            m.Field(description="CPU limit of each verb recipe"),
+            m.Field(description="Worker limit of each verb recipe"),
         ] = None
 
     class MakeAdmissionLimitsSpec(FlextInfraModelsConfigContract.ConfigContract):
         """Resolved admission and run limits of one public Make verb."""
 
-        max_load5: Annotated[
-            t.PositiveFloat,
-            m.Field(description="Highest 5-minute load average that admits the verb"),
-        ]
         max_processes: Annotated[
             t.PositiveInt,
-            m.Field(description="CPU limit of each verb recipe"),
+            m.Field(description="Worker limit of each verb recipe"),
         ]
 
     class MakeAdmissionSpec(MakeAdmissionLimitsSpec):
         """Host admission and run limits of every public Make verb.
 
-        ADR-032: on the shared host every verb refuses to start above
-        ``max_load5`` and sizes its Python worker pools by ``max_processes``;
+        ADR-032, amended by operator decision 2026-12-10: no verb refuses on
+        load. Heavy routes wait in the per-host FIFO gate queue
+        (``Infra.gate_admission``), whose capacity follows the ADR-0044 host
+        pressure snapshot; the verb only points the queue at that snapshot
+        (``pressure_file``, published by ai-hub's host budget owner) through
+        ``FLEXT_GATE_ADMISSION_PRESSURE_FILE`` when the snapshot exists; the
+        queue resolves the same ``pressure_file`` under the state home without
+        it, and a missing snapshot logs one WARNING and admits. The
+        verb sizes its Python worker pools by ``max_processes``.
         ``overrides`` declares explicit verb exceptions. ``host_load_gate``
-        false renders a Makefile without the load refusal, for fixture
-        projects the test fabric builds inside an admitted verb.
+        false renders a Makefile without the export, for fixture projects the
+        test fabric builds inside an admitted verb.
 
         Operator order 2026-12-08: no recipe is ever wrapped in
-        ``systemd-run --user``, so no cgroup memory bound is declared here.
+        ``systemd-run --user``, so no cgroup bound is declared here.
         """
 
         host_load_gate: Annotated[
             bool,
             m.Field(
                 description=(
-                    "Whether rendered verbs refuse above max_load5; false only "
-                    "for test-fabric fixture projects (ADR-032)"
+                    "Whether verbs point the gate queue at the host pressure "
+                    "snapshot; false only for test-fabric fixture projects "
+                    "(ADR-032)"
+                ),
+            ),
+        ]
+        pressure_file: Annotated[
+            str,
+            m.Field(
+                pattern=(
+                    r"^(?:[A-Za-z0-9_-]|\.[A-Za-z0-9_-])[A-Za-z0-9._-]*"
+                    r"(?:/(?:[A-Za-z0-9_-]|\.[A-Za-z0-9_-])[A-Za-z0-9._-]*)*$"
+                ),
+                description=(
+                    "ADR-0044 pressure snapshot path under $XDG_STATE_HOME "
+                    "(default ~/.local/state)"
                 ),
             ),
         ]
@@ -776,31 +725,6 @@ class FlextInfraModelsConfigMake(
             ],
             m.Field(description="Explicit per-verb exceptions to the defaults"),
         ] = m.Field(default_factory=dict)
-        gated_verbs: Annotated[
-            tuple[t.NonEmptyStr, ...],
-            m.Field(
-                description=(
-                    "Heavy verb forms the load gate refuses above max_load5; "
-                    "every other verb always starts inside the run limits"
-                ),
-            ),
-        ] = ()
-        refusal_guidance: Annotated[
-            tuple[
-                Annotated[
-                    str,
-                    m.StringConstraints(min_length=1, pattern=r"^[^$#\n]+$"),
-                ],
-                ...,
-            ],
-            m.Field(
-                min_length=1,
-                description=(
-                    "Lighter-route guidance printed with every refusal; plain "
-                    "Make text without '$', '#' or newlines"
-                ),
-            ),
-        ]
 
         @m.computed_field
         @property
@@ -810,7 +734,6 @@ class FlextInfraModelsConfigMake(
             """Each overridden verb's limits merged over the defaults."""
             return {
                 verb: FlextInfraModelsConfigMake.MakeAdmissionLimitsSpec(
-                    max_load5=override.max_load5 or self.max_load5,
                     max_processes=override.max_processes or self.max_processes,
                 )
                 for verb, override in self.overrides.items()

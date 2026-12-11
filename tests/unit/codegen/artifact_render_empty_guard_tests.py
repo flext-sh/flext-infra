@@ -249,7 +249,7 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
         (family / "marker.py").write_text(
             "class Constants: pass\nc = Constants\n", encoding=c.DEFAULT_ENCODING
         )
-        (family / "__version__.py").write_text(
+        (family / "version.py").write_text(
             "__version__ = '1'\n", encoding=c.DEFAULT_ENCODING
         )
         (family / "typing_only.py").write_text(
@@ -278,7 +278,7 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
             "sealed = {state.path: state for state in plan.inputs}\n"
             # The census elects the family as a read-only closure root, so
             # every family source contributes its exact original bytes.
-            "for name in ('__init__.py', '__version__.py', 'marker.py',"
+            "for name in ('__init__.py', 'version.py', 'marker.py',"
             " 'typing_only.py'):\n"
             "    path = family / name\n"
             "    assert sealed[path].content == path.read_bytes()\n"

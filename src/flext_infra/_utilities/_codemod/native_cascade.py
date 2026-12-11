@@ -15,7 +15,6 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import concurrent.futures
 import difflib
 import shutil
 import tempfile
@@ -202,7 +201,7 @@ class FlextInfraUtilitiesCodemodNativeCascade:
             ruleset.config,
             rule_ids=ruleset.rule_ids,
             targets=(".",),
-            update_all=True,
+            flags=(c.Infra.SG_UPDATE_ALL,),
         )
         current = cls._preview_contents(preview)
         seen = {frozenset(current.items())}
@@ -258,7 +257,7 @@ class FlextInfraUtilitiesCodemodNativeCascade:
             ruleset.config,
             rule_ids=ruleset.rule_ids,
             targets=tuple(path.as_posix() for path in paths),
-            json_stream=True,
+            flags=(c.Infra.SG_JSON_STREAM,),
         )
         executed = u.Cli.run_raw((str(binary), *command[1:]), cwd=preview).unwrap()
         return frozenset(
@@ -295,9 +294,11 @@ class FlextInfraUtilitiesCodemodNativeCascade:
                 stage.select,
             )
 
-        workers = config.Infra.codegen.lint_snapshot_workers
+        workers = FlextInfraUtilitiesBase.pool_width(
+            config.Infra.codegen.lint_snapshot_workers, items=len(originals)
+        )
         pending = iter(originals.items())
-        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+        with FlextInfraUtilitiesBase.bounded_pool(workers) as pool:
             while batch := tuple(islice(pending, workers)):
                 futures = tuple(
                     (relative, pool.submit(repair, relative, original))

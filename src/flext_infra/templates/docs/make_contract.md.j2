@@ -20,7 +20,8 @@ The public test operations and their selected modes are declared in the
 Tests run independently of quality-check receipts. Each operation retains the
 complete applicable inventory and its declared selection. A run does not switch
 modes, prepend an
-undeclared execution, clear a cache or accept a file selector. CI and Git hooks
+undeclared execution, clear a cache or accept a selector other than the typed
+`TESTS` list of `make tests`. CI and Git hooks
 consume their declared operation.
 
 The execution receipt preserves the collected inventory, applicability decisions,

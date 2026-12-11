@@ -628,6 +628,29 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         if active is None:
             message = "projected exports require the run snapshot"
             raise RuntimeError(message)
+        remembered = self.state.lazy_init_plans.get(
+            FlextInfraCodegenLazyInit.facts_key(
+                roots=(root.resolve(),), module=None, scoped=True
+            )
+        )
+        if selection is None and remembered is not None:
+            # The workspace plan already read this snapshot: when every
+            # declared initializer carries exactly its planned bytes, the
+            # projection is that plan and planning it again reads nothing new.
+            planned = {plan.path: plan for plan in remembered}
+            if all(
+                (owner := planned.get(plan.path)) is not None
+                and owner.desired_content == plan.desired_content
+                for plan in declared_files
+                if plan.path.name == c.Infra.INIT_PY
+            ):
+                return r[tuple[p.Infra.CodegenFilePlan, ...]].ok(
+                    tuple(
+                        planned[plan.path]
+                        for plan in declared_files
+                        if plan.path.name == c.Infra.INIT_PY
+                    )
+                )
         return FlextInfraCodegenLazyInit.plan_candidate(
             root,
             declared_files=declared_files,
@@ -802,7 +825,10 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         admission; narrower surfaces retain their declared publication scope.
 
         Planning reads the run snapshot's one Rope project, so every
-        repository and stage shares its parsed modules and inference.
+        repository and stage shares its parsed modules and inference. The
+        plan itself is memoized on the invocation state: a later stage over
+        the same snapshot, root and module consumes the first result instead
+        of planning the same state again.
 
         Returns:
             The repository's planned lazy-init file plans, or the planning failure.

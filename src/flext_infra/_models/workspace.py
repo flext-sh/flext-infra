@@ -496,10 +496,12 @@ class FlextInfraModelsWorkspace:
     class WorkspaceTestsRequest(WorkspaceRequest):
         """Select repositories for native persistent incremental tests."""
 
-        file: Annotated[
-            Path | None,
-            m.Field(description="Repository-relative test file in this repository"),
-        ] = None
+        tests: Annotated[
+            tuple[t.NonEmptyStr, ...],
+            m.Field(
+                description="Exact tests to run: test-root paths, optional ::node id",
+            ),
+        ] = ()
 
         scope: Annotated[
             Literal[

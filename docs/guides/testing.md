@@ -12,6 +12,7 @@
 - [Test design](#test-design)
 - [Pydantic and type checking](#pydantic-and-type-checking)
 - [Canonical execution](#canonical-execution)
+  - [Declared selection (TESTS)](#declared-selection-tests)
 - [Generated documentation](#generated-documentation)
 - [Execution budgets and the shared runner](#execution-budgets-and-the-shared-runner)
 - [Related guides](#related-guides)
@@ -104,10 +105,33 @@ make tests
 `make tests` discovers the complete applicable inventory and executes native
 incremental Testmon selection once, retaining the project's persistent database.
 It does not add a full rerun. The generated Make boundary fixes the population
-to the typed project/workspace declarations; caller variables cannot replace it
-with a file or narrower directory. The runner accounts for collection, selection,
+to the typed project/workspace declarations; caller variables cannot replace it.
+The runner accounts for collection, selection,
 execution and declared exclusions through its existing typed receipts. Never
 clear or replace the database, or invoke the underlying runner directly.
+
+### Declared selection (`TESTS`)
+
+A slice proves its own tests through Make with the one narrowing the boundary
+admits:
+
+```bash
+make tests TESTS="tests/unit/foo/test_bar.py tests/unit/baz/test_q.py::TestsQ::test_one"
+```
+
+`TESTS` is a whitespace-separated list that crosses the shell boundary as
+environment data: it is never parsed or globbed as shell, and each entry becomes
+one literal `--tests` argument of the typed `flext-infra workspace tests`
+option, which narrows the run to the owning repository. Each entry is a path inside the
+project's declared test root (`make.testmon_cache.target_directory`), optionally
+followed by a pytest node id after `::`. The boundary validates every entry once
+and fails loudly on an absolute or non-normalized path, a path outside the test
+root, a missing path, a symlink, or a node id on a directory. The run executes
+exactly the declared items: slow-marked tests are included and no marker
+deselection applies. The per-test budgets (`ordinary-timeout-seconds`,
+`slow-timeout-seconds`), the run deadline and host admission come from the same
+`tooling.yaml` policy as the unselected run. Without `TESTS`, `make tests` and
+`make tests-full` keep their Testmon semantics unchanged.
 
 The supported Testmon environment combines installed toolchain provenance, the
 elected pytest policy and the marker scope. Separating marker scopes preserves

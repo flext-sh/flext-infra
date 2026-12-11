@@ -11,6 +11,8 @@ from pathlib import Path
 from flext_infra import FlextInfraWorktreeService
 from tests import c, tm, u
 
+pytestmark = c.Tests.MARK.slow
+
 
 class TestsFlextInfraWorktreeProvisioningGitlinks:
     """Prove governed gitlink materialization behaves under hostile lane state."""

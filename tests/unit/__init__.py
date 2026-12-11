@@ -17,11 +17,9 @@ if TYPE_CHECKING:
     )
 
 
-__all__: tuple[str, ...] = ("TestsFlextInfraModelsPytestMarkdown",)
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "TestsFlextInfraModelsPytestMarkdown": ".test_pytest_markdown_models",
+}
+__all__ = ("TestsFlextInfraModelsPytestMarkdown",)
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {"TestsFlextInfraModelsPytestMarkdown": ".test_pytest_markdown_models"},
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

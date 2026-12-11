@@ -327,6 +327,11 @@ class FlextInfraProtocolsValidate:
             ...
 
         @property
+        def target_selection(self) -> tuple[t.NonEmptyStr, ...]:
+            """Declared test selection narrowing the executed population."""
+            ...
+
+        @property
         def report_directory(self) -> Path | None:
             """Explicit directory binding profiled parent and children."""
             ...

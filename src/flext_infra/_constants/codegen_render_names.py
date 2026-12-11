@@ -17,7 +17,7 @@ class FlextInfraConstantsCodegenRenderNames:
     TEMPLATE_DOCS_LLMS: ClassVar[str] = "docs/llms.txt.j2"
     "Generated source-derived documentation reference index."
     TEMPLATE_VERSION_FILE: ClassVar[str] = "version_file.py.j2"
-    "Per-project ``__version__.py`` template."
+    "Per-project ``version.py`` template."
     TEMPLATE_MKDOCS_PROJECT: ClassVar[str] = "mkdocs_project.yml.j2"
     "Per-project ``mkdocs.yml`` template."
     TEMPLATE_MKDOCS_ROOT: ClassVar[str] = "mkdocs_root.yml.j2"

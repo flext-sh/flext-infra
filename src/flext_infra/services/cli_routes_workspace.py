@@ -276,9 +276,15 @@ class FlextInfraWorkspaceRoutes:
         if complete and result.success:
             u.Infra.gate_repeat_record(ticket)
         # A workspace check proves every repository it covered, so each one's
-        # heavy verbs (``make mod`` in a member) read this run's health.
-        for covered in (root, *(root / member.path for member in members)):
-            u.Infra.gate_health_record(covered, "check", success=result.success)
+        # heavy verbs (``make mod`` in a member) read this run's health. The
+        # commit hook and CI cover the invoked repository only.
+        covered = (
+            (root,)
+            if params.scope == c.Infra.CodegenConformScope.SELF
+            else (root, *(root / member.path for member in members))
+        )
+        for project in covered:
+            u.Infra.gate_health_record(project, "check", success=result.success)
         return result
 
     @staticmethod
@@ -390,83 +396,25 @@ class FlextInfraWorkspaceRoutes:
             read_runtime_identity=runtime_identity,
         ).map(lambda report: report.process.raw_return_code)
 
-    @staticmethod
-    def _attestation_context(
-        workspace_path: str,
-    ) -> p.Result[p.Infra.WorkspaceRuntimeContext]:
-        """Elect the runtime context for one attestation request.
-
-        Returns:
-            The elected runtime context or its first election failure.
-
-        """
-        return workspace.FlextInfraWorkspaceDetector.resolution_context(
-            Path(workspace_path).expanduser().resolve()
-        )
-
-    @classmethod
-    def _create_gate_attestation(
-        cls,
-        params: p.Infra.GateAttestationCreateRequest,
-    ) -> p.Result[p.Infra.GateAttestationReport]:
-        """Sign one original receipt without publishing repository state.
-
-        Returns:
-            The signed stage proof or the original verification failure.
-
-        """
-        context = cls._attestation_context(params.workspace)
-        if context.failure:
-            return r[p.Infra.GateAttestationReport].from_failure(context)
-        return u.Infra.git_create_gate_attestation(params, context.value)
-
-    @classmethod
-    def _verify_gate_attestation(
-        cls,
-        params: p.Infra.GateAttestationVerifyRequest,
-    ) -> p.Result[p.Infra.GateAttestationReport]:
-        """Verify one signed stage proof against the elected live runtime.
-
-        Returns:
-            The verified stage proof or the original verification failure.
-
-        """
-        context = cls._attestation_context(params.workspace)
-        if context.failure:
-            return r[p.Infra.GateAttestationReport].from_failure(context)
-        return u.Infra.git_verify_gate_attestation(params, context.value)
-
     @classmethod
     def _verify_tree_attestation(
         cls,
         params: p.Infra.GateTreeAttestationVerifyRequest,
     ) -> p.Result[p.Infra.GateTreeAttestationReport]:
-        """Verify that signed proofs cover every required gate of one tree.
+        """Verify that signed v4 tags cover every required gate of one tree.
 
         Returns:
-            One verified proof per gate, or every refusal reason.
+            The proving tag per gate, or every refusal reason.
 
         """
-        context = cls._attestation_context(params.workspace)
-        if context.failure:
-            return r[p.Infra.GateTreeAttestationReport].from_failure(context)
-        return u.Infra.git_verify_tree_attestation(params, context.value)
-
-    @classmethod
-    def _admit_gate_candidate(
-        cls,
-        params: p.Infra.GateCandidateAdmissionRequest,
-    ) -> p.Result[p.Infra.GateCandidateAdmissionReport]:
-        """Admit one exact candidate against a signed stage proof.
-
-        Returns:
-            The admission decision or the original verification failure.
-
-        """
-        context = cls._attestation_context(params.workspace)
-        if context.failure:
-            return r[p.Infra.GateCandidateAdmissionReport].from_failure(context)
-        return u.Infra.git_admit_gate_candidate(params, context.value)
+        lane = Path(params.workspace).expanduser().resolve()
+        resolved = u.Infra.git_revision_tree(lane, params.revision)
+        if resolved.failure:
+            return r[p.Infra.GateTreeAttestationReport].from_failure(resolved)
+        tree = resolved.value
+        return u.Infra.git_verify_tree_attestation(
+            tree, lane, tuple(params.expected_gates)
+        ).map(lambda tags: m.Infra.GateTreeAttestationReport(tree_sha=tree, tags=tags))
 
     @staticmethod
     def release_routes() -> tuple[p.Cli.ResultCommandRoute, ...]:
@@ -512,31 +460,10 @@ class FlextInfraWorkspaceRoutes:
                 success_formatter=cls._payload_json_formatter,
             ),
             m.Cli.ResultCommandRoute(
-                name="create-gate-attestation",
-                help_text="Sign one original receipt as an immutable stage proof",
-                model_cls=m.Infra.GateAttestationCreateRequest,
-                handler=cls._create_gate_attestation,
-                success_formatter=cls._payload_json_formatter,
-            ),
-            m.Cli.ResultCommandRoute(
-                name="verify-gate-attestation",
-                help_text="Verify one signed stage proof against the live runtime",
-                model_cls=m.Infra.GateAttestationVerifyRequest,
-                handler=cls._verify_gate_attestation,
-                success_formatter=cls._payload_json_formatter,
-            ),
-            m.Cli.ResultCommandRoute(
                 name="verify-tree-attestation",
                 help_text="Prove every required gate of one tree from signed tags",
                 model_cls=m.Infra.GateTreeAttestationVerifyRequest,
                 handler=cls._verify_tree_attestation,
-                success_formatter=cls._payload_json_formatter,
-            ),
-            m.Cli.ResultCommandRoute(
-                name="admit-gate-candidate",
-                help_text="Admit an exact candidate against a signed stage proof",
-                model_cls=m.Infra.GateCandidateAdmissionRequest,
-                handler=cls._admit_gate_candidate,
                 success_formatter=cls._payload_json_formatter,
             ),
             m.Cli.ResultCommandRoute(

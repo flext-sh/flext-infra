@@ -6,17 +6,85 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Generator, Mapping, MutableMapping, Sequence
+from collections.abc import Generator, Iterator, Mapping, MutableMapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import ClassVar
 
 from flext_infra import p, t
-from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeBase
+from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeAst,
+    FlextInfraUtilitiesRopeRuntimeBase,
+)
 
 
 class FlextInfraUtilitiesRopeRuntimeMatching(FlextInfraUtilitiesRopeRuntimeBase):
     """Delegate semantic matching, capture, occurrence and word queries to Rope."""
+
+    class SemanticMatch:
+        """Native Rope match with its node kind at the typed boundary."""
+
+        def __init__(self, match: p.Infra.RopeContractMatch) -> None:
+            self.match = match
+
+        def get_region(self) -> tuple[int, int]:
+            """Return the native match region."""
+            return self.match.get_region()
+
+        def get_capture_region(self, name: str) -> tuple[int, int]:
+            """Return the native region captured under ``name``."""
+            return self.match.get_capture_region(name)
+
+        def get_ast(self, name: str) -> p.Infra.RopeAstNode | None:
+            """Return the native node captured under ``name``."""
+            return self.match.get_ast(name)
+
+        def get_kind(self) -> t.NonEmptyStr:
+            """Return the native node kind of the match, never parsed from text.
+
+            Returns:
+                The matched native node's class name.
+
+            Raises:
+                TypeError: The native match retains no admitted syntax node.
+
+            """
+            match = self.match
+            if isinstance(match, p.Infra.RopeExpressionMatch):
+                node = match.ast
+            elif isinstance(match, p.Infra.RopeStatementMatch) and match.ast_list:
+                node = match.ast_list[0]
+            else:
+                message = (
+                    f"Rope match retains no native syntax node: {type(match).__name__}"
+                )
+                raise TypeError(message)
+            return FlextInfraUtilitiesRopeAst.node_kind(node)
+
+    class SemanticFinder:
+        """Native Rope matcher yielding kind-aware contract matches."""
+
+        def __init__(self, finder: p.Infra.RopeSimilarFinder) -> None:
+            self.finder = finder
+
+        def get_matches(
+            self,
+            code: str,
+            args: Mapping[str, str] | None = None,
+            *,
+            start: int = 0,
+            end: int | None = None,
+        ) -> Iterator[p.Infra.RopeContractMatch]:
+            """Delegate native matching and expose each match's node kind.
+
+            Returns:
+                Kind-aware views of Rope's native matches.
+
+            """
+            return (
+                FlextInfraUtilitiesRopeRuntimeMatching.SemanticMatch(match)
+                for match in self.finder.get_matches(code, args, start=start, end=end)
+            )
 
     _semantic_finders: ClassVar[
         ContextVar[
@@ -135,9 +203,10 @@ class FlextInfraUtilitiesRopeRuntimeMatching(FlextInfraUtilitiesRopeRuntimeBase)
         if not isinstance(finder, p.Infra.RopeSimilarFinder):
             message = "Rope SimilarFinder does not expose semantic match regions"
             raise TypeError(message)
+        view = cls.SemanticFinder(finder)
         if cache is not None:
-            cache[key] = finder
-        return finder
+            cache[key] = view
+        return view
 
     @classmethod
     def semantic_capture(

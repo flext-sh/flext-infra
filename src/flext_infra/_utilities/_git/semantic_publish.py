@@ -7,12 +7,12 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import os
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from git import GitCommandError, Repo
 
 from flext_infra import c, m, p, r
+from flext_infra._utilities import FlextInfraUtilitiesBase
 from flext_infra._utilities._git import FlextInfraUtilitiesGitRepo
 
 
@@ -249,7 +249,10 @@ class FlextInfraUtilitiesGitSemanticPublish(FlextInfraUtilitiesGitRepo):
         checks = "".join(f"verify {ref}\0{oid}\0" for ref, oid in witnesses.items())
         commands = f"start\0{checks}delete {reference}\0{expected}\0prepare\0"
         child_fd, writer_fd = os.pipe()
-        with os.fdopen(writer_fd, "wb") as stream, ThreadPoolExecutor(1) as reader:
+        with (
+            os.fdopen(writer_fd, "wb") as stream,
+            FlextInfraUtilitiesBase.bounded_pool(1) as reader,
+        ):
             with os.fdopen(child_fd, "rb") as source:
                 transaction = repo.git.update_ref(
                     "--no-deref", "--stdin", "-z", istream=source, as_process=True
