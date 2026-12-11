@@ -352,7 +352,7 @@ endif
 # === SECTION: verb dispatch (managed) ===
 # Source: config:make.verbs and the canonical gate vocabulary. A verb exists
 # only in the profiles it declares (make.verbs[].profiles).
-override PUBLIC_VERBS := setup upg mod check check-full lints tests tests-full tests-harness help build clean mod-snapshots release-plan release-version release-tag release-build release-publish
+override PUBLIC_VERBS := setup upg mod check check-full verify-attestation lints tests tests-full tests-harness help build clean mod-snapshots release-plan release-version release-tag release-build release-publish
 SCRIPT_VERBS := mod-snapshots
 
 CUSTOM_MAKEFILE := $(MAKEFILE_ROOT)/custom.mk
@@ -812,6 +812,9 @@ VERB_ARGUMENTS_check := CHECK_PHASE
 VERB_DESCRIPTION_check-full := On demand, run the existing check hooks and handler with the complete phase, including the context'"'"'s full gate partition and, outside commit hooks, projection and documentation validation. Local execution first converges generation, repairs and formatting; CI and commit hooks skip convergence.
 VERB_ARGUMENTS_check-full :=
 
+VERB_DESCRIPTION_verify-attestation := Verify, without running any gate, that signed gate receipts cover the exact tree written from the Git index (the tree being committed); the commit hook and CI consume it.
+VERB_ARGUMENTS_verify-attestation :=
+
 VERB_DESCRIPTION_lints := Read-only fast format, lint and type check of this repository (Ruff format check, Ruff lint and Pyrefly) without convergence, generation or tests.
 VERB_ARGUMENTS_lints :=
 
@@ -857,7 +860,7 @@ VERB_HELP_LINE = printf '  %-16s %s\n' '$(1)' '$(VERB_DESCRIPTION_$(1))'$(if $(s
 ifeq ($(VERB_CONTRACT),)
 PROFILE_VERBS_PLAIN :=
 PROFILE_VERBS_DISPATCH := help clean
-PROFILE_VERBS_ACTIVATED := mod check check-full lints tests tests-full tests-harness build release-plan release-version release-tag release-build release-publish
+PROFILE_VERBS_ACTIVATED := mod check check-full verify-attestation lints tests tests-full tests-harness build release-plan release-version release-tag release-build release-publish
 PROFILE_VERBS_HOOKED := $(foreach v,$(PROFILE_VERBS_ACTIVATED),$(if $(filter pre-$(v) _custom-$(v) post-$(v),$(CUSTOM_DECLARED_TARGETS)),$(v)))
 PROFILE_VERBS_DIRECT := $(filter-out $(PROFILE_VERBS_HOOKED),$(PROFILE_VERBS_ACTIVATED))
 
@@ -1391,6 +1394,15 @@ _builtin-check: _builtin_check_all
 
 _builtin-check-full:
 	+@$(SELF_MAKE) _activated-check CHECK_PHASE=complete
+
+# Verification only: the signed receipts must cover the exact tree written from
+# the index (the tree being committed); no gate runs and nothing is retried. The
+# trusted signers come only from Git's own gpg.ssh.allowedSignersFile, which the
+# verifier reads.
+_builtin-verify-attestation: _builtin_require_environment
+	@set -eu; \
+	tree="$$(git -C "$(PROJECT_ROOT)" write-tree)"; \
+	$(PROJECT_FLEXT_INFRA) workspace verify-tree-attestation --workspace "$(PROJECT_ROOT)" --revision "$$tree"
 
 _builtin-lints: _builtin_require_environment
 	@$(PROJECT_FLEXT_INFRA) check run --repository-root "$(PROJECT_ROOT)" --gate-set check --scope self --gates format,lint,pyrefly
