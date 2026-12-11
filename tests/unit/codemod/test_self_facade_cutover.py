@@ -70,7 +70,6 @@ class TestsFlextInfraSelfFacadeCutover:
                 "u": (package.name, "u"),
                 child_class: (f"{auxiliary}.utilities", child_class),
             },
-            eager_dunders={},
         )
         with u.Infra.codemod_workspace_snapshot(root) as snapshot:
             project = snapshot.engine

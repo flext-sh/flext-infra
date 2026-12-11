@@ -53,6 +53,22 @@ class FlextInfraModelsDepsToolConfigTypeCheckers:
             ),
         ]
 
+        @property
+        def is_file_name_glob(self) -> bool:
+            """Tell whether the root is the one admitted glob, ``**/<file-name>``.
+
+            Returns:
+                True when the root is ``**/`` followed by one plain file name.
+
+            """
+            prefix, _, name = self.root.partition("/")
+            return (
+                prefix == "**"
+                and bool(name)
+                and "/" not in name
+                and not any(token in name for token in "*?[")
+            )
+
         @m.model_validator(mode="after")
         def _validate_scope(self) -> Self:
             """Keep the root project-relative and each checker rule single-valued.
@@ -66,17 +82,19 @@ class FlextInfraModelsDepsToolConfigTypeCheckers:
 
             """
             path = PurePosixPath(self.root)
+            glob = self.is_file_name_glob
             violations = (
                 path.is_absolute(),
                 not path.parts,
                 ".." in path.parts,
                 path.as_posix() != self.root,
-                any(token in self.root for token in "*?["),
+                any(token in self.root for token in "*?[") and not glob,
             )
             if any(violations):
                 msg = (
                     f"diagnostic exception root {self.root!r} must be a "
-                    "normalized project-relative path, not a glob"
+                    "normalized project-relative path, or a ``**/<file-name>`` "
+                    "glob naming one file name in any directory"
                 )
                 raise ValueError(msg)
             keys = [(change.checker, change.rule) for change in self.changes]

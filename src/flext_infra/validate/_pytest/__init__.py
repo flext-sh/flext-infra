@@ -15,11 +15,9 @@ if TYPE_CHECKING:
     from flext_infra.validate._pytest.diag_xml import FlextInfraValidatePytestDiagXml
 
 
-__all__: tuple[str, ...] = ("FlextInfraValidatePytestDiagXml",)
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextInfraValidatePytestDiagXml": ".diag_xml",
+}
+__all__ = ("FlextInfraValidatePytestDiagXml",)
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {"FlextInfraValidatePytestDiagXml": ".diag_xml"},
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

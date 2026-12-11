@@ -23,7 +23,14 @@ if TYPE_CHECKING:
     )
 
 
-__all__: tuple[str, ...] = (
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextInfraRefactorAccessorExpression": ".expression",
+    "FlextInfraRefactorAccessorOrigin": ".origin",
+    "FlextInfraRefactorAccessorReport": ".report",
+    "FlextInfraRefactorAccessorRewrite": ".rewrite",
+    "FlextInfraRefactorAccessorWarnings": ".warnings",
+}
+__all__ = (
     "FlextInfraRefactorAccessorExpression",
     "FlextInfraRefactorAccessorOrigin",
     "FlextInfraRefactorAccessorReport",
@@ -31,15 +38,4 @@ __all__: tuple[str, ...] = (
     "FlextInfraRefactorAccessorWarnings",
 )
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "FlextInfraRefactorAccessorExpression": ".expression",
-        "FlextInfraRefactorAccessorOrigin": ".origin",
-        "FlextInfraRefactorAccessorReport": ".report",
-        "FlextInfraRefactorAccessorRewrite": ".rewrite",
-        "FlextInfraRefactorAccessorWarnings": ".warnings",
-    },
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

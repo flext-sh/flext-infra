@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
+@c.Tests.MARK.slow
 class TestsFlextInfraExternalModelOwnerCutover:
     """Only eligible external holders receive a path-derived native rename."""
 
@@ -129,7 +130,6 @@ class TestsFlextInfraExternalModelOwnerCutover:
                         "AiHubModelPipeline",
                     ),
                 },
-                eager_dunders={},
             )
             with u.Infra.codemod_workspace_snapshot(root) as snapshot:
                 model = u.Infra.lazy_init_run(
