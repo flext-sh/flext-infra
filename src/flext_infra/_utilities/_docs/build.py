@@ -150,7 +150,7 @@ class FlextInfraUtilitiesDocsBuild:
                 try:
                     FlextInfraUtilitiesDocsBuild._write_failed_build_reports(
                         scope,
-                        result,
+                        result.map(lambda _: True),
                         settings=settings,
                         site_dir=site_dir,
                     )
@@ -221,7 +221,7 @@ class FlextInfraUtilitiesDocsBuild:
                 site_dir="",
                 passed=False,
             )
-        _ = u.Cli.run_live(
+        _ = u.Cli.run(
             (
                 sys.executable,
                 "-m",
@@ -234,7 +234,10 @@ class FlextInfraUtilitiesDocsBuild:
                 "--strict" if strict else "--no-strict",
                 *(() if livereload else ("--no-livereload",)),
             ),
-            cwd=settings.resolve().parent,
+            m.Cli.RunRequest(
+                cwd=settings.resolve().parent,
+                output=c.Cli.ProcessOutputMode.INHERIT,
+            ),
         ).unwrap()
         return m.Infra.DocsPhaseReport(
             phase="serve",
