@@ -6,7 +6,6 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import os
 import time
 from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 from functools import partial
@@ -107,18 +106,24 @@ class FlextInfraWorkspaceCheckGates(FlextInfraWorkspaceCheckUnion):
             u.Cli.info(
                 f"check: prerequisite wave start gate={gate_id} jobs={len(jobs)}"
             )
+            width = u.Infra.pool_width(
+                self._prerequisite_parallelism(gate_id, len(jobs))
+            )
+            share = u.Infra.worker_share(width)
             outcomes = u.Cli.run_in_signal_wave(
                 tuple(
                     partial(
                         self._run_gate_stage,
                         gate,
                         target.path,
-                        contexts[target.path],
+                        contexts[target.path].model_copy(
+                            update={"parallel_share": share}
+                        ),
                         sinks[target.path],
                     )
                     for target, gate in jobs
                 ),
-                max_workers=self._prerequisite_parallelism(gate_id, len(jobs)),
+                max_workers=u.Infra.pool_width(width),
             )
             u.Cli.info(f"check: prerequisite wave complete gate={gate_id}")
             for (target, gate), outcome in zip(jobs, outcomes, strict=True):
@@ -234,21 +239,22 @@ class FlextInfraWorkspaceCheckGates(FlextInfraWorkspaceCheckUnion):
         })
 
     @staticmethod
-    def _gate_parallelism(stage_count: int) -> int:
-        """Bound concurrent read-only gates by the declared gate memory reservation.
+    def _gate_parallelism(stage_count: int, requested: int | None = None) -> int:
+        """Bound concurrent read-only gates by the execution budget.
 
-        Each concurrent gate may host one whole-program checker, so the host's
-        physical memory divided by the memory reserved for one such gate caps
-        the concurrency.
+        Each concurrent gate may host one whole-program checker, so the budget
+        memory divided by the memory reserved for one such gate, the budget CPU
+        and ``max_parallel`` cap the concurrency.
 
         Returns:
             The number of gates that may run at once, at least one.
 
         """
-        physical_bytes = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
-        return max(
-            1,
-            min(stage_count, physical_bytes // c.Infra.GATE_MEMORY_RESERVATION_BYTES),
+        return u.Infra.pool_width(
+            stage_count if requested is None else requested,
+            items=stage_count,
+            per_worker_gib=c.Infra.GATE_MEMORY_RESERVATION_BYTES
+            // c.Infra.BYTES_PER_GIB,
         )
 
     @staticmethod
@@ -260,7 +266,7 @@ class FlextInfraWorkspaceCheckGates(FlextInfraWorkspaceCheckUnion):
 
         """
         if gate_id == c.Infra.PYREFLY:
-            return min(
+            return FlextInfraWorkspaceCheckGates._gate_parallelism(
                 stage_count,
                 config.Infra.codegen.make.check_prerequisite_pyrefly_workers,
             )
@@ -420,14 +426,18 @@ class FlextInfraWorkspaceCheckGates(FlextInfraWorkspaceCheckUnion):
             Every stage's pipeline result by gate id.
 
         """
+        width = u.Infra.pool_width(self._gate_parallelism(len(instances)))
+        shared = ctx.model_copy(
+            update={"parallel_share": u.Infra.worker_share(width)}
+        )
         waved = u.Cli.run_in_signal_wave(
             tuple(
                 partial(
-                    self._run_gate_stage, gate_instance, project_dir, ctx, executions
+                    self._run_gate_stage, gate_instance, project_dir, shared, executions
                 )
                 for gate_instance in instances
             ),
-            max_workers=self._gate_parallelism(len(instances)),
+            max_workers=u.Infra.pool_width(width),
         )
         return {
             gate_instance.gate_id: stage_result

@@ -789,7 +789,7 @@ class FlextInfraModelsConfigArtifact(
                 *c.Infra.ADMISSION_FULL_FORMS,
             }
             admission = self.make.admission
-            named = {*admission.overrides, *admission.gated_verbs}
+            named = set(admission.overrides)
             unknown = sorted(named - declared)
             if unknown:
                 msg = f"make.admission names undeclared verbs: {unknown}"

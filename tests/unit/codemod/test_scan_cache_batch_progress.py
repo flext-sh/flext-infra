@@ -45,6 +45,27 @@ class TestsFlextInfraCodemodScanCacheBatchProgress:
                 cmd, output_file, cwd, timeout, options=options
             )
 
+    class _RecordThreads(infra_u.Cli):
+        """The real native scan, recording the threads each batch asks for."""
+
+        threads: ClassVar[list[int]] = []
+
+        @classmethod
+        @override
+        def run_to_file(
+            cls,
+            cmd: Sequence[str],
+            output_file: t.Cli.TextPath,
+            cwd: t.Cli.TextPath | None = None,
+            timeout: int | None = None,
+            *,
+            options: p.Cli.ProcessOptions | None = None,
+        ) -> p.Result[p.Cli.ProcessOutcome]:
+            cls.threads.append(int(cmd[cmd.index(c.Infra.SG_THREADS_FLAG) + 1]))
+            return infra_u.Cli.run_to_file(
+                cmd, output_file, cwd, timeout, options=options
+            )
+
     @staticmethod
     def _project(tmp_path: Path) -> Path:
         """Build a project with several scannable sources.
@@ -89,7 +110,7 @@ class TestsFlextInfraCodemodScanCacheBatchProgress:
                 plan,
                 targets,
                 runner=cls._StopAfterTwo,
-                scan_batch_files=1,
+                limits=(1, None),
             )
         )
         tm.that(len(stopped.native_failures), eq=1)
@@ -97,6 +118,29 @@ class TestsFlextInfraCodemodScanCacheBatchProgress:
         tm.that(first, has=" hit=0 miss=4\n")
         tm.ok(FlextInfraModGateEngine.native_findings(root, plan, targets))
         tm.that(capsys.readouterr().err, has=" hit=2 miss=2\n")
+
+    @classmethod
+    @c.Tests.MARK.slow
+    def test_a_wave_share_bounds_every_batch_scan(
+        cls, duplicate_project: Path
+    ) -> None:
+        """A scan run by a wave worker uses at most the share its wave left."""
+        root = cls._project(duplicate_project)
+        with u.Infra.codemod_workspace_snapshot(root) as snapshot:
+            plan = tm.ok(u.Infra.codemod_rule_plan(snapshot))
+        targets = u.Infra.ast_grep_scan_targets(root)
+        cls._RecordThreads.threads.clear()
+        tm.ok(
+            FlextInfraModGateEngine.native_findings(
+                root,
+                plan,
+                targets,
+                runner=cls._RecordThreads,
+                limits=(1, 1),
+            )
+        )
+        tm.that(len(cls._RecordThreads.threads), gt=0)
+        tm.that(max(cls._RecordThreads.threads), eq=1)
 
 
 __all__: list[str] = ["TestsFlextInfraCodemodScanCacheBatchProgress"]

@@ -542,17 +542,9 @@ class FlextInfraPytestRunnerBase(s[int]):
         Returns:
             The resulting ``int``.
 
-        Raises:
-            ValueError: If CPU capacity is unavailable; or if physical memory cannot
-                support one pytest worker.
-
         """
         ceiling = self._declared_worker_ceiling()
-        cpu_count = os.process_cpu_count()
-        if cpu_count <= 0:
-            msg = "CPU capacity is unavailable"
-            raise ValueError(msg)
-        declared_workers = self.resolve_worker_ceiling(ceiling, cpu_count)
+        declared_workers = self.resolve_worker_ceiling(ceiling, u.Infra.process_cpus())
         return min(
             declared_workers,
             u.Infra.machine_worker_capacity(policy.parallel_worker_memory_gb),
