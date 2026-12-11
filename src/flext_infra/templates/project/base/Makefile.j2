@@ -933,6 +933,10 @@ _builtin_build_artifacts:
 # CHECK_CONVERGE_MAX_PASSES passes fails. CI={{ make.ci.value }} converges
 # nothing, so its read-only gates fail when any byte would change.
 override CHECK_CONVERGE_MAX_PASSES := 5
+# The workspace root validates ITSELF (operator order 2026-12-10: make check
+# never runs against the whole workspace). Fleet-wide convergence is opt-in:
+# CHECK_CONVERGE_PROJECTS=". $(WORKSPACE_SUBPROJECTS)".
+CHECK_CONVERGE_PROJECTS ?= .
 _builtin_check_all: _builtin_require_environment
 {{ local_check_body() }}
 
@@ -943,7 +947,7 @@ _builtin_converge_all: _builtin_require_environment
 {{ "\t" }}	scratch="$$(mktemp -d)" || exit; trap 'rm -rf -- "$$scratch"' EXIT; \
 {{ "\t" }}	export GIT_INDEX_FILE="$$scratch/index"; git read-tree HEAD && git add -A && git write-tree \
 {{ "\t" }}); \
-{{ "\t" }}tree() { for project in . $(WORKSPACE_SUBPROJECTS); do snapshot "$$project" || return; done; }; \
+{{ "\t" }}tree() { for project in $(CHECK_CONVERGE_PROJECTS); do snapshot "$$project" || return; done; }; \
 {{ "\t" }}before="$$(tree)" || exit 1; pass=0; \
 {{ "\t" }}while :; do \
 {{ "\t" }}	pass=$$((pass + 1)); \
@@ -998,7 +1002,7 @@ _builtin_gen_all: _builtin_require_interpreter
 		$(if $(GEN_PROFILE),FLEXT_INFRA_PROFILE=$(GEN_PROFILE) ,)FLEXT_INFRA_PROFILE_OUTPUT="$$root/{{ make.generation_profile_path | replace('.pstats', '-scope.pstats') }}" $(PROJECT_FLEXT_INFRA) codegen generate --root "$$root" --what "$$what" --scope "$$scope"$$module_args; \
 	else \
 		scope=all; \
-		if [ "$$root" != "$(PROJECT_ROOT)" ] || [ "$(strip $({{ make.ci.variable }}))" = "{{ make.ci.value }}" ]; then scope=self; fi; \
+		if [ "$$root" != "$(PROJECT_ROOT)" ] || [ "$(strip $({{ make.ci.variable }}))" = "{{ make.ci.value }}" ] || [ -n "$${{ make.ci.converge_variable }}" ]; then scope=self; fi; \
 		$(if $(GEN_PROFILE),FLEXT_INFRA_PROFILE=$(GEN_PROFILE) ,)FLEXT_INFRA_PROFILE_OUTPUT="$$root/{{ make.generation_profile_path }}" $(PROJECT_FLEXT_INFRA) codegen generate --root "$$root" --scope "$$scope"; \
 	fi; \
 	$(if $(filter {{ make.ci.value }},$({{ make.ci.variable }})),:,{{ direnv_allow_governed() }})
