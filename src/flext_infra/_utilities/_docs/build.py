@@ -129,7 +129,7 @@ class FlextInfraUtilitiesDocsBuild:
                 created=created,
             ).unwrap()
             u.Cli.verify_guarded_directory_chain(plan, created)
-            result = u.Cli.run_checked(
+            result = u.Cli.run(
                 (
                     sys.executable,
                     "-m",
@@ -142,8 +142,8 @@ class FlextInfraUtilitiesDocsBuild:
                     "--site-dir",
                     str(site_dir),
                 ),
-                cwd=settings.parent,
-            )
+                m.Cli.RunRequest(cwd=settings.parent),
+            ).map(lambda _out: True)
             try:
                 result.unwrap()
             except BaseException as primary:
@@ -156,8 +156,7 @@ class FlextInfraUtilitiesDocsBuild:
                     )
                 except c.EXC_OS_RUNTIME_TYPE as publication_failure:
                     primary.add_note(
-                        "docs build receipt publication failed: "
-                        f"{publication_failure}",
+                        f"docs build receipt publication failed: {publication_failure}",
                     )
                 raise
             u.Cli.verify_guarded_directory_chain(plan, created)
@@ -222,7 +221,7 @@ class FlextInfraUtilitiesDocsBuild:
                 site_dir="",
                 passed=False,
             )
-        _ = u.Cli.run_live(
+        _ = u.Cli.run(
             (
                 sys.executable,
                 "-m",
@@ -235,7 +234,9 @@ class FlextInfraUtilitiesDocsBuild:
                 "--strict" if strict else "--no-strict",
                 *(() if livereload else ("--no-livereload",)),
             ),
-            cwd=settings.resolve().parent,
+            m.Cli.RunRequest(
+                cwd=settings.resolve().parent, output=c.Cli.ProcessOutputMode.INHERIT
+            ),
         ).unwrap()
         return m.Infra.DocsPhaseReport(
             phase="serve",

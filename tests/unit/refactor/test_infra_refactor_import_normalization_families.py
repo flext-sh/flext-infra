@@ -527,7 +527,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
             normalized = normalized.replace("if TYPE_CHECKING:", "if True:")
             module.write_text(normalized, encoding="utf-8")
         outcome = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -543,8 +543,13 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
                         + "assert r is original_r"
                     ),
                 ),
-                cwd=project,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)})
+                    ),
+                    "cwd": project,
+                    "check": False,
+                }),
             )
         )
         tm.that(outcome.exit_code, eq=0)
@@ -614,7 +619,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
             eq=1,
         )
         outcome = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -624,10 +629,15 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
                         "assert r is native; assert value is native"
                     ),
                 ),
-                cwd=project,
-                options=m.Cli.ProcessOptions(
-                    env={"PYTHONPATH": f"{project}:{application.parent}"}
-                ),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions(
+                            env={"PYTHONPATH": f"{project}:{application.parent}"}
+                        )
+                    ),
+                    "cwd": project,
+                    "check": False,
+                }),
             )
         )
         tm.that(outcome.exit_code, eq=0)
@@ -669,7 +679,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
         )
         (package / "_config.py").write_text(normalized, encoding="utf-8")
         outcome = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -680,8 +690,13 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
                         "{'native': [1, 'contract']}"
                     ),
                 ),
-                cwd=project,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)})
+                    ),
+                    "cwd": project,
+                    "check": False,
+                }),
             )
         )
         tm.that(outcome.exit_code, eq=0)

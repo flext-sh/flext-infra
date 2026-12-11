@@ -27,7 +27,11 @@ class TestsFlextInfraRulePlanTargetEnvironment:
             'dependencies = ["pulumi-oci"]\n',
             encoding="utf-8",
         )
-        tm.ok(u.Cli.capture(["git", "init", "--quiet", str(project)]))
+        tm.ok(
+            u.Cli.run(["git", "init", "--quiet", str(project)], m.Cli.RunRequest()).map(
+                lambda _out: _out.stdout.strip()
+            )
+        )
         probe = (
             "from pathlib import Path\n"
             "from flext_infra import u\n"

@@ -706,10 +706,10 @@ class TestsFlextInfraDepsGate:
         elif change == "bytecode":
             plan = u.Infra.runtime_dependency_plan(scan, inputs).unwrap()
             tm.ok(
-                u.Cli.capture(
+                u.Cli.run(
                     [sys.executable, "-m", "compileall", "-q", c.Infra.DEFAULT_SRC_DIR],
-                    cwd=root,
-                )
+                    m.Cli.RunRequest(cwd=root),
+                ).map(lambda _out: _out.stdout.strip())
             )
             tm.that(
                 bool(tuple((root / c.Infra.DEFAULT_SRC_DIR).rglob("*.pyc"))), eq=True
@@ -815,7 +815,7 @@ class TestsFlextInfraDepsGate:
         root = TestsFlextInfraDepsGate._project(tmp_path, '"pyyaml>=6"', "import os\n")
         environment = tmp_path / "runtime"
         venv.EnvBuilder(system_site_packages=True, symlinks=True).create(environment)
-        executed = u.Cli.run_raw(
+        executed = u.Cli.run(
             (
                 str(environment / "bin" / "python"),
                 "-c",
@@ -831,14 +831,19 @@ class TestsFlextInfraDepsGate:
                     "round_trip=True))"
                 ),
             ),
-            cwd=root,
-            options=m.Cli.ProcessOptions(
-                env={
-                    "PYTHONPATH": os.pathsep.join(
-                        str(Path(path).absolute()) for path in sys.path
-                    ),
-                },
-            ),
+            m.Cli.RunRequest.model_validate({
+                **dict(
+                    m.Cli.ProcessOptions(
+                        env={
+                            "PYTHONPATH": os.pathsep.join(
+                                str(Path(path).absolute()) for path in sys.path
+                            ),
+                        },
+                    )
+                ),
+                "cwd": root,
+                "check": False,
+            }),
         ).unwrap()
         tm.ok(u.Cli.process_succeeded(executed.outcome))
         result = m.Infra.GateExecution.model_validate_json(executed.stdout)

@@ -264,10 +264,9 @@ class FlextInfraCodegenConformExecute(FlextInfraCodegenConformPlan):
             )
             if direnv.failure:
                 return r[bool].from_failure(direnv)
-            result = u.Cli.run_raw(
+            result = u.Cli.run(
                 (str(direnv.value), "allow", str(root)),
-                cwd=root,
-                timeout=c.Infra.TIMEOUT_SHORT,
+                m.Cli.RunRequest(cwd=root, timeout=c.Infra.TIMEOUT_SHORT, check=False),
             )
             if result.failure:
                 return r[bool].from_failure(result)

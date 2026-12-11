@@ -9,7 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from flext_infra import FlextInfraWorktreeService
-from tests import c, tm, u
+from tests import c, m, tm, u
 
 
 class TestsFlextInfraWorktreeProvisioningGitlinks:
@@ -17,7 +17,11 @@ class TestsFlextInfraWorktreeProvisioningGitlinks:
 
     @staticmethod
     def _git(root: Path, *arguments: str) -> str:
-        return tm.ok(u.Cli.capture([c.Infra.GIT, *arguments], cwd=root)).strip()
+        return tm.ok(
+            u.Cli.run([c.Infra.GIT, *arguments], m.Cli.RunRequest(cwd=root)).map(
+                lambda _out: _out.stdout.strip()
+            )
+        ).strip()
 
     @staticmethod
     def _source(tmp_path: Path, name: str) -> Path:

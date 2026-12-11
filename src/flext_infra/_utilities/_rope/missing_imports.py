@@ -15,7 +15,7 @@ from rope.base.pyobjects import PyClass, PyFunction
 from rope.base.resources import File
 from rope.contrib.autoimport import AutoImport
 
-from flext_infra import p, r, t, u
+from flext_infra import m, p, r, t, u
 from flext_infra._utilities._rope import FlextInfraUtilitiesRopeImports
 
 
@@ -82,7 +82,7 @@ class FlextInfraUtilitiesRopeMissingImports:
 
     @staticmethod
     def _findings(repository_root: Path) -> list[object]:
-        found = u.Cli.run_raw(
+        found = u.Cli.run(
             [
                 "ruff",
                 "check",
@@ -92,7 +92,7 @@ class FlextInfraUtilitiesRopeMissingImports:
                 "json",
                 ".",
             ],
-            cwd=repository_root,
+            m.Cli.RunRequest(cwd=repository_root, check=False),
         )
         if found.failure:
             return []

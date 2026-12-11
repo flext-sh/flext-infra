@@ -153,17 +153,22 @@ class TestsFlextInfraBindingInstall:
                 print("rejected", provenance.error, flush=True)
             """)
         outcome = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (sys.executable, "-c", consumer, str(root), origin_case),
-                cwd=context,
-                options=m.Cli.ProcessOptions(
-                    env={"PYTHONPATH": str(checkout / c.Infra.DEFAULT_SRC_DIR)},
-                    remove_env_keys=(
-                        "VIRTUAL_ENV",
-                        "UV_PROJECT",
-                        "UV_PROJECT_ENVIRONMENT",
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions(
+                            env={"PYTHONPATH": str(checkout / c.Infra.DEFAULT_SRC_DIR)},
+                            remove_env_keys=(
+                                "VIRTUAL_ENV",
+                                "UV_PROJECT",
+                                "UV_PROJECT_ENVIRONMENT",
+                            ),
+                        )
                     ),
-                ),
+                    "cwd": context,
+                    "check": False,
+                }),
             ),
         )
         u.Tests.record_dependency_command_output(outcome)

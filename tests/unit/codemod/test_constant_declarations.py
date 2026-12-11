@@ -53,7 +53,7 @@ class TestsFlextInfraConstantDeclarations:
         )
         constant_candidate({path: source}, (path,))
         tm.ok(
-            infra_subprocess.capture(
+            infra_subprocess.run(
                 (
                     sys.executable,
                     "-W",
@@ -69,9 +69,13 @@ class TestsFlextInfraConstantDeclarations:
                         "assert Values().model_dump() == {}"
                     ),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
-            )
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)})
+                    ),
+                    "cwd": root,
+                }),
+            ).map(lambda _out: _out.stdout.strip())
         )
 
     @staticmethod

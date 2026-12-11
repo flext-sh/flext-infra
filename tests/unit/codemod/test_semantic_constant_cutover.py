@@ -300,12 +300,19 @@ class TestsFlextInfraSemanticConstantCutover:
                 "assert consumer.core is sdk.PRIMITIVES_TYPES\n"
             )
         output = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (sys.executable, "-c", probe),
-                cwd=root,
-                options=m.Cli.ProcessOptions(
-                    env={c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(package.parent)}
-                ),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions(
+                            env={
+                                c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(package.parent)
+                            }
+                        )
+                    ),
+                    "cwd": root,
+                    "check": False,
+                }),
             )
         )
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)

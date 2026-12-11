@@ -32,12 +32,15 @@ class TestsFlextInfraLazyInitGeneration:
     def _ruff(*arguments: str) -> None:
         """Run one Ruff command with the project configuration and expect success."""
         result = tm.ok(
-            u.Cli.run_raw([
-                c.Infra.RUFF,
-                *arguments,
-                "--config",
-                str(Path(__file__).resolve().parents[3] / c.PYPROJECT_FILENAME),
-            ])
+            u.Cli.run(
+                [
+                    c.Infra.RUFF,
+                    *arguments,
+                    "--config",
+                    str(Path(__file__).resolve().parents[3] / c.PYPROJECT_FILENAME),
+                ],
+                m.Cli.RunRequest(check=False),
+            )
         )
         tm.that(
             u.Cli.process_succeeded(result.outcome),

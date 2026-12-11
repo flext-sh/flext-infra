@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, ClassVar, override
 
 from flext_infra import r, u as infra_u
 from flext_infra.codemod import FlextInfraModGateEngine
-from tests import c, p, t, tm, u
+from tests import c, m, p, t, tm, u
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -41,9 +41,23 @@ class TestsFlextInfraCodemodScanCacheBatchProgress:
             if cls.remaining == 0:
                 return r[p.Cli.ProcessOutcome].fail("scanner stopped by its budget")
             cls.remaining -= 1
-            return infra_u.Cli.run_to_file(
-                cmd, output_file, cwd, timeout, options=options
-            )
+            return infra_u.Cli.run(
+                cmd,
+                m.Cli.RunRequest.model_validate({
+                    **(
+                        m.Cli.ProcessOptions.model_validate(
+                            options, from_attributes=True
+                        ).model_dump()
+                        if options is not None
+                        else {}
+                    ),
+                    "cwd": cwd,
+                    "timeout": timeout,
+                    "check": False,
+                    "output": c.Cli.ProcessOutputMode.FILE,
+                    "output_file": output_file,
+                }),
+            ).map(lambda _out: _out.outcome)
 
     @staticmethod
     def _project(tmp_path: Path) -> Path:

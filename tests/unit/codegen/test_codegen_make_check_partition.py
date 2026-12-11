@@ -669,16 +669,21 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
         else:
             environment = {}
         process = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [c.Infra.MAKE, "--no-print-directory", "check"],
-                cwd=root,
-                options=m.Cli.ProcessOptions(
-                    env=environment,
-                    remove_env_keys=(
-                        *c.Tests.MAKE_ISOLATION_ENV_KEYS,
-                        *((policy.ci.variable,) if context == "all" else ()),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions(
+                            env=environment,
+                            remove_env_keys=(
+                                *c.Tests.MAKE_ISOLATION_ENV_KEYS,
+                                *((policy.ci.variable,) if context == "all" else ()),
+                            ),
+                        )
                     ),
-                ),
+                    "cwd": root,
+                    "check": False,
+                }),
             ),
         )
 
