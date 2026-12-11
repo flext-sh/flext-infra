@@ -184,16 +184,6 @@ class FlextInfraModelsConfigContexts(FlextInfraModelsConfigRepository):
             t.NonEmptyStr,
             m.Field(description="Committed native uv lock of the runtime root"),
         ] = c.Infra.UV_LOCK_FILENAME
-        executor_installs_project: Annotated[
-            bool,
-            m.Field(
-                description=(
-                    "The project belongs to the infrastructure distribution's "
-                    "runtime closure, so the upgrade executor installs the "
-                    "project's locked non-editable build instead of excluding it"
-                ),
-            ),
-        ]
         runtime_supplies_infra: Annotated[
             bool,
             m.Field(

@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
+@c.Tests.MARK.slow
 class TestsFlextInfraExternalModelOwnerCutover:
     """Only eligible external holders receive a path-derived native rename."""
 

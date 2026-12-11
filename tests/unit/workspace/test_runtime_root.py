@@ -14,6 +14,8 @@ from flext_infra import config, infra
 from flext_infra.workspace import FlextInfraWorkspaceDetector
 from tests import c, m, tm, u
 
+pytestmark = c.Tests.MARK.slow
+
 
 class TestsFlextInfraRuntimeRoot:
     """The execution context elects exactly one lock and environment owner."""
