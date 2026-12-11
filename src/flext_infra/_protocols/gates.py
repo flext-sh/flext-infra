@@ -186,6 +186,15 @@ class FlextInfraProtocolsGates:
             ...
 
         @property
+        def parallel_share(self) -> t.PositiveInt | None:
+            """Structural member projected from the owning model.
+
+            Width the calling wave left to this gate (its worker share); absent lets
+            the gate use the whole execution budget.
+            """
+            ...
+
+        @property
         def apply_fixes(self) -> bool:
             """Execute supported repairs instead of checking."""
             ...

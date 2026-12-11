@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import shlex
 from collections.abc import Mapping, Sequence
-from concurrent.futures import ThreadPoolExecutor
 from contextvars import copy_context
 from pathlib import Path
 from typing import ClassVar, override
@@ -796,9 +795,7 @@ class FlextInfraWorkspaceChecker(
         ]
         if capture_identity:
             captured: list[p.Infra.CheckProjectTarget] = []
-            with ThreadPoolExecutor(
-                max_workers=FlextInfraWorkspaceChecker._gate_parallelism(len(targets))
-            ) as pool:
+            with u.Infra.bounded_pool(len(targets), items=len(targets)) as pool:
                 futures = tuple(
                     pool.submit(
                         copy_context().run, u.Infra.exact_worktree_root, target.path

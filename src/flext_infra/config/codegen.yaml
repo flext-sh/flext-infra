@@ -112,9 +112,10 @@ Infra:
     # One probe imports a whole package; a project whose import is slower
     # declares its own deadline under the same key.
     fresh_import_timeout_seconds: 60
-    # Protected-edit lint snapshots run their gate subprocesses in this many
-    # threads per level (paths, then gates per level); pyrefly keeps its own
-    # resource-limited deadline, so the bound caps concurrent type checkers.
+    # Protected-edit lint snapshots request this many threads (paths, then
+    # gates per level); the execution_budget caps the request, and the nested
+    # level gets only what the outer level leaves of max_parallel. Pyrefly
+    # keeps its own resource-limited deadline.
     lint_snapshot_workers: 4
 
     # Per-module scc code-LOC ceiling of authored modules, enforced by the
@@ -728,6 +729,8 @@ Infra:
       # Whole-composition prerequisites precede every other check gate.
       # A partial inventory or any diagnostic prevents subsequent phases.
       check_prerequisite_gates: [ lint, pyrefly ]
+      # A request: the execution_budget bounds it by CPU and by the memory one
+      # whole-program type checker reserves.
       check_prerequisite_pyrefly_workers: 4
       # The public lints verb: read-only Ruff format check, Ruff lint and Pyrefly.
       lints_gates: [ format, lint, pyrefly ]
@@ -735,29 +738,26 @@ Infra:
       # Each scan batch persists its cache fragments on completion, so a run
       # killed by its budget keeps its finished batches for the next run.
       scan_batch_files: 64
-      # Host admission and run limits of every public verb (ADR-032): on the
-      # shared host a verb refuses to start while the 5-minute load average
-      # exceeds max_load5, and max_processes sizes each recipe's Python worker
-      # pools. overrides declares an explicit exception per public verb.
+      # Host admission and run limits of every public verb (ADR-032): no verb
+      # refuses on load. Heavy routes wait in the per-host FIFO gate queue
+      # (Infra.gate_admission, bounded by Infra.execution_budget), whose width
+      # follows the ADR-0044 host pressure snapshot that ai-hub's host budget
+      # owner writes; the verb exports it when the file exists and the queue
+      # resolves the same pressure_file under the state home otherwise (a
+      # missing snapshot logs one WARNING and admits). max_processes sizes each
+      # recipe's Python worker pools and is bounded by
+      # execution_budget.max_parallel. overrides declares an explicit exception
+      # per public verb.
       # Operator order 2026-12-08: no recipe is ever wrapped in
       # `systemd-run --user`; doing it is a grave offense, so there is no
       # cgroup scope, no MemoryMax and no CPUQuota here.
       admission:
         # Operator 2026-11-19 (flext-lgbai): every real checkout keeps the
-        # load gate; only the test fabric renders fixture projects with false.
+        # wait; only the test fabric renders fixture projects with false.
         host_load_gate: true
-        max_load5: 20
         max_processes: 2
-        # Operator 2026-11-22: load above the limit is never a reason to stop;
-        # only the heavy full forms are refused there. Every other verb always
-        # starts.
-        gated_verbs: [check-full, tests-full, mod-full]
-        refusal_guidance:
-        - Do not wait for the load to drop; run the lighter form now.
-        - Prefer make tests (incremental Testmon) over make tests-full; run tests-full only occasionally.
-        - Prefer a narrow make mod RULES=<rule ids> over a full make mod, and make check over the on-demand make check-full.
-        - Use at most 2 workers and never run heavy verbs in parallel across lanes.
-        - A verb exception is a declared make.admission.overrides entry in the config SSOT, never a local edit or an environment bypass.
+        # Operator 2026-12-10: the queue waits on pressure, nothing refuses.
+        pressure_file: ai-hub/host-pressure.json
       common_arguments: [ HELP, OPTIONS ]
       examples_timeout_seconds: 120
       # Setup clones absent gitlinks submodule_jobs at a time and gives each
@@ -843,7 +843,6 @@ Infra:
       - PYTHONHOME
       - PYTHONPATH
       - PYTHONDONTWRITEBYTECODE
-      setup_timeout_seconds: 118
       # The check route wall-time bound is not declared here: the Makefile
       # render spec derives it from the largest declared budget of the check
       # gates (gate registry), plus the runner's forced-termination grace.
