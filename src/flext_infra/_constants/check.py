@@ -45,6 +45,15 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
     LOCK_FRESHNESS: ClassVar[str] = "lock-freshness"
     # Runtime-integrity component proving the installed .venv matches uv.lock.
     ENVIRONMENT_SYNC: ClassVar[str] = "environment-sync"
+    # Native ``uv sync --check`` exit for an outdated environment; a missing
+    # lock or other uv error exits differently and keeps the native message.
+    ENVIRONMENT_STALE_EXIT_CODE: ClassVar[int] = 1
+    # Repair named when a runtime-integrity component reports its known defect.
+    RUNTIME_INTEGRITY_REMEDIES: ClassVar[Mapping[str, str]] = MappingProxyType({
+        ENVIRONMENT_SYNC: (
+            "installed environment does not match uv.lock; run `make setup`."
+        ),
+    })
     ENFORCEMENT_CATALOG: ClassVar[str] = "enforcement-catalog"
     PYDANTIC_CENSUS: ClassVar[str] = "pydantic-census"
 

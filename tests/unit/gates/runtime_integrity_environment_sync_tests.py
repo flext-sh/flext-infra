@@ -70,4 +70,6 @@ class TestsFlextInfraRuntimeIntegrityEnvironmentSync:
         )
         execution = self._environment_sync(root)
         tm.fail(execution.result.passed)
-        tm.that(execution.issues[0].message, has="make setup")
+        message = execution.issues[0].message
+        tm.that(message, has="make setup")
+        tm.that(message, has="tzdata")

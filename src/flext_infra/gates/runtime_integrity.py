@@ -36,16 +36,16 @@ class FlextInfraGatesRuntimeIntegrity(FlextInfraGates):
 
         """
         issue = self._command_error_issue(native, name, str(project_dir))
-        if name != c.Infra.ENVIRONMENT_SYNC:
+        remedy = c.Infra.RUNTIME_INTEGRITY_REMEDIES.get(name)
+        outcome = native.outcome
+        if (
+            remedy is None
+            or outcome.timed_out
+            or outcome.forwarded_signal is not None
+            or outcome.raw_return_code != c.Infra.ENVIRONMENT_STALE_EXIT_CODE
+        ):
             return issue
-        return issue.model_copy(
-            update={
-                "message": (
-                    f"installed environment does not match uv.lock; "
-                    f"run `make setup`. {issue.message}"
-                )
-            }
-        )
+        return issue.model_copy(update={"message": f"{remedy} {issue.message}"})
 
     def native_execution(
         self,
@@ -127,6 +127,10 @@ class FlextInfraGatesRuntimeIntegrity(FlextInfraGates):
         )
         python = u.Infra.runtime_python(project_dir, runtime_root=runtime_root)
         uv = u.Infra.managed_mise_binary("uv", runtime_root).unwrap()
+        # The setup that provisioned the environment syncs every member in the
+        # workspace profile, so the proof must cover the same package set.
+        spec = FlextInfraWorkspaceDetector.load_workspace_spec(runtime_root).unwrap()
+        workspace_profile = spec.repository.role is c.Infra.MakeProfile.WORKSPACE
         infra = (str(python), "-m", "flext_infra")
         commands: tuple[tuple[str, Sequence[str]], ...] = (
             (
@@ -164,6 +168,7 @@ class FlextInfraGatesRuntimeIntegrity(FlextInfraGates):
                     "--all-extras",
                     "--all-groups",
                     "--no-install-workspace",
+                    *(("--all-packages",) if workspace_profile else ()),
                     "--no-python-downloads",
                     "--project",
                     str(runtime_root),
