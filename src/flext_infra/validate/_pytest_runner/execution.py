@@ -593,7 +593,7 @@ class FlextInfraPytestRunnerExecution(
                 runtime_identity=self.testmon_environment(execution_mode),
             ),
             inputs=u.Infra.load_codegen_inputs(self.repository_root).unwrap(),
-        )
+        ).unwrap()
         u.Cli.atomic_write_text_file(
             report_dir / c.Infra.GATE_CAPTURE_START_FILENAME,
             capture.model_dump_json(round_trip=True) + "\n",
