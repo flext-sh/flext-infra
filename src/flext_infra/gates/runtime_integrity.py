@@ -12,7 +12,7 @@ from functools import partial
 from pathlib import Path
 from typing import ClassVar, override
 
-from flext_infra import c, m, p, u
+from flext_infra import c, m, p, r, u
 from flext_infra.gates import FlextInfraGates
 from flext_infra.workspace import FlextInfraWorkspaceDetector
 
@@ -22,6 +22,65 @@ class FlextInfraGatesRuntimeIntegrity(FlextInfraGates):
 
     gate_id: ClassVar[str] = c.Infra.RUNTIME_INTEGRITY
     gate_name: ClassVar[str] = "Runtime Integrity"
+
+    @staticmethod
+    def environment_sync_command(
+        uv: Path, python: Path, runtime_root: Path
+    ) -> p.Result[Sequence[str]]:
+        """Build the native sync proof over the package set setup provisions.
+
+        The renderer elects the workspace make profile when governed members
+        exist (``workspace_project_paths``); setup then syncs every member, so
+        the proof covers them too. A malformed ``.gitmodules`` fails here.
+
+        Returns:
+            The native ``uv sync --check`` command, or the topology failure.
+
+        """
+        try:
+            workspace_profile = bool(u.Infra.workspace_project_paths(runtime_root))
+        except ValueError as exc:
+            return r[Sequence[str]].fail(str(exc))
+        return r[Sequence[str]].ok((
+            str(uv),
+            "sync",
+            "--check",
+            "--frozen",
+            "--inexact",
+            "--all-extras",
+            "--all-groups",
+            "--no-install-workspace",
+            *(("--all-packages",) if workspace_profile else ()),
+            "--no-python-downloads",
+            "--project",
+            str(runtime_root),
+            "--python",
+            str(python),
+        ))
+
+    def _native_issue(
+        self,
+        native: p.Cli.CommandOutput,
+        name: str,
+        project_dir: Path,
+    ) -> p.Infra.Issue:
+        """Report a failed owner, naming the repair for a stale environment.
+
+        Returns:
+            The owner's native failure issue.
+
+        """
+        issue = self._command_error_issue(native, name, str(project_dir))
+        remedy = c.Infra.RUNTIME_INTEGRITY_REMEDIES.get(name)
+        outcome = native.outcome
+        if (
+            remedy is None
+            or outcome.timed_out
+            or outcome.forwarded_signal is not None
+            or outcome.raw_return_code != c.Infra.ENVIRONMENT_STALE_EXIT_CODE
+        ):
+            return issue
+        return issue.model_copy(update={"message": f"{remedy} {issue.message}"})
 
     def native_execution(
         self,
@@ -39,11 +98,7 @@ class FlextInfraGatesRuntimeIntegrity(FlextInfraGates):
         started = time.monotonic()
         native = self._run(command, project_dir, ctx)
         passed = u.Cli.process_succeeded(native.outcome)
-        issues = (
-            ()
-            if passed
-            else (self._command_error_issue(native, name, str(project_dir)),)
-        )
+        issues = () if passed else (self._native_issue(native, name, project_dir),)
         component_ctx = ctx.model_copy(update={"reports_dir": ctx.reports_dir / name})
         return self._build_gate_execution(
             m.Infra.GateExecutionParams.model_validate({
@@ -107,6 +162,27 @@ class FlextInfraGatesRuntimeIntegrity(FlextInfraGates):
         )
         python = u.Infra.runtime_python(project_dir, runtime_root=runtime_root)
         uv = u.Infra.managed_mise_binary("uv", runtime_root).unwrap()
+        sync = self.environment_sync_command(uv, python, runtime_root)
+        if sync.failure:
+            return self._build_gate_execution(
+                m.Infra.GateExecutionParams.model_validate({
+                    "project_dir": project_dir,
+                    "verdict": False,
+                    "issues": (
+                        m.Infra.Issue(
+                            file=str(runtime_root),
+                            line=1,
+                            column=1,
+                            code=c.Infra.ToolOutcome.ERROR.value,
+                            message=f"{c.Infra.ENVIRONMENT_SYNC}: {sync.error}",
+                            severity="ERROR",
+                        ),
+                    ),
+                    "raw_output": sync.error or "",
+                    "started": started,
+                }),
+                ctx,
+            ).model_copy(update={"outcome": c.Infra.ToolOutcome.ERROR})
         infra = (str(python), "-m", "flext_infra")
         commands: tuple[tuple[str, Sequence[str]], ...] = (
             (
@@ -132,6 +208,10 @@ class FlextInfraGatesRuntimeIntegrity(FlextInfraGates):
                     "--repository-root",
                     str(runtime_root),
                 ),
+            ),
+            (
+                c.Infra.ENVIRONMENT_SYNC,
+                sync.value,
             ),
             (
                 "environment-provenance",
