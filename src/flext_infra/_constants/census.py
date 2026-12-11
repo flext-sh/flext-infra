@@ -70,6 +70,7 @@ class FlextInfraConstantsCensus:
         ALIAS_CHAIN = "alias-chain"
         DUPLICATE_DECLARATION = "duplicate-declaration"
         BLOAT_WRAPPER = "bloat-wrapper"
+        SINGLE_STATEMENT_HELPER = "single-statement-helper"
         PYDANTIC = "pydantic"
         MODEL_REBUILD = "model-rebuild"
 
@@ -108,6 +109,20 @@ class FlextInfraConstantsCensus:
     "Native node kind of a call expression."
     PYDANTIC_MODEL_REBUILD_NAME: ClassVar[str] = "model_rebuild"
     "The rebuild call a strict fleet never makes; the schema owner defers instead."
+    PARITY_MISSING_MEMBER: ClassVar[str] = "missing"
+    "A protocol member the canonical render declares and the disk file lacks."
+    PARITY_EXTRA_MEMBER: ClassVar[str] = "extra"
+    "A disk member the canonical render does not declare."
+    PARITY_TYPE_DRIFT: ClassVar[str] = "type-drift"
+    "A member declared on both sides with different annotation text."
+    PARITY_CLASS_KIND: ClassVar[str] = "ClassDef"
+    "Native node kind of a class statement."
+    PARITY_FUNCTION_KIND: ClassVar[str] = "FunctionDef"
+    "Native node kind of a function statement."
+    PARITY_ANNOTATION_KIND: ClassVar[str] = "AnnAssign"
+    "Native node kind of an annotated assignment."
+    PARITY_ASSIGN_KIND: ClassVar[str] = "Assign"
+    "Native node kind of a plain assignment."
     "Native node kind of one literal value element."
 
     CENSUS_ALIAS_SELECTORS: ClassVar[frozenset[str]] = frozenset({
@@ -127,15 +142,25 @@ class FlextInfraConstantsCensus:
         CensusRule.BLOAT_WRAPPER,
     })
     "Extermination kinds selecting shortest-form rows."
+    CENSUS_HELPER_SELECTORS: ClassVar[frozenset[str]] = frozenset({
+        "helper",
+        CensusRule.SINGLE_STATEMENT_HELPER,
+    })
+    "Extermination kinds selecting single-statement helper rows."
     CENSUS_ALIAS_CURE: ClassVar[str] = "ban-compat-alias"
     "Owned cure of a compatibility alias: the compat-alias semantic cutover."
+    CENSUS_SINGLE_STATEMENT_KIND: ClassVar[str] = "single-statement"
+    "Shortest-form kind of a one-call helper with an inline cure."
     CENSUS_DUPLICATE_CURE: ClassVar[str] = "duplicate-apply"
     "Owned cure of an identity-proven duplicate: the mod duplicate phase."
+    CENSUS_INLINE_CURE: ClassVar[str] = "inline-helper"
+    "Owned cure of a single-statement helper: inline every call site and delete."
     CENSUS_MANUAL_CURE: ClassVar[str] = "manual-review"
     "Rows without an owned automatic cure."
     CENSUS_CURE_COMMANDS: ClassVar[Mapping[str, str]] = MappingProxyType({
         "ban-compat-alias": "make mod RULES=ban-compat-alias",
         "duplicate-apply": "make mod",
+        "inline-helper": "make mod",
     })
     "Individual validation command of each owned cure."
     CENSUS_MIN_REPEATED_EXPORTS: ClassVar[int] = 2
