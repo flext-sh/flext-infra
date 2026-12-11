@@ -23,6 +23,37 @@ class FlextInfraGatesRuntimeIntegrity(FlextInfraGates):
     gate_id: ClassVar[str] = c.Infra.RUNTIME_INTEGRITY
     gate_name: ClassVar[str] = "Runtime Integrity"
 
+    @staticmethod
+    def environment_sync_command(
+        uv: Path, python: Path, runtime_root: Path
+    ) -> Sequence[str]:
+        """Build the native sync proof over the package set setup provisions.
+
+        The workspace make profile (a ``.gitmodules`` manifest, as the docs
+        scope derives it) syncs every member, so the proof covers them too.
+
+        Returns:
+            The native ``uv sync --check`` command.
+
+        """
+        workspace_profile = (runtime_root / c.Infra.GITMODULES).is_file()
+        return (
+            str(uv),
+            "sync",
+            "--check",
+            "--frozen",
+            "--inexact",
+            "--all-extras",
+            "--all-groups",
+            "--no-install-workspace",
+            *(("--all-packages",) if workspace_profile else ()),
+            "--no-python-downloads",
+            "--project",
+            str(runtime_root),
+            "--python",
+            str(python),
+        )
+
     def _native_issue(
         self,
         native: p.Cli.CommandOutput,
@@ -127,10 +158,6 @@ class FlextInfraGatesRuntimeIntegrity(FlextInfraGates):
         )
         python = u.Infra.runtime_python(project_dir, runtime_root=runtime_root)
         uv = u.Infra.managed_mise_binary("uv", runtime_root).unwrap()
-        # The setup that provisioned the environment syncs every member in the
-        # workspace profile, so the proof must cover the same package set.
-        spec = FlextInfraWorkspaceDetector.load_workspace_spec(runtime_root).unwrap()
-        workspace_profile = spec.repository.role is c.Infra.MakeProfile.WORKSPACE
         infra = (str(python), "-m", "flext_infra")
         commands: tuple[tuple[str, Sequence[str]], ...] = (
             (
@@ -159,22 +186,7 @@ class FlextInfraGatesRuntimeIntegrity(FlextInfraGates):
             ),
             (
                 c.Infra.ENVIRONMENT_SYNC,
-                (
-                    str(uv),
-                    "sync",
-                    "--check",
-                    "--frozen",
-                    "--inexact",
-                    "--all-extras",
-                    "--all-groups",
-                    "--no-install-workspace",
-                    *(("--all-packages",) if workspace_profile else ()),
-                    "--no-python-downloads",
-                    "--project",
-                    str(runtime_root),
-                    "--python",
-                    str(python),
-                ),
+                self.environment_sync_command(uv, python, runtime_root),
             ),
             (
                 "environment-provenance",
