@@ -220,12 +220,25 @@ class FlextInfraConstantsSharedInfra:
     # module loaded from outside this checkout must fail with the origin
     # error naming the foreign path, never with a phantom-attribute error
     # raised while resolving a stale export name.
-    # After the exports resolve, every pydantic class reachable from them must
-    # be complete at import: a deferred annotation would need the banned
-    # ``model_rebuild`` or fail at first use.
+    # After the exports resolve, the initializer contract holds: the published
+    # names are the literal __all__ tuple and no removed lazy machinery is
+    # bound, so nothing resolves through a stand-in or a deferred table.
+    # Finally, every pydantic class reachable from them must be complete at
+    # import: a deferred annotation would need the banned ``model_rebuild`` or
+    # fail at first use.
     FRESH_IMPORT_EXPORT_RESOLVE_CODE: ClassVar[str] = (
         "for name in (*{exports!r}, *getattr(module, '__all__', ())):\n"
         "    getattr(module, name)\n"
+        "if not isinstance(getattr(module, '__all__', ()), tuple):\n"
+        "    raise ImportError(\n"
+        "        f'{{module.__name__}}: __all__ is not the literal tuple'\n"
+        "    )\n"
+        "for removed_name in {removed!r}:\n"
+        "    if removed_name in vars(module):\n"
+        "        raise ImportError(\n"
+        "            f'{{module.__name__}}: removed lazy machinery '\n"
+        "            f'{{removed_name}} is published'\n"
+        "        )\n"
         "FlextInfraValidateFreshImport.require_complete_models(module, {prefix!r})\n"
     )
     # Synthetic concat keeps the placeholder out of one plain literal: the
