@@ -237,6 +237,22 @@ class FlextInfraModelsCodegenPipeline:
             exclude=True,
             description="Original cohort plans available to native source reads",
         )
+        lazy_init_plans: t.Port[
+            dict[
+                tuple[object, ...],
+                tuple[FlextInfraModelsConfig.CodegenFilePlan, ...],
+            ]
+        ] = m.Field(
+            default_factory=dict[
+                tuple[object, ...],
+                tuple[FlextInfraModelsConfig.CodegenFilePlan, ...],
+            ],
+            exclude=True,
+            description=(
+                "This invocation's one lazy-init plan per distinct planning key: "
+                "a second stage over the same snapshot reuses the first result"
+            ),
+        )
         repository_root: Path = m.Field(
             default=Path(),
             description="Generation tool repository",
