@@ -1,7 +1,7 @@
 # Execution context
 
 <!--
-Revision 2026-12-09.3; supersedes 2026-12-09.2.
+Revision 2026-12-09.4; supersedes 2026-12-09.3.
 Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 -->
 
@@ -3050,6 +3050,15 @@ installed package names never establish applicability. Metadata election uses th
 distribution's native installation location; vendored `.dist-info` payloads do not
 compete with its own metadata identity. The existing requirement strings retain
 their markers, extras and sources when promoted from development.
+The target's active `Infra.codegen.repository.project.runtime_dependency_overlay`
+also retains its explicitly declared runtime requirements, including libraries
+loaded through dynamic imports. The collector reads that policy through the
+repository declaration owner and evaluates its markers in the elected consumer
+interpreter. These canonical requirement identities remain separate from console
+script and pytest plugin evidence. Check and repair use the same retention plan;
+only unused-dependency findings are explained by that declared usage. The captured
+YAML source states accompany the repair inputs, so changed policy rejects
+publication instead of authorizing a stale write.
 The target's explicit contract also identifies development-only suppliers. Their
 metadata remains in the index and their native findings stay visible; an illegal
 production import requires a consumer rewire instead of a runtime declaration.
