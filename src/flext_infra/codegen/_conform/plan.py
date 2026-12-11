@@ -366,7 +366,7 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
         root: Path,
         roots: tuple[Path, ...],
         module: str | None,
-    ) -> p.Result[tuple[p.Infra.CodegenFilePlan, ...]]:
+    ) -> p.Result[tuple[m.Infra.CodegenFilePlan, ...]]:
         """Return this invocation's one lazy-init plan for the workspace scope.
 
         A second stage over the same snapshot, root and module consumes the
@@ -379,7 +379,7 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
         key: tuple[object, ...] = (id(snapshot), root.resolve(), module)
         remembered = self.state.lazy_init_plans.get(key)
         if remembered is not None:
-            return r[tuple[p.Infra.CodegenFilePlan, ...]].ok(remembered)
+            return r[tuple[m.Infra.CodegenFilePlan, ...]].ok(remembered)
         planned = FlextInfraCodegenLazyInit(
             repository_root=root,
             project_scope_roots=roots,
