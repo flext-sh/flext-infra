@@ -29,7 +29,7 @@
   `FlextInfraFlextInfraCprofile`, `FlextInfraFlextInfraPreview`,
   `FlextInfraFlextInfraPytest`, `FlextInfraGitService` (+14 more)
 - Exported module shortcuts: *none*
-- Generated module pages: `20`
+- Generated module pages: `21`
 
 ## Next Pages
 

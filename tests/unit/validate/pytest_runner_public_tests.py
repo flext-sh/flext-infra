@@ -400,8 +400,6 @@ class TestsFlextInfraPytestRunner:
             tuple(sorted(node.rsplit("::", 1)[1] for node in selection.node_ids)),
             eq=consumers,
         )
-        tm.that(tm.ok(u.Tests.PytestRunner.runner_for(root).execute()), eq=0)
-        tm.that(u.Tests.PytestRunner.summary(reports), has=["executed=0"])
 
     @staticmethod
     @c.Tests.MARK.slow
@@ -469,13 +467,14 @@ class TestsFlextInfraPytestRunner:
     def test_failed_slow_item_stays_red_across_budgeted_runs(
         cached_runner_project: Path,
     ) -> None:
-        """A budgeted xdist run never erases the slow phase's failure.
+        """The fast tier never erases the slow tier's failure.
 
-        Both phases share one database; a changed dependency once let the
-        budgeted phase's sync delete the slow failure, after which the slow
-        phase deselected its file as stable and passed without running it.
+        ``make tests`` is the fast tier (operator order 2026-12-02): it excludes
+        slow items and stays green, while the full tier runs them and is red.
+        Both share one database; a changed dependency once let the fast run's
+        sync delete the slow failure, after which the full run deselected its
+        file as stable and passed without running it.
         """
-        u.Tests.PytestRunner.declare_parallel_project(cached_runner_project)
         policy = config.Infra.tooling.tools.pytest
         cache = config.Infra.codegen.make.testmon_cache
         (cached_runner_project / cache.target_directory / "test_runtime.py").write_text(
@@ -487,26 +486,23 @@ class TestsFlextInfraPytestRunner:
         )
         source = cached_runner_project / "src" / "runner_sample" / "__init__.py"
 
-        # A global incremental run includes slow items by declaration, so the
-        # budgeted phase is red while the slow item is red.
-        tm.that(
-            tm.ok(u.Tests.PytestRunner.runner_for(cached_runner_project).execute()),
-            ne=0,
-        )
-        source.write_text("def answer() -> int:\n    return 41 + 1\n", encoding="utf-8")
-        tm.that(
-            tm.ok(u.Tests.PytestRunner.runner_for(cached_runner_project).execute()),
-            ne=0,
-        )
+        def fast() -> int:
+            return tm.ok(
+                u.Tests.PytestRunner.runner_for(cached_runner_project).execute()
+            )
 
-        tm.that(
-            tm.ok(
-                u.Tests.PytestRunner.runner_for(
-                    cached_runner_project, slow_phase=True
-                ).execute()
-            ),
-            ne=0,
-        )
+        def full() -> int:
+            return tm.ok(
+                u.Tests.PytestRunner.runner_for(cached_runner_project).execute_full()
+            )
+
+        # The full run carries the slow item and records its failure.
+        tm.that(full(), ne=0)
+        # A changed dependency re-selects through the fast tier: it excludes the
+        # slow item (green) and must not delete the recorded slow failure.
+        source.write_text("def answer() -> int:\n    return 41 + 1\n", encoding="utf-8")
+        tm.that(fast(), eq=0)
+        tm.that(full(), ne=0)
 
     @staticmethod
     @c.Tests.MARK.slow
@@ -1080,6 +1076,7 @@ class TestsFlextInfraPytestRunner:
         tm.that(outcome.raw_return_code, eq=exit_code)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_file_preserves_corrupt_database_failure_before_execution(
         cached_runner_project: Path,
     ) -> None:

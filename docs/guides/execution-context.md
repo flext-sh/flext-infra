@@ -516,10 +516,10 @@ toolchain nor a corrupt lock stops it:
    either is a host operation, outside project verbs.
 
 Setup runs `uv sync --frozen` in place on the physical `.venv`
-(operator decision `operator-decision-2026-11-13-venv-sync-in-place`): uv creates or updates the
-environment from the shared uv cache with the configured link mode. The source
-policy and checked-in setup and project projections in this checkout select
-`copy` after native generation.
+(operator decision `operator-decision-2026-11-13-venv-sync-in-place`): uv creates
+or updates the environment from the shared uv cache with the configured link
+mode. The source policy and checked-in setup and project projections in this
+checkout select `copy` after native generation.
 uv's [`clone` fallback](https://github.com/astral-sh/uv/blob/0.13.9/crates/uv-fs/src/link.rs#L266-L281)
 tries hardlinks before copies. A later install from the same cache can therefore
 change an existing environment's `st_nlink` and `st_ctime_ns`. Copy mode keeps

@@ -199,6 +199,7 @@ class TestsFlextInfraCodemodModuleMemberImportHeader:
         tm.that(rewritten, lacks="flext_core.FlextLazyMember")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_generic_annotation_imports_its_free_member(
         project_tree: tuple[Path, Path],
     ) -> None:
@@ -272,6 +273,7 @@ class TestsFlextInfraCodemodModuleMemberImportHeader:
         tm.that(rewritten, lacks=f"from {package.name}.gates import Existing")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_local_homonym_of_the_child_is_never_rewritten(
         project_tree: tuple[Path, Path],
     ) -> None:
