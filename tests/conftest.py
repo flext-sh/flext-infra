@@ -16,7 +16,6 @@ from pathlib import Path
 
 import pytest
 from flext_cli import FlextCliSettings
-from flext_core import resolve_lazy_members
 
 import flext_infra
 from flext_infra import config
@@ -89,7 +88,6 @@ def suite_lazy_exports_resolved() -> None:
     ]
     while pending:
         klass = pending.pop()
-        resolve_lazy_members(klass)
         pending.extend(
             nested
             for nested in vars(klass).values()
