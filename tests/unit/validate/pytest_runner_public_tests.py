@@ -1075,6 +1075,7 @@ class TestsFlextInfraPytestRunner:
         tm.that(outcome.raw_return_code, eq=exit_code)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_file_preserves_corrupt_database_failure_before_execution(
         cached_runner_project: Path,
     ) -> None:

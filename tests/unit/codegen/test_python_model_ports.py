@@ -8,13 +8,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import p, tm, u
+from tests import c, p, tm, u
 
 
 class TestsFlextInfraPythonModelPorts:
     """Exercise the real parser through a caller-owned, typed mutable cache."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_parser_populates_the_injected_cache_once(tmp_path: Path) -> None:
         """The shared port retains its identity and returns the cached facts."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)

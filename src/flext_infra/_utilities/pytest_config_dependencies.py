@@ -45,10 +45,11 @@ from flext_core import FlextConfig
 from testmon.pytest_testmon import TestmonSelect
 from testmon.testmon_core import TestmonData
 
-from flext_infra import FlextInfraConfig, c, p, t, u
+from flext_infra import FlextInfraConfig, c, p, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
     FlextInfraUtilitiesPytest,
+    FlextInfraUtilitiesPytestCollection,
 )
 
 
@@ -197,7 +198,7 @@ class FlextInfraUtilitiesPytestConfigDependencies:
                 if name.startswith(prefix):
                     del cache[name]
             testmon_data.determine_stable()
-            name = u.Infra.testmon_select_plugin
+            name = FlextInfraUtilitiesPytestCollection.testmon_select_plugin
             if config.pluginmanager.get_plugin(name) is None:
                 msg = f"Testmon holds data but registered no {name} plugin"
                 raise RuntimeError(msg)
