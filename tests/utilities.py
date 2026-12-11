@@ -324,29 +324,31 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
             u.Tests.initialize_git_repo(project_root, origin_url=repository.url)
             u.Tests.provider(repository.provider)
             baseline = tm.ok(
-                u.Cli.capture(["git", "rev-parse", "HEAD"], cwd=project_root),
+                u.Cli.run(
+                    ["git", "rev-parse", "HEAD"], m.Cli.RunRequest(cwd=project_root)
+                ).map(lambda _out: _out.stdout.strip()),
             )
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     [
                         "git",
                         "config",
                         "remote.origin.skipDefaultUpdate",
                         c.ParserBooleanToken.TRUE,
                     ],
-                    cwd=project_root,
-                ),
+                    m.Cli.RunRequest(cwd=project_root),
+                ).map(lambda _out: True),
             )
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     [
                         "git",
                         "update-ref",
                         f"refs/remotes/origin/{u.Tests.provider_branch()}",
                         baseline,
                     ],
-                    cwd=project_root,
-                ),
+                    m.Cli.RunRequest(cwd=project_root),
+                ).map(lambda _out: True),
             )
             repository_root = project_root
             workspace = u.Tests.workspace_spec(
@@ -458,10 +460,10 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
                 )
             else:
                 tm.ok(
-                    u.Cli.run_checked(
+                    u.Cli.run(
                         ["direnv", "allow", str(project_root)],
-                        cwd=project_root,
-                    ),
+                        m.Cli.RunRequest(cwd=project_root),
+                    ).map(lambda _out: True),
                 )
             return project_root, repository_root
 
@@ -493,15 +495,15 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
                 origin_url=u.Tests.repository_ref(root.name, role=profile).url,
             )
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     [
                         "git",
                         "config",
                         "remote.origin.skipDefaultUpdate",
                         c.ParserBooleanToken.TRUE,
                     ],
-                    cwd=root,
-                ),
+                    m.Cli.RunRequest(cwd=root),
+                ).map(lambda _out: True),
             )
             tm.that((root / ".venv").exists(), truth=False)
             return root

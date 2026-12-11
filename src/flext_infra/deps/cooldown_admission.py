@@ -330,7 +330,7 @@ class FlextInfraCooldownAdmission(s[bool]):
 
         """
         runner, uv, project_root = scope
-        return runner.run_raw(
+        return runner.run(
             (
                 str(uv),
                 *c.Infra.UV_COOLDOWN_COMPILE_ARGUMENTS,
@@ -338,9 +338,12 @@ class FlextInfraCooldownAdmission(s[bool]):
                 config.Infra.codegen.toolchain.python_version,
                 "-",
             ),
-            cwd=project_root,
-            timeout=c.Infra.TIMEOUT_LONG,
-            options=m.Cli.ProcessOptions(input_data="\n".join(lines)),
+            m.Cli.RunRequest.model_validate({
+                **dict(m.Cli.ProcessOptions(input_data="\n".join(lines))),
+                "cwd": project_root,
+                "timeout": c.Infra.TIMEOUT_LONG,
+                "check": False,
+            }),
         )
 
     @staticmethod

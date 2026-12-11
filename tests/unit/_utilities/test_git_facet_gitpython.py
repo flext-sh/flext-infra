@@ -181,12 +181,15 @@ class TestsFlextInfraGitFacet(_NativeGitHistory):
         )
         tm.fail(removed.value)
         native_tree = tm.ok(
-            u.Cli.run((c.Infra.GIT, "write-tree"), cwd=repository),
+            u.Cli.run(
+                (c.Infra.GIT, "write-tree"),
+                m.Cli.RunRequest(cwd=repository, check=True),
+            ),
         ).stdout.strip()
         native_artifact = tm.ok(
             u.Cli.run(
                 (c.Infra.GIT, "ls-tree", native_tree, "--", artifact.name),
-                cwd=repository,
+                m.Cli.RunRequest(cwd=repository, check=True),
             ),
         )
         tm.that(native_artifact.stdout, eq="")
@@ -671,27 +674,42 @@ class TestsFlextInfraGitFacet(_NativeGitHistory):
         tmp_path: Path,
     ) -> None:
         repository = u.Tests.git_repository(tmp_path)
-        tm.ok(u.Cli.run_checked([c.Infra.GIT, "branch", "topic"], cwd=repository))
-        tm.ok(u.Cli.run_checked([c.Infra.GIT, "switch", "topic"], cwd=repository))
-        (repository / "topic.txt").write_text("topic\n", encoding="utf-8")
-        tm.ok(u.Cli.run_checked([c.Infra.GIT, "add", "topic.txt"], cwd=repository))
         tm.ok(
-            u.Cli.run_checked(
-                [c.Infra.GIT, "commit", "-m", "topic"],
-                cwd=repository,
-            ),
+            u.Cli.run(
+                [c.Infra.GIT, "branch", "topic"], m.Cli.RunRequest(cwd=repository)
+            ).map(lambda _out: True)
+        )
+        tm.ok(
+            u.Cli.run(
+                [c.Infra.GIT, "switch", "topic"], m.Cli.RunRequest(cwd=repository)
+            ).map(lambda _out: True)
+        )
+        (repository / "topic.txt").write_text("topic\n", encoding="utf-8")
+        tm.ok(
+            u.Cli.run(
+                [c.Infra.GIT, "add", "topic.txt"], m.Cli.RunRequest(cwd=repository)
+            ).map(lambda _out: True)
+        )
+        tm.ok(
+            u.Cli.run(
+                [c.Infra.GIT, "commit", "-m", "topic"], m.Cli.RunRequest(cwd=repository)
+            ).map(lambda _out: True),
         )
         topic = tm.ok(
             u.Infra.git_repository_head(m.Infra.GitRepoRequest(repo_root=repository)),
         ).oid
-        tm.ok(u.Cli.run_checked([c.Infra.GIT, "switch", "main"], cwd=repository))
+        tm.ok(
+            u.Cli.run(
+                [c.Infra.GIT, "switch", "main"], m.Cli.RunRequest(cwd=repository)
+            ).map(lambda _out: True)
+        )
         tm.ok(
             u.Infra.git_merge_no_edit(
                 m.Infra.GitCommitishRequest(repo_root=repository, commitish=topic),
             ),
         )
         parents = tm.ok(
-            u.Cli.capture(
+            u.Cli.run(
                 [
                     c.Infra.GIT,
                     "rev-list",
@@ -700,8 +718,8 @@ class TestsFlextInfraGitFacet(_NativeGitHistory):
                     c.ParserBooleanToken.ONE,
                     "HEAD",
                 ],
-                cwd=repository,
-            ),
+                m.Cli.RunRequest(cwd=repository),
+            ).map(lambda _out: _out.stdout.strip()),
         ).split()
         tm.that(parents, length=3)
 

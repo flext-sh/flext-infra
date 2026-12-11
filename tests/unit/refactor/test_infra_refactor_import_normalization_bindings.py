@@ -157,8 +157,18 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
                     "-c",
                     "from demo_pkg.services import run; print(run())",
                 ),
-                cwd=project,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions.model_validate(
+                            m.Cli.ProcessOptions(
+                                env={"PYTHONPATH": str(package.parent)}
+                            ),
+                            from_attributes=True,
+                        )
+                    ),
+                    "cwd": project,
+                    "check": True,
+                }),
             ),
         )
         tm.that(u.Cli.process_succeeded(result.outcome), eq=True, msg=result.stderr)
@@ -304,8 +314,16 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
         result = tm.ok(
             u.Cli.run(
                 (sys.executable, "-c", "from tests import c, r; print(c.NAME)"),
-                cwd=project,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(project)}),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions.model_validate(
+                            m.Cli.ProcessOptions(env={"PYTHONPATH": str(project)}),
+                            from_attributes=True,
+                        )
+                    ),
+                    "cwd": project,
+                    "check": True,
+                }),
             ),
         )
         tm.that(u.Cli.process_succeeded(result.outcome), eq=True, msg=result.stderr)
@@ -358,14 +376,40 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
             "from demo_pkg.consumer import first, second; print(first(), second())",
         )
         options = m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)})
-        before = tm.ok(u.Cli.run(command, cwd=project, options=options))
+        before = tm.ok(
+            u.Cli.run(
+                command,
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions.model_validate(
+                            options, from_attributes=True
+                        )
+                    ),
+                    "cwd": project,
+                    "check": True,
+                }),
+            )
+        )
         tm.that(u.Cli.process_succeeded(before.outcome), eq=True, msg=before.stderr)
         tm.that(before.stdout.strip(), eq="first provider second provider")
         with u.Tests.raises(RuntimeError, match="conflicting inline import providers"):
             FlextInfraCodemodLoopPhaseImportNormalization.apply_files(
                 project, (consumer,)
             )
-        after = tm.ok(u.Cli.run(command, cwd=project, options=options))
+        after = tm.ok(
+            u.Cli.run(
+                command,
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions.model_validate(
+                            options, from_attributes=True
+                        )
+                    ),
+                    "cwd": project,
+                    "check": True,
+                }),
+            )
+        )
         tm.that(u.Cli.process_succeeded(after.outcome), eq=True, msg=after.stderr)
         tm.that(after.stdout, eq=before.stdout)
 
@@ -426,8 +470,7 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
         module.write_text(normalized, encoding="utf-8")
         result = tm.ok(
             u.Cli.run(
-                (sys.executable, str(module)),
-                cwd=project,
+                (sys.executable, str(module)), m.Cli.RunRequest(cwd=project, check=True)
             ),
         )
         tm.ok(u.Cli.process_succeeded(result.outcome))
@@ -471,8 +514,18 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
         outcome = tm.ok(
             u.Cli.run(
                 (sys.executable, str(module)),
-                cwd=project,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions.model_validate(
+                            m.Cli.ProcessOptions(
+                                env={"PYTHONPATH": str(package.parent)}
+                            ),
+                            from_attributes=True,
+                        )
+                    ),
+                    "cwd": project,
+                    "check": True,
+                }),
             ),
         )
         tm.ok(u.Cli.process_succeeded(outcome.outcome))
@@ -542,8 +595,18 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
         outcome = tm.ok(
             u.Cli.run(
                 (sys.executable, str(module)),
-                cwd=project,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions.model_validate(
+                            m.Cli.ProcessOptions(
+                                env={"PYTHONPATH": str(package.parent)}
+                            ),
+                            from_attributes=True,
+                        )
+                    ),
+                    "cwd": project,
+                    "check": True,
+                }),
             ),
         )
         tm.ok(u.Cli.process_succeeded(outcome.outcome))
@@ -668,8 +731,18 @@ class TestsFlextInfraInheritedFacadeImportNormalization(
                     "-c",
                     "from demo_pkg.consumer import value; assert value == 'retirement'",
                 ),
-                cwd=project,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions.model_validate(
+                            m.Cli.ProcessOptions(
+                                env={"PYTHONPATH": str(package.parent)}
+                            ),
+                            from_attributes=True,
+                        )
+                    ),
+                    "cwd": project,
+                    "check": True,
+                }),
             )
         )
         tm.ok(u.Cli.process_succeeded(process.outcome))
@@ -706,8 +779,18 @@ class TestsFlextInfraInheritedFacadeImportNormalization(
                         "assert shadow('local') == 'local'"
                     ),
                 ),
-                cwd=project,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions.model_validate(
+                            m.Cli.ProcessOptions(
+                                env={"PYTHONPATH": str(package.parent)}
+                            ),
+                            from_attributes=True,
+                        )
+                    ),
+                    "cwd": project,
+                    "check": True,
+                }),
             )
         )
         tm.ok(u.Cli.process_succeeded(process.outcome))
@@ -807,8 +890,18 @@ class TestsFlextInfraInheritedFacadeImportNormalization(
                         "assert DemoRunner.run('cold') == 'cold'"
                     ),
                 ),
-                cwd=project,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions.model_validate(
+                            m.Cli.ProcessOptions(
+                                env={"PYTHONPATH": str(package.parent)}
+                            ),
+                            from_attributes=True,
+                        )
+                    ),
+                    "cwd": project,
+                    "check": True,
+                }),
             )
         )
         tm.ok(u.Cli.process_succeeded(process.outcome))
@@ -886,8 +979,18 @@ class TestsFlextInfraInheritedFacadeImportNormalization(
         process = tm.ok(
             u.Cli.run(
                 (sys.executable, "-c", "from demo_pkg.alpha import Alpha"),
-                cwd=project,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions.model_validate(
+                            m.Cli.ProcessOptions(
+                                env={"PYTHONPATH": str(package.parent)}
+                            ),
+                            from_attributes=True,
+                        )
+                    ),
+                    "cwd": project,
+                    "check": True,
+                }),
             )
         )
         tm.that(u.Cli.process_succeeded(process.outcome), eq=False)

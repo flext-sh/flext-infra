@@ -121,12 +121,22 @@ class TestsFlextInfraSemanticPublicationPlans:
                     "-c",
                     f"from {mod_workspace.name} import VALUE; assert VALUE == 'after'",
                 ),
-                cwd=mod_workspace,
-                options=m.Cli.ProcessOptions(
-                    env={
-                        c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(package.parent),
-                    },
-                ),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions.model_validate(
+                            m.Cli.ProcessOptions(
+                                env={
+                                    c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(
+                                        package.parent
+                                    ),
+                                },
+                            ),
+                            from_attributes=True,
+                        )
+                    ),
+                    "cwd": mod_workspace,
+                    "check": True,
+                }),
             ),
         )
         tm.ok(u.Cli.process_succeeded(consumer.outcome))

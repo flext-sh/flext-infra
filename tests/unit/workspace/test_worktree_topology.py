@@ -29,12 +29,16 @@ class TestsFlextInfraWorktreeTopology(u.Tests.WorktreeFixture):
         branch = "feature/update"
         lane = self.native_lane(repository, branch)
         (repository / "owner.txt").write_text("owner\n", encoding="utf-8")
-        tm.ok(u.Cli.run_checked([c.Infra.GIT, "add", "owner.txt"], cwd=repository))
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
+                [c.Infra.GIT, "add", "owner.txt"], m.Cli.RunRequest(cwd=repository)
+            ).map(lambda _out: True)
+        )
+        tm.ok(
+            u.Cli.run(
                 [c.Infra.GIT, "commit", "-m", "test: advance update base"],
-                cwd=repository,
-            ),
+                m.Cli.RunRequest(cwd=repository),
+            ).map(lambda _out: True),
         )
         base = tm.ok(
             u.Infra.git_repository_head(m.Infra.GitRepoRequest(repo_root=repository)),
@@ -64,7 +68,7 @@ class TestsFlextInfraWorktreeTopology(u.Tests.WorktreeFixture):
         ).oid
         tm.fail(updated_head == base)
         parents = tm.ok(
-            u.Cli.capture(
+            u.Cli.run(
                 [
                     c.Infra.GIT,
                     "rev-list",
@@ -73,8 +77,8 @@ class TestsFlextInfraWorktreeTopology(u.Tests.WorktreeFixture):
                     c.ParserBooleanToken.ONE,
                     "HEAD",
                 ],
-                cwd=lane,
-            ),
+                m.Cli.RunRequest(cwd=lane),
+            ).map(lambda _out: _out.stdout.strip()),
         ).split()
         tm.that(parents, length=3)
         tm.that(parents, has=base)

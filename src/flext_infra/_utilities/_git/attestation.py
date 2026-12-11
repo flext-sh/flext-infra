@@ -120,9 +120,9 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             The effective scope/origin/value, or a native absent-key observation.
 
         """
-        query = u.Cli.run_raw(
+        query = u.Cli.run(
             ("git", "config", "get", "--null", "--show-origin", "--show-scope", key),
-            cwd=root,
+            m.Cli.RunRequest(cwd=root, check=False),
         )
         if query.failure:
             return r[p.Infra.GitSigningConfigObservation].from_failure(query)
@@ -260,24 +260,32 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             report_root / c.Infra.GATE_CAPTURE_START_FILENAME,
             started_capture.model_dump_json(round_trip=True) + "\n",
         ).unwrap()
-        native = u.Cli.run_to_file(
+        native = u.Cli.run(
             command,
-            report_root / "execution.log",
-            cwd=root,
-            # A profiled capture profiles the captured check command itself.
-            options=m.Cli.ProcessOptions(
-                live=True,
-                env=(
-                    {
-                        "FLEXT_INFRA_PROFILE_OUTPUT": str(
-                            report_root / c.Infra.CHECK_PROFILE_FILENAME
-                        )
-                    }
-                    if settings.Infra.profile
-                    else None
+            m.Cli.RunRequest.model_validate({
+                **dict(
+                    m.Cli.ProcessOptions.model_validate(
+                        m.Cli.ProcessOptions(
+                            live=True,
+                            env=(
+                                {
+                                    "FLEXT_INFRA_PROFILE_OUTPUT": str(
+                                        report_root / c.Infra.CHECK_PROFILE_FILENAME
+                                    )
+                                }
+                                if settings.Infra.profile
+                                else None
+                            ),
+                        ),
+                        from_attributes=True,
+                    )
                 ),
-            ),
-        )
+                "cwd": root,
+                "output": c.Cli.ProcessOutputMode.FILE,
+                "output_file": report_root / "execution.log",
+                "check": False,
+            }),
+        ).map(lambda out: out.outcome)
         if native.failure:
             return r[p.Infra.GateCaptureReport].from_failure(native)
         process = m.Cli.ProcessOutcome.model_validate(
@@ -995,8 +1003,9 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
     def _git_output(root: Path, *arguments: str) -> p.Result[str]:
         run = u.Cli.run(
             ("git", *arguments),
-            cwd=root,
-            timeout=settings.Infra.git_command_timeout_seconds,
+            m.Cli.RunRequest(
+                cwd=root, timeout=settings.Infra.git_command_timeout_seconds, check=True
+            ),
         )
         return r[str].from_failure(run) if run.failure else r[str].ok(run.value.stdout)
 

@@ -144,17 +144,20 @@ class TestsFlextInfraWorkspaceCheckCli:
         workspace = TestsFlextInfraWorkspaceCheckCli._create_workspace(tmp_path)
         gate = "invalid-exit-contract-gate"
         output = tm.ok(
-            u.Cli.run_raw([
-                *entrypoint,
-                "check",
-                "run",
-                "--repository-root",
-                str(workspace),
-                "--projects",
-                "flext-core",
-                "--gates",
-                gate,
-            ])
+            u.Cli.run(
+                [
+                    *entrypoint,
+                    "check",
+                    "run",
+                    "--repository-root",
+                    str(workspace),
+                    "--projects",
+                    "flext-core",
+                    "--gates",
+                    gate,
+                ],
+                m.Cli.RunRequest(check=False),
+            )
         )
 
         tm.that(output.outcome.raw_return_code, eq=c.Cli.EXIT_CODE_FAILURE)
@@ -251,10 +254,16 @@ class TestsFlextInfraWorkspaceCheckCli:
         historical.write_text("Unowned history.\n", encoding="utf-8")
         if parallel:
             with u.Infra.bounded_pool(2, items=2) as pool:
-                futures = [pool.submit(u.Cli.run_raw, command) for _ in range(2)]
+                futures = [
+                    pool.submit(u.Cli.run, command, m.Cli.RunRequest(check=False))
+                    for _ in range(2)
+                ]
                 outputs = [tm.ok(future.result()) for future in futures]
         else:
-            outputs = [tm.ok(u.Cli.run_raw(command)) for _ in range(2)]
+            outputs = [
+                tm.ok(u.Cli.run(command, m.Cli.RunRequest(check=False)))
+                for _ in range(2)
+            ]
         reports = tuple(
             reports_root.glob(f"*/{c.Infra.CHECK_REPORT_MARKDOWN_FILENAME}"),
         )

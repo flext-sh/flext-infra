@@ -30,6 +30,11 @@ class FlextInfraProtocolsSettings:
             ...
 
         @property
+        def git_command_timeout_seconds(self) -> int:
+            """Deadline in seconds for bounded native Git commands."""
+            ...
+
+        @property
         def repository_root(self) -> Path | None:
             """Explicit repository root for dependency orchestration."""
             ...

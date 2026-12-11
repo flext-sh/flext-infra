@@ -122,10 +122,18 @@ class TestsFlextInfraSemanticPublicationTransactions:
                         "assert DeclaredService.normalize(' live ') == 'LIVE'"
                     ),
                 ),
-                cwd=mod_workspace,
-                options=m.Cli.ProcessOptions(
-                    env={"PYTHONPATH": str(package.parent)},
-                ),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions.model_validate(
+                            m.Cli.ProcessOptions(
+                                env={"PYTHONPATH": str(package.parent)},
+                            ),
+                            from_attributes=True,
+                        )
+                    ),
+                    "cwd": mod_workspace,
+                    "check": True,
+                }),
             ),
         )
         tm.ok(u.Cli.process_succeeded(output.outcome))
@@ -177,10 +185,18 @@ class TestsFlextInfraSemanticPublicationTransactions:
                         "assert DeclaredService.normalize(' live ') == 'LIVE'"
                     ),
                 ),
-                cwd=mod_workspace,
-                options=m.Cli.ProcessOptions(
-                    env={"PYTHONPATH": str(package.parent)},
-                ),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions.model_validate(
+                            m.Cli.ProcessOptions(
+                                env={"PYTHONPATH": str(package.parent)},
+                            ),
+                            from_attributes=True,
+                        )
+                    ),
+                    "cwd": mod_workspace,
+                    "check": True,
+                }),
             ),
         )
         tm.ok(u.Cli.process_succeeded(consumer.outcome))
@@ -240,10 +256,22 @@ class TestsFlextInfraSemanticPublicationTransactions:
                         f"import VALUE; assert VALUE == {current.parent.name!r}"
                     ),
                 ),
-                cwd=mod_workspace,
-                options=m.Cli.ProcessOptions(
-                    env={c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(package.parent)},
-                ),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions.model_validate(
+                            m.Cli.ProcessOptions(
+                                env={
+                                    c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(
+                                        package.parent
+                                    )
+                                },
+                            ),
+                            from_attributes=True,
+                        )
+                    ),
+                    "cwd": mod_workspace,
+                    "check": True,
+                }),
             ),
         )
         tm.ok(u.Cli.process_succeeded(consumer.outcome))
@@ -307,14 +335,22 @@ class TestsFlextInfraSemanticPublicationTransactions:
                             f"normalize(' live ') == 'live'"
                         ),
                     ),
-                    cwd=candidate_root,
-                    options=m.Cli.ProcessOptions(
-                        env={
-                            c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(
-                                candidate_root / c.Infra.DEFAULT_SRC_DIR
-                            ),
-                        }
-                    ),
+                    m.Cli.RunRequest.model_validate({
+                        **dict(
+                            m.Cli.ProcessOptions.model_validate(
+                                m.Cli.ProcessOptions(
+                                    env={
+                                        c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(
+                                            candidate_root / c.Infra.DEFAULT_SRC_DIR
+                                        ),
+                                    }
+                                ),
+                                from_attributes=True,
+                            )
+                        ),
+                        "cwd": candidate_root,
+                        "check": True,
+                    }),
                 )
             )
             tm.ok(u.Cli.process_succeeded(consumer.outcome))
@@ -411,10 +447,13 @@ class TestsFlextInfraSemanticPublicationTransactions:
 
         def reject(candidate_root: Path) -> p.Result[bool]:
             consumer = tm.ok(
-                u.Cli.run_raw((
-                    sys.executable,
-                    str(candidate_root / path.relative_to(mod_workspace)),
-                ))
+                u.Cli.run(
+                    (
+                        sys.executable,
+                        str(candidate_root / path.relative_to(mod_workspace)),
+                    ),
+                    m.Cli.RunRequest(check=False),
+                )
             )
             tm.fail(u.Cli.process_succeeded(consumer.outcome))
             if raises:
@@ -503,7 +542,7 @@ class TestsFlextInfraSemanticPublicationTransactions:
             tm.ok(result)
         tm.ok(initializer.read_bytes() != original)
         consumer = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -512,12 +551,19 @@ class TestsFlextInfraSemanticPublicationTransactions:
                         "assert FlextTestProjectService.execute()"
                     ),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(
-                    env={
-                        c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(package.parent),
-                    },
-                ),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions(
+                            env={
+                                c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(
+                                    package.parent
+                                ),
+                            },
+                        )
+                    ),
+                    "cwd": root,
+                    "check": False,
+                }),
             ),
         )
         tm.that(u.Cli.process_succeeded(consumer.outcome), eq=not rejected)
@@ -696,15 +742,23 @@ class TestsFlextInfraSemanticPublicationTransactions:
                             f"assert run() == {current.stem!r}\n"
                         ),
                     ),
-                    cwd=candidate_root,
-                    options=m.Cli.ProcessOptions(
-                        env={
-                            c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(
-                                candidate_root
-                                / package.parent.relative_to(mod_workspace)
-                            ),
-                        },
-                    ),
+                    m.Cli.RunRequest.model_validate({
+                        **dict(
+                            m.Cli.ProcessOptions.model_validate(
+                                m.Cli.ProcessOptions(
+                                    env={
+                                        c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(
+                                            candidate_root
+                                            / package.parent.relative_to(mod_workspace)
+                                        ),
+                                    },
+                                ),
+                                from_attributes=True,
+                            )
+                        ),
+                        "cwd": candidate_root,
+                        "check": True,
+                    }),
                 ),
             )
             tm.ok(u.Cli.process_succeeded(fresh.outcome))
@@ -773,10 +827,22 @@ class TestsFlextInfraSemanticPublicationTransactions:
                         "assert isinstance(DeclaredService(), DeclaredService)"
                     ),
                 ),
-                cwd=mod_workspace,
-                options=m.Cli.ProcessOptions(
-                    env={c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(package.parent)},
-                ),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions.model_validate(
+                            m.Cli.ProcessOptions(
+                                env={
+                                    c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(
+                                        package.parent
+                                    )
+                                },
+                            ),
+                            from_attributes=True,
+                        )
+                    ),
+                    "cwd": mod_workspace,
+                    "check": True,
+                }),
             ),
         )
         tm.ok(u.Cli.process_succeeded(consumer.outcome))

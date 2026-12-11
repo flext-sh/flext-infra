@@ -144,10 +144,20 @@ class TestsFlextInfraDeclarationRelocationGroups:
                         "assert build().count == 3; assert VALUE == 'before'"
                     ),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(
-                    env={"PYTHONPATH": str(package.parent) + ":" + str(root)}
-                ),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions.model_validate(
+                            m.Cli.ProcessOptions(
+                                env={
+                                    "PYTHONPATH": str(package.parent) + ":" + str(root)
+                                }
+                            ),
+                            from_attributes=True,
+                        )
+                    ),
+                    "cwd": root,
+                    "check": True,
+                }),
             )
         )
         tm.ok(u.Cli.process_succeeded(consumer.outcome))
@@ -209,14 +219,23 @@ class TestsFlextInfraDeclarationRelocationGroups:
                         "{'count': 4}"
                     ),
                 ),
-                cwd=candidate_root,
-                options=m.Cli.ProcessOptions(
-                    env={
-                        "PYTHONPATH": str(
-                            candidate_root / package.parent.relative_to(root)
-                        ),
-                    },
-                ),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions.model_validate(
+                            m.Cli.ProcessOptions(
+                                env={
+                                    "PYTHONPATH": str(
+                                        candidate_root
+                                        / package.parent.relative_to(root)
+                                    ),
+                                },
+                            ),
+                            from_attributes=True,
+                        )
+                    ),
+                    "cwd": candidate_root,
+                    "check": True,
+                }),
             )
             if result.failure:
                 return r[bool].from_failure(result)
@@ -262,10 +281,18 @@ class TestsFlextInfraDeclarationRelocationGroups:
                             "assert build().count == 3"
                         ),
                     ),
-                    cwd=root,
-                    options=m.Cli.ProcessOptions(
-                        env={"PYTHONPATH": str(package.parent)}
-                    ),
+                    m.Cli.RunRequest.model_validate({
+                        **dict(
+                            m.Cli.ProcessOptions.model_validate(
+                                m.Cli.ProcessOptions(
+                                    env={"PYTHONPATH": str(package.parent)}
+                                ),
+                                from_attributes=True,
+                            )
+                        ),
+                        "cwd": root,
+                        "check": True,
+                    }),
                 )
             )
             tm.ok(u.Cli.process_succeeded(original.outcome))
@@ -551,10 +578,18 @@ class TestsFlextInfraDeclarationRelocationGroups:
                         "{'value': 'consumer'}).value == 'consumer'"
                     ),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(
-                    env={"PYTHONPATH": str(target.parent.parent.parent)}
-                ),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions.model_validate(
+                            m.Cli.ProcessOptions(
+                                env={"PYTHONPATH": str(target.parent.parent.parent)}
+                            ),
+                            from_attributes=True,
+                        )
+                    ),
+                    "cwd": root,
+                    "check": True,
+                }),
             ),
         )
         tm.ok(u.Cli.process_succeeded(result.outcome))
@@ -641,10 +676,18 @@ class TestsFlextInfraDeclarationRelocationGroups:
                         "else:\n    tm.reject('invalid payload accepted')\n"
                     ),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(
-                    env={"PYTHONPATH": str(target.parent.parent.parent)},
-                ),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions.model_validate(
+                            m.Cli.ProcessOptions(
+                                env={"PYTHONPATH": str(target.parent.parent.parent)},
+                            ),
+                            from_attributes=True,
+                        )
+                    ),
+                    "cwd": root,
+                    "check": True,
+                }),
             ),
         )
         tm.that(u.Cli.process_succeeded(result.outcome), eq=True, msg=result.stderr)

@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
-from tests import c, p, tm, u
+from tests import c, m, p, tm, u
 
 pytestmark = [c.Tests.MARK.slow, c.Tests.MARK.usefixtures("isolated_gate_admission")]
 
@@ -40,7 +40,7 @@ class TestsFlextInfraLazyInitWorkspaceElection:
         )
         u.Tests.provision_checkout(workspace)
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 (
                     u.Tests.managed_uv(),
                     "pip",
@@ -54,8 +54,8 @@ class TestsFlextInfraLazyInitWorkspaceElection:
                         for argument in ("--editable", root)
                     ),
                 ),
-                cwd=workspace,
-            )
+                m.Cli.RunRequest(cwd=workspace),
+            ).map(lambda _out: True)
         )
 
     @staticmethod

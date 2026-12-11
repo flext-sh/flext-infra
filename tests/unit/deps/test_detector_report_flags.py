@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from tests import c, tm, u
+from tests import c, m, tm, u
 
 # Real dependency discovery provisions a consumer from external package sources.
 pytestmark = [c.Tests.MARK.slow, c.Tests.MARK.remote]
@@ -32,7 +32,7 @@ class TestsFlextInfraDepsDetectorReportFlags:
             encoding="utf-8",
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     os.environ.get("UV", c.Infra.UV),
                     "pip",
@@ -41,8 +41,8 @@ class TestsFlextInfraDepsDetectorReportFlags:
                     str(root / ".venv/bin/python"),
                     "requests",
                 ],
-                cwd=root,
-            ),
+                m.Cli.RunRequest(cwd=root),
+            ).map(lambda _out: True),
         )
         arguments = ("--no-fail",) if no_fail else ()
         outcome = tm.ok(u.Tests.run_real_detector(root, *arguments))

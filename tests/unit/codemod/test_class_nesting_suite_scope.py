@@ -108,16 +108,26 @@ class TestsFlextInfraClassNestingSuiteScope:
                     *arguments,
                     str(path),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(
-                    env=u.Cli.process_env(
-                        overrides={
-                            "PYTEST_DISABLE_PLUGIN_AUTOLOAD": c.ParserBooleanToken.ONE,
-                            "PYTEST_ADDOPTS": "",
-                            "PYTEST_PLUGINS": "",
-                        }
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions.model_validate(
+                            m.Cli.ProcessOptions(
+                                env=u.Cli.process_env(
+                                    overrides={
+                                        "PYTEST_DISABLE_PLUGIN_AUTOLOAD": (
+                                            c.ParserBooleanToken.ONE
+                                        ),
+                                        "PYTEST_ADDOPTS": "",
+                                        "PYTEST_PLUGINS": "",
+                                    }
+                                ),
+                            ),
+                            from_attributes=True,
+                        )
                     ),
-                ),
+                    "cwd": root,
+                    "check": True,
+                }),
             ),
         )
         tm.that(

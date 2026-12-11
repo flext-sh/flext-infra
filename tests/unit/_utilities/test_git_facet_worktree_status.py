@@ -44,10 +44,14 @@ class TestsFlextInfraGitFacetWorktreeStatus:
         """cwd-bound execute must allow git init --bare outside a worktree."""
         bare_root = tmp_path / "bare"
         bare_root.mkdir()
-        init_result = u.Cli.run_checked([c.Infra.GIT, "init", "--bare"], cwd=bare_root)
+        init_result = u.Cli.run(
+            [c.Infra.GIT, "init", "--bare"], m.Cli.RunRequest(cwd=bare_root)
+        ).map(lambda _out: True)
         tm.that(init_result.success, truth=True)
         tm.that((bare_root / "HEAD").is_file(), truth=True)
-        captured = u.Cli.capture([c.Infra.GIT, "rev-parse", "--git-dir"], cwd=bare_root)
+        captured = u.Cli.run(
+            [c.Infra.GIT, "rev-parse", "--git-dir"], m.Cli.RunRequest(cwd=bare_root)
+        ).map(lambda _out: _out.stdout.strip())
         tm.that(captured.success, truth=True)
         tm.that(captured.value.strip() in {".", str(bare_root.resolve())}, truth=True)
 
@@ -107,19 +111,27 @@ class TestsFlextInfraGitFacetWorktreeStatus:
         first = container / "first"
         second = container / "second"
         container.mkdir()
-        tm.ok(u.Cli.run_checked([c.Infra.GIT, "branch", "first"], cwd=repository))
-        tm.ok(u.Cli.run_checked([c.Infra.GIT, "branch", "second"], cwd=repository))
         tm.ok(
-            u.Cli.run_checked(
-                [c.Infra.GIT, "worktree", "add", str(first), "first"],
-                cwd=repository,
-            ),
+            u.Cli.run(
+                [c.Infra.GIT, "branch", "first"], m.Cli.RunRequest(cwd=repository)
+            ).map(lambda _out: True)
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
+                [c.Infra.GIT, "branch", "second"], m.Cli.RunRequest(cwd=repository)
+            ).map(lambda _out: True)
+        )
+        tm.ok(
+            u.Cli.run(
+                [c.Infra.GIT, "worktree", "add", str(first), "first"],
+                m.Cli.RunRequest(cwd=repository),
+            ).map(lambda _out: True),
+        )
+        tm.ok(
+            u.Cli.run(
                 [c.Infra.GIT, "worktree", "add", str(second), "second"],
-                cwd=repository,
-            ),
+                m.Cli.RunRequest(cwd=repository),
+            ).map(lambda _out: True),
         )
         clean = tm.ok(
             u.Infra.git_status(m.Infra.GitStatusRequest(repo_root=repository)),
@@ -144,10 +156,10 @@ class TestsFlextInfraGitFacetWorktreeStatus:
         tm.that(tracked.dirty, eq=True)
         (repository / "README.md").write_text("# Test Repository\n", encoding="utf-8")
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "worktree", "remove", str(second)],
-                cwd=repository,
-            ),
+                m.Cli.RunRequest(cwd=repository),
+            ).map(lambda _out: True),
         )
         second.mkdir(parents=True)
         (second / "stale.txt").write_text("stale", encoding="utf-8")
@@ -189,16 +201,16 @@ class TestsFlextInfraGitFacetWorktreeStatus:
         repository, lane = git_submodule_lane
         gitmodules = (repository / ".gitmodules").read_text(encoding="utf-8")
         gitlink = tm.ok(
-            u.Cli.capture(
+            u.Cli.run(
                 (c.Infra.GIT, "ls-files", "--stage", "member"),
-                cwd=repository,
-            ),
+                m.Cli.RunRequest(cwd=repository),
+            ).map(lambda _out: _out.stdout.strip()),
         )
         configured = tm.ok(
-            u.Cli.capture(
+            u.Cli.run(
                 (c.Infra.GIT, "config", "--get", "submodule.member.url"),
-                cwd=repository,
-            ),
+                m.Cli.RunRequest(cwd=repository),
+            ).map(lambda _out: _out.stdout.strip()),
         )
 
         if private_commit:
@@ -226,18 +238,19 @@ class TestsFlextInfraGitFacetWorktreeStatus:
         )
         tm.that(
             tm.ok(
-                u.Cli.capture(
-                    (c.Infra.GIT, "ls-files", "--stage", "member"), cwd=repository
-                )
+                u.Cli.run(
+                    (c.Infra.GIT, "ls-files", "--stage", "member"),
+                    m.Cli.RunRequest(cwd=repository),
+                ).map(lambda _out: _out.stdout.strip())
             ),
             eq=gitlink,
         )
         tm.that(
             tm.ok(
-                u.Cli.capture(
+                u.Cli.run(
                     (c.Infra.GIT, "config", "--get", "submodule.member.url"),
-                    cwd=repository,
-                )
+                    m.Cli.RunRequest(cwd=repository),
+                ).map(lambda _out: _out.stdout.strip())
             ),
             eq=configured,
         )
@@ -373,18 +386,20 @@ class TestsFlextInfraGitFacetWorktreeStatus:
             u.Infra.git_repository_head(m.Infra.GitRepoRequest(repo_root=repository)),
         ).oid
         tm.ok(
-            u.Cli.run_checked(
-                [c.Infra.GIT, "switch", "-c", "topic"],
-                cwd=repository,
-            ),
+            u.Cli.run(
+                [c.Infra.GIT, "switch", "-c", "topic"], m.Cli.RunRequest(cwd=repository)
+            ).map(lambda _out: True),
         )
         (repository / "topic.txt").write_text("topic\n", encoding="utf-8")
-        tm.ok(u.Cli.run_checked([c.Infra.GIT, "add", "topic.txt"], cwd=repository))
         tm.ok(
-            u.Cli.run_checked(
-                [c.Infra.GIT, "commit", "-m", "topic"],
-                cwd=repository,
-            ),
+            u.Cli.run(
+                [c.Infra.GIT, "add", "topic.txt"], m.Cli.RunRequest(cwd=repository)
+            ).map(lambda _out: True)
+        )
+        tm.ok(
+            u.Cli.run(
+                [c.Infra.GIT, "commit", "-m", "topic"], m.Cli.RunRequest(cwd=repository)
+            ).map(lambda _out: True),
         )
         topic = tm.ok(
             u.Infra.git_repository_head(m.Infra.GitRepoRequest(repo_root=repository)),
@@ -456,10 +471,10 @@ class TestsFlextInfraGitFacetWorktreeStatus:
 
         tm.that(shared.read_text(encoding="utf-8"), eq="incoming\n")
         parents = tm.ok(
-            u.Cli.capture(
+            u.Cli.run(
                 (c.Infra.GIT, "rev-list", "--parents", "-n", "1", "HEAD"),
-                cwd=repository,
-            ),
+                m.Cli.RunRequest(cwd=repository),
+            ).map(lambda _out: _out.stdout.strip()),
         ).split()
         tm.that(len(parents), eq=3)
         tm.that(parents[1], eq=local)
@@ -491,15 +506,17 @@ class TestsFlextInfraGitFacetWorktreeStatus:
         tm.fail(tm.ok(u.Infra.git_has_staged_changes(request)).value)
 
         tm.ok(
-            u.Cli.run_checked([c.Infra.GIT, "add", "staged.txt"], cwd=repository),
+            u.Cli.run(
+                [c.Infra.GIT, "add", "staged.txt"], m.Cli.RunRequest(cwd=repository)
+            ).map(lambda _out: True),
         )
         tm.ok(tm.ok(u.Infra.git_has_staged_changes(request)).value)
 
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "commit", "-m", "staged"],
-                cwd=repository,
-            ),
+                m.Cli.RunRequest(cwd=repository),
+            ).map(lambda _out: True),
         )
         tm.fail(tm.ok(u.Infra.git_has_staged_changes(request)).value)
 
@@ -510,16 +527,15 @@ class TestsFlextInfraGitFacetWorktreeStatus:
         retired = repository / "retired.txt"
         retired.write_text("retired\n", encoding="utf-8")
         tm.ok(
-            u.Cli.run_checked(
-                [c.Infra.GIT, "add", "retired.txt"],
-                cwd=repository,
-            ),
+            u.Cli.run(
+                [c.Infra.GIT, "add", "retired.txt"], m.Cli.RunRequest(cwd=repository)
+            ).map(lambda _out: True),
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "commit", "-m", "retired"],
-                cwd=repository,
-            ),
+                m.Cli.RunRequest(cwd=repository),
+            ).map(lambda _out: True),
         )
         retired.unlink()
         tm.ok(

@@ -49,13 +49,9 @@ class TestsFlextInfraPytestConfigReceipts:
         )
         if publication == "lazy":
             (package / c.Infra.INIT_PY).write_text(
-                "from flext_core import FlextLazy\n\n"
-                "lazy = FlextLazy()\n"
-                "lazy_imports = {'config': '.owner_config'}\n"
-                "lazy.install(__name__, globals(), lazy_imports)\n"
-                "lazy.defer_instances(\n"
-                "    __name__, globals(), lazy_imports, ('config',)\n"
-                ")\n",
+                "from flext_core.lazy import install_lazy_exports\n\n"
+                "_LAZY_IMPORTS = {'config': ('.owner_config', 'config')}\n"
+                "install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)\n",
                 encoding=c.DEFAULT_ENCODING,
             )
         pytester.syspathinsert(source)
@@ -141,4 +137,4 @@ class TestsFlextInfraPytestConfigReceipts:
         )
         runner = u.Tests.PytestRunner.runner_for(cached_runner_project)
 
-        tm.that(runner.execute(), eq=c.Tests.ExitCode.OK)
+        tm.that(tm.ok(runner.execute()), eq=c.Tests.ExitCode.OK)

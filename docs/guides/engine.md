@@ -174,7 +174,7 @@ a typed warning marks the route (`compat: <route> -> <new owner>; fix:
 Consumer waves organize the `make mod` corrections; they do not postpone a
 reported use, which is fixed immediately. The route is deleted within the
 one-week window defined by
-[ADR-028 Decision 7 item 1](../architecture/adr/028-facade-boundary-orchestrators-declarative-enforcement.md#decision-7).
+[ADR-028 Decision 7 item 1](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/028-facade-boundary-orchestrators-declarative-enforcement.md#decision-7).
 An exception exists only when the operator documents and authorizes it.
 Detection without a fix form is a rule defect.
 

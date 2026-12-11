@@ -102,7 +102,7 @@ class FlextInfraBindingService:
             return r[Mapping[str, str]].from_failure(environment)
         outcome = u.Cli.run(
             (str(python), "-I", "-c", c.Infra.BINDING_MARKER_SCRIPT),
-            cwd=consumer_root,
+            m.Cli.RunRequest(cwd=consumer_root, check=True),
         )
         if outcome.failure:
             return r[Mapping[str, str]].from_failure(outcome)
@@ -142,7 +142,7 @@ class FlextInfraBindingService:
             return result_type.from_failure(physical)
         outcome = u.Cli.run(
             (str(python), "-I", "-c", c.Infra.BINDING_PACKAGE_SCRIPT, *packages),
-            cwd=consumer_root,
+            m.Cli.RunRequest(cwd=consumer_root, check=True),
         )
         if outcome.failure:
             return result_type.from_failure(outcome)

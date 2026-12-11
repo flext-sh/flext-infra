@@ -249,7 +249,7 @@ to repair authored declarations.
 | `check`         | Locally, converge generation, repairs and formatting to a fixed point; then run the selected validation phase (primary by default). Use check-full for complete validation on demand. CI and commit hooks skip convergence (ADR-037).                                                                  | CHECK_PHASE     |
 | `check-full`    | On demand, run the existing check hooks and handler with the complete phase, including the context's full gate partition and, outside commit hooks, projection and documentation validation. Local execution first converges generation, repairs and formatting; CI and commit hooks skip convergence. | —               |
 | `lints`         | Read-only fast format, lint and type check of this repository (Ruff format check, Ruff lint and Pyrefly) without convergence, generation or tests.                                                                                                                                                     | —               |
-| `tests`         | Run native incremental tests through the persistent Testmon selection.                                                                                                                                                                                                                                 | —               |
+| `tests`         | Run native incremental tests through the persistent Testmon selection; TESTS="path-or-node-id ..." runs exactly that selection inside the test root, slow-marked items included, under the same per-test and run budgets.                                                                              | TESTS           |
 | `tests-full`    | Run the complete selected inventory once and record it in Testmon.                                                                                                                                                                                                                                     | —               |
 | `tests-harness` | Run only the harness gate tests, through the persistent Testmon selection, under the harness that provides their inputs; MARKER=<harness gate marker> narrows the run to one.                                                                                                                          | MARKER          |
 | `help`          | Discover the declared public interface without effects.                                                                                                                                                                                                                                                | —               |
@@ -572,7 +572,8 @@ ADR-029.
 Tests run independently of quality-check receipts. Each operation retains the
 complete applicable inventory and its declared selection. A run does not switch
 modes, prepend an
-undeclared execution, clear a cache or accept a file selector. CI and Git hooks
+undeclared execution, clear a cache or accept a selector other than the typed
+`TESTS` list of `make tests`. CI and Git hooks
 consume their declared operation.
 
 The execution receipt preserves the collected inventory, applicability decisions,

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from tests import c, tm, u
+from tests import c, m, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -136,7 +136,9 @@ class TestsFlextInfraScannerHelpers:
         tmp_path: Path,
     ) -> None:
         """A valid empty Git scope stays distinct from an external scope."""
-        init_result = u.Cli.run_raw(["git", "init"], cwd=tmp_path)
+        init_result = u.Cli.run(
+            ["git", "init"], m.Cli.RunRequest(cwd=tmp_path, check=False)
+        )
         tm.ok(init_result)
         tm.ok(u.Cli.process_succeeded(init_result.value.outcome))
         scope = tmp_path / "empty"

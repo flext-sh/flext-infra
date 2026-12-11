@@ -133,7 +133,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
             policy = config.Infra.tooling.tools.pytest
             log = output.with_suffix(".log")
             outcome = tm.ok(
-                u.Cli.run_to_file(
+                u.Cli.run(
                     (
                         sys.executable,
                         "-m",
@@ -141,29 +141,48 @@ class TestsFlextInfraUtilitiesToolingFixture:
                         "profile",
                         str(output),
                     ),
-                    log,
-                    cwd=runner.repository_root,
-                    options=m.Cli.ProcessOptions(
-                        env=u.Cli.process_env(
-                            overrides={
-                                c.Infra.PYTEST_ENV_REPOSITORY_ROOT: str(
-                                    runner.repository_root
+                    m.Cli.RunRequest.model_validate({
+                        **dict(
+                            m.Cli.ProcessOptions.model_validate(
+                                m.Cli.ProcessOptions(
+                                    env=u.Cli.process_env(
+                                        overrides={
+                                            c.Infra.PYTEST_ENV_REPOSITORY_ROOT: str(
+                                                runner.repository_root
+                                            ),
+                                            c.Infra.PYTEST_ENV_TARGET: str(
+                                                runner.target
+                                            ),
+                                            c.Infra.PYTEST_ENV_TARGET_SELECTION: (
+                                                " ".join(
+                                                    target_selection
+                                                    or runner.target_selection
+                                                )
+                                            ),
+                                            c.Infra.PYTEST_ENV_REPORTS: str(
+                                                runner.reports
+                                            ),
+                                        },
+                                    ),
+                                    deadline=m.Cli.ProcessDeadline(
+                                        expires_at_monotonic=(
+                                            runner.started_at_monotonic
+                                            + policy.run_timeout_seconds
+                                        ),
+                                        termination_grace_seconds=(
+                                            policy.termination_grace_seconds
+                                        ),
+                                    ),
                                 ),
-                                c.Infra.PYTEST_ENV_TARGET: str(runner.target),
-                                c.Infra.PYTEST_ENV_TARGET_SELECTION: " ".join(
-                                    target_selection or runner.target_selection
-                                ),
-                                c.Infra.PYTEST_ENV_REPORTS: str(runner.reports),
-                            },
+                                from_attributes=True,
+                            )
                         ),
-                        deadline=m.Cli.ProcessDeadline(
-                            expires_at_monotonic=(
-                                runner.started_at_monotonic + policy.run_timeout_seconds
-                            ),
-                            termination_grace_seconds=policy.termination_grace_seconds,
-                        ),
-                    ),
-                ),
+                        "cwd": runner.repository_root,
+                        "output": c.Cli.ProcessOutputMode.FILE,
+                        "output_file": log,
+                        "check": False,
+                    }),
+                ).map(lambda out: out.outcome),
             )
             if not u.Cli.process_succeeded(outcome):
                 raise RuntimeError(log.read_text(encoding=c.DEFAULT_ENCODING))
@@ -181,7 +200,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
 
             """
             return tm.ok(
-                u.Cli.run_raw(
+                u.Cli.run(
                     (
                         sys.executable,
                         "-c",
@@ -189,8 +208,11 @@ class TestsFlextInfraUtilitiesToolingFixture:
                         str(output),
                         *arguments,
                     ),
-                    cwd=output.parent,
-                    timeout=config.Infra.tooling.tools.pytest.run_timeout_seconds,
+                    m.Cli.RunRequest(
+                        cwd=output.parent,
+                        timeout=config.Infra.tooling.tools.pytest.run_timeout_seconds,
+                        check=False,
+                    ),
                 ),
             )
 
@@ -373,7 +395,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
                     for stale in owner.glob(".staging-*"):
                         shutil.rmtree(stale)
                     staging = Path(mkdtemp(dir=owner, prefix=".staging-"))
-                    built = u.Cli.run_checked(
+                    built = u.Cli.run(
                         (
                             binary,
                             "build",
@@ -386,8 +408,8 @@ class TestsFlextInfraUtilitiesToolingFixture:
                             str(staging),
                             str(project),
                         ),
-                        cwd=project,
-                    )
+                        m.Cli.RunRequest(cwd=project, check=True),
+                    ).map(lambda _: True)
                     if built.failure:
                         shutil.rmtree(staging)
                         return r[tuple[Path, ...]].from_failure(built)
@@ -419,10 +441,10 @@ class TestsFlextInfraUtilitiesToolingFixture:
         environment = u.Infra.runtime_environment_dir(root)
         environment.parent.mkdir(parents=True, exist_ok=True)
         TestsFlextInfraUtilitiesToolingFixture.managed_uv()
-        created = u.Cli.run_checked(
+        created = u.Cli.run(
             [str(binary.value), "venv", "--python", sys.executable, str(environment)],
-            cwd=root,
-        )
+            m.Cli.RunRequest(cwd=root, check=True),
+        ).map(lambda _: True)
         if created.failure:
             return created
         if dependency_projects:
@@ -485,7 +507,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
         )
         if bound.failure:
             return r[bool].from_failure(bound)
-        return u.Cli.run_checked(
+        return u.Cli.run(
             (
                 str(uv),
                 "pip",
@@ -498,8 +520,8 @@ class TestsFlextInfraUtilitiesToolingFixture:
                 config.Infra.codegen.toolchain.uv_link_mode,
                 *(str(wheel) for wheel in wheels.value),
             ),
-            cwd=root,
-        )
+            m.Cli.RunRequest(cwd=root, check=True),
+        ).map(lambda _: True)
 
     @classmethod
     def provision_python_project_environment(cls, root: Path) -> p.Result[bool]:
@@ -515,7 +537,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
         binary = u.Infra.managed_mise_binary(c.Infra.UV, Path.cwd())
         if binary.failure:
             return r[bool].from_failure(binary)
-        return u.Cli.run_checked(
+        return u.Cli.run(
             (
                 str(binary.value),
                 "pip",
@@ -528,8 +550,8 @@ class TestsFlextInfraUtilitiesToolingFixture:
                 "--editable",
                 str(root),
             ),
-            cwd=root,
-        )
+            m.Cli.RunRequest(cwd=root, check=True),
+        ).map(lambda _: True)
 
     @classmethod
     def provision_scan_workspace(
@@ -632,10 +654,10 @@ class TestsFlextInfraUtilitiesToolingFixture:
         environments and Git objects it copies.
         """
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 ("cp", "-a", "--reflink=auto", str(source), str(destination)),
-                cwd=source.parent,
-            )
+                m.Cli.RunRequest(cwd=source.parent, check=True),
+            ).map(lambda _: True)
         )
 
     @staticmethod
@@ -670,10 +692,10 @@ class TestsFlextInfraUtilitiesToolingFixture:
             u.Infra.managed_mise_self(tm.not_none(u.Infra.project_root(Path(__file__))))
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 (str(reader), "trust", str(root / c.Infra.MISE_TOML_FILENAME)),
-                cwd=root,
-            )
+                m.Cli.RunRequest(cwd=root, check=True),
+            ).map(lambda _: True)
         )
 
     @staticmethod
@@ -768,27 +790,39 @@ class TestsFlextInfraUtilitiesToolingFixture:
 
         """
         with TemporaryDirectory(prefix="flext-gh-") as gh_config:
-            return u.Cli.run_raw(
+            return u.Cli.run(
                 [c.Infra.MAKE, *args],
-                cwd=cwd,
-                options=m.Cli.ProcessOptions(
-                    env={
-                        "GH_CONFIG_DIR": gh_config,
-                        "DBUS_SESSION_BUS_ADDRESS": "disabled:",
-                        **(env or {}),
-                        **{
-                            key: value.get_secret_value()
-                            for key, value in (private_env or {}).items()
-                        },
-                    },
-                    remove_env_keys=tuple(
-                        key
-                        for key in c.Tests.MAKE_ISOLATION_ENV_KEYS
-                        if (env is None or key not in env)
-                        and (private_env is None or key not in private_env)
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions.model_validate(
+                            m.Cli.ProcessOptions(
+                                env={
+                                    "GH_CONFIG_DIR": gh_config,
+                                    "DBUS_SESSION_BUS_ADDRESS": "disabled:",
+                                    **(env or {}),
+                                    **{
+                                        key: value.get_secret_value()
+                                        for key, value in (private_env or {}).items()
+                                    },
+                                },
+                                remove_env_keys=tuple(
+                                    key
+                                    for key in c.Tests.MAKE_ISOLATION_ENV_KEYS
+                                    if (env is None or key not in env)
+                                    and (private_env is None or key not in private_env)
+                                ),
+                            ),
+                            from_attributes=True,
+                        )
                     ),
-                ),
-                capture=capture,
+                    "cwd": cwd,
+                    "output": (
+                        c.Cli.ProcessOutputMode.TEXT
+                        if capture
+                        else c.Cli.ProcessOutputMode.INHERIT
+                    ),
+                    "check": False,
+                }),
             )
 
     @staticmethod

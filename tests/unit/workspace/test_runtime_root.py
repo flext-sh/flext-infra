@@ -190,7 +190,7 @@ class TestsFlextInfraRuntimeRoot:
             origin.mkdir()
             u.Tests.initialize_git_repo(origin)
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     (
                         "git",
                         "-c",
@@ -200,8 +200,8 @@ class TestsFlextInfraRuntimeRoot:
                         str(origin),
                         "member",
                     ),
-                    cwd=workspace,
-                ),
+                    m.Cli.RunRequest(cwd=workspace),
+                ).map(lambda _out: True),
             )
             project = workspace / "member"
             (project / c.PYPROJECT_FILENAME).write_text(
@@ -262,7 +262,7 @@ class TestsFlextInfraRuntimeRoot:
         u.Tests.initialize_git_repo(workspace)
         u.Tests.initialize_git_repo(origin)
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 (
                     "git",
                     "-c",
@@ -272,8 +272,8 @@ class TestsFlextInfraRuntimeRoot:
                     str(origin),
                     "member",
                 ),
-                cwd=workspace,
-            ),
+                m.Cli.RunRequest(cwd=workspace),
+            ).map(lambda _out: True),
         )
         member = workspace / "member"
         policy = config.Infra.codegen.make.ci

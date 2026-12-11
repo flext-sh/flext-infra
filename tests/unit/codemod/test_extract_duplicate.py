@@ -87,8 +87,15 @@ class TestsFlextInfraExtractDuplicate:
         outcome = tm.ok(
             u.Cli.run(
                 [sys.executable, "-c", probe],
-                cwd=root,
-                options=m.Cli.ProcessOptions(env=env),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions.model_validate(
+                            m.Cli.ProcessOptions(env=env), from_attributes=True
+                        )
+                    ),
+                    "cwd": root,
+                    "check": True,
+                }),
             ),
         )
         return outcome.stdout.strip()

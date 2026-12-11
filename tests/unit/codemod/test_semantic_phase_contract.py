@@ -690,14 +690,22 @@ class TestsFlextInfraSemanticPhaseContract:
                         "print(value, unrelated, owner)"
                     ),
                 ],
-                cwd=root,
-                options=m.Cli.ProcessOptions(
-                    env={
-                        c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(
-                            root / c.Infra.DEFAULT_SRC_DIR,
-                        ),
-                    },
-                ),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions.model_validate(
+                            m.Cli.ProcessOptions(
+                                env={
+                                    c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(
+                                        root / c.Infra.DEFAULT_SRC_DIR,
+                                    ),
+                                },
+                            ),
+                            from_attributes=True,
+                        )
+                    ),
+                    "cwd": root,
+                    "check": True,
+                }),
             ),
         )
         tm.that(result.stdout.strip(), eq=f"ALIGNED UNCHANGED {typing_owner}")

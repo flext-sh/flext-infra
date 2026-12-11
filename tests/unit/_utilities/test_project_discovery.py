@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from tests import tm, u
+from tests import m, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -25,7 +25,11 @@ class TestsFlextInfraUtilitiesProjectDiscovery:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         """A ceiling-bounded checkout never probes Git below its root."""
-        tm.ok(u.Cli.run_checked(["git", "init", "-q"], cwd=tmp_path))
+        tm.ok(
+            u.Cli.run(["git", "init", "-q"], m.Cli.RunRequest(cwd=tmp_path)).map(
+                lambda _out: True
+            )
+        )
         (tmp_path / ".gitignore").write_text("/ignored/\n", encoding="utf-8")
         for name in ("owned", "ignored"):
             (tmp_path / name).mkdir()

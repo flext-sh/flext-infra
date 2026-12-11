@@ -25,7 +25,7 @@ class TestsFlextInfraWorktreeRegistryIdentity:
         u.Tests.initialize_git_repo(source)
         u.Tests.initialize_git_repo(parent)
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 (
                     c.Infra.GIT,
                     "-c",
@@ -35,13 +35,13 @@ class TestsFlextInfraWorktreeRegistryIdentity:
                     str(source),
                     "member",
                 ),
-                cwd=parent,
-            ),
+                m.Cli.RunRequest(cwd=parent),
+            ).map(lambda _out: True),
         )
         primary = parent / "member"
         linked = tmp_path / "linked"
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 (
                     c.Infra.GIT,
                     "worktree",
@@ -50,20 +50,20 @@ class TestsFlextInfraWorktreeRegistryIdentity:
                     str(linked),
                     c.Infra.GIT_HEAD,
                 ),
-                cwd=primary,
-            ),
+                m.Cli.RunRequest(cwd=primary),
+            ).map(lambda _out: True),
         )
         common = Path(
             tm.ok(
-                u.Cli.capture(
+                u.Cli.run(
                     (
                         c.Infra.GIT,
                         "rev-parse",
                         c.Infra.GIT_REV_PARSE_ABSOLUTE_PATHS,
                         "--git-common-dir",
                     ),
-                    cwd=linked,
-                ),
+                    m.Cli.RunRequest(cwd=linked),
+                ).map(lambda _out: _out.stdout.strip()),
             ).strip(),
         )
         return primary, linked, common
@@ -71,7 +71,7 @@ class TestsFlextInfraWorktreeRegistryIdentity:
     @staticmethod
     def _set_primary(common: Path, linked: Path, value: str) -> None:
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 (
                     c.Infra.GIT,
                     "config",
@@ -80,8 +80,8 @@ class TestsFlextInfraWorktreeRegistryIdentity:
                     "core.worktree",
                     value,
                 ),
-                cwd=linked,
-            ),
+                m.Cli.RunRequest(cwd=linked),
+            ).map(lambda _out: True),
         )
 
     @c.Tests.MARK.parametrize("absolute", [False, True])
@@ -95,9 +95,10 @@ class TestsFlextInfraWorktreeRegistryIdentity:
         config_before = (common / "config").read_bytes()
         pointer_before = (primary / c.Infra.GIT_DIR).read_bytes()
         registry_before = tm.ok(
-            u.Cli.capture(
-                (c.Infra.GIT, "worktree", c.Action.LIST, "--porcelain"), cwd=linked
-            ),
+            u.Cli.run(
+                (c.Infra.GIT, "worktree", c.Action.LIST, "--porcelain"),
+                m.Cli.RunRequest(cwd=linked),
+            ).map(lambda _out: _out.stdout.strip()),
         )
 
         from_linked = tm.ok(
@@ -124,9 +125,10 @@ class TestsFlextInfraWorktreeRegistryIdentity:
         tm.that((primary / c.Infra.GIT_DIR).read_bytes(), eq=pointer_before)
         tm.that(
             tm.ok(
-                u.Cli.capture(
-                    (c.Infra.GIT, "worktree", c.Action.LIST, "--porcelain"), cwd=linked
-                ),
+                u.Cli.run(
+                    (c.Infra.GIT, "worktree", c.Action.LIST, "--porcelain"),
+                    m.Cli.RunRequest(cwd=linked),
+                ).map(lambda _out: _out.stdout.strip()),
             ),
             eq=registry_before,
         )
@@ -284,7 +286,7 @@ class TestsFlextInfraWorktreeRegistryIdentity:
         primary, linked, common = self._attached(tmp_path)
         if defect == "missing-config":
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     (
                         c.Infra.GIT,
                         "config",
@@ -293,8 +295,8 @@ class TestsFlextInfraWorktreeRegistryIdentity:
                         "--unset",
                         "core.worktree",
                     ),
-                    cwd=linked,
-                ),
+                    m.Cli.RunRequest(cwd=linked),
+                ).map(lambda _out: True),
             )
         elif defect == "empty-config":
             self._set_primary(common, linked, "")
@@ -327,14 +329,14 @@ class TestsFlextInfraWorktreeRegistryIdentity:
         if bare:
             owner = tmp_path / "bare"
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     (c.Infra.GIT, "clone", "--bare", str(source), str(owner)),
-                    cwd=tmp_path,
-                ),
+                    m.Cli.RunRequest(cwd=tmp_path),
+                ).map(lambda _out: True),
             )
         linked = tmp_path / "linked"
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 (
                     c.Infra.GIT,
                     "worktree",
@@ -343,8 +345,8 @@ class TestsFlextInfraWorktreeRegistryIdentity:
                     str(linked),
                     c.Infra.GIT_HEAD,
                 ),
-                cwd=owner,
-            ),
+                m.Cli.RunRequest(cwd=owner),
+            ).map(lambda _out: True),
         )
 
         report = tm.ok(

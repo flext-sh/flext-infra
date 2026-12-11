@@ -118,13 +118,29 @@ class FlextInfraPytestRunnerExecution(
                 output=self._pytest_child_reports(stdout_file.parent, phase),
                 selection_manifest=selection_manifest,
             )
+        process_options = (
+            m.Cli.ProcessOptions.model_validate(options, from_attributes=True)
+            if options is not None
+            else None
+        )
+        request_fields = (
+            process_options.model_dump(exclude={"deadline"})
+            if process_options is not None
+            else {}
+        )
+        if process_options is not None and process_options.deadline is not None:
+            request_fields["deadline"] = process_options.deadline
         return (
-            u.Cli.run_to_file(
+            u.Cli.run(
                 command,
-                stdout_file,
-                cwd=self.repository_root,
-                options=options,
-            ),
+                m.Cli.RunRequest.model_validate({
+                    **request_fields,
+                    "cwd": self.repository_root,
+                    "check": False,
+                    "output": c.Cli.ProcessOutputMode.FILE,
+                    "output_file": stdout_file,
+                }),
+            ).map(lambda _out: _out.outcome),
             None,
         )
 
@@ -204,16 +220,22 @@ class FlextInfraPytestRunnerExecution(
             ),
         )
         return (
-            u.Cli.run_to_file(
+            u.Cli.run(
                 command,
-                stdout_file,
-                cwd=checkout,
-                options=m.Cli.ProcessOptions(
-                    live=options.live,
-                    deadline=options.deadline,
-                    isolation=isolation,
-                ),
-            ),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions(
+                            live=options.live,
+                            deadline=options.deadline,
+                            isolation=isolation,
+                        )
+                    ),
+                    "cwd": checkout,
+                    "check": False,
+                    "output": c.Cli.ProcessOutputMode.FILE,
+                    "output_file": stdout_file,
+                }),
+            ).map(lambda _out: _out.outcome),
             output_inventory.root,
         )
 

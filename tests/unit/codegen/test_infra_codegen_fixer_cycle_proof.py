@@ -16,7 +16,7 @@ from pathlib import Path
 
 from flext_infra import infra
 from flext_infra.codegen import FlextInfraCodegenFixer
-from tests import c, p, tm, u
+from tests import c, m, p, tm, u
 
 
 def _write_import_fixture(
@@ -170,13 +170,19 @@ class TestsFlextInfraCodegenFixerCycleProof:
         tm.that(path.read_text(encoding="utf-8"), eq=original)
         path.write_text(edits[0].updated_source, encoding="utf-8")
         output = tm.ok(
-            u.Cli.run_raw((
-                sys.executable,
-                "-I",
-                "-c",
-                "import sys; sys.path.insert(0, sys.argv[1]); import bind_pkg.consumer",
-                str(project / "src"),
-            ))
+            u.Cli.run(
+                (
+                    sys.executable,
+                    "-I",
+                    "-c",
+                    (
+                        "import sys; sys.path.insert(0, sys.argv[1]); "
+                        "import bind_pkg.consumer"
+                    ),
+                    str(project / "src"),
+                ),
+                m.Cli.RunRequest(check=False),
+            )
         )
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
 

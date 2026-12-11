@@ -16,7 +16,6 @@ from pathlib import Path
 
 import pytest
 from flext_cli import FlextCliSettings
-from flext_core import resolve_lazy_members
 
 import flext_infra
 from flext_infra import config
@@ -61,7 +60,13 @@ def suite_cache_home(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]
 
     """
     spec = config.Infra.codegen.make.ruff_cache
-    uv_cache = u.Cli.capture([c.Infra.UV, "cache", "dir"]).unwrap().strip()
+    uv_cache = (
+        u.Cli
+        .run([c.Infra.UV, "cache", "dir"], m.Cli.RunRequest())
+        .map(lambda _out: _out.stdout.strip())
+        .unwrap()
+        .strip()
+    )
     cache_home = tmp_path_factory.mktemp("xdg-cache")
     with u.Tests.env_vars_context({
         "UV_CACHE_DIR": uv_cache,
@@ -72,30 +77,16 @@ def suite_cache_home(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]
 
 @pytest.fixture(scope="session")
 def suite_lazy_exports_resolved() -> None:
-    """Resolve the facades' lazy members once per worker, before any test call.
+    """Import the facades once per worker, before any test call.
 
-    Lazy members load their modules on first access, and an item deadline
+    A facade letter loads its modules on first access, and an item deadline
     measures the test call only (``item-deadline-call-only``); session setup
     belongs to the suite deadline. Without this, the first test of each worker
-    pays the cold import chain of the facade namespaces it touches. Only the
-    five facade families and the namespaces nested in them are resolved, as
-    the canonical resolver derives them from the classes; deferred models stay
-    deferred, and the completeness gate owns forcing their builds.
+    pays the cold import chain of the facade namespaces it touches.
     """
-    pending = [
-        getattr(package, letter)
-        for package in (flext_infra, sys.modules[__package__ or ""])
-        for letter in ("c", "t", "p", "m", "u")
-    ]
-    while pending:
-        klass = pending.pop()
-        resolve_lazy_members(klass)
-        pending.extend(
-            nested
-            for nested in vars(klass).values()
-            if isinstance(nested, type)
-            and nested.__qualname__.startswith(f"{klass.__qualname__}.")
-        )
+    for package in (flext_infra, sys.modules[__package__ or ""]):
+        for letter in ("c", "t", "p", "m", "u"):
+            getattr(package, letter)
 
 
 @pytest.fixture
@@ -377,12 +368,13 @@ def infra_safe_command_output(
         The resulting ``str``.
 
     """
-    echo_result = infra_subprocess.capture(
-        ["echo", "infra-ok"],
-        cwd=infra_test_workspace,
-    )
+    echo_result = infra_subprocess.run(
+        ["echo", "infra-ok"], m.Cli.RunRequest(cwd=infra_test_workspace)
+    ).map(lambda _out: _out.stdout.strip())
     tm.ok(echo_result)
-    pwd_result = infra_subprocess.capture(["pwd"], cwd=infra_test_workspace)
+    pwd_result = infra_subprocess.run(
+        ["pwd"], m.Cli.RunRequest(cwd=infra_test_workspace)
+    ).map(lambda _out: _out.stdout.strip())
     tm.ok(pwd_result)
     return f"{echo_result.value.strip()}|{pwd_result.value.strip()}"
 

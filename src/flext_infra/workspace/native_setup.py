@@ -122,11 +122,20 @@ class FlextInfraNativeSetup:
         cwd: Path,
         options: p.Cli.ProcessOptions,
     ) -> str:
-        result = u.Cli.run_raw(
+        result = u.Cli.run(
             argv,
-            cwd=cwd,
-            options=options,
-            timeout=c.Infra.TIMEOUT_SHORT,
+            m.Cli.RunRequest.model_validate({
+                **(
+                    m.Cli.ProcessOptions.model_validate(
+                        options, from_attributes=True
+                    ).model_dump()
+                    if options is not None
+                    else {}
+                ),
+                "cwd": cwd,
+                "timeout": c.Infra.TIMEOUT_SHORT,
+                "check": False,
+            }),
         ).unwrap()
         if (
             not u.Cli.process_succeeded(result.outcome)
@@ -144,16 +153,34 @@ class FlextInfraNativeSetup:
         *,
         pass_fds: tuple[int, ...] = (),
     ) -> p.Cli.CommandBytesOutput:
-        result = u.Cli.run_bytes(
-            argv,
-            cwd=cwd,
-            options=m.Cli.ProcessOptions(
-                pass_fds=pass_fds,
-                env={"HOME": str(cwd), "TMPDIR": str(cwd)},
-                inherit_environment=False,
-            ),
-            timeout=c.Infra.TIMEOUT_DEFAULT,
-        ).unwrap()
+        result = (
+            u.Cli
+            .run(
+                argv,
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions(
+                            pass_fds=pass_fds,
+                            env={"HOME": str(cwd), "TMPDIR": str(cwd)},
+                            inherit_environment=False,
+                        )
+                    ),
+                    "cwd": cwd,
+                    "timeout": c.Infra.TIMEOUT_DEFAULT,
+                    "check": False,
+                    "output": c.Cli.ProcessOutputMode.BYTES,
+                }),
+            )
+            .map(
+                lambda _out: m.Cli.CommandBytesOutput.model_validate({
+                    "stdout": _out.stdout_bytes,
+                    "stderr": _out.stderr_bytes,
+                    "outcome": _out.outcome,
+                    "duration": _out.duration,
+                })
+            )
+            .unwrap()
+        )
         if not u.Cli.process_succeeded(result.outcome):
             error = result.stderr.decode(c.DEFAULT_ENCODING, errors="replace")
             msg = f"{argv[0]} exited {result.outcome.raw_return_code}: {error}"

@@ -1074,17 +1074,22 @@ class FlextInfraGates:
 
         """
         run_timeout, deadline = self._runner_limits(self.check_budget_seconds(cwd))
-        result = self._runner.run_raw(
+        result = self._runner.run(
             cmd,
-            cwd=cwd,
-            timeout=run_timeout,
-            options=m.Cli.ProcessOptions(
-                env=self._check_env(cwd, ctx),
-                remove_env_keys=self._check_remove_env_keys(cwd, ctx),
-                deadline=deadline,
-                signal_wave=ctx.signal_wave,
-                input_data=input_data,
-            ),
+            m.Cli.RunRequest.model_validate({
+                **dict(
+                    m.Cli.ProcessOptions(
+                        env=self._check_env(cwd, ctx),
+                        remove_env_keys=self._check_remove_env_keys(cwd, ctx),
+                        deadline=deadline,
+                        signal_wave=ctx.signal_wave,
+                        input_data=input_data,
+                    )
+                ),
+                "cwd": cwd,
+                "timeout": run_timeout,
+                "check": False,
+            }),
         )
         if result.failure:
             # A failed Result here means the tool never ran -- it could not be
