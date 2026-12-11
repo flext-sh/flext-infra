@@ -300,7 +300,9 @@ class FlextInfraModReplacements:
         """
         updated = content
         boundary = len(updated)
-        for start, end, replacement in sorted(replacements, reverse=True):
+        # Two rules can prove the same edit for one node; identical edits are
+        # one effect. Differing edits over one range stay a real conflict.
+        for start, end, replacement in sorted(set(replacements), reverse=True):
             if end > boundary:
                 return r[bytes].fail(f"ast-grep replacements overlap: {path}")
             updated = updated[:start] + replacement + updated[end:]
