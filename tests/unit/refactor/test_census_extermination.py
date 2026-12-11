@@ -6,9 +6,12 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from collections.abc import Generator, Mapping, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 
 from flext_infra.refactor import FlextInfraRefactorCensus
+from flext_infra.workspace import FlextInfraRopeWorkspace
 from tests import m, p, tm
 
 
@@ -39,6 +42,38 @@ class TestsFlextInfraCensusExtermination:
         )
 
     @staticmethod
+    @contextmanager
+    def _rows(
+        tmp_path: Path,
+        sources: Mapping[Path, str],
+        objects: Sequence[p.Infra.Object],
+        duplicates: Sequence[p.Infra.DuplicateGroup] = (),
+        census_kinds: frozenset[str] | None = None,
+    ) -> Generator[
+        tuple[
+            tuple[p.Infra.AliasCensus, ...],
+            tuple[p.Infra.DuplicateCensus, ...],
+            tuple[p.Infra.ShortestFormCensus, ...],
+        ],
+    ]:
+        """Run the extermination rows over one real Rope workspace.
+
+        Yields:
+            The aliases, duplicate declarations and shortest-form rows.
+
+        """
+        for path, source in sources.items():
+            path.write_text(source, encoding="utf-8")
+        with FlextInfraRopeWorkspace.open_workspace(tmp_path) as workspace:
+            yield FlextInfraRefactorCensus.extermination_rows(
+                sources=sources,
+                objects=objects,
+                duplicates=duplicates,
+                census_kinds=census_kinds,
+                workspace=workspace,
+            )
+
+    @staticmethod
     def test_alias_assignment_and_import_alias_are_fixable(tmp_path: Path) -> None:
         """Simple aliases target a bound canonical name and remain fixable."""
         path = tmp_path / "module.py"
@@ -48,17 +83,15 @@ class TestsFlextInfraCensusExtermination:
             "Legacy = Canonical\n"
             '__all__ = ["Canonical"]\n'
         )
-        rows = FlextInfraRefactorCensus.extermination_rows(
-            sources={path: source},
+        with TestsFlextInfraCensusExtermination._rows(
+            tmp_path,
+            {path: source},
             objects=(
                 TestsFlextInfraCensusExtermination._object(path, "Legacy"),
                 TestsFlextInfraCensusExtermination._object(path, "ImportedAlias"),
             ),
-            duplicates=(),
-            census_kinds=None,
-        )
-        aliases, _duplicates, _shortest = rows
-        by_name = {row.name: row for row in aliases}
+        ) as (aliases, _duplicates, _shortest):
+            by_name = {row.name: row for row in aliases}
         tm.that(by_name["Legacy"].kind, eq="assignment")
         tm.that(by_name["Legacy"].canonical, eq="Canonical")
         tm.ok(by_name["Legacy"].fixable)
@@ -75,13 +108,12 @@ class TestsFlextInfraCensusExtermination:
         source = (
             'Canonical = object\nLegacy = Canonical\n__all__ = ["Legacy", "Legacy"]\n'
         )
-        aliases, _duplicates, _shortest = FlextInfraRefactorCensus.extermination_rows(
-            sources={path: source},
+        with TestsFlextInfraCensusExtermination._rows(
+            tmp_path,
+            {path: source},
             objects=(TestsFlextInfraCensusExtermination._object(path, "Legacy"),),
-            duplicates=(),
-            census_kinds=None,
-        )
-        by_kind = {row.kind: row for row in aliases}
+        ) as (aliases, _duplicates, _shortest):
+            by_kind = {row.kind: row for row in aliases}
         tm.that(by_kind["assignment"].reason, eq="public export requires review")
         tm.that(by_kind["assignment"].fixable, eq=False)
         tm.that(by_kind["all-entry"].fixable, eq=False)
@@ -124,13 +156,14 @@ class TestsFlextInfraCensusExtermination:
             "value_identical": False,
             "semantic_candidate": True,
         })
-        _aliases, duplicates, _shortest = FlextInfraRefactorCensus.extermination_rows(
-            sources={left: "", right: ""},
+        with TestsFlextInfraCensusExtermination._rows(
+            tmp_path,
+            {left: "", right: ""},
             objects=(left_object, right_object),
             duplicates=(identity, structural),
             census_kinds=frozenset({"duplicate"}),
-        )
-        by_name = {row.name: row for row in duplicates}
+        ) as (_aliases, duplicates, _shortest):
+            by_name = {row.name: row for row in duplicates}
         tm.ok(by_name["Shared"].fixable)
         tm.that(by_name["Shared"].cure, eq="duplicate-apply")
         tm.that(by_name["Other"].fixable, eq=False)
@@ -152,8 +185,9 @@ class TestsFlextInfraCensusExtermination:
             "    '''No behavior.'''\n"
             "    pass\n"
         )
-        _aliases, _duplicates, shortest = FlextInfraRefactorCensus.extermination_rows(
-            sources={path: source},
+        with TestsFlextInfraCensusExtermination._rows(
+            tmp_path,
+            {path: source},
             objects=(
                 TestsFlextInfraCensusExtermination._object(
                     path, "forward", kind="function"
@@ -162,10 +196,9 @@ class TestsFlextInfraCensusExtermination:
                     path, "Ceremony", kind="class"
                 ),
             ),
-            duplicates=(),
             census_kinds=frozenset({"shortest"}),
-        )
-        by_kind = {row.kind: row for row in shortest}
+        ) as (_aliases, _duplicates, shortest):
+            by_kind = {row.kind: row for row in shortest}
         tm.that(by_kind["wrapper"].canonical_form, eq="owner")
         tm.that(by_kind["wrapper"].fixable, eq=False)
         tm.that(by_kind["ceremony"].target, eq="Ceremony")
@@ -185,12 +218,12 @@ class TestsFlextInfraCensusExtermination:
             "def main(*args, **kwargs):\n"
             "    return Cli.run(*args, **kwargs)\n"
         )
-        aliases, _duplicates, shortest = FlextInfraRefactorCensus.extermination_rows(
-            sources={path: source},
+        with TestsFlextInfraCensusExtermination._rows(
+            tmp_path,
+            {path: source},
             objects=(),
-            duplicates=(),
-            census_kinds=None,
-        )
+        ) as (aliases, _duplicates, shortest):
+            pass
         tm.that(len(aliases), eq=0)
         tm.that(len(shortest), eq=0)
 
@@ -201,12 +234,13 @@ class TestsFlextInfraCensusExtermination:
         """Importing another package's family under a new name needs the facade."""
         path = tmp_path / "consumer.py"
         source = "from flext_infra import m as infra_m\n"
-        aliases, _duplicates, _shortest = FlextInfraRefactorCensus.extermination_rows(
-            sources={path: source},
+        with TestsFlextInfraCensusExtermination._rows(
+            tmp_path,
+            {path: source},
             objects=(),
-            duplicates=(),
             census_kinds=frozenset({"alias"}),
-        )
+        ) as (aliases, _duplicates, _shortest):
+            pass
         tm.that(aliases[0].kind, eq="family-import-alias")
         tm.that(aliases[0].fixable, eq=False)
         tm.that(aliases[0].reason, eq="requires local facade namespace")

@@ -624,6 +624,7 @@ class FlextInfraRefactorCensusObjects:
         objects: Sequence[p.Infra.Object],
         duplicates: Sequence[p.Infra.DuplicateGroup],
         census_kinds: frozenset[str] | None,
+        workspace: p.Infra.RopeWorkspaceDsl,
     ) -> tuple[
         tuple[p.Infra.AliasCensus, ...],
         tuple[p.Infra.DuplicateCensus, ...],
@@ -652,10 +653,14 @@ class FlextInfraRefactorCensusObjects:
                 c.Infra.AUTOGEN_MARKER
             ):
                 continue
-            try:
-                tree = ast.parse(source, filename=str(path))
-            except SyntaxError:
-                continue
+            rope_project = workspace.rope_project
+            tree = rope_project.get_pymodule(
+                rope_project.get_resource(
+                    path.relative_to(
+                        Path(rope_project.root.real_path),
+                    ).as_posix(),
+                ),
+            ).get_ast()
             if wanted(c.Infra.CENSUS_ALIAS_SELECTORS):
                 aliases.extend(
                     cls._module_alias_rows(
