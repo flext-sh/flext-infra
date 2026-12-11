@@ -38,7 +38,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
             ci_context: bool = False,
             profile_collection: bool = False,
             slow_phase: bool = False,
-            target_file: Path | None = None,
+            target_selection: tuple[str, ...] = (),
         ) -> validate.FlextInfraPytestRunner:
             """Bind a runner to its config-owned persistent cache and reports.
 
@@ -61,7 +61,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
                 ),
                 "started_at_monotonic": time.monotonic(),
                 "target": cache.target_directory,
-                "target_file": target_file,
+                "target_selection": target_selection,
                 "reports": cache.reports_directory,
                 "testmon_db": testmon_db,
                 "config_receipts": (
@@ -114,7 +114,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
             runner: p.Tests.PytestProfileContext,
             output: Path,
             *,
-            target_file: Path | None = None,
+            target_selection: tuple[str, ...] = (),
         ) -> int:
             """Exercise the incremental profiling entry with Make-owned inputs.
 
@@ -150,10 +150,8 @@ class TestsFlextInfraUtilitiesToolingFixture:
                                     runner.repository_root
                                 ),
                                 c.Infra.PYTEST_ENV_TARGET: str(runner.target),
-                                c.Infra.PYTEST_ENV_TARGET_FILE: str(
-                                    target_file
-                                    if target_file is not None
-                                    else runner.target_file or "",
+                                c.Infra.PYTEST_ENV_TARGET_SELECTION: " ".join(
+                                    target_selection or runner.target_selection
                                 ),
                                 c.Infra.PYTEST_ENV_REPORTS: str(runner.reports),
                             },

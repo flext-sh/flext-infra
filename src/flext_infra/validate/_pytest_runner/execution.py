@@ -66,18 +66,10 @@ class FlextInfraPytestRunnerExecution(
             The process outcome and the original fixture output directory identity.
 
         Raises:
-            ValueError: If test target has no declared project owner.
+            ValueError: If the declared test targets have no single project owner.
 
         """
-        source_root = self.repository_root
-        if self.target_file is not None:
-            target_root = u.Infra.nearest_project_root(
-                self.repository_root, self.repository_root / self.target_file
-            )
-            if target_root is None:
-                msg = "test target has no declared project owner"
-                raise ValueError(msg)
-            source_root = target_root
+        source_root = self.selection_owner()
         overrides: t.MutableStrMapping = {}
         if not self.ci_context:
             if self.fixture is None:
@@ -293,7 +285,7 @@ class FlextInfraPytestRunnerExecution(
                 process fails natively.
 
         """
-        complete = complete or self.target_file is not None
+        complete = complete or bool(self.target_selection)
         artifact = "testmon-inventory" if complete else "testmon-selection"
         selection_log = report_dir / f"{artifact}.log"
         manifest_path = report_dir / f"{artifact}.json"
@@ -517,7 +509,7 @@ class FlextInfraPytestRunnerExecution(
     def _scope_may_be_empty(self, execution_mode: c.Infra.PytestExecutionMode) -> bool:
         return (
             self.slow_phase
-            or self.target_file is not None
+            or bool(self.target_selection)
             or execution_mode == c.Infra.PytestExecutionMode.HARNESS
         )
 
@@ -584,7 +576,7 @@ class FlextInfraPytestRunnerExecution(
                     test_selection=m.Infra.GateTestIntent(
                         execution_mode=execution_mode,
                         target=self.target,
-                        target_file=self.target_file,
+                        target_selection=self.target_selection,
                         ci_context=self.ci_context,
                         slow_phase=self.slow_phase,
                         profile_enabled=self.profile_enabled,
@@ -937,7 +929,7 @@ class FlextInfraPytestRunnerExecution(
         self._capture_original_suite(report_dir)
         sys.stderr.write(f"Reports: {report_dir}\n")
         if (
-            self.target_file is not None
+            bool(self.target_selection)
             and rejected
             and final_exit == c.Infra.PytestExitCode.NO_TESTS_COLLECTED
         ):
@@ -1055,7 +1047,7 @@ class FlextInfraPytestRunnerExecution(
         context: p.Infra.WorkspaceProjectContext,
         *,
         started_at_monotonic: float,
-        target_file: Path | None = None,
+        target_selection: tuple[str, ...] = (),
         execution_mode: c.Infra.PytestExecutionMode = (
             c.Infra.PytestExecutionMode.GLOBAL_INCREMENTAL
         ),
@@ -1076,7 +1068,7 @@ class FlextInfraPytestRunnerExecution(
         runner = cls.from_project_context(
             context,
             started_at_monotonic=started_at_monotonic,
-            target_file=target_file,
+            target_selection=target_selection,
             execution_mode=execution_mode,
             harness_marker=harness_marker,
         )
@@ -1130,11 +1122,11 @@ class FlextInfraPytestRunnerExecution(
             The native status of the complete file execution.
 
         Raises:
-            ValueError: If no single-file target was declared.
+            ValueError: If no test selection was declared.
 
         """
-        if self.target_file is None:
-            msg = "complete file execution requires a declared target file"
+        if not self.target_selection:
+            msg = "complete file execution requires a declared test selection"
             raise ValueError(msg)
         return self.execute_full()
 
@@ -1215,7 +1207,7 @@ class FlextInfraPytestRunnerExecution(
             )
             return r.ok(
                 int(c.Infra.PytestExitCode.NO_TESTS_COLLECTED)
-                if self.target_file is not None
+                if bool(self.target_selection)
                 else 0,
             )
         if self.fixture is not None:
@@ -1274,6 +1266,7 @@ class FlextInfraPytestRunnerExecution(
                 deadline_monotonic=self._deadline_monotonic(
                     execution_mode=execution_mode,
                 ),
+                target_selection=self.target_selection,
                 report_directory=report_dir,
             ),
         )
@@ -1352,7 +1345,7 @@ class FlextInfraPytestRunnerExecution(
         # A declared file executes its complete collected inventory, so an empty
         # incremental suite selection never grants a cache hit to a file request.
         cache_hit = (
-            self.target_file is None
+            not self.target_selection
             and outcome.raw_return_code
             in {c.Infra.PytestExitCode.OK, c.Infra.PytestExitCode.NO_TESTS_COLLECTED}
             and not outcome.timed_out
@@ -1434,9 +1427,7 @@ class FlextInfraPytestRunnerExecution(
             not selection_plan.node_ids
             and not cache_restored
             and not selection_plan.owns_no_tests
-            and not (
-                self.target_file is not None and selection_plan.inventory_collected
-            )
+            and not (bool(self.target_selection) and selection_plan.inventory_collected)
         ):
             msg = "empty incremental selection requires an integrity-checked cache"
             raise RuntimeError(msg)
@@ -1456,7 +1447,7 @@ class FlextInfraPytestRunnerExecution(
 
         """
         if (
-            self.target_file is not None
+            bool(self.target_selection)
             and outcome.raw_return_code == c.Infra.PytestExitCode.NO_TESTS_COLLECTED
         ):
             msg = f"file phase exited 5 without a completed empty scope: {report_dir}"
@@ -1566,6 +1557,7 @@ class FlextInfraPytestRunnerExecution(
                 deadline_monotonic=self._deadline_monotonic(
                     execution_mode=execution_mode,
                 ),
+                target_selection=self.target_selection,
                 report_directory=report_dir,
             ),
         )

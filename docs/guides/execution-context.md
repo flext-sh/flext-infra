@@ -2020,8 +2020,9 @@ the complete applicable population
 The 2026-10-26 operator order supersedes the forced complete-run behavior:
 unchanged tests are not rerun merely because the verb was invoked again. Selection
 and execution share one persistent database and aggregate deadline, with no second
-execution pass. The common catalog has no manual
-file selector. When the selection cannot finish inside the invocation deadline (a
+execution pass. The only selector of the common catalog is the typed `TESTS`
+list of `make tests`, validated at the CLI boundary. When the selection
+cannot finish inside the invocation deadline (a
 new Testmon environment selects the whole population), the run stops at its suite
 stop instant and reports `outcome=incomplete`, after Testmon has made every
 executed result durable: under xdist through the shutdown marker, in a single
@@ -3501,7 +3502,7 @@ cases passing on 2026-12-07 through the then-declared focused route:
 That receipt belongs to the historical revision. The current reconciliation retains
 the test sources and markers and removes the ad hoc `post-tests` selector hook.
 The declared CI sequence is `make setup`, `make check` and `make tests`; normal
-Testmon selection remains owned by the test runner. A manual file selector is not
+Testmon selection remains owned by the test runner. The `TESTS` selector is not
 a new closure gate or proof that the current candidate exercised those ten cases.
 Native generation remains a separate operation, never a test-hook side effect.
 
@@ -4990,10 +4991,9 @@ ignored by `.gitignore`. The runner binds Testmon to that path for selection and
 execution, even when pytest discovers a nested configuration root. The same
 path goes into the run receipt and SQLite integrity inspection. The runner
 discards an inherited `TESTMON_DATAFILE` value.
-The explicit single-file operation runs that file once and records it in the
-same database. The file uses the full execution mode with per-item deadlines,
-including for its declared slow tests. It has no aggregate deadline even when
-the caller originally constructed the runner for incremental execution.
+A declared `TESTS` selection runs exactly its entries once and records them in the
+same database. It uses the full execution mode with per-item deadlines, including
+for its declared slow tests, and keeps the configured suite deadline.
 No empty marker phase is invoked or converted to success. Zero execution is accepted
 only as an integrity-checked cache hit with complete inventory/deselection accounting.
 The SQLite owner checkpoints and checks the integrity of that database before
@@ -5085,19 +5085,14 @@ by the operation; a missing report remains an artifact error, never a manufactur
 complete execution. Uploading reports does not change the native command status or
 authorize cache publication from an incomplete run.
 
-The SSH gate-attestation owner consumes an original producer receipt and verifies its
-workspace execution context, policy and report digests before signing. It does not
-invoke Make. Schema v3 addresses each immutable proof by original receipt digest,
-effective runtime/policy context and stage. The signed Git tag anchors the exact
-original receipt blob, never a commit or tree. An unborn repository needs no commit to
-store proof. Unlike v2, the signed command retains workspace scope, runtime identity and
-nullable before/after Git observations; the JSON shapes are not interchangeable.
-Repeated publication compares the canonical signed fields, not process-local model
-state, and verifies the existing object and original artifacts before reusing it. Signed
-public facts retain the actual process outcome, portable operation intent and diagnostic
-classification. The original public receipt binds the exact argv digest; command bytes
-and the working directory remain in private execution checkpoints, outside the CI
-artifact allowlist.
+The SSH gate-attestation owner publishes a clean original producer receipt as a v4
+tag (see above). It does not invoke Make. The tag points at the exact receipt blob
+stored in the repository, never at a commit. An unborn repository has no tree and
+therefore no proof. Republishing an existing tag first verifies it as a trusted signed
+attestation of the same blob before reusing and pushing it. The receipt retains the
+actual process outcome, portable operation intent and diagnostic classification. It
+binds the exact argv digest; command bytes and the working directory remain in private
+execution checkpoints, outside the CI artifact allowlist.
 The runtime identity records external scanner availability and fingerprints present
 executables. Each native gate still owns applicability. A missing executable for
 an applicable scanner is an operational error, retained in the native check report;
@@ -5215,23 +5210,24 @@ selected native signing or verification action, not this observation.
 The CLI emits the typed report as JSON, excluding native values. Neither this
 observation nor original check/test capture selects signing: capture binds the
 typed target policy and producer evidence. Direct
-`u.Infra.git_create_gate_attestation` and `u.Infra.git_verify_gate_attestation`
-select signing/publication or signature verification; their required trust input and
-native key/signature failures remain fail-loud. A valid
+`u.Infra.git_publish_gate_attestation(lane, receipt, remote, tree)` and
+`u.Infra.git_verify_tree_attestation(tree)` select signing/publication or
+signature verification; their native key/signature failures remain fail-loud. A valid
 observation is never signed proof, and absent signing material does not gate unrelated
 offline producers.
 
-Candidate admission (`u.Infra.git_admit_gate_candidate`) builds on the V3 attestation
-primitives and decides whether an attested proof corresponds to a specific Git
-candidate (repository, head, tree, base, merge). It requires exact identity match,
-clean outcome under the clean-quality policy, TTL validity, and runtime identity
-agreement. A workspace proof without attested repository, head or tree is execution
-evidence only; merge admission rejects it instead of treating absent observations as a
-match. When the caller declares a merge identity, the attested after-commit must exist
-and match it. The canonical `workspace create-gate-attestation`,
-`workspace verify-gate-attestation` and `workspace admit-gate-candidate` routes expose
-these operations; admission itself does not invoke Make, publish GitHub checks, or
-modify repository state. Absent or incompatible proof never approves implicitly.
+flext-infra is the single owner of the gate attestation format (v4). A tree `T` (the
+converged `git write-tree` sha) is attested by one SSH-signed annotated tag per gate,
+`attest/gates/v4/<T>/<gate>/<digest>`, where `digest` is the sha256 hex of the receipt
+and the tag points at the receipt blob stored in the repository. Publishing refuses any
+receipt that is not CLEAN, started or ended dirty, or whose tree is not `T`, signs the
+tag with the native `gpg.format=ssh` and `user.signingkey`, and pushes only that tag.
+Verification reads the local `refs/tags/attest/gates/v4/<T>/*` tags, requires native
+`git verify-tag` against `gpg.ssh.allowedSignersFile`, and requires each blob to be a
+clean receipt of `T` whose gate and digest match the tag name; the default gate set is
+`(c.Infra.VERB_CHECK,)`. The `workspace verify-tree-attestation` route exposes this
+check. The v3 predicate format, its create/verify/admit operations and their routes are
+retired without an alias; v3 tags prove nothing.
 
 `smells` belongs to the registered push-stage gates. The local complete check
 includes it through `make.check_gates_default`. Primary admission uses its declared

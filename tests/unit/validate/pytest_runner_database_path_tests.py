@@ -63,7 +63,7 @@ class TestsFlextInfraPytestRunnerDatabase:
         monkeypatch.setenv(c.Infra.PYTEST_ENV_REPOSITORY_ROOT, str(repository))
         monkeypatch.setenv(c.Infra.PYTEST_ENV_TARGET, str(cache.target_directory))
         monkeypatch.setenv(c.Infra.PYTEST_ENV_REPORTS, str(cache.reports_directory))
-        monkeypatch.delenv(c.Infra.PYTEST_ENV_TARGET_FILE, raising=False)
+        monkeypatch.delenv(c.Infra.PYTEST_ENV_TARGET_SELECTION, raising=False)
         from_make = validate.FlextInfraPytestRunner.from_environment(
             started_at_monotonic=1.0,
             execution_mode=mode,

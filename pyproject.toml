@@ -510,7 +510,6 @@ split-on-trailing-comma = false
   "line-too-long",
 ]
 "tests/**/*.py" = ["assert"]
-"**/__init__.py" = ["unused-import"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"

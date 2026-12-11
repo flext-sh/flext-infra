@@ -885,7 +885,7 @@ class TestsFlextInfraPytestRunner:
             / "test_runtime.py"
         )
         baseline = u.Tests.PytestRunner.runner_for(
-            cached_runner_project, target_file=declared
+            cached_runner_project, target_selection=(str(declared),)
         )
         tm.that(tm.ok(baseline.execute()), eq=0)
         database = tm.not_none(baseline.testmon_db)
@@ -893,7 +893,7 @@ class TestsFlextInfraPytestRunner:
         reports_root = cached_runner_project / baseline.reports
         existing = set(reports_root.glob("*/run-context.json"))
         runner = u.Tests.PytestRunner.runner_for(
-            cached_runner_project, target_file=declared
+            cached_runner_project, target_selection=(str(declared),)
         )
 
         tm.that(tm.ok(runner.execute_file()), eq=0)
@@ -1050,7 +1050,7 @@ class TestsFlextInfraPytestRunner:
             encoding="utf-8",
         )
         runner = u.Tests.PytestRunner.runner_for(
-            cached_runner_project, target_file=declared
+            cached_runner_project, target_selection=(str(declared),)
         )
 
         exit_code = tm.ok(runner.execute())
@@ -1086,7 +1086,7 @@ class TestsFlextInfraPytestRunner:
             / "test_runtime.py"
         )
         runner = u.Tests.PytestRunner.runner_for(
-            cached_runner_project, target_file=declared
+            cached_runner_project, target_selection=(str(declared),)
         )
         tm.not_none(runner.testmon_db).write_bytes(b"not a SQLite database")
 

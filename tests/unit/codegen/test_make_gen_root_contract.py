@@ -24,6 +24,8 @@ class TestsFlextInfraMakeGenRootContract:
         verbs = {verb.name: verb for verb in config.Infra.codegen.make.verbs}
         for name in ("tests", "tests-full"):
             tm.that(verbs[name].arguments, lacks="FILE")
+        tm.that(verbs["tests"].arguments, has="TESTS")
+        tm.that(verbs["tests-full"].arguments, lacks="TESTS")
 
     @staticmethod
     @c.Tests.MARK.slow
@@ -45,6 +47,10 @@ class TestsFlextInfraMakeGenRootContract:
                 recipe,
                 has='--repository-root "$(PROJECT_ROOT)" --scope "self"',
             )
+        selected = rendered.split("_builtin_tests_all:", 1)[1].split("\n\n", 1)[0]
+        tm.that(selected, has="$(foreach entry,$(TESTS), --tests '$(entry)')")
+        full = rendered.split("_builtin_tests_full_all:", 1)[1].split("\n\n", 1)[0]
+        tm.that(full, lacks="--tests")
 
     @staticmethod
     @c.Tests.MARK.slow

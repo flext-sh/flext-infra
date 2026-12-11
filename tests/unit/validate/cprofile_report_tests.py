@@ -122,9 +122,9 @@ class TestsFlextInfraCProfileReport:
                         test_selection=m.Infra.GateTestIntent(
                             execution_mode=context.execution_mode,
                             target=Path("tests"),
-                            target_file=Path("profile_workload.py")
+                            target_selection=("profile_workload.py",)
                             if selected_file
-                            else None,
+                            else (),
                             ci_context=False,
                             slow_phase=False,
                             profile_enabled=True,

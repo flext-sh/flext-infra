@@ -337,30 +337,6 @@ class FlextInfraProtocolsBase:
         ) -> tuple[Mapping[Path, str | None], tuple[tuple[Path, Path], ...]]: ...
 
     @runtime_checkable
-    class GateAttestationRuntimeContext(Protocol):
-        """Read-only elected resolution inputs the toolchain trust anchor hashes.
-
-        The attestation layer never resolves the workspace itself: the caller
-        elects the current runtime context once at the workspace boundary and
-        provides it explicitly, keeping the dependency direction downward.
-        """
-
-        @property
-        def runtime_root(self) -> Path:
-            """Physical runtime owner of the elected resolution input."""
-            ...
-
-        @property
-        def pyproject_path(self) -> Path:
-            """Declaration file the resolver elected."""
-            ...
-
-        @property
-        def lock_path(self) -> Path:
-            """Lock file the resolver elected."""
-            ...
-
-    @runtime_checkable
     class RuleDeltaSpec(Protocol):
         """Read-only structural contract for rule delta comparison options."""
 
