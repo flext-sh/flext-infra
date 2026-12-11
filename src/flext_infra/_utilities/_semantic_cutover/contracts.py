@@ -17,7 +17,7 @@ from collections.abc import (
     Sequence,
 )
 from functools import lru_cache, partial
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 
 from flext_cli import cli, u
@@ -1272,6 +1272,8 @@ class FlextInfraUtilitiesSemanticContracts(
         The project manifest supplies the distribution identity and Rope supplies the
         module identity. Both must match one declared pair, preventing a rule scoped
         for one package from leaking into another package with an alike source shape.
+        Declared file globs then admit the repository-relative POSIX path, and a path
+        matching an ignore is excluded even when it matches a file glob.
 
         Returns:
             Every candidate resource for an unscoped rule, or its admitted subset.
@@ -1288,6 +1290,13 @@ class FlextInfraUtilitiesSemanticContracts(
         distributions: dict[Path, str] = {}
         for resource in resources:
             path = Path(resource.real_path).resolve()
+            relative = PurePosixPath(path.relative_to(root).as_posix())
+            if rule.scope.files and not any(
+                relative.full_match(pattern) for pattern in rule.scope.files
+            ):
+                continue
+            if any(relative.full_match(pattern) for pattern in rule.scope.ignores):
+                continue
             owner = FlextInfraUtilitiesProjectDiscovery.nearest_project_root(
                 root, path, source_project=project
             )
