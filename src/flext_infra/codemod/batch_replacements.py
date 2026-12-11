@@ -357,6 +357,7 @@ class FlextInfraModReplacements:
         candidate = u.Infra.bind_module_members(
             candidate.decode(c.DEFAULT_ENCODING),
             checkout_root=root,
+            root_package=path.relative_to(root).parts[0],
         ).encode(c.DEFAULT_ENCODING)
         if exact_replacements:
             final: p.Result[str] = r[str].ok(candidate.decode(c.DEFAULT_ENCODING))

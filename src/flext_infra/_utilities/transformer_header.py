@@ -391,14 +391,22 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
         return source
 
     @classmethod
-    def bind_module_members(cls, source: str, *, checkout_root: Path) -> str:
+    def bind_module_members(
+        cls,
+        source: str,
+        *,
+        checkout_root: Path,
+        root_package: str | None = None,
+    ) -> str:
         """Bind each used but unbound member of an imported FLEXT subpackage.
 
         A module-member rewrite turns ``docs.X`` into ``X``; the source still
         imports the subpackage (``from flext_infra import docs``), and the
         subpackage's initializer is the declaration of every name it
         publishes. Each loaded, unbound, published name is imported from that
-        subpackage. Only subpackages of the checkout are followed.
+        subpackage. Only subpackages of the checkout are followed, and the
+        root package's own initializer binds every single-letter name it
+        publishes (``from tests import r``).
 
         Returns:
             Source with every resolvable unqualified member imported.
@@ -428,6 +436,19 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
                     for name in sorted(published - imported)
                     if name in loaded and not cls.alias_locally_bound(source, name)
                 )
+        if root_package is not None:
+            root_initializer = cls._root_initializer(checkout_root, root_package)
+            if root_initializer is not None:
+                published_root = cls._initializer_names(
+                    root_initializer.read_text()
+                )
+                additions.extend(
+                    f"from {root_package} import {name}\n"
+                    for name in sorted(published_root - imported)
+                    if len(name) == 1
+                    and name in loaded
+                    and not cls.alias_locally_bound(source, name)
+                )
         if not additions:
             return source
         header_end = max(
@@ -444,6 +465,20 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
         lines = source.splitlines(keepends=True)
         unique = dict.fromkeys(additions)
         return "".join((*lines[:header_end], *unique, *lines[header_end:]))
+
+    @staticmethod
+    def _root_initializer(checkout_root: Path, root_package: str) -> Path | None:
+        """Return the root package's initializer in the checkout.
+
+        Returns:
+            The initializer path, or None when the checkout lacks it.
+
+        """
+        for candidate_root in (checkout_root / "src", checkout_root):
+            initializer = candidate_root / root_package / c.Infra.INIT_PY
+            if initializer.is_file():
+                return initializer
+        return None
 
     @staticmethod
     def _package_directory(checkout_root: Path, module: str) -> Path | None:
