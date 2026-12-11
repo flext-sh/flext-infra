@@ -12,7 +12,7 @@ from functools import partial
 from pathlib import Path
 from typing import ClassVar, override
 
-from flext_infra import c, m, p, u
+from flext_infra import c, m, p, r, u
 from flext_infra.gates import FlextInfraGates
 from flext_infra.workspace import FlextInfraWorkspaceDetector
 
@@ -26,18 +26,22 @@ class FlextInfraGatesRuntimeIntegrity(FlextInfraGates):
     @staticmethod
     def environment_sync_command(
         uv: Path, python: Path, runtime_root: Path
-    ) -> Sequence[str]:
+    ) -> p.Result[Sequence[str]]:
         """Build the native sync proof over the package set setup provisions.
 
-        The workspace make profile (a ``.gitmodules`` manifest, as the docs
-        scope derives it) syncs every member, so the proof covers them too.
+        The renderer elects the workspace make profile when governed members
+        exist (``workspace_project_paths``); setup then syncs every member, so
+        the proof covers them too. A malformed ``.gitmodules`` fails here.
 
         Returns:
-            The native ``uv sync --check`` command.
+            The native ``uv sync --check`` command, or the topology failure.
 
         """
-        workspace_profile = (runtime_root / c.Infra.GITMODULES).is_file()
-        return (
+        try:
+            workspace_profile = bool(u.Infra.workspace_project_paths(runtime_root))
+        except ValueError as exc:
+            return r[Sequence[str]].fail(str(exc))
+        return r[Sequence[str]].ok((
             str(uv),
             "sync",
             "--check",
@@ -52,7 +56,7 @@ class FlextInfraGatesRuntimeIntegrity(FlextInfraGates):
             str(runtime_root),
             "--python",
             str(python),
-        )
+        ))
 
     def _native_issue(
         self,
@@ -158,6 +162,27 @@ class FlextInfraGatesRuntimeIntegrity(FlextInfraGates):
         )
         python = u.Infra.runtime_python(project_dir, runtime_root=runtime_root)
         uv = u.Infra.managed_mise_binary("uv", runtime_root).unwrap()
+        sync = self.environment_sync_command(uv, python, runtime_root)
+        if sync.failure:
+            return self._build_gate_execution(
+                m.Infra.GateExecutionParams.model_validate({
+                    "project_dir": project_dir,
+                    "verdict": False,
+                    "issues": (
+                        m.Infra.Issue(
+                            file=str(runtime_root),
+                            line=1,
+                            column=1,
+                            code=c.Infra.ToolOutcome.ERROR.value,
+                            message=f"{c.Infra.ENVIRONMENT_SYNC}: {sync.error}",
+                            severity="ERROR",
+                        ),
+                    ),
+                    "raw_output": sync.error or "",
+                    "started": started,
+                }),
+                ctx,
+            ).model_copy(update={"outcome": c.Infra.ToolOutcome.ERROR})
         infra = (str(python), "-m", "flext_infra")
         commands: tuple[tuple[str, Sequence[str]], ...] = (
             (
@@ -186,7 +211,7 @@ class FlextInfraGatesRuntimeIntegrity(FlextInfraGates):
             ),
             (
                 c.Infra.ENVIRONMENT_SYNC,
-                self.environment_sync_command(uv, python, runtime_root),
+                sync.value,
             ),
             (
                 "environment-provenance",
