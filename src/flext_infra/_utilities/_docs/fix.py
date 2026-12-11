@@ -34,16 +34,16 @@ class FlextInfraUtilitiesDocsFix:
             A corrected link target when a simple fix is possible.
 
         """
-        if FlextInfraUtilitiesDocsBase.docs_is_secure_web_url(raw_link):
+        scheme = FlextInfraUtilitiesDocsBase.docs_url_scheme(raw_link)
+        if scheme == c.Infra.DOCS_SECURE_WEB_SCHEME:
             return FlextInfraUtilitiesDocsGithubLinks.docs_rewrite_github_url(
                 raw_link,
                 repository_root=md_file.parent,
             )
         result: str | None = None
-        if not (
-            FlextInfraUtilitiesDocsBase.docs_is_external(raw_link)
-            or raw_link.startswith(c.Infra.DOCS_FRAGMENT_PREFIX)
-        ):
+        # A target with any scheme (``data:``, ``mailto:``...) is a URI, never a
+        # filesystem path: probing it overflows NAME_MAX on inline payloads.
+        if not (scheme or raw_link.startswith(c.Infra.DOCS_FRAGMENT_PREFIX)):
             base = raw_link.split("#", maxsplit=1)[0]
             if (
                 base
