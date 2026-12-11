@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Iterable, Mapping, MutableSequence, Sequence
-from concurrent.futures import ThreadPoolExecutor
 from inspect import getsource
 from pathlib import Path
 from textwrap import dedent, indent
@@ -309,7 +308,9 @@ class FlextInfraValidateFreshImport(s[bool]):
             The resulting ``p.Result[p.Infra.ValidationReport]``.
 
         """
-        workers = config.Infra.codegen.fresh_import_workers
+        workers = u.Infra.pool_width(
+            config.Infra.codegen.fresh_import_workers, items=len(probes)
+        )
         # The deadline is the target's own policy: a consumer whose import is
         # slower declares it in its config/codegen.yaml layer.
         policy = u.Infra.load_codegen_inputs(self.repository_root)
@@ -341,7 +342,7 @@ class FlextInfraValidateFreshImport(s[bool]):
                     u.Cli.error(output.stderr)
             return result
 
-        with ThreadPoolExecutor(max_workers=workers) as executor:
+        with u.Infra.bounded_pool(workers) as executor:
             outcomes = tuple(executor.map(run_probe, enumerate(probes)))
         for probe, smoke in zip(probes, outcomes, strict=True):
             if smoke.failure:
