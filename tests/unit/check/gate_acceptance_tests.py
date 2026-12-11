@@ -129,6 +129,7 @@ class TestsFlextInfraGateAcceptance:
 
     @staticmethod
     @c.Tests.MARK.parametrize("verdict", [False, True])
+    @c.Tests.MARK.slow
     def test_execution_params_round_trip_preserves_independent_verdict(
         tmp_path: Path,
         *,
