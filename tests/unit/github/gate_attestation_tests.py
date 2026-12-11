@@ -75,6 +75,15 @@ class FlextInfraGitAttestationFixtures:
                 "https://github.example/flext/fixture.git",
             ),
         )
+        # Fixture artifacts are never part of the candidate tree.
+        exclude = root / c.GIT_DIR_NAME / "info" / "exclude"
+        exclude.parent.mkdir(parents=True, exist_ok=True)
+        exclude.write_text(
+            "signing_key*\nallowed_signers\nuv.lock\n.reports\n"
+            "invocations.txt\n.venv\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        (root / ".venv").symlink_to(sys.prefix, target_is_directory=True)
         key_path = root / "signing_key"
         tm.ok(
             u.Cli.run_raw(
@@ -358,7 +367,7 @@ class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
     def _capture_receipt(self, root: Path) -> p.Infra.GateCommandEvidence:
         captured = tm.ok(
             u.Infra.git_capture_gate(
-                m.Infra.GateCaptureRequest(repository_root=root),
+                m.Infra.GateCaptureRequest(repository_root=root, gates=c.Infra.LINT),
                 inputs=tm.ok(u.Infra.load_codegen_inputs(root)),
                 load_inputs=u.Infra.load_codegen_inputs,
                 read_runtime_identity=self._runtime_identity,
@@ -832,10 +841,10 @@ class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
         receipt = tm.not_none(captured.receipt)
         evidence = m.Infra.GateCommandEvidence.model_validate_json(receipt.read_bytes())
         tm.that(evidence.commit_sha, none=True)
-        tm.that(evidence.tree_sha, none=True)
-        tm.that(evidence.dirty, none=True)
+        tm.that(evidence.tree_sha, eq="4b825dc642cb6eb9a060e54bf8d69288fbee4904")
+        tm.that(evidence.dirty, eq=True)
         tm.that(evidence.after_commit_sha, none=True)
-        tm.that(evidence.after_dirty, none=True)
+        tm.that(evidence.after_dirty, eq=True)
         tm.that(evidence.process, eq=captured.process)
         tm.that(captured.issues, empty=True)
         signer = tmp_path.with_name(tmp_path.name + "-signer")
@@ -1370,6 +1379,23 @@ class TestsFlextInfraGithubTreeAttestation(FlextInfraGitAttestationFixtures):
     ) -> None:
         """Verification reads only the tag and its receipt blob."""
         allowed = signed_repository_factory(tmp_path)
+        consumer = tmp_path / c.Infra.DEFAULT_SRC_DIR / "consumer.py"
+        consumer.write_text("VALUE = 1\n", encoding=c.DEFAULT_ENCODING)
+        tm.ok(
+            u.Infra.git_add_paths(
+                m.Infra.GitPathsRequest(
+                    repo_root=tmp_path,
+                    paths=(str(consumer.relative_to(tmp_path)),),
+                )
+            )
+        )
+        tm.ok(
+            u.Infra.git_commit(
+                m.Infra.GitCommitRequest(
+                    repo_root=tmp_path, message="test: clean consumer"
+                )
+            )
+        )
         request = self._request(tmp_path)
         created = tm.ok(
             u.Infra.git_create_gate_attestation(request, self._context(tmp_path))

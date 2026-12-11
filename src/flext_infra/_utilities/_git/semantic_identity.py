@@ -33,6 +33,7 @@ class FlextInfraUtilitiesGitSemanticIdentity(FlextInfraUtilitiesGitRepo):
         request: p.Infra.GitRepoRequest,
         *,
         include_status: bool = True,
+        index_file: Path | None = None,
     ) -> p.Result[p.Infra.GitIdentityReport]:
         """Return consolidated Git identity for one repository path.
 
@@ -42,6 +43,8 @@ class FlextInfraUtilitiesGitSemanticIdentity(FlextInfraUtilitiesGitRepo):
         working-tree scan is never executed; the report then carries no
         porcelain and is not dirty by that unread scan. Every consumer that
         judges the working tree keeps the default and its exact evidence.
+        ``index_file`` reads the working-tree status against that index
+        instead of the default one; ``None`` keeps the default index.
 
         Returns:
             Consolidated Git identity for one repository path.
@@ -60,6 +63,7 @@ class FlextInfraUtilitiesGitSemanticIdentity(FlextInfraUtilitiesGitRepo):
                     primary_root=primary.value,
                     requested_path=request.repo_root,
                     include_status=include_status,
+                    index_file=index_file,
                 )
         except GitCommandError as exc:
             return r[p.Infra.GitIdentityReport].fail(str(exc), exception=exc)
@@ -368,6 +372,7 @@ class FlextInfraUtilitiesGitSemanticIdentity(FlextInfraUtilitiesGitRepo):
         primary_root: Path,
         requested_path: Path | None = None,
         include_status: bool = True,
+        index_file: Path | None = None,
     ) -> p.Infra.GitIdentityReport:
         """Collect GitPython-native identity facts into one report.
 
@@ -386,7 +391,8 @@ class FlextInfraUtilitiesGitSemanticIdentity(FlextInfraUtilitiesGitRepo):
         porcelain = ""
         if include_status:
             with repo.git.custom_environment(
-                GIT_OPTIONAL_LOCKS=c.ParserBooleanToken.ZERO
+                GIT_OPTIONAL_LOCKS=c.ParserBooleanToken.ZERO,
+                **({c.Infra.GIT_INDEX_FILE_ENV: str(index_file)} if index_file else {}),
             ):
                 porcelain = repo.git.status("--porcelain", "--untracked-files=all")
         branch = None if repo.head.is_detached else repo.active_branch.name

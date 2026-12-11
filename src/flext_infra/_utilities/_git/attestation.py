@@ -313,18 +313,56 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
         )
 
     @classmethod
-    def _index_tree(cls, root: Path) -> str:
+    def git_commit_index(cls, root: Path) -> Path | None:
+        """Return the commit's own index the hook carried for this repository.
+
+        The carried path counts only when it lies directly in this repository's
+        Git directory, where Git writes every commit index; an index of any
+        other repository, a nested submodule included, is never applied.
+
+        Returns:
+            The resolved commit index, or ``None`` outside a commit hook.
+
+        """
+        carried = os.environ.get(c.Infra.GATE_INDEX_FILE_ENV)
+        if not carried:
+            return None
+        repo = cls._repo(root)
+        index = Path(carried).resolve()
+        return index if index.parent == Path(repo.git_dir).resolve() else None
+
+    @classmethod
+    def _gate_identity(cls, root: Path) -> p.Result[p.Infra.GitIdentityReport]:
+        """Return the attested root's identity against its commit index.
+
+        Returns:
+            The identity report of ``root``.
+
+        """
+        return FlextInfraUtilitiesGitSemanticIdentity.git_identity(
+            m.Infra.GitRepoRequest(repo_root=root),
+            index_file=cls.git_commit_index(root),
+        )
+
+    @classmethod
+    def git_index_tree(cls, root: Path) -> str:
         """Return the tree the next commit records: the index, not ``HEAD``.
 
         The commit hook tests the staged candidate, so the receipt binds the
         tree ``git commit`` is about to write; on a clean checkout it equals
-        ``HEAD^{tree}``.
+        ``HEAD^{tree}``. Inside a commit hook the index is the commit's own
+        temporary index, not the default one.
 
         Returns:
-            The object id of the tree written from the current index.
+            The object id of the tree written from the commit index.
 
         """
-        return str(cls._repo(root).git.write_tree())
+        git = cls._repo(root).git
+        index = cls.git_commit_index(root)
+        with git.custom_environment(
+            **({c.Infra.GIT_INDEX_FILE_ENV: str(index)} if index else {})
+        ):
+            return str(git.write_tree())
 
     @staticmethod
     def _outside_index(porcelain: str) -> bool:
@@ -354,9 +392,7 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
 
         """
         root = request.repository_root
-        identity = FlextInfraUtilitiesGitSemanticIdentity.git_identity(
-            m.Infra.GitRepoRequest(repo_root=root)
-        )
+        identity = cls._gate_identity(root)
         policy = c.Infra.GateAcceptancePolicy(inputs.spec.make.gate_acceptance_policy)
         return m.Infra.GateCaptureStart.model_validate({
             "repository_root": (root),
@@ -365,7 +401,7 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             "intent": (request.intent),
             "repository": (identity.value.origin_remote if identity.success else None),
             "commit_sha": (identity.value.head_oid if identity.success else None),
-            "tree_sha": (cls._index_tree(root) if identity.success else None),
+            "tree_sha": (cls.git_index_tree(root) if identity.success else None),
             "dirty": (
                 cls._outside_index(identity.value.porcelain)
                 if identity.success
@@ -459,9 +495,7 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
         """
         started = request.started
         root = started.repository_root
-        after = FlextInfraUtilitiesGitSemanticIdentity.git_identity(
-            m.Infra.GitRepoRequest(repo_root=root)
-        )
+        after = cls._gate_identity(root)
         issue: str | None = None
         if inputs.failure:
             issue = inputs.error
@@ -599,7 +633,9 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             "after_repository": (after.origin_remote if after is not None else None),
             "after_commit_sha": (after.head_oid if after is not None else None),
             "after_tree_sha": (
-                cls._index_tree(started.repository_root) if after is not None else None
+                cls.git_index_tree(started.repository_root)
+                if after is not None
+                else None
             ),
             "after_dirty": (
                 cls._outside_index(after.porcelain) if after is not None else None
