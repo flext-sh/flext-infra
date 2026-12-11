@@ -545,10 +545,6 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
             root,
             declared_files=tuple(projected.values()),
         ) as source_project:
-            import os as _os
-
-            if _os.environ.get("FLEXT_TRACE_LAZY_MEMO"):
-                u.Cli.info(f"lazy-memo scaffold root={root} declared={len(projected)}")
             exports = FlextInfraCodegenLazyInit(
                 repository_root=root, project_scope_roots=(root,)
             ).plan_files(source_project=source_project)

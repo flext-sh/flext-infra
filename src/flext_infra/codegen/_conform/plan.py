@@ -377,12 +377,6 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
 
         """
         key: tuple[object, ...] = (id(snapshot), root.resolve(), module)
-        import os as _os
-
-        if _os.environ.get("FLEXT_TRACE_LAZY_MEMO"):
-            from flext_infra import u as _u
-
-            _u.Cli.info(f"lazy-memo workspace key={key} hit={key in self.state.lazy_init_plans}")
         remembered = self.state.lazy_init_plans.get(key)
         if remembered is not None:
             return r[tuple[p.Infra.CodegenFilePlan, ...]].ok(remembered)

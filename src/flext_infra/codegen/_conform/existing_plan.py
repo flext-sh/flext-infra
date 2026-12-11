@@ -628,6 +628,27 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         if active is None:
             message = "projected exports require the run snapshot"
             raise RuntimeError(message)
+        remembered = self.state.lazy_init_plans.get(
+            (id(active), root.resolve(), None)
+        )
+        if selection is None and remembered is not None:
+            # The workspace plan already read this snapshot: when every
+            # declared initializer carries exactly its planned bytes, the
+            # projection is that plan and planning it again reads nothing new.
+            planned = {plan.path: plan for plan in remembered}
+            if all(
+                (owner := planned.get(plan.path)) is not None
+                and owner.desired_content == plan.desired_content
+                for plan in declared_files
+                if plan.path.name == c.Infra.INIT_PY
+            ):
+                return r[tuple[p.Infra.CodegenFilePlan, ...]].ok(
+                    tuple(
+                        planned[plan.path]
+                        for plan in declared_files
+                        if plan.path.name == c.Infra.INIT_PY
+                    )
+                )
         return FlextInfraCodegenLazyInit.plan_candidate(
             root, declared_files=declared_files, snapshot=active, selection=selection
         )
@@ -815,12 +836,6 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
             msg = "lazy-init planning requires the run's workspace snapshot"
             raise RuntimeError(msg)
         key: tuple[object, ...] = (id(snapshot), root.resolve(), None)
-        import os as _os
-
-        if _os.environ.get("FLEXT_TRACE_LAZY_MEMO"):
-            from flext_infra import u as _u
-
-            _u.Cli.info(f"lazy-memo repo key={key} hit={key in self.state.lazy_init_plans}")
         planned = self.state.lazy_init_plans.get(key)
         if planned is None:
             produced = FlextInfraCodegenLazyInit(
