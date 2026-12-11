@@ -19,94 +19,6 @@ class FlextInfraUtilitiesGitAttestationEvidence(FlextInfraUtilitiesGitRepo):
     """Admit original receipts and producer reports before a gate is attested."""
 
     @classmethod
-    def _original_gate_evidence(
-        cls,
-        repo_root: Path,
-        request: p.Infra.GateAttestationCreateRequest
-        | p.Infra.GateAttestationVerifyRequest,
-    ) -> p.Result[tuple[p.Infra.GateCommandEvidence, p.Infra.GateReportEvidence]]:
-        result_type = r[tuple[p.Infra.GateCommandEvidence, m.Infra.GateReportEvidence]]
-        path = (
-            request.receipt
-            if request.receipt.is_absolute()
-            else repo_root / request.receipt
-        )
-        if ".." in path.parts or not path.is_relative_to(repo_root):
-            return result_type.fail(
-                "original receipt must remain inside its repository"
-            )
-        original = u.Cli.atomic_read_binary_file_state(path, required=True)
-        if original.failure:
-            return result_type.from_failure(original)
-        content = original.value.content
-        if content is None:
-            return result_type.fail("required original receipt has no captured bytes")
-        try:
-            evidence = m.Infra.GateCommandEvidence.model_validate_json(
-                content,
-            )
-        except ValueError as exc:
-            return result_type.fail(str(exc), exception=exc)
-        return result_type.ok((
-            evidence,
-            m.Infra.GateReportEvidence(
-                path=path.relative_to(repo_root),
-                digest=f"sha256:{u.Cli.sha256_bytes(content)}",
-                kind=c.Infra.GateEvidenceReportKind.RECEIPT,
-            ),
-        ))
-
-    @classmethod
-    def _accepted_gate_evidence(
-        cls,
-        repo_root: Path,
-        evidence: p.Infra.GateExecutionFacts,
-        *,
-        phase: c.Infra.CheckPhase = c.Infra.CheckPhase.COMPLETE,
-    ) -> p.Result[bool]:
-        if evidence.gate == c.Infra.VERB_CHECK and evidence.intent.phase != phase:
-            return r[bool].fail(
-                "original checker phase does not prove required stage acceptance"
-            )
-        process = evidence.process
-        digest_matches = evidence.result_digest == (
-            "sha256:" + u.Cli.sha256_content(process.model_dump_json(round_trip=True))
-        )
-        process_incomplete = (
-            process.timed_out
-            or process.forwarded_signal is not None
-            or process.raw_return_code < 0
-            or process.raw_return_code not in {0, 1}
-        )
-        if (
-            not digest_matches
-            or evidence.native_outcome == c.Infra.ToolOutcome.ERROR
-            or process_incomplete
-            or (
-                evidence.native_outcome == c.Infra.ToolOutcome.CLEAN
-                and process.raw_return_code != 0
-            )
-        ):
-            return r[bool].fail(
-                "original gate execution has no complete accepted evidence"
-            )
-        observed = cls._original_report_outcome(repo_root, evidence)
-        if observed.failure:
-            return r[bool].from_failure(observed)
-        if observed.value != evidence.native_outcome:
-            return r[bool].fail(
-                "original native classification differs from its reports"
-            )
-        if (
-            evidence.policy == c.Infra.GateAcceptancePolicy.CLEAN
-            and observed.value != c.Infra.ToolOutcome.CLEAN
-        ):
-            return r[bool].fail(
-                "original reports have findings under clean-quality policy"
-            )
-        return r[bool].ok(value=True)
-
-    @classmethod
     def _original_report_outcome(
         cls,
         repo_root: Path,
@@ -336,18 +248,6 @@ class FlextInfraUtilitiesGitAttestationEvidence(FlextInfraUtilitiesGitRepo):
                 f"original report digest does not match: {report.path}"
             )
         return r[bytes].ok(content)
-
-    @classmethod
-    def _verified_report_evidence(
-        cls,
-        repo_root: Path,
-        reports: Sequence[p.Infra.GateReportEvidence],
-    ) -> p.Result[bool]:
-        for report in reports:
-            original = cls._report_bytes(repo_root, report)
-            if original.failure:
-                return r[bool].from_failure(original)
-        return r[bool].ok(value=True)
 
 
 __all__: list[str] = ["FlextInfraUtilitiesGitAttestationEvidence"]
