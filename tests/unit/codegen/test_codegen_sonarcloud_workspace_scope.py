@@ -108,6 +108,9 @@ class TestsFlextInfraCodegenSonarcloudWorkspaceScope:
         native_tests = c.Infra.CODEMOD_CONFIG_RELPATH.parent / test_directory
         (member / native_tests).mkdir(parents=True)
         declaration = member / c.CONFIG_DIR_NAME / c.Infra.CODEGEN_CONFIG_FILENAME
+        declaration.parent.mkdir(parents=True, exist_ok=True)
+        if not declaration.exists():
+            tm.ok(u.Cli.yaml_dump(declaration, {}))
         tm.ok(
             u.Cli.yaml_dump(
                 declaration,
@@ -164,10 +167,14 @@ class TestsFlextInfraCodegenSonarcloudWorkspaceScope:
         )
         native = u.Cli.yaml_load_mapping(native_config)
         test_configs = u.type_adapter(Sequence[t.JsonMapping]).validate_python(
-            native[c.Infra.CODEMOD_TEST_CONFIGS_KEY], strict=True,
+            native[c.Infra.CODEMOD_TEST_CONFIGS_KEY],
+            strict=True,
         )
         test_directories = tuple(
-            (native_config.parent / tm.instance(item[c.Infra.CODEMOD_TEST_DIR_KEY], str))
+            (
+                native_config.parent
+                / tm.instance(item[c.Infra.CODEMOD_TEST_DIR_KEY], str)
+            )
             .relative_to(infra_project_root)
             .as_posix()
             for item in test_configs
