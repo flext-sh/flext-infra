@@ -202,11 +202,6 @@ Infra:
       # that one module path; every other module keeps the rule.
       ruff.lint.per-file-ignores:
       - [ '**/_protocols/pydantic.py', [ too-many-arguments ] ]
-      # A generated initializer declares its exports as the literal
-      # ``_LAZY_IMPORTS`` dict (``__all__`` is derived from it), so the plain
-      # ``TYPE_CHECKING`` imports that mirror it for type checkers are reexports
-      # Ruff cannot see through ``tuple(_LAZY_IMPORTS)``.
-      - [ '**/__init__.py', [ unused-import ] ]
       # Generated protocol mirrors preserve the owning model's member names
       # verbatim: a capitalized Pydantic field (``Mise``, ``Gitignore``) must
       # stay capitalized in the read-only `p.*` contract, so the function-name
@@ -470,24 +465,7 @@ Infra:
           # authorization (tracker-key, or operator-words + date + channel) and
           # changes (checker, rule, old, new). A missing authorization or root
           # fails.
-          diagnostic-path-exceptions:
-          - root: '**/__init__.py'
-            rationale: >-
-              A generated initializer derives ``__all__`` from its literal
-              ``_LAZY_IMPORTS`` (``__all__ = tuple(_LAZY_IMPORTS)``), which
-              Pyrefly cannot resolve statically; the literal dict is the
-              export declaration.
-            authorization:
-              operator-words: >-
-                Coloque em tooling para o que for preciso nos inits + Exceção
-                só em inits
-              date: '2026-12-10'
-              channel: claude-code session
-            changes:
-            - checker: pyrefly
-              rule: unresolvable-dunder-all
-              old: error
-              new: ignore
+          diagnostic-path-exceptions: []
       pytest:
         # An item deadline measures the test call. Fixture teardown, collection
         # and plugin bookkeeping (for example incremental-selection
