@@ -129,7 +129,7 @@ class FlextInfraUtilitiesDocsBuild:
                 created=created,
             ).unwrap()
             u.Cli.verify_guarded_directory_chain(plan, created)
-            result = u.Cli.run_checked(
+            result = u.Cli.run(
                 (
                     sys.executable,
                     "-m",
@@ -142,7 +142,7 @@ class FlextInfraUtilitiesDocsBuild:
                     "--site-dir",
                     str(site_dir),
                 ),
-                cwd=settings.parent,
+                m.Cli.RunRequest(cwd=settings.parent),
             )
             try:
                 result.unwrap()
