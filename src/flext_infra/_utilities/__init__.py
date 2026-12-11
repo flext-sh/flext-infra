@@ -36,6 +36,9 @@ if TYPE_CHECKING:
     from flext_infra._utilities.enforcement_catalog import (
         FlextInfraUtilitiesEnforcementCatalog,
     )
+    from flext_infra._utilities.execution_budget import (
+        FlextInfraUtilitiesExecutionBudget,
+    )
     from flext_infra._utilities.facade_components import (
         FlextInfraUtilitiesFacadeComponents,
     )
@@ -200,6 +203,7 @@ __all__: tuple[str, ...] = (
     "FlextInfraUtilitiesDiscovery",
     "FlextInfraUtilitiesDocs",
     "FlextInfraUtilitiesEnforcementCatalog",
+    "FlextInfraUtilitiesExecutionBudget",
     "FlextInfraUtilitiesFacadeComponents",
     "FlextInfraUtilitiesFacadeMembers",
     "FlextInfraUtilitiesFacadeNamespace",
@@ -295,6 +299,7 @@ install_lazy_exports(
         "FlextInfraUtilitiesDiscovery": ".discovery",
         "FlextInfraUtilitiesDocs": ".docs",
         "FlextInfraUtilitiesEnforcementCatalog": ".enforcement_catalog",
+        "FlextInfraUtilitiesExecutionBudget": ".execution_budget",
         "FlextInfraUtilitiesFacadeComponents": ".facade_components",
         "FlextInfraUtilitiesFacadeMembers": ".facade_members",
         "FlextInfraUtilitiesFacadeNamespace": ".facade_namespace",
@@ -381,6 +386,7 @@ install_lazy_exports(
         "FlextInfraUtilitiesDiscovery",
         "FlextInfraUtilitiesDocs",
         "FlextInfraUtilitiesEnforcementCatalog",
+        "FlextInfraUtilitiesExecutionBudget",
         "FlextInfraUtilitiesFacadeComponents",
         "FlextInfraUtilitiesFacadeMembers",
         "FlextInfraUtilitiesFacadeNamespace",

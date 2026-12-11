@@ -168,6 +168,15 @@ class FlextInfraModelsGates(FlextInfraModelsDuplication):
             ),
         ] = None
         reports_dir: Annotated[Path, m.Field(description="Reports output directory")]
+        parallel_share: Annotated[
+            t.PositiveInt | None,
+            m.Field(
+                description=(
+                    "Width the calling wave left to this gate (its worker share); "
+                    "absent lets the gate use the whole execution budget"
+                ),
+            ),
+        ] = None
         apply_fixes: Annotated[
             bool,
             m.Field(description="Execute supported repairs instead of checking"),

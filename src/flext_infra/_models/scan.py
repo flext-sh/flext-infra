@@ -256,6 +256,15 @@ class FlextInfraModelsScan:
                 ),
             ),
         ] = None
+        parallel_share: Annotated[
+            t.PositiveInt | None,
+            m.Field(
+                description=(
+                    "Width the calling wave left to this scan (its worker share); "
+                    "absent lets the scan use the whole execution budget"
+                ),
+            ),
+        ] = None
 
     class ModScanFindingReference(ModScanFinding):
         """Serialized occurrence referencing the report's authenticated inventory."""

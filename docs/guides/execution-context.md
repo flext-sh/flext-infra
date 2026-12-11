@@ -3277,29 +3277,57 @@ candidate remains invalid. Both routes use the same marker scanner.
 enter it in their own process, and the generated Make recipes carry no `timeout`
 prefix for these verbs.
 
-- The queue lives in `$XDG_STATE_HOME/flext/gate-admission/` (default
-  `~/.local/state/flext/gate-admission/`) and is shared by every checkout and lane of
+- The queue lives in `$XDG_STATE_HOME/flext/gate-admission/v<schema>/` (default
+  `~/.local/state/flext/gate-admission/v<schema>/`, `<schema>` being
+  `c.Infra.GATE_ADMISSION_SCHEMA_VERSION`). Each ticket schema owns its directory and
+  a writer never creates or reads a file in another schema's directory, so
+  flext-infra versions that disagree on the ticket format never share a queue; the
+  legacy unversioned directory is retired once the fleet pin has advanced. Tests
+  isolate the queue with `XDG_STATE_HOME` in a temporary directory. It is shared by every checkout and lane of
   the user on that host. Each `<sequence>.json` ticket names its gate, pid and
   repository.
-- `Infra.gate_admission` in `config/infra.yaml` declares the capacity (`capacity_normal`,
-  and `capacity_high` when `FLEXT_GATE_ADMISSION_PRESSURE_FILE` publishes a high or
-  critical level), the heartbeat ceiling and the budgets of generation,
-  modification and `converge` (the extra budget a converging local check adds for
-  its gen, fix and fmt phases; operator order 2026-12-05). Check arms the largest
-  declared budget of the gates it runs; tests keep the deadline of the pytest runner.
-- `capacity_full` (`config/infra.yaml`, operator order 2026-12-05) caps the queue at one
-  while any live holder or the requester is a full gate (`check-full`, `tests-full`,
-  `mod-full`; `mod-full` is an unselected `make mod`); the effective capacity is the
-  smaller of it and the pressure capacity. Every heavy verb holds one ticket for its
-  whole run: `make check` converges generation, repair and formatting inside the
-  admitted check route, so the child `make` inherits the ticket. No recipe is ever
+- `Infra.execution_budget` in `config/infra.yaml` (operator order 2026-12-10) declares
+  what one agent-run command may use: `memory_gib`, `max_parallel` (the ceiling of
+  every worker pool and xdist worker count), `load_per_cpu_ceiling` (2.0 load per
+  host CPU, counted from `/proc/cpuinfo` so `PYTHON_CPU_COUNT` never changes it), `load_source`
+  (the absolute path of the load-average file; it has one declaration, validated as
+  absolute, and no model default) and `admission_wait_seconds`.
+  `Infra.gate_admission` declares the capacity (one run per host, the whole execution
+  budget), the heartbeat ceiling and the budgets of generation, modification and
+  `converge` (the extra budget a converging local check adds for its gen, fix and fmt
+  phases; operator order 2026-12-05). Check arms the largest declared budget of the
+  gates it runs; tests keep the deadline of the pytest runner.
+- While the 1-minute load per host CPU read from `load_source` is above
+  `load_per_cpu_ceiling`, or the host-pressure level of the published snapshot is
+  not normal, the host is hot and no waiter is admitted, even with no holder. The
+  snapshot path resolves from `make.admission.pressure_file` under
+  `$XDG_STATE_HOME`; `FLEXT_GATE_ADMISSION_PRESSURE_FILE` only overrides it, and the
+  Makefile exports it only when the file exists. An expired or missing snapshot never
+  makes the host hot: it logs one WARNING per snapshot (path and mtime, recorded in
+  the `pressure-warned` marker of the queue directory). A snapshot that exists but is
+  corrupt or half-written fails loud (`ValueError` naming its path). A waiter that has not been admitted after
+  `admission_wait_seconds` (operator decision: the timeout is kept) fails with a
+  typed `TimeoutError` naming its route and each holder's gate, pid, checkout and
+  age. Every limit (`admission_wait_seconds`, `capacity`, `load_per_cpu_ceiling`,
+  the budget) is declared in config, has no model default and is overridden through
+  the standard config layers. Every verb holds one ticket
+  for its whole run: `make check` converges generation, repair and formatting inside
+  the admitted check route, so the child `make` inherits the ticket. No recipe is ever
   wrapped in `systemd-run --user`: doing it is a grave offense (operator order
-  2026-12-08), so there is no cgroup scope, no `MemoryMax` and no `CPUQuota`.
-  `max_processes: 2` in `config/codegen.yaml` sizes each recipe's Python worker
-  pools through `PYTHON_CPU_COUNT`.
-  A converging local check is admitted as a mutating gate
-  (`check-converge`, `check-full-converge`), so two of them on overlapping
-  workspaces serialize.
+  2026-12-08), so there is no cgroup scope, no `MemoryMax` and no `CPUQuota`; the
+  Make admission prelude exports `PYTHON_CPU_COUNT` with the verb's declared CPUs and
+  `u.Infra.process_cpus` reads it.
+- `u.Infra.pool_width`, `u.Infra.bounded_pool` and `u.Infra.worker_share` are the only
+  owners of worker pools and CPU counts (rule `ban-unbounded-pool`, which covers
+  `src/`, `tests/` and `scripts/`). A width declared elsewhere is only a request: the
+  pool width is the request bounded by `max_parallel`, by the process CPUs and by
+  `memory_gib` over the per-worker memory. The remaining width is explicit: a pool
+  built by `bounded_pool` reports the `share` each worker may still spend, and a
+  worker that builds an inner pool passes it as `remaining`, so the workers times
+  their inner pools stay within `min(max_parallel, process CPUs)`.
+- A converging local check is admitted as a mutating gate
+  (`check-converge`, `check-full-converge`); with one run per host, two of them
+  serialize.
 - A waiter prints its position and the current holders on stderr each time they
   change, and is admitted only when a slot is free and no live ticket is ahead of it.
 - The budget is armed after admission through the flext-cli process deadline
@@ -3310,12 +3338,21 @@ prefix for these verbs.
 - A gate started inside an admitted gate inherits `FLEXT_GATE_ADMISSION_TICKET` and
   neither queues nor arms a second budget.
 - A dead holder frees its slot when the next waiter looks at the queue: no process
-  holds its liveness lock. A live holder is never reclaimed, whatever its heartbeat
-  age, so a long generation always finishes under the ticket it was admitted with.
-  The owner renews its heartbeat for its whole declared budget (at most
-  `heartbeat_seconds`, at least several renewals before the deadline); the heartbeat
-  is diagnostic, never ownership. A renewal that fails expires the route's own
-  deadline, and a vanished ticket fails the admission.
+  holds its liveness lock. A live holder is not reclaimed while its heartbeat is
+  younger than its run budget. The owner renews its heartbeat for its whole declared
+  budget (at most `heartbeat_seconds`, at least several renewals before the
+  deadline). A renewal that fails expires the route's own deadline, and a vanished
+  ticket fails the admission.
+- A holder past its ticket's `deadline_at`, or whose heartbeat is older than its run
+  budget, is hung. Under the queue lock the first waiter that finds it records
+  `expired_at` in the ticket and sends `SIGALRM` (the signal the route deadline arms)
+  to the owner alone. Once the termination reserve has passed, one `SIGKILL` goes to
+  the holder after `killed_at` is recorded, so it is never killed twice: to every
+  member of its process group when it leads its own group, otherwise to the holder and
+  its descendants only. Each signal goes through a pidfd pinned after the process's
+  start time matched the one recorded in the ticket, so a reused pid is never
+  signalled; a mismatch is reported once and recorded as `mismatch_at`. A `/proc`
+  read that fails for any reason other than the process being gone propagates.
 - A full-weight run that succeeded in a checkout is refused before it queues while
   its repeat window in `Infra.gate_admission.repeat` is open: `make check-full`
   (or `make check CHECK_PHASE=complete`),

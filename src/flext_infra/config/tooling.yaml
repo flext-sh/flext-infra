@@ -552,11 +552,12 @@ Infra:
           cosmos-docgen:
             workers: 4
           # dc-finan measured 2026-11-13 (20 cores, shared host): cold suite,
-          # 528 passed + 104 subtests, -n 8 289 s, -n 16 183 s. The critical
-          # path is two suites still spawning `python -m`; their in-process
-          # cure lowers the run and then this ceiling is re-measured.
+          # 528 passed + 104 subtests, -n 8 289 s, -n 16 183 s. Operator order
+          # 2026-12-10 caps every run at execution_budget.max_parallel, so the
+          # ceiling is that cap; the in-process cure of the two suites that
+          # still spawn `python -m` is what lowers the run now.
           dc-finan:
-            workers: 16
+            workers: 4
           # The measured ceiling for this suite; higher ceilings regressed the
           # cold run because per-window dispatch overhead dominates.
           flext-infra:

@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Sequence
-from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING
 
 from flext_infra import FlextInfraCli, config
@@ -251,7 +250,7 @@ class TestsFlextInfraWorkspaceCheckCli:
         historical = reports_root / c.Infra.CHECK_REPORT_MARKDOWN_FILENAME
         historical.write_text("Unowned history.\n", encoding="utf-8")
         if parallel:
-            with ThreadPoolExecutor(max_workers=2) as pool:
+            with u.Infra.bounded_pool(2, items=2) as pool:
                 futures = [pool.submit(u.Cli.run_raw, command) for _ in range(2)]
                 outputs = [tm.ok(future.result()) for future in futures]
         else:

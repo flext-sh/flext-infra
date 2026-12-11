@@ -1,0 +1,98 @@
+id: ban-unbounded-pool
+snapshots:
+  cpus = os.cpu_count():
+    labels:
+    - source: os.cpu_count()
+      style: primary
+      start: 7
+      end: 21
+  cpus = os.process_cpu_count() or 1:
+    labels:
+    - source: os.process_cpu_count()
+      style: primary
+      start: 7
+      end: 29
+  pool = ProcessPoolExecutor():
+    labels:
+    - source: ProcessPoolExecutor()
+      style: primary
+      start: 7
+      end: 28
+  pool = ThreadPoolExecutor(max_workers=4):
+    labels:
+    - source: ThreadPoolExecutor(max_workers=4)
+      style: primary
+      start: 7
+      end: 40
+  pool = concurrent.futures.ThreadPoolExecutor(max_workers=len(tools)):
+    labels:
+    - source: concurrent.futures.ThreadPoolExecutor(max_workers=len(tools))
+      style: primary
+      start: 7
+      end: 68
+  pool = futures.ProcessPoolExecutor(max_workers=cpus):
+    labels:
+    - source: futures.ProcessPoolExecutor(max_workers=cpus)
+      style: primary
+      start: 7
+      end: 52
+  "run_in_signal_wave(jobs, max_workers=4)":
+    labels:
+    - source: max_workers=4
+      style: primary
+      start: 25
+      end: 38
+    - source: max_workers
+      style: secondary
+      start: 25
+      end: 36
+  "run_in_signal_wave(jobs, max_workers=len(jobs))":
+    labels:
+    - source: max_workers=len(jobs)
+      style: primary
+      start: 25
+      end: 46
+    - source: max_workers
+      style: secondary
+      start: 25
+      end: 36
+  "run_in_signal_wave(jobs, max_workers=self._gate_parallelism(len(jobs)))":
+    labels:
+    - source: max_workers=self._gate_parallelism(len(jobs))
+      style: primary
+      start: 25
+      end: 70
+    - source: max_workers
+      style: secondary
+      start: 25
+      end: 36
+  "run_in_signal_wave(jobs, max_workers=u.Infra.pool_width(1) + 9)":
+    labels:
+    - source: max_workers=u.Infra.pool_width(1) + 9
+      style: primary
+      start: 25
+      end: 62
+    - source: max_workers
+      style: secondary
+      start: 25
+      end: 36
+  "run_in_signal_wave(jobs, max_workers=u.Infra.pool_width(1) + len(jobs))":
+    labels:
+    - source: max_workers=u.Infra.pool_width(1) + len(jobs)
+      style: primary
+      start: 25
+      end: 70
+    - source: max_workers
+      style: secondary
+      start: 25
+      end: 36
+  "run_in_signal_wave(jobs, max_workers=wave_width)":
+    labels:
+    - source: max_workers=wave_width
+      style: primary
+      start: 25
+      end: 47
+    - source: max_workers
+      style: secondary
+      start: 25
+      end: 36

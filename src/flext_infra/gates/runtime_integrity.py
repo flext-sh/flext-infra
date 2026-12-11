@@ -171,7 +171,7 @@ class FlextInfraGatesRuntimeIntegrity(FlextInfraGates):
                     partial(self._waved_execution, name, command, project_dir, ctx)
                     for name, command in commands
                 ),
-                max_workers=len(commands),
+                max_workers=u.Infra.pool_width(len(commands), items=len(commands)),
                 signal_wave=ctx.signal_wave,
             )
             components.update(

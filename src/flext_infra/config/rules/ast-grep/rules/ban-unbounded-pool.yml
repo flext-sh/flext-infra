@@ -1,0 +1,55 @@
+# Operator order 2026-12-10 (flext-bz6n1): every run fits the declared
+# execution budget (2 vCPU, 8 GiB, parallelism 4). A pool built from a literal
+# width or from the host CPU count ignored that budget and loaded the host.
+# `u.Infra.pool_width` / `u.Infra.bounded_pool` size every pool from the
+# `execution_budget` block and `u.Infra.process_cpus` is the only reader of the
+# CPU count; the single helper module is `_utilities/execution_budget.py`.
+id: ban-unbounded-pool
+language: Python
+severity: error
+files:
+  - "flext-infra/src/flext_infra/**/*.py"
+  - "src/flext_infra/**/*.py"
+  # First-class code under the same budget: flext-infra's own tests and
+  # scripts size their pools and read CPUs through the same owner.
+  - "**/tests/**/*.py"
+  - "**/scripts/**/*.py"
+ignores:
+  # The one module that owns pool construction and the CPU count.
+  - "**/_utilities/execution_budget.py"
+rule:
+  any:
+    - pattern: ThreadPoolExecutor($$$ARGS)
+    - pattern: ProcessPoolExecutor($$$ARGS)
+    - pattern: $MODULE.ThreadPoolExecutor($$$ARGS)
+    - pattern: $MODULE.ProcessPoolExecutor($$$ARGS)
+    - pattern: os.cpu_count()
+    - pattern: os.process_cpu_count()
+    - pattern: multiprocessing.cpu_count()
+    - pattern: multiprocessing.Pool($$$ARGS)
+    - pattern: multiprocessing.pool.ThreadPool($$$ARGS)
+    # A literal or ad-hoc width: only a value computed by the budget's own
+    # `pool_width(...)` / `bounded_pool(...)` is the budgeted form; a
+    # self-named helper (`*_parallelism(...)`, a `wave_width` name) is not.
+    - all:
+        - kind: keyword_argument
+        - has:
+            field: name
+            regex: ^max_workers$
+        - not:
+            has:
+              field: value
+              kind: call
+              has:
+                field: function
+                regex: ^(?:u\.Infra\.)?(?:pool_width|bounded_pool)$
+message: >-
+  Pool construction and CPU counting belong to the execution-budget helper:
+  size the pool with `u.Infra.pool_width(...)` or build it with
+  `u.Infra.bounded_pool(...)`, and read CPUs through `u.Infra.process_cpus()`,
+  so no run exceeds the declared `execution_budget` (max_parallel); a
+  `max_workers=` value must come from `u.Infra.pool_width(...)`.
+  Detection only: the width and per-worker cost are typed decisions.
+metadata:
+  enforce: [ENFORCE-129]
+  owner: flext-infra
