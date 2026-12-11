@@ -5162,7 +5162,8 @@ from the typed codegen specification.
 Each receipt binds the converged worktree tree: the tree written from a scratch copy of
 the index after `git add -A`, so unstaged and untracked files are in it and the real
 index is untouched (the scratch `add -A` writes their blobs into the object database as
-unreachable objects, which `git gc` collects). It equals `HEAD^{tree}` on a clean checkout. `dirty` means
+unreachable objects, which `git gc` collects). It equals `HEAD^{tree}` on a clean
+checkout. `dirty` means
 submodule dirt only: a submodule entry that `git status --porcelain=v2
 --ignore-submodules=none` lists (moved commit, modified or untracked content, gitlink
 added or removed, or an added repository at any depth), because the tree records a
@@ -5171,7 +5172,8 @@ clean. A dirty candidate is refused at admission, and the same predicate runs be
 after the gate. Every Git command the capture runs is bounded by
 `git_command_timeout_seconds`, and a Git failure fails the capture; the residual limit
 is that GitPython's own object-database reads (`head.commit`, `is_valid`,
-`active_branch`) and `Git.refresh` are not bounded by that setting. The commit hook runs `check-primary` and `tests-primary`, so
+`active_branch`) and `Git.refresh` are not bounded by that setting. The commit hook runs
+`check-primary` and `tests-primary`, so
 one commit records one receipt per gate (ADR-038 decision 7, attestation amendment
 2026-12-04). Infra produces receipts only: signing, tag publication, verification and
 admission belong to the attestation signer named by ADR-037, which reads these
