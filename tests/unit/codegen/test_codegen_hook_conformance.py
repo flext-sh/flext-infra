@@ -194,7 +194,13 @@ class TestsFlextInfraCodegenHookConformance:
         )
 
         tm.that(process.outcome.raw_return_code, ne=0)
-        tm.that(process.stderr, has="workspace interpreter is not provisioned")
+        # Direnv, when active, refuses first with the envrc owner's message;
+        # otherwise the Makefile interpreter requirement refuses.
+        refusals = (
+            "workspace interpreter is not provisioned",
+            "missing environment interpreter",
+        )
+        tm.that(any(text in process.stderr for text in refusals), eq=True)
 
     def test_check_and_apply_never_overwrite_foreign_hook_shims(
         self,

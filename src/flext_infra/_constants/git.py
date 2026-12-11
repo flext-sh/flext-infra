@@ -56,6 +56,10 @@ class FlextInfraConstantsGit:
         PYTEST_DIAGNOSTICS = "pytest_diagnostics"
         PYTEST_CONTEXT = "pytest_context"
 
+    GATE_INDEX_FILE_ENV: ClassVar[str] = "FLEXT_INFRA_GATE_INDEX_FILE"
+    "Non-Git carrier of the commit's index path across the hook's Git env unset."
+    GIT_INDEX_FILE_ENV: ClassVar[str] = "GIT_INDEX_FILE"
+    "Native Git variable selecting the index a command reads."
     GATE_CAPTURE_START_FILENAME: ClassVar[str] = "capture-start.json"
     "Private original invocation and candidate checkpoint."
     GATE_ORIGINAL_RECEIPT_FILENAME: ClassVar[str] = "original-receipt.json"

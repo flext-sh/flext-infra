@@ -360,6 +360,12 @@ class FlextInfraModelsCodegenRender(FlextInfraModelsCodegenLazyInit):
             m.Field(description="Canonical workflow command contract"),
         ]
 
+        @m.computed_field
+        @property
+        def gate_index_env(self) -> str:
+            """Non-Git variable carrying the commit index past the Git env unset."""
+            return c.Infra.GATE_INDEX_FILE_ENV
+
     class GitHookRenderSpec(FlextInfraModelsConfigContract.ConfigContract):
         """Typed input consumed by the generated Git hook validator."""
 
