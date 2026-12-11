@@ -17,15 +17,11 @@ if TYPE_CHECKING:
     )
 
 
-__all__: tuple[str, ...] = ("TestsFlextInfraRefactorImportNormalizationOrder",)
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "TestsFlextInfraRefactorImportNormalizationOrder": (
+        ".test_infra_refactor_import_normalization_order"
+    ),
+}
+__all__ = ("TestsFlextInfraRefactorImportNormalizationOrder",)
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "TestsFlextInfraRefactorImportNormalizationOrder": (
-            ".test_infra_refactor_import_normalization_order"
-        ),
-    },
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

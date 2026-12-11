@@ -133,14 +133,14 @@ class FlextInfraWorkspaceCheckGates(FlextInfraWorkspaceCheckUnion):
                 self._report_gate_execution(gate.gate_id, execution)
                 if ctx.check_progress is not None:
                     ctx.check_progress(target.path, results[target.path])
-        return m.Infra.LoopOutcome(
-            results=tuple(results.values()),
-            failed=sum(
+        return m.Infra.LoopOutcome.model_validate({
+            "results": tuple(results.values()),
+            "failed": sum(
                 any(not execution.result.passed for execution in result.gates.values())
                 for result in results.values()
             ),
-            total_elapsed=time.monotonic() - started,
-        )
+            "total_elapsed": time.monotonic() - started,
+        })
 
     def _run_project_phase(
         self,
@@ -223,15 +223,15 @@ class FlextInfraWorkspaceCheckGates(FlextInfraWorkspaceCheckUnion):
                 execution.interrupted for execution in project_result.gates.values()
             ) or (project_failed and fail_fast):
                 break
-        return m.Infra.LoopOutcome(
-            results=tuple(results.values()),
-            failed=failed,
-            total_elapsed=(
+        return m.Infra.LoopOutcome.model_validate({
+            "results": tuple(results.values()),
+            "failed": failed,
+            "total_elapsed": (
                 time.monotonic()
                 - loop_start
                 + (0.0 if previous is None else previous.total_elapsed)
             ),
-        )
+        })
 
     @staticmethod
     def _gate_parallelism(stage_count: int) -> int:

@@ -69,20 +69,6 @@ class FlextInfraProtocolsCodegenLazyInit:
             ...
 
         @property
-        def class_members(self) -> Mapping[str, Sequence[str]]:
-            """Names each defined class body binds, in order."""
-            ...
-
-        @property
-        def class_standin_defects(self) -> Mapping[str, Sequence[str]]:
-            """Structural member projected from the owning model.
-
-            Constructs of each defined class body a stand-in cannot represent
-            (ADR-018 stand-in composition law, rule 5).
-            """
-            ...
-
-        @property
         def values(self) -> Mapping[str, str]:
             """Source text of each assigned top-level value."""
             ...
@@ -116,8 +102,6 @@ class FlextInfraProtocolsCodegenLazyInit:
         imports: dict[str, str]
         classes: dict[str, Sequence[str]]
         class_exports: dict[str, Sequence[str] | None]
-        class_members: dict[str, Sequence[str]]
-        class_standin_defects: dict[str, Sequence[str]]
         values: dict[str, str]
         exports: list[str | None] | None
 
@@ -203,43 +187,11 @@ class FlextInfraProtocolsCodegenLazyInit:
             ...
 
         @property
-        def eager_dunders(self) -> t.LazyAliasMap:
-            """Structural member projected from the owning model.
-
-            Dunder exports bound eagerly right after the lazy installer. Required
-            for the ``__version__.py`` submodule case where the submodule name
-            collides with the dunder string it exports — the first submodule load
-            rebinds the package attribute to the module, so only an eager binding
-            pins the canonical string; running after the installer lets the
-            submodule consume the package's own facades without an initialization
-            cycle.
-            """
-            ...
-
-        @property
         def child_packages_for_lazy(self) -> Sequence[str]:
             """Structural member projected from the owning model.
 
             Importable direct child packages recorded as metadata; their symbols are
             not reexported by an ancestor.
-            """
-            ...
-
-        @property
-        def deferred_exports(self) -> Sequence[str]:
-            """Structural member projected from the owning model.
-
-            Facade-composed class exports published as stand-ins; their members and
-            bases are resolved at run time from the code.
-            """
-            ...
-
-        @property
-        def deferred_instances(self) -> Sequence[str]:
-            """Structural member projected from the owning model.
-
-            Declared configuration-root exports published as stand-ins that build
-            the root on first attribute read.
             """
             ...
 
@@ -474,46 +426,18 @@ class FlextInfraProtocolsCodegenLazyInit:
             ...
 
         @property
-        def eager_binding_lines(self) -> str:
-            """Structural member projected from the owning model.
-
-            Runtime-only eager dunder bindings emitted after the lazy installer, so
-            the bound submodule may consume the package's own facades while its
-            static contract stays in TYPE_CHECKING.
-            """
-            ...
-
-        @property
         def type_checking_lines(self) -> str:
             """Static declarations for public lazy exports."""
             ...
 
         @property
-        def exports_tuple(self) -> t.NonEmptyStr:
-            """Canonical rendered root ``__all__`` tuple."""
-            ...
-
-        @property
         def lazy_export_mapping(self) -> t.NonEmptyStr:
-            """Literal elected export-to-target installer argument."""
+            """Literal ``_LAZY_IMPORTS = {...}`` initializer assignment."""
             ...
 
         @property
-        def deferred_exports_argument(self) -> str:
-            """Structural member projected from the owning model.
-
-            Line-prefixed ``deferred_members`` installer argument naming the stand-
-            in exports; empty when the package defers none.
-            """
-            ...
-
-        @property
-        def deferred_instances_call(self) -> str:
-            """Structural member projected from the owning model.
-
-            ``defer_lazy_instances`` call bound after the installer; empty when the
-            package defers no configuration root.
-            """
+        def lazy_export_all(self) -> t.NonEmptyStr:
+            """Literal ``__all__ = (...)`` tuple of the mapping keys."""
             ...
 
     @runtime_checkable

@@ -185,7 +185,32 @@ class TestsFlextInfraManagedConflictRecovery:
         the superproject merge unresolvable through the canonical surface.
         """
         pyproject = tm.ok(u.Infra.pyproject_managed_file())
-        tm.ok("tool.uv" in pyproject.conflict_sections)
+        tm.that(
+            u.Infra.toml_section_is_owned("tool.uv", pyproject.conflict_sections),
+            eq=False,
+        )
+        tm.that(
+            u.Infra.toml_section_is_owned(
+                "tool.uv.link-mode",
+                pyproject.conflict_sections,
+            ),
+            eq=True,
+        )
+        custom_uv = '[tool.uv]\nindex-strategy = "first-index"\n'
+        managed_uv = custom_uv + 'link-mode = "copy"\n'
+        tm.that(
+            tm.ok(u.Infra.pyproject_regeneration_source(managed_uv)),
+            eq=custom_uv,
+        )
+        recovered = tm.ok(
+            u.Infra.recover_managed_toml(
+                custom_uv
+                + '<<<<<<< HEAD\nlink-mode = "copy"\n'
+                + '=======\nlink-mode = "clone"\n>>>>>>> incoming\n',
+                conflict_sections=pyproject.conflict_sections,
+            ),
+        )
+        tm.that(recovered, eq=managed_uv)
         tm.ok("build-system" in pyproject.conflict_sections)
         tm.that(pyproject.preserve_project_keys, empty=False)
         tm.that(pyproject.overwrite_project_keys, empty=False)

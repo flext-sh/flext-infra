@@ -7,26 +7,59 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from flext_infra import FlextInfraCli
-from tests import t, tm
+from tests import c, m, p, t, tm, u
 
 
+@c.Tests.MARK.usefixtures("restore_logging")
 class TestsFlextInfraInfraMain:
     """Behavior contract for test_infra_main."""
 
     @staticmethod
-    def test_main_returns_error_when_no_args() -> None:
-        """Test main returns error when no args."""
-        tm.that(FlextInfraCli.infra_main([]), eq=1)
+    @c.Tests.MARK.parametrize(
+        ("args", "status", "message"),
+        [
+            u.Tests.param([], 1, "missing command group", id="no-args"),
+            u.Tests.param(["--help"], 0, None, id="help"),
+            u.Tests.param(
+                ["unknown"], 1, "unknown group 'unknown'", id="unknown-group"
+            ),
+            u.Tests.param(
+                ["workspace"],
+                1,
+                "missing subcommand for group 'workspace'",
+                id="missing-subcommand",
+            ),
+        ],
+    )
+    def test_main_finalizes_input_status_once(
+        args: t.StrSequence,
+        status: int,
+        message: str | None,
+        capsys: t.Tests.CaptureFixture[str],
+    ) -> None:
+        """Keep help and status while each failed exit emits one native FATAL."""
+        records: list[p.LoggingRecord] = []
+        u.configure_structlog(
+            settings=m.StructlogOptions(
+                async_logging=False, observers=(records.append,)
+            ),
+        )
 
-    @staticmethod
-    def test_main_help_flag_returns_zero() -> None:
-        """Test main help flag returns zero."""
-        tm.that(FlextInfraCli.infra_main(["--help"]), eq=0)
+        tm.that(FlextInfraCli.infra_main(args), eq=status)
 
-    @staticmethod
-    def test_main_unknown_group_returns_error() -> None:
-        """Test main unknown group returns error."""
-        tm.that(FlextInfraCli.infra_main(["unknown"]), eq=1)
+        captured = capsys.readouterr()
+        tm.that(captured.out, has="Usage:")
+        terminal = [
+            record for record in records if record.level == c.LogLevel.CRITICAL.lower()
+        ]
+        if message is None:
+            tm.that(terminal, eq=[])
+            return
+        tm.that(len(terminal), eq=1)
+        tm.that(terminal[0].message, eq=message)
+        tm.that(terminal[0].context["error_code"], eq=c.ErrorCode.VALIDATION_ERROR)
+        tm.that(terminal[0].exception, none=True)
+        tm.that(captured.err, has=message)
 
     @staticmethod
     def test_main_help_lists_core_groups(

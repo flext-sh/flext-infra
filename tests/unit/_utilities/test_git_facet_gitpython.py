@@ -155,8 +155,8 @@ class TestsFlextInfraGitFacet(_NativeGitHistory):
         tm.ok(
             u.Infra.git_retire_index_file(
                 m.Infra.GitIndexRetirementRequest.model_validate({
-                    "repo_root": (repository),
-                    "entry": (entry),
+                    "repo_root": repository,
+                    "entry": entry,
                 }),
             ),
         )
@@ -220,6 +220,47 @@ class TestsFlextInfraGitFacet(_NativeGitHistory):
         )
         tm.fail(rejected)
         tm.that(rejected.exception, is_=ValueError)
+        tm.that(self._lane_bytes(repository), eq=before)
+
+    def test_retire_index_artifact_preserves_another_writer_lock(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """A busy index lock preserves its owner and every repository byte."""
+        repository = u.Tests.git_repository(tmp_path, "consumer")
+        artifact = repository / "runtime.json"
+        artifact.write_text('{"initial": true}\n', encoding=c.DEFAULT_ENCODING)
+        u.Tests.git_run(repository, "add", "--", artifact.name)
+        captured = tm.ok(
+            u.Infra.git_capture_index_file(
+                m.Infra.GitRelativePathRequest(
+                    repo_root=repository,
+                    relative_path=artifact.name,
+                ),
+            ),
+        )
+        entry = tm.not_none(captured.entry)
+        index = Path(
+            u.Tests.git_capture(
+                repository,
+                "rev-parse",
+                "--path-format=absolute",
+                "--git-path",
+                "index",
+            ).strip(),
+        )
+        index.with_name(f"{index.name}.lock").write_bytes(
+            b"another writer owns this lock\n"
+        )
+        before = self._lane_bytes(repository)
+        rejected = u.Infra.git_retire_index_file(
+            m.Infra.GitIndexRetirementRequest.model_validate({
+                "repo_root": (repository),
+                "entry": (entry),
+            }),
+        )
+        tm.fail(rejected)
+        tm.that(rejected.exception, is_=OSError)
         tm.that(self._lane_bytes(repository), eq=before)
 
     @staticmethod

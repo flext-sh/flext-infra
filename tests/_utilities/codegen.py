@@ -312,7 +312,7 @@ class TestsFlextInfraUtilitiesCodegen(
     @staticmethod
     def write_lazy_init_version_module(package_root: Path) -> None:
         """Write a version module fixture for lazy-export tests."""
-        (package_root / "__version__.py").write_text(
+        (package_root / "version.py").write_text(
             ('__version__ = "0.1.0"\n__version_info__ = (0, 1, 0)\n'),
             encoding=c.Infra.ENCODING_DEFAULT,
         )

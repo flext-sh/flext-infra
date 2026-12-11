@@ -19,8 +19,7 @@ from pathlib import Path
 
 import pytest
 
-from flext_infra import FlextInfraConfig
-from tests import c, m, p, tm, u
+from tests import FlextInfraCli, FlextInfraConfig, c, m, p, tm, u
 from tests.fixtures import TestsFlextInfraGateAdmissionHolder
 
 pytestmark = c.Tests.MARK.slow
@@ -216,12 +215,32 @@ class TestsFlextInfraGateAdmission:
     def test_native_gate_preserves_child_status(
         cls, tmp_path: Path, status: int
     ) -> None:
-        """The public route preserves the native status and working directory."""
+        """Keep the child status, working directory and one terminal failure."""
         output = cls._native_gate(
             tmp_path, f"import os, sys; print(os.getcwd()); sys.exit({status})", "5"
         )
         tm.that(output.outcome.raw_return_code, eq=status)
         tm.that(str(tmp_path) in output.stdout, eq=True)
+        entries = [
+            m.ConfigMap.model_validate_json(line) for line in output.stderr.splitlines()
+        ]
+        fatal_events = [
+            entry
+            for entry in entries
+            if entry.get("level") == c.LogLevel.CRITICAL.lower()
+        ]
+        if status == c.Infra.PROCESS_SUCCESS_EXIT_CODE:
+            tm.that(fatal_events, eq=[])
+            return
+        tm.that(len(fatal_events), eq=1)
+        tm.that(fatal_events[0].get("event"), eq=f"Process exited with code {status}")
+        tm.that(fatal_events[0].get("error_code"), eq=c.Infra.PROCESS_EXIT_ERROR_CODE)
+        tm.that(
+            fatal_events[0].get("error_data"),
+            eq=m.Infra.ProcessExit(
+                exit_code=status, classification="failure"
+            ).model_dump(),
+        )
 
     @classmethod
     @pytest.mark.slow
@@ -238,9 +257,14 @@ class TestsFlextInfraGateAdmission:
         """Invoke the installed CLI against an isolated admission queue.
 
         Returns:
-            The native route output, including its shell status.
+            The native route output with JSON logging and its shell status.
 
         """
+        settings_type = tm.instance(
+            FlextInfraCli.runtime_bootstrap_options().settings_type,
+            p.ModelType,
+        )
+        env_prefix = tm.instance(settings_type.model_config.get("env_prefix"), str)
         return tm.ok(
             u.Cli.run_raw(
                 [
@@ -259,7 +283,10 @@ class TestsFlextInfraGateAdmission:
                 ],
                 timeout=10,
                 options=m.Cli.ProcessOptions(
-                    env=cls._environment(tmp_path, "normal"),
+                    env={
+                        **cls._environment(tmp_path, "normal"),
+                        f"{env_prefix}LOGGING_PROFILE": "json",
+                    },
                     remove_env_keys=[c.Infra.GATE_ADMISSION_TICKET_ENV],
                 ),
             )

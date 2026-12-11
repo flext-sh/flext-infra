@@ -1,11 +1,20 @@
+{% macro generation_path_filter() -%}
+. == "Makefile" or . == "pyproject.toml" or . == ".mise.toml" or
+. == ".envrc" or . == ".pre-commit-config.yaml" or
+test("^\\.github/workflows/[A-Za-z0-9_.-]+\\.ya?ml$")
+{%- endmacro %}
   infra-maintenance:
     if: >-
       {% raw %}${{ github.event_name == 'issue_comment' && github.event.issue.pull_request &&
-          startsWith(github.event.comment.body, '/infra-maintain ') }}{% endraw %}
+          (startsWith(github.event.comment.body, '/infra-maintain ') ||
+           startsWith(github.event.comment.body, '/infra-generate ')) }}{% endraw %}
     permissions:
       contents: read
       pull-requests: read
     runs-on: ubuntu-latest
+    outputs:
+      operation: {% raw %}${{ steps.admit.outputs.operation }}{% endraw %}
+      sha: {% raw %}${{ steps.admit.outputs.sha }}{% endraw %}
     steps:
       - name: Admit the exact head of a same-repository PR
         id: admit
@@ -14,8 +23,9 @@
         run: |
           set -euo pipefail
           command=$(jq -r .comment.body "$GITHUB_EVENT_PATH")
-          [[ "$command" =~ ^/infra-maintain\ ([0-9a-f]{40})$ ]]
-          sha=${BASH_REMATCH[1]}
+          [[ "$command" =~ ^/infra-(maintain|generate)\ ([0-9a-f]{40})$ ]]
+          operation=${BASH_REMATCH[1]}
+          sha=${BASH_REMATCH[2]}
           actor=$(jq -r .comment.user.login "$GITHUB_EVENT_PATH")
           permission=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$actor/permission" --jq .permission)
           [[ "$permission" == admin || "$permission" == write ]]
@@ -23,6 +33,7 @@
           gh api "repos/$GITHUB_REPOSITORY/pulls/$number" |
             jq -e --arg repo "$GITHUB_REPOSITORY" --arg sha "$sha" '
               .state == "open" and .head.repo.full_name == $repo and .head.sha == $sha'
+          echo "operation=$operation" >> "$GITHUB_OUTPUT"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
       - uses: {{ github_actions["checkout"].repository }}@{{ github_actions["checkout"].version }}
@@ -37,6 +48,7 @@
           make setup
 
       - name: Generate and qualify native dependency outputs
+        if: {% raw %}${{ steps.admit.outputs.operation == 'maintain' }}{% endraw %}
         run: |
           set -euo pipefail
           for component in makefile pyproject; do
@@ -49,6 +61,87 @@
           test -z "$(git ls-files --others --exclude-standard)"
           mkdir "$RUNNER_TEMP/native-output"
           cp Makefile pyproject.toml uv.lock mise.lock "$RUNNER_TEMP/native-output/"
+
+      - name: Generate and qualify locked projections
+        if: {% raw %}${{ steps.admit.outputs.operation == 'generate' }}{% endraw %}
+        run: |
+          set -euo pipefail
+          components=(makefile pyproject mise-config envrc workflows)
+          .venv/bin/python - "${components[@]}" > "$RUNNER_TEMP/native-destinations.json" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          from flext_infra import c, codegen, u
+
+          spec = u.Infra.load_codegen_inputs(Path.cwd()).unwrap().spec
+          destinations = set()
+          for name in sys.argv[1:]:
+              contract = codegen.FlextInfraCodegenConform.Generate.surface_contract(
+                  c.Infra.CodegenConformSurface(name), codegen=spec
+              )
+              if contract.destinations is None:
+                  raise ValueError(f"generation requires a bounded surface: {name}")
+              destinations.update(contract.destinations)
+          print(json.dumps(sorted(destinations)))
+          PY
+          jq -e 'type == "array" and length > 0 and all(.[]; {{ generation_path_filter() | indent(10) }})' \
+            "$RUNNER_TEMP/native-destinations.json"
+          jq -r '.[]' "$RUNNER_TEMP/native-destinations.json" > "$RUNNER_TEMP/native-destinations"
+          mapfile -t outputs < "$RUNNER_TEMP/native-destinations"
+          snapshot() {
+            for path in "$@"; do
+              if [[ -f "$path" && ! -L "$path" ]]; then
+                stat --format='%a' -- "$path"
+                git hash-object --no-filters -- "$path"
+              else
+                [[ ! -e "$path" && ! -L "$path" ]]
+                printf 'absent\n'
+              fi
+            done
+          }
+          for lock in uv.lock mise.lock; do
+            [[ -f "$lock" && ! -L "$lock" ]]
+          done
+          snapshot uv.lock mise.lock > "$RUNNER_TEMP/native-locks.before"
+          for pass in 1 2; do
+            for component in "${components[@]}"; do
+              .venv/bin/flext-infra codegen generate --root "$PWD" --scope self --what "$component"
+            done
+            snapshot uv.lock mise.lock > "$RUNNER_TEMP/native-locks.after"
+            cmp "$RUNNER_TEMP/native-locks.before" "$RUNNER_TEMP/native-locks.after"
+            snapshot "${outputs[@]}" > "$RUNNER_TEMP/native-projections.$pass"
+          done
+          cmp "$RUNNER_TEMP/native-projections.1" "$RUNNER_TEMP/native-projections.2"
+          make setup
+          make check
+          snapshot uv.lock mise.lock > "$RUNNER_TEMP/native-locks.after"
+          cmp "$RUNNER_TEMP/native-locks.before" "$RUNNER_TEMP/native-locks.after"
+          snapshot "${outputs[@]}" > "$RUNNER_TEMP/native-projections.qualified"
+          cmp "$RUNNER_TEMP/native-projections.2" "$RUNNER_TEMP/native-projections.qualified"
+          exclusions=()
+          for path in "${outputs[@]}"; do
+            exclusions+=(":(top,literal,exclude)$path")
+          done
+          git diff --exit-code HEAD -- . "${exclusions[@]}"
+          git diff --cached --exit-code
+          git ls-files --others --exclude-standard > "$RUNNER_TEMP/native-untracked"
+          while IFS= read -r path; do
+            jq -e --arg path "$path" 'index($path) != null' "$RUNNER_TEMP/native-destinations.json"
+          done < "$RUNNER_TEMP/native-untracked"
+          mkdir "$RUNNER_TEMP/native-output"
+          for path in "${outputs[@]}"; do
+            if [[ -f "$path" && ! -L "$path" ]]; then
+              [[ "$(stat --format='%a' -- "$path")" == 644 ]]
+              jq -Rs --arg path "$path" '{path:$path,mode:"100644",type:"blob",content:.}' "$path"
+            else
+              [[ ! -e "$path" && ! -L "$path" ]]
+              tracked=$(git ls-files -- ":(literal)$path")
+              if [[ -n "$tracked" ]]; then
+                jq -n --arg path "$path" '{path:$path,mode:"100644",type:"blob",sha:null}'
+              fi
+            fi
+          done | jq -s . > "$RUNNER_TEMP/native-output/tree.json"
 
       - uses: {{ github_actions["upload-artifact"].repository }}@{{ github_actions["upload-artifact"].version }}
         with:
@@ -68,10 +161,11 @@
       - name: Prepare an immutable candidate for connector publication
         env:
           GH_TOKEN: {% raw %}${{ github.token }}{% endraw %}
+          OPERATION: {% raw %}${{ needs.infra-maintenance.outputs.operation }}{% endraw %}
+          PARENT_SHA: {% raw %}${{ needs.infra-maintenance.outputs.sha }}{% endraw %}
         run: |
           set -euo pipefail
-          command=$(jq -r .comment.body "$GITHUB_EVENT_PATH")
-          parent=${command#'/infra-maintain '}
+          parent=$PARENT_SHA
           number=$(jq -r .issue.number "$GITHUB_EVENT_PATH")
           api="repos/$GITHUB_REPOSITORY"
           gh api "$api/pulls/$number" |
@@ -79,10 +173,21 @@
               .state == "open" and .head.repo.full_name == $repo and .head.sha == $parent'
           gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n native-output -D native
           base=$(gh api "$api/git/commits/$parent" --jq .tree.sha)
-          for path in Makefile pyproject.toml uv.lock mise.lock; do
-            test -f "native/$path" && test ! -L "native/$path" || exit 1
-            jq -Rs --arg path "$path" '{path:$path,mode:"100644",type:"blob",content:.}' "native/$path"
-          done | jq -s --arg base "$base" '{base_tree:$base,tree:.}' > tree.json
+          if [[ "$OPERATION" == maintain ]]; then
+            for path in Makefile pyproject.toml uv.lock mise.lock; do
+              test -f "native/$path" && test ! -L "native/$path" || exit 1
+              jq -Rs --arg path "$path" '{path:$path,mode:"100644",type:"blob",content:.}' "native/$path"
+            done | jq -s --arg base "$base" '{base_tree:$base,tree:.}' > tree.json
+          else
+            [[ "$OPERATION" == generate ]]
+            jq -e 'type == "array" and
+              (map(.path) | length == (unique | length)) and
+              all(.[]; .type == "blob" and .mode == "100644" and
+                (.path | {{ generation_path_filter() | indent(16) }}) and
+                ((has("content") and (.content | type == "string") and (has("sha") | not)) or
+                 (has("sha") and .sha == null and (has("content") | not))))' native/tree.json
+            jq --arg base "$base" '{base_tree:$base,tree:.}' native/tree.json > tree.json
+          fi
           tree=$(gh api "$api/git/trees" --input tree.json --jq .sha)
           if [[ "$tree" == "$base" ]]; then
             echo "Native outputs already match $parent" >> "$GITHUB_STEP_SUMMARY"

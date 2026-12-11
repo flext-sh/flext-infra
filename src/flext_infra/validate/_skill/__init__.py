@@ -17,11 +17,9 @@ if TYPE_CHECKING:
     )
 
 
-__all__: tuple[str, ...] = ("FlextInfraValidateSkillRuleRunner",)
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextInfraValidateSkillRuleRunner": ".rule_runner",
+}
+__all__ = ("FlextInfraValidateSkillRuleRunner",)
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {"FlextInfraValidateSkillRuleRunner": ".rule_runner"},
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

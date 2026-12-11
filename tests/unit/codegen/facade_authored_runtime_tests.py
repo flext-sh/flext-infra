@@ -327,7 +327,6 @@ class TestsFlextInfraGeneratedRuntime:
                 "Path": ("pathlib", "Path"),
                 "LOCAL_SENTINEL": (f"{namespace}.{provider.stem}", "LOCAL_SENTINEL"),
             },
-            eager_dunders={},
         )
         with u.Infra.codemod_workspace_snapshot(root) as snapshot:
             project = snapshot.engine

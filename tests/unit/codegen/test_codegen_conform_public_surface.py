@@ -15,7 +15,7 @@ from pathlib import Path
 from flext_infra import FlextInfraConfig, config, infra
 from flext_infra.codegen import FlextInfraCodegenConform, FlextInfraCodegenMakeBootstrap
 from flext_infra.services import FlextInfraCodegenRoutes
-from tests import c, m, p, tm, u
+from tests import c, m, p, t, tm, u
 from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
 
 pytestmark = [c.Tests.MARK.slow]
@@ -173,20 +173,59 @@ class TestsFlextInfraCodegenConformPublicSurface:
     def test_make_bootstrap_check_is_repeatable_and_read_only(
         infra_git_repo: Path,
     ) -> None:
-        """Init qualifies unchanged Make output without full gen or effects."""
+        """Init restores coherent bootstrap inputs and preserves overlays and locks."""
         root = infra_git_repo
         TestsFlextInfraConformSupport.seed_infra_package_tree(root)
+        codegen = tm.ok(u.Infra.load_codegen_inputs(root)).spec
+        mise = root / c.Infra.MISE_TOML_FILENAME
+        mise.write_text(
+            f'[tools]\n"{codegen.toolchain.mise_selector}" = "0.0.0"\n',
+            encoding=c.DEFAULT_ENCODING,
+        )
+        legacy_envrc = 'eval "$("${HOME}/.local/bin/mise" env --shell bash)"\n'
+        (root / c.Infra.ENVRC_FILENAME).write_text(
+            legacy_envrc, encoding=c.DEFAULT_ENCODING
+        )
+        node_version = "26"
+        project_tools: t.JsonDict = {"node": {"version": node_version}}
+        overlay = root / c.CONFIG_DIR_NAME / "tooling.yaml"
+        overlay.parent.mkdir(exist_ok=True)
+        tm.ok(
+            u.Cli.yaml_dump(
+                overlay, {"ManagedArtifacts": {"Mise": {"tools": project_tools}}}
+            )
+        )
+        locked_inputs = tuple(
+            tm.ok(u.Cli.atomic_read_binary_file_state(root / name, required=False))
+            for name in (c.Infra.MISE_LOCK_FILENAME, c.Infra.UV_LOCK_FILENAME)
+        )
         tm.ok(FlextInfraCodegenMakeBootstrap(repository_root=root).execute())
-        makefile = root / c.Infra.MAKEFILE_FILENAME
+        tools = u.Tests.toml_table_at(
+            mise.read_text(encoding=c.DEFAULT_ENCODING), "tools"
+        )
+        tm.that(
+            tools[codegen.toolchain.mise_selector], eq=codegen.toolchain.mise_version
+        )
+        tm.that(tools["node"], eq=node_version)
+        tm.that(
+            (root / c.Infra.ENVRC_FILENAME).read_text(encoding=c.DEFAULT_ENCODING),
+            lacks=legacy_envrc,
+        )
+        tm.ok(u.Cli.atomic_verify_binary_file_states(locked_inputs))
         for _ in range(2):
-            before = tm.ok(u.Cli.atomic_read_binary_file_state(makefile, required=True))
+            before = tuple(
+                tm.ok(u.Cli.atomic_read_binary_file_state(root / name, required=True))
+                for name in codegen.templates.artifact_closure(
+                    c.Infra.MAKEFILE_BOOTSTRAP_DESTINATIONS
+                )
+            )
             tm.ok(
                 FlextInfraCodegenMakeBootstrap(
                     repository_root=root,
                     check_only=True,
                 ).execute(),
             )
-            tm.ok(u.Cli.atomic_verify_binary_file_states((before,)))
+            tm.ok(u.Cli.atomic_verify_binary_file_states((*locked_inputs, *before)))
             rejected = infra.codegen_conform(
                 u.Tests.conform_request(
                     root,
@@ -197,6 +236,7 @@ class TestsFlextInfraCodegenConformPublicSurface:
             )
             tm.ok(rejected.failure)
             tm.ok(FlextInfraCodegenMakeBootstrap(repository_root=root).execute())
+            tm.ok(u.Cli.atomic_verify_binary_file_states((*locked_inputs, *before)))
 
     @staticmethod
     def test_bootstrap_check_rejects_output_drift_without_republishing(

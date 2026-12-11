@@ -549,17 +549,6 @@ class FlextInfraModelsConfigMake(
                 description="Inherited selectors excluded from native project execution"
             ),
         ]
-        github_credential_command: Annotated[
-            tuple[t.NonEmptyStr, ...],
-            m.Field(
-                min_length=1,
-                description=(
-                    "Declared local GitHub credential command: selected once, "
-                    "outside CI, when the caller exports no GitHub token and "
-                    "its executable is installed; its failure stops the verb"
-                ),
-            ),
-        ]
         setup_timeout_seconds: Annotated[
             int,
             m.Field(
@@ -621,69 +610,11 @@ class FlextInfraModelsConfigMake(
                         raise ValueError(msg)
                 return self
 
-        class ExecutorEnvironmentSpec(FlextInfraModelsConfigContract.ConfigContract):
-            """Isolated environment running ``make upg``'s residual flext-infra step.
-
-            Native uv syncs it from the project's frozen lock, selecting only the
-            dependency group that pins flext-infra and never installing the
-            project itself, so the step imports neither the project's source nor
-            the runtime environment. It is a uv-created virtual environment of
-            its own, never ``<RUNTIME_ROOT>/.venv`` and never a Mise base
-            interpreter.
-            """
-
-            directory: Annotated[
-                Path,
-                m.Field(description="Runtime-root-relative executor environment"),
-            ]
-            dependency_group: Annotated[
-                t.NonEmptyStr,
-                m.Field(
-                    description="Dependency group whose frozen closure pins flext-infra"
-                ),
-            ]
-
-            @m.model_validator(mode="after")
-            def _validate_directory(self) -> Self:
-                """Keep the executor inside its runtime root, apart from ``.venv``.
-
-                Returns:
-                    The resulting ``Self``.
-
-                Raises:
-                    ValueError: If the directory is absolute, escapes the root,
-                        or names the runtime environment.
-
-                """
-                parts = self.directory.parts
-                if (
-                    self.directory.is_absolute()
-                    or not parts
-                    or ".." in parts
-                    or parts[0] == c.Infra.ENVIRONMENT_DIRECTORY
-                ):
-                    msg = (
-                        "executor_environment.directory must be a relative path "
-                        "inside the runtime root, outside the runtime "
-                        f"environment: {self.directory}"
-                    )
-                    raise ValueError(msg)
-                return self
-
         testmon_cache: Annotated[
             TestmonCacheSpec,
             m.Field(
                 description="Testmon's native database filename and runner paths",
                 default_factory=TestmonCacheSpec,
-            ),
-        ]
-        executor_environment: Annotated[
-            ExecutorEnvironmentSpec,
-            m.Field(
-                description=(
-                    "Isolated environment that runs the residual flext-infra "
-                    "upgrade step without importing the project"
-                )
             ),
         ]
         gate_acceptance_policy: Annotated[

@@ -188,35 +188,35 @@ class FlextInfraPytestRunnerBase(s[int]):
             fixture = FlextInfraPytestFixtureElection.elect(context, declaration)
             runtime_tree_roots = declaration.runtime_trees
         checkout = fixture.checkout_root if fixture is not None else root
-        return cls(
-            repository_root=root,
-            started_at_monotonic=started_at_monotonic,
-            tooling=tooling,
-            termination_grace_seconds=tooling.tools.pytest.termination_grace_seconds,
-            target=cache.target_directory,
-            target_file=target_file,
-            reports=Path(
+        return cls.model_validate({
+            "repository_root": root,
+            "started_at_monotonic": started_at_monotonic,
+            "tooling": tooling,
+            "termination_grace_seconds": tooling.tools.pytest.termination_grace_seconds,
+            "target": cache.target_directory,
+            "target_file": target_file,
+            "reports": Path(
                 u.Infra.env_value(
                     c.Infra.PYTEST_ENV_REPORTS,
                     str(cache.reports_directory),
                 ),
             ),
-            fixture=fixture,
-            fixture_runtime_tree_roots=runtime_tree_roots,
-            testmon_db=(
+            "fixture": fixture,
+            "fixture_runtime_tree_roots": runtime_tree_roots,
+            "testmon_db": (
                 checkout / cache.database_filename
                 if execution_mode.records_testmon
                 else None
             ),
-            config_receipts=(
+            "config_receipts": (
                 checkout / cache.config_receipts_directory
                 if execution_mode.records_testmon
                 else None
             ),
-            ci_context=u.Infra.env_value(make.ci.variable) == make.ci.value,
-            profile_enabled=settings.Infra.profile,
-            harness_marker=harness_marker,
-        )
+            "ci_context": u.Infra.env_value(make.ci.variable) == make.ci.value,
+            "profile_enabled": settings.Infra.profile,
+            "harness_marker": harness_marker,
+        })
 
     def _fixture_runner_for_mode(
         self, execution_mode: c.Infra.PytestExecutionMode

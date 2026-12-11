@@ -448,6 +448,15 @@ class FlextInfraModelsCodegenRender(FlextInfraModelsCodegenLazyInit):
                 ),
             ),
         ]
+        rule_test_dirs: Annotated[
+            tuple[t.NonEmptyStr, ...],
+            m.Field(
+                description=(
+                    "Repository-relative test directories declared by owned "
+                    "rule catalogs, including their generated snapshots"
+                ),
+            ),
+        ] = ()
         workspace_subprojects: Annotated[
             tuple[t.NonEmptyStr, ...],
             m.Field(

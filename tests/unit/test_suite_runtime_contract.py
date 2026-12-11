@@ -12,8 +12,7 @@ from pathlib import Path
 from flext_cli import FlextCliSettings
 
 from flext_infra import config
-from flext_infra.workspace import FlextInfraBindingService
-from tests import p, tm, u
+from tests import FlextInfraBindingService, p, tm, u
 
 
 class TestsFlextInfraSuiteRuntimeContract:

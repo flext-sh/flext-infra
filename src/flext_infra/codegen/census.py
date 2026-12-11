@@ -115,12 +115,12 @@ class FlextInfraCodegenCensus(s[str]):
                 return r[tuple[p.Infra.CensusReport, ...]].from_failure(parsed)
             violations = parsed.value
             reports.append(
-                m.Infra.CensusReport(
-                    project=project.name,
-                    violations=violations,
-                    total=len(violations),
-                    fixable=u.count(violations, lambda violation: violation.fixable),
-                ),
+                m.Infra.CensusReport.model_validate({
+                    "project": project.name,
+                    "violations": violations,
+                    "total": len(violations),
+                    "fixable": u.count(violations, lambda violation: violation.fixable),
+                }),
             )
         return r[tuple[p.Infra.CensusReport, ...]].ok(tuple(reports))
 

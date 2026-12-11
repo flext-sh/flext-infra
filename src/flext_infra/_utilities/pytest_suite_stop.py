@@ -33,7 +33,9 @@ import signal
 import time
 from types import FrameType
 
-from flext_infra import p, t, u
+from flext_cli import u
+
+from flext_infra import p, t
 from flext_infra._utilities import FlextInfraUtilitiesPytest
 
 

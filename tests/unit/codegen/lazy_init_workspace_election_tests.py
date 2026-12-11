@@ -11,7 +11,7 @@ from pathlib import Path
 
 from tests import c, p, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = [c.Tests.MARK.slow, c.Tests.MARK.usefixtures("isolated_gate_admission")]
 
 
 class TestsFlextInfraLazyInitWorkspaceElection:

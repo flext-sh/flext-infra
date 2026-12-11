@@ -340,6 +340,30 @@ class TestsFlextInfraLazyInitAliasInheritance:
         tm.that(u.Tests.run_lazy_init(repository_root, check_only=True), eq=0)
 
     @staticmethod
+    def test_upstream_letters_survive_regeneration_of_a_literal_map_parent(
+        tmp_path: Path,
+    ) -> None:
+        """Letters a generated parent only maps (no static import) stay entries.
+
+        The parent's initializer binds ``r``, ``d``, ``e``, ``h`` and ``x``
+        solely through its literal ``_LAZY_IMPORTS``; regeneration follows that
+        map to the declaring module and keeps them as entries of the parent.
+        """
+        repository_root, child_root = u.Tests.create_lazy_init_workspace(
+            tmp_path,
+            project_name="flext-literal-parent",
+            package_name="flext_literal_child",
+        )
+        sources = _external_parent_child_sources(
+            repository_root,
+            child_root,
+            class_name="FlextLiteralParentChildConstants",
+        )
+
+        tm.that(sources.get("flext_cli", ()), has=["d", "e", "h", "r", "x"])
+        tm.that(u.Tests.run_lazy_init(repository_root, check_only=True), eq=0)
+
+    @staticmethod
     def test_letters_cross_a_namespace_directory_intermediate_facade(
         tmp_path: Path,
     ) -> None:

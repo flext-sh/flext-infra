@@ -15,11 +15,9 @@ if TYPE_CHECKING:
     from flext_infra.deps._detection.runners import FlextInfraDepsDetectionRunners
 
 
-__all__: tuple[str, ...] = ("FlextInfraDepsDetectionRunners",)
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextInfraDepsDetectionRunners": ".runners",
+}
+__all__ = ("FlextInfraDepsDetectionRunners",)
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {"FlextInfraDepsDetectionRunners": ".runners"},
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

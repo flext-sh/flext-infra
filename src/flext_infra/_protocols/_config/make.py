@@ -397,16 +397,6 @@ class FlextInfraProtocolsConfigMake:
             ...
 
         @property
-        def github_credential_command(self) -> tuple[t.NonEmptyStr, ...]:
-            """Structural member projected from the owning model.
-
-            Declared local GitHub credential command: selected once, outside CI,
-            when the caller exports no GitHub token and its executable is installed;
-            its failure stops the verb.
-            """
-            ...
-
-        @property
         def setup_timeout_seconds(self) -> int:
             """Native environment installation wall-time budget."""
             ...
@@ -420,17 +410,6 @@ class FlextInfraProtocolsConfigMake:
             self,
         ) -> FlextInfraProtocolsConfigMake.MakeHarnessSpecTestmonCacheSpec:
             """Testmon's native database filename and runner paths."""
-            ...
-
-        @property
-        def executor_environment(
-            self,
-        ) -> FlextInfraProtocolsConfigMake.MakeHarnessSpecExecutorEnvironmentSpec:
-            """Structural member projected from the owning model.
-
-            Isolated environment that runs the residual flext-infra upgrade step
-            without importing the project.
-            """
             ...
 
         @property
@@ -520,22 +499,6 @@ class FlextInfraProtocolsConfigMake:
             Programs whose child processes never read project config; any other
             child makes its test depend on every config file.
             """
-            ...
-
-    @runtime_checkable
-    class MakeHarnessSpecExecutorEnvironmentSpec(
-        FlextInfraProtocolsConfigContract.ConfigContract, Protocol
-    ):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def directory(self) -> Path:
-            """Runtime-root-relative executor environment."""
-            ...
-
-        @property
-        def dependency_group(self) -> t.NonEmptyStr:
-            """Dependency group whose frozen closure pins flext-infra."""
             ...
 
     @runtime_checkable

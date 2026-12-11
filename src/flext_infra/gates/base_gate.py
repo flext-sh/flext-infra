@@ -521,20 +521,20 @@ class FlextInfraGates:
 
         """
         blocking = u.Infra.blocking_gate_findings(params.issues)
-        return m.Infra.GateExecution(
-            result=self._gate_result(
+        return m.Infra.GateExecution.model_validate({
+            "result": self._gate_result(
                 params.project_dir,
                 passed=params.verdict and not blocking,
                 errors=[issue.formatted for issue in params.issues],
                 started=params.started,
             ),
-            issues=tuple(
+            "issues": tuple(
                 m.Infra.Issue.model_validate(issue, from_attributes=True)
                 for issue in params.issues
             ),
-            raw_output=evidence.raw_output,
-            raw_receipt=evidence.path,
-            outcome=(
+            "raw_output": evidence.raw_output,
+            "raw_receipt": evidence.path,
+            "outcome": (
                 params.outcome
                 or (
                     c.Infra.ToolOutcome.FINDINGS
@@ -544,7 +544,7 @@ class FlextInfraGates:
                     else c.Infra.ToolOutcome.ERROR
                 )
             ),
-        )
+        })
 
     def _build_project_error_gate_result(
         self,
@@ -1159,17 +1159,17 @@ class FlextInfraGates:
         """
         message = f"{self.gate_id}: no check targets were collected"
         evidence = self._publish_raw_receipt(ctx, message)
-        return m.Infra.GateExecution(
-            result=self._gate_result(
+        return m.Infra.GateExecution.model_validate({
+            "result": self._gate_result(
                 project_dir,
                 passed=False,
                 errors=(message,),
                 started=started,
             ),
-            raw_output=message,
-            raw_receipt=evidence.path,
-            outcome=c.Infra.ToolOutcome.ERROR,
-        )
+            "raw_output": message,
+            "raw_receipt": evidence.path,
+            "outcome": c.Infra.ToolOutcome.ERROR,
+        })
 
 
 __all__: list[str] = ["FlextInfraGates"]

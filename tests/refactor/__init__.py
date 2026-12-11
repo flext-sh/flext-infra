@@ -15,11 +15,9 @@ if TYPE_CHECKING:
     from tests.refactor.test_rope_stubs import TestsFlextInfraRefactorRopeStubs
 
 
-__all__: tuple[str, ...] = ("TestsFlextInfraRefactorRopeStubs",)
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "TestsFlextInfraRefactorRopeStubs": ".test_rope_stubs",
+}
+__all__ = ("TestsFlextInfraRefactorRopeStubs",)
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {"TestsFlextInfraRefactorRopeStubs": ".test_rope_stubs"},
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

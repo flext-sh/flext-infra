@@ -6,9 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from flext_infra import config
-from flext_infra.maintenance import FlextInfraMaintenanceSonarcloud
-from tests import c, m, tm
+from tests import FlextInfraMaintenanceSonarcloud, c, config, m, tm
 
 
 class TestsFlextInfraSonarcloudSyncIdentity:
@@ -20,15 +18,23 @@ class TestsFlextInfraSonarcloudSyncIdentity:
         [
             ((0, 1), (1, 0), True),
             ((0, 0, 1), (0, 1, 1), False),
+            ((0, 1), (0, 0), False),
+            ((0, 1), (0,), False),
+            ((0, 1), (), False),
+            ((), (), True),
+            ((), (0,), False),
+            ((0, 0, 1), (1, 0, 0), True),
         ],
     )
+    @c.Tests.MARK.parametrize("native_subtype", [False, True])
     def test_sync_compares_rule_resource_multiplicities(
         planned: tuple[int, ...],
         observed: tuple[int, ...],
         *,
         expected: bool,
+        native_subtype: bool,
     ) -> None:
-        """Server order is immaterial; repeating a different pair is divergence."""
+        """Empty, missing and repeated values retain exact structural identity."""
         pairs = (("python:S1000", "a.py"), ("python:S1001", "b.py"))
         policy = config.Infra.codegen.sonarcloud
         plan = m.Infra.SonarcloudSettingsPlan(
@@ -49,12 +55,23 @@ class TestsFlextInfraSonarcloudSyncIdentity:
                 {
                     "key": plan.setting_key,
                     "fieldValues": tuple(
-                        {"ruleKey": pairs[index][0], "resourceKey": pairs[index][1]}
+                        m.Tests.ServerFieldValue(
+                            ruleKey=pairs[index][0],
+                            resourceKey=pairs[index][1],
+                        )
+                        if native_subtype
+                        else {
+                            "ruleKey": pairs[index][0],
+                            "resourceKey": pairs[index][1],
+                        }
                         for index in observed
                     ),
                 },
             ),
         })
+        if native_subtype:
+            for value in readback.settings[0].field_values:
+                tm.instance(value, m.Tests.ServerFieldValue)
         tm.that(
             FlextInfraMaintenanceSonarcloud.in_sync_with(plan, readback),
             eq=expected,

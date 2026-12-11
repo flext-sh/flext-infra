@@ -16,17 +16,10 @@ if TYPE_CHECKING:
     from flext_infra.transformers.semantic import FlextInfraTransformersSemantic
 
 
-__all__: tuple[str, ...] = (
-    "FlextInfraRopeTransformer",
-    "FlextInfraTransformersSemantic",
-)
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextInfraRopeTransformer": ".rope_transformer",
+    "FlextInfraTransformersSemantic": ".semantic",
+}
+__all__ = ("FlextInfraRopeTransformer", "FlextInfraTransformersSemantic")
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "FlextInfraRopeTransformer": ".rope_transformer",
-        "FlextInfraTransformersSemantic": ".semantic",
-    },
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

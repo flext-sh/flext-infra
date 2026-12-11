@@ -16,6 +16,7 @@ class TestsFlextInfraRulePlanTargetEnvironment:
     """Drive the public rule plan against target repositories."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_unprovisioned_target_fails_loud_with_its_environment(
         tmp_path: Path,
     ) -> None:

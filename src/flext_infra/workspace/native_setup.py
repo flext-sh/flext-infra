@@ -730,7 +730,9 @@ class FlextInfraNativeSetup:
         try:
             count = cls._attach_pending(repository_root, pending)
         except (OSError, TypeError, ValueError) as error:
-            return r[int].fail(f"native setup qualification failed: {error}")
+            return r[int].fail(
+                f"native setup qualification failed: {error}", exception=error
+            )
         return r[int].ok(count)
 
 

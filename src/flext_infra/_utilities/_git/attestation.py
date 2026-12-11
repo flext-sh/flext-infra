@@ -23,7 +23,6 @@ from git import GitCommandError
 from flext_infra import c, m, p, r, settings
 from flext_infra._utilities import (
     FlextInfraUtilitiesBase,
-    FlextInfraUtilitiesProjectDiscovery,
     FlextInfraUtilitiesProjectManagedArtifacts,
 )
 from flext_infra._utilities._git import (
@@ -31,6 +30,7 @@ from flext_infra._utilities._git import (
     FlextInfraUtilitiesGitSemanticIdentity,
     FlextInfraUtilitiesGitWorktreeIO,
 )
+from flext_infra._utilities.runtime_owner import FlextInfraUtilitiesRuntimeOwner
 
 
 class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidence):
@@ -414,7 +414,7 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             m.Infra.GitRepoRequest(repo_root=repository_root),
         ).unwrap()
         runtime_root = (
-            FlextInfraUtilitiesProjectDiscovery.runtime_owner_root(
+            FlextInfraUtilitiesRuntimeOwner.runtime_owner_root(
                 repository_root,
             ).unwrap()
             if inside_git.value

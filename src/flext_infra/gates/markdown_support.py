@@ -87,7 +87,9 @@ class FlextInfraMarkdownGateBase(FlextInfraGates):
         return list(
             u.Infra.scope_excluded_paths(
                 project_dir.resolve(),
-                u.Infra.governed_scope_files(project_dir, ["*.md"], scope_facts),
+                u.Infra.governed_scope_files(
+                    project_dir, ["*.md"], scope_facts, policy=policy
+                ),
                 policy.markdown_exclude_globs,
             )
         )

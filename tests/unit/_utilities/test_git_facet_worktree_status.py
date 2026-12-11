@@ -17,33 +17,6 @@ class TestsFlextInfraGitFacetWorktreeStatus:
     """Exercise status, ancestry, and worktree removal on real repositories."""
 
     @staticmethod
-    def _add_submodule(repository: Path, source: Path, name: str) -> None:
-        """Add and commit ``source`` as a file-protocol submodule named ``name``."""
-        _ = u.Tests.git_run(
-            repository,
-            "-c",
-            "protocol.file.allow=always",
-            "submodule",
-            "add",
-            str(source),
-            name,
-        )
-        _ = u.Tests.git_run(repository, "commit", "-am", name)
-
-    @staticmethod
-    def _update_submodules(lane: Path) -> None:
-        """Initialize every declared submodule inside the lane checkout."""
-        _ = u.Tests.git_run(
-            lane,
-            "-c",
-            "protocol.file.allow=always",
-            "submodule",
-            c.MergeStrategy.UPDATE,
-            "--init",
-            "--recursive",
-        )
-
-    @staticmethod
     def test_repository_head_and_status_and_service(real_git_repo: Path) -> None:
         """Head, porcelain status, and FlextInfraGitService share one typed path."""
         head = u.Infra.git_repository_head(
@@ -205,19 +178,15 @@ class TestsFlextInfraGitFacetWorktreeStatus:
         tm.ok(refreshed)
         tm.ok(refreshed.value)
 
+    @staticmethod
     @c.Tests.MARK.parametrize("private_commit", [False, True])
     def test_remove_clean_worktree_retires_a_clean_superproject_lane(
-        self,
-        tmp_path: Path,
+        git_submodule_lane: tuple[Path, Path],
         *,
         private_commit: bool,
     ) -> None:
         """A proven-clean lane with submodules retires; the primary is untouched."""
-        repository = u.Tests.git_repository(tmp_path)
-        source = u.Tests.git_repository(tmp_path, "member-source")
-        self._add_submodule(repository, source, "member")
-        lane = u.Tests.git_linked_lane(tmp_path, repository, "fixture-lane")
-        self._update_submodules(lane)
+        repository, lane = git_submodule_lane
         gitmodules = (repository / ".gitmodules").read_text(encoding="utf-8")
         gitlink = tm.ok(
             u.Cli.capture(
@@ -273,24 +242,14 @@ class TestsFlextInfraGitFacetWorktreeStatus:
             eq=configured,
         )
 
+    @staticmethod
     @c.Tests.MARK.parametrize("ignored", [False, True])
     def test_remove_clean_worktree_refuses_dirty_nested_submodule(
-        self,
-        tmp_path: Path,
+        git_nested_submodule_lane: tuple[Path, Path],
         *,
         ignored: bool,
     ) -> None:
-        repository = u.Tests.git_repository(tmp_path)
-        nested_source = u.Tests.git_repository(tmp_path, "nested-source")
-        member_source = u.Tests.git_repository(tmp_path, "member-source")
-        if ignored:
-            (nested_source / ".gitignore").write_text("dirty.txt\n", encoding="utf-8")
-            u.Tests.git_run(nested_source, "add", ".gitignore")
-            u.Tests.git_run(nested_source, "commit", "-m", "Ignore fixture notes")
-        self._add_submodule(member_source, nested_source, "nested")
-        self._add_submodule(repository, member_source, "member")
-        lane = u.Tests.git_linked_lane(tmp_path, repository, "dirty-lane")
-        self._update_submodules(lane)
+        repository, lane = git_nested_submodule_lane
         (lane / "member" / "nested" / "dirty.txt").write_text(
             "dirty\n",
             encoding="utf-8",

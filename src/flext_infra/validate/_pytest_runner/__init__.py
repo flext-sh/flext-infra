@@ -27,7 +27,14 @@ if TYPE_CHECKING:
     )
 
 
-__all__: tuple[str, ...] = (
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextInfraPytestFixtureElection": ".fixture",
+    "FlextInfraPytestRunnerBase": ".base",
+    "FlextInfraPytestRunnerCommand": ".command",
+    "FlextInfraPytestRunnerExecution": ".execution",
+    "FlextInfraPytestRunnerReports": ".reports",
+}
+__all__ = (
     "FlextInfraPytestFixtureElection",
     "FlextInfraPytestRunnerBase",
     "FlextInfraPytestRunnerCommand",
@@ -35,15 +42,4 @@ __all__: tuple[str, ...] = (
     "FlextInfraPytestRunnerReports",
 )
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "FlextInfraPytestFixtureElection": ".fixture",
-        "FlextInfraPytestRunnerBase": ".base",
-        "FlextInfraPytestRunnerCommand": ".command",
-        "FlextInfraPytestRunnerExecution": ".execution",
-        "FlextInfraPytestRunnerReports": ".reports",
-    },
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

@@ -3,7 +3,7 @@
         name: {{ step.make_command }}
         language: system
         entry: >-
-          bash -eu -o pipefail -c 'unset $(git rev-parse --local-env-vars); unset MAKEFLAGS; {{ step.make_command }}'
+          bash -eu -o pipefail -c 'unset $(git rev-parse --local-env-vars); {{ step.make_command }}'
         pass_filenames: false
 {%- if context == "pre_commit" and step.pre_commit_files %}
 {{ {"files": step.pre_commit_files | join("|")} | toyaml(allow_unicode=false) | indent(8, true) }}

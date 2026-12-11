@@ -16,6 +16,8 @@ from pathlib import Path
 from flext_infra.workspace import FlextInfraWorkspaceDetector
 from tests import c, tm, u
 
+pytestmark = c.Tests.MARK.slow
+
 
 class TestsFlextInfraProviderResolutionAcceptsSshRemotes:
     """Every remote form for a governed repository resolves to its provider."""

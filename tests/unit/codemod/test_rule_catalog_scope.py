@@ -200,6 +200,7 @@ class TestsFlextInfraRuleCatalogScope:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_a_fresh_consumer_builds_the_same_typed_rules(
         expected_catalog_rule: tuple[Path, Path],
     ) -> None:

@@ -17,11 +17,9 @@ if TYPE_CHECKING:
     )
 
 
-__all__: tuple[str, ...] = ("TestsFlextInfraDepsDiagnosticPathExceptions",)
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "TestsFlextInfraDepsDiagnosticPathExceptions": ".test_diagnostic_path_exceptions",
+}
+__all__ = ("TestsFlextInfraDepsDiagnosticPathExceptions",)
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {"TestsFlextInfraDepsDiagnosticPathExceptions": ".test_diagnostic_path_exceptions"},
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

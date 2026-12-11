@@ -2,7 +2,7 @@
 # @flext-owner: flext-infra/config/codegen.yaml + flext-infra/src/flext_infra/templates/project/base/pyproject.toml.j2
 # @flext-adjust: MANAGED=conflict_sections + overwrite_project_keys. CUSTOM=preserve_project_keys and [tool.*] outside conflict_sections. Never edit this projection.
 # @flext-regenerate: make check
-# @flext-rendered-by: flext-infra 0.12.3
+# @flext-rendered-by: flext-infra <module 'flext_infra.__version__' from '/home/marlonsc/flext-wip-flext-ytgr6/flext-infra/src/flext_infra/__version__.py'>
 [build-system]
 build-backend = "hatchling.build"
 requires = ["hatchling"]
@@ -87,7 +87,7 @@ dev = [
   "mkdocstrings-python>=2.0.9",
   "editables>=0.6",
   "pymdown-extensions",
-  "pyrefly>=1.2.0,<1.5",
+  "pyrefly>=1.5.0,<1.6",
   "pytest>=9.1.1",
   "hypothesis",
   "pytest-asyncio",
@@ -504,6 +504,7 @@ split-on-trailing-comma = false
   "line-too-long",
 ]
 "tests/**/*.py" = ["assert"]
+"**/__init__.py" = ["unused-import"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
@@ -535,6 +536,13 @@ section_whitelines = 1
 whitelines = 1
 
 [tool.uv]
+link-mode = "copy"
+override-dependencies = [
+  "rope @ git+https://github.com/marlon-costa-dc/rope.git@29730e558b185e4db44216ba43f0270547906e8b",
+  "flext-cli @ git+https://github.com/flext-sh/flext-cli.git@0.12.0-dev",
+  "flext-core @ git+https://github.com/flext-sh/flext-core.git@0.12.0-dev",
+  "flext-tests @ git+https://github.com/flext-sh/flext-tests.git@0.12.0-dev",
+]
 constraint-dependencies = [
   "pillow>=13.0.0",
   "soupsieve>=4.0.0",
@@ -544,15 +552,8 @@ constraint-dependencies = [
   "filelock>=4.2.1",
   "uv>=0.13.4",
 ]
-environments = ["sys_platform == 'linux'", "sys_platform == 'darwin'"]
 exclude-newer = "P10D"
-link-mode = "copy"
-override-dependencies = [
-  "rope @ git+https://github.com/marlon-costa-dc/rope.git@29730e558b185e4db44216ba43f0270547906e8b",
-  "flext-cli @ git+https://github.com/flext-sh/flext-cli.git@0.12.0-dev",
-  "flext-core @ git+https://github.com/flext-sh/flext-core.git@0.12.0-dev",
-  "flext-tests @ git+https://github.com/flext-sh/flext-tests.git@0.12.0-dev",
-]
+environments = ["sys_platform == 'linux'", "sys_platform == 'darwin'"]
 [[tool.uv.cache-keys]]
 file = "pyproject.toml"
 

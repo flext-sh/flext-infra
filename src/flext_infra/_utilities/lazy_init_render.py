@@ -10,9 +10,9 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
-from operator import itemgetter
 from pathlib import Path
 
 from flext_cli import u
@@ -88,13 +88,12 @@ class FlextInfraUtilitiesLazyInitRender:
         )
         public = {
             name: target
-            for name, target in {**plan.lazy_map, **plan.eager_dunders}.items()
+            for name, target in plan.lazy_map.items()
             if name in plan.exports and name not in helpers
         }
         entries = {
             name: (cls._lazy_init_compact_module(current, module), attr)
             for name, (module, attr) in public.items()
-            if name not in plan.eager_dunders
         }
         project_root = cls.lazy_init_project_root(model, plan.context.pkg_dir)
         first_party |= {current}
@@ -105,24 +104,15 @@ class FlextInfraUtilitiesLazyInitRender:
             m.Infra.LazyInitRootRender(
                 autogen_header=c.Infra.AUTOGEN_HEADER,
                 docstring=cls._lazy_init_docstring(plan, project_root, model),
-                runtime_import_lines=cls._lazy_init_runtime_imports(
-                    helpers,
-                    deferring=bool(plan.deferred_instances),
-                ),
+                runtime_import_lines=cls._lazy_init_runtime_imports(helpers),
                 type_checking_lines="\n".join(
                     cls._lazy_init_type_checking(public, first_party)
                 ),
-                eager_binding_lines=cls._lazy_init_eager_bindings(plan, first_party),
-                exports_tuple=cls._lazy_init_exports_tuple((*public, *helpers)),
-                lazy_export_mapping=cls._lazy_init_mapping(entries),
-                deferred_exports_argument=cls._lazy_init_deferred_exports(
-                    plan.deferred_exports
-                ),
-                deferred_instances_call=cls._lazy_init_instances_call({
-                    name: entries[name] for name in plan.deferred_instances
-                }),
+                lazy_export_mapping=cls.lazy_init_mapping(entries),
+                lazy_export_all=cls.lazy_init_all(entries),
             ),
         ).unwrap()
+        cls.lazy_init_refuse_removed(rendered)
         compile(rendered, str(plan.context.init_path), "exec")
         return rendered.rstrip() + "\n"
 
@@ -232,9 +222,7 @@ class FlextInfraUtilitiesLazyInitRender:
         )
 
     @classmethod
-    def _lazy_init_runtime_imports(
-        cls, helpers: Sequence[str], *, deferring: bool
-    ) -> str:
+    def _lazy_init_runtime_imports(cls, helpers: Sequence[str]) -> str:
         """Render the lazy-helper import, the only pre-installer runtime import.
 
         Returns:
@@ -243,88 +231,10 @@ class FlextInfraUtilitiesLazyInitRender:
         """
         names = sorted({
             *(helpers or ("install_lazy_exports",)),
-            *(("defer_lazy_instances",) if deferring else ()),
         })
         return "\n".join(
             cls.source_import_lines("", c.Infra.LAZY_BOOTSTRAP_MODULE, names)
         )
-
-    @classmethod
-    def _lazy_init_instances_call(cls, entries: t.LazyAliasMap) -> str:
-        """Render the ``defer_lazy_instances`` call bound after the installer.
-
-        It receives exactly the lazy entries of the deferred roots, so it
-        resolves each root through the module the installer maps it to.
-
-        Returns:
-            The call source, empty when no configuration root is deferred.
-
-        """
-        if not entries:
-            return ""
-        names = sorted(entries, key=cls.lazy_init_export_key)
-        quoted = ", ".join(f'"{name}"' for name in names)
-        return "\n".join((
-            "defer_lazy_instances(",
-            "    __name__,",
-            "    globals(),",
-            cls._lazy_init_mapping(entries),
-            f"    ({quoted}{',' if len(names) == 1 else ''}),",
-            ")",
-        ))
-
-    @classmethod
-    def _lazy_init_eager_bindings(
-        cls,
-        plan: p.Infra.LazyInitPlan,
-        first_party: frozenset[str],
-    ) -> str:
-        """Render eager dunder bindings that run after the lazy installer.
-
-        A dunder named like its submodule (``__version__``) must be bound
-        eagerly: the import system rebinds the package attribute to the
-        submodule object on the submodule's first load, so a lazy entry is
-        shadowed whenever the submodule loads first. Binding after the
-        installer lets that submodule consume the package's own facades
-        without an initialization cycle; ``TYPE_CHECKING`` carries the static
-        contract, so the runtime-only block is invisible to type checkers.
-
-        Returns:
-            The guarded runtime block, empty without eager dunders.
-
-        """
-        groups: defaultdict[str, list[tuple[str, str]]] = defaultdict(list)
-        for name in sorted(plan.eager_dunders):
-            module, attr = plan.eager_dunders[name]
-            groups[module].append((name, attr))
-        if not groups:
-            return ""
-        statements = sorted(
-            (
-                (
-                    cls._lazy_init_section(module, first_party),
-                    cls.source_import_lines(
-                        "    ",
-                        module,
-                        tuple(
-                            attr if attr == name else f"{attr} as {name}"
-                            for name, attr in sorted(items)
-                            if attr
-                        ),
-                    ),
-                )
-                for module, items in groups.items()
-            ),
-            key=itemgetter(0),
-        )
-        lines = ["if not TYPE_CHECKING:"]
-        previous: int | None = None
-        for (section, _), statement in statements:
-            if previous is not None and section != previous:
-                lines.append("")
-            lines.extend(statement)
-            previous = section
-        return "\n".join(lines)
 
     @staticmethod
     def _lazy_init_import_groups(
@@ -396,28 +306,11 @@ class FlextInfraUtilitiesLazyInitRender:
         return cls.source_import_lines("    ", module, parts) if parts else ()
 
     @classmethod
-    def _lazy_init_exports_tuple(cls, names: Sequence[str]) -> str:
-        """Render ``__all__`` exactly as Ruff formats it.
+    def lazy_init_mapping(cls, entries: t.LazyAliasMap) -> str:
+        """Render the initializer's literal ``_LAZY_IMPORTS`` dict as Ruff formats it.
 
         Returns:
-            The tuple literal, compact when it fits the line length.
-
-        """
-        ordered = sorted(dict.fromkeys(names), key=cls.lazy_init_export_key)
-        if not ordered:
-            return "()"
-        inner = ", ".join(f'"{name}"' for name in ordered)
-        compact = f"({inner},)" if len(ordered) == 1 else f"({inner})"
-        if len("__all__: tuple[str, ...] = ") + len(compact) <= cls.lazy_init_width():
-            return compact
-        return "(\n    " + ",\n    ".join(f'"{name}"' for name in ordered) + ",\n)"
-
-    @classmethod
-    def _lazy_init_mapping(cls, entries: t.LazyAliasMap) -> str:
-        """Render the installer's literal export mapping as Ruff formats it.
-
-        Returns:
-            The mapping argument line(s).
+            The annotated ``_LAZY_IMPORTS: ... = {...}`` assignment line(s).
 
         """
         ordered = sorted(entries, key=cls.lazy_init_export_key)
@@ -428,11 +321,12 @@ class FlextInfraUtilitiesLazyInitRender:
             for name in ordered
             for module, attr in (entries[name],)
         )
-        compact = f"    {{{inner}}},"
+        declaration = f"{c.Infra.LAZY_IMPORTS}: {c.Infra.LAZY_IMPORTS_ANNOTATION}"
+        compact = f"{declaration} = {{{inner}}}"
         if len(compact) <= cls.lazy_init_width():
             return compact
-        lines = ["    {"]
-        indent = "        "
+        lines = [f"{declaration} = {{"]
+        indent = "    "
         for name in ordered:
             module, attr = entries[name]
             if attr == name:
@@ -458,31 +352,49 @@ class FlextInfraUtilitiesLazyInitRender:
                     f"{indent}),",
                 )
             )
-        lines.append("    },")
+        lines.append("}")
         return "\n".join(lines)
 
     @classmethod
-    def _lazy_init_deferred_exports(cls, deferred: Sequence[str]) -> str:
-        """Render the installer's ``deferred_members`` argument in Ruff's fixed point.
-
-        It names the stand-in exports only; the magic trailing comma keeps
-        the tuple exploded, one export per line.
+    def lazy_init_all(cls, entries: t.LazyAliasMap) -> str:
+        """Render the literal ``__all__`` tuple of the mapping keys as Ruff formats it.
 
         Returns:
-            The argument lines, each prefixed by a newline; empty for no export.
+            The ``__all__ = (...)`` assignment, one line when it fits the width,
+            otherwise one name per line with the trailing comma.
 
         """
-        if not deferred:
-            return ""
-        return "\n".join((
-            "",
-            "    deferred_members=(",
-            *(
-                f'        "{name}",'
-                for name in sorted(deferred, key=cls.lazy_init_export_key)
-            ),
-            "    ),",
-        ))
+        ordered = sorted(entries, key=cls.lazy_init_export_key)
+        inner = ", ".join(f'"{name}"' for name in ordered)
+        compact = f"__all__ = ({inner}{',' if len(ordered) == 1 else ''})"
+        if len(compact) <= cls.lazy_init_width():
+            return compact
+        body = "\n".join(f'    "{name}",' for name in ordered)
+        return f"__all__ = (\n{body}\n)"
+
+    @staticmethod
+    def lazy_init_refuse_removed(source: str) -> None:
+        """Refuse initializer text that emits a removed lazy-machinery name.
+
+        The check reads the emitted text, so a name written as an export, an
+        import, a call or a keyword argument is refused alike.
+
+        Raises:
+            ValueError: If the text names something the lazy runtime removed.
+
+        """
+        removed = sorted(
+            name
+            for name in c.Infra.LAZY_REMOVED_NAMES
+            if re.search(rf"\b{re.escape(name)}\b", source)
+        )
+        if removed:
+            msg = (
+                f"lazy-init refuses removed lazy-machinery names {removed}: the "
+                "runtime resolves a name on first access and publishes no "
+                "stand-in, deferred member or class-level lazy helper"
+            )
+            raise ValueError(msg)
 
     @staticmethod
     def _lazy_init_compact_module(current: str, module: str) -> str:

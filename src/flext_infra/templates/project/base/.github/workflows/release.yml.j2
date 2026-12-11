@@ -6,17 +6,25 @@
 # run; every decision (next version, guard, tag identity, receipt, upload set)
 # is made by the repository's elected `make release-<phase>` commands, never here.
 #
-# - A push to the integration branch whose head is NOT the protocol's release
-#   commit opens or updates the release pull request (`make release-version
-#   `); when nothing is releasable the run is a no-op.
-# - Release commits are validated but never publish unattended.
+# - Successful canonical CI for an integration push admits its exact SHA for
+#   `make release-version`; the protocol alone decides whether to open or update
+#   a release pull request. An unchanged SHA reuses that CI proof.
+# - Release commits retain their CI proof but never publish unattended.
 # - `workflow_dispatch` selects exactly one existing tag for publication or
 #   retained checkpoint for versioning. Checkpoint dispatch never publishes.
 {% set persist_private_checkout_credentials = true -%}
+{% set release_checkout_admission -%}
+github.event_name == 'workflow_dispatch' ||
+(github.event_name == 'workflow_run' &&
+ github.event.workflow_run.head_repository.full_name == github.repository &&
+ github.event.workflow_run.head_sha == needs.identity.outputs.ref)
+{%- endset -%}
 name: Release
 
 "on":
-  push:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches:
       - {{ repository_branch }}
   workflow_dispatch:
@@ -27,7 +35,7 @@ name: Release
         type: string
 
 concurrency:
-  group: release-{% raw %}${{ github.ref_name }}{% endraw %}
+  group: release-{% raw %}${{ github.event.workflow_run.head_branch || github.ref_name }}{% endraw %}
   cancel-in-progress: false
 
 permissions: {}
@@ -35,6 +43,15 @@ permissions: {}
 jobs:
   identity:
     name: Resolve release state
+    if: >-
+      {% raw %}github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       github.event.workflow_run.head_branch == '{% endraw %}{{ repository_branch }}{% raw %}' &&
+       github.event.workflow_run.path == '.github/workflows/ci.yml' &&
+       github.event.workflow_run.head_sha != ''){% endraw %}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -48,17 +65,22 @@ jobs:
         with:
           fetch-depth: 1
           persist-credentials: false
-          ref: {% raw %}${{ github.event_name == 'workflow_dispatch' && inputs.tag != '' && format('refs/tags/{0}', inputs.tag) || github.sha }}{% endraw %}
+          ref: {% raw %}${{ github.event_name == 'workflow_dispatch' && inputs.tag != '' && format('refs/tags/{0}', inputs.tag) || github.event.workflow_run.head_sha || github.sha }}{% endraw %}
       - name: Classify HEAD
         id: head
         env:
           EVENT_NAME: {% raw %}${{ github.event_name }}{% endraw %}
           RELEASE_TAG: {% raw %}${{ inputs.tag }}{% endraw %}
+          CI_HEAD_SHA: {% raw %}${{ github.event.workflow_run.head_sha }}{% endraw %}
         shell: bash
         run: |
           set -euo pipefail
           subject="$(git log -1 --format=%s)"
-          echo "ref=$(git rev-parse "HEAD^{commit}")" >> "${GITHUB_OUTPUT}"
+          head="$(git rev-parse "HEAD^{commit}")"
+          if [ "${EVENT_NAME}" = "workflow_run" ]; then
+            test "${head}" = "${CI_HEAD_SHA}"
+          fi
+          echo "ref=${head}" >> "${GITHUB_OUTPUT}"
           if [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
             if [ -n "${RELEASE_TAG}" ]; then
               git check-ref-format "refs/tags/${RELEASE_TAG}"
@@ -76,6 +98,7 @@ jobs:
   candidate-ci:
     name: Validate exact release candidate
     needs: identity
+    if: github.event_name == 'workflow_dispatch'
     permissions:
 {% if dist == "flext-infra" %}
       actions: read
@@ -95,7 +118,11 @@ jobs:
   version:
     name: Open or update the release pull request
     needs: [identity, candidate-ci]
-    if: needs.identity.outputs.release_commit == 'false'
+    if: >-
+      {% raw %}${{ !cancelled() && needs.identity.result == 'success' &&
+          needs.identity.outputs.release_commit == 'false' &&
+          ((github.event_name == 'workflow_run' && needs.candidate-ci.result == 'skipped') ||
+           (github.event_name == 'workflow_dispatch' && needs.candidate-ci.result == 'success')) }}{% endraw %}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     outputs:
@@ -119,8 +146,11 @@ jobs:
 {{- superproject_checkout("needs.identity.outputs.ref", push=true) }}
 {%- else %}
       - name: Checkout
+        if: >-
+{{ release_checkout_admission | indent(10, true) }}
         uses: {{ github_actions["checkout"].repository }}@{{ github_actions["checkout"].version }}
         with:
+          repository: {% raw %}${{ github.repository }}{% endraw %}
           fetch-depth: 0
           ref: {% raw %}${{ needs.identity.outputs.ref }}{% endraw %}
           submodules: {{ "false" if private_submodules or private_dependency_auth else checkout_submodules }}
@@ -142,7 +172,11 @@ jobs:
 
   version-ci:
     name: Validate release pull request commit
-    needs: version
+    needs: [identity, version]
+    if: >-
+      {% raw %}${{ !cancelled() && needs.identity.result == 'success' &&
+          needs.version.result == 'success' && needs.version.outputs.ref != '' &&
+          needs.version.outputs.ref != needs.identity.outputs.ref }}{% endraw %}
     permissions:
 {% if dist == "flext-infra" %}
       actions: read
@@ -182,8 +216,11 @@ jobs:
 {{- superproject_checkout("needs.identity.outputs.ref", push=true) }}
 {%- else %}
       - name: Checkout release commit
+        if: >-
+{{ release_checkout_admission | indent(10, true) }}
         uses: {{ github_actions["checkout"].repository }}@{{ github_actions["checkout"].version }}
         with:
+          repository: {% raw %}${{ github.repository }}{% endraw %}
           fetch-depth: 0
           ref: {% raw %}${{ needs.identity.outputs.ref }}{% endraw %}
           submodules: {{ "false" if private_submodules or private_dependency_auth else checkout_submodules }}

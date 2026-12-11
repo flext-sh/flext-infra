@@ -453,7 +453,6 @@ Infra:
           binary: prek
           arguments: [ --version ]
           pattern: "^prek {version}$"
-      # The declared GitHub credential command (make.github_credential_command).
       - name: gh
         version: latest
         version_probe:
@@ -816,24 +815,9 @@ Infra:
         reports_directory: .reports/tests
         config_receipts_directory: .testmondata-config
         config_insensitive_executables: [ git ]
-      # Isolated environment that runs `make upg`'s one residual flext-infra
-      # step (the Mise platform-gap repair). Native uv syncs it from the
-      # project's own frozen lock, the dependency group that pins flext-infra,
-      # without installing the project itself, so the step never imports the
-      # project's source. It lives under the project's .flext area, never in
-      # <RUNTIME_ROOT>/.venv and never in a Mise base interpreter.
-      executor_environment:
-        directory: .flext/executor
-        dependency_group: dev
       ruff_cache:
         external_storage_directory: flext/infra/ruff
       # Public verbs execute their declared operation without mode selectors.
-      # The local GitHub credential (memory github-credential-declared-sources,
-      # operator 2026-10-01): the caller's exported token, else this command
-      # when it is installed, else anonymous. Each source is selected once
-      # before any effect; a selected command that fails or prints nothing
-      # stops the network verbs, never degrading to anonymous. CI never runs it.
-      github_credential_command: [ gh, auth, token ]
       native_environment_unset:
       - MISE_PYTHON_UV_VENV_AUTO
       - UV_PROJECT
@@ -1123,7 +1107,6 @@ Infra:
     - { name: package-lock.json, is_dir: false, vscode_exclude: false, watch_exclude: false, gitignore: false, resolver_owned: true }
     - { name: venv, source_scan_ignore: true, analysis_exclude: true }
     # Gitignore-only entries; they feed no other projection.
-    - { name: .flext-sync.lock, is_dir: false, vscode_exclude: false, watch_exclude: false }
     - { name: .sync.lock, is_dir: false, vscode_exclude: false, watch_exclude: false }
     # pytest-testmon's native checkout-root database and its SQLite WAL/SHM
     # siblings: local state, never tracked.
@@ -1237,6 +1220,8 @@ Infra:
       # Layer composition appends pairs; the final occurrence replaces the whole value.
       # Environment tokens resolve against the opened workspace or standalone checkout.
       runtime_environment_token: '${runtimeEnvironment}'
+      # These consumers resolve raw paths and do not expand VS Code variables.
+      relative_runtime_keys: [ pyrefly.lspPath ]
       settings:
       - [ python-envs.workspaceSearchPaths, [ ./.venv ] ]
       - [ terminal.integrated.env.linux, { PATH: '${runtimeEnvironment}/bin:${env:PATH}', VIRTUAL_ENV: '${runtimeEnvironment}' } ]
@@ -1554,10 +1539,10 @@ Infra:
         # re-sync; declared here so every projected project keeps it.
         - editables>=0.6
         - pymdown-extensions
-        # 1.5.0 is not yet qualified against the FLEXT generic type aliases
-        # (nested RootModel bases, inherited model_validate_json): flext-5dbxq.7
-        # owns the adaptation. Keep the last green checker until then.
-        - pyrefly>=1.2.0,<1.5
+        # Qualify the resolved checker against FLEXT generic type aliases
+        # (nested RootModel bases, inherited model_validate_json); flext-5dbxq.7
+        # owns any required adaptation before integration.
+        - pyrefly>=1.5.0,<1.6
         - pytest>=9.1.1
         - hypothesis
         - pytest-asyncio
@@ -2235,6 +2220,12 @@ Infra:
         # clean-machine images validating bootstrap and make verbs everywhere.
         .github/workflows/ci-matrix.yml:
           source: base/.github/workflows/ci-matrix.yml.j2
+          requires_artifacts:
+          - tests/fixtures/ci/docker/ubuntu.Dockerfile
+          - tests/fixtures/ci/docker/debian.Dockerfile
+          - tests/fixtures/ci/docker/fedora.Dockerfile
+          - tests/fixtures/ci/docker/alpine.Dockerfile
+          - tests/fixtures/ci/docker/arch.Dockerfile
           # The manual dispatch matrix is projected to EVERY
           # repository (root and members alike); dispatch-only, never bound
           # to the integration line.
@@ -2424,6 +2415,7 @@ Infra:
             policy: full
         Makefile:
           source: base/Makefile.j2
+          requires_artifacts: [ .mise.toml, .envrc ]
           # The generic conform engine is the single Makefile owner for every
           # profile; every profile renders the same local verb bodies. A
           # project never owns a verb: customisation lives exclusively in
@@ -2443,12 +2435,12 @@ Infra:
           # policy: no ignore_errors, unapproved Ruff ignore or relaxed strictness.
           enforce: [ ENFORCE-020 ]
           # CUSTOM vs MANAGED (humans read comments; this block is the owner):
-          #   conflict_sections = MANAGED tables (template wins on make check)
+          #   conflict_sections = MANAGED TOML paths (owner wins on make check)
           #   preserve_project_keys = CUSTOM [project] keys (live wins on merge)
           #   [project] keys the template writes that are not in preserve_project_keys
           #     (requires-python) are MANAGED; live dependencies stay CUSTOM and
           #     the profile rows are seeded beside them
-          #   [tool.*] absent from conflict_sections (bandit, …) is CUSTOM
+          #   tool paths outside conflict_sections (bandit, …) are CUSTOM
           ownership:
             owner: codegen
             policy: merge
@@ -2456,13 +2448,17 @@ Infra:
             - build-system
             - dependency-groups
             - tool.pytest.ini_options
-            - tool.uv
             - tool.uv.environments
             - tool.uv.link-mode
             - tool.uv.package
             - tool.uv.constraint-dependencies
             - tool.uv.override-dependencies
+            - tool.uv.exclude-dependencies
+            - tool.uv.exclude-newer
+            - tool.uv.exclude-newer-package
+            - tool.uv.required-version
             - tool.uv.workspace.members
+            - tool.uv.workspace.exclude
             # Build targets and uv cache keys derive entirely from the packaging
             # declarations (ensure_packaging + template): a retired entry such as
             # a force-included package copy must leave on the next gen instead of

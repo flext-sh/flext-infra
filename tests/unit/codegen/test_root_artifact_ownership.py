@@ -140,10 +140,13 @@ class TestsFlextInfraRootArtifactOwnership:
         tm.ok(infra.codegen_conform(request))
         manual = {"custom.mk": b"# manual project extension\n"}
         (root / "custom.mk").write_bytes(manual["custom.mk"])
+        destinations = config.Infra.codegen.templates.artifact_closure(
+            c.Infra.MAKEFILE_BOOTSTRAP_DESTINATIONS
+        )
         configured_policies = {
             root / item.path: item.policy
             for item in config.Infra.codegen.managed_file_specs
-            if item.path.as_posix() in c.Infra.MAKEFILE_BOOTSTRAP_DESTINATIONS
+            if item.path.as_posix() in destinations
         }
         before = conform_support.TestsFlextInfraConformSupport.project_tree(root)
 

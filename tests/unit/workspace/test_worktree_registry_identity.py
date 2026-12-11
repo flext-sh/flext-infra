@@ -10,6 +10,8 @@ from pathlib import Path
 
 from tests import c, m, t, tm, u
 
+pytestmark = c.Tests.MARK.slow
+
 
 class TestsFlextInfraWorktreeRegistryIdentity:
     """A storage-only registry row requires a verified checkout and backlink."""

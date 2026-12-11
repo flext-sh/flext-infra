@@ -116,6 +116,7 @@ class FlextInfraUtilitiesGitRepo:
         detached = False
         bare = False
         locked = False
+        prunable: str | None = None
         for line in (*porcelain.splitlines(), ""):
             if line.startswith("worktree "):
                 path = (
@@ -129,8 +130,10 @@ class FlextInfraUtilitiesGitRepo:
                 detached = True
             elif line == "bare":
                 bare = True
-            elif line.startswith("locked"):
+            elif line == "locked" or line.startswith("locked "):
                 locked = True
+            elif line == "prunable" or line.startswith("prunable "):
+                prunable = line.removeprefix("prunable").strip()
             elif not line and path is not None:
                 entries.append(
                     m.Infra.GitWorktreeEntry(
@@ -140,6 +143,7 @@ class FlextInfraUtilitiesGitRepo:
                         detached=detached,
                         bare=bare,
                         locked=locked,
+                        prunable=prunable,
                     ),
                 )
                 path = None
@@ -148,6 +152,7 @@ class FlextInfraUtilitiesGitRepo:
                 detached = False
                 bare = False
                 locked = False
+                prunable = None
         return tuple(entries)
 
     @classmethod

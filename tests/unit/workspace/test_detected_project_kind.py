@@ -10,6 +10,8 @@ from pathlib import Path
 
 from tests import c, infra, m, t, tm, u
 
+pytestmark = c.Tests.MARK.slow
+
 
 class TestsFlextInfraDetectedProjectKind:
     """Exercise the public configuration boundary against real project inputs."""

@@ -177,13 +177,13 @@ class FlextInfraPyprojectModernizerTooling(FlextInfraPyprojectModernizerDocument
         if configuration.failure:
             return result_type.from_failure(configuration)
         return result_type.ok(
-            m.Infra.ToolingRuntimeContext(
-                project_kind=project_kind,
-                configuration=configuration.value,
-                tool_options=options,
-                sources=sources,
-                document=tool_config,
-            )
+            m.Infra.ToolingRuntimeContext.model_validate({
+                "project_kind": project_kind,
+                "configuration": configuration.value,
+                "tool_options": options,
+                "sources": sources,
+                "document": tool_config,
+            })
         )
 
     def _live_dev_dependencies(self, path: Path) -> p.Result[Sequence[str]]:

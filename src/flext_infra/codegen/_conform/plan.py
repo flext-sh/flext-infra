@@ -156,14 +156,14 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
             return r[p.Infra.CodegenPlan].from_failure(gathered)
         files, environments, outcomes = gathered.value
         return r[p.Infra.CodegenPlan].ok(
-            m.Infra.CodegenPlan(
-                request=request,
-                repositories=selected,
-                workspace=targets[0],
-                uv_environments=tuple(environments),
-                files=tuple(files),
-                outcomes=outcomes,
-            ),
+            m.Infra.CodegenPlan.model_validate({
+                "request": request,
+                "repositories": selected,
+                "workspace": targets[0],
+                "uv_environments": tuple(environments),
+                "files": tuple(files),
+                "outcomes": outcomes,
+            }),
         )
 
     def plan_facade(

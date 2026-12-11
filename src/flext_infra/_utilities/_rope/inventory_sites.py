@@ -107,10 +107,10 @@ class FlextInfraUtilitiesRopeInventorySites:
         location_offset = getattr(location, "offset", None)
         if isinstance(location_offset, int):
             return location_offset == offset
-        return bool(
+        return (
             definition_path is not None
             and location_path == definition_path
-            and location_line == line,
+            and location_line == line
         )
 
     @staticmethod

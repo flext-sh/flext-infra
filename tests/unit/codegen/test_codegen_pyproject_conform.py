@@ -12,7 +12,7 @@ from pathlib import Path
 
 from flext_infra import config
 from flext_infra.codegen import FlextInfraCodegenConform
-from tests import c, m, t, tm, u
+from tests import c, m, p, t, tm, u
 from tests.unit.codegen.pyproject_conform_support import (
     TestsFlextInfraPyprojectConformSupport,
 )
@@ -41,26 +41,7 @@ class TestsFlextInfraCodegenPyprojectConform(TestsFlextInfraPyprojectConformSupp
         (tmp_path / c.PYPROJECT_FILENAME).write_text(
             source, encoding=c.DEFAULT_ENCODING
         )
-        u.Tests.initialize_git_repo(tmp_path)
-        u.Tests.copy_tracked_mise_seeds(tmp_path)
-        target = m.Infra.RepositoryConformTarget.model_validate({
-            "repository": (workspace.repository),
-            "root": (tmp_path),
-            "toolchain_root": (tmp_path),
-            "make_profile": (workspace.repository.role),
-            "canonical_project_name": (workspace.repository.distribution),
-            "ci_enabled": (False),
-            "gascity_enabled": (False),
-        })
-        inputs = FlextInfraCodegenConform.Generate.resolve_render_inputs(
-            target=target,
-            workspace=workspace,
-            codegen=config.Infra.codegen,
-            tooling_runtime=None,
-            managed_artifacts=tm.ok(
-                u.Infra.snapshot_project_managed_artifacts(tmp_path)
-            ),
-        )
+        inputs = self._composition_inputs(tmp_path, workspace)
         first = tm.ok(
             FlextInfraCodegenConform.Generate.compose_project_artifact(
                 tmp_path,
@@ -82,6 +63,154 @@ class TestsFlextInfraCodegenPyprojectConform(TestsFlextInfraPyprojectConformSupp
             )
         )
         tm.that(second, eq=first)
+
+    @c.Tests.MARK.parametrize(
+        "inline_sources", [False, True], ids=("table-sources", "inline-sources")
+    )
+    @c.Tests.MARK.parametrize(
+        ("member_source", "exclude_newer", "conflicting"),
+        [
+            ("workspace = true", '"P1D"', False),
+            ('path = "foreign-member", editable = true', '"P1D"', True),
+            ("workspace = true", "2026-01-01T00:00:00Z", False),
+        ],
+        ids=("preserve", "conflict", "managed-temporal"),
+    )
+    def test_artifact_composition_preserves_authored_uv_sources(
+        self,
+        tmp_path: Path,
+        member_source: str,
+        exclude_newer: str,
+        *,
+        conflicting: bool,
+        inline_sources: bool,
+    ) -> None:
+        """Preserve native sources and policy through complete artifact composition."""
+        member = u.Tests.repository_ref("acme-charts", path=Path("member"))
+        workspace = u.Tests.workspace_spec(
+            u.Tests.repository_ref(c.Infra.PKG_ROOT),
+            subprojects=(member,),
+        )
+        requirement = 'vendor-client[transport]<2,>=1.2; python_version >= "3.13"'
+        comments = (
+            "# Preserve the vendor requirement marker.",
+            "# Preserve the external editable binding.",
+            "# Preserve the private index policy.",
+            "# No provenance permits deleting this binding.",
+        )
+        rendered = (
+            f'[project]\nname = "{workspace.repository.distribution}"\n'
+            'version = "0.1.0"\ndependencies = []\n'
+            "[dependency-groups]\n"
+            f'codegen = ["{u.Tests.flext_source(config.Infra.name)}"]\n'
+            "[tool.uv]\n"
+            f'link-mode = "{config.Infra.codegen.toolchain.uv_link_mode}"\n'
+        )
+        native_sources = (
+            "[tool.uv.sources]\n"
+            'vendor-client = {path = "vendor/client", editable = true} '
+            f"{comments[1]}\n"
+            f"{member.distribution} = {{{member_source}}}\n"
+            "retired-member = {workspace = true}\n"
+            f"{comments[3]}\n"
+            'former-member = {path = "former-member", editable = true}\n'
+        )
+        if inline_sources:
+            native_sources = (
+                f"{comments[3]}\n"
+                "sources = {"
+                'vendor-client = {path = "vendor/client", editable = true}, '
+                f"{member.distribution} = {{{member_source}}}, "
+                "retired-member = {workspace = true}, "
+                'former-member = {path = "former-member", editable = true}'
+                f"}} {comments[1]}\n"
+            )
+        live = (
+            f'[project]\nname = "{workspace.repository.distribution}"\n'
+            'version = "0.1.0"\n'
+            f"{comments[0]}\n"
+            f"dependencies = [{tm.ok(u.Cli.json_dumps(requirement))}, "
+            f'"{member.distribution}"]\n'
+            "[dependency-groups]\n"
+            f'codegen = ["{u.Tests.flext_source(config.Infra.name)}"]\n'
+            "[tool.uv]\n"
+            'link-mode = "copy"\n'
+            f"exclude-newer = {exclude_newer}\n"
+            'index-strategy = "first-index"\n'
+            f"{native_sources}"
+            "[[tool.uv.index]]\n"
+            f"{comments[2]}\n"
+            'name = "private"\nurl = "https://packages.example.test/simple"\n'
+            "explicit = true\n"
+        )
+        path = tmp_path / c.PYPROJECT_FILENAME
+        path.write_text(live, encoding=c.DEFAULT_ENCODING)
+        inputs = self._composition_inputs(tmp_path, workspace)
+        result = FlextInfraCodegenConform.Generate.compose_project_artifact(
+            tmp_path,
+            c.PYPROJECT_FILENAME,
+            rendered,
+            render_inputs=inputs,
+        )
+        tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=live)
+        if conflicting:
+            tm.fail(
+                result,
+                has="declared workspace member has a conflicting native source",
+            )
+            return
+        first = tm.ok(result)
+        tm.that(
+            u.Tests.toml_strings_at(first, "project", "dependencies"),
+            has=requirement,
+        )
+        uv = u.Tests.toml_table_at(first, "tool", "uv")
+        sources = u.Tests.toml_mapping(uv["sources"])
+        tm.that(sources, has="vendor-client")
+        tm.that(
+            sources["vendor-client"],
+            eq={"path": "vendor/client", "editable": True},
+        )
+        tm.that(
+            sources.get("former-member"),
+            eq={"path": "former-member", "editable": True},
+        )
+        tm.that(sources.get("retired-member"), eq={"workspace": True})
+        tm.that(
+            sources[member.distribution],
+            eq={"path": member.path.as_posix(), "editable": True},
+        )
+        tm.that(uv.get("index-strategy"), eq="first-index")
+        tm.that(
+            uv.get("index"),
+            eq=[
+                {
+                    "name": "private",
+                    "url": "https://packages.example.test/simple",
+                    "explicit": True,
+                },
+            ],
+        )
+        tm.that(
+            uv["link-mode"],
+            eq=config.Infra.codegen.toolchain.uv_link_mode,
+        )
+        tm.that(
+            uv["exclude-newer"],
+            eq=f"P{config.Infra.codegen.toolchain.dependency_cooldown_days}D",
+        )
+        for comment in comments:
+            tm.that(first, has=comment)
+        path.write_text(first, encoding=c.DEFAULT_ENCODING)
+        second = tm.ok(
+            FlextInfraCodegenConform.Generate.compose_project_artifact(
+                tmp_path,
+                c.PYPROJECT_FILENAME,
+                rendered,
+                render_inputs=inputs,
+            ),
+        )
+        tm.that(second, eq=first, msg=f"first={first!r}\nsecond={second!r}")
 
     def test_leaf_conformance_preserves_parent_workspace_execution(
         self,
@@ -659,4 +788,33 @@ class TestsFlextInfraCodegenPyprojectConform(TestsFlextInfraPyprojectConformSupp
         tm.that(
             u.Tests.toml_strings_at(rendered, "dependency-groups", "dev"),
             eq=(declared,),
+        )
+
+    @staticmethod
+    def _composition_inputs(
+        root: Path,
+        workspace: p.Infra.WorkspaceSpec,
+    ) -> p.Infra.CodegenRenderInputs:
+        """Prepare composition inputs for one live project.
+
+        Returns:
+            The inputs for the declared workspace and its live project source.
+
+        """
+        u.Tests.initialize_git_repo(root)
+        u.Tests.copy_tracked_mise_seeds(root)
+        return FlextInfraCodegenConform.Generate.resolve_render_inputs(
+            target=m.Infra.RepositoryConformTarget.model_validate({
+                "repository": workspace.repository,
+                "root": root,
+                "toolchain_root": root,
+                "make_profile": workspace.repository.role,
+                "canonical_project_name": workspace.repository.distribution,
+                "ci_enabled": False,
+                "gascity_enabled": False,
+            }),
+            workspace=workspace,
+            codegen=config.Infra.codegen,
+            tooling_runtime=None,
+            managed_artifacts=tm.ok(u.Infra.snapshot_project_managed_artifacts(root)),
         )

@@ -255,19 +255,19 @@ class FlextInfraCodemodSemanticApply(
             if observed.get(path) != content.encode(c.DEFAULT_ENCODING)
         }
         return r[p.Infra.SemanticRenamePlan].ok(
-            m.Infra.SemanticRenamePlan(
-                candidate=source_plan.candidate,
-                consumer_roots=source_plan.consumer_roots,
-                decisions=(),
-                rewires=tuple(intents),
-                rewire_sources=overlays,
-                edits=cls._rename_edits(
+            m.Infra.SemanticRenamePlan.model_validate({
+                "candidate": source_plan.candidate,
+                "consumer_roots": source_plan.consumer_roots,
+                "decisions": (),
+                "rewires": tuple(intents),
+                "rewire_sources": overlays,
+                "edits": cls._rename_edits(
                     u.Infra.candidate_python_sources(
                         source_plan.candidate, source_plan.candidate.inputs
                     ),
                     source_plan.candidate.updates,
                 ),
-            )
+            })
         )
 
     @classmethod
@@ -907,10 +907,10 @@ class FlextInfraCodemodSemanticApply(
             planned = cls.build_rename_plan(
                 root,
                 workspace,
-                m.Infra.SemanticRenameSelections(
-                    decisions=tuple(selections),
-                    consumer_roots=source_plan.consumer_roots,
-                ),
+                m.Infra.SemanticRenameSelections.model_validate({
+                    "decisions": tuple(selections),
+                    "consumer_roots": source_plan.consumer_roots,
+                }),
                 source_plan=source_plan,
             )
             if planned.failure:

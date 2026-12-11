@@ -52,6 +52,46 @@ class FlextInfraUtilitiesProjectDiscoveryCandidates(
         return result_type.ok((target, *members))
 
     @classmethod
+    def governed_checkout_roots(
+        cls, repository_root: Path
+    ) -> p.Result[tuple[Path, ...]]:
+        """Admit every governed checkout before a workspace operation has effects.
+
+        Unlike source discovery, this inventory retains non-Python and missing
+        declarations. A missing or foreign checkout is a failure, never an
+        omitted operation target.
+
+        Returns:
+            The physical root and declared members in their original order.
+
+        """
+        selected = cls.repository_operation_targets(
+            repository_root, c.Infra.CodegenConformScope.ALL
+        )
+        if selected.failure:
+            return r[tuple[Path, ...]].from_failure(selected)
+        roots: list[Path] = []
+        for target in selected.value:
+            if target.managed is False:
+                continue
+            root = target.root.resolve()
+            if not (root / c.Infra.GIT_DIR).exists():
+                return r[tuple[Path, ...]].fail(
+                    f"governed checkout is not initialized: {target.root}"
+                )
+            identity = FlextInfraUtilitiesGit.git_show_toplevel(
+                m.Infra.GitRepoRequest(repo_root=root)
+            )
+            if identity.failure:
+                return r[tuple[Path, ...]].from_failure(identity)
+            if identity.value.repository_root.resolve() != root:
+                return r[tuple[Path, ...]].fail(
+                    f"governed checkout does not own its Git boundary: {target.root}"
+                )
+            roots.append(root)
+        return r[tuple[Path, ...]].ok(tuple(roots))
+
+    @classmethod
     def discover_project_candidates(
         cls,
         repository_root: Path,

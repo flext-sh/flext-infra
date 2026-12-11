@@ -939,10 +939,10 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         if resolution.failure:
             return r[p.Infra.ProjectManagedArtifactsSnapshot].from_failure(resolution)
         return r[p.Infra.ProjectManagedArtifactsSnapshot].ok(
-            m.Infra.ProjectManagedArtifactsSnapshot(
-                sources=source_snapshot.value,
-                resolution=resolution.value,
-            ),
+            m.Infra.ProjectManagedArtifactsSnapshot.model_validate({
+                "sources": source_snapshot.value,
+                "resolution": resolution.value,
+            }),
         )
 
     @classmethod
@@ -1010,10 +1010,10 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         if resolution.failure:
             return r[p.Infra.ProjectManagedArtifactsSnapshot].from_failure(resolution)
         return r[p.Infra.ProjectManagedArtifactsSnapshot].ok(
-            m.Infra.ProjectManagedArtifactsSnapshot(
-                sources=(),
-                resolution=resolution.value,
-            ),
+            m.Infra.ProjectManagedArtifactsSnapshot.model_validate({
+                "sources": (),
+                "resolution": resolution.value,
+            }),
         )
 
     @classmethod
@@ -1179,11 +1179,13 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
             if failure is not None:
                 return r[p.Infra.ProjectManagedArtifactsResolution].fail(failure)
         artifacts = m.Infra.ProjectManagedArtifactsConfig(
-            Mise=m.Infra.ProjectMiseConfig(tools=dict(sorted(mise_tools.items()))),
-            Gitignore=m.Infra.ProjectGitignoreConfig(
-                patterns=tuple(gitignore_patterns),
-                preserved_blocks=tuple(gitignore_blocks),
-            ),
+            Mise=m.Infra.ProjectMiseConfig.model_validate({
+                "tools": dict(sorted(mise_tools.items()))
+            }),
+            Gitignore=m.Infra.ProjectGitignoreConfig.model_validate({
+                "patterns": tuple(gitignore_patterns),
+                "preserved_blocks": tuple(gitignore_blocks),
+            }),
         )
         return r[p.Infra.ProjectManagedArtifactsResolution].ok(
             m.Infra.ProjectManagedArtifactsResolution(

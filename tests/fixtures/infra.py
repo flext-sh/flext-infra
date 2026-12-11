@@ -603,6 +603,18 @@ def policy_violation_project(
     return project_root
 
 
+@pytest.fixture
+def repository_campaign_workspace(tmp_path: Path) -> Path:
+    """Prepare the real Git workspace before repository campaign operations.
+
+    Returns:
+        The workspace whose sources the campaign calls change and verify.
+
+    """
+    root, _package = u.Tests.create_lazy_init_workspace(tmp_path)
+    return root
+
+
 @pytest.fixture(scope="session")
 def mod_workspace_artifact(
     session_runtime: p.Tests.SessionRuntime,

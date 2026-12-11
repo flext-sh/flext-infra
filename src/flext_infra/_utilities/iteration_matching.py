@@ -107,6 +107,8 @@ class FlextInfraUtilitiesIterationMatching(FlextInfraUtilitiesGitScope):
         root: Path,
         includes: Sequence[str],
         scope_facts: p.Infra.GitScopeFacts | None,
+        *,
+        policy: p.Infra.CodegenConfigSpec | None = None,
     ) -> Sequence[Path]:
         """Return the included governed files of one scope.
 
@@ -118,9 +120,10 @@ class FlextInfraUtilitiesIterationMatching(FlextInfraUtilitiesGitScope):
 
         """
         root = root.resolve()
-        policy = FlextInfraUtilitiesProjectManagedArtifacts.load_codegen_policy(
-            root
-        ).unwrap()
+        if policy is None:
+            policy = FlextInfraUtilitiesProjectManagedArtifacts.load_codegen_policy(
+                root
+            ).unwrap()
         return cls.scope_excluded_paths(
             root,
             cls.scope_matching_files(root, includes, scope_facts),

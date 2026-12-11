@@ -17,12 +17,9 @@ if TYPE_CHECKING:
     )
 
 
-__all__: tuple[str, ...] = ("FlextInfraUtilitiesDependencyDeptry",)
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextInfraUtilitiesDependencyDeptry": ".deptry",
+}
+__all__ = ("FlextInfraUtilitiesDependencyDeptry",)
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {"FlextInfraUtilitiesDependencyDeptry": ".deptry"},
-    public_exports=__all__,
-    deferred_members=("FlextInfraUtilitiesDependencyDeptry",),
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

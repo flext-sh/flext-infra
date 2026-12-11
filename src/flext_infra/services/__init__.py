@@ -29,7 +29,20 @@ if TYPE_CHECKING:
     from flext_infra.services.mod import FlextInfraModHandlers
 
 
-__all__: tuple[str, ...] = (
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextInfraCandidateBootstrapService": ".candidate_bootstrap",
+    "FlextInfraCliDispatchService": ".cli_dispatch",
+    "FlextInfraCliModProgress": ".cli_mod_progress",
+    "FlextInfraCliRouteService": ".cli_routes",
+    "FlextInfraCodegenHandlers": ".codegen",
+    "FlextInfraCodegenRoutes": ".cli_routes_codegen",
+    "FlextInfraModHandlers": ".mod",
+    "FlextInfraRefactorRoutes": ".cli_routes_refactor",
+    "FlextInfraValidationCommandRoutes": ".cli_routes_validate_commands",
+    "FlextInfraValidationRoutes": ".cli_routes_validate",
+    "FlextInfraWorkspaceRoutes": ".cli_routes_workspace",
+}
+__all__ = (
     "FlextInfraCandidateBootstrapService",
     "FlextInfraCliDispatchService",
     "FlextInfraCliModProgress",
@@ -43,21 +56,4 @@ __all__: tuple[str, ...] = (
     "FlextInfraWorkspaceRoutes",
 )
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "FlextInfraCandidateBootstrapService": ".candidate_bootstrap",
-        "FlextInfraCliDispatchService": ".cli_dispatch",
-        "FlextInfraCliModProgress": ".cli_mod_progress",
-        "FlextInfraCliRouteService": ".cli_routes",
-        "FlextInfraCodegenHandlers": ".codegen",
-        "FlextInfraCodegenRoutes": ".cli_routes_codegen",
-        "FlextInfraModHandlers": ".mod",
-        "FlextInfraRefactorRoutes": ".cli_routes_refactor",
-        "FlextInfraValidationCommandRoutes": ".cli_routes_validate_commands",
-        "FlextInfraValidationRoutes": ".cli_routes_validate",
-        "FlextInfraWorkspaceRoutes": ".cli_routes_workspace",
-    },
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

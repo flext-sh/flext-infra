@@ -170,10 +170,7 @@ class FlextInfraWorkspaceRoutes:
             The canonical JSON text of the payload.
 
         """
-        encoded = u.Cli.json_dumps(u.normalize_to_json_value(payload))
-        if encoded.failure:
-            return encoded.error or "command payload serialization failed"
-        return encoded.value
+        return u.Cli.json_dumps(u.normalize_to_json_value(payload)).unwrap()
 
     @classmethod
     def _capture_gate(
@@ -554,6 +551,20 @@ class FlextInfraWorkspaceRoutes:
                 success_formatter=cls._payload_json_formatter,
             ),
             *u.Infra.result_routes((
+                (
+                    "authorize-environments",
+                    "Authorize existing direnv projections in governed local checkouts",
+                    m.Infra.WorkspaceRequest,
+                    workspace.FlextInfraWorkspaceSetupIntegration.authorize_environments,
+                    None,
+                ),
+                (
+                    "install-hooks",
+                    "Install or retire setup's managed local Git hook sections",
+                    m.Infra.WorkspaceRequest,
+                    workspace.FlextInfraWorkspaceSetupIntegration.install_hooks,
+                    None,
+                ),
                 (
                     c.Infra.VERB_TEST,
                     "Run native persistent incremental tests",

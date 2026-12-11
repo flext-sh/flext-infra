@@ -76,9 +76,7 @@
 	if [ -z "$${absent}" ]; then exit 0; fi; \
 	set -- $${absent}; \
 	clone_waves=$$(( ($$# + {{ submodule_jobs }} - 1) / {{ submodule_jobs }} )); \
-	credential_helper='!f() { if [ "$$1" = get ]; then printf "username=x-access-token\npassword=%s\n" "$${GITHUB_TOKEN}"; fi; }; f'; \
 	GIT_TERMINAL_PROMPT=0 {{ timeout_command }} --signal=TERM --kill-after={{ timeout_kill_after_seconds }}s "$$(( clone_waves * {{ submodule_timeout_seconds }} ))s" \
-		git -C "$${root}" -c credential.helper= \
-		-c "credential.https://$${GH_HOST:-github.com}.helper=$${credential_helper}" \
+		git -C "$${root}" \
 		submodule update --init --checkout --depth 1 --jobs "{{ submodule_jobs }}" -- "$$@"
 {%- endmacro %}

@@ -13,19 +13,7 @@ from typing import TYPE_CHECKING
 {{ type_checking_lines }}
 
 {% endif %}
-__all__: tuple[str, ...] = {{ exports_tuple }}
-
-install_lazy_exports(
-    __name__,
-    globals(),
 {{ lazy_export_mapping }}
-    public_exports=__all__,{{ deferred_exports_argument }}
-)
-{%- if deferred_instances_call %}
+{{ lazy_export_all }}
 
-{{ deferred_instances_call }}
-{%- endif %}
-{%- if eager_binding_lines %}
-
-{{ eager_binding_lines }}
-{%- endif %}
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

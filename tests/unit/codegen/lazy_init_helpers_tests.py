@@ -217,9 +217,9 @@ class TestsFlextInfraLazyInitHelpers:
         tm.that(u.Tests.run_lazy_init(repository_root), eq=0)
         exports_content = u.Tests.generated_init(package_root)
         public_exports = exports_content.split(
-            "__all__: tuple[str, ...] =",
+            "_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {",
             maxsplit=1,
-        )[1]
+        )[1].split("__all__ = (", maxsplit=1)[0]
 
         # Private child classes never become root ABI.
         tm.that(exports_content, lacks="FlextDemoEnforcementEngine")
@@ -493,12 +493,12 @@ class TestsFlextInfraLazyInitHelpers:
         tm.that(init_content, lacks="_LAZY_MODULES")
         entries, _refs = u.Infra.lazy_import_mapping_source(exports_content)
         tm.that(dict(entries).get("flext_cli", ()), has="r")
-        tm.that(init_content, has="__all__: tuple[str, ...]")
+        tm.that(init_content, has="__all__ = (")
         tm.that(init_content, has="install_lazy_exports(")
         tm.that(init_content, lacks="_root_typing_parts")
         ruff_ordered_aliases = ("c", "d", "e", "h", "m", "p", "r", "s", "t", "u", "x")
         for alias_name in ruff_ordered_aliases:
-            tm.that(init_content, has=f'    "{alias_name}",')
+            tm.that(init_content, has=f'    "{alias_name}": ')
         with u.Infra.facade_source_project(repository_root) as (project, _sources):
             native = u.Infra.require_source_module(
                 project.get_pymodule(
@@ -524,7 +524,7 @@ class TestsFlextInfraLazyInitHelpers:
         # declaring it; the B1 fix writes the declaration when the module means
         # to own it, and until then the generator propagates, never infers.
         tm.that(
-            init_content.splitlines(),
+            init_content,
             has="    from flext_cli import c, d, e, h, m, p, r, s, t, u, x",
         )
         tm.that(init_content, lacks="FlextMeltanoConstants as c")
@@ -554,8 +554,8 @@ class TestsFlextInfraLazyInitHelpers:
         exports = u.Tests.generated_init(package_root)
         entries, _refs = u.Infra.lazy_import_mapping_source(exports)
         tm.that(dict(entries).get("flext_cli", ()), has="r")
-        tm.that(generated, has='    "r",')
-        tm.that(generated, has='    "c",')
+        tm.that(generated, has='    "r": "flext_cli",')
+        tm.that(generated, has='    "c": ".constants",')
 
     @staticmethod
     def test_generated_parent_initializer_is_not_an_alias_owner(

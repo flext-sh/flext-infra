@@ -30,7 +30,7 @@ class FlextInfraConstantsNamespace:
         "_typings.py",
         "__init__.py",
         "__main__.py",
-        "__version__.py",
+        "version.py",
         "conftest.py",
         "py.typed",
     })
