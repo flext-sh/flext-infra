@@ -212,7 +212,7 @@ class TestsFlextInfraAuditorStaleSymbols:
                 "from flext_core.lazy import install_lazy_exports\n\n"
                 "if TYPE_CHECKING:\n"
                 "    from demo_pkg.facade import LiveSymbol as LiveSymbol\n\n"
-                "__all__ = (\"LiveSymbol\",)\n\n"
+                '__all__ = ("LiveSymbol",)\n\n'
                 "install_lazy_exports(\n"
                 "    __name__,\n"
                 "    globals(),\n"
@@ -264,8 +264,8 @@ class TestsFlextInfraAuditorStaleSymbols:
             (
                 '"""Demo package."""\n\n'
                 "from flext_core.lazy import install_lazy_exports\n\n"
-                "_LAZY_IMPORTS = {\"LiveSymbol\": \".facade\"}\n"
-                "__all__ = (\"LiveSymbol\",)\n\n"
+                '_LAZY_IMPORTS = {"LiveSymbol": ".facade"}\n'
+                '__all__ = ("LiveSymbol",)\n\n'
                 "install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)\n"
             ),
         )
