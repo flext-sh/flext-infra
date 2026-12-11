@@ -112,6 +112,10 @@ Infra:
     # One probe imports a whole package; a project whose import is slower
     # declares its own deadline under the same key.
     fresh_import_timeout_seconds: 60
+    # A package import loads its own modules only; the budget bounds the
+    # modules one probe import may add, so an eager part or a heavy library
+    # pulled at import time fails the gate instead of hiding.
+    fresh_import_max_modules: 400
     # Protected-edit lint snapshots request this many threads (paths, then
     # gates per level); the execution_budget caps the request, and the nested
     # level gets only what the outer level leaves of max_parallel. Pyrefly

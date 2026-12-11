@@ -20,17 +20,7 @@ pytestmark = c.Tests.MARK.slow
 class TestsFlextInfraLazyInitNoStandins:
     """No stand-in, deferred member, eager binding or removed name is emitted."""
 
-    REMOVED_TEXT = (
-        "deferred_members",
-        "deferred_instances",
-        "defer_lazy_instances",
-        "defer_lazy_bases",
-        "merge_lazy_imports",
-        "build_lazy_import_map",
-        "FlextLazyMember",
-        "FlextLazyInstance",
-        "public_exports",
-    )
+    REMOVED_TEXT = c.Infra.LAZY_REMOVED_NAMES
     BANNED_RENDER_TEXT = (
         *REMOVED_TEXT,
         "tuple(_LAZY_IMPORTS)",
