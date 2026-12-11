@@ -344,12 +344,18 @@ class FlextInfraModReplacements:
             final: p.Result[str] = r[str].ok(candidate.decode(c.DEFAULT_ENCODING))
             ast.parse(final.value, filename=str(path))
         else:
-            normalized = u.Infra.normalize_source(
-                root,
-                path,
-                candidate.decode(c.DEFAULT_ENCODING),
-                before_source=before.decode(c.DEFAULT_ENCODING),
-            )
+            try:
+                normalized = u.Infra.normalize_source(
+                    root,
+                    path,
+                    candidate.decode(c.DEFAULT_ENCODING),
+                    before_source=before.decode(c.DEFAULT_ENCODING),
+                )
+            except SyntaxError as exc:
+                return r[bytes].fail(
+                    f"normalized candidate is not Python: {path}: {exc}",
+                    error_data={c.Infra.MOD_FAILURE_MODULE_KEY: str(path)},
+                )
             if normalized.failure:
                 return r[bytes].fail(
                     normalized.error or "normalization failed",

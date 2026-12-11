@@ -429,20 +429,20 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
                 )
         if not additions:
             return source
-        lines = source.splitlines(keepends=True)
-        header_starts = ("import ", "from ")
-        last_import = max(
+        header_end = max(
             (
-                index
-                for index, line in enumerate(lines)
-                if line.startswith(header_starts)
+                statement.end_lineno
+                for statement in tree.body
+                if isinstance(statement, (ast.Import, ast.ImportFrom))
+                and statement.end_lineno is not None
             ),
-            default=-1,
+            default=0,
         )
-        unique = list(dict.fromkeys(additions))
-        return "".join(
-            (*lines[: last_import + 1], *unique, *lines[last_import + 1 :])
-        )
+        if header_end == 0:
+            return source
+        lines = source.splitlines(keepends=True)
+        unique = dict.fromkeys(additions)
+        return "".join((*lines[:header_end], *unique, *lines[header_end:]))
 
     @staticmethod
     def _initializer_names(source: str) -> frozenset[str]:
