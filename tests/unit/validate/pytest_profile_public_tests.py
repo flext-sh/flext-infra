@@ -187,6 +187,8 @@ class TestsFlextInfraPytestProfile:
         tmp_path: Path, cause: str
     ) -> None:
         """A failed final artifact cannot hide a native failure or accept success."""
+        capture = tmp_path / "capture"
+        capture.mkdir()
         script = (
             c.Infra.PYTEST_PROFILE_BOOTSTRAP
             + "profile_parent = Path(sys.argv[1]).parent\n"
@@ -211,9 +213,12 @@ class TestsFlextInfraPytestProfile:
                     sys.executable,
                     "-c",
                     script,
-                    str(tmp_path / "missing" / "suite.pstats"),
+                    str(capture / "suite.pstats"),
                 ),
                 cwd=tmp_path,
+                options=m.Cli.ProcessOptions(
+                    env={c.Infra.PYTEST_PROFILE_CHILD_ROOT_ENV: str(tmp_path)}
+                ),
             )
         )
         tm.that(result.outcome.raw_return_code, eq=7 if cause == "exit" else 1)
@@ -290,7 +295,15 @@ class TestsFlextInfraPytestProfile:
             "--collect-only",
         )
         if interruption == "timeout":
-            process = tm.ok(u.Cli.process_start(command, cwd=tmp_path))
+            process = tm.ok(
+                u.Cli.process_start(
+                    command,
+                    cwd=tmp_path,
+                    options=m.Cli.ProcessOptions(
+                        env={c.Infra.PYTEST_PROFILE_CHILD_ROOT_ENV: str(tmp_path)}
+                    ),
+                )
+            )
             try:
                 ready = tm.ok(
                     process.stdout_read_until(
@@ -311,7 +324,16 @@ class TestsFlextInfraPytestProfile:
                     tm.ok(process.kill())
                     tm.ok(process.wait(timeout=deadline))
         else:
-            result = tm.ok(u.Cli.run_raw(command, cwd=tmp_path, timeout=deadline))
+            result = tm.ok(
+                u.Cli.run_raw(
+                    command,
+                    cwd=tmp_path,
+                    timeout=deadline,
+                    options=m.Cli.ProcessOptions(
+                        env={c.Infra.PYTEST_PROFILE_CHILD_ROOT_ENV: str(tmp_path)}
+                    ),
+                )
+            )
             tm.that(result.outcome.raw_return_code, eq=-signal.SIGTERM)
             tm.fail(result.outcome.timed_out)
             tm.that(result.outcome.forwarded_signal, eq=None)

@@ -276,9 +276,15 @@ class FlextInfraWorkspaceRoutes:
         if complete and result.success:
             u.Infra.gate_repeat_record(ticket)
         # A workspace check proves every repository it covered, so each one's
-        # heavy verbs (``make mod`` in a member) read this run's health.
-        for covered in (root, *(root / member.path for member in members)):
-            u.Infra.gate_health_record(covered, "check", success=result.success)
+        # heavy verbs (``make mod`` in a member) read this run's health. The
+        # commit hook and CI cover the invoked repository only.
+        covered = (
+            (root,)
+            if params.scope == c.Infra.CodegenConformScope.SELF
+            else (root, *(root / member.path for member in members))
+        )
+        for project in covered:
+            u.Infra.gate_health_record(project, "check", success=result.success)
         return result
 
     @staticmethod

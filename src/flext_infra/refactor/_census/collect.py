@@ -128,6 +128,7 @@ class FlextInfraRefactorCensusCollect(
             objects=objects,
             duplicates=duplicates,
             census_kinds=census_kinds,
+            workspace=rope,
         )
         pydantic_census = (
             u.Infra.pydantic_census(

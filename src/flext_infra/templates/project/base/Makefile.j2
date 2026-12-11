@@ -18,9 +18,12 @@ $(shell awk -v reference="{{ reference }}" 'index($$0, reference) { count++ } EN
 {%- macro check_run(gate_set, extra="") -%}$(PROJECT_FLEXT_INFRA) check run --repository-root "$(PROJECT_ROOT)" --gate-set {{ gate_set }}{{ extra }}{%- endmacro -%}
 {#- Workspace check owns local convergence and verifies the selected phase:
     primary captures prerequisites; complete captures the context's gate
-    partition, then checks projections and documentation outside commit hooks. -#}
+    partition, then checks projections and documentation outside commit hooks.
+    The commit hook and CI validate the invoked repository itself only
+    (operator order 2026-11-15); a local run keeps the global workspace
+    admission. -#}
 {%- macro local_check_body() -%}
-{{ "\t" }}@$(if $(CHECK_PROFILE),FLEXT_INFRA_PROFILE=$(CHECK_PROFILE) ,)$(if $(filter {{ make.ci.pre_commit_value }},$({{ make.ci.variable }})),{{ make.ci.variable }}={{ make.ci.pre_commit_value }} )FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/{{ make.check_profile_path }}" $(PROJECT_FLEXT_INFRA) {{ workspace_cli_group }} check --repository-root "$(PROJECT_ROOT)"$(if $(CHECK_PHASE), --phase "$$CHECK_PHASE")
+{{ "\t" }}@$(if $(CHECK_PROFILE),FLEXT_INFRA_PROFILE=$(CHECK_PROFILE) ,)$(if $(filter {{ make.ci.pre_commit_value }},$({{ make.ci.variable }})),{{ make.ci.variable }}={{ make.ci.pre_commit_value }} )FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/{{ make.check_profile_path }}" $(PROJECT_FLEXT_INFRA) {{ workspace_cli_group }} check --repository-root "$(PROJECT_ROOT)"$(if $(CHECK_PHASE), --phase "$$CHECK_PHASE")$(if $(filter {{ make.ci.value }} {{ make.ci.pre_commit_value }},$({{ make.ci.variable }})), --scope self)
 {%- endmacro -%}
 {%- macro fmt_body() -%}
 {{ "\t" }}@{{ check_run("fmt", " --scope self --apply") }}

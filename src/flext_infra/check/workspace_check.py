@@ -239,7 +239,11 @@ class FlextInfraWorkspaceChecker(
     def _resolve_requested_gates(
         params: p.Infra.RunCommand, *, phase: c.Infra.CheckPhase
     ) -> p.Result[Sequence[str]]:
-        """Bind primary admission to its exact unfiltered global policy.
+        """Bind primary admission to its exact unfiltered policy.
+
+        The repository scope is not a filter: the commit hook and CI select
+        the invoked repository itself, while local runs keep the global
+        workspace admission. Every other selection stays closed in primary.
 
         Returns:
             The declared inventory or the first invalid phase selection.
@@ -251,14 +255,13 @@ class FlextInfraWorkspaceChecker(
             if any((
                 params.file is not None,
                 params.projects,
-                params.scope != c.Infra.CodegenConformScope.ALL,
                 params.gate_set != c.Infra.CheckGateSet.CHECK,
                 params.apply,
                 params.check_only,
                 params.ruff_args is not None,
             )):
                 return r[Sequence[str]].fail(
-                    "primary check requires unfiltered read-only global check scope"
+                    "primary check requires unfiltered read-only check scope"
                 )
             if params.gates and tuple(params.gates) != gates:
                 return r[Sequence[str]].fail(

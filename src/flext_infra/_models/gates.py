@@ -606,6 +606,16 @@ class FlextInfraModelsGates(FlextInfraModelsDuplication):
                 ),
             ),
         ] = None
+        scope: Annotated[
+            c.Infra.CodegenConformScope,
+            m.Field(
+                description=(
+                    "Repository selection scope of the captured checker; the "
+                    "commit hook and CI validate the invoked repository only, "
+                    "while local runs keep the global workspace admission"
+                ),
+            ),
+        ] = c.Infra.CodegenConformScope.ALL
         report_output: Annotated[
             Path | None,
             m.Field(description="Invocation-owned typed checker summary destination"),
