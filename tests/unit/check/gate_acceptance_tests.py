@@ -21,15 +21,10 @@ class TestsFlextInfraGateAcceptance:
     """Observe acceptance through real checker and Ruff public boundaries."""
 
     @staticmethod
-    def test_attestation_bootstrap_uses_workspace_v3_contract() -> None:
-        """The imported owner and public model agree without admitting v2 JSON."""
+    def test_attestation_bootstrap_uses_workspace_v4_contract() -> None:
+        """The imported owner publishes and verifies only the v4 tag root."""
         tm.ok(callable(u.Infra.git_capture_gate))
-        tm.that(
-            m.Infra.GateAttestationPredicate.model_fields["schema_version"].default,
-            eq=c.Infra.GateAttestationSchema.V3,
-        )
-        with u.Tests.raises(ValueError, match="is not a valid"):
-            c.Infra.GateAttestationSchema("https://flext.sh/attestations/gates/v2")
+        tm.that(c.Infra.GATE_ATTESTATION_TAG_ROOT, eq="attest/gates/v4")
         required = m.Infra.GateCommandEvidence.model_json_schema()["required"]
         for field in (
             "scope",
