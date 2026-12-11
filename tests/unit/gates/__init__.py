@@ -18,17 +18,10 @@ if TYPE_CHECKING:
     )
 
 
-__all__: tuple[str, ...] = (
-    "TestsFlextInfraWrapStructuredBlocks",
-    "TestsFlextInfraWrapTrailingComment",
-)
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "TestsFlextInfraWrapStructuredBlocks": ".test_wrap_structured_blocks",
+    "TestsFlextInfraWrapTrailingComment": ".test_wrap_structured_blocks",
+}
+__all__ = ("TestsFlextInfraWrapStructuredBlocks", "TestsFlextInfraWrapTrailingComment")
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "TestsFlextInfraWrapStructuredBlocks": ".test_wrap_structured_blocks",
-        "TestsFlextInfraWrapTrailingComment": ".test_wrap_structured_blocks",
-    },
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

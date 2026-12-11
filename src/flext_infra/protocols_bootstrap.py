@@ -1,13 +1,8 @@
 """Normalize legacy Pydantic syntax out of protocol source modules.
 
-Source inventory, planning and this entrypoint import only the Python standard
-library. Guarded publication lives in
-``flext_infra._utilities.protocol_publication`` and loads on first use, so
-this module stays importable before the package exists.
-
-Run it before the public CLI when legacy protocol source prevents package import::
-
-    python -P src/flext_infra/protocols_bootstrap.py ROOT -- codegen generate
+Source inventory and planning import only the Python standard library, so this
+module stays importable before the package exists. The script entrypoint lives in
+``flext_infra.protocols_bootstrap_entry``.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -20,15 +15,11 @@ import copy
 import importlib.util
 import itertools
 import operator
-import sys
 import tomllib
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol, TypeIs, override
-
-from flext_infra import FlextInfraCli
-from flext_infra._utilities import FlextInfraUtilitiesProtocolPublication
 
 _SOURCE_BOOTSTRAP_MARKER = "# AUTO-GENERATED FILE - Source bootstrap"
 _SOURCE_BOOTSTRAP_CONTRACT_DOCSTRING = (
@@ -44,7 +35,6 @@ _FIELD_ASSIGNMENT_KEYWORDS = _FIELD_ALIAS_KEYWORDS | frozenset({
 })
 _PYDANTIC_MODEL_BASES = frozenset({"BaseSettings", "Value"})
 _PARTITION_MIN_PARTS = 2
-_LAZY_EXPORT_MAPPING_INDEX = 2
 
 
 @dataclass(frozen=True)
@@ -2049,7 +2039,7 @@ def _render_lazy_export_mapping_entry(holder: str, module: str) -> str:
         The resulting ``str``.
 
     """
-    indentation = "            "
+    indentation = "    "
     statement = f'{indentation}"{holder}": "{module}",'
     return (
         statement
@@ -2240,29 +2230,23 @@ def _protocol_module_path(
 
 
 def _lazy_export_mapping(node: ast.AST) -> ast.Dict | None:
-    """Return the native dictionary passed to ``install_lazy_exports``.
+    """Return the literal ``_LAZY_IMPORTS`` dictionary assigned at module level.
 
     Returns:
-        The ``MappingProxyType`` dictionary literal, or ``None`` for other nodes.
+        The dictionary literal, or ``None`` for any other node.
 
     """
-    if not (
-        isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Name)
-        and node.func.id == "install_lazy_exports"
-        and len(node.args) > _LAZY_EXPORT_MAPPING_INDEX
-    ):
+    if isinstance(node, ast.Assign):
+        names = [target for target in node.targets if isinstance(target, ast.Name)]
+        value = node.value
+    elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+        names = [node.target]
+        value = node.value
+    else:
         return None
-    proxy = node.args[_LAZY_EXPORT_MAPPING_INDEX]
-    if not (
-        isinstance(proxy, ast.Call)
-        and isinstance(proxy.func, ast.Name)
-        and proxy.func.id == "MappingProxyType"
-        and proxy.args
-    ):
+    if not any(name.id == "_LAZY_IMPORTS" for name in names):
         return None
-    contents = proxy.args[0]
-    return contents if isinstance(contents, ast.Dict) else None
+    return value if isinstance(value, ast.Dict) else None
 
 
 def _existing_protocol_exports(
@@ -2282,7 +2266,7 @@ def _existing_protocol_exports(
     contents = next(
         (
             mapping
-            for node in ast.walk(tree)
+            for node in tree.body
             if (mapping := _lazy_export_mapping(node)) is not None
         ),
         None,
@@ -2357,6 +2341,7 @@ def plan_protocol_facades(
         for holder, module in exports_by_name.items()
     )
     indented_type_imports = type_imports.replace("\n", "\n    ")
+    all_names = "".join(f'    "{holder}",\n' for holder in exports_by_name)
     bases = ",\n        ".join(holder for holder, _module in holder_exports)
     sources[protocol_root / "__init__.py"] = (
         "# AUTO-GENERATED FILE - Source bootstrap protocol exports.\n"
@@ -2365,7 +2350,6 @@ def plan_protocol_facades(
         "SPDX-License-Identifier: MIT\n"
         '"""\n\n'
         "from __future__ import annotations\n\n"
-        "from types import MappingProxyType\n"
         "from typing import TYPE_CHECKING\n\n"
         "from flext_core.lazy import install_lazy_exports\n\n"
         + (
@@ -2374,18 +2358,11 @@ def plan_protocol_facades(
             else ""
         )
         + "# fmt: off\n"
-        "_LAZY_IMPORTS = MappingProxyType(\n"
-        "    {\n"
+        "_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {\n"
         f"{mapping_entries}"
-        "    }\n"
-        ")\n"
-        "__all__ = tuple(_LAZY_IMPORTS)\n\n"
-        "install_lazy_exports(\n"
-        "    __name__,\n"
-        "    globals(),\n"
-        "    _LAZY_IMPORTS,\n"
-        "    public_exports=__all__,\n"
-        ")\n"
+        "}\n"
+        f"__all__ = (\n{all_names})\n\n"
+        "install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)\n"
         "# fmt: on\n"
     )
     sources[package / "protocols.py"] = (
@@ -2475,31 +2452,26 @@ def _render_family_init(
     exported = sorted(owners, key=_family_export_key)
     entries: list[str] = []
     for name in exported:
-        line = f'        "{name}": ".{owners[name]}",'
+        line = f'    "{name}": ".{owners[name]}",'
         entries.append(
             line
             if len(line) <= _MAX_IMPORT_LINE_LENGTH
-            else f'        "{name}": (\n            ".{owners[name]}"\n        ),'
+            else f'    "{name}": (\n        ".{owners[name]}"\n    ),'
         )
     mapping = "\n".join(entries)
+    all_names = "".join(f'    "{name}",\n' for name in exported)
     return (
         f"{_GENERATED_INIT_HEADER}\n"
         f"{_family_init_docstring(module_name)}\n\n"
         "from __future__ import annotations\n\n"
-        "from types import MappingProxyType\n"
         "from typing import TYPE_CHECKING\n\n"
         "from flext_core.lazy import install_lazy_exports\n\n"
         + (f"if TYPE_CHECKING:\n{chr(10).join(imports)}\n\n\n" if imports else "")
-        + "_LAZY_IMPORTS = MappingProxyType({\n"
+        + "_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {\n"
         f"{mapping}\n"
-        "})\n"
-        "__all__ = tuple(_LAZY_IMPORTS)\n\n"
-        "install_lazy_exports(\n"
-        "    __name__,\n"
-        "    globals(),\n"
-        "    _LAZY_IMPORTS,\n"
-        "    public_exports=__all__,\n"
-        ")\n"
+        "}\n"
+        f"__all__ = (\n{all_names})\n\n"
+        "install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)\n"
     )
 
 
@@ -2572,61 +2544,3 @@ def _protocol_source(path: Path, *, sources: Mapping[Path, str]) -> str:
 
     """
     return sources[path] if path in sources else path.read_text(encoding="utf-8")
-
-
-def _publication() -> type[FlextInfraUtilitiesProtocolPublication]:
-    """Resolve the guarded publication owner on first use.
-
-    The bootstrap core stays importable before the package exists; the
-    facade publication capabilities load when the script route first
-    needs them, keeping this module's stdlib-only inventory contract.
-
-    Returns:
-        The publication owner class.
-
-    """
-    return FlextInfraUtilitiesProtocolPublication
-
-
-def main(argv: Sequence[str] | None = None) -> int:
-    """Normalize protocol source, then optionally invoke the public CLI.
-
-    Returns:
-        The public CLI's exit status, or zero when only normalization was requested.
-
-    Raises:
-        ValueError: The repository-root argument is absent.
-
-    """
-    arguments = tuple(sys.argv[1:] if argv is None else argv)
-    if not arguments:
-        msg = "protocol bootstrap requires a repository root"
-        raise ValueError(msg)
-    root = Path(arguments[0]).resolve()
-    publication = _publication()
-    initialized = publication.publish_protocol_family_inits(root)
-    model_changed = normalize_model_alias_tree(root)
-    changed = publication.normalize_protocol_tree(root)
-    if (
-        declared_protocol_package(
-            root, (root / "pyproject.toml").read_text(encoding="utf-8")
-        )
-        == "flext_infra"
-    ):
-        publication.publish_protocol_facades(root)
-    sys.stdout.write(f"normalized model alias fields: {len(model_changed)}\n")
-    sys.stdout.write(f"normalized protocol modules: {len(changed)}\n")
-    sys.stdout.write(f"published protocol family initializers: {len(initialized)}\n")
-    if len(arguments) == 1:
-        return 0
-    command = arguments[2:] if arguments[1] == "--" else arguments[1:]
-    sys.path.insert(0, str(root / "src"))
-    cli: type[FlextInfraCli] = FlextInfraCli
-    return cli.infra_main(command)
-
-
-if __name__ == "__main__":
-    if not sys.flags.safe_path:
-        msg = "protocol source bootstrap requires Python -P safe path"
-        raise SystemExit(msg)
-    raise SystemExit(main())

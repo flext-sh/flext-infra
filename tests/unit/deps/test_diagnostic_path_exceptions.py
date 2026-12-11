@@ -116,6 +116,51 @@ class TestsFlextInfraDepsDiagnosticPathExceptions:
         with u.Tests.raises(m.ValidationError, match="authorization"):
             self._document(tool_config_document, unauthorized)
 
+    def test_file_name_glob_root_is_admitted(
+        self,
+        tool_config_document: p.Infra.ToolConfigDocument,
+    ) -> None:
+        """``**/<file-name>`` is the one admitted glob root."""
+        document = self._document(tool_config_document, self._entry("**/__init__.py"))
+        entries = document.tools.pyrefly.path_rules.diagnostic_path_exceptions
+        tm.that([entry.is_file_name_glob for entry in entries], eq=[True])
+
+    @c.Tests.MARK.parametrize(
+        "root",
+        ["src/**/*.py", "**/*.py", "**/pkg/__init__.py", "**/__init__.p[y]", "*.py"],
+    )
+    def test_malformed_glob_root_is_refused(
+        self,
+        tool_config_document: p.Infra.ToolConfigDocument,
+        root: str,
+    ) -> None:
+        """Any glob other than ``**/<file-name>`` fails validation."""
+        with u.Tests.raises(m.ValidationError, match="glob"):
+            self._document(tool_config_document, self._entry(root))
+
+    def test_glob_root_needs_no_file_on_disk(
+        self,
+        tmp_path: Path,
+        tool_config_document: p.Infra.ToolConfigDocument,
+    ) -> None:
+        """A file-name glob renders as the sub-config match without existence."""
+        project = self._project(tmp_path, "src/flext_sample/models.py")
+        document = self._document(tool_config_document, self._entry("**/__init__.py"))
+        context = m.Infra.PyprojectAnalyzerContext(is_root=False, project_dir=project)
+        payload = t.Infra.MUTABLE_INFRA_MAPPING_ADAPTER.validate_python({})
+        FlextInfraEnsurePyreflyConfigPhase(
+            document, codegen=config.Infra.codegen
+        ).apply_payload(payload, context=context)
+        tm.that(
+            self._tool_table(payload, c.Infra.PYREFLY)[c.Infra.SUB_CONFIG],
+            has=[
+                {
+                    c.Infra.SUB_CONFIG_MATCHES: "**/__init__.py",
+                    c.Infra.SUB_CONFIG_ERRORS: {"bad-override": "ignore"},
+                }
+            ],
+        )
+
     def test_absent_root_fails_loud(
         self,
         tmp_path: Path,
