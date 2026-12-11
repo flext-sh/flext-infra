@@ -391,14 +391,14 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
         return source
 
     @classmethod
-    def bind_module_members(cls, source: str, *, package_root: Path) -> str:
-        """Bind each used but unbound member of an imported subpackage.
+    def bind_module_members(cls, source: str, *, checkout_root: Path) -> str:
+        """Bind each used but unbound member of an imported FLEXT subpackage.
 
         A module-member rewrite turns ``docs.X`` into ``X``; the source still
         imports the subpackage (``from flext_infra import docs``), and the
         subpackage's initializer is the declaration of every name it
         publishes. Each loaded, unbound, published name is imported from that
-        subpackage. Only real subpackages of ``package_root`` are followed.
+        subpackage. Only subpackages of the checkout are followed.
 
         Returns:
             Source with every resolvable unqualified member imported.
@@ -409,17 +409,17 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
         loaded = cls._loaded_names(tree)
         additions: list[str] = []
         for node in tree.body:
-            if not (
-                isinstance(node, ast.ImportFrom)
-                and node.module is not None
-                and node.level == 0
+            if (
+                not isinstance(node, ast.ImportFrom)
+                or node.module is None
+                or node.level != 0
             ):
                 continue
-            parts = node.module.split(".")
-            relative = parts[1:] if parts[0] == package_root.name else parts
+            directory = cls._package_directory(checkout_root, node.module)
+            if directory is None:
+                continue
             for alias in node.names:
-                subpackage = package_root.joinpath(*relative, alias.name)
-                initializer = subpackage / c.Infra.INIT_PY
+                initializer = directory.joinpath(alias.name, c.Infra.INIT_PY)
                 if not initializer.is_file():
                     continue
                 published = cls._initializer_names(initializer.read_text())
@@ -444,6 +444,21 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
         lines = source.splitlines(keepends=True)
         unique = dict.fromkeys(additions)
         return "".join((*lines[:header_end], *unique, *lines[header_end:]))
+
+    @staticmethod
+    def _package_directory(checkout_root: Path, module: str) -> Path | None:
+        """Return the checkout directory of one importable package.
+
+        Returns:
+            The package directory, or None when the checkout lacks it.
+
+        """
+        top, *rest = module.split(".")
+        for candidate_root in (checkout_root / "src", checkout_root):
+            candidate = candidate_root.joinpath(top, *rest)
+            if (candidate / c.Infra.INIT_PY).is_file():
+                return candidate
+        return None
 
     @staticmethod
     def _initializer_names(source: str) -> frozenset[str]:
