@@ -114,8 +114,6 @@ class FlextInfraConstantsCensus:
     "A disk member the canonical render does not declare."
     PARITY_TYPE_DRIFT: ClassVar[str] = "type-drift"
     "A member declared on both sides with different annotation text."
-    PARITY_MODULE_DRIFT: ClassVar[str] = "module-drift"
-    "A protocol file whose declared module does not match its render."
     PARITY_CLASS_KIND: ClassVar[str] = "ClassDef"
     "Native node kind of a class statement."
     PARITY_FUNCTION_KIND: ClassVar[str] = "FunctionDef"
