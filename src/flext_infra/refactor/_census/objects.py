@@ -12,6 +12,7 @@ from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 from pathlib import Path
 
 from flext_infra import c, m, p, u
+from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
 
 class FlextInfraRefactorCensusObjects:
@@ -78,6 +79,9 @@ class FlextInfraRefactorCensusObjects:
             and not FlextInfraRefactorCensusObjects._is_published_export(
                 item, source_project=source_project
             )
+            and not FlextInfraRefactorCensusObjects._is_main_guard_entry_point(
+                item, source_project=source_project
+            )
         )
 
     @staticmethod
@@ -117,6 +121,35 @@ class FlextInfraRefactorCensusObjects:
             package_name = package_name.rpartition(".")[0]
             package_dir = package_dir.parent
         return False
+
+    @staticmethod
+    def _is_main_guard_entry_point(
+        item: p.Infra.Object,
+        *,
+        source_project: p.Infra.RopeProject,
+    ) -> bool:
+        """Keep script entry points called by an ``if __name__ == "__main__"`` guard.
+
+        The guard executes the entry point, so a zero reference count never
+        makes it a removal candidate - the same admission pytest entry points
+        receive.
+
+        Returns:
+            Whether the object is called inside a main guard.
+
+        """
+        if item.kind not in {"function", "class"}:
+            return False
+        module = source_project.get_pymodule(
+            source_project.get_resource(
+                Path(item.file_path)
+                .relative_to(Path(source_project.root.real_path))
+                .as_posix(),
+            ),
+        )
+        return item.name in FlextInfraUtilitiesRopeAnalysis.main_guard_entry_names(
+            module,
+        )
 
     @staticmethod
     def _is_pytest_entry_point(item: p.Infra.Object) -> bool:
