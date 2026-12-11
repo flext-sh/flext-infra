@@ -2061,13 +2061,13 @@ workflow row and an explicit primary phase for a primary row, so neither inherit
 an ambient checker phase. The typed workflow retains `check` with `phase=complete`
 and also accepts an explicit `check-full` row with complete evidence. The legacy
 invocation `make check CHECK_PHASE=complete` remains supported. In both phases,
-locally and in CI, gate capture
-invokes `check run` with `scope=all` explicitly from the selected `PROJECT_ROOT`.
-The checker selects that repository and its governed members declared in
-`.gitmodules`; primary admission requires this unfiltered scope. The lower-level
-`RunCommand.scope=self` default does not narrow the explicit capture request.
-Provisioning elects the containing runtime environment independently of this
-target selection.
+the commit hook and CI capture with `scope=self` from the selected
+`PROJECT_ROOT`: the checker validates the invoked repository itself only, never
+its governed members in cascade (operator order 2026-11-15). A local `make
+check`, `make check-full` or pre-push run captures with `scope=all`, selecting
+that repository and its governed members declared in `.gitmodules`; primary
+admission accepts either scope, unfiltered. Provisioning elects the containing
+runtime environment independently of this target selection.
 Semantic publication validates the staged source tree using the producer
 checkout's runtime. The staged gate run produces candidate verdicts, while
 Git identity and integration coverage receipts belong to the checkout gate run.
@@ -5736,6 +5736,12 @@ When canonical child profiling is selected, pytest runs through the existing
 explicit profiler launcher and records a unique artifact in the run's child
 profile directory. Profiling does not reintroduce the parent's import path or
 change plugin selection, native arguments, or validation deadlines.
+The launcher admits its artifact destination once at the child boundary: the
+destination must be absolute and normalized, and its resolved directory must
+stay under the declared child profile root. Before preserving a replaced
+artifact, the publisher proves the preservation destination is that artifact's
+sibling in the same resolved directory with no symlink at the destination, so a
+checkpoint can never link across directories.
 The shared profiler clock checkpoints measured progress on SIGTERM, then restores
 and delegates the previous native termination handling. Timed-out or signalled
 children therefore remain failures with their original outcomes; a partial profile
