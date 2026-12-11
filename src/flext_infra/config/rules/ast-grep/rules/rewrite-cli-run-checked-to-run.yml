@@ -11,8 +11,7 @@ severity: error
 files:
   - "src/**/*.py"
   - "tests/**/*.py"
-ignores:
-  - "tests/fixtures/**"
+  - "!tests/fixtures/**"
 rule:
   pattern: $FACADE.Cli.run_checked($CMD)
 fix: '$FACADE.Cli.run($CMD).map(lambda _: True)'
