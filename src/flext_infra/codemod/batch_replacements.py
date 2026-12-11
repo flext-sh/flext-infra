@@ -292,17 +292,29 @@ class FlextInfraModReplacements:
         replacements: Sequence[tuple[int, int, bytes]],
         path: Path,
     ) -> p.Result[bytes]:
-        """Apply one path's replacements back-to-front, rejecting overlaps.
+        """Apply one path's replacements back-to-front, electing nested ranges.
+
+        A rule can match a node inside another rule's matched call (a facade
+        member inside a rewritten command). The outermost edit is elected for
+        the pass and the nested one is left to the next iteration, which
+        re-scans the rewritten source; crossing ranges stay a real conflict.
 
         Returns:
             The resulting updated content.
 
         """
+        elected: list[tuple[int, int, bytes]] = []
+        for start, end, replacement in sorted(
+            set(replacements), key=lambda item: (item[0], -item[1])
+        ):
+            if all(
+                end <= kept_start or start >= kept_end
+                for kept_start, kept_end, _ in elected
+            ):
+                elected.append((start, end, replacement))
         updated = content
         boundary = len(updated)
-        # Two rules can prove the same edit for one node; identical edits are
-        # one effect. Differing edits over one range stay a real conflict.
-        for start, end, replacement in sorted(set(replacements), reverse=True):
+        for start, end, replacement in sorted(elected, reverse=True):
             if end > boundary:
                 return r[bytes].fail(f"ast-grep replacements overlap: {path}")
             updated = updated[:start] + replacement + updated[end:]
