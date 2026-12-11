@@ -16,21 +16,10 @@ if TYPE_CHECKING:
     from tests._models.semantic_cutover import TestsFlextInfraModelsSemanticCutover
 
 
-__all__: tuple[str, ...] = (
-    "TestsFlextInfraModelsBase",
-    "TestsFlextInfraModelsSemanticCutover",
-)
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "TestsFlextInfraModelsBase": ".base",
+    "TestsFlextInfraModelsSemanticCutover": ".semantic_cutover",
+}
+__all__ = ("TestsFlextInfraModelsBase", "TestsFlextInfraModelsSemanticCutover")
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "TestsFlextInfraModelsBase": ".base",
-        "TestsFlextInfraModelsSemanticCutover": ".semantic_cutover",
-    },
-    public_exports=__all__,
-    deferred_members=(
-        "TestsFlextInfraModelsBase",
-        "TestsFlextInfraModelsSemanticCutover",
-    ),
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

@@ -22,7 +22,17 @@ if TYPE_CHECKING:
     from flext_infra.release._release.source import FlextInfraReleaseReleaseSource
 
 
-__all__: tuple[str, ...] = (
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextInfraReleaseReleaseArtifact": ".artifact",
+    "FlextInfraReleaseReleaseBoundary": ".boundary",
+    "FlextInfraReleaseReleaseBuild": ".build",
+    "FlextInfraReleaseReleaseMetadata": ".metadata",
+    "FlextInfraReleaseReleasePlan": ".plan",
+    "FlextInfraReleaseReleaseProject": ".project",
+    "FlextInfraReleaseReleasePublish": ".publish",
+    "FlextInfraReleaseReleaseSource": ".source",
+}
+__all__ = (
     "FlextInfraReleaseReleaseArtifact",
     "FlextInfraReleaseReleaseBoundary",
     "FlextInfraReleaseReleaseBuild",
@@ -33,18 +43,4 @@ __all__: tuple[str, ...] = (
     "FlextInfraReleaseReleaseSource",
 )
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "FlextInfraReleaseReleaseArtifact": ".artifact",
-        "FlextInfraReleaseReleaseBoundary": ".boundary",
-        "FlextInfraReleaseReleaseBuild": ".build",
-        "FlextInfraReleaseReleaseMetadata": ".metadata",
-        "FlextInfraReleaseReleasePlan": ".plan",
-        "FlextInfraReleaseReleaseProject": ".project",
-        "FlextInfraReleaseReleasePublish": ".publish",
-        "FlextInfraReleaseReleaseSource": ".source",
-    },
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

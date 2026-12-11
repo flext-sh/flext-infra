@@ -33,7 +33,24 @@ if TYPE_CHECKING:
     from tests._utilities.workspace_env import TestsFlextInfraUtilitiesWorkspaceEnv
 
 
-__all__: tuple[str, ...] = (
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "TestsFlextInfraUtilitiesCodegen": ".codegen",
+    "TestsFlextInfraUtilitiesConform": ".conform",
+    "TestsFlextInfraUtilitiesDeps": ".deps",
+    "TestsFlextInfraUtilitiesDocsFixture": ".fixture_docs",
+    "TestsFlextInfraUtilitiesGates": ".gates",
+    "TestsFlextInfraUtilitiesGit": ".git",
+    "TestsFlextInfraUtilitiesHermeticGit": ".hermetic_git",
+    "TestsFlextInfraUtilitiesProjectFixture": ".fixture_project",
+    "TestsFlextInfraUtilitiesPromoted": ".promoted",
+    "TestsFlextInfraUtilitiesRelease": ".release",
+    "TestsFlextInfraUtilitiesSemanticCutover": ".semantic_cutover",
+    "TestsFlextInfraUtilitiesToml": ".toml_documents",
+    "TestsFlextInfraUtilitiesToolingFixture": ".fixture_tooling",
+    "TestsFlextInfraUtilitiesWorkspaceEnv": ".workspace_env",
+    "TestsFlextInfraUtilitiesWorkspaceFixture": ".fixture_workspace",
+}
+__all__ = (
     "TestsFlextInfraUtilitiesCodegen",
     "TestsFlextInfraUtilitiesConform",
     "TestsFlextInfraUtilitiesDeps",
@@ -51,42 +68,4 @@ __all__: tuple[str, ...] = (
     "TestsFlextInfraUtilitiesWorkspaceFixture",
 )
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "TestsFlextInfraUtilitiesCodegen": ".codegen",
-        "TestsFlextInfraUtilitiesConform": ".conform",
-        "TestsFlextInfraUtilitiesDeps": ".deps",
-        "TestsFlextInfraUtilitiesDocsFixture": ".fixture_docs",
-        "TestsFlextInfraUtilitiesGates": ".gates",
-        "TestsFlextInfraUtilitiesGit": ".git",
-        "TestsFlextInfraUtilitiesHermeticGit": ".hermetic_git",
-        "TestsFlextInfraUtilitiesProjectFixture": ".fixture_project",
-        "TestsFlextInfraUtilitiesPromoted": ".promoted",
-        "TestsFlextInfraUtilitiesRelease": ".release",
-        "TestsFlextInfraUtilitiesSemanticCutover": ".semantic_cutover",
-        "TestsFlextInfraUtilitiesToml": ".toml_documents",
-        "TestsFlextInfraUtilitiesToolingFixture": ".fixture_tooling",
-        "TestsFlextInfraUtilitiesWorkspaceEnv": ".workspace_env",
-        "TestsFlextInfraUtilitiesWorkspaceFixture": ".fixture_workspace",
-    },
-    public_exports=__all__,
-    deferred_members=(
-        "TestsFlextInfraUtilitiesCodegen",
-        "TestsFlextInfraUtilitiesConform",
-        "TestsFlextInfraUtilitiesDeps",
-        "TestsFlextInfraUtilitiesDocsFixture",
-        "TestsFlextInfraUtilitiesGates",
-        "TestsFlextInfraUtilitiesGit",
-        "TestsFlextInfraUtilitiesHermeticGit",
-        "TestsFlextInfraUtilitiesProjectFixture",
-        "TestsFlextInfraUtilitiesPromoted",
-        "TestsFlextInfraUtilitiesRelease",
-        "TestsFlextInfraUtilitiesSemanticCutover",
-        "TestsFlextInfraUtilitiesToml",
-        "TestsFlextInfraUtilitiesToolingFixture",
-        "TestsFlextInfraUtilitiesWorkspaceEnv",
-        "TestsFlextInfraUtilitiesWorkspaceFixture",
-    ),
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)
