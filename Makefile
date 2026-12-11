@@ -39,9 +39,10 @@ endif
 # On the shared host (never on a CI runner) PYTHON_CPU_COUNT sizes Python
 # worker pools to max_processes CPUs. Operator order 2026-12-08: no verb,
 # recipe or $(shell) is ever wrapped in `systemd-run --user`; wrapping one is
-# a grave offense, so this section owns no SHELL or .SHELLFLAGS override. A
-# gated heavy form refuses to start while the 5-minute load average exceeds
-# its limit and every other verb always starts; a mod without RULES or LAWS is the full form,
+# a grave offense, so this section owns no SHELL or .SHELLFLAGS override. No
+# verb refuses on load: heavy routes wait in the per-host FIFO gate queue
+# (ADR-032), pointed at the ADR-0044 host pressure snapshot when it exists, and
+# every other verb always starts; a mod without RULES or LAWS is the full form,
 # named mod-full; check-full and a check without CHECK_PHASE=primary use the
 # full check form outside the commit stage. Overrides apply when
 # the invocation names exactly one verb.
@@ -54,21 +55,10 @@ override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(filter mod,
 override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(filter check,$(verb)),$(if $(filter primary,$(CHECK_PHASE))$(filter C,$(CI)),check,check-full),$(verb)))
 override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(and $(filter check-full,$(verb)),$(filter C,$(CI))),check,$(verb)))
 override ADMISSION_VERB := $(if $(word 2,$(ADMISSION_VERBS)),,$(ADMISSION_VERBS))
-override ADMISSION_MAX_LOAD5 := 20.0
 override ADMISSION_MAX_PROCESSES := 2
-ifneq ($(filter $(ADMISSION_VERBS),check-full tests-full mod-full),)
-override ADMISSION_LOAD5 := $(shell awk -v limit=$(ADMISSION_MAX_LOAD5) '$$2 > limit { print $$2 }' /proc/loadavg)
-ifneq ($(.SHELLSTATUS),0)
-$(error Cannot read the 5-minute load average from /proc/loadavg)
-endif
-ifneq ($(ADMISSION_LOAD5),)
-$(info Do not wait for the load to drop; run the lighter form now.)
-$(info Prefer make tests (incremental Testmon) over make tests-full; run tests-full only occasionally.)
-$(info Prefer a narrow make mod RULES=<rule ids> over a full make mod, and make check over the on-demand make check-full.)
-$(info Use at most 2 workers and never run heavy verbs in parallel across lanes.)
-$(info A verb exception is a declared make.admission.overrides entry in the config SSOT, never a local edit or an environment bypass.)
-$(error Refused: 5-minute load average $(ADMISSION_LOAD5) exceeds the admission limit $(ADMISSION_MAX_LOAD5) of '$(or $(ADMISSION_VERB),$(MAKECMDGOALS))'; run its lighter form now, or declare make.admission.overrides.<verb>.max_load5 in config/codegen.yaml (flext-infra for canonical verbs, the project for its own extra_verbs))
-endif
+override ADMISSION_PRESSURE_FILE := $(or $(filter /%,$(XDG_STATE_HOME)),$(HOME)/.local/state)/ai-hub/host-pressure.json
+ifneq ($(wildcard $(ADMISSION_PRESSURE_FILE)),)
+export FLEXT_GATE_ADMISSION_PRESSURE_FILE := $(ADMISSION_PRESSURE_FILE)
 endif
 export PYTHON_CPU_COUNT := $(ADMISSION_MAX_PROCESSES)
 endif
@@ -692,7 +682,15 @@ INSTALL_RUNTIME_RECIPE = set -eu; \
 	mise_bin="$(MISE)"; \
 	$(RESOLVE_DESIRED_PYTHON); \
 	$(call TARGET_ENVIRONMENT,$(RUNTIME_VENV)); \
-	env -u MISE_PYTHON_UV_VENV_AUTO -u UV_PROJECT -u UV_WORKING_DIR -u UV_CONFIG_FILE -u UV_PROJECT_ENVIRONMENT -u UV_PYTHON -u UV_PYTHON_DOWNLOADS -u UV_NO_CONFIG -u UV_NO_SOURCES -u UV_FROZEN -u UV_LOCKED -u VIRTUAL_ENV -u PYTHONHOME -u PYTHONPATH -u PYTHONDONTWRITEBYTECODE UV_PROJECT_ENVIRONMENT="$$install_environment" timeout --signal=TERM --kill-after=5s 118s $(UV) sync --frozen --project "$(RUNTIME_ROOT)" --python "$$desired_python" --no-python-downloads $(SETUP_SYNC_ARGS); \
+	sync_stamp="$$install_environment/.flext-setup-sync"; \
+	sync_digest="$$(cat "$(RUNTIME_ROOT)/uv.lock" "$(RUNTIME_ROOT)/pyproject.toml" | sha256sum | cut -d' ' -f1) $$desired_python $(strip $(SETUP_SYNC_ARGS))"; \
+	if [ -z "$(strip $(FLEXT))" ] && [ -f "$$sync_stamp" ] && [ "$$(cat "$$sync_stamp")" = "$$sync_digest" ]; then \
+		printf 'setup: %s inputs unchanged; uv sync skipped\n' "$$install_target"; \
+	else \
+		if [ -f "$$sync_stamp" ]; then : > "$$sync_stamp"; fi; \
+		env -u MISE_PYTHON_UV_VENV_AUTO -u UV_PROJECT -u UV_WORKING_DIR -u UV_CONFIG_FILE -u UV_PROJECT_ENVIRONMENT -u UV_PYTHON -u UV_PYTHON_DOWNLOADS -u UV_NO_CONFIG -u UV_NO_SOURCES -u UV_FROZEN -u UV_LOCKED -u VIRTUAL_ENV -u PYTHONHOME -u PYTHONPATH -u PYTHONDONTWRITEBYTECODE UV_PROJECT_ENVIRONMENT="$$install_environment" $(UV) sync --frozen --project "$(RUNTIME_ROOT)" --python "$$desired_python" --no-python-downloads $(SETUP_SYNC_ARGS); \
+		if [ -z "$(strip $(FLEXT))" ]; then printf '%s' "$$sync_digest" > "$$sync_stamp"; fi; \
+	fi; \
 	if [ -n "$(strip $(FLEXT))" ]; then \
 		if [ "$(CI)" = "Y" ]; then printf 'ERROR[setup] local editable sources are forbidden in CI\n' >&2; exit 2; fi; \
 		(cd "$(FLEXT)"; $(UV) pip install --no-config --python "$$install_python" --no-deps --link-mode copy --requirement "requirements-infra.txt"); \
@@ -817,7 +815,7 @@ VERB_ARGUMENTS_check-full :=
 VERB_DESCRIPTION_lints := Read-only fast format, lint and type check of this repository (Ruff format check, Ruff lint and Pyrefly) without convergence, generation or tests.
 VERB_ARGUMENTS_lints :=
 
-VERB_DESCRIPTION_tests := Run native incremental tests through the persistent Testmon selection; TESTS="<path-or-node-id> ..." runs exactly that selection inside the test root, slow-marked items included, under the same per-test and run budgets.
+VERB_DESCRIPTION_tests := Run native incremental tests through the persistent Testmon selection; TESTS="path-or-node-id ..." runs exactly that selection inside the test root, slow-marked items included, under the same per-test and run budgets.
 VERB_ARGUMENTS_tests := TESTS
 
 VERB_DESCRIPTION_tests-full := Run the complete selected inventory once and record it in Testmon.

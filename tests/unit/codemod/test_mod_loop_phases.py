@@ -307,14 +307,17 @@ class TestsFlextInfraCodemodLoopPhases:
         )
         if not callback:
             output = tm.ok(
-                u.Cli.run_raw([
-                    "flext-infra",
-                    "refactor",
-                    "accessor-migrate",
-                    "--repository-root",
-                    str(project),
-                    "--apply",
-                ])
+                u.Cli.run(
+                    [
+                        "flext-infra",
+                        "refactor",
+                        "accessor-migrate",
+                        "--repository-root",
+                        str(project),
+                        "--apply",
+                    ],
+                    m.Cli.RunRequest(check=False),
+                )
             )
             tm.that(output.outcome.raw_return_code, eq=c.Cli.EXIT_CODE_FAILURE)
             tm.that(

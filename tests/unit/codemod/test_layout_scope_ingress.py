@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import c, tm, u
+from tests import c, m, tm, u
 
 
 class TestsFlextInfraLayoutScopeIngress:
@@ -104,14 +104,17 @@ class TestsFlextInfraLayoutScopeIngress:
                     },
                 )
             )
-            outcome = u.Cli.capture([
-                c.Infra.SG,
-                "scan",
-                "-c",
-                str(catalog / "sgconfig.yml"),
-                "--json=compact",
-                str(source),
-            ])
+            outcome = u.Cli.run(
+                [
+                    c.Infra.SG,
+                    "scan",
+                    "-c",
+                    str(catalog / "sgconfig.yml"),
+                    "--json=compact",
+                    str(source),
+                ],
+                m.Cli.RunRequest(),
+            ).map(lambda _out: _out.stdout.strip())
             if identity in utilities:
                 tm.that(tm.ok(outcome), eq="[]")
             else:

@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 
 from flext_infra.gates import FlextInfraGatesDirenv
 from flext_infra.workspace import FlextInfraWorkspaceEnvironmentContracts
-from tests import c, p, tm, u
+from tests import c, m, p, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -29,9 +29,13 @@ class TestsFlextInfraDirenvGate:
 
         """
         allow = (c.Infra.CLI_DIRENV, "allow", str(root))
-        tm.ok(u.Cli.run_checked(allow, cwd=root))
+        tm.ok(u.Cli.run(allow, m.Cli.RunRequest(cwd=root)).map(lambda _out: True))
         execution = FlextInfraGatesDirenv(root).check(root, u.Tests.gate_context(root))
-        tm.ok(u.Cli.run_checked((c.Infra.CLI_DIRENV, "deny", str(root)), cwd=root))
+        tm.ok(
+            u.Cli.run(
+                (c.Infra.CLI_DIRENV, "deny", str(root)), m.Cli.RunRequest(cwd=root)
+            ).map(lambda _out: True)
+        )
         return execution
 
     @staticmethod

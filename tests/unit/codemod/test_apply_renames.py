@@ -405,19 +405,27 @@ class TestsFlextInfraApplyRenames:
         imported = tm.ok(
             u.Cli.run(
                 (str(python), "-B", "-c", code),
-                cwd=root,
-                options=m.Cli.ProcessOptions(
-                    env=u.Cli.process_env(
-                        overrides={
-                            c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: (
-                                c.Infra.ORCHESTRATOR_ENV_PATH_SEPARATOR.join(
-                                    str(project / c.Infra.DEFAULT_SRC_DIR)
-                                    for project in projects
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions.model_validate(
+                            m.Cli.ProcessOptions(
+                                env=u.Cli.process_env(
+                                    overrides={
+                                        c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: (
+                                            c.Infra.ORCHESTRATOR_ENV_PATH_SEPARATOR.join(
+                                                str(project / c.Infra.DEFAULT_SRC_DIR)
+                                                for project in projects
+                                            )
+                                        ),
+                                    }
                                 )
                             ),
-                        }
-                    )
-                ),
+                            from_attributes=True,
+                        )
+                    ),
+                    "cwd": root,
+                    "check": True,
+                }),
             )
         )
         tm.ok(u.Cli.process_succeeded(imported.outcome))
@@ -430,16 +438,24 @@ class TestsFlextInfraApplyRenames:
                         "-c",
                         "from tests.test_receiver import VALUE; assert VALUE == 17",
                     ),
-                    cwd=project,
-                    options=m.Cli.ProcessOptions(
-                        env=u.Cli.process_env(
-                            overrides={
-                                c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(
-                                    package.parent
+                    m.Cli.RunRequest.model_validate({
+                        **dict(
+                            m.Cli.ProcessOptions.model_validate(
+                                m.Cli.ProcessOptions(
+                                    env=u.Cli.process_env(
+                                        overrides={
+                                            c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(
+                                                package.parent
+                                            ),
+                                        }
+                                    )
                                 ),
-                            }
-                        )
-                    ),
+                                from_attributes=True,
+                            )
+                        ),
+                        "cwd": project,
+                        "check": True,
+                    }),
                 )
             )
             tm.ok(u.Cli.process_succeeded(checked.outcome))
@@ -734,7 +750,7 @@ class TestsFlextInfraApplyRenames:
                         "print(consumer.read.__doc__)"
                     ),
                 ),
-                cwd=mod_workspace,
+                m.Cli.RunRequest(cwd=mod_workspace, check=True),
             ),
         )
         tm.that(
@@ -944,7 +960,11 @@ class TestsFlextInfraApplyRenames:
             "msg = result.error\n"
             "assert 'rename campaign driver changed during publish' in msg, msg\n"
         )
-        tm.ok(u.Cli.run_checked((sys.executable, "-c", script, str(mod_workspace))))
+        tm.ok(
+            u.Cli.run(
+                (sys.executable, "-c", script, str(mod_workspace)), m.Cli.RunRequest()
+            ).map(lambda _out: True)
+        )
         tm.that(target.read_bytes(), eq=original)
         tm.that((mod_workspace / "renames.csv").read_text(), has="concurrent_name")
 
@@ -984,7 +1004,7 @@ class TestsFlextInfraApplyRenames:
             output = tm.ok(
                 u.Cli.run(
                     (sys.executable, "-m", f"{directory.name}.consumer"),
-                    cwd=directory / "src",
+                    m.Cli.RunRequest(cwd=directory / "src", check=True),
                 ),
             )
             tm.that(output.stdout, eq=f"{c.PYPROJECT_FILENAME}\n")

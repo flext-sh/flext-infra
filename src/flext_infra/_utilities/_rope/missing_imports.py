@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 from typing import ClassVar, cast
 
-from flext_cli import u
+from flext_cli import m, u
 from rope.base.exceptions import ModuleNotFoundError as RopeModuleNotFoundError
 from rope.base.pyobjects import PyClass, PyFunction
 from rope.base.resources import File
@@ -84,7 +84,7 @@ class FlextInfraUtilitiesRopeMissingImports:
 
     @staticmethod
     def _findings(repository_root: Path) -> list[object]:
-        found = u.Cli.run_raw(
+        found = u.Cli.run(
             [
                 "ruff",
                 "check",
@@ -94,7 +94,7 @@ class FlextInfraUtilitiesRopeMissingImports:
                 "json",
                 ".",
             ],
-            cwd=repository_root,
+            m.Cli.RunRequest(cwd=repository_root, check=False),
         )
         if found.failure:
             return []

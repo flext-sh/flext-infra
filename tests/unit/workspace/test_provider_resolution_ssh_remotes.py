@@ -14,7 +14,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from flext_infra.workspace import FlextInfraWorkspaceDetector
-from tests import c, tm, u
+from tests import c, m, tm, u
 
 pytestmark = c.Tests.MARK.slow
 
@@ -26,10 +26,10 @@ class TestsFlextInfraProviderResolutionAcceptsSshRemotes:
     def _repoint_origin(root: Path, url: str) -> None:
         """Rewrite ``origin`` the way the generated CI deploy-key step does."""
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "remote", "set-url", "origin", url],
-                cwd=root,
-            ),
+                m.Cli.RunRequest(cwd=root),
+            ).map(lambda _out: True),
         )
 
     def test_ssh_origin_resolves(self, tmp_path: Path) -> None:

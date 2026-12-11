@@ -153,12 +153,22 @@ class TestsFlextInfraMisePinBootstrap:
             )
         (tmp_path / ".mise.toml").write_text(mise_config, encoding="utf-8")
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 ["mise", "trust", str(tmp_path / ".mise.toml")],
-                options=m.Cli.ProcessOptions(
-                    env=TestsFlextInfraMisePinBootstrap.environment(tmp_path),
-                ),
-            ),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions.model_validate(
+                            m.Cli.ProcessOptions(
+                                env=TestsFlextInfraMisePinBootstrap.environment(
+                                    tmp_path
+                                ),
+                            ),
+                            from_attributes=True,
+                        )
+                    ),
+                    "check": True,
+                }),
+            ).map(lambda _: True),
         )
 
     @u.Tests.fixture()
@@ -210,7 +220,14 @@ class TestsFlextInfraMisePinBootstrap:
             tm.that(
                 report.candidate_sha,
                 eq=tm.ok(
-                    u.Cli.capture(["git", "rev-parse", "HEAD"], cwd=tmp_path)
+                    u.Cli.run(
+                        ["git", "rev-parse", "HEAD"],
+                        m.Cli.RunRequest(
+                            cwd=tmp_path,
+                            output=c.Cli.ProcessOutputMode.TEXT,
+                            check=True,
+                        ),
+                    ).map(lambda out: out.stdout.strip())
                 ).strip(),
             )
             tm.that(report.candidate_read_exit_code, eq=0)
@@ -350,17 +367,25 @@ class TestsFlextInfraMisePinBootstrap:
         mise = bootstrap / "mise"
         shutil.copy2(tm.not_none(shutil.which("mise")), mise)
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     str(mise),
                     "install",
                     config.Infra.codegen.toolchain.mise_selector,
                 ],
-                cwd=tmp_path,
-                options=m.Cli.ProcessOptions(
-                    env={**self.environment(tmp_path), "MISE_LOCKED": "1"},
-                ),
-            ),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions.model_validate(
+                            m.Cli.ProcessOptions(
+                                env={**self.environment(tmp_path), "MISE_LOCKED": "1"},
+                            ),
+                            from_attributes=True,
+                        )
+                    ),
+                    "cwd": tmp_path,
+                    "check": True,
+                }),
+            ).map(lambda _: True),
         )
         return tmp_path
 
@@ -410,10 +435,17 @@ class TestsFlextInfraMisePinBootstrap:
         acquired = bootstrap.with_name("mise-acquired")
         bootstrap.rename(acquired)
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [str(acquired), "trust", "--untrust", str(tmp_path / ".mise.toml")],
-                options=m.Cli.ProcessOptions(env=environment),
-            ),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions.model_validate(
+                            m.Cli.ProcessOptions(env=environment), from_attributes=True
+                        )
+                    ),
+                    "check": True,
+                }),
+            ).map(lambda _: True),
         )
         bootstrap.write_text(
             '#!/bin/sh\nfor argument in "$@"; do\n'
@@ -434,10 +466,17 @@ class TestsFlextInfraMisePinBootstrap:
         )
         reader = (tmp_path / "runtime-mise-path.txt").read_text().strip()
         shown = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [reader, "trust", "--show"],
-                cwd=tmp_path,
-                options=m.Cli.ProcessOptions(env=environment),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions.model_validate(
+                            m.Cli.ProcessOptions(env=environment), from_attributes=True
+                        )
+                    ),
+                    "cwd": tmp_path,
+                    "check": False,
+                }),
             ),
         )
         tm.that(shown.stdout, has=": trusted")
@@ -504,9 +543,17 @@ class TestsFlextInfraMisePinBootstrap:
         bin_dir.mkdir(parents=True)
         (bin_dir / "mise").symlink_to(host_mise)
         installed = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [str(host_mise), "--version"],
-                options=m.Cli.ProcessOptions(env=self.environment(tmp_path)),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions.model_validate(
+                            m.Cli.ProcessOptions(env=self.environment(tmp_path)),
+                            from_attributes=True,
+                        )
+                    ),
+                    "check": False,
+                }),
             ),
         ).stdout.split()[0]
         toolchain = config.Infra.codegen.toolchain.model_copy(
@@ -810,12 +857,22 @@ class TestsFlextInfraMisePinBootstrap:
         )
         (tmp_path / "Makefile").write_text(recipe, encoding="utf-8")
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 ["mise", "trust", str(tmp_path / c.Infra.MISE_TOML_FILENAME)],
-                options=m.Cli.ProcessOptions(
-                    env=TestsFlextInfraMisePinBootstrap.environment(tmp_path),
-                ),
-            ),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions.model_validate(
+                            m.Cli.ProcessOptions(
+                                env=TestsFlextInfraMisePinBootstrap.environment(
+                                    tmp_path
+                                ),
+                            ),
+                            from_attributes=True,
+                        )
+                    ),
+                    "check": True,
+                }),
+            ).map(lambda _: True),
         )
 
     @c.Tests.MARK.slow
@@ -908,11 +965,19 @@ class TestsFlextInfraMisePinBootstrap:
         outside = tmp_path / "outside"
         outside.mkdir()
         version = tm.ok(
-            u.Cli.capture(
+            u.Cli.run(
                 [str(mise), "--version"],
-                cwd=outside,
-                options=m.Cli.ProcessOptions(env=environment),
-            ),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions.model_validate(
+                            m.Cli.ProcessOptions(env=environment), from_attributes=True
+                        )
+                    ),
+                    "cwd": outside,
+                    "output": c.Cli.ProcessOutputMode.TEXT,
+                    "check": True,
+                }),
+            ).map(lambda out: out.stdout.strip()),
         )
         tm.that(
             version.split()[0],
@@ -957,11 +1022,19 @@ class TestsFlextInfraMisePinBootstrap:
         other = tmp_path / "other-release"
         other.mkdir()
         available = tm.ok(
-            u.Cli.capture(
+            u.Cli.run(
                 ["mise", "ls-remote", selector, pin.partition(".")[0]],
-                cwd=current,
-                options=m.Cli.ProcessOptions(env=environment),
-            ),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions.model_validate(
+                            m.Cli.ProcessOptions(env=environment), from_attributes=True
+                        )
+                    ),
+                    "cwd": current,
+                    "output": c.Cli.ProcessOutputMode.TEXT,
+                    "check": True,
+                }),
+            ).map(lambda out: out.stdout.strip()),
         )
         older = str(
             max(
@@ -973,26 +1046,49 @@ class TestsFlextInfraMisePinBootstrap:
             ),
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 ["mise", "install", f"{selector}@{older}"],
-                cwd=other,
-                options=m.Cli.ProcessOptions(env=environment),
-            ),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions.model_validate(
+                            m.Cli.ProcessOptions(env=environment), from_attributes=True
+                        )
+                    ),
+                    "cwd": other,
+                    "check": True,
+                }),
+            ).map(lambda _: True),
         )
         replacement = tm.ok(
-            u.Cli.capture(
+            u.Cli.run(
                 ["mise", "where", f"{selector}@{older}"],
-                cwd=other,
-                options=m.Cli.ProcessOptions(env=environment),
-            ),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions.model_validate(
+                            m.Cli.ProcessOptions(env=environment), from_attributes=True
+                        )
+                    ),
+                    "cwd": other,
+                    "output": c.Cli.ProcessOutputMode.TEXT,
+                    "check": True,
+                }),
+            ).map(lambda out: out.stdout.strip()),
         ).strip()
         shutil.copyfile(Path(replacement, "bin", "mise"), current_executable)
         observed = tm.ok(
-            u.Cli.capture(
+            u.Cli.run(
                 [str(current_executable), "--version"],
-                cwd=current,
-                options=m.Cli.ProcessOptions(env=environment),
-            ),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions.model_validate(
+                            m.Cli.ProcessOptions(env=environment), from_attributes=True
+                        )
+                    ),
+                    "cwd": current,
+                    "output": c.Cli.ProcessOutputMode.TEXT,
+                    "check": True,
+                }),
+            ).map(lambda out: out.stdout.strip()),
         )
         tm.that(observed.split()[0], eq=older)
         return current, current_executable, current_bytes, pin
@@ -1055,10 +1151,12 @@ class TestsFlextInfraMisePinBootstrap:
             parsed = urlsplit(url)
             mirror = tmp_path / parsed.netloc / parsed.path.lstrip("/")
             resolved = tm.ok(
-                u.Cli.capture(
+                u.Cli.run(
                     ["git", "rev-parse", f"refs/heads/{revision}"],
-                    cwd=mirror,
-                ),
+                    m.Cli.RunRequest(
+                        cwd=mirror, output=c.Cli.ProcessOutputMode.TEXT, check=True
+                    ),
+                ).map(lambda out: out.stdout.strip()),
             ).strip()
             tm.that(resolved, eq=commit)
 

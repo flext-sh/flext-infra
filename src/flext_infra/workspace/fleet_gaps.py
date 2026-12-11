@@ -195,7 +195,7 @@ class FlextInfraWorkspaceFleetGaps(s[p.Infra.FleetGapsReport]):
             RuntimeError: The provider could not list them; its error is kept.
 
         """
-        run = u.Cli.run_raw(
+        run = u.Cli.run(
             (
                 c.Infra.GH,
                 "pr",
@@ -205,8 +205,7 @@ class FlextInfraWorkspaceFleetGaps(s[p.Infra.FleetGapsReport]):
                 "--json",
                 "number,headRefName,title,url",
             ),
-            cwd=repo_root,
-            timeout=c.Infra.TIMEOUT_SHORT,
+            m.Cli.RunRequest(cwd=repo_root, timeout=c.Infra.TIMEOUT_SHORT, check=False),
         )
         outcome = run.unwrap().outcome
         if not u.Cli.process_succeeded(outcome):
@@ -242,10 +241,9 @@ class FlextInfraWorkspaceFleetGaps(s[p.Infra.FleetGapsReport]):
         )
         if base.failure:
             return 0
-        listed = u.Cli.run_raw(
+        listed = u.Cli.run(
             (c.Infra.GIT, "branch", "--no-merged", base.value),
-            cwd=repo_root,
-            timeout=c.Infra.TIMEOUT_SHORT,
+            m.Cli.RunRequest(cwd=repo_root, timeout=c.Infra.TIMEOUT_SHORT, check=False),
         )
         if listed.failure or listed.value.outcome.raw_return_code != 0:
             return 0

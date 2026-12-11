@@ -270,7 +270,7 @@ class TestsFlextInfraGateAdmission:
         )
         env_prefix = tm.instance(settings_type.model_config.get("env_prefix"), str)
         return tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [
                     sys.executable,
                     "-m",
@@ -285,14 +285,22 @@ class TestsFlextInfraGateAdmission:
                     "--argv=-c",
                     f"--argv={program}",
                 ],
-                timeout=10,
-                options=m.Cli.ProcessOptions(
-                    env={
-                        **cls._environment(tmp_path, "normal"),
-                        f"{env_prefix}LOGGING_PROFILE": "json",
-                    },
-                    remove_env_keys=[c.Infra.GATE_ADMISSION_TICKET_ENV],
-                ),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions.model_validate(
+                            m.Cli.ProcessOptions(
+                                env={
+                                    **cls._environment(tmp_path, "normal"),
+                                    f"{env_prefix}LOGGING_PROFILE": "json",
+                                },
+                                remove_env_keys=[c.Infra.GATE_ADMISSION_TICKET_ENV],
+                            ),
+                            from_attributes=True,
+                        )
+                    ),
+                    "timeout": 10,
+                    "check": False,
+                }),
             )
         )
 

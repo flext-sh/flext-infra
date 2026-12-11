@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 from flext_infra import FlextInfraWorktreeService
-from tests import c, tm, u
+from tests import c, m, tm, u
 
 pytestmark = c.Tests.MARK.slow
 
@@ -56,7 +56,7 @@ class TestsFlextInfraLaneOwnsAnIsolatedEnvironment:
         (child / "child.txt").write_text("clean\n", encoding=c.DEFAULT_ENCODING)
         u.Tests.initialize_git_repo(child)
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     c.Infra.GIT,
                     "-c",
@@ -66,14 +66,14 @@ class TestsFlextInfraLaneOwnsAnIsolatedEnvironment:
                     str(child),
                     "member",
                 ],
-                cwd=repository,
-            ),
+                m.Cli.RunRequest(cwd=repository),
+            ).map(lambda _out: True),
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "commit", "-am", "test: declare member"],
-                cwd=repository,
-            ),
+                m.Cli.RunRequest(cwd=repository),
+            ).map(lambda _out: True),
         )
 
     @staticmethod
@@ -145,10 +145,10 @@ class TestsFlextInfraLaneOwnsAnIsolatedEnvironment:
         repository = self._repository(tmp_path)
         self._declare_child(tmp_path, repository)
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "submodule", "deinit", "-f", "member"],
-                cwd=repository,
-            ),
+                m.Cli.RunRequest(cwd=repository),
+            ).map(lambda _out: True),
         )
         lane = self._lane(repository, "feature/lane-gitlink")
 

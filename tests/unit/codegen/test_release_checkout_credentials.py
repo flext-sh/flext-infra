@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import c, t, tm, u
+from tests import c, m, t, tm, u
 
 
 class TestsFlextInfraReleaseCheckoutCredentials:
@@ -254,7 +254,10 @@ class TestsFlextInfraReleaseCheckoutCredentials:
             "GITHUB_OUTPUT": str(output),
         }):
             process = tm.ok(
-                u.Cli.run_raw(["bash", "-eu", "-c", str(classify["run"])], cwd=root)
+                u.Cli.run(
+                    ["bash", "-eu", "-c", str(classify["run"])],
+                    m.Cli.RunRequest(cwd=root, check=False),
+                )
             )
         tm.that(u.Cli.process_succeeded(process.outcome), eq=succeeds)
         if succeeds:
@@ -359,10 +362,18 @@ class TestsFlextInfraReleaseCheckoutCredentials:
             ],
             ["git", "checkout", "--detach", "HEAD"],
         ):
-            tm.ok(u.Cli.run_checked(command, cwd=tmp_path))
-        candidate = tm.ok(u.Cli.capture(["git", "rev-parse", "HEAD"], cwd=tmp_path))
+            tm.ok(
+                u.Cli.run(command, m.Cli.RunRequest(cwd=tmp_path)).map(
+                    lambda _out: True
+                )
+            )
+        candidate = tm.ok(
+            u.Cli.run(["git", "rev-parse", "HEAD"], m.Cli.RunRequest(cwd=tmp_path)).map(
+                lambda _out: _out.stdout.strip()
+            )
+        )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     "env",
                     f"INTEGRATION_BRANCH={branch}",
@@ -371,15 +382,23 @@ class TestsFlextInfraReleaseCheckoutCredentials:
                     "-c",
                     str(admission["run"]),
                 ],
-                cwd=tmp_path,
-            ),
+                m.Cli.RunRequest(cwd=tmp_path),
+            ).map(lambda _out: True),
         )
         tm.that(
-            tm.ok(u.Cli.capture(["git", "branch", "--show-current"], cwd=tmp_path)),
+            tm.ok(
+                u.Cli.run(
+                    ["git", "branch", "--show-current"], m.Cli.RunRequest(cwd=tmp_path)
+                ).map(lambda _out: _out.stdout.strip())
+            ),
             eq=branch,
         )
         tm.that(
-            tm.ok(u.Cli.capture(["git", "rev-parse", "HEAD"], cwd=tmp_path)),
+            tm.ok(
+                u.Cli.run(
+                    ["git", "rev-parse", "HEAD"], m.Cli.RunRequest(cwd=tmp_path)
+                ).map(lambda _out: _out.stdout.strip())
+            ),
             eq=candidate,
         )
 

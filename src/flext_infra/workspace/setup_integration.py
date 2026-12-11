@@ -83,10 +83,14 @@ class FlextInfraWorkspaceSetupIntegration:
         if selected.failure:
             return r[int].from_failure(selected)
         for root in roots:
-            authorized = u.Cli.run_live(
+            authorized = u.Cli.run(
                 (str(selected.value), "allow", str(root)),
-                cwd=root,
-                timeout=c.Infra.TIMEOUT_SHORT,
+                m.Cli.RunRequest(
+                    cwd=root,
+                    timeout=c.Infra.TIMEOUT_SHORT,
+                    output=c.Cli.ProcessOutputMode.INHERIT,
+                    check=True,
+                ),
             )
             if authorized.failure:
                 return r[int].from_failure(authorized)
@@ -160,7 +164,7 @@ class FlextInfraWorkspaceSetupIntegration:
         *,
         available: bool,
     ) -> p.Result[int]:
-        located = u.Cli.capture(
+        located = u.Cli.run(
             (
                 c.Infra.GIT,
                 "-C",
@@ -170,9 +174,13 @@ class FlextInfraWorkspaceSetupIntegration:
                 "--git-path",
                 "hooks",
             ),
-            cwd=checkout,
-            timeout=c.Infra.TIMEOUT_SHORT,
-        )
+            m.Cli.RunRequest(
+                cwd=checkout,
+                timeout=c.Infra.TIMEOUT_SHORT,
+                output=c.Cli.ProcessOutputMode.TEXT,
+                check=True,
+            ),
+        ).map(lambda out: out.stdout.strip())
         if located.failure:
             return r[int].from_failure(located)
         hooks = Path(located.value)

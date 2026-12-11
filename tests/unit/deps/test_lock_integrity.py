@@ -47,14 +47,7 @@ class TestsFlextInfraDepsLockIntegrity:
     @staticmethod
     def failed_mise_writer() -> tuple[
         p.Cli.CommandRunner,
-        list[
-            tuple[
-                t.StrTuple,
-                t.Cli.TextPath | None,
-                int | None,
-                p.Cli.ProcessOptions | None,
-            ]
-        ],
+        list[tuple[t.StrTuple, p.Cli.RunRequest | None]],
         p.Result[p.Cli.CommandOutput],
         Path,
     ]:
@@ -68,31 +61,20 @@ class TestsFlextInfraDepsLockIntegrity:
         reader = tm.ok(u.Infra.managed_mise_self(source))
         native_failure = u.Cli.run(
             (str(reader), "lock", "--invalid-repair-option"),
-            cwd=source,
-            timeout=c.Infra.TIMEOUT_SHORT,
+            m.Cli.RunRequest(cwd=source, timeout=c.Infra.TIMEOUT_SHORT),
         )
         tm.fail(native_failure)
-        calls: list[
-            tuple[
-                t.StrTuple,
-                t.Cli.TextPath | None,
-                int | None,
-                p.Cli.ProcessOptions | None,
-            ]
-        ] = []
+        calls: list[tuple[t.StrTuple, p.Cli.RunRequest | None]] = []
 
         class NativeFailureRunner(u.Cli):
             @classmethod
             @override
-            def run_live(
+            def run(
                 cls,
                 cmd: Sequence[str],
-                cwd: t.Cli.TextPath | None = None,
-                timeout: int | None = None,
-                *,
-                options: p.Cli.ProcessOptions | None = None,
+                request: p.Cli.RunRequest | None = None,
             ) -> p.Result[p.Cli.CommandOutput]:
-                calls.append((tuple(cmd), cwd, timeout, options))
+                calls.append((tuple(cmd), request))
                 return native_failure
 
         return NativeFailureRunner(), calls, native_failure, reader
@@ -102,14 +84,7 @@ class TestsFlextInfraDepsLockIntegrity:
         governed_mise_workspace: tuple[Path, Path],
         failed_mise_writer: tuple[
             p.Cli.CommandRunner,
-            list[
-                tuple[
-                    t.StrTuple,
-                    t.Cli.TextPath | None,
-                    int | None,
-                    p.Cli.ProcessOptions | None,
-                ]
-            ],
+            list[tuple[t.StrTuple, p.Cli.RunRequest | None]],
             p.Result[p.Cli.CommandOutput],
             Path,
         ],
@@ -125,16 +100,13 @@ class TestsFlextInfraDepsLockIntegrity:
         tm.that(tm.fail(result), eq=tm.fail(failure))
         tm.that(result.error_data, eq=failure.error_data)
         tm.that(
-            calls,
-            eq=[
-                (
-                    (str(reader), "-C", str(root), "lock", "--upgrade"),
-                    root,
-                    c.Infra.TIMEOUT_LONG,
-                    u.Infra.managed_mise_process_options(root),
-                )
-            ],
+            [cmd for cmd, _request in calls],
+            eq=[(str(reader), "-C", str(root), "lock", "--upgrade")],
         )
+        requested = tm.not_none(calls[0][1])
+        tm.that(requested.cwd, eq=root)
+        tm.that(requested.timeout, eq=c.Infra.TIMEOUT_LONG)
+        tm.that(requested.output, eq=c.Cli.ProcessOutputMode.INHERIT)
         tm.that({path: path.read_bytes() for path in locks}, eq=before)
 
     @staticmethod
@@ -142,14 +114,7 @@ class TestsFlextInfraDepsLockIntegrity:
         governed_mise_workspace: tuple[Path, Path],
         failed_mise_writer: tuple[
             p.Cli.CommandRunner,
-            list[
-                tuple[
-                    t.StrTuple,
-                    t.Cli.TextPath | None,
-                    int | None,
-                    p.Cli.ProcessOptions | None,
-                ]
-            ],
+            list[tuple[t.StrTuple, p.Cli.RunRequest | None]],
             p.Result[p.Cli.CommandOutput],
             Path,
         ],
@@ -178,14 +143,7 @@ class TestsFlextInfraDepsLockIntegrity:
         governed_mise_workspace: tuple[Path, Path],
         failed_mise_writer: tuple[
             p.Cli.CommandRunner,
-            list[
-                tuple[
-                    t.StrTuple,
-                    t.Cli.TextPath | None,
-                    int | None,
-                    p.Cli.ProcessOptions | None,
-                ]
-            ],
+            list[tuple[t.StrTuple, p.Cli.RunRequest | None]],
             p.Result[p.Cli.CommandOutput],
             Path,
         ],
@@ -238,11 +196,18 @@ class TestsFlextInfraDepsLockIntegrity:
         tm.that(result.error_data, eq=failure.error_data)
         tm.that(len(calls), eq=1)
         observed = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (str(reader), "-C", str(member), "config", "ls", "--json"),
-                cwd=member,
-                timeout=c.Infra.TIMEOUT_SHORT,
-                options=tm.not_none(calls[0][3]),
+                m.Cli.RunRequest.model_validate({
+                    **m.Cli.ProcessOptions.model_validate(
+                        tm.not_none(calls[0][1]),
+                        from_attributes=True,
+                    ).model_dump(),
+                    "cwd": member,
+                    "timeout": c.Infra.TIMEOUT_SHORT,
+                    "output": c.Cli.ProcessOutputMode.TEXT,
+                    "check": False,
+                }),
             ),
         )
         tm.that(

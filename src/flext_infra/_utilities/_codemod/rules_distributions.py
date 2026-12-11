@@ -153,7 +153,7 @@ class FlextInfraUtilitiesCodemodRulesDistributions:
             )
         probe = u.Cli.run(
             (str(python), "-I", "-c", c.Infra.BINDING_PACKAGE_SCRIPT),
-            cwd=environment.parent,
+            m.Cli.RunRequest(cwd=environment.parent, check=True),
         )
         if probe.failure:
             return outcome.from_failure(probe)

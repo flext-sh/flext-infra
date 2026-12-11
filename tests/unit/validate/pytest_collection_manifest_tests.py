@@ -68,11 +68,23 @@ class TestsFlextInfraPytestCollectionManifest:
                     ),
                     *options,
                 ],
-                cwd=project,
-                options=m.Cli.ProcessOptions(
-                    env={"PYTEST_DISABLE_PLUGIN_AUTOLOAD": c.ParserBooleanToken.ONE},
-                    remove_env_keys=("PYTEST_ADDOPTS",),
-                ),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions.model_validate(
+                            m.Cli.ProcessOptions(
+                                env={
+                                    "PYTEST_DISABLE_PLUGIN_AUTOLOAD": (
+                                        c.ParserBooleanToken.ONE
+                                    )
+                                },
+                                remove_env_keys=("PYTEST_ADDOPTS",),
+                            ),
+                            from_attributes=True,
+                        )
+                    ),
+                    "cwd": project,
+                    "check": True,
+                }),
             ),
         )
         return (project / "models-loaded.txt").read_text(encoding="utf-8")
