@@ -79,7 +79,6 @@ class TestsFlextInfraLazyInitBootstrapPackage:
                         "            assert published.__qualname__ == "
                         "declared.__qualname__\n"
                         "            assert published in core.t.__mro__, name\n"
-                        "            loader.resolve_lazy_members(published)\n"
                         "            for member, alias in vars(declared).items():\n"
                         "                if isinstance(alias, TypeAliasType):\n"
                         "                    assert getattr(published, member) "
