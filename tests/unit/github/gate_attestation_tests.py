@@ -867,6 +867,16 @@ class FlextInfraGitAttestationLane(FlextInfraGitAttestationFixtures):
         return tm.ok(u.Infra.git_revision_tree(root, "HEAD"))
 
     @classmethod
+    def _index_tree(cls, root: Path) -> str:
+        """Write the tree of the Git index, as the commit hook's verb does.
+
+        Returns:
+            The tree object id of the index about to be committed.
+
+        """
+        return tm.ok(u.Cli.run_raw(("git", "write-tree"), cwd=root)).stdout.strip()
+
+    @classmethod
     def _publish(cls, root: Path, receipt: Path, tree: str) -> p.Result[str]:
         return u.Infra.git_publish_gate_attestation(root, receipt, "attest", tree)
 
@@ -944,6 +954,30 @@ class TestsFlextInfraGithubTagAttestation(FlextInfraGitAttestationLane):
 
         tm.fail(
             u.Infra.git_verify_tree_attestation(self._tree(tmp_path), tmp_path),
+            has="no attested proof",
+        )
+
+    def test_receipt_matches_the_index_tree_and_refuses_a_changed_one(
+        self,
+        tmp_path: Path,
+        signed_repository_factory: Callable[[Path], Path],
+    ) -> None:
+        """The proof of the written index tree never covers a different staged tree."""
+        allowed = signed_repository_factory(tmp_path)
+        receipt, _ = self._attestable_lane(tmp_path, allowed)
+        attested = self._index_tree(tmp_path)
+        tm.that(attested, eq=self._tree(tmp_path))
+        tag = tm.ok(self._publish(tmp_path, receipt, attested))
+
+        tm.that(
+            tm.ok(u.Infra.git_verify_tree_attestation(attested, tmp_path)), eq=(tag,)
+        )
+        (tmp_path / "staged.txt").write_text("changed\n", encoding=c.DEFAULT_ENCODING)
+        u.Tests.git_bootstrap(tmp_path, ("add", "staged.txt"))
+        changed = self._index_tree(tmp_path)
+        tm.that(changed, ne=attested)
+        tm.fail(
+            u.Infra.git_verify_tree_attestation(changed, tmp_path),
             has="no attested proof",
         )
 
