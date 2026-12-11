@@ -798,7 +798,10 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         admission; narrower surfaces retain their declared publication scope.
 
         Planning reads the run snapshot's one Rope project, so every
-        repository and stage shares its parsed modules and inference.
+        repository and stage shares its parsed modules and inference. The
+        plan itself is memoized on the invocation state: a later stage over
+        the same snapshot, root and module consumes the first result instead
+        of planning the same state again.
 
         Returns:
             The repository's planned lazy-init file plans, or the planning failure.
@@ -811,10 +814,24 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         if snapshot is None:
             msg = "lazy-init planning requires the run's workspace snapshot"
             raise RuntimeError(msg)
-        return FlextInfraCodegenLazyInit(
-            repository_root=root,
-            project_scope_roots=(root,),
-        ).plan_files(source_project=snapshot.engine, snapshot=snapshot)
+        key: tuple[object, ...] = (id(snapshot), root.resolve(), None)
+        import os as _os
+
+        if _os.environ.get("FLEXT_TRACE_LAZY_MEMO"):
+            from flext_infra import u as _u
+
+            _u.Cli.info(f"lazy-memo repo key={key} hit={key in self.state.lazy_init_plans}")
+        planned = self.state.lazy_init_plans.get(key)
+        if planned is None:
+            produced = FlextInfraCodegenLazyInit(
+                repository_root=root,
+                project_scope_roots=(root,),
+            ).plan_files(source_project=snapshot.engine, snapshot=snapshot)
+            if produced.failure:
+                return produced
+            planned = produced.value
+            self.state.lazy_init_plans[key] = planned
+        return r[Sequence[p.Infra.CodegenFilePlan]].ok(planned)
 
     @staticmethod
     def _existing_tooling_context(
