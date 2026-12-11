@@ -55,8 +55,8 @@ or cache-clearing test runs do not count as evidence.
 ## Documentation failures
 
 For stale member guides, change the matching root file under `docs/guides/` and run
-`make check`. Generated member guides carry their source and exact regeneration
-command in the header; never patch those projections.
+`make check`. Generated member guides name their source and regeneration command in
+the header; never patch those projections.
 
 For a docs audit failure, remove the invalid command or test-double example at the
 canonical root source. Do not add an allowlist or weaken the audit.

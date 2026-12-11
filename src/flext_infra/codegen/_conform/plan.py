@@ -360,6 +360,35 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
             return r[str].fail(f"selected facade has no private {family} owners")
         return rendered
 
+    def _planned_workspace_lazy_init(
+        self,
+        snapshot: p.Infra.WorkspaceSnapshot,
+        root: Path,
+        roots: tuple[Path, ...],
+        module: str | None,
+    ) -> p.Result[tuple[m.Infra.CodegenFilePlan, ...]]:
+        """Return this invocation's one lazy-init plan for the workspace scope.
+
+        A second stage over the same snapshot, root and module consumes the
+        first result instead of planning the same state again.
+
+        Returns:
+            The planned initializer files, or the planning failure.
+
+        """
+        key: tuple[object, ...] = (id(snapshot), root.resolve(), module)
+        remembered = self.state.lazy_init_plans.get(key)
+        if remembered is not None:
+            return r[tuple[m.Infra.CodegenFilePlan, ...]].ok(remembered)
+        planned = FlextInfraCodegenLazyInit(
+            repository_root=root,
+            project_scope_roots=roots,
+            module=module,
+        ).plan_files(snapshot=snapshot)
+        if planned.success:
+            self.state.lazy_init_plans[key] = planned.value
+        return planned
+
     def _plan_lazy_init(
         self,
         request: p.Infra.CodegenGenerateRequest,
@@ -404,11 +433,9 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
         ):
             self.state.snapshot = snapshot
             try:
-                planned = FlextInfraCodegenLazyInit(
-                    repository_root=root,
-                    project_scope_roots=roots,
-                    module=request.module,
-                ).plan_files(snapshot=snapshot)
+                planned = self._planned_workspace_lazy_init(
+                    snapshot, root, roots, request.module
+                )
                 if planned.failure:
                     return result_type.from_failure(planned)
                 self.state.provider_plans = planned.value
