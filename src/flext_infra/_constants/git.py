@@ -39,11 +39,16 @@ class FlextInfraConstantsGit:
     GIT_REF_MISSING_EXIT_CODE: ClassVar[int] = 2
     "The documented git show-ref --exists result for an absent reference."
 
-    @unique
-    class GateAttestationSchema(StrEnum):
-        """Supported signed gate-attestation schema identities."""
-
-        V3 = "https://flext.sh/attestations/gates/v3"
+    GATE_ATTESTATION_TAG_ROOT: ClassVar[str] = "attest/gates/v4"
+    "Root of the signed per-tree gate attestation tags."
+    GATE_ATTESTATION_REQUIRED_GATES: ClassVar[t.StrTuple] = ("check",)
+    "Gates a tree must prove by default (the check verb)."
+    GATE_ATTESTATION_SIGNING_FORMAT: ClassVar[str] = "ssh"
+    "Only SSH signing is accepted for gate attestation tags."
+    GIT_CONFIG_SIGNING_FORMAT: ClassVar[str] = "gpg.format"
+    "Native Git setting selecting the signature format."
+    GIT_CONFIG_ALLOWED_SIGNERS: ClassVar[str] = "gpg.ssh.allowedSignersFile"
+    "Native Git setting naming the trusted SSH signers file."
 
     @unique
     class GateEvidenceReportKind(StrEnum):
