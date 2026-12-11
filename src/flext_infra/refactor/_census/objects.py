@@ -66,6 +66,10 @@ class FlextInfraRefactorCensusObjects:
     def unused(item: p.Infra.Object, *, source_project: p.Infra.RopeProject) -> bool:
         """Report a public object with collected evidence of zero references.
 
+        A reference from any surface, tests and examples included, proves the
+        object used: production reachability counts stay separate, but removal
+        requires the all-surface evidence to be empty.
+
         Returns:
             Whether the object is proven unused and is no pytest entry point.
 
@@ -74,6 +78,7 @@ class FlextInfraRefactorCensusObjects:
             item.reference_evidence_collected
             and not item.is_facade_member
             and item.references_count == 0
+            and not item.all_reference_sites
             and not item.name.startswith("_")
             and not FlextInfraRefactorCensusObjects._is_pytest_entry_point(item)
             and not FlextInfraRefactorCensusObjects._is_published_export(
