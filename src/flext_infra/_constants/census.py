@@ -70,6 +70,7 @@ class FlextInfraConstantsCensus:
         ALIAS_CHAIN = "alias-chain"
         DUPLICATE_DECLARATION = "duplicate-declaration"
         BLOAT_WRAPPER = "bloat-wrapper"
+        SINGLE_STATEMENT_HELPER = "single-statement-helper"
         PYDANTIC = "pydantic"
         MODEL_REBUILD = "model-rebuild"
 
@@ -127,15 +128,25 @@ class FlextInfraConstantsCensus:
         CensusRule.BLOAT_WRAPPER,
     })
     "Extermination kinds selecting shortest-form rows."
+    CENSUS_HELPER_SELECTORS: ClassVar[frozenset[str]] = frozenset({
+        "helper",
+        CensusRule.SINGLE_STATEMENT_HELPER,
+    })
+    "Extermination kinds selecting single-statement helper rows."
     CENSUS_ALIAS_CURE: ClassVar[str] = "ban-compat-alias"
     "Owned cure of a compatibility alias: the compat-alias semantic cutover."
+    CENSUS_SINGLE_STATEMENT_KIND: ClassVar[str] = "single-statement"
+    "Shortest-form kind of a one-call helper with an inline cure."
     CENSUS_DUPLICATE_CURE: ClassVar[str] = "duplicate-apply"
     "Owned cure of an identity-proven duplicate: the mod duplicate phase."
+    CENSUS_INLINE_CURE: ClassVar[str] = "inline-helper"
+    "Owned cure of a single-statement helper: inline every call site and delete."
     CENSUS_MANUAL_CURE: ClassVar[str] = "manual-review"
     "Rows without an owned automatic cure."
     CENSUS_CURE_COMMANDS: ClassVar[Mapping[str, str]] = MappingProxyType({
         "ban-compat-alias": "make mod RULES=ban-compat-alias",
         "duplicate-apply": "make mod",
+        "inline-helper": "make mod",
     })
     "Individual validation command of each owned cure."
     CENSUS_MIN_REPEATED_EXPORTS: ClassVar[int] = 2

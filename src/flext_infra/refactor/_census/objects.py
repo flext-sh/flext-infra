@@ -398,6 +398,112 @@ class FlextInfraRefactorCensusObjects:
                 return ""
 
     @staticmethod
+    def _declaration_carries_behavior(
+        node: ast.FunctionDef | ast.AsyncFunctionDef,
+    ) -> bool:
+        """Return whether the declaration shape forbids an inline.
+
+        Returns:
+            True for decorated, async, variadic or reserved-name helpers.
+
+        """
+        arguments = node.args
+        return (
+            isinstance(node, ast.AsyncFunctionDef)
+            or bool(node.decorator_list)
+            or node.name.startswith("__")
+            or node.name in c.Infra.CENSUS_ENTRYPOINT_NAMES
+            or arguments.vararg is not None
+            or arguments.kwarg is not None
+            or bool(arguments.posonlyargs)
+            or bool(arguments.kwonlyargs)
+        )
+
+    @staticmethod
+    def _call_inlinable(call: ast.Call) -> bool:
+        """Return whether the call survives substitution at every site.
+
+        Returns:
+            False when the call hides control flow or binds nothing
+            positional, so the inline cannot reproduce its evaluation.
+
+        """
+        return not (
+            call.keywords
+            or any(isinstance(argument, ast.Starred) for argument in call.args)
+            or any(
+                isinstance(
+                    child,
+                    ast.Await
+                    | ast.Yield
+                    | ast.YieldFrom
+                    | ast.NamedExpr
+                    | ast.Lambda
+                    | ast.ListComp
+                    | ast.SetComp
+                    | ast.DictComp
+                    | ast.GeneratorExp,
+                )
+                for child in ast.walk(call)
+            )
+        )
+
+    @classmethod
+    def _inlinable_call(
+        cls,
+        node: ast.FunctionDef | ast.AsyncFunctionDef,
+        body: Sequence[ast.stmt],
+    ) -> ast.Call | None:
+        """Return the inlinable call of a helper-shaped declaration.
+
+        Returns:
+            The call, or None when the declaration is not one plain call.
+
+        """
+        if cls._declaration_carries_behavior(node) or len(body) != 1:
+            return None
+        match body[0]:
+            case (
+                ast.Return(value=ast.Call() as call)
+                | ast.Expr(value=ast.Call() as call)
+            ):
+                return call if cls._call_inlinable(call) else None
+            case _:
+                return None
+
+    @classmethod
+    def _single_statement_target(
+        cls, node: ast.FunctionDef | ast.AsyncFunctionDef
+    ) -> str:
+        """Return the inlinable expression of a one-statement helper.
+
+        A helper whose whole post-docstring body is one plain call can be
+        replaced by that call at every site. Declarations carrying behavior an
+        inline cannot preserve are rejected: decorated, async, variadic,
+        dunder/entrypoint names, recursive calls, star arguments, keyword
+        arguments, comprehensions, lambdas, awaits, yields or assignment
+        expressions anywhere in the call, and a parameter evaluated more than
+        once (the inline would duplicate its evaluation).
+
+        Returns:
+            The expression text, or an empty string when the declaration is
+            not safely inlinable.
+
+        """
+        call = cls._inlinable_call(node, cls._behavior(node.body))
+        if call is None:
+            return ""
+        parameters = tuple(argument.arg for argument in node.args.args)
+        if isinstance(call.func, ast.Name) and call.func.id in parameters:
+            return ""
+        bound = tuple(
+            child.id for child in ast.walk(call) if isinstance(child, ast.Name)
+        )
+        if any(bound.count(name) > 1 for name in parameters):
+            return ""
+        return ast.unparse(call)
+
+    @staticmethod
     def _behavior(body: Sequence[ast.stmt]) -> tuple[ast.stmt, ...]:
         """Return the statements of a body without its docstring.
 
@@ -503,20 +609,69 @@ class FlextInfraRefactorCensusObjects:
         )
         return tuple(rows)
 
+    @staticmethod
+    def _kind_wanted(kind: str, census_kinds: frozenset[str] | None) -> bool:
+        """Whether the selection includes one shortest-form kind.
+
+        Returns:
+            True when no selection is declared or it names the row's class.
+
+        """
+        if not census_kinds:
+            return True
+        selectors = (
+            c.Infra.CENSUS_HELPER_SELECTORS
+            if kind == c.Infra.CENSUS_SINGLE_STATEMENT_KIND
+            else c.Infra.CENSUS_SHORTEST_SELECTORS
+        )
+        return bool(census_kinds & selectors)
+
     @classmethod
     def _module_shortest_rows(
         cls,
         path: Path,
         tree: ast.Module,
         by_site: Mapping[tuple[str, str], p.Infra.Object],
+        *,
+        census_kinds: frozenset[str] | None,
     ) -> tuple[p.Infra.ShortestFormCensus, ...]:
-        """Classify pass-through wrappers and ceremony classes of one module.
+        """Classify wrappers, ceremony classes and one-call helpers of one module.
 
         Returns:
-            Review-only shortest-form rows for the module.
+            Shortest-form rows of the module selected by ``census_kinds``.
 
         """
         rows: list[p.Infra.ShortestFormCensus] = []
+
+        def row(
+            node: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef,
+            *,
+            canonical: str,
+            kind: str,
+            reason: str,
+            cure: str,
+        ) -> None:
+            if not cls._kind_wanted(kind, census_kinds):
+                return
+            current = (
+                f"class {node.name}"
+                if isinstance(node, ast.ClassDef)
+                else f"def {node.name}"
+            )
+            rows.append(
+                m.Infra.ShortestFormCensus.model_validate({
+                    "target": (node.name),
+                    "current_form": (current),
+                    "canonical_form": (canonical),
+                    "kind": (kind),
+                    "users": (
+                        cls._object_reference_sites(by_site.get((str(path), node.name)))
+                    ),
+                    "reason": (reason),
+                    "cure": (cure),
+                }),
+            )
+
         for node in tree.body:
             if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
                 forwarded = (
@@ -525,36 +680,30 @@ class FlextInfraRefactorCensusObjects:
                     else cls._wrapper_target(node)
                 )
                 if forwarded:
-                    rows.append(
-                        m.Infra.ShortestFormCensus.model_validate({
-                            "target": (node.name),
-                            "current_form": (f"def {node.name}"),
-                            "canonical_form": (forwarded),
-                            "kind": ("wrapper"),
-                            "users": (
-                                cls._object_reference_sites(
-                                    by_site.get((str(path), node.name))
-                                )
-                            ),
-                            "reason": ("requires delegation proof"),
-                            "cure": (c.Infra.CENSUS_MANUAL_CURE),
-                        }),
+                    row(
+                        node,
+                        canonical=forwarded,
+                        kind="wrapper",
+                        reason="requires delegation proof",
+                        cure=c.Infra.CENSUS_MANUAL_CURE,
+                    )
+                    continue
+                inlined = cls._single_statement_target(node)
+                if inlined:
+                    row(
+                        node,
+                        canonical=inlined,
+                        kind=c.Infra.CENSUS_SINGLE_STATEMENT_KIND,
+                        reason="",
+                        cure=c.Infra.CENSUS_INLINE_CURE,
                     )
             elif isinstance(node, ast.ClassDef) and cls._is_ceremony(node):
-                rows.append(
-                    m.Infra.ShortestFormCensus.model_validate({
-                        "target": (node.name),
-                        "current_form": (f"class {node.name}"),
-                        "canonical_form": ("owner value or type"),
-                        "kind": ("ceremony"),
-                        "users": (
-                            cls._object_reference_sites(
-                                by_site.get((str(path), node.name))
-                            )
-                        ),
-                        "reason": ("ceremony class requires owner review"),
-                        "cure": (c.Infra.CENSUS_MANUAL_CURE),
-                    }),
+                row(
+                    node,
+                    canonical="owner value or type",
+                    kind="ceremony",
+                    reason="ceremony class requires owner review",
+                    cure=c.Infra.CENSUS_MANUAL_CURE,
                 )
         return tuple(rows)
 
@@ -662,8 +811,14 @@ class FlextInfraRefactorCensusObjects:
                         path, tree, modules.get(path, path.stem), by_site
                     )
                 )
-            if wanted(c.Infra.CENSUS_SHORTEST_SELECTORS):
-                shortest.extend(cls._module_shortest_rows(path, tree, by_site))
+            if wanted(
+                c.Infra.CENSUS_SHORTEST_SELECTORS | c.Infra.CENSUS_HELPER_SELECTORS
+            ):
+                shortest.extend(
+                    cls._module_shortest_rows(
+                        path, tree, by_site, census_kinds=census_kinds
+                    )
+                )
         duplicate_rows = (
             cls._duplicate_rows(duplicates)
             if wanted(c.Infra.CENSUS_DUPLICATE_SELECTORS)
