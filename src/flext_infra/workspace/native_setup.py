@@ -6,6 +6,8 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from typing import cast
+
 import base64
 import platform
 import shutil
@@ -122,7 +124,9 @@ class FlextInfraNativeSetup:
         cwd: Path,
         options: p.Cli.ProcessOptions,
     ) -> str:
-        result = u.Cli.run(
+        result = cast(
+            "p.Cli.CommandBytesOutput",
+            u.Cli.run(
             argv,
             m.Cli.RunRequest.model_validate({
                 **m.Cli.ProcessOptions.model_validate(
@@ -149,7 +153,9 @@ class FlextInfraNativeSetup:
         *,
         pass_fds: tuple[int, ...] = (),
     ) -> p.Cli.CommandBytesOutput:
-        result = u.Cli.run(
+        result = cast(
+            "p.Cli.CommandBytesOutput",
+            u.Cli.run(
             argv,
             m.Cli.RunRequest(
                 cwd=cwd,
@@ -160,7 +166,8 @@ class FlextInfraNativeSetup:
                 check=False,
                 output=c.Cli.ProcessOutputMode.BYTES,
             ),
-        ).unwrap()
+        ).unwrap(),
+        )
         if not u.Cli.process_succeeded(result.outcome):
             error = result.stderr.decode(c.DEFAULT_ENCODING, errors="replace")
             msg = f"{argv[0]} exited {result.outcome.raw_return_code}: {error}"
