@@ -101,7 +101,7 @@ class FlextInfraUtilitiesDocsFix:
             except SyntaxError as exc:
                 msg = f"Ruff could not fix {rel}: {exc}"
                 raise RuntimeError(msg) from exc
-            fixed = u.Cli.run_raw(
+            fixed = u.Cli.run(
                 (*common, *config.Infra.codegen.make.ruff.lint_fix),
                 cwd=scope.path,
                 options=m.Cli.ProcessOptions(input_data=fence.code.encode()),
@@ -109,7 +109,7 @@ class FlextInfraUtilitiesDocsFix:
             if fixed.outcome.raw_return_code not in c.Infra.RUFF_COMPLETED_EXIT_CODES:
                 msg = f"Ruff could not fix {rel}: {fixed.stdout}\n{fixed.stderr}"
                 raise RuntimeError(msg)
-            verified = u.Cli.run_raw(
+            verified = u.Cli.run(
                 (*common, *config.Infra.codegen.make.ruff.lint_check),
                 cwd=scope.path,
                 options=m.Cli.ProcessOptions(input_data=fixed.stdout.encode()),

@@ -238,7 +238,7 @@ class TestsFlextInfraDepsLockIntegrity:
         tm.that(result.error_data, eq=failure.error_data)
         tm.that(len(calls), eq=1)
         observed = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (str(reader), "-C", str(member), "config", "ls", "--json"),
                 cwd=member,
                 timeout=c.Infra.TIMEOUT_SHORT,

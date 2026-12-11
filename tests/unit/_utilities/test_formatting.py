@@ -45,7 +45,7 @@ class TestsFlextInfraUtilitiesformatting:
         tm.that(normalized, has=untouched)
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=original)
         executed = tm.ok(
-            u.Cli.run_raw((
+            u.Cli.run((
                 sys.executable,
                 "-c",
                 normalized + f"\nassert accepts({needle!r})\nassert not accepts('')\n",
@@ -154,7 +154,7 @@ class TestsFlextInfraUtilitiesformatting:
             eq=source,
         )
         executed = tm.ok(
-            u.Cli.run_raw((
+            u.Cli.run((
                 sys.executable,
                 "-c",
                 (

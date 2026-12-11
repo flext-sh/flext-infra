@@ -80,7 +80,7 @@ class FlextInfraWorkspaceRoutes:
         with u.Infra.gate_admitted(
             c.Infra.VERB_NATIVE_GATE, params.repository_root, budget
         ):
-            result = u.Cli.run_raw(
+            result = u.Cli.run(
                 params.argv, cwd=params.repository_root, capture=False
             )
         if result.failure:
@@ -301,7 +301,7 @@ class FlextInfraWorkspaceRoutes:
             timeout or signal preserved.
 
         """
-        outcome = u.Cli.run_raw(
+        outcome = u.Cli.run(
             (c.Infra.MAKE, "-C", str(root), c.Infra.MAKE_TARGET_CONVERGE_ALL),
             cwd=root,
             timeout=(

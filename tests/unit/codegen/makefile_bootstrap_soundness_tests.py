@@ -398,7 +398,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
             ci.variable: ci.local_value,
         }
         observed = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-I",
@@ -468,7 +468,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
 
         """
         created = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [str(binary), "venv", "--python", sys.executable, str(environment)],
                 cwd=environment.parent,
                 options=native_options,
@@ -499,7 +499,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
 
         """
         observed = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-I",
@@ -683,7 +683,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         tm.that(owner, eq=project.resolve())
         environment = project / c.Infra.ENVIRONMENT_DIRECTORY
         provisioned = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [str(binary), "venv", "--python", sys.executable, str(environment)],
                 cwd=project,
                 options=native_options,
@@ -772,7 +772,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         marker = boundary / c.Infra.GIT_DIR
         marker.symlink_to(tmp_path / "missing-git-directory", target_is_directory=True)
         native_error = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [
                     c.Infra.GIT,
                     "-C",
@@ -887,7 +887,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         tm.that(owner, eq=root.resolve())
         environment = root / c.Infra.ENVIRONMENT_DIRECTORY
         created = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [
                     str(binary),
                     "venv",

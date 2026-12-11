@@ -22,7 +22,7 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
 
     @staticmethod
     def _git_stdout(repository: Path, *args: str) -> str:
-        process = tm.ok(u.Cli.run_raw([c.Infra.GIT, *args], cwd=repository))
+        process = tm.ok(u.Cli.run([c.Infra.GIT, *args], cwd=repository))
         tm.ok(u.Cli.process_succeeded(process.outcome))
         return process.stdout.strip()
 
@@ -40,7 +40,7 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
     ) -> p.Cli.CommandOutput:
         native_make = tm.not_none(shutil.which(c.Infra.MAKE, path=os.defpath))
         return tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [native_make, *args],
                 cwd=workspace,
                 options=m.Cli.ProcessOptions(env=env),

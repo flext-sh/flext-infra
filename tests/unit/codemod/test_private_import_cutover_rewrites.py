@@ -74,7 +74,7 @@ class TestsFlextInfraPrivateImportCutoverRewrites(
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(source, encoding="utf-8")
         executed = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [
                     sys.executable,
                     "-c",
@@ -509,7 +509,7 @@ class TestsFlextInfraPrivateImportCutoverRewrites(
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(content, encoding="utf-8")
         executed = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [
                     sys.executable,
                     "-c",

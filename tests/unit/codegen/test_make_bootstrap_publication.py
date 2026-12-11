@@ -100,7 +100,7 @@ class TestsMakeBootstrapPublication:
         """
         ci = config.Infra.codegen.make.ci
         outcome = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-m",

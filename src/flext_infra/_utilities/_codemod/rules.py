@@ -605,7 +605,7 @@ class FlextInfraUtilitiesCodemodRules(
             probe.write_text("", encoding=c.DEFAULT_ENCODING)
         prefix = "projected codemod ruleset cannot be parsed by ast-grep"
         try:
-            executed = u.Cli.run_raw(
+            executed = u.Cli.run(
                 (str(binary), *command[1:-1], str(probe)), cwd=probe.parent
             )
         except ValueError as exc:

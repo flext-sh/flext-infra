@@ -300,7 +300,7 @@ class TestsFlextInfraSemanticConstantCutover:
                 "assert consumer.core is sdk.PRIMITIVES_TYPES\n"
             )
         output = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (sys.executable, "-c", probe),
                 cwd=root,
                 options=m.Cli.ProcessOptions(

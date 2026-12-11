@@ -43,7 +43,7 @@ class TestsFlextInfraSetupIntegration:
     ) -> p.Cli.CommandOutput:
         policy = config.Infra.codegen.make.ci
         return tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-m",
@@ -176,14 +176,14 @@ class TestsFlextInfraSetupIntegration:
         tm.ok(os.access(hook, os.X_OK))
         tm.fail(backup.exists())
         tm.that(retired.read_bytes(), eq=b"#!/bin/sh\nprintf retained\n")
-        executed = tm.ok(u.Cli.run_raw((str(hook),), cwd=root))
+        executed = tm.ok(u.Cli.run((str(hook),), cwd=root))
         tm.that(executed.outcome.raw_return_code, eq=0, msg=executed.stderr)
         tm.that(executed.stdout, has=str(root))
         tm.that((root / "foreign-hook-ran").read_text(), eq="foreign\n")
 
         (root / "foreign-hook-ran").unlink()
         self._configuration(root, entry="false")
-        failed = tm.ok(u.Cli.run_raw((str(hook),), cwd=root))
+        failed = tm.ok(u.Cli.run((str(hook),), cwd=root))
         tm.that(failed.outcome.raw_return_code, ne=0)
         tm.fail((root / "foreign-hook-ran").exists())
 
@@ -205,7 +205,7 @@ class TestsFlextInfraSetupIntegration:
             "PATH": os.pathsep.join((str(native_reader.parent), os.environ["PATH"])),
         }):
             native = tm.ok(
-                u.Cli.run_raw(
+                u.Cli.run(
                     (
                         str(native_reader),
                         "-C",
@@ -348,7 +348,7 @@ class TestsFlextInfraSetupIntegration:
         refs = "refs/heads/main 111 refs/heads/preserve/checkpoint 222\n"
 
         process = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (str(hook), "origin", "unused"),
                 cwd=sibling,
                 options=m.Cli.ProcessOptions(input_data=refs),
@@ -419,7 +419,7 @@ class TestsFlextInfraSetupIntegration:
             )
             tm.that(value, eq="authorized")
         refused = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     str(direnv),
                     "exec",

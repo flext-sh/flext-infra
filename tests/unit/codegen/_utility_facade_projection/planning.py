@@ -243,7 +243,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
             else:
                 self._write(path, file.desired_content.decode(c.DEFAULT_ENCODING))
         cold = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (sys.executable, "-c", "\n".join(scripts)),
                 cwd=candidate,
                 options=m.Cli.ProcessOptions(
@@ -280,7 +280,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
         )
         cls._write(facade, rendered)
         output = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -400,7 +400,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
         self._write(package / "__init__.py", "from flext_sample.utilities import u\n")
         tm.ok(u.Tests.materialize_lazy_init(u.Tests.create_lazy_init_service(root)))
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -491,7 +491,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
         )
         tm.ok(tm.not_none(u.Infra.render_utility_facade(package)), eq=rendered)
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -547,7 +547,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
         )
         self._write(facade, rendered)
         output = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (sys.executable, "-c", "import flext_sample.consumer"),
                 options=m.Cli.ProcessOptions(
                     env={"PYTHONPATH": str(package.parent)},
@@ -609,7 +609,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
         tm.ok(u.Tests.materialize_lazy_init(u.Tests.create_lazy_init_service(root)))
         tm.ok(tm.not_none(u.Infra.render_utility_facade(package)), eq=rendered)
         output = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -1070,7 +1070,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
                 eq=rendered,
             )
         output = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",

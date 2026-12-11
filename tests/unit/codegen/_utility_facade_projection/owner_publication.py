@@ -261,7 +261,7 @@ class UtilityFacadeOwnerPublication:
             )
         tm.that(repeated, eq=rendered)
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -348,7 +348,7 @@ class UtilityFacadeOwnerPublication:
             eq=rendered,
         )
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -681,7 +681,7 @@ class UtilityFacadeOwnerPublication:
             tm.not_none(u.Infra.render_utility_facade(package, family="p")), eq=rendered
         )
         output = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -870,7 +870,7 @@ class UtilityFacadeOwnerPublication:
             + str(package.parent),
         }
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (sys.executable, "-c", script),
                 cwd=root,
                 options=m.Cli.ProcessOptions(env=environment),
@@ -878,7 +878,7 @@ class UtilityFacadeOwnerPublication:
         )
         tm.that(u.Cli.process_succeeded(result.outcome), eq=True, msg=result.stderr)
         consumer = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -916,7 +916,7 @@ class UtilityFacadeOwnerPublication:
         )
         tm.ok(result.stdout.endswith(consumer.stdout))
         checked = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     c.Infra.RUFF,
                     c.Infra.CHECK,
@@ -944,7 +944,7 @@ class UtilityFacadeOwnerPublication:
             f"owner: type[{owner}] = {owner}\n",
         )
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-m",

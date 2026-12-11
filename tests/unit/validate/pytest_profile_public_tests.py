@@ -86,7 +86,7 @@ class TestsFlextInfraPytestProfile:
             "assert not tuple(output.parent.glob('.current.pstats.*.tmp'))\n"
         )
         result = tm.ok(
-            u.Cli.run_raw((sys.executable, "-c", script, str(output)), cwd=tmp_path)
+            u.Cli.run((sys.executable, "-c", script, str(output)), cwd=tmp_path)
         )
         tm.that(
             result.outcome.raw_return_code,
@@ -131,7 +131,7 @@ class TestsFlextInfraPytestProfile:
             "assert pstats.Stats(str(output)).get_stats_profile().func_profiles\n"
         )
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (sys.executable, "-c", script, str(output)),
                 cwd=tmp_path,
             ),
@@ -171,7 +171,7 @@ class TestsFlextInfraPytestProfile:
             + c.Infra.PYTEST_PROFILE_LAUNCHER
         )
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (sys.executable, "-c", script, str(output), str(tmp_path)),
                 cwd=tmp_path,
             )
@@ -208,7 +208,7 @@ class TestsFlextInfraPytestProfile:
             + c.Infra.PYTEST_PROFILE_LAUNCHER
         )
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -250,7 +250,7 @@ class TestsFlextInfraPytestProfile:
             "assert pstats.Stats(str(immutable)).get_stats_profile().func_profiles\n"
         )
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (sys.executable, "-c", script, str(output), str(immutable)),
                 cwd=tmp_path,
             ),
@@ -325,7 +325,7 @@ class TestsFlextInfraPytestProfile:
                     tm.ok(process.wait(timeout=deadline))
         else:
             result = tm.ok(
-                u.Cli.run_raw(
+                u.Cli.run(
                     command,
                     cwd=tmp_path,
                     timeout=deadline,
@@ -562,7 +562,7 @@ class TestsFlextInfraPytestProfile:
             + "runpy.run_module('flext_infra._pytest.entry', run_name='__main__')\n"
         )
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (sys.executable, "-c", script, str(output)),
                 cwd=cached_runner_project,
                 timeout=policy.run_timeout_seconds,
@@ -672,7 +672,7 @@ class TestsFlextInfraPytestProfile:
             + "runpy.run_module('flext_infra._pytest.entry', run_name='__main__')\n"
         )
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",

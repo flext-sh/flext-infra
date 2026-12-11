@@ -37,7 +37,7 @@ class TestsFlextInfraCProfileReport:
             ),
             inputs=u.Infra.load_codegen_inputs(root).unwrap(),
         ).unwrap()
-        outcome = u.Cli.run_raw(command, cwd=root).unwrap().outcome
+        outcome = u.Cli.run(command, cwd=root).unwrap().outcome
         lock.write_text("version = 1\nrevision = 2\n", encoding=c.DEFAULT_ENCODING)
         report = u.Infra.git_finish_gate_capture(
             m.Infra.GateCaptureFinishRequest.model_validate({
@@ -140,7 +140,7 @@ class TestsFlextInfraCProfileReport:
             artifact.with_suffix(".pstats.json").write_text(
                 receipt.model_dump_json(), encoding=c.DEFAULT_ENCODING
             )
-        terminated = tm.ok(u.Cli.run_raw(command, cwd=tmp_path))
+        terminated = tm.ok(u.Cli.run(command, cwd=tmp_path))
         tm.that(terminated.outcome.raw_return_code, eq=-signal.SIGTERM)
         (directory / "suite-outcome.json").write_text(
             terminated.outcome.model_dump_json(), encoding=c.DEFAULT_ENCODING
@@ -222,7 +222,7 @@ class TestsFlextInfraCProfileReport:
                 encoding=c.DEFAULT_ENCODING,
             )
         process = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (sys.executable, "-c", f"raise SystemExit({exit_code})"),
                 cwd=tmp_path,
             )
@@ -233,7 +233,7 @@ class TestsFlextInfraCProfileReport:
         )
         if stage == "inventory":
             selected = tm.ok(
-                u.Cli.run_raw(
+                u.Cli.run(
                     (sys.executable, "-c", "raise SystemExit(0)"),
                     cwd=tmp_path,
                 )

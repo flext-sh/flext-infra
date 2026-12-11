@@ -122,7 +122,7 @@ class FlextInfraNativeSetup:
         cwd: Path,
         options: p.Cli.ProcessOptions,
     ) -> str:
-        result = u.Cli.run_raw(
+        result = u.Cli.run(
             argv,
             cwd=cwd,
             options=options,

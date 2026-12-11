@@ -527,7 +527,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
             normalized = normalized.replace("if TYPE_CHECKING:", "if True:")
             module.write_text(normalized, encoding="utf-8")
         outcome = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -614,7 +614,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
             eq=1,
         )
         outcome = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -669,7 +669,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
         )
         (package / "_config.py").write_text(normalized, encoding="utf-8")
         outcome = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",

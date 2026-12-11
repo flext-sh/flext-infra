@@ -460,7 +460,7 @@ class TestsFlextInfraCodegenLazyInitService:
 
         tm.ok(result.success)
         tm.that(u.Tests.lazy_init_effects(planned), eq=(str(init_path),))
-        ruff_check = u.Cli.run_raw([
+        ruff_check = u.Cli.run([
             c.Infra.RUFF,
             c.Infra.CHECK,
             "--no-fix",
@@ -502,7 +502,7 @@ class TestsFlextInfraCodegenLazyInitService:
         result = u.Tests.materialize_lazy_init(service)
         tm.ok(result.success)
 
-        formatted = u.Cli.run_raw([
+        formatted = u.Cli.run([
             c.Infra.RUFF,
             "format",
             "--check",
@@ -571,7 +571,7 @@ class TestsFlextInfraCodegenLazyInitService:
             u.Tests.generated_init(unit_root / "_models"),
             has='"TestsUnitModels": ".base"',
         )
-        formatted = u.Cli.run_raw([
+        formatted = u.Cli.run([
             c.Infra.RUFF,
             "format",
             "--check",

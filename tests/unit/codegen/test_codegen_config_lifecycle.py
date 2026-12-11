@@ -272,7 +272,7 @@ namespace_inputs = tuple(
         ),
     )
 )
-native = u.Cli.run_raw(
+native = u.Cli.run(
     [
         sys.executable, "-c",
         "from flext_demo import settings; "
@@ -306,7 +306,7 @@ for expected, overrides, removed in (
         namespace_inputs,
     ),
 ):
-    observed = u.Cli.run_raw(
+    observed = u.Cli.run(
         [
             sys.executable, "-c",
             "from flext_demo import settings; "
@@ -328,7 +328,7 @@ for argv in (
     [sys.executable, "-m", "flext_demo", config.Demo.ping_command_name],
     [str(Path(sys.executable).parent / entry.name), config.Demo.ping_command_name],
 ):
-    called = u.Cli.run_raw(argv, cwd=Path.cwd())
+    called = u.Cli.run(argv, cwd=Path.cwd())
     assert called.success, called.error
     assert u.Cli.process_succeeded(called.value.outcome), called.value.stderr
     assert expected_reply in called.value.stdout
@@ -338,7 +338,7 @@ print(
 )
 """
         process = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [str(u.Infra.runtime_python(root)), "-c", script],
                 cwd=root,
                 options=m.Cli.ProcessOptions(remove_env_keys=(c.ENV_FILE_ENV_VAR,)),

@@ -203,7 +203,7 @@ class TestsFlextInfraDynamicEnvironmentCutover:
         environment: dict[str, str] = {} if value is None else {key: value}
         mode = "missing-required" if required and value is None else "value"
         output = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (sys.executable, "-I", str(path), mode),
                 options=m.Cli.ProcessOptions(
                     env=environment,

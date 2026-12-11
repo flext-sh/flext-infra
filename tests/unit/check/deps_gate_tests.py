@@ -816,7 +816,7 @@ class TestsFlextInfraDepsGate:
         root = TestsFlextInfraDepsGate._project(tmp_path, '"pyyaml>=6"', "import os\n")
         environment = tmp_path / "runtime"
         venv.EnvBuilder(system_site_packages=True, symlinks=True).create(environment)
-        executed = u.Cli.run_raw(
+        executed = u.Cli.run(
             (
                 str(environment / "bin" / "python"),
                 "-c",

@@ -82,7 +82,7 @@ class TestsFlextInfraModelFieldsCutover:
             )
         tm.that(remaining, empty=True)
         path.write_text(edits[0].updated_source, encoding="utf-8")
-        outcome = tm.ok(u.Cli.run_raw((sys.executable, "-I", str(path))))
+        outcome = tm.ok(u.Cli.run((sys.executable, "-I", str(path))))
         tm.that(outcome.exit_code, eq=0)
         tm.that(outcome.stderr, eq="")
 
@@ -250,7 +250,7 @@ class TestsFlextInfraModelFieldsCutover:
             in updated
         )
         path.write_text(updated, encoding="utf-8")
-        outcome = tm.ok(u.Cli.run_raw((sys.executable, "-I", str(path))))
+        outcome = tm.ok(u.Cli.run((sys.executable, "-I", str(path))))
         tm.that(outcome.exit_code, eq=0)
         tm.that(outcome.stderr, eq="")
 

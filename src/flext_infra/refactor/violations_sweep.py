@@ -438,7 +438,7 @@ class FlextInfraRefactorViolationsSweep(s[p.Infra.ViolationsSweepReport]):
         before = cls._source_snapshot(project, observe=True, previous=previous)
         started = monotonic()
         executed = (
-            u.Cli.run_raw(command, cwd=root)
+            u.Cli.run(command, cwd=root)
             if before.success and not before.value.observation_errors
             else (
                 r[p.Cli.CommandOutput].fail("; ".join(before.value.observation_errors))

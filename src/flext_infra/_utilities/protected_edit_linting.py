@@ -892,7 +892,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
             f"{'staged' if settings else 'none'} project={command_cwd} path={path}"
         ).unwrap()
         environment = cls._ruff_environment()
-        executed = u.Cli.run_raw(
+        executed = u.Cli.run(
             (
                 *cls._workspace_tool_command(c.Infra.RUFF),
                 *arguments,
@@ -1543,7 +1543,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
         environment = dict(cls._command_env())
         if tool_name == c.Infra.RUFF:
             environment = dict(cls._ruff_environment())
-        run_result = u.Cli.run_raw(
+        run_result = u.Cli.run(
             cmd,
             cwd=command_cwd,
             options=m.Cli.ProcessOptions(

@@ -88,7 +88,7 @@ class TestsFlextInfraRenameCampaignMod:
         guide = mod_workspace / "guide.md"
         guide.write_text("A campaign_token paragraph.\n", encoding="utf-8")
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-m",
@@ -211,7 +211,7 @@ class TestsFlextInfraRenameCampaignMod:
         tm.that(preview.preview_diff, lacks="client.Ldif")
         tm.that(source.read_bytes(), eq=original)
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-m",
@@ -320,7 +320,7 @@ class TestsFlextInfraRenameCampaignMod:
         guide = mod_workspace / "guide.md"
         guide.write_text("A campaign_token paragraph.\n", encoding="utf-8")
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-m",
@@ -372,7 +372,7 @@ class TestsFlextInfraRenameCampaignMod:
             )
             expected = "CSV campaign scan root escapes repository"
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-m",

@@ -371,7 +371,7 @@ class FlextInfraUtilitiesDependencyDeptry:
             return result_type.fail(
                 f"deptry report destination already exists: {json_output_path}"
             )
-        completed = u.Cli.run_raw(
+        completed = u.Cli.run(
             (
                 str(venv_bin / c.Infra.DEPTRY),
                 "--config",

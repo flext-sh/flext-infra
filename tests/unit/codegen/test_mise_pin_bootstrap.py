@@ -434,7 +434,7 @@ class TestsFlextInfraMisePinBootstrap:
         )
         reader = (tmp_path / "runtime-mise-path.txt").read_text().strip()
         shown = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [reader, "trust", "--show"],
                 cwd=tmp_path,
                 options=m.Cli.ProcessOptions(env=environment),
@@ -504,7 +504,7 @@ class TestsFlextInfraMisePinBootstrap:
         bin_dir.mkdir(parents=True)
         (bin_dir / "mise").symlink_to(host_mise)
         installed = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [str(host_mise), "--version"],
                 options=m.Cli.ProcessOptions(env=self.environment(tmp_path)),
             ),

@@ -309,7 +309,7 @@ class FlextInfraUtilitiesMiseBinary:
 
         """
         binary = binary.resolve(strict=True)
-        identity = u.Cli.run_raw(
+        identity = u.Cli.run(
             (str(binary), "--version"),
             cwd=owner_root,
             timeout=c.Infra.TIMEOUT_SHORT,
@@ -335,7 +335,7 @@ class FlextInfraUtilitiesMiseBinary:
         *,
         options: p.Cli.ProcessOptions | None = None,
     ) -> p.Result[Path]:
-        located = u.Cli.run_raw(
+        located = u.Cli.run(
             (str(reader), "-C", str(owner_root), "which", name),
             cwd=owner_root,
             timeout=c.Infra.TIMEOUT_SHORT,

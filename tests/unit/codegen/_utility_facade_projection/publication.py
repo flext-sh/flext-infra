@@ -247,7 +247,7 @@ class UtilityFacadePublication(UtilityFacadeOwnerPublication):
         tm.ok(u.Tests.materialize_lazy_init(u.Tests.create_lazy_init_service(root)))
         tm.ok(tm.not_none(u.Infra.render_utility_facade(package)), eq=rendered)
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -346,7 +346,7 @@ class UtilityFacadePublication(UtilityFacadeOwnerPublication):
         )
         tm.ok(u.Tests.materialize_lazy_init(u.Tests.create_lazy_init_service(root)))
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -464,7 +464,7 @@ class UtilityFacadePublication(UtilityFacadeOwnerPublication):
         )
         tm.ok(u.Tests.materialize_lazy_init(u.Tests.create_lazy_init_service(root)))
         output = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -803,7 +803,7 @@ class UtilityFacadePublication(UtilityFacadeOwnerPublication):
             "from flext_sample import m\nm.Sample.ExtraPayload()\nassert completed\n",
         )
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [sys.executable, str(entrypoint)],
                 cwd=root,
                 options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),

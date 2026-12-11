@@ -144,7 +144,7 @@ class TestsFlextInfraWorkspaceCheckCli:
         workspace = TestsFlextInfraWorkspaceCheckCli._create_workspace(tmp_path)
         gate = "invalid-exit-contract-gate"
         output = tm.ok(
-            u.Cli.run_raw([
+            u.Cli.run([
                 *entrypoint,
                 "check",
                 "run",
@@ -254,7 +254,7 @@ class TestsFlextInfraWorkspaceCheckCli:
                 futures = [pool.submit(u.Cli.run_raw, command) for _ in range(2)]
                 outputs = [tm.ok(future.result()) for future in futures]
         else:
-            outputs = [tm.ok(u.Cli.run_raw(command)) for _ in range(2)]
+            outputs = [tm.ok(u.Cli.run(command)) for _ in range(2)]
         reports = tuple(
             reports_root.glob(f"*/{c.Infra.CHECK_REPORT_MARKDOWN_FILENAME}"),
         )

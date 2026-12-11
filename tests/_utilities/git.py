@@ -373,7 +373,7 @@ class TestsFlextInfraUtilitiesGit:
 
         """
         result = tm.ok(
-            u.Cli.run_raw([c.Infra.GIT, "remote", "get-url", remote], cwd=repo_root),
+            u.Cli.run([c.Infra.GIT, "remote", "get-url", remote], cwd=repo_root),
         )
         if not u.Cli.process_succeeded(result.outcome):
             return ""

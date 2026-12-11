@@ -122,7 +122,7 @@ class TestsFlextInfraMiseToolchainProof:
         entry = cls._native_entry()
         reader = tm.ok(u.Infra.managed_mise_self(root))
         installation = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     str(reader),
                     "-C",
@@ -151,7 +151,7 @@ class TestsFlextInfraMiseToolchainProof:
         reader = tm.ok(u.Infra.managed_mise_self(root))
         binary = tm.ok(u.Infra.managed_mise_binary(c.Infra.UV, root))
         process = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     str(reader),
                     "-C",

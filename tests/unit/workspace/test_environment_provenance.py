@@ -236,7 +236,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
 
         """
         outcome = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     executable,
                     "-c",

@@ -83,7 +83,7 @@ class TestsFlextInfraProfilePreservationAdmission:
         root.mkdir()
         script = c.Infra.PYTEST_PROFILE_BOOTSTRAP + c.Infra.PYTEST_PROFILE_LAUNCHER
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",

@@ -24,10 +24,10 @@ snapshots:
       style: primary
       start: 34
       end: 99
-  "from flext_cli import u\noutcome = u.Cli.run_raw(\n    command,\n    # kept: a comment inside the call has no argument to move with\n    cwd=root,\n)\n":
+  "from flext_cli import u\noutcome = u.Cli.run(\n    command,\n    # kept: a comment inside the call has no argument to move with\n    cwd=root,\n)\n":
     labels:
     - source: |-
-        u.Cli.run_raw(
+        u.Cli.run(
             command,
             # kept: a comment inside the call has no argument to move with
             cwd=root,
@@ -35,27 +35,27 @@ snapshots:
       style: primary
       start: 34
       end: 144
-  "from flext_cli import u\noutcome = u.Cli.run_raw(command, **launch)\n":
+  "from flext_cli import u\noutcome = u.Cli.run(command, **launch)\n":
     labels:
-    - source: u.Cli.run_raw(command, **launch)
+    - source: u.Cli.run(command, **launch)
       style: primary
       start: 34
       end: 66
-  "from flext_cli import u\noutcome = u.Cli.run_raw(command, cwd=root, options=m.Cli.ProcessOptions(**launch))\n":
+  "from flext_cli import u\noutcome = u.Cli.run(command, cwd=root, options=m.Cli.ProcessOptions(**launch))\n":
     labels:
-    - source: u.Cli.run_raw(command, cwd=root, options=m.Cli.ProcessOptions(**launch))
+    - source: u.Cli.run(command, cwd=root, options=m.Cli.ProcessOptions(**launch))
       style: primary
       start: 34
       end: 106
-  "from flext_cli import u\noutcome = u.Cli.run_raw(command, root)\n":
+  "from flext_cli import u\noutcome = u.Cli.run(command, root)\n":
     labels:
-    - source: u.Cli.run_raw(command, root)
+    - source: u.Cli.run(command, root)
       style: primary
       start: 34
       end: 62
-  "from flext_cli import u\noutcome = u.Cli.run_raw(command, root, 30)\n":
+  "from flext_cli import u\noutcome = u.Cli.run(command, root, 30)\n":
     labels:
-    - source: u.Cli.run_raw(command, root, 30)
+    - source: u.Cli.run(command, root, 30)
       style: primary
       start: 34
       end: 66
@@ -65,9 +65,9 @@ snapshots:
       style: primary
       start: 34
       end: 78
-  "import flext_cli\noutcome = flext_cli.u.Cli.run_raw(command, cwd=root)\n":
+  "import flext_cli\noutcome = flext_cli.u.Cli.run(command, cwd=root)\n":
     labels:
-    - source: flext_cli.u.Cli.run_raw(command, cwd=root)
+    - source: flext_cli.u.Cli.run(command, cwd=root)
       style: primary
       start: 27
       end: 69

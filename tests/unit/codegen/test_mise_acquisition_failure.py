@@ -77,7 +77,7 @@ class TestsFlextInfraMiseAcquisitionFailure:
         executable.mkdir(parents=True)
         executable.chmod(0o755)
         native = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 ["sh", "-c", 'exec "$1" --version', "sh", executable.as_posix()],
                 cwd=project,
             ),

@@ -652,7 +652,7 @@ class FlextInfraValidateFreshImport(s[bool]):
                     )
                 ),
             )
-        return u.Cli.run_raw(
+        return u.Cli.run(
             [
                 str(interpreter),
                 *("-O",) * sys.flags.optimize,

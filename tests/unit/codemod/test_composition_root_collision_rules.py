@@ -48,7 +48,7 @@ class TestsFlextInfraCodemodCompositionRootCollisionRules:
             tm.ok(u.Cli.yaml_dump(catalog / "rules" / f"{rule_id}.yml", document))
         tm.ok(u.Cli.yaml_dump(catalog / "sgconfig.yml", {"ruleDirs": ["rules"]}))
         scan = tm.ok(
-            u.Cli.run_raw([
+            u.Cli.run([
                 c.Infra.SG,
                 "scan",
                 "-c",

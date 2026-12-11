@@ -70,7 +70,7 @@ class TestsFlextInfraToolchainMake:
         bootstrap.write_bytes(damaged)
         bootstrap.chmod(0o755)
         observed = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 ["/bin/sh", "-c", '"$1" --version', "sh", str(bootstrap)],
                 cwd=project,
             ),
@@ -118,7 +118,7 @@ class TestsFlextInfraToolchainMake:
         if database_inspection:
             environment.update({"CI": "true", "GITHUB_ACTIONS": "true"})
         process = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [str(native_make), *flags, "help", f"MAKE_COMMAND={c.Infra.MAKE}"],
                 cwd=project,
                 options=m.Cli.ProcessOptions(
@@ -164,7 +164,7 @@ class TestsFlextInfraToolchainMake:
             data_home = home / toolchain.mise_bootstrap.posix_data_home
             environment["XDG_DATA_HOME"] = ""
         process = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [c.Infra.MAKE, "-pn", "help"],
                 cwd=project,
                 options=m.Cli.ProcessOptions(
@@ -216,7 +216,7 @@ class TestsFlextInfraToolchainMake:
         TestsFlextInfraToolchainMake._render_project(project)
         ci = config.Infra.codegen.make.ci
         process = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [c.Infra.MAKE, "-pn", "help"],
                 cwd=project,
                 options=m.Cli.ProcessOptions(
@@ -249,7 +249,7 @@ class TestsFlextInfraToolchainMake:
         TestsFlextInfraToolchainMake._render_project(project)
         ci = config.Infra.codegen.make.ci
         process = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [c.Infra.MAKE, "-pn", "help"],
                 cwd=project,
                 options=m.Cli.ProcessOptions(

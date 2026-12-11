@@ -130,7 +130,7 @@ class TestsFlextInfraLazyInitTransforms:
         tm.that(result, eq=0)
         source_root = repository_root / c.Infra.DEFAULT_SRC_DIR
         imported: p.Cli.CommandOutput = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [
                     sys.executable,
                     "-c",

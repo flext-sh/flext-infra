@@ -49,7 +49,7 @@ class TestsFlextInfraMiseToolchainRepair:
             remove_env_keys=scope.remove_env_keys,
         )
         generated = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (str(reader), "-C", str(tmp_path), "lock"),
                 cwd=tmp_path,
                 timeout=c.Infra.TIMEOUT_LONG,
@@ -88,7 +88,7 @@ class TestsFlextInfraMiseToolchainRepair:
         foreign.write_text("[invalid TOML\n", encoding=c.DEFAULT_ENCODING)
         before = {path: path.read_bytes() for path in (manifest, foreign)}
         repaired = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-m",
@@ -129,7 +129,7 @@ class TestsFlextInfraMiseToolchainRepair:
         )
         tm.that(tm.ok(u.Infra.managed_mise_self(tmp_path, options=options)), eq=reader)
         verified = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (str(reader), "-C", str(tmp_path), "lock", "--check"),
                 cwd=tmp_path,
                 timeout=c.Infra.TIMEOUT_LONG,
@@ -154,7 +154,7 @@ class TestsFlextInfraMiseToolchainRepair:
         for entry in config.Infra.codegen.toolchain.tools:
             executable = tm.ok(u.Infra.managed_mise_binary(entry.name, root))
             installation = tm.ok(
-                u.Cli.run_raw(
+                u.Cli.run(
                     (
                         str(reader),
                         "-C",
@@ -179,7 +179,7 @@ class TestsFlextInfraMiseToolchainRepair:
             type(settings.Infra).model_fields["toolchain_repair_tool"].validation_alias,
         )
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-m",
@@ -221,7 +221,7 @@ class TestsFlextInfraMiseToolchainRepair:
         )
         before = frozenset(root.iterdir())
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-m",

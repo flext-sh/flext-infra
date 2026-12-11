@@ -71,7 +71,7 @@ class FlextInfraDepsDetectionRunners:
             The resulting ``p.Result[tuple[Sequence[str], int]]``.
 
         """
-        result = u.Cli.run_raw(
+        result = u.Cli.run(
             [
                 c.Infra.UV,
                 "pip",

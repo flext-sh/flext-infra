@@ -168,7 +168,7 @@ class TestsFlextInfraCodegenMakeMemberRuntime:
             eq=str(workspace) if attached else "",
         )
         native = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (u.Tests.managed_uv(), "workspace", "dir", "--project", str(member)),
                 cwd=member,
                 options=m.Cli.ProcessOptions(
@@ -222,7 +222,7 @@ class TestsFlextInfraCodegenMakeMemberRuntime:
         tm.ok(u.Cli.run_checked((c.Infra.CLI_DIRENV, "allow", str(entry)), cwd=entry))
         try:
             process = tm.ok(
-                u.Cli.run_raw(
+                u.Cli.run(
                     (
                         c.Infra.CLI_DIRENV,
                         # Enter the directory as a shell does: direnv 2.37

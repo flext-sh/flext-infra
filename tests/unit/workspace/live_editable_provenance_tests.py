@@ -73,7 +73,7 @@ class TestsLiveEditableProvenance:
     @staticmethod
     def _verify(root: Path) -> p.Cli.CommandOutput:
         outcome = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-m",
@@ -98,7 +98,7 @@ class TestsLiveEditableProvenance:
     def _import(root: Path, member: Path, expected: str) -> None:
         package = f"{u.Infra.project_package_name(member)}.live_probe"
         observation = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     str(u.Infra.runtime_python(root)),
                     "-I",
@@ -232,7 +232,7 @@ class TestsLiveEditableProvenance:
         module.unlink()
         tm.that(self._select(root), eq=0)
         observation = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     str(u.Infra.runtime_python(root)),
                     "-I",

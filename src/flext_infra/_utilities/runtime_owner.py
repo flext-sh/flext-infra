@@ -153,7 +153,7 @@ class FlextInfraUtilitiesRuntimeOwner(FlextInfraUtilitiesProjectRoot):
         )
         if binary.failure:
             return result_type.from_failure(binary)
-        discovered = u.Cli.run_raw(
+        discovered = u.Cli.run(
             (str(binary.value), "workspace", "dir", "--project", str(project_root)),
             cwd=project_root,
             timeout=c.Infra.TIMEOUT_SHORT,

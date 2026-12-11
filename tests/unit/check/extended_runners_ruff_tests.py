@@ -143,7 +143,7 @@ class TestsFlextInfraRealGateRunners:
             ),
         )
         after = gate.check(project_dir, self.make_ctx(tmp_path))
-        emitted = tm.ok(u.Cli.run_raw([sys.executable, str(script)], cwd=project_dir))
+        emitted = tm.ok(u.Cli.run([sys.executable, str(script)], cwd=project_dir))
 
         tm.that(len(after.issues), lt=len(before.issues))
         tm.ok(not after.result.passed)
@@ -194,7 +194,7 @@ class TestsFlextInfraRealGateRunners:
         after = gate.check(project_dir, self.make_ctx(tmp_path))
         repaired = module.read_text(encoding="utf-8")
         emitted = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [
                     sys.executable,
                     "-c",

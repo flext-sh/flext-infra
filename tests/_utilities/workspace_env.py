@@ -125,7 +125,7 @@ class TestsFlextInfraUtilitiesWorkspaceEnv:
             # `git check-ignore` exits 0 when the path IS ignored, so a
             # failed run is the success case for a tracked artifact.
             probe: p.Cli.CommandOutput = tm.ok(
-                u.Cli.run_raw(
+                u.Cli.run(
                     ["git", "check-ignore", "-q", relative_path],
                     cwd=probe_root,
                 ),

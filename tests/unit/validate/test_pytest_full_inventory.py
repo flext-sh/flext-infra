@@ -661,7 +661,7 @@ class TestsFlextInfraPytestFullInventory:
         policy = config.Infra.tooling.tools.pytest
 
         process = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (sys.executable, "-m", "flext_infra._pytest.entry", "full"),
                 cwd=project,
                 options=m.Cli.ProcessOptions(

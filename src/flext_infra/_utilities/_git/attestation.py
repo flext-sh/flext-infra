@@ -120,7 +120,7 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             The effective scope/origin/value, or a native absent-key observation.
 
         """
-        query = u.Cli.run_raw(
+        query = u.Cli.run(
             ("git", "config", "get", "--null", "--show-origin", "--show-scope", key),
             cwd=root,
         )

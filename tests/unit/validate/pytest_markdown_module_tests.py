@@ -92,7 +92,7 @@ class TestsFlextInfraMarkdownModule:
             encoding="utf-8",
         )
         output = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-m",

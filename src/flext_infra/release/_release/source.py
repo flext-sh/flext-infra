@@ -183,7 +183,7 @@ class FlextInfraReleaseReleaseSource(FlextInfraReleaseReleaseArtifact):
             return r[bool].fail(
                 policy.error or f"release Gitleaks policy is empty: {gitleaks_config}",
             )
-        scan = u.Cli.run_raw(
+        scan = u.Cli.run(
             [
                 c.Infra.GITLEAKS,
                 "dir",

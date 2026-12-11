@@ -133,7 +133,7 @@ class FlextInfraGatesCodegenQuality(s[bool]):
         git_bin = shutil.which(c.Infra.GIT)
         if git_bin is None:
             return []
-        result = u.Cli.run_raw([
+        result = u.Cli.run([
             git_bin,
             "-C",
             str(repository_root),
@@ -199,7 +199,7 @@ class FlextInfraGatesCodegenQuality(s[bool]):
                 "detail": f"unsupported tool: {tool}",
                 "exit_code": 2,
             }
-        run = u.Cli.run_raw(cmd, cwd=repository_root)
+        run = u.Cli.run(cmd, cwd=repository_root)
         if run.failure:
             return {
                 "passed": False,

@@ -236,7 +236,7 @@ class TestsFlextInfraLazyInitRuntime:
             tm.ok(package.name in graph)
             tm.that(modules[initializer.resolve()], eq=package.name)
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",

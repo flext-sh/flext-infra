@@ -307,7 +307,7 @@ class TestsFlextInfraCodemodLoopPhases:
         )
         if not callback:
             output = tm.ok(
-                u.Cli.run_raw([
+                u.Cli.run([
                     "flext-infra",
                     "refactor",
                     "accessor-migrate",

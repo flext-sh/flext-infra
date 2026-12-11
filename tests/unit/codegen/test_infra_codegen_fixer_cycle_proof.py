@@ -170,7 +170,7 @@ class TestsFlextInfraCodegenFixerCycleProof:
         tm.that(path.read_text(encoding="utf-8"), eq=original)
         path.write_text(edits[0].updated_source, encoding="utf-8")
         output = tm.ok(
-            u.Cli.run_raw((
+            u.Cli.run((
                 sys.executable,
                 "-I",
                 "-c",

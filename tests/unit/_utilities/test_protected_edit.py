@@ -52,7 +52,7 @@ class TestsFlextInfraUtilitiesProtectedEdit:
             "signal": "import os, signal; os.kill(os.getpid(), signal.SIGTERM)",
             "timeout": "import time; time.sleep(30)",
         }
-        executed = u.Cli.run_raw(
+        executed = u.Cli.run(
             (sys.executable, "-c", programs[mode]), cwd=tmp_path, timeout=1
         )
         receipt = u.Infra.lint_gate_result(c.Infra.RUFF, executed)
@@ -84,7 +84,7 @@ class TestsFlextInfraUtilitiesProtectedEdit:
         tmp_path: Path,
     ) -> None:
         """A tool that never launched stops the gate with its original exception."""
-        executed = u.Cli.run_raw(
+        executed = u.Cli.run(
             (str(tmp_path / "absent-lint-executable"),), cwd=tmp_path, timeout=1
         )
         cause = tm.not_none(executed.exception)

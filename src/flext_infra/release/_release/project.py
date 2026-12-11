@@ -225,7 +225,7 @@ class FlextInfraReleaseReleaseProject(FlextInfraReleaseReleaseMetadata):
             The resulting ``p.Result[p.Cli.CommandOutput]``.
 
         """
-        return u.Cli.run_raw(
+        return u.Cli.run(
             [
                 *c.Infra.RELEASE_UV_BUILD_ARGS,
                 "--build-constraints",

@@ -145,7 +145,7 @@ __all__ = [{self.PARENT_CLASS!r}, 'm']
         for path, source in sources.items():
             tm.ok(u.Cli.atomic_write_text_file(path, source))
         consumer = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",

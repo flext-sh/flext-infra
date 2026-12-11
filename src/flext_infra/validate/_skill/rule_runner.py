@@ -89,7 +89,7 @@ class FlextInfraValidateSkillRuleRunner:
         for pat in exclude_globs:
             cmd.extend(["--globs", f"!{pat}"])
         cmd.append(str(project_path))
-        result_wrapper = u.Cli.run_raw(
+        result_wrapper = u.Cli.run(
             cmd,
             cwd=project_path,
             timeout=c.Infra.TIMEOUT_DEFAULT,
@@ -208,7 +208,7 @@ class FlextInfraValidateSkillRuleRunner:
         cmd.extend(["--repository", str(project_path)])
         if bool(rule.get("pass_mode")):
             cmd.extend(["--mode", mode.value])
-        result_wrapper = u.Cli.run_raw(
+        result_wrapper = u.Cli.run(
             cmd,
             cwd=project_path,
             timeout=c.Infra.TIMEOUT_DEFAULT,

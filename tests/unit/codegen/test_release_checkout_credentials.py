@@ -254,7 +254,7 @@ class TestsFlextInfraReleaseCheckoutCredentials:
             "GITHUB_OUTPUT": str(output),
         }):
             process = tm.ok(
-                u.Cli.run_raw(["bash", "-eu", "-c", str(classify["run"])], cwd=root)
+                u.Cli.run(["bash", "-eu", "-c", str(classify["run"])], cwd=root)
             )
         tm.that(u.Cli.process_succeeded(process.outcome), eq=succeeds)
         if succeeds:

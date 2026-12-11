@@ -222,7 +222,7 @@ def test_models_infra_inherited_members_keep_native_static_types(
         encoding=c.Infra.ENCODING_DEFAULT,
     )
     checked = tm.ok(
-        u.Cli.run_raw(
+        u.Cli.run(
             (
                 sys.executable,
                 "-m",

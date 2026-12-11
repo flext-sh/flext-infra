@@ -39,7 +39,7 @@ class TestsFlextInfraMakeCredentialRedaction:
             "GITHUB_TOKEN": explicit,
         }
         configured = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     c.Infra.GIT,
                     "config",

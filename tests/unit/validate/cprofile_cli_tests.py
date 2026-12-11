@@ -72,12 +72,12 @@ class TestsFlextInfraCProfileCli:
         occupied = tmp_path / "occupied.pstats"
         occupied.mkdir()
         reference = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (sys.executable, "-m", "flext_infra", *arguments), cwd=tmp_path
             )
         )
         profiled = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (sys.executable, "-m", "flext_infra", *arguments),
                 cwd=tmp_path,
                 env={"FLEXT_INFRA_PROFILE_OUTPUT": str(occupied)},
@@ -110,13 +110,13 @@ class TestsFlextInfraCProfileCli:
             "runpy.run_module(module, run_name='__main__')\n"
         )
         reference = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (sys.executable, "-c", consumer, "flext_infra", "--help"),
                 cwd=tmp_path,
             )
         )
         profiled = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (sys.executable, "-c", consumer, "flext_infra", "--help"),
                 cwd=tmp_path,
                 env={"FLEXT_INFRA_PROFILE_OUTPUT": str(occupied)},

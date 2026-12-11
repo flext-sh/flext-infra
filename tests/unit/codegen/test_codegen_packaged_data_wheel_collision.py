@@ -734,7 +734,7 @@ class TestsFlextInfraCodegenPackagedDataWheel:
         consumer_root = tmp_path / "scaffold-consumer"
         consumer_root.mkdir()
         consumer = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [
                     sys.executable,
                     "-c",

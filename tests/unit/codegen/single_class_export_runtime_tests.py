@@ -69,7 +69,7 @@ class TestsFlextInfraSingleClassExportRuntime:
             f"print(type(instance) is exports.{class_name})\n"
             f"print({class_name}.__module__ == {provider!r})\n"
         )
-        consumer = tm.ok(u.Cli.run_raw([sys.executable, "-c", probe], cwd=root))
+        consumer = tm.ok(u.Cli.run([sys.executable, "-c", probe], cwd=root))
         tm.that(
             u.Cli.process_succeeded(consumer.outcome),
             eq=True,
@@ -165,7 +165,7 @@ class TestsFlextInfraSingleClassExportRuntime:
         tm.that(elected, eq={source.resolve()})
         tm.that(u.Tests.run_lazy_init(root), eq=0)
         consumer = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [
                     sys.executable,
                     "-c",

@@ -177,7 +177,7 @@ class TestsFlextInfraCodegenHookConformance:
         entry = u.Cli.json_pick_str(hook, "entry")
         tm.that(entry, empty=False)
         process = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 shlex.split(entry),
                 cwd=root,
                 options=m.Cli.ProcessOptions(

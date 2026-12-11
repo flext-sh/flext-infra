@@ -411,7 +411,7 @@ class TestsFlextInfraSemanticPublicationTransactions:
 
         def reject(candidate_root: Path) -> p.Result[bool]:
             consumer = tm.ok(
-                u.Cli.run_raw((
+                u.Cli.run((
                     sys.executable,
                     str(candidate_root / path.relative_to(mod_workspace)),
                 ))
@@ -503,7 +503,7 @@ class TestsFlextInfraSemanticPublicationTransactions:
             tm.ok(result)
         tm.ok(initializer.read_bytes() != original)
         consumer = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",

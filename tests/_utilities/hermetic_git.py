@@ -93,7 +93,7 @@ class TestsFlextInfraUtilitiesHermeticGit:
             The raw resolver command outcome.
 
         """
-        return u.Cli.run_raw(
+        return u.Cli.run(
             [
                 c.Infra.UV,
                 "lock",
@@ -457,7 +457,7 @@ class TestsFlextInfraUtilitiesHermeticGit:
             if not pending:
                 break
             probe = tm.ok(
-                u.Cli.run_raw(
+                u.Cli.run(
                     [c.Infra.GIT, "cat-file", "--batch-check"],
                     cwd=database,
                     options=m.Cli.ProcessOptions(

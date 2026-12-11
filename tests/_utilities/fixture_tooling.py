@@ -181,7 +181,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
 
             """
             return tm.ok(
-                u.Cli.run_raw(
+                u.Cli.run(
                     (
                         sys.executable,
                         "-c",
@@ -771,7 +771,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
 
         """
         with TemporaryDirectory(prefix="flext-gh-") as gh_config:
-            return u.Cli.run_raw(
+            return u.Cli.run(
                 [c.Infra.MAKE, *args],
                 cwd=cwd,
                 options=m.Cli.ProcessOptions(

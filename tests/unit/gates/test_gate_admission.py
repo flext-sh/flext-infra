@@ -270,7 +270,7 @@ class TestsFlextInfraGateAdmission:
         )
         env_prefix = tm.instance(settings_type.model_config.get("env_prefix"), str)
         return tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [
                     sys.executable,
                     "-m",
