@@ -24,6 +24,7 @@ class TestsProtocolModelLayoutAdmission:
             tm.ok(u.Cli.atomic_write_text_file(path, source))
         return root
 
+    @c.Tests.MARK.slow
     def test_package_without_protocols_facade_owns_no_model_layout(
         self, tmp_path: Path
     ) -> None:
@@ -35,6 +36,7 @@ class TestsProtocolModelLayoutAdmission:
         with u.Infra.facade_source_project(root) as binding:
             tm.that(u.Infra.protocol_model_package_names(root, binding[0]), eq=())
 
+    @c.Tests.MARK.slow
     def test_package_without_models_facade_still_fails_loud(
         self, tmp_path: Path
     ) -> None:

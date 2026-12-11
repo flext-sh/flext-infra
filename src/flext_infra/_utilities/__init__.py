@@ -36,6 +36,9 @@ if TYPE_CHECKING:
     from flext_infra._utilities.enforcement_catalog import (
         FlextInfraUtilitiesEnforcementCatalog,
     )
+    from flext_infra._utilities.execution_budget import (
+        FlextInfraUtilitiesExecutionBudget,
+    )
     from flext_infra._utilities.facade_components import (
         FlextInfraUtilitiesFacadeComponents,
     )
@@ -206,6 +209,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesDiscovery": ".discovery",
     "FlextInfraUtilitiesDocs": ".docs",
     "FlextInfraUtilitiesEnforcementCatalog": ".enforcement_catalog",
+    "FlextInfraUtilitiesExecutionBudget": ".execution_budget",
     "FlextInfraUtilitiesFacadeComponents": ".facade_components",
     "FlextInfraUtilitiesFacadeMembers": ".facade_members",
     "FlextInfraUtilitiesFacadeNamespace": ".facade_namespace",
@@ -295,6 +299,7 @@ __all__ = (
     "FlextInfraUtilitiesDiscovery",
     "FlextInfraUtilitiesDocs",
     "FlextInfraUtilitiesEnforcementCatalog",
+    "FlextInfraUtilitiesExecutionBudget",
     "FlextInfraUtilitiesFacadeComponents",
     "FlextInfraUtilitiesFacadeMembers",
     "FlextInfraUtilitiesFacadeNamespace",

@@ -16,7 +16,7 @@ from pathlib import Path
 from flext_cli import u
 from flext_core import FlextStrictYamlConfigSource
 
-from flext_infra import FlextInfraConfig, c, m, p, r, t
+from flext_infra import FlextInfraConfig, c, config, m, p, r, t
 from flext_infra._utilities import FlextInfraUtilitiesNativeTooling
 from flext_infra._utilities._project import FlextInfraUtilitiesProjectDiscoveryShape
 
@@ -80,6 +80,21 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         if loaded.failure:
             return result_type.from_failure(loaded)
         spec, kind = loaded.value
+        ceiling = config.Infra.execution_budget.max_parallel
+        admission = spec.make.admission
+        workers = {
+            "max_processes": admission.max_processes,
+            **{
+                f"overrides.{verb}.max_processes": limits.max_processes
+                for verb, limits in admission.verb_limits.items()
+            },
+        }
+        for key, count in workers.items():
+            if count > ceiling:
+                return result_type.fail(
+                    f"make.admission {key} {count} exceeds execution_budget "
+                    f"max_parallel {ceiling}"
+                )
         return result_type.ok(
             m.Infra.CodegenInputs.model_validate({
                 "spec": (spec),
@@ -628,7 +643,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
             # ADR-032: a tracked project layer never disables or bypasses the
             # host load gate; only the packaged SSOT and an untracked local
             # layer declare it (operator decision 2026-11-19, flext-lgbai).
-            for gate_key in ("host_load_gate", "gated_verbs"):
+            for gate_key in ("host_load_gate",):
                 gate_path = ("Infra", "codegen", "make", "admission", gate_key)
                 if (
                     len(sources) > 1

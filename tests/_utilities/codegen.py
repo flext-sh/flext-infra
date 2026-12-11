@@ -8,13 +8,13 @@ from __future__ import annotations
 
 import os
 import sys
-from collections.abc import Callable, Generator, Sequence
+from collections.abc import Callable, Generator, Mapping, Sequence
 from contextlib import contextmanager
 from multiprocessing import get_context
 from pathlib import Path
 
 from flext_infra import codegen, r, u, workspace
-from tests import c, config, m, p, tm
+from tests import c, config, m, p, t, tm
 from tests._utilities import (
     TestsFlextInfraUtilitiesConform,
     TestsFlextInfraUtilitiesGit,
@@ -533,11 +533,11 @@ class TestsFlextInfraUtilitiesCodegen(
     @staticmethod
     def lazy_init_scenario(
         tmp_path: Path,
-    ) -> tuple[Path, Path, codegen.FlextInfraCodegenLazyInit]:
+    ) -> tuple[Path, Path, Path, codegen.FlextInfraCodegenLazyInit]:
         """Create the workspace, write its namespace module, build the service.
 
         Returns:
-            The resulting ``tuple[Path, Path, FlextInfraCodegenLazyInit]``.
+            The repository root, package root, package initializer and service.
 
         """
         repository_root, package_root = (
@@ -552,7 +552,7 @@ class TestsFlextInfraUtilitiesCodegen(
         service = TestsFlextInfraUtilitiesCodegen.create_lazy_init_service(
             repository_root,
         )
-        return package_root, init_path, service
+        return repository_root, package_root, init_path, service
 
     @staticmethod
     def extract_lazy_init_exports(
@@ -568,6 +568,147 @@ class TestsFlextInfraUtilitiesCodegen(
             source_module, c.Infra.DUNDER_ALL
         )
         return (bool(exports), exports)
+
+    class LazyInit:
+        """Lazy-init workspace, inspection and publication helpers."""
+
+        @staticmethod
+        def scan(
+            repository_root: Path,
+        ) -> tuple[Mapping[Path, str], set[Path]]:
+            """Elect one lazy-init source view and collect its planned initializers.
+
+            Returns:
+                The elected source inventory and the planned initializer paths.
+
+            """
+            with u.Infra.facade_source_project(repository_root) as (
+                source_project,
+                sources,
+            ):
+                planned = {
+                    plan.path
+                    for plan in tm.ok(
+                        codegen.FlextInfraCodegenLazyInit(
+                            repository_root=repository_root
+                        ).plan_files(source_project=source_project)
+                    )
+                }
+            return sources, planned
+
+        @staticmethod
+        def documentation_language_declaration(
+            tmp_path: Path,
+            *,
+            language: str,
+        ) -> tuple[Path, Path, Path]:
+            """Create a workspace declaring one documentation language.
+
+            Returns:
+                The repository root, its package root and the codegen declaration.
+
+            """
+            root, package = TestsFlextInfraUtilitiesCodegen.create_lazy_init_workspace(
+                tmp_path
+            )
+            (package / "service.py").write_text(
+                "class Published: pass\n__all__ = ['Published']\n",
+                encoding=c.DEFAULT_ENCODING,
+            )
+            declaration = root / "config" / c.Infra.CODEGEN_CONFIG_FILENAME
+            declaration.parent.mkdir(exist_ok=True)
+            project = TestsFlextInfraUtilitiesProjectFixture.project_spec(
+                root.name
+            ).model_dump(mode="json")
+            project["documentation_language"] = language
+            declaration.write_text(
+                tm.ok(
+                    u.Cli.json_dumps({
+                        "Infra": {"codegen": {"repository": {"project": project}}}
+                    })
+                ),
+                encoding=c.DEFAULT_ENCODING,
+            )
+            return root, package, declaration
+
+        @staticmethod
+        def generated(
+            repository_root: Path,
+            package_root: Path,
+        ) -> str:
+            """Run lazy-init once and return the generated root initializer.
+
+            Returns:
+                The generated package initializer source.
+
+            """
+            tm.that(
+                TestsFlextInfraUtilitiesCodegen.run_lazy_init(repository_root), eq=0
+            )
+            return TestsFlextInfraUtilitiesCodegen.generated_init(package_root)
+
+        @staticmethod
+        def assert_converges_quietly(
+            repository_root: Path,
+            capsys: t.Tests.CaptureFixture[str],
+        ) -> None:
+            """Assert apply and check converge without emitting any warning."""
+            tm.that(
+                TestsFlextInfraUtilitiesCodegen.run_lazy_init(repository_root), eq=0
+            )
+            tm.that(
+                TestsFlextInfraUtilitiesCodegen.run_lazy_init(
+                    repository_root, check_only=True
+                ),
+                eq=0,
+            )
+            captured = capsys.readouterr()
+            tm.that(captured.out + captured.err, lacks="WARN:")
+
+        @staticmethod
+        def demo_models_workspace(tmp_path: Path) -> tuple[Path, Path]:
+            """Create the demo workspace publishing one models namespace module.
+
+            Returns:
+                The repository root and its package directory.
+
+            """
+            repository_root, package_root = (
+                TestsFlextInfraUtilitiesCodegen.demo_lazy_init_workspace(tmp_path)
+            )
+            TestsFlextInfraUtilitiesCodegen.write_lazy_init_namespace_module(
+                package_root / "models.py",
+                class_name="FlextModelsDemo",
+                alias="m",
+                docstring="Models.",
+            )
+            return repository_root, package_root
+
+        @staticmethod
+        def native_exports(
+            repository_root: Path,
+            package_root: Path,
+        ) -> tuple[bool, Sequence[str]]:
+            """Read the root's published exports through the native source project.
+
+            Returns:
+                Whether ``__all__`` is declared and the exported names.
+
+            """
+            with u.Infra.facade_source_project(repository_root) as (
+                project,
+                _sources,
+            ):
+                native = u.Infra.require_source_module(
+                    project.get_pymodule(
+                        project.get_resource(
+                            (package_root / c.Infra.INIT_PY)
+                            .relative_to(repository_root)
+                            .as_posix()
+                        )
+                    )
+                )
+                return TestsFlextInfraUtilitiesCodegen.extract_lazy_init_exports(native)
 
 
 __all__: list[str] = ["TestsFlextInfraUtilitiesCodegen"]

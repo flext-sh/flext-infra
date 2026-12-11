@@ -94,6 +94,7 @@ class TestsFlextInfraRuntimeModelAlias:
     """Keep a runtime model's alias import at runtime, not under TYPE_CHECKING."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_model_class_body_alias_gets_a_module_level_import(
         tmp_path: Path,
     ) -> None:
@@ -181,6 +182,7 @@ class TestsFlextInfraRuntimeModelAlias:
         tm.that(updated, eq=_AUTHORED_PROTOCOL_USES_ALIASES)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_protocol_header_binds_bare_and_renamed_annotation_providers(
         tmp_path: Path,
     ) -> None:
@@ -220,6 +222,7 @@ class TestsFlextInfraRuntimeModelAlias:
         tm.that(outcome.stdout.strip(), eq="True")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_renamed_module_import_remains_available_to_runtime_bases(
         tmp_path: Path,
     ) -> None:
@@ -242,6 +245,7 @@ class TestsFlextInfraRuntimeModelAlias:
         tm.that(outcome.stdout.strip(), eq="value")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_local_imports_do_not_supply_a_module_runtime_binding(
         tmp_path: Path,
     ) -> None:

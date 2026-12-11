@@ -806,6 +806,7 @@ class TestsFlextInfraVscodeOwnerMergePublication:
         tm.fail("ruff.nativeServer" in doc)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_attached_member_keeps_portable_opened_folder_settings(
         tmp_path: Path,
     ) -> None:

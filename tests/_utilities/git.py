@@ -248,6 +248,13 @@ class TestsFlextInfraUtilitiesGit:
         baseline_branch = TestsFlextInfraUtilitiesProjectFixture.provider_branch()
         bootstrap = TestsFlextInfraUtilitiesGit.git_bootstrap
         bootstrap(repo_root, ("init", "-b", c.Infra.GIT_MAIN))
+        # A throwaway fixture repository pays no durability or housekeeping.
+        for key, value in (
+            ("core.fsync", "none"),
+            ("gc.auto", "0"),
+            ("maintenance.auto", "false"),
+        ):
+            bootstrap(repo_root, ("config", key, value))
         bootstrap(repo_root, ("config", "user.email", "tests@flext.local"))
         bootstrap(repo_root, ("config", "user.name", "Flext Tests"))
         declared_origin = origin_url or str(repo_root)

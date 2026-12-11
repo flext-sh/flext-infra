@@ -1,0 +1,203 @@
+"""Execution budget: one declared cap sizes every worker pool (operator 2026-12-10).
+
+Every expectation derives from the declared ``execution_budget`` block; the
+cases prove the pool-width owner, the explicit nested share and the refusal of
+a pytest worker ceiling above the cap.
+
+Copyright (c) 2026 FLEXT Team. All rights reserved.
+SPDX-License-Identifier: MIT
+"""
+
+from __future__ import annotations
+
+import threading
+import time
+from pathlib import Path
+
+import flext_infra
+from flext_infra import FlextInfraConfig
+from tests import c, e, tm, u
+
+
+class TestsFlextInfraExecutionBudget:
+    """Prove the declared budget, the pool-width owner and the worker validator."""
+
+    _REQUESTS = (1, 2, 4, 64)
+
+    @staticmethod
+    def test_declared_budget_is_valid() -> None:
+        """The packaged block carries positive limits and an absolute load source."""
+        budget = FlextInfraConfig.fetch_global().Infra.execution_budget
+        tm.that(budget.memory_gib, gt=0)
+        tm.that(budget.max_parallel, gt=0)
+        tm.that(budget.load_per_cpu_ceiling, gt=0)
+        tm.that(budget.admission_wait_seconds, gt=0)
+        tm.that(Path(budget.load_source).is_absolute(), eq=True)
+
+    @staticmethod
+    def test_a_relative_load_source_is_refused() -> None:
+        """The load source is validated as an absolute path."""
+        infra = FlextInfraConfig.fetch_global().Infra
+        payload = infra.model_dump(by_alias=True, exclude_computed_fields=True)
+        payload["execution_budget"]["load_source"] = "loadavg"
+        with u.Tests.raises(e.PydanticValidationError, match="absolute"):
+            type(infra).model_validate(payload)
+
+    @classmethod
+    def test_pool_width_never_exceeds_the_budget(cls) -> None:
+        """Any request is capped by max_parallel and at least one."""
+        cap = FlextInfraConfig.fetch_global().Infra.execution_budget.max_parallel
+        for requested in cls._REQUESTS:
+            width = u.Infra.pool_width(requested)
+            tm.that(width, gte=1)
+            tm.that(width, lte=min(requested, cap, u.Infra.process_cpus()))
+
+    @staticmethod
+    def test_pool_width_never_exceeds_its_items() -> None:
+        """A pool never has more workers than jobs."""
+        tm.that(u.Infra.pool_width(64, items=1), eq=1)
+        tm.that(u.Infra.pool_width(64, items=0), eq=1)
+
+    @staticmethod
+    def test_per_worker_memory_bounds_the_width() -> None:
+        """Workers that each need the whole budget memory run one at a time."""
+        memory = FlextInfraConfig.fetch_global().Infra.execution_budget.memory_gib
+        tm.that(u.Infra.pool_width(64, per_worker_gib=memory), eq=1)
+
+    @staticmethod
+    def test_a_worker_share_times_the_pool_width_stays_in_the_total() -> None:
+        """Inside a pool a nested request is bounded by the share the pool left."""
+        total = min(
+            FlextInfraConfig.fetch_global().Infra.execution_budget.max_parallel,
+            u.Infra.process_cpus(),
+        )
+        with u.Infra.bounded_pool(2, items=2) as pool:
+            inner = u.Infra.pool_width(64, remaining=pool.share)
+            tm.that(inner, gte=1)
+            tm.that(pool.width * inner, lte=total)
+            tm.that(pool.share, eq=u.Infra.worker_share(pool.width))
+
+    @staticmethod
+    def test_worker_share_is_bounded_by_the_process_cpus() -> None:
+        """A remaining width above the process CPUs never inflates the share."""
+        cpus = u.Infra.process_cpus()
+        tm.that(u.Infra.worker_share(1, remaining=cpus * 8), eq=cpus)
+        tm.that(u.Infra.worker_share(cpus * 8), eq=1)
+
+    @staticmethod
+    def test_nested_pools_never_run_more_threads_than_the_total() -> None:
+        """Outer workers times inner pools run at most min(max_parallel, CPUs)."""
+        total = min(
+            FlextInfraConfig.fetch_global().Infra.execution_budget.max_parallel,
+            u.Infra.process_cpus(),
+        )
+        lock = threading.Lock()
+        running = 0
+        peak = 0
+
+        def leaf() -> None:
+            nonlocal running, peak
+            with lock:
+                running += 1
+                peak = max(peak, running)
+            time.sleep(0.05)
+            with lock:
+                running -= 1
+
+        def stage(remaining: int) -> None:
+            with u.Infra.bounded_pool(64, remaining=remaining) as inner:
+                for future in [inner.submit(leaf) for _ in range(total * 3)]:
+                    future.result()
+
+        with u.Infra.bounded_pool(64, items=2) as outer:
+            for future in [outer.submit(stage, outer.share) for _ in range(2)]:
+                future.result()
+        tm.that(peak, lte=total)
+
+    @staticmethod
+    def test_scan_threads_of_a_batch_pool_stay_inside_the_total() -> None:
+        """Batch workers times their ast-grep scan threads never exceed the total."""
+        total = min(
+            FlextInfraConfig.fetch_global().Infra.execution_budget.max_parallel,
+            u.Infra.process_cpus(),
+        )
+        root = Path(flext_infra.__file__).resolve().parent
+        rule = (
+            root
+            / c.Infra.CODEMOD_CONFIG_RELPATH.parent
+            / c.Cli.RULES_DIR_NAME
+            / "config-dict-type-from-typings.yml"
+        )
+        for requested in (1, 2, 64):
+            with u.Infra.bounded_pool(requested) as pool:
+                command = u.Infra.ast_grep_scan_command(rule, remaining=pool.share)
+                threads = int(command[command.index(c.Infra.SG_THREADS_FLAG) + 1])
+                tm.that(pool.width * threads, lte=total)
+
+    @staticmethod
+    def test_bounded_pool_runs_no_more_than_its_width() -> None:
+        """The pool every caller builds never runs wider than ``pool_width``."""
+        width = u.Infra.pool_width(64)
+        lock = threading.Lock()
+        running = 0
+        peak = 0
+
+        def job() -> None:
+            nonlocal running, peak
+            with lock:
+                running += 1
+                peak = max(peak, running)
+            time.sleep(0.05)
+            with lock:
+                running -= 1
+
+        with u.Infra.bounded_pool(64) as pool:
+            for future in [pool.submit(job) for _ in range(width * 3)]:
+                future.result()
+        tm.that(peak, lte=width)
+
+    @staticmethod
+    def test_pytest_workers_above_the_budget_are_refused() -> None:
+        """The fleet default and every per-project override stay under the cap."""
+        infra = FlextInfraConfig.fetch_global().Infra
+        cap = infra.execution_budget.max_parallel
+        payload = infra.model_dump(by_alias=True, exclude_computed_fields=True)
+        pytest_payload = payload["tooling"]["tools"]["pytest"]
+        tm.that(pytest_payload["parallel-workers"], lte=cap)
+        for override in pytest_payload["parallel-worker-overrides"].values():
+            if override["workers"] is not None:
+                tm.that(override["workers"], lte=cap)
+        type(infra).model_validate(payload)
+        pytest_payload["parallel-worker-overrides"]["over-budget"] = {
+            "workers": cap + 1
+        }
+        with u.Tests.raises(e.PydanticValidationError, match="max_parallel"):
+            type(infra).model_validate(payload)
+        del pytest_payload["parallel-worker-overrides"]["over-budget"]
+        pytest_payload["parallel-workers"] = cap + 1
+        with u.Tests.raises(e.PydanticValidationError, match="max_parallel"):
+            type(infra).model_validate(payload)
+
+    @staticmethod
+    def test_make_admission_workers_above_the_budget_are_refused() -> None:
+        """The default and each verb override of make.admission stay under the cap."""
+        infra = FlextInfraConfig.fetch_global().Infra
+        cap = infra.execution_budget.max_parallel
+        payload = infra.model_dump(by_alias=True, exclude_computed_fields=True)
+        admission = payload["codegen"]["make"]["admission"]
+        tm.that(admission["max_processes"], lte=cap)
+        verb = infra.codegen.make.verbs[0].name
+        admission["overrides"][verb] = {"max_processes": cap + 1}
+        with u.Tests.raises(e.PydanticValidationError, match="max_parallel"):
+            type(infra).model_validate(payload)
+        del admission["overrides"][verb]
+        admission["max_processes"] = cap + 1
+        with u.Tests.raises(e.PydanticValidationError, match="max_parallel"):
+            type(infra).model_validate(payload)
+
+    @staticmethod
+    def test_a_worker_the_memory_cannot_hold_fails_loud() -> None:
+        """No silent clamp: capacity refuses a worker larger than the memory."""
+        budget = FlextInfraConfig.fetch_global().Infra.execution_budget
+        with u.Tests.raises(ValueError, match="cannot hold one"):
+            u.Infra.machine_worker_capacity(budget.memory_gib + 1)

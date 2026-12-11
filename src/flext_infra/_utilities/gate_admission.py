@@ -3,11 +3,17 @@
 Every heavy gate on one host joins one queue under the user's state home.
 A ticket's owner holds an exclusive liveness lock for its whole life, so a
 dead owner frees its slot the moment any waiter looks, and a live owner is
-never reclaimed: its heartbeat renews for the whole declared budget but is
-diagnostic, never ownership. Admission is strict FIFO and capacity follows
-the host-pressure level the host-budget owner publishes. A full-weight run
-that succeeded in a checkout is refused before it queues while its declared
-repeat window is open.
+never reclaimed while its heartbeat, renewed for the whole declared budget,
+is younger than that budget; an older heartbeat marks a hung owner, which a
+waiter expires and sweeps. Admission is strict FIFO with one run per host
+(the whole execution budget). While the host load per host CPU is above the
+execution budget ceiling, or the host-pressure level the host-budget owner
+publishes is not normal, the host is hot and no waiter is admitted, even with
+no holder. A waiter fails typed (``TimeoutError``) after the declared
+admission wait, naming each holder and the hot reason. An expired or missing
+pressure snapshot never makes the host hot: it logs one WARNING per snapshot.
+A full-weight run that succeeded in a checkout is refused before it queues
+while its declared repeat window is open.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -18,17 +24,19 @@ from __future__ import annotations
 import fcntl
 import hashlib
 import os
+import signal
 import threading
 import time
 from collections.abc import Generator, Sequence
-from contextlib import contextmanager
-from datetime import UTC, datetime
+from contextlib import contextmanager, suppress
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from flext_cli import u
 
 from flext_infra import c, config, m, p, settings
 from flext_infra._utilities import (
+    FlextInfraUtilitiesBase,
     FlextInfraUtilitiesMiseBinary,
     FlextInfraUtilitiesProjectDiscovery,
 )
@@ -38,11 +46,11 @@ class FlextInfraUtilitiesGateAdmission:
     """Admit heavy gates through one per-host FIFO queue."""
 
     @staticmethod
-    def gate_admission_root() -> Path:
-        """Derive the per-user, per-host queue directory.
+    def _state_home() -> Path:
+        """Resolve the per-user state home.
 
         Returns:
-            ``$XDG_STATE_HOME/flext/gate-admission`` or its ``$HOME`` default.
+            ``$XDG_STATE_HOME`` or its ``$HOME`` default.
 
         Raises:
             ValueError: If neither state root is an absolute path.
@@ -52,45 +60,91 @@ class FlextInfraUtilitiesGateAdmission:
         state = env.get("XDG_STATE_HOME") or (
             str(Path(env["HOME"], ".local", "state")) if env.get("HOME") else ""
         )
-        root = Path(state, *c.Infra.GATE_ADMISSION_STATE_PARTS)
-        if not state or not root.is_absolute():
+        home = Path(state)
+        if not state or not home.is_absolute():
             msg = "gate admission requires an absolute XDG_STATE_HOME or HOME"
             raise ValueError(msg)
-        return root
+        return home
 
-    @staticmethod
-    def gate_admission_capacity() -> int:
-        """Select the admission capacity from the published host-pressure level.
+    @classmethod
+    def gate_admission_root(cls) -> Path:
+        """Derive the per-user, per-host queue directory.
 
         Returns:
-            ``capacity_normal`` when no pressure source is declared or the
-            level is normal, otherwise ``capacity_high``. The ``capacity_full``
-            cap of the full forms is applied by the admission loop, not here.
-
-        Raises:
-            ValueError: If the declared source is not an absolute path.
-            RuntimeError: If the published level is older than its validity.
+            The versioned queue directory below the state home.
 
         """
-        policy = config.Infra.gate_admission
-        source = u.Cli.process_env().get(c.Infra.GATE_ADMISSION_PRESSURE_FILE_ENV)
-        if source is None:
-            return policy.capacity_normal
-        path = Path(source)
-        if not source.strip() or not path.is_absolute():
-            msg = f"{c.Infra.GATE_ADMISSION_PRESSURE_FILE_ENV} must be an absolute path"
-            raise ValueError(msg)
-        snapshot = m.Infra.HostPressureSnapshot.model_validate_json(path.read_bytes())
+        return cls._state_home().joinpath(*c.Infra.GATE_ADMISSION_STATE_PARTS)
+
+    @classmethod
+    def gate_admission_hot(cls, root: Path) -> str | None:
+        """Name why the host is too hot to admit a run, or ``None`` when it is not.
+
+        The host is hot while the load per host CPU, read from the declared
+        ``load_source`` file, is above the execution budget ceiling, or while
+        the published host-pressure level is not normal. The snapshot is the
+        declared ``make.admission.pressure_file`` under the state home;
+        ``FLEXT_GATE_ADMISSION_PRESSURE_FILE`` only overrides that path.
+        A hot host admits
+        nobody, even with no holder, until the wait expires. An expired or
+        missing snapshot never blocks (operator decision 2026-12-10): it logs
+        one WARNING per snapshot (path and mtime, recorded in ``root``).
+
+        Returns:
+            The reason the host is hot, or ``None``.
+
+        Raises:
+            ValueError: If the declared source is not an absolute path, or if
+                the snapshot exists but is corrupt or half-written: that fails
+                loud, naming the snapshot path, instead of admitting blindly.
+
+        """
+        load = FlextInfraUtilitiesBase.host_load_per_cpu()
+        if load > config.Infra.execution_budget.load_per_cpu_ceiling:
+            return f"host load {load:.2f} per CPU"
+        override = u.Cli.process_env().get(c.Infra.GATE_ADMISSION_PRESSURE_FILE_ENV)
+        if override is None:
+            path = cls._state_home() / config.Infra.codegen.make.admission.pressure_file
+        else:
+            path = Path(override)
+            if not override.strip() or not path.is_absolute():
+                name = c.Infra.GATE_ADMISSION_PRESSURE_FILE_ENV
+                msg = f"{name} must be an absolute path"
+                raise ValueError(msg)
+        try:
+            stamp = path.stat().st_mtime_ns
+            raw = path.read_bytes()
+        except FileNotFoundError:
+            cls._warn_once(
+                root, f"{path} 0", f"host pressure snapshot {path} is missing"
+            )
+            return None
+        try:
+            snapshot = m.Infra.HostPressureSnapshot.model_validate_json(raw)
+        except m.ValidationError as error:
+            msg = f"host pressure snapshot {path} is not valid: {error}"
+            raise ValueError(msg) from error
         age = (datetime.now(UTC) - snapshot.observed_at).total_seconds()
         if age > snapshot.valid_seconds:
-            msg = (
+            cls._warn_once(
+                root,
+                f"{path} {stamp}",
                 f"host pressure snapshot {path} is {age:.0f}s old, "
-                f"valid for {snapshot.valid_seconds}s"
+                f"valid for {snapshot.valid_seconds}s",
             )
-            raise RuntimeError(msg)
+            return None
         if snapshot.level is c.Infra.HostPressureLevel.NORMAL:
-            return policy.capacity_normal
-        return policy.capacity_high
+            return None
+        return f"host pressure {snapshot.level}"
+
+    @staticmethod
+    def _warn_once(root: Path, key: str, message: str) -> None:
+        """Warn once per snapshot: the last warned ``path mtime`` lives in ``root``."""
+        marker = root / c.Infra.GATE_ADMISSION_WARNED_FILE
+        if marker.is_file() and marker.read_text(encoding=c.DEFAULT_ENCODING) == key:
+            return
+        u.Cli.atomic_write_text_file(marker, key).unwrap()
+        u.warning(f"gate admission: {message}; admitting without it")
 
     @staticmethod
     def gate_admission_mod_gate(*, selection: bool) -> str:
@@ -151,6 +205,12 @@ class FlextInfraUtilitiesGateAdmission:
     ) -> Generator[p.Infra.GateTicket]:
         """Admit one heavy route, then bound it by its budget from admission on.
 
+        The queue wait is the declared ``admission_wait_seconds`` unless
+        ``wait_seconds`` is given, and its expiry raises ``TimeoutError`` naming
+        the holders. A holder
+        whose heartbeat is older than its run budget is hung: it is expired
+        and swept (``_sweep``).
+
         The queue wait never counts against the budget: the flext-cli process
         deadline is armed only once the route is admitted, and on expiry the
         process supervisor stops the owned children and the route exits with
@@ -172,7 +232,7 @@ class FlextInfraUtilitiesGateAdmission:
         cls._preflight_toolchain()
         root = cls.gate_admission_root()
         root.mkdir(parents=True, exist_ok=True)
-        ticket, liveness = cls._enqueue(root, gate, repository)
+        ticket, liveness = cls._enqueue(root, gate, repository, budget)
         reclaimed = threading.Event()
         armed = threading.Event()
         stop = threading.Event()
@@ -182,7 +242,7 @@ class FlextInfraUtilitiesGateAdmission:
             interval = cls._heartbeat_interval(budget)
             while not stop.wait(interval):
                 try:
-                    cls._renew(root, ticket, reclaimed)
+                    renewed = cls._renew(root, ticket, reclaimed)
                 except BaseException as failure:
                     renewals.append(failure)
                     if armed.is_set():
@@ -190,7 +250,7 @@ class FlextInfraUtilitiesGateAdmission:
                     else:
                         reclaimed.set()
                     raise
-                if reclaimed.is_set():
+                if reclaimed.is_set() or not renewed:
                     break
             if reclaimed.is_set() and armed.is_set():
                 u.Cli.error(f"gate admission ticket {ticket.name} was reclaimed")
@@ -200,10 +260,13 @@ class FlextInfraUtilitiesGateAdmission:
             target=refresh, name=f"gate-admission-{ticket.stem}", daemon=True
         )
         heartbeat.start()
+        wait = (
+            config.Infra.execution_budget.admission_wait_seconds
+            if wait_seconds is None
+            else wait_seconds
+        )
         try:
-            admitted = cls._await_admission(
-                root, ticket, reclaimed, renewals, wait_seconds
-            )
+            admitted = cls._await_admission(root, ticket, (reclaimed, renewals), wait)
             os.environ[c.Infra.GATE_ADMISSION_TICKET_ENV] = str(ticket)
             with u.Cli.process_deadline_scope(
                 None
@@ -510,8 +573,20 @@ class FlextInfraUtilitiesGateAdmission:
         return record
 
     @classmethod
-    def _enqueue(cls, root: Path, gate: str, repository: Path) -> tuple[Path, int]:
+    def _enqueue(
+        cls,
+        root: Path,
+        gate: str,
+        repository: Path,
+        budget: p.Infra.RouteBudgetSpec | None,
+    ) -> tuple[Path, int]:
         """Append one ticket owned by this process to the queue.
+
+        The ticket records the run budget, the owner's start time and its
+        process group so a waiter can tell a hung holder, never signal a reused
+        pid and never kill a group other than the one the owner ran in. The
+        owner keeps its terminal session, so interactive Ctrl-C still reaches
+        its group.
 
         Returns:
             The ticket path and its held liveness lock.
@@ -543,6 +618,10 @@ class FlextInfraUtilitiesGateAdmission:
                     repository=str(repository),
                     enqueued_at=now,
                     heartbeat_at=now,
+                    budget_seconds=None if budget is None else budget.budget_seconds,
+                    grace_seconds=None if budget is None else budget.grace_seconds,
+                    start_ticks=cls._read_start_ticks(os.getpid()),
+                    process_group=os.getpgrp(),
                 ),
             )
         return ticket, liveness
@@ -552,22 +631,25 @@ class FlextInfraUtilitiesGateAdmission:
         cls,
         root: Path,
         ticket: Path,
-        reclaimed: threading.Event,
-        renewals: list[BaseException],
-        wait_seconds: float | None,
+        lease: tuple[threading.Event, list[BaseException]],
+        wait_seconds: float,
     ) -> m.Infra.GateTicket:
         """Wait in FIFO order until a slot is free for this ticket.
+
+        ``lease`` is the owner's heartbeat state: the reclaimed event and the
+        renewal failures.
 
         Returns:
             The admitted ticket.
 
         Raises:
-            TimeoutError: If ``wait_seconds`` expires first.
+            TimeoutError: If ``wait_seconds`` expires first; the message names
+                each holder's gate, pid, checkout and age.
             RuntimeError: If the lease renewal failed or the ticket vanished.
 
         """
-        policy = config.Infra.gate_admission
-        deadline = None if wait_seconds is None else time.monotonic() + wait_seconds
+        reclaimed, renewals = lease
+        deadline = time.monotonic() + wait_seconds
         reported = ""
         while True:
             with cls._queue_lock(root):
@@ -581,12 +663,7 @@ class FlextInfraUtilitiesGateAdmission:
                 live = cls._sweep(root, own=ticket)
                 holders = [record for record in live if record.admitted_at]
                 mine = cls._read(ticket)
-                capacity = cls.gate_admission_capacity()
-                if any(
-                    record.gate in c.Infra.GATE_ADMISSION_FULL_GATES
-                    for record in (*holders, mine)
-                ):
-                    capacity = min(capacity, config.Infra.gate_admission.capacity_full)
+                hot = cls.gate_admission_hot(root)
                 waiting = sorted(
                     (record for record in live if record.admitted_at is None),
                     key=lambda record: record.sequence,
@@ -603,12 +680,22 @@ class FlextInfraUtilitiesGateAdmission:
                 )
                 if (
                     waiting[0].sequence == mine.sequence
-                    and len(holders) < capacity
+                    and hot is None
+                    and len(holders) < config.Infra.gate_admission.capacity
                     and blocked is None
                 ):
                     now = datetime.now(UTC)
                     admitted = mine.model_copy(
-                        update={"admitted_at": now, "heartbeat_at": now}
+                        update={
+                            "admitted_at": now,
+                            "heartbeat_at": now,
+                            "deadline_at": None
+                            if mine.budget_seconds is None
+                            else now
+                            + timedelta(
+                                seconds=mine.budget_seconds + (mine.grace_seconds or 0)
+                            ),
+                        }
                     )
                     cls._write(ticket, admitted)
                     if reported:
@@ -617,28 +704,51 @@ class FlextInfraUtilitiesGateAdmission:
                         )
                     return admitted
                 position = [record.sequence for record in waiting].index(mine.sequence)
-            conflict = (
-                f"; workspace conflict with {blocked.gate} pid {blocked.pid} "
-                f"{blocked.repository}"
-                if blocked is not None
-                else ""
-            )
             state = (
                 f"gate admission: {mine.gate} waiting, position {position + 1}, "
-                f"capacity {capacity}, holders: "
-                + ", ".join(
-                    f"{record.gate} pid {record.pid} {record.repository}"
-                    for record in holders
+                f"capacity {config.Infra.gate_admission.capacity}, holders: "
+                + ", ".join(cls._holder_label(record) for record in holders)
+                + ("" if hot is None else f"; {hot} above the admission ceiling")
+                + (
+                    ""
+                    if blocked is None
+                    else f"; workspace conflict with {cls._holder_label(blocked)}"
                 )
-                + conflict
             )
             if state != reported:
                 u.Cli.emit_raw(f"{state}\n", error=True)
                 reported = state
-            if deadline is not None and time.monotonic() >= deadline:
-                msg = f"{state} (wait of {wait_seconds}s expired)"
-                raise TimeoutError(msg)
-            time.sleep(policy.poll_seconds)
+            if time.monotonic() >= deadline:
+                raise TimeoutError(
+                    cls._expiry_message(state, mine, holders, wait_seconds)
+                )
+            time.sleep(config.Infra.gate_admission.poll_seconds)
+
+    @classmethod
+    def _expiry_message(
+        cls,
+        state: str,
+        mine: m.Infra.GateTicket,
+        holders: Sequence[m.Infra.GateTicket],
+        wait_seconds: float,
+    ) -> str:
+        """Describe an expired wait by its route and every holder's age.
+
+        Returns:
+            The queue state followed by the waiting route and each holder's
+            gate, pid, checkout and age since admission.
+
+        """
+        now = datetime.now(UTC)
+        ages = ", ".join(
+            f"{cls._holder_label(record)} age {int((now - started).total_seconds())}s"
+            for record in holders
+            for started in (record.admitted_at or record.enqueued_at,)
+        )
+        return (
+            f"{state} (wait of {wait_seconds}s expired for route {mine.gate} in "
+            f"{mine.repository}; holder ages: {ages})"
+        )
 
     @staticmethod
     def _workspace_overlap(left: str, right: str) -> bool:
@@ -683,8 +793,12 @@ class FlextInfraUtilitiesGateAdmission:
         """Drop dead owners' tickets; return every remaining live ticket.
 
         The liveness lock is the only ownership proof: a ticket whose lock no
-        process holds is released, and a live owner keeps its slot whatever
-        its heartbeat age. Must run under the queue lock.
+        process holds is released, and a live owner keeps its slot while its
+        heartbeat is younger than its run budget. An admitted owner whose
+        heartbeat is older than its run budget is hung: it is expired (see
+        ``_expire_hung``) and its ticket is released by the sweep that finds its
+        lock free. Lock files no flock holds, and no ticket owns, are deleted.
+        Must run under the queue lock.
 
         Returns:
             The live tickets, including the caller's own.
@@ -693,7 +807,11 @@ class FlextInfraUtilitiesGateAdmission:
         live: list[m.Infra.GateTicket] = []
         for ticket in sorted(root.glob(f"*{c.Infra.GATE_ADMISSION_TICKET_SUFFIX}")):
             record = cls._read(ticket)
-            if ticket == own or cls._alive(ticket):
+            if ticket == own:
+                live.append(record)
+                continue
+            if cls._alive(ticket):
+                cls._expire_hung(ticket, record)
                 live.append(record)
                 continue
             ticket.unlink()
@@ -704,26 +822,282 @@ class FlextInfraUtilitiesGateAdmission:
                 "its owner no longer holds the liveness lock\n",
                 error=True,
             )
+        cls._sweep_orphans(root)
         return live
 
+    @staticmethod
+    def _holder_label(record: m.Infra.GateTicket) -> str:
+        """Name a holder by its gate, owner process and checkout.
+
+        Returns:
+            ``<gate> pid <pid> <repository>``.
+
+        """
+        return f"{record.gate} pid {record.pid} {record.repository}"
+
     @classmethod
-    def _renew(cls, root: Path, ticket: Path, reclaimed: threading.Event) -> None:
+    def _process_start_ticks(cls, pid: int) -> int | None:
+        """Read a process start time (field 22 of ``/proc/<pid>/stat``).
+
+        Returns:
+            The start time in clock ticks since boot, or ``None`` when the
+            process does not exist (``FileNotFoundError`` or
+            ``ProcessLookupError``); any other ``OSError`` propagates.
+
+        """
+        try:
+            return cls._read_start_ticks(pid)
+        except (FileNotFoundError, ProcessLookupError):
+            return None
+
+    @staticmethod
+    def _read_start_ticks(pid: int) -> int:
+        """Read field 22 of ``/proc/<pid>/stat``, raising when it is unreadable.
+
+        Returns:
+            The start time in clock ticks since boot.
+
+        """
+        stat = Path("/proc", str(pid), "stat").read_text(encoding=c.DEFAULT_ENCODING)
+        # Field 2 (comm) may hold spaces and parentheses: split after the last
+        # ")" so the remaining fields start at field 3.
+        return int(stat.rsplit(")", 1)[1].split()[c.Infra.PROC_STAT_START_INDEX])
+
+    @classmethod
+    def _pidfd(cls, pid: int, ticks: int | None) -> int | None:
+        """Pin a process by pidfd only while it still has the given start time.
+
+        The descriptor is opened first and the start time checked after, so a
+        pid reused in between is rejected and the pinned process is the one
+        verified.
+
+        Returns:
+            The pidfd, or ``None`` when the process is gone or is not the one
+            that started at ``ticks``.
+
+        """
+        try:
+            descriptor = os.pidfd_open(pid)
+        except ProcessLookupError:
+            return None
+        if ticks is None or cls._process_start_ticks(pid) != ticks:
+            os.close(descriptor)
+            return None
+        return descriptor
+
+    @classmethod
+    def _descendants(cls, pid: int) -> list[tuple[int, int]]:
+        """Collect a process's descendants with their start times.
+
+        Returns:
+            ``(pid, start ticks)`` of every descendant found through
+            ``/proc/<pid>/task/*/children``.
+
+        """
+        found: list[tuple[int, int]] = []
+        pending = [pid]
+        while pending:
+            parent = pending.pop()
+            for children in Path("/proc", str(parent), "task").glob("*/children"):
+                try:
+                    text = children.read_text(encoding=c.DEFAULT_ENCODING)
+                except (FileNotFoundError, ProcessLookupError):
+                    continue
+                for child in (int(item) for item in text.split()):
+                    ticks = cls._process_start_ticks(child)
+                    if ticks is not None:
+                        found.append((child, ticks))
+                        pending.append(child)
+        return found
+
+    @classmethod
+    def _expire_hung(cls, ticket: Path, record: m.Infra.GateTicket) -> None:
+        """Expire an admitted holder that outlived its run budget.
+
+        A live owner stops by its ticket's ``deadline_at`` (run budget plus
+        reserve) and renews its lease only up to it, so a holder past the
+        deadline, or whose heartbeat is older than its run budget, no longer
+        runs. Under the queue lock the first waiter that finds it hung records
+        ``expired_at`` in the ticket and sends ``SIGALRM`` (the signal
+        ``process_deadline_expire`` arms) to the owner alone; no later waiter
+        signals again. Once the termination reserve has passed since
+        ``expired_at``, a single ``SIGKILL`` goes to the holder (see
+        ``_kill_holder``): ``killed_at`` is recorded in the ticket first, so a
+        holder that survives it (a zombie, an uninterruptible process) is never
+        killed a second time. A ``/proc`` read that fails for any reason other
+        than the process being gone propagates with its cause. Every signal
+        goes through a pidfd pinned after the pid's start time matched the one
+        recorded at enqueue, so a reused pid is never signalled; a mismatch is
+        logged once, recorded in the ticket as ``mismatch_at``. Passing
+        ``deadline_at`` alone expires the holder even while its heartbeat is
+        young: that is intended, because a live owner stops by its own deadline
+        before ``deadline_at``. A holder without a declared budget keeps the
+        deadline of its native runner.
+        Must run under the queue lock.
+
+        """
+        if (
+            record.admitted_at is None
+            or record.budget_seconds is None
+            or record.pid == os.getpid()
+        ):
+            return
+        now = datetime.now(UTC)
+        age = (now - record.heartbeat_at).total_seconds()
+        overdue = record.deadline_at is not None and now > record.deadline_at
+        if not overdue and age <= record.budget_seconds:
+            return
+        label = cls._holder_label(record)
+        holder = cls._pidfd(record.pid, record.start_ticks)
+        if holder is None:
+            if (
+                record.mismatch_at is None
+                and cls._process_start_ticks(record.pid) is not None
+            ):
+                u.Cli.emit_raw(
+                    f"gate admission: holder {label} looks hung but its pid does "
+                    "not match the recorded process start time; not signalling it\n",
+                    error=True,
+                )
+                cls._write(ticket, record.model_copy(update={"mismatch_at": now}))
+            return
+        try:
+            if record.expired_at is None:
+                u.Cli.emit_raw(
+                    f"gate admission: holder {label} is hung: its heartbeat is "
+                    f"{age:.0f}s old, its run budget {record.budget_seconds}s; "
+                    "expiring its deadline\n",
+                    error=True,
+                )
+                cls._write(ticket, record.model_copy(update={"expired_at": now}))
+                with suppress(ProcessLookupError):
+                    signal.pidfd_send_signal(holder, signal.SIGALRM)
+            elif record.killed_at is None and (
+                now - record.expired_at
+            ).total_seconds() > (record.grace_seconds or 0):
+                cls._write(ticket, record.model_copy(update={"killed_at": now}))
+                cls._kill_holder(record, label, holder)
+        finally:
+            os.close(holder)
+
+    @classmethod
+    def _group_members(cls, group: int) -> list[tuple[int, int]]:
+        """Collect the processes of a process group with their start times.
+
+        Returns:
+            ``(pid, start ticks)`` of every process whose group is ``group``,
+            read from ``/proc/<pid>/stat``.
+
+        """
+        found: list[tuple[int, int]] = []
+        for entry in Path("/proc").iterdir():
+            if not entry.name.isdecimal():
+                continue
+            try:
+                stat = (entry / "stat").read_text(encoding=c.DEFAULT_ENCODING)
+            except (FileNotFoundError, ProcessLookupError):
+                continue
+            fields = stat.rsplit(")", 1)[1].split()
+            if int(fields[c.Infra.PROC_STAT_GROUP_INDEX]) == group:
+                found.append((
+                    int(entry.name),
+                    int(fields[c.Infra.PROC_STAT_START_INDEX]),
+                ))
+        return found
+
+    @classmethod
+    def _kill_holder(cls, record: m.Infra.GateTicket, label: str, holder: int) -> None:
+        """Send the single SIGKILL to a holder that ignored its expired deadline.
+
+        ``holder`` is the pidfd pinned after its start time matched. A holder
+        that leads its own process group (the group it recorded is its pid,
+        and neither its group nor its session is this process's) loses every
+        member of the group. Otherwise its group is shared with unrelated
+        processes: only the holder and its descendants are killed. Every
+        target is pinned by a pidfd after its start time was read, so the signal
+        goes to that process and never to a pid reused in between.
+
+        """
+        group_led = False
+        with suppress(ProcessLookupError):
+            group = os.getpgid(record.pid)
+            group_led = (
+                record.process_group == record.pid
+                and group == record.pid
+                and group != os.getpgid(0)
+                and os.getsid(record.pid) != os.getsid(0)
+            )
+        found = (
+            cls._group_members(record.pid)
+            if group_led
+            else cls._descendants(record.pid)
+        )
+        targets = [
+            descriptor
+            for pid, ticks in found
+            if pid != record.pid and (descriptor := cls._pidfd(pid, ticks)) is not None
+        ]
+        scope = (
+            "killing its process group"
+            if group_led
+            else "shares its process group; killing it and "
+            f"{len(targets)} descendant process(es) only"
+        )
+        u.Cli.emit_raw(
+            f"gate admission: holder {label} ignored its expired deadline; {scope}\n",
+            error=True,
+        )
+        # Every pidfd is pinned above; the signals go leaves first.
+        for descriptor in (*reversed(targets), holder):
+            with suppress(ProcessLookupError):
+                signal.pidfd_send_signal(descriptor, signal.SIGKILL)
+        for descriptor in targets:
+            os.close(descriptor)
+
+    @classmethod
+    def _sweep_orphans(cls, root: Path) -> None:
+        """Delete lock files that no ticket owns and no flock holds."""
+        liveness = c.Infra.GATE_ADMISSION_LIVENESS_SUFFIX
+        candidates = (
+            path
+            for path in root.glob(f"*{c.Infra.GATE_ADMISSION_TICKET_SUFFIX}{liveness}")
+            if not path.with_name(path.name.removesuffix(liveness)).is_file()
+        )
+        for orphan in candidates:
+            probe = cls._try_lock(orphan)
+            if probe is None:
+                continue
+            orphan.unlink(missing_ok=True)
+            os.close(probe)
+
+    @classmethod
+    def _renew(cls, root: Path, ticket: Path, reclaimed: threading.Event) -> bool:
         """Refresh one live ticket's heartbeat under the queue lock.
 
         A vanished ticket marks ``reclaimed``; the owner then expires its
-        deadline instead of running without an admitted slot.
+        deadline instead of running without an admitted slot. The lease is
+        renewed only up to the ticket's ``deadline_at`` (run budget plus
+        reserve): an owner still running past it stops renewing, so a hung
+        main thread cannot keep its slot alive through the heartbeat thread.
+
+        Returns:
+            ``True`` while the lease may keep renewing, ``False`` once the
+            ticket vanished or its deadline passed.
 
         """
         with cls._queue_lock(root):
             if not ticket.is_file():
                 reclaimed.set()
-                return
+                return False
+            record = cls._read(ticket)
+            now = datetime.now(UTC)
+            if record.deadline_at is not None and now >= record.deadline_at:
+                return False
             cls._write(
                 ticket,
-                cls._read(ticket).model_copy(
-                    update={"heartbeat_at": datetime.now(UTC)}
-                ),
+                record.model_copy(update={"heartbeat_at": now}),
             )
+            return True
 
     @staticmethod
     def _heartbeat_interval(budget: p.Infra.RouteBudgetSpec | None) -> float:

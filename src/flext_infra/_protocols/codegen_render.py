@@ -475,15 +475,6 @@ class FlextInfraProtocolsCodegenRender:
             ...
 
         @property
-        def rule_test_dirs(self) -> tuple[t.NonEmptyStr, ...]:
-            """Structural member projected from the owning model.
-
-            Repository-relative test directories declared by owned rule catalogs,
-            including their generated snapshots.
-            """
-            ...
-
-        @property
         def workspace_subprojects(self) -> tuple[t.NonEmptyStr, ...]:
             """Structural member projected from the owning model.
 

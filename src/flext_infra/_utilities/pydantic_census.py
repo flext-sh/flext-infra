@@ -90,6 +90,19 @@ class FlextInfraUtilitiesPydanticCensus:
                     line,
                 ) in FlextInfraUtilitiesRopePydantic.literals(workspace, path)
             ),
+            rebuilds=tuple(
+                m.Infra.PydanticRebuildCensus(
+                    package=cls._package(path),
+                    file_path=path,
+                    line=line,
+                    generated=cls._generated(sources[path]),
+                )
+                for path in sorted(sources)
+                for _, line in FlextInfraUtilitiesRopePydantic.model_rebuild_calls(
+                    workspace,
+                    path,
+                )
+            ),
             parity=cls._parity(workspace),
             duplicate_models=tuple(
                 m.Infra.PydanticDuplicateModelCensus(

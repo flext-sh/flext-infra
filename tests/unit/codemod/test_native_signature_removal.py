@@ -98,6 +98,7 @@ class TestsFlextInfraNativeSignatureRemoval:
             ),
         ],
     )
+    @c.Tests.MARK.slow
     def test_used_parameter_retirement_preserves_real_consumer(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
         source: str,
@@ -158,6 +159,7 @@ class TestsFlextInfraNativeSignatureRemoval:
             ),
         ],
     )
+    @c.Tests.MARK.slow
     def test_retirement_refuses_unreplaced_native_references(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
         source: str,
@@ -178,6 +180,7 @@ class TestsFlextInfraNativeSignatureRemoval:
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_retirement_refuses_parameter_unpacking_write(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
     ) -> None:
@@ -206,6 +209,7 @@ class TestsFlextInfraNativeSignatureRemoval:
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_unreplaced_parameter_read_is_rejected(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
     ) -> None:
@@ -263,6 +267,7 @@ class TestsFlextInfraNativeSignatureRemoval:
             ),
         ],
     )
+    @c.Tests.MARK.slow
     def test_native_retirement_preserves_live_body_bindings(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
         body: str,

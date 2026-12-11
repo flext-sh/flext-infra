@@ -28,4 +28,5 @@ These pages are generated from public modules and their docstrings.
 - [flext_infra.pytest_profile](pytest_profile.md)
 - [flext_infra.typings](typings.md)
 - [flext_infra.utilities](utilities.md)
+- [flext_infra.version](version.md)
 - [flext_infra.worktree](worktree.md)

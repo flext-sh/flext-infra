@@ -33,6 +33,7 @@ class TestsFlextInfraEnvironmentPthPaths:
             ("lexical_outside_before_symlink", False),
         ],
     )
+    @c.Tests.MARK.slow
     def test_path_hooks_remain_inside_the_declared_environment(
         tmp_path: Path,
         fixture_tree: p.Tests.FixtureTree,

@@ -1,0 +1,167 @@
+# ENFORCE-129, one process-execution surface (ADR-028 Decision 21). Operator
+# order 2026-12-10, verbatim: "vc nao pode usar run_raw, apenas u.Cli.run".
+#
+# One law: a child process is run through the single `u.Cli.run(cmd, request)`
+# owner. The six deprecated variants (`run_raw`, `run_checked`, `run_live`,
+# `capture`, `run_bytes`, `run_to_file`) are thin pass-throughs that flext-cli
+# keeps for a one-week window; each builds one `m.Cli.RunRequest` and one result
+# adapter. This rule rewrites every call site to that exact request, so the
+# rewritten call has the behavior of the pass-through it replaces:
+#
+#   variant       RunRequest extras                         result adapter
+#   run_raw       check=False                               none
+#   run_checked   none (check defaults to True)             .map(lambda _: True)
+#   run_live      output=INHERIT                            none
+#   capture       none (TEXT, check)                        .map(stdout.strip())
+#   run_bytes     check=False, output=BYTES                 .map(CommandBytesOutput)
+#   run_to_file   check=False, output=FILE                  .map(outcome)
+#
+# The caller keywords (`cwd=`, `timeout=`, `output_file=` and the launch fields
+# of a literal `options=m.Cli.ProcessOptions(...)`) move into the request: the
+# RunRequest inherits every ProcessOptions field, so the literal is unwrapped.
+# The variants differ only by those two small tables, so they are one rule over
+# chained `replace` transforms of the method name, never six clones.
+#
+# Only the shapes that `cli-run-variant-rewritable` proves equivalent are
+# rewritten; the detection complement below reports every other call of a
+# variant (positional `cwd`/`timeout`, splats, `capture=`, a non-literal
+# `options`, comments, an unbound `u`) as an error with no fix. Unbound `m` and
+# `c` names the rewrite introduces are bound by the import-header stage of the
+# same `make mod` fixed point.
+id: rewire-cli-run-variants
+language: python
+severity: error
+files:
+  - "src/**/*.py"
+  - "tests/**/*.py"
+  - "examples/**/*.py"
+  - "scripts/**/*.py"
+rewriters:
+  - id: unwrap-process-options
+    rule:
+      kind: keyword_argument
+      all:
+        - has:
+            field: name
+            regex: "^options$"
+        - has:
+            field: value
+            pattern: m.Cli.ProcessOptions($$$OPTIONS)
+            has:
+              field: arguments
+              has:
+                kind: keyword_argument
+    fix: $$$OPTIONS
+  # `rewrite` emits only the nodes a rewriter matched, so every other keyword of
+  # the call is carried over verbatim by this identity rewriter. Only the direct
+  # keywords of the variant call qualify: keywords nested inside a value (the
+  # launch fields of the unwrapped options included) are never touched.
+  - id: keep-call-keyword
+    rule:
+      kind: keyword_argument
+      pattern: $KEYWORD
+      all:
+        - not:
+            has:
+              field: name
+              regex: "^options$"
+        - inside:
+            kind: argument_list
+            inside:
+              matches: cli-run-variant-call
+    fix: $KEYWORD
+rule:
+  all:
+    - any:
+        - pattern: u.Cli.$VARIANT($COMMAND)
+        - pattern: u.Cli.$VARIANT($COMMAND, $$$ARGUMENTS)
+    - matches: cli-run-variant-rewritable
+constraints:
+  VARIANT:
+    regex: "^(?:run_raw|run_checked|run_live|capture|run_bytes|run_to_file)$"
+transform:
+  REQUEST_ARGUMENTS:
+    rewrite:
+      rewriters: [unwrap-process-options, keep-call-keyword]
+      source: $$$ARGUMENTS
+      joinBy: ", "
+  EXTRA_RAW:
+    replace:
+      source: $VARIANT
+      replace: "^run_raw$"
+      by: "check=False, "
+  EXTRA_LIVE:
+    replace:
+      source: $EXTRA_RAW
+      replace: "^run_live$"
+      by: "output=c.Cli.ProcessOutputMode.INHERIT, "
+  EXTRA_BYTES:
+    replace:
+      source: $EXTRA_LIVE
+      replace: "^run_bytes$"
+      by: "check=False, output=c.Cli.ProcessOutputMode.BYTES, "
+  EXTRA_FILE:
+    replace:
+      source: $EXTRA_BYTES
+      replace: "^run_to_file$"
+      by: "check=False, output=c.Cli.ProcessOutputMode.FILE, "
+  REQUEST_EXTRA:
+    replace:
+      source: $EXTRA_FILE
+      replace: "^(?:run_checked|capture)$"
+      by: ""
+  ADAPTER_PLAIN:
+    replace:
+      source: $VARIANT
+      replace: "^(?:run_raw|run_live)$"
+      by: ""
+  ADAPTER_CHECKED:
+    replace:
+      source: $ADAPTER_PLAIN
+      replace: "^run_checked$"
+      by: ".map(lambda _: True)"
+  ADAPTER_CAPTURE:
+    replace:
+      source: $ADAPTER_CHECKED
+      replace: "^capture$"
+      by: ".map(lambda output: output.stdout.strip())"
+  ADAPTER_FILE:
+    replace:
+      source: $ADAPTER_CAPTURE
+      replace: "^run_to_file$"
+      by: ".map(lambda output: output.outcome)"
+  RESULT_ADAPTER:
+    replace:
+      source: $ADAPTER_FILE
+      replace: "^run_bytes$"
+      by: ".map(lambda output: m.Cli.CommandBytesOutput.model_validate({'stdout': output.stdout_bytes, 'stderr': output.stderr_bytes, 'outcome': output.outcome, 'duration': output.duration}))"
+fix: u.Cli.run($COMMAND, m.Cli.RunRequest($REQUEST_EXTRA$REQUEST_ARGUMENTS))$RESULT_ADAPTER
+message: >-
+  `u.Cli.$VARIANT` is a deprecated pass-through of `u.Cli.run`: build one
+  `m.Cli.RunRequest` and call `u.Cli.run(cmd, request)`.
+metadata:
+  enforce: [ENFORCE-129]
+---
+# Detection complement of the rewrite above: every call of a deprecated variant
+# that `cli-run-variant-rewritable` does not prove equivalent keeps its text and
+# is reported for its owner, who builds the `m.Cli.RunRequest` by hand.
+id: rewire-cli-run-variants-unrewritable
+language: python
+severity: error
+files:
+  - "src/**/*.py"
+  - "tests/**/*.py"
+  - "examples/**/*.py"
+  - "scripts/**/*.py"
+rule:
+  all:
+    - matches: cli-run-variant-call
+    - not:
+        matches: cli-run-variant-rewritable
+message: >-
+  A deprecated `u.Cli` process variant call whose shape cannot be rewritten
+  mechanically (positional `cwd`/`timeout`, splat, `capture=`, non-literal
+  `options`, a comment in the call, or `u` not bound): build the
+  `m.Cli.RunRequest` and call `u.Cli.run(cmd, request)`.
+metadata:
+  enforce: [ENFORCE-129]

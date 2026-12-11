@@ -69,8 +69,7 @@ class TestsFlextInfraLazyInitOwnership:
             encoding=c.DEFAULT_ENCODING,
         )
 
-        tm.that(u.Tests.run_lazy_init(repository), eq=0)
-        generated = u.Tests.generated_init(package)
+        generated = u.Tests.LazyInit.generated(repository, package)
         tm.that(
             u.Tests.run_lazy_init_probe(
                 f"from {package.name} import execute\n"
@@ -108,8 +107,7 @@ class TestsFlextInfraLazyInitOwnership:
             encoding=c.DEFAULT_ENCODING,
         )
 
-        tm.that(u.Tests.run_lazy_init(repository_root), eq=0)
-        exports_content = u.Tests.generated_init(package_root)
+        exports_content = u.Tests.LazyInit.generated(repository_root, package_root)
 
         tm.that(exports_content, lacks="FlextDemoHttpTransport")
         tm.that(
@@ -160,10 +158,7 @@ class TestsFlextInfraLazyInitOwnership:
                 encoding=c.DEFAULT_ENCODING,
             )
 
-        tm.that(u.Tests.run_lazy_init(repository_root), eq=0)
-        tm.that(u.Tests.run_lazy_init(repository_root, check_only=True), eq=0)
-        captured = capsys.readouterr()
-        tm.that(captured.out + captured.err, lacks="WARN:")
+        u.Tests.LazyInit.assert_converges_quietly(repository_root, capsys)
 
     @staticmethod
     def test_unpublished_module_homonyms_do_not_compete_for_exports(
@@ -178,10 +173,7 @@ class TestsFlextInfraLazyInitOwnership:
                 encoding=c.DEFAULT_ENCODING,
             )
 
-        tm.that(u.Tests.run_lazy_init(repository_root), eq=0)
-        tm.that(u.Tests.run_lazy_init(repository_root, check_only=True), eq=0)
-        captured = capsys.readouterr()
-        tm.that(captured.out + captured.err, lacks="WARN:")
+        u.Tests.LazyInit.assert_converges_quietly(repository_root, capsys)
 
     @staticmethod
     @c.Tests.MARK.parametrize("export_names", [("Shared",), ("Shared", "Other")])

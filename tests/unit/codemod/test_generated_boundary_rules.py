@@ -34,6 +34,7 @@ class TestsFlextInfraCodemodGeneratedBoundaryRules:
 
     @staticmethod
     @c.Tests.MARK.parametrize("selector_length", [1023, 1024, 1025, 4096])
+    @c.Tests.MARK.slow
     def test_generated_scope_manifest_preserves_long_selector_keys(
         tmp_path: Path, selector_length: int
     ) -> None:

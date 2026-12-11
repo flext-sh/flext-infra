@@ -606,6 +606,15 @@ class FlextInfraModelsConfigArtifact(
                 description="Deadline of one fresh-import subprocess, in seconds",
             ),
         ]
+        fresh_import_max_modules: Annotated[
+            int,
+            m.Field(
+                ge=1,
+                description=(
+                    "Module budget of one package import in the fresh-import probe"
+                ),
+            ),
+        ]
         lint_snapshot_workers: Annotated[
             int,
             m.Field(
@@ -789,7 +798,7 @@ class FlextInfraModelsConfigArtifact(
                 *c.Infra.ADMISSION_FULL_FORMS,
             }
             admission = self.make.admission
-            named = {*admission.overrides, *admission.gated_verbs}
+            named = set(admission.overrides)
             unknown = sorted(named - declared)
             if unknown:
                 msg = f"make.admission names undeclared verbs: {unknown}"

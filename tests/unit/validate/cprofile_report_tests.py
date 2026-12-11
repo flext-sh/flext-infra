@@ -36,7 +36,7 @@ class TestsFlextInfraCProfileReport:
                 intent=m.Infra.GateExecutionIntent(requested_gates=("lint",)),
             ),
             inputs=u.Infra.load_codegen_inputs(root).unwrap(),
-        )
+        ).unwrap()
         outcome = u.Cli.run_raw(command, cwd=root).unwrap().outcome
         lock.write_text("version = 1\nrevision = 2\n", encoding=c.DEFAULT_ENCODING)
         report = u.Infra.git_finish_gate_capture(
@@ -122,9 +122,9 @@ class TestsFlextInfraCProfileReport:
                         test_selection=m.Infra.GateTestIntent(
                             execution_mode=context.execution_mode,
                             target=Path("tests"),
-                            target_file=Path("profile_workload.py")
+                            target_selection=("profile_workload.py",)
                             if selected_file
-                            else None,
+                            else (),
                             ci_context=False,
                             slow_phase=False,
                             profile_enabled=True,
@@ -132,7 +132,7 @@ class TestsFlextInfraCProfileReport:
                     ),
                 ),
                 inputs=u.Infra.load_codegen_inputs(tmp_path).unwrap(),
-            )
+            ).unwrap()
             (directory / c.Infra.GATE_CAPTURE_START_FILENAME).write_text(
                 capture.model_dump_json(), encoding=c.DEFAULT_ENCODING
             )

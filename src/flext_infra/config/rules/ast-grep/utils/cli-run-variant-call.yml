@@ -1,0 +1,13 @@
+# A call of one of the six deprecated process-execution variants of the single
+# `u.Cli.run` owner. The variant set is the deprecated pass-through set that
+# flext-cli declares in `_utilities/_runtime/commands.py`; this utility is the
+# only place that names it, so the rewriting rule and its detection complement
+# can never disagree on what a variant is.
+id: cli-run-variant-call
+language: python
+rule:
+  kind: call
+  has:
+    field: function
+    kind: attribute
+    regex: "(?:^|\\.)u\\.Cli\\.(?:run_raw|run_checked|run_live|capture|run_bytes|run_to_file)$"

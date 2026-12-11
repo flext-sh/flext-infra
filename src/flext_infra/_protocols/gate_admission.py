@@ -58,6 +58,46 @@ class FlextInfraProtocolsGateAdmission:
             """Last liveness refresh by the owner."""
             ...
 
+        @property
+        def budget_seconds(self) -> t.PositiveInt | None:
+            """Run budget of the owner; none for a native deadline."""
+            ...
+
+        @property
+        def grace_seconds(self) -> t.PositiveInt | None:
+            """Termination reserve inside the run budget."""
+            ...
+
+        @property
+        def start_ticks(self) -> t.PositiveInt | None:
+            """Owner start time (/proc stat field 22) at enqueue."""
+            ...
+
+        @property
+        def mismatch_at(self) -> t.AwareDatetime | None:
+            """Time a waiter logged a pid/start-time mismatch."""
+            ...
+
+        @property
+        def process_group(self) -> t.PositiveInt | None:
+            """Process group the owner ran in at enqueue."""
+            ...
+
+        @property
+        def deadline_at(self) -> t.AwareDatetime | None:
+            """Run budget plus reserve; the lease renews up to it."""
+            ...
+
+        @property
+        def expired_at(self) -> t.AwareDatetime | None:
+            """Time a waiter signalled the hung owner; once only."""
+            ...
+
+        @property
+        def killed_at(self) -> t.AwareDatetime | None:
+            """Time a waiter sent the single SIGKILL; once only."""
+            ...
+
     @runtime_checkable
     class GateRunRecord(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""

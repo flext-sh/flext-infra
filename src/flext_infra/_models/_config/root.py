@@ -6,7 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Self
 
 from flext_cli import m
 
@@ -46,6 +46,10 @@ class FlextInfraModelsConfigRoot:
         rope: FlextInfraModelsConfigStatic.RopePreferencesSpec = m.Field(
             description="Native source-engine preference policy"
         )
+        execution_budget: Annotated[
+            FlextInfraModelsConfigStatic.ExecutionBudgetSpec,
+            m.Field(description="CPU, memory and parallelism every run fits"),
+        ]
         gate_admission: Annotated[
             FlextInfraModelsConfigStatic.GateAdmissionSpec,
             m.Field(description="Host-wide FIFO admission for heavy gates"),
@@ -64,6 +68,45 @@ class FlextInfraModelsConfigRoot:
                 description="Declared CSV-driven rename campaigns for the mod verb",
             ),
         ]
+
+        @m.model_validator(mode="after")
+        def require_workers_inside_budget(self) -> Self:
+            """Refuse a worker ceiling above the execution budget.
+
+            Returns:
+                The resulting ``Self``.
+
+            Raises:
+                ValueError: If a pytest or make-admission default or override
+                    declares more workers than ``max_parallel``.
+
+            """
+            ceiling = self.execution_budget.max_parallel
+            pytest = self.tooling.tools.pytest
+            admission = self.codegen.make.admission
+            declared = {
+                "make.admission max_processes": admission.max_processes,
+                **{
+                    f"make.admission overrides.{verb} max_processes": (
+                        limits.max_processes
+                    )
+                    for verb, limits in admission.verb_limits.items()
+                },
+                "pytest parallel-workers": pytest.parallel_workers,
+                **{
+                    f"pytest parallel-worker-overrides.{name}": override.workers
+                    for name, override in pytest.parallel_worker_overrides.items()
+                    if override.workers is not None
+                },
+            }
+            for key, workers in declared.items():
+                if workers > ceiling:
+                    msg = (
+                        f"{key} {workers} exceeds execution_budget "
+                        f"max_parallel {ceiling}"
+                    )
+                    raise ValueError(msg)
+            return self
 
     class Root(FlextInfraModelsConfigContract.ConfigContract, frozen=False):
         """Root payload deep-merged from flext-infra config files.

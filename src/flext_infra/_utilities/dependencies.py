@@ -70,7 +70,11 @@ class FlextInfraUtilitiesDependencies(
             declarations.value,
             suppliers.value,
             development_only=inputs.development_only,
-            used_without_import=(*inputs.invoked_executables, *inputs.loaded_plugins),
+            used_without_import=(
+                *inputs.invoked_executables,
+                *inputs.loaded_plugins,
+                *inputs.declared_runtime_requirements,
+            ),
         )
         return result_type.ok(
             m.Infra.RuntimeDependencyPlan.model_validate({
@@ -209,7 +213,8 @@ class FlextInfraUtilitiesDependencies(
 
         A requirement deptry reports unused stays when the project uses it
         without an import: it invokes one of its console scripts, or pytest
-        autoloads it through its plugin entry point.
+        autoloads it through its plugin entry point, or the repository's active
+        runtime dependency overlay explicitly retains it.
 
         Returns:
             The retained requirement strings and the unresolved import modules.

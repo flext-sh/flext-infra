@@ -12,7 +12,6 @@ from pathlib import Path
 
 from flext_infra import c, config, deps, m, p, r, t, u
 from flext_infra.codegen._conform import FlextInfraCodegenConformContextRender
-from flext_infra.codemod import FlextInfraCodemodSnapshotReconciler
 from flext_infra.deps.phases import FlextInfraToolTablesPhase
 
 
@@ -739,15 +738,6 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
                 m.Infra.SonarcloudRenderSpec.model_validate({
                     "sonarcloud": (codegen.sonarcloud),
                     "tests_dir": (c.Infra.DIR_TESTS),
-                    "rule_test_dirs": (
-                        FlextInfraCodemodSnapshotReconciler.project_test_directories(
-                            target.root,
-                            project=target.project,
-                            excluded_roots=tuple(
-                                target.root / member for member in members
-                            ),
-                        )
-                    ),
                     "workspace_subprojects": members,
                 }),
             )

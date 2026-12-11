@@ -323,9 +323,13 @@ class FlextInfraModGateEngine(FlextInfraModGateScanner):
         targets: Sequence[str],
         *,
         runner: p.Cli.CommandRunner = u.Cli,
-        scan_batch_files: int | None = None,
+        limits: tuple[int | None, int | None] = (None, None),
     ) -> p.Result[p.Infra.ModScanReport]:
         """Scan targets with every elected ruleset; check and mod share this route.
+
+        ``limits`` is ``(scan_batch_files, parallel_share)``: the targets per
+        native batch and the width the calling wave left to this scan; ``None``
+        selects the configured batch size and the whole execution budget.
 
         Returns:
             Every elected native and owned-path finding, or the first failure.
@@ -342,7 +346,8 @@ class FlextInfraModGateEngine(FlextInfraModGateScanner):
                 sorted(plan.project_rule_ids, key=cls._path_depth, reverse=True)
             ),
             runner=runner,
-            scan_batch_files=scan_batch_files,
+            scan_batch_files=limits[0],
+            parallel_share=limits[1],
         )
         scanned = cls._native_scan_report(root, plan, targets, context)
         if scanned.failure:

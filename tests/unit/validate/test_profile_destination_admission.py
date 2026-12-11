@@ -55,6 +55,7 @@ class TestsFlextInfraProfileDestinationAdmission:
         tm.that(frozenset(root.iterdir()), eq=entries)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_valid_capture_ignores_the_unused_shared_summary(
         profile_cli_project: Path,
     ) -> None:

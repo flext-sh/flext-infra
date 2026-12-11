@@ -1,5 +1,7 @@
 # SonarCloud triage — flext-sh/flext-infra
 
+<!-- Revision 2026-12-06.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+
 <!-- TOC START -->
 
 - [Pull request #2095 — reliability gate (2026-10-24)](#pull-request-2095-reliability-gate-2026-10-24)
@@ -8,6 +10,37 @@
 
 This is an evidence report, not a task tracker. The canonical tracker is bead
 `flext-y9dqj` (P0 security lane under epic `flext-1engx`).
+
+SonarCloud must classify the repository's native rule-test corpus as tests. The
+ast-grep owner declares its test directory in
+`src/flext_infra/config/rules/ast-grep/sgconfig.yml`; the repository's
+`Infra.codegen.sonarcloud.additional_test_directories` declares that same corpus
+to the SonarCloud projection. The template keeps the existing Python test scope
+and includes the additional directories as tests. SonarCloud automatically
+removes test-inclusion matches from the main-source scope; the source exclusions,
+quality profile, quality gate and new-code baseline stay unchanged.
+
+At revision `fc259eeea104c8bab8cc54382e3aa909dbf23549`, the SonarCloud component API
+classified `test-secret-literal-bind-snapshot.yml` as `FIL`, while the native
+fixture contract classifies it as test data. The rule API reports `yaml:S2068`
+with scope `MAIN`. Its three findings on that snapshot describe the same
+deliberately rejected synthetic credential snippet. The bind rule's snapshot
+preserves the literal until the following reuse rule rewrites it; replacing that
+input or editing its generated labels would remove the regression case.
+
+Keep the authored fixtures and their snapshots intact. Regenerate the SonarCloud
+projection and the configuration protocol through local `make check` after
+`make setup`, then verify the new analysis classifies the corpus as tests. A rule
+or fixture change uses the separate native `make mod-snapshots` route; a scope
+correction does not regenerate fixture snapshots.
+
+Sources: [SonarCloud source/test scope][sonar-test-scope],
+[rule metadata][yaml-credential-rule], and
+[snapshot component classification][fixture-classification].
+
+[sonar-test-scope]: https://docs.sonarsource.com/sonarqube-cloud/managing-your-projects/project-analysis/setting-analysis-scope/excluding-files-based-on-patterns
+[yaml-credential-rule]: https://sonarcloud.io/api/rules/show?key=yaml%3AS2068&organization=flext-sh
+[fixture-classification]: https://sonarcloud.io/api/components/show?component=flext-sh_flext-infra%3Asrc%2Fflext_infra%2Fconfig%2Frules%2Fast-grep%2Ftests%2F__snapshots__%2Ftest-secret-literal-bind-snapshot.yml&branch=0.12.0-dev
 
 ## Pull request #2095 — reliability gate (2026-10-24)
 

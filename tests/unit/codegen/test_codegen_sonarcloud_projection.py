@@ -9,14 +9,7 @@ from __future__ import annotations
 from difflib import unified_diff
 from pathlib import Path
 
-from tests import (
-    FlextInfraCodegenConform,
-    FlextInfraCodemodSnapshotReconciler,
-    c,
-    m,
-    tm,
-    u,
-)
+from tests import FlextInfraCodegenConform, c, m, tm, u
 
 
 class TestsFlextInfraCodegenSonarcloudProjection:
@@ -31,12 +24,6 @@ class TestsFlextInfraCodegenSonarcloudProjection:
         spec = m.Infra.SonarcloudRenderSpec(
             sonarcloud=m.Infra.SonarcloudSpec.model_validate(codegen.sonarcloud),
             tests_dir=c.Infra.DIR_TESTS,
-            rule_test_dirs=(
-                FlextInfraCodemodSnapshotReconciler.project_test_directories(
-                    root,
-                    project=codegen.repository.project,
-                )
-            ),
         )
         entry = next(
             item

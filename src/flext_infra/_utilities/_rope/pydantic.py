@@ -80,6 +80,33 @@ class FlextInfraUtilitiesRopePydantic:
                         if values is not None:
                             yield name, values, cls._kind(hint, node), position[0]
 
+    @classmethod
+    def model_rebuild_calls(
+        cls,
+        workspace: p.Infra.RopeWorkspaceDsl,
+        path: Path,
+    ) -> Iterator[t.Infra.PydanticRebuildFact]:
+        """Serve every ``model_rebuild`` call of one module as native facts.
+
+        Yields:
+            The called rebuild target and its logical line per call.
+
+        """
+        module = cls._module(workspace, path)
+        for node in FlextInfraUtilitiesRopeAnalysisAstHelpers.walk_ast_nodes(
+            module.get_ast(),
+        ):
+            if type(node).__name__ != c.Infra.PYDANTIC_CALL_KIND:
+                continue
+            function = getattr(node, "func", None)
+            helper = FlextInfraUtilitiesRopeAnalysisAstHelpers
+            if helper.name_of(function) != c.Infra.PYDANTIC_MODEL_REBUILD_NAME:
+                continue
+            position = helper.line_col_range(node)
+            if position is None:
+                continue
+            yield c.Infra.PYDANTIC_MODEL_REBUILD_NAME, position[0]
+
     @staticmethod
     @cache
     def preset_names() -> frozenset[str]:

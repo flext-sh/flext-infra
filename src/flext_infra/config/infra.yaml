@@ -49,18 +49,42 @@ Infra:
         hashes:
           - 0a9ebc8d4e2f3e8a22848c5258033035bec17a3012ac3fea16dbaa764489eb71
           - 8b1ff4f9c191b1040b71c37f1e445ab99732911e3cd91de52838453a854d7a17
+  # Operator order 2026-12-10: every agent-run command fits 2 vCPU and 8 GiB,
+  # nothing runs with parallelism above 4, and the host load is measured
+  # before heavy work. Every worker pool derives its width from this block;
+  # a width declared elsewhere (codegen.yaml, tooling.yaml) is only a request.
+  execution_budget:
+    memory_gib: 8
+    max_parallel: 4
+    # While the 1-minute load average per host CPU is above this ceiling the
+    # host is hot: no heavy gate is admitted, even with no holder, until the
+    # load falls or the wait below ends.
+    load_per_cpu_ceiling: 2.0
+    # File whose first field is the 1-minute load average (kernel default).
+    load_source: /proc/loadavg
+    # A waiting gate fails with a typed error naming the route and the holder
+    # after this. It can be shorter than a healthy holder's run budget (a
+    # check budget exceeds it); the TimeoutError is intended: a waiter never
+    # blocks unbounded behind a long run, and the operator retries once the
+    # holder, named in the message, finishes.
+    admission_wait_seconds: 900
   # Heavy gates (check, tests, tests-full, mod and ai-hub's
   # post-edit pyrefly/pytest) share one per-host FIFO queue (ADR-032):
-  # two at normal host pressure, one when the host-budget owner publishes
-  # high or critical pressure. A dead holder frees its slot at once; a live
-  # holder is never reclaimed, because its liveness lock, not its heartbeat,
-  # proves the slot is still owned.
+  # one run per host (one admitted run holds the whole execution budget);
+  # when the host-budget owner publishes high or critical pressure or the host
+  # load per CPU is above the execution-budget ceiling the host is hot and no
+  # waiter is admitted, even with no holder (an expired or missing snapshot
+  # never makes it hot: one WARNING per snapshot). A dead holder frees its slot at once; a live
+  # holder is never reclaimed while its heartbeat is younger than its run
+  # budget, because its liveness lock proves the slot is still owned. A
+  # holder whose heartbeat is older than its run budget is hung: the first
+  # waiter sends SIGALRM (the signal its deadline arms) to the owner alone;
+  # once the termination reserve has passed, one SIGKILL goes to the holder and
+  # to its process group when it leads its own group, else to its
+  # descendants. Every signal goes through a pidfd pinned after the recorded
+  # start time matched, so a reused pid is never signalled.
   gate_admission:
-    capacity_normal: 2
-    capacity_high: 1
-    # Operator order 2026-12-05: the full forms (check-full, tests-full) queue
-    # alone, one at a time, and no other gate runs beside a full holder.
-    capacity_full: 1
+    capacity: 1
     heartbeat_seconds: 10
     poll_seconds: 2
     # Each route arms its budget only after it is admitted. Generation keeps a

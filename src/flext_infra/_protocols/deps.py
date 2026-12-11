@@ -390,6 +390,15 @@ class FlextInfraProtocolsDeps:
             ...
 
         @property
+        def declared_runtime_requirements(self) -> t.StrTuple:
+            """Structural member projected from the owning model.
+
+            Canonical active runtime requirement identities elected by the target
+            repository's project runtime_dependency_overlay.
+            """
+            ...
+
+        @property
         def inputs(self) -> tuple[p.Cli.AtomicFileState, ...]:
             """Native lock and production-source input states."""
             ...

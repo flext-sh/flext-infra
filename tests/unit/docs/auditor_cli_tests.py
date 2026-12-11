@@ -106,6 +106,7 @@ class TestsFlextInfraAuditorCli:
         tm.fail((workspace / ".reports/docs/audit-report.md").exists())
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_auditor_cli_medium_finding_exits_nonzero(tmp_path: Path) -> None:
         """A policy finding stays reported and fails the public entrypoint."""
         workspace = u.Tests.create_docs_workspace(tmp_path)

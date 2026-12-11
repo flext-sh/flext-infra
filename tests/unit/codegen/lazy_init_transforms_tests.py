@@ -104,6 +104,7 @@ class TestsFlextInfraLazyInitTransforms:
             tm.that(parent_content, lacks=class_name)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_version_exports_are_explicit_runtime_reexports(
         tmp_path: Path,
     ) -> None:

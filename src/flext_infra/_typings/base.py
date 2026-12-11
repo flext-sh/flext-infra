@@ -354,6 +354,8 @@ class FlextInfraTypesBase:
     "Class name to declared base name and logical line."
     type PydanticLiteralFact = tuple[str, t.StrTuple, c.Infra.PydanticLiteralKind, int]
     "Owner name, literal values, classification and line."
+    type PydanticRebuildFact = tuple[str, int]
+    "Called rebuild target and logical line."
 
 
 __all__: list[str] = ["FlextInfraTypesBase"]

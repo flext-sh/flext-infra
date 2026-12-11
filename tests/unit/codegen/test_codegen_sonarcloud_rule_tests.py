@@ -96,7 +96,6 @@ class TestsFlextInfraCodegenSonarcloudRuleTests:
         spec = m.Infra.SonarcloudRenderSpec(
             sonarcloud=config.Infra.codegen.sonarcloud,
             tests_dir=c.Infra.DIR_TESTS,
-            rule_test_dirs=test_dirs,
             workspace_subprojects=(
                 member.name,
                 nested_member.relative_to(tmp_path).as_posix(),
@@ -122,11 +121,22 @@ class TestsFlextInfraCodegenSonarcloudRuleTests:
         tm.that(properties["sonar.sources"], eq=".")
         tm.that(
             properties["sonar.tests"].split(","),
-            eq=[c.Infra.DIR_TESTS, own_tests],
+            eq=[
+                c.Infra.DIR_TESTS,
+                *config.Infra.codegen.sonarcloud.additional_test_directories,
+            ],
         )
         tm.that(
             properties["sonar.test.inclusions"].split(","),
-            eq=[f"{c.Infra.DIR_TESTS}/**/*.py", f"{own_tests}/**"],
+            eq=[
+                f"{c.Infra.DIR_TESTS}/**/*.py",
+                *(
+                    f"{directory}/**"
+                    for directory in (
+                        config.Infra.codegen.sonarcloud.additional_test_directories
+                    )
+                ),
+            ],
         )
         tm.that(properties["sonar.exclusions"].split(","), has=f"{member.name}/**")
         tm.that(properties["sonar.cpd.exclusions"].split(","), has=f"{member.name}/**")

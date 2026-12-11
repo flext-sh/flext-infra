@@ -43,7 +43,7 @@ class TestsFlextInfraTemplateFormatterFixedPoint:
                 f"from {c.Infra.LAZY_BOOTSTRAP_ROOT_PACKAGE} import "
                 "install_lazy_exports"
             ),
-            lazy_export_mapping="    {},",
+            lazy_export_mapping="_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {}",
             lazy_export_all="__all__ = ()",
         )
 

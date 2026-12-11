@@ -73,6 +73,7 @@ class TestsFlextInfraGitFixtureIsolation:
         tm.that(storage.exists(), eq=False)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_locked_dependency_reuse_rejects_modified_source(
         locked_provider: tuple[Path, str, Path],
     ) -> None:

@@ -15,6 +15,7 @@ class TestsFlextInfraLayoutScopeIngress:
     """Exercise layout admission with native filesystem and repository snapshots."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_empty_source_directory_is_an_absent_layout(tmp_path: Path) -> None:
         """The empty ``src`` a deleted package leaves is no source tree at all."""
         tm.ok(
@@ -36,6 +37,7 @@ class TestsFlextInfraLayoutScopeIngress:
 
     @staticmethod
     @c.Tests.MARK.parametrize("source_directory", [False, True])
+    @c.Tests.MARK.slow
     def test_nonpackage_root_preserves_scope_admission(
         tmp_path: Path, *, source_directory: bool
     ) -> None:

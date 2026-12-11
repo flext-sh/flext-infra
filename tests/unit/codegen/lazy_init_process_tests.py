@@ -51,15 +51,8 @@ class TestsFlextInfraLazyInitProcessing:
     @staticmethod
     def test_check_only_reports_drift_without_writing(tmp_path: Path) -> None:
         """Report initializer drift while preserving every source byte."""
-        repository_root, package_root = u.Tests.create_lazy_init_workspace(tmp_path)
-        u.Tests.write_lazy_init_namespace_module(
-            package_root / "models.py",
-            class_name="FlextTestsModels",
-            alias="m",
-        )
-        init_path = package_root / c.Infra.INIT_PY
+        _, _, init_path, service = u.Tests.lazy_init_scenario(tmp_path)
         original = init_path.read_bytes()
-        service = u.Tests.create_lazy_init_service(repository_root)
 
         result = service.plan_files()
 

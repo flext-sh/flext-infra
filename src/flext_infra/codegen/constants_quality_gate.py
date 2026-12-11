@@ -10,7 +10,7 @@ import operator
 import shutil
 import sys
 from collections.abc import Callable, Mapping, MutableMapping, MutableSequence, Sequence
-from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import Future
 from pathlib import Path
 from typing import override
 
@@ -242,7 +242,11 @@ class FlextInfraGatesCodegenQuality(s[bool]):
 
         tools = (c.Infra.PYREFLY, c.Infra.RUFF)
         results: MutableMapping[str, Mapping[str, t.JsonValue]] = {}
-        with ThreadPoolExecutor(max_workers=len(tools)) as executor:
+        with u.Infra.bounded_pool(
+            len(tools),
+            per_worker_gib=c.Infra.GATE_MEMORY_RESERVATION_BYTES
+            // c.Infra.BYTES_PER_GIB,
+        ) as executor:
             futures: MutableMapping[Future[Mapping[str, t.JsonValue]], str] = {
                 executor.submit(
                     cls.run_static_check,

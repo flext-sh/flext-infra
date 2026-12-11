@@ -41,10 +41,7 @@ def _external_parent_child_sources(
         f'__all__: list[str] = ["{class_name}", "c"]\n',
         encoding=c.Infra.ENCODING_DEFAULT,
     )
-    tm.that(u.Tests.run_lazy_init(repository_root), eq=0)
-    generated = child_root.joinpath(c.Infra.INIT_PY).read_text(
-        encoding=c.DEFAULT_ENCODING,
-    )
+    generated = u.Tests.LazyInit.generated(repository_root, child_root)
     entries, _refs = u.Infra.lazy_import_mapping_source(generated)
     return dict(entries)
 
@@ -265,10 +262,7 @@ class TestsFlextInfraLazyInitAliasInheritance:
             encoding=c.Infra.ENCODING_DEFAULT,
         )
 
-        tm.that(u.Tests.run_lazy_init(repository_root), eq=0)
-        generated = child_root.joinpath(c.Infra.INIT_PY).read_text(
-            encoding=c.DEFAULT_ENCODING,
-        )
+        generated = u.Tests.LazyInit.generated(repository_root, child_root)
 
         tm.that(
             generated.splitlines(),
@@ -403,10 +397,7 @@ class TestsFlextInfraLazyInitAliasInheritance:
             '__all__: list[str] = ["FlextTestNamespaceChildConstants", "c"]\n',
             encoding=c.Infra.ENCODING_DEFAULT,
         )
-        tm.that(u.Tests.run_lazy_init(repository_root), eq=0)
-        generated = child_root.joinpath(c.Infra.INIT_PY).read_text(
-            encoding=c.DEFAULT_ENCODING,
-        )
+        generated = u.Tests.LazyInit.generated(repository_root, child_root)
         entries, _refs = u.Infra.lazy_import_mapping_source(generated)
         inherited = {name for names in dict(entries).values() for name in names}
         tm.that(inherited, has="r")

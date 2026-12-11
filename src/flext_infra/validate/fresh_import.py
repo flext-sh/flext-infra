@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Iterable, Mapping, MutableSequence, Sequence
-from concurrent.futures import ThreadPoolExecutor
 from inspect import getsource
 from pathlib import Path
 from textwrap import dedent, indent
@@ -235,22 +234,28 @@ class FlextInfraValidateFreshImport(s[bool]):
                 )
             body = "".join(
                 c.Infra.FRESH_IMPORT_EXPORT_IMPORT_CODE.format(
-                    package=plan.context.current_pkg
+                    package=plan.context.current_pkg,
+                    max_modules=config.Infra.codegen.fresh_import_max_modules,
                 )
                 + origin_code
                 + c.Infra.FRESH_IMPORT_EXPORT_RESOLVE_CODE.format(
-                    exports=tuple(plan.exports), prefix=c.Infra.PKG_ROOT
+                    exports=tuple(plan.exports),
+                    prefix=c.Infra.PKG_ROOT,
+                    removed=c.Infra.LAZY_REMOVED_NAMES,
                 )
                 for plan in owned
             )
         else:
             body = (
                 c.Infra.FRESH_IMPORT_EXPORT_IMPORT_CODE.format(
-                    package=layout.package_name
+                    package=layout.package_name,
+                    max_modules=config.Infra.codegen.fresh_import_max_modules,
                 )
                 + origin_code
                 + c.Infra.FRESH_IMPORT_EXPORT_RESOLVE_CODE.format(
-                    exports=(), prefix=c.Infra.PKG_ROOT
+                    exports=(),
+                    prefix=c.Infra.PKG_ROOT,
+                    removed=c.Infra.LAZY_REMOVED_NAMES,
                 )
             )
         return r[p.Infra.FreshImportProbe].ok(
@@ -283,10 +288,15 @@ class FlextInfraValidateFreshImport(s[bool]):
                 m.Infra.FreshImportProbe(
                     subject=package,
                     code=FlextInfraValidateFreshImport._probe_prelude()
-                    + c.Infra.FRESH_IMPORT_EXPORT_IMPORT_CODE.format(package=package)
+                    + c.Infra.FRESH_IMPORT_EXPORT_IMPORT_CODE.format(
+                        package=package,
+                        max_modules=config.Infra.codegen.fresh_import_max_modules,
+                    )
                     + origin_code
                     + c.Infra.FRESH_IMPORT_EXPORT_RESOLVE_CODE.format(
-                        exports=(), prefix=c.Infra.PKG_ROOT
+                        exports=(),
+                        prefix=c.Infra.PKG_ROOT,
+                        removed=c.Infra.LAZY_REMOVED_NAMES,
                     ),
                 ),
             )
@@ -309,7 +319,9 @@ class FlextInfraValidateFreshImport(s[bool]):
             The resulting ``p.Result[p.Infra.ValidationReport]``.
 
         """
-        workers = config.Infra.codegen.fresh_import_workers
+        workers = u.Infra.pool_width(
+            config.Infra.codegen.fresh_import_workers, items=len(probes)
+        )
         # The deadline is the target's own policy: a consumer whose import is
         # slower declares it in its config/codegen.yaml layer.
         policy = u.Infra.load_codegen_inputs(self.repository_root)
@@ -341,7 +353,7 @@ class FlextInfraValidateFreshImport(s[bool]):
                     u.Cli.error(output.stderr)
             return result
 
-        with ThreadPoolExecutor(max_workers=workers) as executor:
+        with u.Infra.bounded_pool(workers) as executor:
             outcomes = tuple(executor.map(run_probe, enumerate(probes)))
         for probe, smoke in zip(probes, outcomes, strict=True):
             if smoke.failure:
@@ -509,11 +521,18 @@ class FlextInfraValidateFreshImport(s[bool]):
                     }
                     | {klass.__name__: klass}
                 )
-                u.type_adapter(cast(TypeForm[object], probe_subclass)).rebuild(
-                    force=True,
-                    raise_errors=True,
-                    _types_namespace=parent_namespace,
-                )
+                inheritance_error: c.PydanticSchemaGenerationError | None = None
+                try:
+                    u.type_adapter(cast(TypeForm[object], probe_subclass)).rebuild(
+                        force=True,
+                        raise_errors=True,
+                        _types_namespace=parent_namespace,
+                    )
+                except c.PydanticSchemaGenerationError as exc:
+                    # The per-field probe below rebuilds each annotation alone,
+                    # names the offending field and raises with its note; the
+                    # inheritance error is kept only when no field is to blame.
+                    inheritance_error = exc
                 fields: Mapping[str, t.FieldInfo] = vars(klass)["__pydantic_fields__"]
                 for name, info in fields.items():
                     if info.annotation is None:
@@ -580,6 +599,8 @@ class FlextInfraValidateFreshImport(s[bool]):
                             "field metadata inside an Annotated alias"
                         )
                         raise
+                if inheritance_error is not None:
+                    raise inheritance_error
         finally:
             sys.modules.pop(probe_module.__name__, None)
 

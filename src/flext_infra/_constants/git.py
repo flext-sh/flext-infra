@@ -39,11 +39,16 @@ class FlextInfraConstantsGit:
     GIT_REF_MISSING_EXIT_CODE: ClassVar[int] = 2
     "The documented git show-ref --exists result for an absent reference."
 
-    @unique
-    class GateAttestationSchema(StrEnum):
-        """Supported signed gate-attestation schema identities."""
-
-        V3 = "https://flext.sh/attestations/gates/v3"
+    GATE_ATTESTATION_TAG_ROOT: ClassVar[str] = "attest/gates/v4"
+    "Root of the signed per-tree gate attestation tags."
+    GATE_ATTESTATION_REQUIRED_GATES: ClassVar[t.StrTuple] = ("check",)
+    "Gates a tree must prove by default (the check verb)."
+    GATE_ATTESTATION_SIGNING_FORMAT: ClassVar[str] = "ssh"
+    "Only SSH signing is accepted for gate attestation tags."
+    GIT_CONFIG_SIGNING_FORMAT: ClassVar[str] = "gpg.format"
+    "Native Git setting selecting the signature format."
+    GIT_CONFIG_ALLOWED_SIGNERS: ClassVar[str] = "gpg.ssh.allowedSignersFile"
+    "Native Git setting naming the trusted SSH signers file."
 
     @unique
     class GateEvidenceReportKind(StrEnum):
@@ -68,6 +73,45 @@ class FlextInfraConstantsGit:
         "gpg.ssh.allowedSignersFile",
     )
     "Native Git settings inspected by the bounded public signing identity query."
+
+    GIT_PATH_OPTION: ClassVar[str] = "--git-path"
+    "rev-parse option resolving a path inside the git directory."
+    GIT_INDEX_NAME: ClassVar[str] = "index"
+    "Name of the index file inside the git directory."
+    GIT_ADD_ALL: ClassVar[str] = "-A"
+    "add option staging every non-ignored change, untracked files included."
+    GIT_STATUS_PORCELAIN_V2: ClassVar[str] = "--porcelain=v2"
+    "status option selecting the stable v2 machine format."
+    GIT_STATUS_IGNORE_SUBMODULES_NONE: ClassVar[str] = "--ignore-submodules=none"
+    "status option reporting every submodule change, nested ones included."
+    GIT_STATUS_UNTRACKED_ALL: ClassVar[str] = "--untracked-files=all"
+    "status option listing untracked files and nested repositories at any depth."
+    GIT_STATUS_UNTRACKED: ClassVar[str] = "?"
+    "Porcelain v2 entry kind of an untracked path."
+    GIT_STATUS_ORDINARY: ClassVar[str] = "1"
+    "Porcelain v2 entry kind of an ordinary changed tracked path."
+    GIT_STATUS_RENAMED: ClassVar[str] = "2"
+    "Porcelain v2 entry kind of a renamed or copied path."
+    GIT_STATUS_UNMERGED: ClassVar[str] = "u"
+    "Porcelain v2 entry kind of an unmerged path."
+    GIT_STATUS_TRACKED_KINDS: ClassVar[frozenset[str]] = frozenset({
+        GIT_STATUS_ORDINARY,
+        GIT_STATUS_RENAMED,
+        GIT_STATUS_UNMERGED,
+    })
+    "Porcelain v2 entry kinds that carry the submodule field."
+    GIT_STATUS_NUL_OPTION: ClassVar[str] = "-z"
+    "status option terminating entries with NUL, so paths are never quoted."
+    GIT_DIR_ENV: ClassVar[str] = "GIT_DIR"
+    "Environment variable that selects the git directory explicitly."
+    GIT_BARE_MARKERS: ClassVar[t.StrTuple] = ("HEAD", "objects", "refs")
+    "Entries that together mark the root of a bare repository."
+    GIT_STDIN_OPTION: ClassVar[str] = "--stdin"
+    "hash-object option reading the object bytes from standard input."
+    GIT_WRITE_OPTION: ClassVar[str] = "-w"
+    "hash-object option storing the object in the object database."
+    GIT_STATUS_SUBMODULE_PREFIX: ClassVar[str] = "S"
+    "Porcelain v2 submodule field prefix of a gitlink entry."
 
     # --- Index entry modes (git mode field, not POSIX st_mode) ---
 
