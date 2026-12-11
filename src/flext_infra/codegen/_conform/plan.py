@@ -408,6 +408,7 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
                     repository_root=root,
                     project_scope_roots=roots,
                     module=request.module,
+                    facts=self.state.lazy_init_plans,
                 ).plan_files(snapshot=snapshot)
                 if planned.failure:
                     return result_type.from_failure(planned)

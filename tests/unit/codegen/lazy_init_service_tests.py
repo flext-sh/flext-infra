@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from flext_infra import config
-from tests import c, p, tm, u
+from tests import c, m, p, tm, u
 
 pytestmark = c.Tests.MARK.slow
 
@@ -763,3 +763,38 @@ class TestsFlextInfraCodegenLazyInitService:
         tm.ok((nested_io_root / c.Infra.INIT_PY).exists())
         tm.ok(check_result.success)
         tm.that(u.Tests.lazy_init_effects(check_service.plan_files()), eq=())
+
+    @staticmethod
+    def test_shared_facts_ledger_serves_recorded_plan_verbatim(
+        tmp_path: Path,
+    ) -> None:
+        """A recorded fact is served verbatim instead of re-planning sources."""
+        repository_root, package_root = u.Tests.create_lazy_init_workspace(
+            tmp_path,
+            project_name="flext-test-ledger",
+            package_name="flext_test_ledger",
+        )
+        u.Tests.write_lazy_init_namespace_module(
+            package_root / "models.py",
+            class_name="FlextTestsModels",
+            alias="m",
+        )
+        ledger: dict[str, tuple[m.Infra.CodegenFilePlan, ...]] = {}
+
+        first = u.Tests.create_lazy_init_service(
+            repository_root, facts=ledger
+        ).plan_files()
+
+        tm.ok(first)
+        tm.that(len(ledger), eq=1)
+        key, recorded = next(iter(ledger.items()))
+        tm.that(recorded, eq=first.value)
+        sentinel = (
+            recorded[0].model_copy(update={"desired_content": b"# ledger sentinel\n"}),
+        )
+        ledger[key] = sentinel
+        second = u.Tests.create_lazy_init_service(
+            repository_root, facts=ledger
+        ).plan_files()
+        tm.ok(second)
+        tm.that(second.value, eq=sentinel)

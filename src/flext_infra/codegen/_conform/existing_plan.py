@@ -629,7 +629,11 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
             message = "projected exports require the run snapshot"
             raise RuntimeError(message)
         return FlextInfraCodegenLazyInit.plan_candidate(
-            root, declared_files=declared_files, snapshot=active, selection=selection
+            root,
+            declared_files=declared_files,
+            snapshot=active,
+            selection=selection,
+            facts=self.state.lazy_init_plans,
         )
 
     def _provided_lazy_sources(
@@ -814,6 +818,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         return FlextInfraCodegenLazyInit(
             repository_root=root,
             project_scope_roots=(root,),
+            facts=self.state.lazy_init_plans,
         ).plan_files(source_project=snapshot.engine, snapshot=snapshot)
 
     @staticmethod
