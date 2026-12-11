@@ -47,8 +47,8 @@ class TestsFlextInfraProtocols(FlextInfraProtocols):
                 ...
 
             @property
-            def target_file(self) -> Path | None:
-                """Explicit test file, when a single-file run is selected."""
+            def target_selection(self) -> tuple[str, ...]:
+                """Explicit test entries, when a selected run is requested."""
                 ...
 
             @property

@@ -668,7 +668,7 @@ class TestsFlextInfraPytestFullInventory:
                     env={
                         c.Infra.PYTEST_ENV_REPOSITORY_ROOT: str(project),
                         c.Infra.PYTEST_ENV_TARGET: str(runner.target),
-                        c.Infra.PYTEST_ENV_TARGET_FILE: "",
+                        c.Infra.PYTEST_ENV_TARGET_SELECTION: "",
                         c.Infra.PYTEST_ENV_REPORTS: str(runner.reports),
                         "FLEXT_INFRA_PROFILE": c.ParserBooleanToken.TRUE,
                     },
@@ -701,7 +701,7 @@ class TestsFlextInfraPytestFullInventory:
         )
         intent = tm.not_none(capture.intent.test_selection)
         tm.that(intent.execution_mode, eq=c.Infra.PytestExecutionMode.FULL)
-        tm.that(intent.target_file, none=True)
+        tm.that(intent.target_selection, empty=True)
         tm.ok(intent.profile_enabled)
         plan = m.Infra.PytestSelectionPlan.model_validate_json(
             (directory / "selection-plan.json").read_bytes(),

@@ -371,7 +371,7 @@ class TestsFlextInfraPytestProfile:
         )
         runner = u.Tests.PytestRunner.runner_for(
             cached_runner_project,
-            target_file=target,
+            target_selection=(str(target),),
         )
         output = (
             cached_runner_project
@@ -449,7 +449,7 @@ class TestsFlextInfraPytestProfile:
             encoding=c.DEFAULT_ENCODING,
         )
         runner = u.Tests.PytestRunner.runner_for(
-            cached_runner_project, target_file=target
+            cached_runner_project, target_selection=(str(target),)
         ).model_copy(update={"profile_enabled": True})
         tm.that(tm.ok(runner.execute()), eq=-termination_signal)
         reports = cached_runner_project / runner.reports
@@ -511,7 +511,7 @@ class TestsFlextInfraPytestProfile:
             encoding=c.DEFAULT_ENCODING,
         )
         runner = u.Tests.PytestRunner.runner_for(
-            cached_runner_project, target_file=target
+            cached_runner_project, target_selection=(str(target),)
         )
         output = (
             cached_runner_project
@@ -546,7 +546,7 @@ class TestsFlextInfraPytestProfile:
                                 runner.repository_root
                             ),
                             c.Infra.PYTEST_ENV_TARGET: str(runner.target),
-                            c.Infra.PYTEST_ENV_TARGET_FILE: str(target),
+                            c.Infra.PYTEST_ENV_TARGET_SELECTION: str(target),
                             c.Infra.PYTEST_ENV_REPORTS: str(runner.reports),
                         },
                     ),
@@ -626,7 +626,7 @@ class TestsFlextInfraPytestProfile:
             encoding=c.DEFAULT_ENCODING,
         )
         runner = u.Tests.PytestRunner.runner_for(
-            cached_runner_project, target_file=target
+            cached_runner_project, target_selection=(str(target),)
         )
         script = (
             "import os, runpy, sys\n"
@@ -661,7 +661,7 @@ class TestsFlextInfraPytestProfile:
                                 runner.repository_root
                             ),
                             c.Infra.PYTEST_ENV_TARGET: str(runner.target),
-                            c.Infra.PYTEST_ENV_TARGET_FILE: str(target),
+                            c.Infra.PYTEST_ENV_TARGET_SELECTION: str(target),
                             c.Infra.PYTEST_ENV_REPORTS: str(runner.reports),
                         },
                     ),
@@ -706,7 +706,7 @@ class TestsFlextInfraPytestProfile:
             encoding="utf-8",
         )
         runner = u.Tests.PytestRunner.runner_for(
-            cached_runner_project, target_file=target
+            cached_runner_project, target_selection=(str(target),)
         )
         output = (
             cached_runner_project
@@ -763,12 +763,10 @@ class TestsFlextInfraPytestProfile:
 
     @staticmethod
     @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
-        "target_file", [Path("../outside.py"), Path("missing.py")]
-    )
+    @c.Tests.MARK.parametrize("target", ["../outside.py", "missing.py"])
     def test_profile_entry_rejects_invalid_focused_targets(
         cached_runner_project: Path,
-        target_file: Path,
+        target: str,
     ) -> None:
         """Invalid input fails through the real entry before publishing a run."""
         runner = u.Tests.PytestRunner.runner_for(cached_runner_project)
@@ -778,8 +776,10 @@ class TestsFlextInfraPytestProfile:
             / "profiles"
             / config.Infra.tooling.tools.pytest.profile_suite_filename
         )
-        with u.Tests.raises(RuntimeError, match=r"target_file|test target file"):
-            u.Tests.PytestRunner.profile_parent(runner, output, target_file=target_file)
+        with u.Tests.raises(RuntimeError, match=r"target_selection|test target"):
+            u.Tests.PytestRunner.profile_parent(
+                runner, output, target_selection=(target,)
+            )
         tm.that(
             list((cached_runner_project / runner.reports).glob("*/run-context.json")),
             eq=[],
@@ -813,7 +813,7 @@ class TestsFlextInfraPytestProfile:
             encoding="utf-8",
         )
         runner = u.Tests.PytestRunner.runner_for(
-            cached_runner_project, target_file=target
+            cached_runner_project, target_selection=(str(target),)
         )
         output = (
             cached_runner_project
