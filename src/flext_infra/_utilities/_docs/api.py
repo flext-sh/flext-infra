@@ -340,6 +340,37 @@ class FlextInfraUtilitiesDocsApi:
         lazy_names = FlextInfraUtilitiesRopeAnalysis.lazy_export_names_source(source)
         if lazy_names:
             return lazy_names
+        literal_values, export_name = (
+            FlextInfraUtilitiesRopeAnalysis.lazy_public_exports_source(source)
+        )
+        if literal_values:
+            return literal_values
+        if export_name:
+            local_values = (
+                FlextInfraUtilitiesRopeAnalysis.module_assignment_strings_source(
+                    source_module,
+                    export_name,
+                )
+            )
+            if local_values:
+                return local_values
+            # Alias-aware binding — see
+            # _resolve_assignment_strings for the root-cause note.
+            imported_module, original_name = (
+                FlextInfraUtilitiesRopeAnalysis.imported_symbol_binding_source(
+                    source,
+                    current_module=package_name,
+                    symbol_name=export_name,
+                    package_module=True,
+                )
+            )
+            if imported_module:
+                return cls._resolve_assignment_strings(
+                    project_root,
+                    module_name=imported_module,
+                    symbol_name=original_name,
+                    rope_project=rope_project,
+                )
         return FlextInfraUtilitiesRopeAnalysis.module_assignment_strings_source(
             source_module,
             "__all__",

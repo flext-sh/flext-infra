@@ -825,6 +825,25 @@ class FlextInfraUtilitiesRopeAnalysisSourceScan:
         return tuple(name for _module, names in entries for name in names)
 
     @classmethod
+    def lazy_public_exports_source(cls, source: str) -> tuple[Sequence[str], str]:
+        """Return lazy-loader public exports or the local symbol holding them.
+
+        Returns:
+            Lazy-loader public exports or the local symbol holding them.
+
+        """
+        public_exports = cls._keyword_value(
+            cls._first_call(source, "install_lazy_exports"),
+            "public_exports",
+        )
+        if public_exports is None:
+            return ((), "")
+        values = cls.literal_string_sequence(public_exports)
+        if values:
+            return (values, "")
+        return ((), FlextInfraUtilitiesRopeAnalysisAstHelpers.name_of(public_exports))
+
+    @classmethod
     @cache
     def lazy_import_mapping_source(
         cls,
