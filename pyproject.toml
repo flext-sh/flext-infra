@@ -2,7 +2,7 @@
 # @flext-owner: flext-infra/config/codegen.yaml + flext-infra/src/flext_infra/templates/project/base/pyproject.toml.j2
 # @flext-adjust: MANAGED=conflict_sections + overwrite_project_keys. CUSTOM=preserve_project_keys and [tool.*] outside conflict_sections. Never edit this projection.
 # @flext-regenerate: make check
-# @flext-rendered-by: flext-infra <module 'flext_infra.__version__' from '/home/marlonsc/flext-wip-flext-ytgr6/flext-infra/src/flext_infra/__version__.py'>
+# @flext-rendered-by: flext-infra 0.12.3
 [build-system]
 build-backend = "hatchling.build"
 requires = ["hatchling"]
@@ -332,6 +332,12 @@ untyped-import = "error"
 unused-coroutine = "error"
 unused-ignore = "error"
 variance-mismatch = "error"
+
+[[tool.pyrefly.sub-config]]
+matches = "**/__init__.py"
+
+[tool.pyrefly.sub-config.errors]
+unresolvable-dunder-all = "ignore"
 
 [tool.pytest.ini_options]
 addopts = [
