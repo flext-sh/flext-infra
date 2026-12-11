@@ -602,6 +602,20 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
                 raise FileNotFoundError(path)
             return content
 
+        def source_captured(self, path: Path) -> bool:
+            """Answer whether the closed observation owns a path, without reading.
+
+            An open observation captures on first read, so every path is
+            admitted; a closed one owns exactly the paths it recorded.
+
+            Returns:
+                Whether ``source_state`` may read this path as captured source.
+
+            """
+            if not self._closed_observations:
+                return True
+            return self._resolved(str(path)) in self._states
+
         def source_state(
             self, path: Path, *, required: bool = True
         ) -> p.Cli.AtomicFileState:
@@ -684,6 +698,18 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
         if isinstance(files, self.OverlayFiles):
             return files.source_state(path, required=required)
         return u.Cli.atomic_read_binary_file_state(path, required=required).unwrap()
+
+    def source_captured(self, path: Path) -> bool:
+        """Answer whether the closed observation owns a path, without reading.
+
+        Returns:
+            Whether ``source_state`` may read this path as captured source.
+
+        """
+        files = self.fscommands
+        if isinstance(files, self.OverlayFiles):
+            return files.source_captured(path)
+        return True
 
     def rescan_sources(self) -> None:
         """Begin a new physical source epoch for a first-read overlay view.

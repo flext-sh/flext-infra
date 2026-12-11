@@ -2862,7 +2862,7 @@ class FlextInfraCodemodSemanticApply(
         for path in sorted(paths):
             state = (
                 source_project.source_state(path, required=True)
-                if source_project is not None
+                if source_project is not None and source_project.source_captured(path)
                 else u.Cli.atomic_read_binary_file_state(path, required=True).unwrap()
             )
             content = state.content
