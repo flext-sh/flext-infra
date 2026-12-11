@@ -108,23 +108,27 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
         imported = declaration[0].names[0]
         alias = imported.asname or imported.name.partition(".")[0]
         statement = ast.unparse(declaration[0])
-        if not cls.alias_used(source, alias):
+        tree = ast.parse(source)
+        if not cls._alias_used(tree, source, alias):
             return source
-        if cls.has_alias_import(source, alias):
+        if alias in cls._import_aliases(tree):
             deferred = (
                 not runtime_required
                 and "from __future__ import annotations" in source
-                and cls._alias_is_annotation_only(source, alias)
+                and cls._alias_is_annotation_only(tree, alias)
             )
-            if cls.has_runtime_alias_import(source, alias) or deferred:
+            if cls._has_runtime_alias_import(tree, alias) or deferred:
                 return source
             # A use outside annotations is a runtime requirement the source
             # itself proves; the deferred binding is promoted to runtime.
-            source = cls._promote_deferred_alias_import(source, alias)
+            source = cls._promote_deferred_alias_import(tree, source, alias)
+            tree = ast.parse(source)
         if cls.alias_locally_bound(source, alias):
             return source
         if not runtime_required:
-            typed = cls._alias_import_under_type_checking(source, statement, alias)
+            typed = cls._alias_import_under_type_checking(
+                tree, source, statement, alias
+            )
             if typed is not None:
                 return typed
         info = cls._parse_header(source)
@@ -140,7 +144,9 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
         return f"{source[:offset]}{line}{source[offset:]}"
 
     @staticmethod
-    def _promote_deferred_alias_import(source: str, alias: str) -> str:
+    def _promote_deferred_alias_import(
+        module: ast.Module, source: str, alias: str
+    ) -> str:
         """Drop the ``if TYPE_CHECKING:`` binding of an alias that now needs runtime.
 
         A generated holder that composes a sibling class by MRO needs the base at
@@ -153,7 +159,6 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
             The source without any deferred binding of ``alias``.
 
         """
-        module = ast.parse(source)
         lines = source.splitlines(keepends=True)
         edits: MutableSequence[tuple[int, int, str]] = []
         for node in module.body:
@@ -204,18 +209,25 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
             lines[start - 1 : end] = [text] if text else []
         return "".join(lines)
 
-    @staticmethod
-    def has_runtime_alias_import(source: str, alias: str | None = None) -> bool:
+    @classmethod
+    def has_runtime_alias_import(cls, source: str, alias: str | None = None) -> bool:
         """Prove one or any canonical facade alias in the runtime import header.
 
         Returns:
             The resulting ``bool``.
 
         """
-        module = ast.parse(source)
-        header = (
-            module.body[1:] if ast.get_docstring(module) is not None else module.body
-        )
+        return cls._has_runtime_alias_import(ast.parse(source), alias)
+
+    @staticmethod
+    def _has_runtime_alias_import(tree: ast.Module, alias: str | None = None) -> bool:
+        """Prove a runtime header binding from one parsed module.
+
+        Returns:
+            The resulting ``bool``.
+
+        """
+        header = tree.body[1:] if ast.get_docstring(tree) is not None else tree.body
         expected = (
             frozenset({alias}) if alias is not None else c.FAMILY_CANONICAL_ALIASES
         )
@@ -240,6 +252,7 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
     @classmethod
     def _alias_import_under_type_checking(
         cls,
+        tree: ast.Module,
         source: str,
         statement: str,
         alias: str,
@@ -260,7 +273,7 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
         """
         if "from __future__ import annotations" not in source:
             return None
-        if not cls._alias_is_annotation_only(source, alias):
+        if not cls._alias_is_annotation_only(tree, alias):
             return None
         lines = source.splitlines(keepends=True)
         for index, line in enumerate(lines):
@@ -277,10 +290,12 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
             )
             lines.insert(index + 1, f"{indent}{statement}\n")
             return "".join(lines)
-        return cls._create_type_checking_block(source, statement)
+        return cls._create_type_checking_block(tree, source, statement)
 
     @classmethod
-    def _create_type_checking_block(cls, source: str, statement: str) -> str:
+    def _create_type_checking_block(
+        cls, tree: ast.Module, source: str, statement: str
+    ) -> str:
         """Create the type-checking block an annotation-only import needs.
 
         Without a block to extend, the injector fell through to a module-level
@@ -307,26 +322,25 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
         if not prefix.endswith("\n\n"):
             prefix = f"{prefix}\n"
         guard = ""
-        if not cls._imports_type_checking(source):
+        if not cls._imports_type_checking(tree):
             guard = "from typing import TYPE_CHECKING\n\n"
         block = f"if TYPE_CHECKING:\n    {statement}\n"
         return f"{prefix}{guard}{block}{source[offset:]}"
 
     @staticmethod
-    def _imports_type_checking(source: str) -> bool:
+    def _imports_type_checking(tree: ast.Module) -> bool:
         """Return whether the module already imports ``TYPE_CHECKING``.
 
         Returns:
             Whether the module already imports ``TYPE_CHECKING``.
 
         """
-        module = ast.parse(source)
-        for node in ast.walk(module):
-            if not isinstance(node, ast.ImportFrom) or node.module != "typing":
-                continue
-            if any(entry.name == "TYPE_CHECKING" for entry in node.names):
-                return True
-        return False
+        return any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "typing"
+            and any(entry.name == "TYPE_CHECKING" for entry in node.names)
+            for node in ast.walk(tree)
+        )
 
     @classmethod
     def bind_sibling_letters(cls, source: str) -> str:
@@ -360,15 +374,18 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
         provider = cls._mirror_provider(tree.body, ranked)
         if provider is None:
             return source
+        loaded = cls._loaded_names(tree)
+        imported = cls._import_aliases(tree)
         for letter in sorted(letters):
             if (
-                cls.alias_used(source, letter)
-                and not cls.has_alias_import(source, letter)
+                (letter in loaded or cls._dotted_reference(source, letter))
+                and letter not in imported
                 and not cls.alias_locally_bound(source, letter)
             ):
                 source = cls.ensure_alias_import(
                     source, provider, letter, runtime_required=True
                 )
+                imported |= {letter}
         return source
 
     @staticmethod
@@ -417,20 +434,51 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
             return None
         return ranked[0][0]
 
-    @staticmethod
-    def alias_used(source: str, alias: str) -> bool:
+    @classmethod
+    def alias_used(cls, source: str, alias: str) -> bool:
         """Return whether a loaded name or quoted dotted reference uses ``alias``.
 
         Returns:
             Whether a loaded name or quoted dotted reference uses ``alias``.
 
         """
-        return any(
-            isinstance(node, ast.Name)
-            and isinstance(node.ctx, ast.Load)
-            and node.id == alias
-            for node in ast.walk(ast.parse(source))
-        ) or (
+        return cls._alias_used(ast.parse(source), source, alias)
+
+    @classmethod
+    def _alias_used(cls, tree: ast.Module, source: str, alias: str) -> bool:
+        """Elect one alias use from an already parsed module.
+
+        Returns:
+            Whether the module loads ``alias`` or quotes it dotted.
+
+        """
+        return alias in cls._loaded_names(tree) or cls._dotted_reference(
+            source, alias
+        )
+
+    @staticmethod
+    def _loaded_names(tree: ast.Module) -> frozenset[str]:
+        """Return every name the module loads.
+
+        Returns:
+            The loaded name identifiers.
+
+        """
+        return frozenset(
+            node.id
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)
+        )
+
+    @staticmethod
+    def _dotted_reference(source: str, alias: str) -> bool:
+        """Return whether source quotes a dotted reference through ``alias``.
+
+        Returns:
+            Whether a quoted ``alias.`` reference exists.
+
+        """
+        return (
             c.Infra.compile(rf"\b{c.Infra.escape(alias)}\.(?![0-9])").search(source)
             is not None
         )
@@ -452,8 +500,8 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
         """
         return alias in cls.import_alias_names(source)
 
-    @staticmethod
-    def import_alias_names(source: str) -> frozenset[str]:
+    @classmethod
+    def import_alias_names(cls, source: str) -> frozenset[str]:
         """Return names bound by module-level imports in one native parse.
 
         Conditional module-level bindings count; nested definitions do not.
@@ -463,7 +511,17 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
             The lexical import bindings of the module.
 
         """
-        pending: list[ast.AST] = [ast.parse(source)]
+        return cls._import_aliases(ast.parse(source))
+
+    @staticmethod
+    def _import_aliases(tree: ast.Module) -> frozenset[str]:
+        """Return names bound by module-level imports of a parsed module.
+
+        Returns:
+            The lexical import bindings of the module.
+
+        """
+        pending: list[ast.AST] = [tree]
         aliases: set[str] = set()
         while pending:
             node = pending.pop()
@@ -517,7 +575,7 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
         return frozenset(runtime_ids)
 
     @classmethod
-    def _alias_is_annotation_only(cls, source: str, alias: str) -> bool:
+    def _alias_is_annotation_only(cls, tree: ast.Module, alias: str) -> bool:
         """Report whether every use of ``alias`` is a deferred type reference.
 
         Class-body annotations on a runtime model are excluded from that set:
@@ -529,9 +587,8 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
             The resulting ``bool``.
 
         """
-        module = ast.parse(source)
         return annotation_reference_only(
-            module, alias, cls._runtime_model_annotation_ids(module)
+            tree, alias, cls._runtime_model_annotation_ids(tree)
         )
 
     @staticmethod
