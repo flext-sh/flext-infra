@@ -202,7 +202,10 @@ class FlextInfraGatesCodegenQuality(s[bool]):
                 "detail": f"unsupported tool: {tool}",
                 "exit_code": 2,
             }
-        run = u.Cli.run_raw(cmd, cwd=repository_root)
+        run = u.Cli.run(
+            cmd,
+            m.Cli.RunRequest(cwd=repository_root, check=False),
+        )
         if run.failure:
             return {
                 "passed": False,

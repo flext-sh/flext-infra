@@ -295,10 +295,13 @@ class FlextInfraCodegenMiseToolchainProof(FlextInfraCodegenExecution[bool]):
             The resulting ``p.Result[str]``.
 
         """
-        run = u.Cli.run_raw(
+        run = u.Cli.run(
             (str(mise_binary), "-C", str(self.repository_root), *arguments),
-            cwd=self.repository_root,
-            timeout=c.Infra.TIMEOUT_SHORT,
+            m.Cli.RunRequest(
+                cwd=self.repository_root,
+                timeout=c.Infra.TIMEOUT_SHORT,
+                check=False,
+            ),
         )
         if run.failure:
             return r[str].from_failure(run)
