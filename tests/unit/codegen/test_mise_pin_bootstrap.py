@@ -436,8 +436,7 @@ class TestsFlextInfraMisePinBootstrap:
         shown = tm.ok(
             u.Cli.run(
                 [reader, "trust", "--show"],
-                cwd=tmp_path,
-                options=m.Cli.ProcessOptions(env=environment),
+                m.Cli.RunRequest(check=False, cwd=tmp_path, env=environment),
             ),
         )
         tm.that(shown.stdout, has=": trusted")
@@ -506,7 +505,7 @@ class TestsFlextInfraMisePinBootstrap:
         installed = tm.ok(
             u.Cli.run(
                 [str(host_mise), "--version"],
-                options=m.Cli.ProcessOptions(env=self.environment(tmp_path)),
+                m.Cli.RunRequest(check=False, env=self.environment(tmp_path)),
             ),
         ).stdout.split()[0]
         toolchain = config.Infra.codegen.toolchain.model_copy(

@@ -285,8 +285,9 @@ class TestsFlextInfraGateAdmission:
                     "--argv=-c",
                     f"--argv={program}",
                 ],
-                timeout=10,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    timeout=10,
                     env={
                         **cls._environment(tmp_path, "normal"),
                         f"{env_prefix}LOGGING_PROFILE": "json",

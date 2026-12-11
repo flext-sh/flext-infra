@@ -79,8 +79,11 @@ class FlextInfraDepsDetectionRunners:
                 "--python",
                 str(venv_bin.parent),
             ],
-            cwd=repository_root,
-            timeout=c.Infra.TIMEOUT_SHORT,
+            m.Cli.RunRequest(
+                check=False,
+                cwd=repository_root,
+                timeout=c.Infra.TIMEOUT_SHORT,
+            ),
         )
         if result.failure:
             return r[tuple[Sequence[str], int]].from_failure(result)

@@ -690,8 +690,9 @@ class TestsFlextInfraSemanticPhaseContract:
                         "print(value, unrelated, owner)"
                     ),
                 ],
-                cwd=root,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=root,
                     env={
                         c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(
                             root / c.Infra.DEFAULT_SRC_DIR,

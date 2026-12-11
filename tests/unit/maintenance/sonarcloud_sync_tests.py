@@ -117,7 +117,8 @@ class TestsFlextInfraSonarcloudSettingsSync:
                     "--repository-root",
                     str(repository_root),
                 ],
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
                     env={"COLUMNS": "200", **(env or {})},
                     remove_env_keys=() if env else ("SONAR_TOKEN",),
                 ),

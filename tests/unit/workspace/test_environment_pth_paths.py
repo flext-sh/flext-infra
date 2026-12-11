@@ -262,7 +262,10 @@ class TestsFlextInfraEnvironmentPthPaths:
                     str(fixture_tree("environment-pth-paths") / "site_probe.py"),
                     str(site_packages),
                 ),
-                cwd=tmp_path,
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=tmp_path,
+                ),
             )
         )
         tm.that(

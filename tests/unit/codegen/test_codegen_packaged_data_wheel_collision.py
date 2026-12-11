@@ -749,7 +749,10 @@ class TestsFlextInfraCodegenPackagedDataWheel:
                         f"print(payload == Path({str(manifest)!r}).read_bytes())\n"
                     ),
                 ],
-                cwd=consumer_root,
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=consumer_root,
+                ),
             ),
         )
         tm.that(u.Cli.process_succeeded(consumer.outcome), eq=True, msg=consumer.stderr)

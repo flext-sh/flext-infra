@@ -248,7 +248,10 @@ class TestsFlextInfraLazyInitRuntime:
                         "assert Exported.marker is True\n"
                     ),
                 ),
-                cwd=package.parent,
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=package.parent,
+                ),
             )
         )
         tm.that(u.Cli.process_succeeded(result.outcome), eq=True, msg=result.stderr)

@@ -154,8 +154,9 @@ class TestsFlextInfraRefactorImportNormalization(
                         "assert literal == 'files'"
                     ),
                 ),
-                cwd=project,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest(
+                    check=False, cwd=project, env={"PYTHONPATH": str(package.parent)}
+                ),
             )
         )
         tm.ok(u.Cli.process_succeeded(result.outcome))
@@ -250,8 +251,9 @@ class TestsFlextInfraRefactorImportNormalization(
                         "assert annotate(value) == value"
                     ),
                 ),
-                cwd=project,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest(
+                    check=False, cwd=project, env={"PYTHONPATH": str(package.parent)}
+                ),
             )
         )
         tm.ok(u.Cli.process_succeeded(result.outcome))
@@ -423,8 +425,9 @@ class TestsFlextInfraRefactorImportNormalization(
                         "assert type(instance) is FlextTestProjectService is provider"
                     ),
                 ),
-                cwd=project,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=project,
                     env={"PYTHONPATH": str(package.parent)},
                 ),
             ),
@@ -465,8 +468,9 @@ class TestsFlextInfraRefactorImportNormalization(
                         "assert Generic.__type_params__[0].__bound__ is t.JsonPayload"
                     ),
                 ),
-                cwd=project,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest(
+                    check=False, cwd=project, env={"PYTHONPATH": str(package.parent)}
+                ),
             ),
         )
         tm.ok(u.Cli.process_succeeded(result.outcome))
@@ -512,8 +516,9 @@ class TestsFlextInfraRefactorImportNormalization(
                         "'x'"
                     ),
                 ),
-                cwd=project,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest(
+                    check=False, cwd=project, env={"PYTHONPATH": str(package.parent)}
+                ),
             ),
         )
         tm.ok(u.Cli.process_succeeded(result.outcome))
@@ -557,8 +562,9 @@ class TestsFlextInfraRefactorImportNormalization(
                         "'native-value'"
                     ),
                 ),
-                cwd=project,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest(
+                    check=False, cwd=project, env={"PYTHONPATH": str(package.parent)}
+                ),
             ),
         )
         tm.ok(u.Cli.process_succeeded(result.outcome))
@@ -597,8 +603,9 @@ class TestsFlextInfraRefactorImportNormalization(
                         "assert type(instance) is DemoRunner"
                     ),
                 ),
-                cwd=project,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest(
+                    check=False, cwd=project, env={"PYTHONPATH": str(package.parent)}
+                ),
             ),
         )
         tm.ok(u.Cli.process_succeeded(result.outcome))

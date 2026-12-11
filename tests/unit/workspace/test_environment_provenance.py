@@ -247,8 +247,9 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
                         ".installed_toolchain_identity())\n"
                     ),
                 ),
-                cwd=site_packages.parent,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=site_packages.parent,
                     env={"PYTHONPATH": str(site_packages)},
                 ),
             ),

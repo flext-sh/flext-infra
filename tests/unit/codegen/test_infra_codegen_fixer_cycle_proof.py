@@ -14,7 +14,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from flext_infra import infra
+from flext_infra import infra, m
 from flext_infra.codegen import FlextInfraCodegenFixer
 from tests import c, p, tm, u
 
@@ -169,15 +169,14 @@ class TestsFlextInfraCodegenFixerCycleProof:
         tm.that(len(edits), eq=1)
         tm.that(path.read_text(encoding="utf-8"), eq=original)
         path.write_text(edits[0].updated_source, encoding="utf-8")
-        output = tm.ok(
-            u.Cli.run((
-                sys.executable,
-                "-I",
-                "-c",
-                "import sys; sys.path.insert(0, sys.argv[1]); import bind_pkg.consumer",
-                str(project / "src"),
-            ))
+        command = (
+            sys.executable,
+            "-I",
+            "-c",
+            "import sys; sys.path.insert(0, sys.argv[1]); import bind_pkg.consumer",
+            str(project / "src"),
         )
+        output = tm.ok(u.Cli.run(command, m.Cli.RunRequest(check=False)))
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
 
     @staticmethod

@@ -10,7 +10,7 @@ import sys
 from typing import TYPE_CHECKING
 
 from flext_infra.codemod import FlextInfraModGateEngine
-from tests import c, p, tm, u
+from tests import c, m, p, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -69,7 +69,11 @@ class TestsFlextInfraSingleClassExportRuntime:
             f"print(type(instance) is exports.{class_name})\n"
             f"print({class_name}.__module__ == {provider!r})\n"
         )
-        consumer = tm.ok(u.Cli.run([sys.executable, "-c", probe], cwd=root))
+        consumer = tm.ok(
+            u.Cli.run(
+                [sys.executable, "-c", probe], m.Cli.RunRequest(check=False, cwd=root)
+            )
+        )
         tm.that(
             u.Cli.process_succeeded(consumer.outcome),
             eq=True,
@@ -182,7 +186,10 @@ class TestsFlextInfraSingleClassExportRuntime:
                         "print(hasattr(exports, 'ForeignDeclaration'))\n"
                     ),
                 ],
-                cwd=root,
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=root,
+                ),
             ),
         )
         tm.that(

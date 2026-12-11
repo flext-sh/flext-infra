@@ -22,7 +22,11 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
 
     @staticmethod
     def _git_stdout(repository: Path, *args: str) -> str:
-        process = tm.ok(u.Cli.run([c.Infra.GIT, *args], cwd=repository))
+        process = tm.ok(
+            u.Cli.run(
+                [c.Infra.GIT, *args], m.Cli.RunRequest(check=False, cwd=repository)
+            )
+        )
         tm.ok(u.Cli.process_succeeded(process.outcome))
         return process.stdout.strip()
 
@@ -42,8 +46,7 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
         return tm.ok(
             u.Cli.run(
                 [native_make, *args],
-                cwd=workspace,
-                options=m.Cli.ProcessOptions(env=env),
+                m.Cli.RunRequest(check=False, cwd=workspace, env=env),
             ),
         )
 

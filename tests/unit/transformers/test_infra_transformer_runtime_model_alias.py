@@ -18,7 +18,7 @@ from __future__ import annotations
 import sys
 from typing import TYPE_CHECKING
 
-from tests import c, tm, u
+from tests import c, m, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -113,7 +113,12 @@ class TestsFlextInfraRuntimeModelAlias:
             '\'{"skills": ["skill"], "rows": ["row"]}\')\n'
             "print(row.skills[0], row.rows[0])\n"
         )
-        outcome = tm.ok(u.Cli.run([sys.executable, "-c", probe], cwd=tmp_path))
+        outcome = tm.ok(
+            u.Cli.run(
+                [sys.executable, "-c", probe],
+                m.Cli.RunRequest(check=False, cwd=tmp_path),
+            )
+        )
         tm.that(outcome.stdout.strip(), eq="skill row")
 
     @staticmethod
@@ -218,7 +223,12 @@ class TestsFlextInfraRuntimeModelAlias:
             "    def read(self, callback): return callback('value')\n"
             "print(isinstance(Consumer(), Reader))\n"
         )
-        outcome = tm.ok(u.Cli.run([sys.executable, "-c", probe], cwd=tmp_path))
+        outcome = tm.ok(
+            u.Cli.run(
+                [sys.executable, "-c", probe],
+                m.Cli.RunRequest(check=False, cwd=tmp_path),
+            )
+        )
         tm.that(outcome.stdout.strip(), eq="True")
 
     @staticmethod
@@ -241,7 +251,12 @@ class TestsFlextInfraRuntimeModelAlias:
             "from resource_header import Resource\n"
             "with Resource() as value: print(value)\n"
         )
-        outcome = tm.ok(u.Cli.run([sys.executable, "-c", probe], cwd=tmp_path))
+        outcome = tm.ok(
+            u.Cli.run(
+                [sys.executable, "-c", probe],
+                m.Cli.RunRequest(check=False, cwd=tmp_path),
+            )
+        )
         tm.that(outcome.stdout.strip(), eq="value")
 
     @staticmethod
@@ -267,5 +282,10 @@ class TestsFlextInfraRuntimeModelAlias:
         )
         (tmp_path / "lexical_header.py").write_text(updated, encoding="utf-8")
         probe = "from lexical_header import Consumer\nprint(Consumer()('value'))\n"
-        outcome = tm.ok(u.Cli.run([sys.executable, "-c", probe], cwd=tmp_path))
+        outcome = tm.ok(
+            u.Cli.run(
+                [sys.executable, "-c", probe],
+                m.Cli.RunRequest(check=False, cwd=tmp_path),
+            )
+        )
         tm.that(outcome.stdout.strip(), eq="value")

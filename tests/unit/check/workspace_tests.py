@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraCli
+from flext_infra import FlextInfraCli, m
 from flext_infra.check import FlextInfraWorkspaceChecker
 from tests import c, r, tm, u
 
@@ -99,8 +99,13 @@ class TestsFlextInfraWorkspaceChecker:
             encoding="utf-8",
         )
         u.Tests.declare_workspace_projects(tmp_path, (project_dir.name,))
-        init_result = u.Cli.run([c.Infra.GIT, "init"], cwd=tmp_path)
-        add_result = u.Cli.run([c.Infra.GIT, "add", "flext-core"], cwd=tmp_path)
+        init_result = u.Cli.run(
+            [c.Infra.GIT, "init"], m.Cli.RunRequest(check=False, cwd=tmp_path)
+        )
+        add_result = u.Cli.run(
+            [c.Infra.GIT, "add", "flext-core"],
+            m.Cli.RunRequest(check=False, cwd=tmp_path),
+        )
         tm.ok(init_result)
         tm.ok(add_result)
 

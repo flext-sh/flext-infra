@@ -108,9 +108,10 @@ class TestsFlextInfraMarkdownModule:
                     "-p",
                     "flext_infra._pytest.collection",
                 ),
-                cwd=tmp_path,
-                timeout=config.Infra.tooling.tools.pytest.slow_timeout_seconds,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=tmp_path,
+                    timeout=config.Infra.tooling.tools.pytest.slow_timeout_seconds,
                     env={"PYTEST_DISABLE_PLUGIN_AUTOLOAD": c.ParserBooleanToken.ONE},
                     remove_env_keys=("PYTEST_ADDOPTS",),
                 ),

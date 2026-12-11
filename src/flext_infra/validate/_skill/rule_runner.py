@@ -11,7 +11,7 @@ from collections.abc import Mapping, MutableSequence, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from flext_infra import c, u
+from flext_infra import c, m, u
 
 if TYPE_CHECKING:
     from flext_infra import p, t
@@ -91,8 +91,11 @@ class FlextInfraValidateSkillRuleRunner:
         cmd.append(str(project_path))
         result_wrapper = u.Cli.run(
             cmd,
-            cwd=project_path,
-            timeout=c.Infra.TIMEOUT_DEFAULT,
+            m.Cli.RunRequest(
+                check=False,
+                cwd=project_path,
+                timeout=c.Infra.TIMEOUT_DEFAULT,
+            ),
         )
         if result_wrapper.failure:
             msg = result_wrapper.error or "ast-grep execution failed"
@@ -210,8 +213,11 @@ class FlextInfraValidateSkillRuleRunner:
             cmd.extend(["--mode", mode.value])
         result_wrapper = u.Cli.run(
             cmd,
-            cwd=project_path,
-            timeout=c.Infra.TIMEOUT_DEFAULT,
+            m.Cli.RunRequest(
+                check=False,
+                cwd=project_path,
+                timeout=c.Infra.TIMEOUT_DEFAULT,
+            ),
         )
         if result_wrapper.failure:
             msg = result_wrapper.error or "custom rule execution failed"

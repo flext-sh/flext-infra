@@ -83,8 +83,9 @@ class TestsLiveEditableProvenance:
                     "--repository-root",
                     str(root),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=root,
                     env={c.Infra.ENV_VAR_GITHUB_ACTIONS: ""},
                     remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                 ),
@@ -111,8 +112,9 @@ class TestsLiveEditableProvenance:
                     ),
                     package,
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=root,
                     remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                 ),
             ),
@@ -245,8 +247,9 @@ class TestsLiveEditableProvenance:
                     ),
                     f"{package}.live_probe",
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=root,
                     remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                 ),
             )

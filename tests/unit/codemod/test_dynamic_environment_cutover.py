@@ -205,7 +205,8 @@ class TestsFlextInfraDynamicEnvironmentCutover:
         output = tm.ok(
             u.Cli.run(
                 (sys.executable, "-I", str(path), mode),
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
                     env=environment,
                     remove_env_keys=(key,) if value is None else (),
                 ),

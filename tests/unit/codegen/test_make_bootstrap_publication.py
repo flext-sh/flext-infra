@@ -10,7 +10,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from flext_infra import config, infra
+from flext_infra import config, infra, m
 from flext_infra.workspace import FlextInfraBindingService
 from tests import c, p, tm, u
 
@@ -111,14 +111,17 @@ class TestsMakeBootstrapPublication:
                     str(root),
                     *(("--check-only",) if check_only else ()),
                 ),
-                cwd=root,
-                env={
-                    c.Infra.ENV_VAR_GITHUB_ACTIONS: (
-                        c.ParserBooleanToken.TRUE.value if hosted else ""
-                    ),
-                    **({} if hosted else {ci.variable: ci.value}),
-                },
-                remove_env_keys=(ci.variable,) if hosted else (),
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=root,
+                    env={
+                        c.Infra.ENV_VAR_GITHUB_ACTIONS: (
+                            c.ParserBooleanToken.TRUE.value if hosted else ""
+                        ),
+                        **({} if hosted else {ci.variable: ci.value}),
+                    },
+                    remove_env_keys=(ci.variable,) if hosted else (),
+                ),
             ),
         )
         u.Cli.emit_raw(outcome.stdout)

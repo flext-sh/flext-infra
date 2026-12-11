@@ -205,8 +205,11 @@ class FlextInfraWorkspaceFleetGaps(s[p.Infra.FleetGapsReport]):
                 "--json",
                 "number,headRefName,title,url",
             ),
-            cwd=repo_root,
-            timeout=c.Infra.TIMEOUT_SHORT,
+            m.Cli.RunRequest(
+                check=False,
+                cwd=repo_root,
+                timeout=c.Infra.TIMEOUT_SHORT,
+            ),
         )
         outcome = run.unwrap().outcome
         if not u.Cli.process_succeeded(outcome):
@@ -244,8 +247,11 @@ class FlextInfraWorkspaceFleetGaps(s[p.Infra.FleetGapsReport]):
             return 0
         listed = u.Cli.run(
             (c.Infra.GIT, "branch", "--no-merged", base.value),
-            cwd=repo_root,
-            timeout=c.Infra.TIMEOUT_SHORT,
+            m.Cli.RunRequest(
+                check=False,
+                cwd=repo_root,
+                timeout=c.Infra.TIMEOUT_SHORT,
+            ),
         )
         if listed.failure or listed.value.outcome.raw_return_code != 0:
             return 0

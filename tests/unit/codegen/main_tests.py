@@ -216,14 +216,17 @@ class TestsFlextInfraCodegenMain:
                 )
                 if item.name == "init"
             )
-            result = u.Cli.run([
-                sys.executable,
-                "-m",
-                "flext_infra",
-                c.Infra.CLI_GROUP_CODEGEN,
-                route.name,
-                "--help",
-            ])
+            result = u.Cli.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "flext_infra",
+                    c.Infra.CLI_GROUP_CODEGEN,
+                    route.name,
+                    "--help",
+                ],
+                m.Cli.RunRequest(check=False),
+            )
             tm.ok(result)
             tm.that(
                 u.Cli.process_succeeded(result.value.outcome),
@@ -274,7 +277,9 @@ class TestsFlextInfraCodegenMain:
             )
             before = pyproject.read_bytes()
             command = TestsFlextInfraCodegenMain._public_conform_command(infra_git_repo)
-            checked = u.Cli.run([*command, "check"], cwd=infra_git_repo)
+            checked = u.Cli.run(
+                [*command, "check"], m.Cli.RunRequest(check=False, cwd=infra_git_repo)
+            )
             tm.ok(checked)
             tm.that(checked.value.outcome.raw_return_code, eq=1)
             tm.that(pyproject.read_bytes(), eq=before)
@@ -291,7 +296,9 @@ class TestsFlextInfraCodegenMain:
                 )
             )
             command = TestsFlextInfraCodegenMain._public_conform_command(root)
-            applied = u.Cli.run([*command, "apply"], cwd=root)
+            applied = u.Cli.run(
+                [*command, "apply"], m.Cli.RunRequest(check=False, cwd=root)
+            )
             tm.ok(applied)
             tm.that(
                 u.Cli.process_succeeded(applied.value.outcome),
@@ -327,7 +334,9 @@ class TestsFlextInfraCodegenMain:
             )
 
             published = pyproject.read_bytes()
-            fixed_point = u.Cli.run([*command, "apply"], cwd=root)
+            fixed_point = u.Cli.run(
+                [*command, "apply"], m.Cli.RunRequest(check=False, cwd=root)
+            )
             tm.ok(fixed_point)
             tm.that(
                 u.Cli.process_succeeded(fixed_point.value.outcome),
@@ -355,7 +364,7 @@ class TestsFlextInfraCodegenMain:
             # the message, not the terminal the suite happens to run in.
             result = u.Cli.run(
                 [sys.executable, "-m", "flext_infra", "codegen", "unknown-command"],
-                options=m.Cli.ProcessOptions(env={"COLUMNS": "200"}),
+                m.Cli.RunRequest(check=False, env={"COLUMNS": "200"}),
             )
 
             tm.ok(result)

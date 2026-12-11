@@ -832,8 +832,9 @@ class TestsFlextInfraDepsGate:
                     "round_trip=True))"
                 ),
             ),
-            cwd=root,
-            options=m.Cli.ProcessOptions(
+            m.Cli.RunRequest(
+                check=False,
+                cwd=root,
                 env={
                     "PYTHONPATH": os.pathsep.join(
                         str(Path(path).absolute()) for path in sys.path

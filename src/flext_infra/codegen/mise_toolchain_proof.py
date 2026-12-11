@@ -183,9 +183,12 @@ class FlextInfraCodegenMiseToolchainProof(FlextInfraCodegenExecution[bool]):
         }
         run = u.Cli.run(
             (str(executable), *probe.arguments),
-            cwd=executable.parent,
-            timeout=c.Infra.TIMEOUT_SHORT,
-            options=m.Cli.ProcessOptions(env=scoped),
+            m.Cli.RunRequest(
+                check=False,
+                cwd=executable.parent,
+                timeout=c.Infra.TIMEOUT_SHORT,
+                env=scoped,
+            ),
         )
         if run.failure:
             return r[bool].from_failure(run)
@@ -294,8 +297,11 @@ class FlextInfraCodegenMiseToolchainProof(FlextInfraCodegenExecution[bool]):
         """
         run = u.Cli.run(
             (str(mise_binary), "-C", str(self.repository_root), *arguments),
-            cwd=self.repository_root,
-            timeout=c.Infra.TIMEOUT_SHORT,
+            m.Cli.RunRequest(
+                check=False,
+                cwd=self.repository_root,
+                timeout=c.Infra.TIMEOUT_SHORT,
+            ),
         )
         if run.failure:
             return r[str].from_failure(run)

@@ -170,8 +170,9 @@ class TestsFlextInfraCodegenMakeMemberRuntime:
         native = tm.ok(
             u.Cli.run(
                 (u.Tests.managed_uv(), "workspace", "dir", "--project", str(member)),
-                cwd=member,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=member,
                     remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                 ),
             )
@@ -232,8 +233,9 @@ class TestsFlextInfraCodegenMakeMemberRuntime:
                         ".",
                         *command,
                     ),
-                    cwd=entry,
-                    options=m.Cli.ProcessOptions(
+                    m.Cli.RunRequest(
+                        check=False,
+                        cwd=entry,
                         remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                     ),
                 ),

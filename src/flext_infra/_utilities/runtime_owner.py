@@ -155,9 +155,10 @@ class FlextInfraUtilitiesRuntimeOwner(FlextInfraUtilitiesProjectRoot):
             return result_type.from_failure(binary)
         discovered = u.Cli.run(
             (str(binary.value), "workspace", "dir", "--project", str(project_root)),
-            cwd=project_root,
-            timeout=c.Infra.TIMEOUT_SHORT,
-            options=m.Cli.ProcessOptions(
+            m.Cli.RunRequest(
+                check=False,
+                cwd=project_root,
+                timeout=c.Infra.TIMEOUT_SHORT,
                 env={"MISE_AUTO_INSTALL": c.ParserBooleanToken.ZERO},
                 remove_env_keys=config.Infra.codegen.make.native_environment_unset,
             ),

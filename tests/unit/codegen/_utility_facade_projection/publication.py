@@ -258,8 +258,9 @@ class UtilityFacadePublication(UtilityFacadeOwnerPublication):
                         "print(list(u()))"
                     ),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest(
+                    check=False, cwd=root, env={"PYTHONPATH": str(package.parent)}
+                ),
             ),
         )
         tm.that(u.Cli.process_succeeded(result.outcome), eq=True, msg=result.stderr)
@@ -358,8 +359,9 @@ class UtilityFacadePublication(UtilityFacadeOwnerPublication):
                         "assert not hasattr(p.Sample, 'Unused')\n"
                     ),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest(
+                    check=False, cwd=root, env={"PYTHONPATH": str(package.parent)}
+                ),
             ),
         )
         tm.that(u.Cli.process_succeeded(result.outcome), eq=True, msg=result.stderr)
@@ -486,8 +488,9 @@ class UtilityFacadePublication(UtilityFacadeOwnerPublication):
                         "print('protocol-proven')\n"
                     ),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest(
+                    check=False, cwd=root, env={"PYTHONPATH": str(package.parent)}
+                ),
             ),
         )
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
@@ -805,8 +808,9 @@ class UtilityFacadePublication(UtilityFacadeOwnerPublication):
         result = tm.ok(
             u.Cli.run(
                 [sys.executable, str(entrypoint)],
-                cwd=root,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest(
+                    check=False, cwd=root, env={"PYTHONPATH": str(package.parent)}
+                ),
             ),
         )
         tm.that(

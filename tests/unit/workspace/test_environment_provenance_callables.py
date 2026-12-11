@@ -258,7 +258,10 @@ class TestsFlextInfraWorkspaceEnvironmentProvenanceCallables:
                     str(root),
                     package_name,
                 ],
-                cwd=root,
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=root,
+                ),
             ),
         )
         tm.that(

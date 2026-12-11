@@ -103,8 +103,9 @@ class TestsFlextInfraUtilitiesHermeticGit:
                 "--project",
                 str(root),
             ],
-            cwd=root,
-            options=m.Cli.ProcessOptions(
+            m.Cli.RunRequest(
+                check=False,
+                cwd=root,
                 env={
                     **(git_environment or {}),
                     "GIT_ALLOW_PROTOCOL": "file",
@@ -459,8 +460,9 @@ class TestsFlextInfraUtilitiesHermeticGit:
             probe = tm.ok(
                 u.Cli.run(
                     [c.Infra.GIT, "cat-file", "--batch-check"],
-                    cwd=database,
-                    options=m.Cli.ProcessOptions(
+                    m.Cli.RunRequest(
+                        check=False,
+                        cwd=database,
                         input_data="".join(f"{sha}^{{commit}}\n" for sha in pending),
                     ),
                 ),

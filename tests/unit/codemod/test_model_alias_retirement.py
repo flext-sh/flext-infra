@@ -10,7 +10,7 @@ import sys
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
-from tests import c, tm, u
+from tests import c, m, tm, u
 
 pytestmark = c.Tests.MARK.slow
 
@@ -123,36 +123,35 @@ class TestsFlextInfraModelAliasRetirement:
         consumer = (package / "consumer.py").read_text(encoding="utf-8")
         tm.ok('PAYLOAD = "RedundantRelay.First"' in consumer)
         tm.ok('Literal["RedundantRelay.Second"]' in consumer)
-        result = tm.ok(
-            u.Cli.run((
-                sys.executable,
-                "-c",
-                (
-                    f"import sys; sys.path.insert(0, {str(package.parent)!r}); "
-                    f"from {package.name} import consumer; "
-                    f"from {package.name}._models.payload import CanonicalPayloads; "
-                    "from typing import get_type_hints; "
-                    "assert consumer.first.__annotations__['value'] "
-                    "is CanonicalPayloads.First; "
-                    "assert get_type_hints(consumer.forward)['return'] "
-                    "is CanonicalPayloads.Second; "
-                    "assert type(consumer.first("
-                    "CanonicalPayloads.First(value=1))) "
-                    "is CanonicalPayloads.Second"
+        command = (
+            sys.executable,
+            "-c",
+            (
+                f"import sys; sys.path.insert(0, {str(package.parent)!r}); "
+                f"from {package.name} import consumer; "
+                f"from {package.name}._models.payload import CanonicalPayloads; "
+                "from typing import get_type_hints; "
+                "assert consumer.first.__annotations__['value'] "
+                "is CanonicalPayloads.First; "
+                "assert get_type_hints(consumer.forward)['return'] "
+                "is CanonicalPayloads.Second; "
+                "assert type(consumer.first("
+                "CanonicalPayloads.First(value=1))) "
+                "is CanonicalPayloads.Second"
+                + (
+                    "; import typing; "
+                    "assert consumer.__all__ is typing.__all__"
                     + (
-                        "; import typing; "
-                        "assert consumer.__all__ is typing.__all__"
-                        + (
-                            "; assert consumer.PUBLIC_EXPORTS is typing.__all__"
-                            if export_usage
-                            else ""
-                        )
-                        if export_usage is not None
+                        "; assert consumer.PUBLIC_EXPORTS is typing.__all__"
+                        if export_usage
                         else ""
                     )
-                ),
-            ))
+                    if export_usage is not None
+                    else ""
+                )
+            ),
         )
+        result = tm.ok(u.Cli.run(command, m.Cli.RunRequest(check=False)))
         tm.ok(u.Cli.process_succeeded(result.outcome))
 
     @c.Tests.MARK.parametrize(

@@ -93,12 +93,13 @@ class FlextInfraUtilitiesPromotedExecution(FlextInfraUtilitiesPromotedInvocation
             argv = (bash, str(command.path))
         result = u.Cli.run(
             argv,
-            cwd=project_root,
-            options=m.Cli.ProcessOptions(
+            m.Cli.RunRequest(
+                check=False,
+                cwd=project_root,
                 env=env,
                 remove_env_keys=(c.Infra.ORCHESTRATOR_ENV_PYTHONPATH,),
+                output=c.Cli.ProcessOutputMode.INHERIT,
             ),
-            capture=False,
         )
         if result.failure:
             # The process error is literal text, never a message template.

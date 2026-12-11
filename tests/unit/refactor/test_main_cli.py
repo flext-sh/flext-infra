@@ -573,7 +573,10 @@ class TestsFlextInfraRefactorMainCli:
                         "print(sample_pkg.helper_used(2))"
                     ),
                 ],
-                cwd=workspace / "src",
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=workspace / "src",
+                ),
             ),
         )
         tm.that(probe.stdout.splitlines(), eq=["2", "4"])

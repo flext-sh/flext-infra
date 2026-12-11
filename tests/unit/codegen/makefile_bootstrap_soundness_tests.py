@@ -412,8 +412,9 @@ class TestsFlextInfraMakefileBootstrapSoundness:
                     ),
                     str(invoked),
                 ),
-                cwd=caller,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=caller,
                     env=context_env,
                     remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                 ),
@@ -470,8 +471,11 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         created = tm.ok(
             u.Cli.run(
                 [str(binary), "venv", "--python", sys.executable, str(environment)],
-                cwd=environment.parent,
-                options=native_options,
+                m.Cli.RunRequest.model_validate({
+                    **native_options.model_dump(),
+                    "check": False,
+                    "cwd": environment.parent,
+                }),
             ),
         )
         tm.that(
@@ -513,8 +517,9 @@ class TestsFlextInfraMakefileBootstrapSoundness:
                     ),
                     str(project),
                 ),
-                cwd=cwd,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=cwd,
                     env=env,
                     remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                 ),
@@ -685,8 +690,11 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         provisioned = tm.ok(
             u.Cli.run(
                 [str(binary), "venv", "--python", sys.executable, str(environment)],
-                cwd=project,
-                options=native_options,
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=project,
+                    options=native_options,
+                ),
             ),
         )
         tm.that(
@@ -781,8 +789,9 @@ class TestsFlextInfraMakefileBootstrapSoundness:
                     "--resolve-git-dir",
                     str(marker),
                 ],
-                cwd=boundary,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=boundary,
                     remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                 ),
             ),
@@ -895,8 +904,11 @@ class TestsFlextInfraMakefileBootstrapSoundness:
                     sys.executable,
                     str(environment),
                 ],
-                cwd=root,
-                options=native_options,
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=root,
+                    options=native_options,
+                ),
             ),
         )
         tm.that(

@@ -9,7 +9,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from tests import c, tm, u
+from tests import c, m, tm, u
 
 pytestmark = c.Tests.MARK.slow
 
@@ -45,7 +45,7 @@ class TestsFlextInfraLazyInitProcessing:
         tm.that(result, eq=0)
         tm.that(content, contains='"m": ".models"')
         tm.that(content, contains="install_lazy_exports(")
-        tm.that(content, contains='__all__ = ("m",)')
+        tm.that(content, contains='__all__ = ("FlextTestsModels", "m")')
         compile(content, "__init__.py", "exec")
 
     @staticmethod
@@ -139,7 +139,10 @@ class TestsFlextInfraLazyInitProcessing:
                 "--check",
                 *(str(path) for path in generated_paths),
             ],
-            cwd=repository_root,
+            m.Cli.RunRequest(
+                check=False,
+                cwd=repository_root,
+            ),
         ).unwrap()
         u.Cli.run(
             [
@@ -148,7 +151,10 @@ class TestsFlextInfraLazyInitProcessing:
                 "--no-fix",
                 *(str(path) for path in generated_paths),
             ],
-            cwd=repository_root,
+            m.Cli.RunRequest(
+                check=False,
+                cwd=repository_root,
+            ),
         ).unwrap()
         check_result = u.Tests.run_lazy_init(repository_root, check_only=True)
         after = tuple(path.read_bytes() for path in generated_paths)

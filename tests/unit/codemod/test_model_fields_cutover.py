@@ -9,7 +9,7 @@ from __future__ import annotations
 import sys
 from typing import TYPE_CHECKING
 
-from flext_infra import infra
+from flext_infra import infra, m
 from tests import c, tm, u
 
 pytestmark = c.Tests.MARK.slow
@@ -82,7 +82,9 @@ class TestsFlextInfraModelFieldsCutover:
             )
         tm.that(remaining, empty=True)
         path.write_text(edits[0].updated_source, encoding="utf-8")
-        outcome = tm.ok(u.Cli.run((sys.executable, "-I", str(path))))
+        outcome = tm.ok(
+            u.Cli.run((sys.executable, "-I", str(path)), m.Cli.RunRequest(check=False))
+        )
         tm.that(outcome.exit_code, eq=0)
         tm.that(outcome.stderr, eq="")
 
@@ -250,7 +252,9 @@ class TestsFlextInfraModelFieldsCutover:
             in updated
         )
         path.write_text(updated, encoding="utf-8")
-        outcome = tm.ok(u.Cli.run((sys.executable, "-I", str(path))))
+        outcome = tm.ok(
+            u.Cli.run((sys.executable, "-I", str(path)), m.Cli.RunRequest(check=False))
+        )
         tm.that(outcome.exit_code, eq=0)
         tm.that(outcome.stderr, eq="")
 

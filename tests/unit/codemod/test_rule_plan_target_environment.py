@@ -42,8 +42,9 @@ class TestsFlextInfraRulePlanTargetEnvironment:
         observed = tm.ok(
             u.Cli.run(
                 (sys.executable, "-c", probe),
-                cwd=project,
-                options=m.Cli.ProcessOptions(env={"RUNTIME_ROOT": str(project)}),
+                m.Cli.RunRequest(
+                    check=False, cwd=project, env={"RUNTIME_ROOT": str(project)}
+                ),
             )
         )
         tm.that(observed.stdout, has="target repository environment is not provisioned")

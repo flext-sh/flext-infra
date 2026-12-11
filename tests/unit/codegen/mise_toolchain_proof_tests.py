@@ -130,8 +130,11 @@ class TestsFlextInfraMiseToolchainProof:
                     "where",
                     entry.selector or entry.name,
                 ),
-                cwd=root,
-                timeout=c.Infra.TIMEOUT_SHORT,
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=root,
+                    timeout=c.Infra.TIMEOUT_SHORT,
+                ),
             )
         )
         tm.ok(u.Cli.process_succeeded(installation.outcome))
@@ -170,16 +173,17 @@ class TestsFlextInfraMiseToolchainProof:
                     "--uv-executable",
                     str(binary),
                 ),
-                cwd=root,
-                timeout=c.Infra.TIMEOUT_DEFAULT,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=root,
+                    timeout=c.Infra.TIMEOUT_DEFAULT,
                     env={
                         "MISE_LOCKED": c.ParserBooleanToken.ONE,
                         c.Infra.MISE_CEILING_PATHS: str(root.parent),
                         "MISE_CONFIG_DIR": str(tmp_path),
                         "MISE_SYSTEM_CONFIG_DIR": str(tmp_path),
                         "MISE_GLOBAL_CONFIG_FILE": str(tmp_path / "config.toml"),
-                    }
+                    },
                 ),
             ),
         )

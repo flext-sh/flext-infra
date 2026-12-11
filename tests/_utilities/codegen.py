@@ -367,19 +367,17 @@ class TestsFlextInfraUtilitiesCodegen(
                 msg = "An installed project probe cannot inject Python source paths"
                 raise ValueError(msg)
             command = [str(u.Infra.runtime_python(runtime_root)), "-I", "-c", probe]
-            options = m.Cli.ProcessOptions(remove_env_keys=("PYTHONPATH", "PYTHONHOME"))
+            request = m.Cli.RunRequest(
+                check=False,
+                cwd=cwd,
+                remove_env_keys=("PYTHONPATH", "PYTHONHOME"),
+            )
         else:
             probe_env = dict(os.environ)
             probe_env["PYTHONPATH"] = os.pathsep.join(python_paths)
             command = [sys.executable, "-c", probe]
-            options = m.Cli.ProcessOptions(env=probe_env)
-        result = tm.ok(
-            u.Cli.run(
-                [*command, *arguments],
-                options=options,
-                cwd=cwd,
-            ),
-        )
+            request = m.Cli.RunRequest(check=False, cwd=cwd, env=probe_env)
+        result = tm.ok(u.Cli.run([*command, *arguments], request))
         return result.stdout.splitlines()
 
     @staticmethod

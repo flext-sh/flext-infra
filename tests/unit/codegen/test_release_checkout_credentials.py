@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import c, t, tm, u
+from tests import c, m, t, tm, u
 
 
 class TestsFlextInfraReleaseCheckoutCredentials:
@@ -254,7 +254,10 @@ class TestsFlextInfraReleaseCheckoutCredentials:
             "GITHUB_OUTPUT": str(output),
         }):
             process = tm.ok(
-                u.Cli.run(["bash", "-eu", "-c", str(classify["run"])], cwd=root)
+                u.Cli.run(
+                    ["bash", "-eu", "-c", str(classify["run"])],
+                    m.Cli.RunRequest(check=False, cwd=root),
+                )
             )
         tm.that(u.Cli.process_succeeded(process.outcome), eq=succeeds)
         if succeeds:

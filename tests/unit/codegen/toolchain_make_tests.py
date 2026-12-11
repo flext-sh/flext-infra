@@ -72,7 +72,10 @@ class TestsFlextInfraToolchainMake:
         observed = tm.ok(
             u.Cli.run(
                 ["/bin/sh", "-c", '"$1" --version', "sh", str(bootstrap)],
-                cwd=project,
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=project,
+                ),
             ),
         )
         tm.fail(u.Cli.process_succeeded(observed.outcome))
@@ -120,8 +123,9 @@ class TestsFlextInfraToolchainMake:
         process = tm.ok(
             u.Cli.run(
                 [str(native_make), *flags, "help", f"MAKE_COMMAND={c.Infra.MAKE}"],
-                cwd=project,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=project,
                     env=environment,
                     remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                 ),
@@ -166,8 +170,9 @@ class TestsFlextInfraToolchainMake:
         process = tm.ok(
             u.Cli.run(
                 [c.Infra.MAKE, "-pn", "help"],
-                cwd=project,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=project,
                     env=environment,
                     remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                 ),
@@ -218,8 +223,9 @@ class TestsFlextInfraToolchainMake:
         process = tm.ok(
             u.Cli.run(
                 [c.Infra.MAKE, "-pn", "help"],
-                cwd=project,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=project,
                     env={
                         ci.variable: "caller-value",
                         "GITHUB_ACTIONS": "",
@@ -251,8 +257,9 @@ class TestsFlextInfraToolchainMake:
         process = tm.ok(
             u.Cli.run(
                 [c.Infra.MAKE, "-pn", "help"],
-                cwd=project,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=project,
                     env={
                         ci.variable: "caller-value",
                         "GITHUB_ACTIONS": "",

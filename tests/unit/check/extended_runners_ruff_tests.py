@@ -143,7 +143,12 @@ class TestsFlextInfraRealGateRunners:
             ),
         )
         after = gate.check(project_dir, self.make_ctx(tmp_path))
-        emitted = tm.ok(u.Cli.run([sys.executable, str(script)], cwd=project_dir))
+        emitted = tm.ok(
+            u.Cli.run(
+                [sys.executable, str(script)],
+                m.Cli.RunRequest(check=False, cwd=project_dir),
+            )
+        )
 
         tm.that(len(after.issues), lt=len(before.issues))
         tm.ok(not after.result.passed)
@@ -203,7 +208,10 @@ class TestsFlextInfraRealGateRunners:
                         "from fix_imports.report import render; print(render())"
                     ),
                 ],
-                cwd=project_dir,
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=project_dir,
+                ),
             ),
         )
 

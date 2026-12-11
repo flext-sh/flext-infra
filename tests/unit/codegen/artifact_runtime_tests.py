@@ -263,8 +263,11 @@ class TestsArtifactRuntime:
                 # uv compiles the consumer's bytecode in parallel at install;
                 # otherwise every probe process compiles it serially on import.
                 [uv, "sync", "--frozen", "--no-default-groups", "--compile-bytecode"],
-                cwd=consumer,
-                options=consumer_options,
+                m.Cli.RunRequest.model_validate({
+                    **consumer_options.model_dump(),
+                    "check": False,
+                    "cwd": consumer,
+                }),
             ),
         )
         python = environment / "bin" / c.Infra.PYTHON

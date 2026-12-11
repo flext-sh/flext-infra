@@ -189,10 +189,11 @@ class TestsFlextInfraUtilitiesToolingFixture:
                         str(output),
                         *arguments,
                     ),
-                    cwd=output.parent,
-                    timeout=config.Infra.tooling.tools.pytest.run_timeout_seconds,
-                    options=m.Cli.ProcessOptions(
-                        env={c.Infra.PYTEST_PROFILE_CHILD_ROOT_ENV: str(output.parent)}
+                    m.Cli.RunRequest(
+                        check=False,
+                        cwd=output.parent,
+                        timeout=config.Infra.tooling.tools.pytest.run_timeout_seconds,
+                        env={c.Infra.PYTEST_PROFILE_CHILD_ROOT_ENV: str(output.parent)},
                     ),
                 ),
             )
@@ -773,8 +774,9 @@ class TestsFlextInfraUtilitiesToolingFixture:
         with TemporaryDirectory(prefix="flext-gh-") as gh_config:
             return u.Cli.run(
                 [c.Infra.MAKE, *args],
-                cwd=cwd,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=cwd,
                     env={
                         "GH_CONFIG_DIR": gh_config,
                         "DBUS_SESSION_BUS_ADDRESS": "disabled:",
@@ -790,8 +792,12 @@ class TestsFlextInfraUtilitiesToolingFixture:
                         if (env is None or key not in env)
                         and (private_env is None or key not in private_env)
                     ),
+                    output=(
+                        c.Cli.ProcessOutputMode.TEXT
+                        if capture
+                        else c.Cli.ProcessOutputMode.INHERIT
+                    ),
                 ),
-                capture=capture,
             )
 
     @staticmethod

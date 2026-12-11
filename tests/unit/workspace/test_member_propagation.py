@@ -247,7 +247,9 @@ class TestsFlextInfraWorkspaceMemberPropagation:
             tm.that(self._published(tmp_path, self.SETTLED), eq="")
             tm.ok(self._on_clean_base(settled))
             help_output = tm.ok(
-                u.Cli.run([c.Infra.MAKE, "help"], cwd=settled),
+                u.Cli.run(
+                    [c.Infra.MAKE, "help"], m.Cli.RunRequest(check=False, cwd=settled)
+                ),
             )
             tm.ok(u.Cli.process_succeeded(help_output.outcome))
             tm.that(help_output.stdout, lacks="propagate")

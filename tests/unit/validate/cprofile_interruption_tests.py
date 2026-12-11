@@ -13,7 +13,7 @@ import signal
 import sys
 from pathlib import Path
 
-from flext_infra import FlextInfraFlextInfraPytest
+from flext_infra import FlextInfraFlextInfraPytest, m
 from tests import c, tm, u
 
 pytestmark = c.Tests.MARK.slow
@@ -61,7 +61,10 @@ class TestsFlextInfraCProfileInterruption:
             "assert output.read_bytes() == before\n"
         )
         result = tm.ok(
-            u.Cli.run((sys.executable, "-c", script, str(output)), cwd=tmp_path)
+            u.Cli.run(
+                (sys.executable, "-c", script, str(output)),
+                m.Cli.RunRequest(check=False, cwd=tmp_path),
+            )
         )
         tm.ok(u.Cli.process_succeeded(result.outcome), msg=result.stderr)
 
@@ -139,7 +142,10 @@ class TestsFlextInfraCProfileInterruption:
             "runpy.run_module('flext_infra', run_name='__main__')\n"
         )
         terminated = tm.ok(
-            u.Cli.run((sys.executable, "-c", consumer, str(output)), cwd=tmp_path)
+            u.Cli.run(
+                (sys.executable, "-c", consumer, str(output)),
+                m.Cli.RunRequest(check=False, cwd=tmp_path),
+            )
         )
         tm.that(
             terminated.outcome.raw_return_code,

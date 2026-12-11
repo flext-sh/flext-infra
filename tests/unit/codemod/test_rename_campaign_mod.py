@@ -101,6 +101,7 @@ class TestsFlextInfraRenameCampaignMod:
                     "csv:campaign",
                     *(() if apply else ("--check",)),
                 ),
+                m.Cli.RunRequest(check=False),
             ),
         )
         tm.that(u.Cli.process_succeeded(result.outcome), eq=apply, msg=result.stderr)
@@ -122,7 +123,10 @@ class TestsFlextInfraRenameCampaignMod:
                         "print(ModWorkspaceSample.PAYLOAD)"
                     ),
                 ),
-                cwd=mod_workspace,
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=mod_workspace,
+                ),
             ),
         )
         tm.that(consumer.stdout, eq="campaign_token\n")
@@ -223,6 +227,7 @@ class TestsFlextInfraRenameCampaignMod:
                     "--rule",
                     "csv:campaign",
                 ),
+                m.Cli.RunRequest(check=False),
             ),
         )
         tm.that(u.Cli.process_succeeded(result.outcome), eq=True, msg=result.stderr)
@@ -240,7 +245,10 @@ class TestsFlextInfraRenameCampaignMod:
                         "print(ModWorkspaceSample.values())"
                     ),
                 ),
-                cwd=mod_workspace,
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=mod_workspace,
+                ),
             ),
         )
         tm.that(consumer.stdout, eq="('configured', 'service')\n")
@@ -330,6 +338,7 @@ class TestsFlextInfraRenameCampaignMod:
                     "--repository-root",
                     str(mod_workspace),
                 ),
+                m.Cli.RunRequest(check=False),
             ),
         )
         tm.fail(u.Cli.process_succeeded(result.outcome))
@@ -382,6 +391,7 @@ class TestsFlextInfraRenameCampaignMod:
                     "--repository-root",
                     str(mod_workspace),
                 ),
+                m.Cli.RunRequest(check=False),
             ),
         )
         tm.fail(u.Cli.process_succeeded(result.outcome))

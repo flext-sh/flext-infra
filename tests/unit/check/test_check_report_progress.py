@@ -143,8 +143,11 @@ class TestsFlextInfraCheckReportProgress:
                     str(reports),
                     refusal,
                 ),
-                cwd=workspace,
-                timeout=config.Infra.tooling.tools.pytest.run_timeout_seconds,
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=workspace,
+                    timeout=config.Infra.tooling.tools.pytest.run_timeout_seconds,
+                ),
             ),
         )
 

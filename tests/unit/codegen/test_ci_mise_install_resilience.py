@@ -77,8 +77,9 @@ class TestsFlextInfraCiMiseInstallResilience:
         process = tm.ok(
             u.Cli.run(
                 ["bash", "-c", self._rendered_step()],
-                cwd=project,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=project,
                     env={
                         "PATH": "/usr/bin:/bin",
                         "HOME": str(home),

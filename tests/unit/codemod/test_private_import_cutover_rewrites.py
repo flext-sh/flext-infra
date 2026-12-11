@@ -11,7 +11,7 @@ import sys
 from collections.abc import MutableMapping
 from pathlib import Path
 
-from tests import c, tm, u
+from tests import c, m, tm, u
 from tests.unit.codemod.private_import_cutover_support import (
     TestsFlextInfraFacadeNaming,
     TestsFlextInfraPrivateImportCutoverSupport,
@@ -90,7 +90,10 @@ class TestsFlextInfraPrivateImportCutoverRewrites(
                     str(package.parent),
                     str(consumer_path),
                 ],
-                cwd=tmp_path,
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=tmp_path,
+                ),
             ),
         )
         tm.ok(u.Cli.process_succeeded(executed.outcome))
@@ -527,7 +530,10 @@ class TestsFlextInfraPrivateImportCutoverRewrites(
                     str(package.parent),
                     str(consumer_path),
                 ],
-                cwd=tmp_path,
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=tmp_path,
+                ),
             ),
         )
         tm.ok(u.Cli.process_succeeded(executed.outcome))

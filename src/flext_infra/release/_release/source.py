@@ -200,9 +200,10 @@ class FlextInfraReleaseReleaseSource(FlextInfraReleaseReleaseArtifact):
                 "--ignore-gitleaks-allow",
                 str(stage_path),
             ],
-            cwd=gitleaks_config.parent,
-            timeout=c.Infra.TIMEOUT_LONG,
-            options=m.Cli.ProcessOptions(
+            m.Cli.RunRequest(
+                check=False,
+                cwd=gitleaks_config.parent,
+                timeout=c.Infra.TIMEOUT_LONG,
                 remove_env_keys=c.Infra.GITLEAKS_POLICY_ENV_KEYS,
             ),
         )

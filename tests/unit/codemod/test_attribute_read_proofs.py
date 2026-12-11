@@ -70,9 +70,12 @@ class TestsFlextInfraAttributeReadProofs:
                         "c.HANDLER_ATTR).command.__qualname__)"
                     ),
                 ),
-                cwd=root,
-                timeout=c.Infra.TIMEOUT_SHORT,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=root,
+                    timeout=c.Infra.TIMEOUT_SHORT,
+                    env={"PYTHONPATH": str(package.parent)},
+                ),
             )
         )
         return result.stdout

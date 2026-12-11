@@ -56,7 +56,11 @@ class TestsFlextInfraGitFacet(_NativeGitHistory):
             The resulting ``set[str]``.
 
         """
-        processes = tm.ok(u.Cli.run(["ps", "-A", "-o", "ppid=,pid=,args="]))
+        processes = tm.ok(
+            u.Cli.run(
+                ["ps", "-A", "-o", "ppid=,pid=,args="], m.Cli.RunRequest(check=False)
+            )
+        )
         owner = str(os.getpid())
         readers: set[str] = set()
         for line in processes.stdout.splitlines():
@@ -181,12 +185,18 @@ class TestsFlextInfraGitFacet(_NativeGitHistory):
         )
         tm.fail(removed.value)
         native_tree = tm.ok(
-            u.Cli.run((c.Infra.GIT, "write-tree"), cwd=repository),
+            u.Cli.run(
+                (c.Infra.GIT, "write-tree"),
+                m.Cli.RunRequest(check=False, cwd=repository),
+            ),
         ).stdout.strip()
         native_artifact = tm.ok(
             u.Cli.run(
                 (c.Infra.GIT, "ls-tree", native_tree, "--", artifact.name),
-                cwd=repository,
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=repository,
+                ),
             ),
         )
         tm.that(native_artifact.stdout, eq="")

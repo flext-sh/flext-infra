@@ -73,14 +73,18 @@ class TestsFlextInfraCProfileCli:
         occupied.mkdir()
         reference = tm.ok(
             u.Cli.run(
-                (sys.executable, "-m", "flext_infra", *arguments), cwd=tmp_path
+                (sys.executable, "-m", "flext_infra", *arguments),
+                m.Cli.RunRequest(check=False, cwd=tmp_path),
             )
         )
         profiled = tm.ok(
             u.Cli.run(
                 (sys.executable, "-m", "flext_infra", *arguments),
-                cwd=tmp_path,
-                env={"FLEXT_INFRA_PROFILE_OUTPUT": str(occupied)},
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=tmp_path,
+                    env={"FLEXT_INFRA_PROFILE_OUTPUT": str(occupied)},
+                ),
             )
         )
         tm.that(profiled.stdout, eq=reference.stdout)
@@ -112,14 +116,20 @@ class TestsFlextInfraCProfileCli:
         reference = tm.ok(
             u.Cli.run(
                 (sys.executable, "-c", consumer, "flext_infra", "--help"),
-                cwd=tmp_path,
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=tmp_path,
+                ),
             )
         )
         profiled = tm.ok(
             u.Cli.run(
                 (sys.executable, "-c", consumer, "flext_infra", "--help"),
-                cwd=tmp_path,
-                env={"FLEXT_INFRA_PROFILE_OUTPUT": str(occupied)},
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=tmp_path,
+                    env={"FLEXT_INFRA_PROFILE_OUTPUT": str(occupied)},
+                ),
             )
         )
         tm.fail(u.Cli.process_succeeded(reference.outcome))

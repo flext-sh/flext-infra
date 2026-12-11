@@ -302,9 +302,10 @@ class TestsFlextInfraSemanticConstantCutover:
         output = tm.ok(
             u.Cli.run(
                 (sys.executable, "-c", probe),
-                cwd=root,
-                options=m.Cli.ProcessOptions(
-                    env={c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(package.parent)}
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=root,
+                    env={c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(package.parent)},
                 ),
             )
         )

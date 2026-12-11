@@ -155,8 +155,9 @@ __all__ = [{self.PARENT_CLASS!r}, 'm']
                         "assert isinstance(ChildModels(), DeclaredAncestor)"
                     ),
                 ),
-                cwd=tmp_path,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=tmp_path,
                     env={
                         "PYTHONPATH": os.pathsep.join(
                             (str(parent.parent), str(child.parent.parent)),

@@ -382,8 +382,11 @@ class FlextInfraUtilitiesDependencyDeptry:
                 "--",
                 *roots,
             ),
-            cwd=project_path,
-            timeout=c.Infra.TIMEOUT_MEDIUM,
+            m.Cli.RunRequest(
+                check=False,
+                cwd=project_path,
+                timeout=c.Infra.TIMEOUT_MEDIUM,
+            ),
         )
         if completed.failure:
             return result_type.from_failure(completed)

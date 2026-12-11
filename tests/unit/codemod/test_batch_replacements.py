@@ -70,7 +70,11 @@ class TestsFlextInfraBatchReplacements:
             mod_workspace
         )
         tm.ok(codemod.FlextInfraModGateEngine.apply_report(mod_workspace, report))
-        output = tm.ok(u.Cli.run((sys.executable, "-I", str(consumer))))
+        output = tm.ok(
+            u.Cli.run(
+                (sys.executable, "-I", str(consumer)), m.Cli.RunRequest(check=False)
+            )
+        )
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
         tm.that(output.stdout.strip(), eq="after")
         published = consumer.read_bytes()
@@ -199,16 +203,19 @@ class TestsFlextInfraBatchReplacements:
             )
         )
         output = tm.ok(
-            u.Cli.run([
-                sys.executable,
-                "-I",
-                "-c",
-                (
-                    "import runpy; "
-                    f"exports = runpy.run_path({str(path)!r}); "
-                    "print(exports['Path']('survives')); print(exports['os'].name)"
-                ),
-            ])
+            u.Cli.run(
+                [
+                    sys.executable,
+                    "-I",
+                    "-c",
+                    (
+                        "import runpy; "
+                        f"exports = runpy.run_path({str(path)!r}); "
+                        "print(exports['Path']('survives')); print(exports['os'].name)"
+                    ),
+                ],
+                m.Cli.RunRequest(check=False),
+            )
         )
         tm.that(output.stdout, has="survives")
 
@@ -501,7 +508,9 @@ class TestsFlextInfraBatchReplacements:
             return
         published = path.read_bytes()
         tm.that(published.count(b"from pathlib import Path"), eq=1)
-        tm.ok(u.Cli.run([sys.executable, "-I", str(path)]))
+        tm.ok(
+            u.Cli.run([sys.executable, "-I", str(path)], m.Cli.RunRequest(check=False))
+        )
         tm.ok(codemod.FlextInfraModReplacements.publish(root, report))
         tm.that(path.read_bytes(), eq=published)
 

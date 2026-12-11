@@ -124,9 +124,12 @@ class FlextInfraNativeSetup:
     ) -> str:
         result = u.Cli.run(
             argv,
-            cwd=cwd,
-            options=options,
-            timeout=c.Infra.TIMEOUT_SHORT,
+            m.Cli.RunRequest.model_validate({
+                **options.model_dump(),
+                "check": False,
+                "cwd": cwd,
+                "timeout": c.Infra.TIMEOUT_SHORT,
+            }),
         ).unwrap()
         if (
             not u.Cli.process_succeeded(result.outcome)

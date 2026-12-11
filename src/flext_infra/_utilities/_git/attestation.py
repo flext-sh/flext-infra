@@ -122,7 +122,10 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
         """
         query = u.Cli.run(
             ("git", "config", "get", "--null", "--show-origin", "--show-scope", key),
-            cwd=root,
+            m.Cli.RunRequest(
+                check=False,
+                cwd=root,
+            ),
         )
         if query.failure:
             return r[p.Infra.GitSigningConfigObservation].from_failure(query)
@@ -995,8 +998,11 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
     def _git_output(root: Path, *arguments: str) -> p.Result[str]:
         run = u.Cli.run(
             ("git", *arguments),
-            cwd=root,
-            timeout=settings.Infra.git_command_timeout_seconds,
+            m.Cli.RunRequest(
+                check=False,
+                cwd=root,
+                timeout=settings.Infra.git_command_timeout_seconds,
+            ),
         )
         return r[str].from_failure(run) if run.failure else r[str].ok(run.value.stdout)
 

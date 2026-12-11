@@ -167,7 +167,7 @@ class FlextInfraGatesRuffFormat(FlextInfraGatesRuffGate):
             *config.Infra.codegen.make.ruff.format_apply,
             *(str(path) for path in paths),
         )
-        run = u.Cli.run(command, cwd=repository_root)
+        run = u.Cli.run(command, m.Cli.RunRequest(check=False, cwd=repository_root))
         if run.failure:
             return r[bool].from_failure(run)
         if not u.Cli.process_succeeded(run.value.outcome) or run.value.stderr.strip():

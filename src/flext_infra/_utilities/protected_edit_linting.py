@@ -901,13 +901,14 @@ class FlextInfraUtilitiesProtectedEditLinting:
                 str(path),
                 "-",
             ),
-            cwd=command_cwd,
-            options=m.Cli.ProcessOptions(
+            m.Cli.RunRequest(
+                check=False,
+                cwd=command_cwd,
                 env=environment,
                 remove_env_keys=cls._COMMAND_ENV_REMOVE_KEYS,
                 input_data=source,
+                timeout=cls._gate_deadline(),
             ),
-            timeout=cls._gate_deadline(),
         )
         if executed.failure:
             return r[str].from_failure(executed)
@@ -1545,13 +1546,14 @@ class FlextInfraUtilitiesProtectedEditLinting:
             environment = dict(cls._ruff_environment())
         run_result = u.Cli.run(
             cmd,
-            cwd=command_cwd,
-            options=m.Cli.ProcessOptions(
+            m.Cli.RunRequest(
+                check=False,
+                cwd=command_cwd,
                 env=environment,
                 remove_env_keys=cls._COMMAND_ENV_REMOVE_KEYS,
                 input_data=source,
+                timeout=cls._gate_deadline(),
             ),
-            timeout=cls._gate_deadline(),
         )
         return cls.lint_gate_result(tool_name, run_result)
 

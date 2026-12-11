@@ -214,7 +214,10 @@ class TestsFacadeGenericPublication:
                     "--report-output",
                     str(report),
                 ),
-                cwd=root,
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=root,
+                ),
             )
         )
         u.Cli.emit_raw(checked.stdout)

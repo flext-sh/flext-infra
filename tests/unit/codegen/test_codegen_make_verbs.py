@@ -33,8 +33,9 @@ def _run_make_help(
     process = tm.ok(
         u.Cli.run(
             [c.Infra.MAKE, "--no-print-directory", "help", *extra_args],
-            cwd=project_root,
-            options=m.Cli.ProcessOptions(
+            m.Cli.RunRequest(
+                check=False,
+                cwd=project_root,
                 remove_env_keys=c.Infra.ORCHESTRATOR_REMOVE_ENV_KEYS,
             ),
         ),
@@ -220,8 +221,9 @@ class TestsFlextInfraCodegenMakeVerbs:
         process = tm.ok(
             u.Cli.run(
                 [c.Infra.MAKE, "--no-print-directory", "help"],
-                cwd=project_root,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=project_root,
                     env=hostile_env,
                     remove_env_keys=tuple(
                         key

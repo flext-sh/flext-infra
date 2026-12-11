@@ -90,9 +90,10 @@ class TestsFlextInfraProfilePreservationAdmission:
                     script,
                     str(tmp_path / "suite.pstats"),
                 ),
-                cwd=tmp_path,
-                options=m.Cli.ProcessOptions(
-                    env={c.Infra.PYTEST_PROFILE_CHILD_ROOT_ENV: str(root)}
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=tmp_path,
+                    env={c.Infra.PYTEST_PROFILE_CHILD_ROOT_ENV: str(root)},
                 ),
             )
         )

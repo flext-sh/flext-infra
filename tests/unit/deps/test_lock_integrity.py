@@ -68,8 +68,11 @@ class TestsFlextInfraDepsLockIntegrity:
         reader = tm.ok(u.Infra.managed_mise_self(source))
         native_failure = u.Cli.run(
             (str(reader), "lock", "--invalid-repair-option"),
-            cwd=source,
-            timeout=c.Infra.TIMEOUT_SHORT,
+            m.Cli.RunRequest(
+                check=False,
+                cwd=source,
+                timeout=c.Infra.TIMEOUT_SHORT,
+            ),
         )
         tm.fail(native_failure)
         calls: list[
