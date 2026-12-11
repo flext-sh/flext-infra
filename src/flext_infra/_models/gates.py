@@ -835,8 +835,14 @@ class FlextInfraModelsGates(FlextInfraModelsDuplication):
         ]
         expected_gates: Annotated[
             Sequence[str],
-            m.Field(min_length=1, description="Gates whose proof the tree requires"),
-        ]
+            m.Field(
+                min_length=1,
+                description=(
+                    "Gates whose proof the tree requires; the default is the gate "
+                    "original capture writes"
+                ),
+            ),
+        ] = (c.Infra.VERB_CHECK,)
         revision: Annotated[
             t.NonEmptyStr,
             m.Field(description="Revision whose tree must be attested"),

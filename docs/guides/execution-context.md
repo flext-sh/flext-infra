@@ -4837,10 +4837,17 @@ owns whole-program type analysis, and no second type checker runs beside them
 (operator order 2026-11-13, `ag-6w7a`). Ruff uses one shared external cache
 (`u.Infra.ruff_cache_directory`) and keys its own entries by its version and
 package root inside it; FLEXT adds no namespace of its own. The commit hook
-first provisions the checkout with `make setup`, then runs the workflow's primary
-check with `make.ci.pre_commit_value` through that installed engine. The generated
-workflow hooks set `pass_filenames: false`: their checker receives the selected
-repository, not a file list. The commit workflow runs no tests, convergence or
+first provisions the checkout with `make setup` when a setup input changes, then
+runs `make verify-attestation` (operator decision 2026-12-10): it only verifies, and
+runs no gate. The verb writes the tree of the Git index with `git write-tree` and
+calls `u.Infra.git_verify_tree_attestation` through
+`flext-infra workspace verify-tree-attestation`, with the trusted signers read from
+Git's `gpg.ssh.allowedSignersFile` and the gate `check` that original capture writes (the request default).
+It never re-runs a gate and has no deadline or retry; a missing or mismatched signed
+receipt fails the commit with every refusal reason. CI may run the same verb on a
+checkout that has fetched the attestation tags. The generated
+workflow hooks set `pass_filenames: false`: their verb receives the selected
+repository, not a file list. The commit workflow runs no checker, tests, convergence or
 complete conformance/documentation phase. Native Markdown gates retain their
 declared foreign projected-block contract when selected through the checker;
 a raw `rumdl` invocation does not replace it. When enabled, the generated pre-push hook
@@ -5129,11 +5136,10 @@ clean. A dirty candidate is refused at admission, and the same predicate runs be
 after the gate. Every Git command the capture runs is bounded by
 `git_command_timeout_seconds`, and a Git failure fails the capture; the residual limit
 is that GitPython's own object-database reads (`head.commit`, `is_valid`,
-`active_branch`) and `Git.refresh` are not bounded by that setting. The commit hook runs `check-primary` and `tests-primary`, so
-one commit records one receipt per gate (ADR-038 decision 7, attestation amendment
-2026-12-04). Infra produces receipts only: signing, tag publication, verification and
-admission belong to the attestation signer named by ADR-037, which reads these
-receipts; the existing `workspace` attestation routes move there. Verifying a setup
+`active_branch`) and `Git.refresh` are not bounded by that setting. The commit hook runs no gate: it verifies, with `make verify-attestation`, that
+signed receipts cover the tree of the index being committed (operator decision
+2026-12-10, final v4). Infra produces receipts and verifies a tree against them;
+signing and tag publication belong to the attestation signer named by ADR-037. Verifying a setup
 proof never provisions a fresh runner.
 
 Capture receives the selected repository's full `CodegenInputs` through the canonical

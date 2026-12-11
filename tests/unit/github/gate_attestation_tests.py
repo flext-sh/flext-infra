@@ -1418,15 +1418,59 @@ class TestsFlextInfraGithubTreeAttestation(FlextInfraGitAttestationFixtures):
         cls,
         root: Path,
         allowed_signers: Path,
+        revision: str = "HEAD",
     ) -> p.Result[p.Infra.GateTreeAttestationReport]:
         return u.Infra.git_verify_tree_attestation(
             m.Infra.GateTreeAttestationVerifyRequest(
                 workspace=str(root),
                 allowed_signers=str(allowed_signers),
                 expected_gates=(c.Infra.VERB_CHECK,),
+                revision=revision,
             ),
             cls._context(root),
         )
+
+    @staticmethod
+    def _index_tree(root: Path) -> str:
+        """Write the tree of the Git index, as the commit hook's verb does.
+
+        Returns:
+            The tree object id of the index about to be committed.
+
+        """
+        return u.Cli.run_raw(("git", "write-tree"), cwd=root).unwrap().stdout.strip()
+
+    def test_receipt_matches_the_index_tree_and_refuses_a_changed_one(
+        self,
+        tmp_path: Path,
+        signed_repository_factory: Callable[[Path], Path],
+    ) -> None:
+        """A receipt proves the written index tree, never a different staged tree."""
+        allowed = signed_repository_factory(tmp_path)
+        consumer = tmp_path / c.Infra.DEFAULT_SRC_DIR / "consumer.py"
+        consumer.write_text("VALUE = 1\n", encoding="utf-8")
+        u.Tests.git_bootstrap(tmp_path, ("add", "-A"))
+        tm.ok(
+            u.Infra.git_commit(
+                m.Infra.GitCommitRequest(repo_root=tmp_path, message="test: clean"),
+            ),
+        )
+        request = self._request(tmp_path)
+        created = tm.ok(
+            u.Infra.git_create_gate_attestation(request, self._context(tmp_path))
+        )
+        attested = self._index_tree(tmp_path)
+
+        proven = tm.ok(self._verify_tree(tmp_path, allowed, attested))
+
+        tm.that(proven.tree_sha, eq=attested)
+        tm.that([item.tag for item in proven.attestations], eq=[created.tag])
+        (tmp_path / "staged.txt").write_text("changed\n", encoding="utf-8")
+        u.Tests.git_bootstrap(tmp_path, ("add", "staged.txt"))
+        changed = self._index_tree(tmp_path)
+        tm.that(changed, ne=attested)
+        refused = tm.fail(self._verify_tree(tmp_path, allowed, changed))
+        tm.that(refused, has=f"tree {changed} has no valid signed proof")
 
     def test_signed_tags_prove_the_tree_without_local_reports(
         self,
