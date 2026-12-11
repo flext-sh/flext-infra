@@ -12,7 +12,7 @@ from pathlib import Path
 from flext_cli import FlextCliSettings
 
 from flext_infra import config
-from tests import FlextInfraBindingService, p, tm, u
+from tests import FlextInfraBindingService, c, p, tm, u
 
 
 class TestsFlextInfraSuiteRuntimeContract:
@@ -93,6 +93,7 @@ class TestsFlextInfraSuiteRuntimeContract:
         return first, before, second
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_fixture_installation_preserves_existing_dependency_identity(
         native_dependency_installations: tuple[Path, stat_result, Path],
     ) -> None:

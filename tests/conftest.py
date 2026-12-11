@@ -385,3 +385,24 @@ def infra_safe_command_output(
     pwd_result = infra_subprocess.capture(["pwd"], cwd=infra_test_workspace)
     tm.ok(pwd_result)
     return f"{echo_result.value.strip()}|{pwd_result.value.strip()}"
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    """Pay process-wide cold imports once, before any item's 2 s budget.
+
+    The operator's per-item limit (2026-11-15) covers setup and call, so the
+    shared lazy import of the public facades would otherwise be charged to
+    whichever test happens to touch each chain first, in every xdist worker.
+    Touching the declared namespaces here loads their parts through the same
+    lazy runtime the tests use; each part still loads only on first access and
+    the warm-up discovers nothing beyond the public facade members.
+    """
+    del config
+    for facade, names in (
+        (c, ("Infra",)),
+        (m, ("Infra",)),
+        (p, ("Infra",)),
+        (u, ("Cli", "Infra", "Tests")),
+    ):
+        for name in names:
+            _ = getattr(facade, name)

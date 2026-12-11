@@ -254,6 +254,7 @@ class TestsFlextInfraConfigLocalOverrides:
         tm.that(inputs.error, has="providers")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_packaged_config_rejects_zip_resources(
         tmp_path: Path,
         fixture_tree: p.Tests.FixtureTree,

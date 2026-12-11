@@ -17,7 +17,7 @@ from git import (
     Repo,
 )
 
-from flext_infra import c, m, p, r
+from flext_infra import c, m, p, r, settings
 from flext_infra._utilities._git import (
     FlextInfraUtilitiesGitRemote,
     FlextInfraUtilitiesGitRepo,
@@ -139,7 +139,11 @@ class FlextInfraUtilitiesGitSemanticIdentity(FlextInfraUtilitiesGitRepo):
         """
         if repo.head.is_valid():
             return False
-        branch_ref = repo.git.symbolic_ref("--quiet", "HEAD")
+        branch_ref = repo.git.symbolic_ref(
+            "--quiet",
+            "HEAD",
+            kill_after_timeout=settings.Infra.git_command_timeout_seconds,
+        )
         if not isinstance(branch_ref, str):
             msg = "symbolic-ref returned a non-text reference"
             raise TypeError(msg)
@@ -148,6 +152,7 @@ class FlextInfraUtilitiesGitSemanticIdentity(FlextInfraUtilitiesGitRepo):
             branch_ref,
             with_extended_output=True,
             with_exceptions=False,
+            kill_after_timeout=settings.Infra.git_command_timeout_seconds,
         )
         if status == c.Infra.GIT_REF_MISSING_EXIT_CODE:
             return branch_ref.startswith(c.Infra.GIT_REFS_HEADS)
@@ -339,7 +344,10 @@ class FlextInfraUtilitiesGitSemanticIdentity(FlextInfraUtilitiesGitRepo):
             The superproject root, and whether Git attaches this working tree.
 
         """
-        raw_super = repo.git.rev_parse("--show-superproject-working-tree").strip()
+        raw_super = repo.git.rev_parse(
+            "--show-superproject-working-tree",
+            kill_after_timeout=settings.Infra.git_command_timeout_seconds,
+        ).strip()
         if raw_super:
             return Path(raw_super).resolve(), True
         if primary_root == working_tree:
@@ -348,6 +356,7 @@ class FlextInfraUtilitiesGitSemanticIdentity(FlextInfraUtilitiesGitRepo):
         try:
             raw_super = primary_repo.git.rev_parse(
                 "--show-superproject-working-tree",
+                kill_after_timeout=settings.Infra.git_command_timeout_seconds,
             ).strip()
         finally:
             # The secondary handle is only opened for this one probe; every
@@ -363,7 +372,10 @@ class FlextInfraUtilitiesGitSemanticIdentity(FlextInfraUtilitiesGitRepo):
             The resulting ``bool``.
 
         """
-        staged_entries = repo.git.ls_files("--stage")
+        staged_entries = repo.git.ls_files(
+            "--stage",
+            kill_after_timeout=settings.Infra.git_command_timeout_seconds,
+        )
         return any(
             line.startswith(f"{c.Infra.GIT_GITLINK_MODE_TEXT} ")
             for line in staged_entries.splitlines()
@@ -398,7 +410,11 @@ class FlextInfraUtilitiesGitSemanticIdentity(FlextInfraUtilitiesGitRepo):
             with repo.git.custom_environment(
                 GIT_OPTIONAL_LOCKS=c.ParserBooleanToken.ZERO
             ):
-                porcelain = repo.git.status("--porcelain", "--untracked-files=all")
+                porcelain = repo.git.status(
+                    "--porcelain",
+                    "--untracked-files=all",
+                    kill_after_timeout=settings.Infra.git_command_timeout_seconds,
+                )
         if primary_root is None:
             return m.Infra.GitIdentityReport(
                 repo_root=working_tree,
