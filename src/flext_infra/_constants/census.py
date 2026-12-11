@@ -71,6 +71,7 @@ class FlextInfraConstantsCensus:
         DUPLICATE_DECLARATION = "duplicate-declaration"
         BLOAT_WRAPPER = "bloat-wrapper"
         PYDANTIC = "pydantic"
+        MODEL_REBUILD = "model-rebuild"
 
     @unique
     class PydanticLiteralKind(StrEnum):
@@ -103,6 +104,10 @@ class FlextInfraConstantsCensus:
     PYDANTIC_SUBSCRIPT_KIND: ClassVar[str] = "Subscript"
     "Native node kind of a ``Literal[...]`` annotation."
     PYDANTIC_CONSTANT_KIND: ClassVar[str] = "Constant"
+    PYDANTIC_CALL_KIND: ClassVar[str] = "Call"
+    "Native node kind of a call expression."
+    PYDANTIC_MODEL_REBUILD_NAME: ClassVar[str] = "model_rebuild"
+    "The rebuild call a strict fleet never makes; the schema owner defers instead."
     "Native node kind of one literal value element."
 
     CENSUS_ALIAS_SELECTORS: ClassVar[frozenset[str]] = frozenset({
