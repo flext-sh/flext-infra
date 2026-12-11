@@ -344,13 +344,14 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
         )
 
     @classmethod
-    def bind_sibling_letters(cls, source: str) -> str:
+    def bind_sibling_letters(cls, source: str, package: str | None = None) -> str:
         """Bind each used but unbound facade letter from its siblings' provider.
 
         A rewrite that introduces a family letter (``p.X`` beside an existing
         ``m.X``) reads it from the module-level provider that binds most of the
-        module's other letters; a tie or no provider leaves the source to the
-        lint delta gate.
+        module's other letters. A module that binds no letter at all reads the
+        missing one from ``package``, its own root, which is the only provider
+        the source proves; without either, the lint delta gate judges it.
 
         Returns:
             Source with every resolvable missing letter imported at runtime.
@@ -372,7 +373,7 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
                 if bound:
                     counts[node.module] = counts.get(node.module, 0) + bound
         ranked = sorted(counts.items(), key=operator.itemgetter(1), reverse=True)
-        provider = cls._mirror_provider(tree.body, ranked)
+        provider = cls._mirror_provider(tree.body, ranked) or package
         if provider is None:
             return source
         loaded = cls._loaded_names(tree)

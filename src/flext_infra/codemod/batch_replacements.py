@@ -332,7 +332,8 @@ class FlextInfraModReplacements:
         # A rewrite that introduces a family letter binds it from the provider
         # of the module's other letters before normalization judges it.
         candidate = u.Infra.bind_sibling_letters(
-            candidate.decode(c.DEFAULT_ENCODING)
+            candidate.decode(c.DEFAULT_ENCODING),
+            package=path.relative_to(root).parts[0],
         ).encode(c.DEFAULT_ENCODING)
         # An unqualified facade member is read from the subpackage that
         # publishes it, resolved inside this checkout only.
