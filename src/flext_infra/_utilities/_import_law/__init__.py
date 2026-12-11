@@ -30,7 +30,15 @@ if TYPE_CHECKING:
     )
 
 
-__all__: tuple[str, ...] = (
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextInfraUtilitiesImportLawAst": ".ast",
+    "FlextInfraUtilitiesImportLawGraph": ".graph",
+    "FlextInfraUtilitiesImportLawNormalization": ".normalization",
+    "FlextInfraUtilitiesImportLawPlacement": ".placement",
+    "FlextInfraUtilitiesImportLawPolicy": ".policy",
+    "FlextInfraUtilitiesImportLawRoutes": ".routes",
+}
+__all__ = (
     "FlextInfraUtilitiesImportLawAst",
     "FlextInfraUtilitiesImportLawGraph",
     "FlextInfraUtilitiesImportLawNormalization",
@@ -39,24 +47,4 @@ __all__: tuple[str, ...] = (
     "FlextInfraUtilitiesImportLawRoutes",
 )
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "FlextInfraUtilitiesImportLawAst": ".ast",
-        "FlextInfraUtilitiesImportLawGraph": ".graph",
-        "FlextInfraUtilitiesImportLawNormalization": ".normalization",
-        "FlextInfraUtilitiesImportLawPlacement": ".placement",
-        "FlextInfraUtilitiesImportLawPolicy": ".policy",
-        "FlextInfraUtilitiesImportLawRoutes": ".routes",
-    },
-    public_exports=__all__,
-    deferred_members=(
-        "FlextInfraUtilitiesImportLawAst",
-        "FlextInfraUtilitiesImportLawGraph",
-        "FlextInfraUtilitiesImportLawNormalization",
-        "FlextInfraUtilitiesImportLawPlacement",
-        "FlextInfraUtilitiesImportLawPolicy",
-        "FlextInfraUtilitiesImportLawRoutes",
-    ),
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

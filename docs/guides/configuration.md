@@ -74,8 +74,9 @@ not a request to try a default or another source. A validated settings snapshot
 may be immutable while its owner supports runtime reconfiguration: runtime
 adjustability does not authorize direct field assignment or singleton replacement
 by a consumer. The generated settings select their scoped dotenv filename
-through the base settings resolver. Set `FLEXT_ENV_FILE` to load a private
-copy of the environment example. Do not copy source precedence into tests.
+through the base settings resolver. An explicit `FLEXT_ENV_FILE` path takes
+precedence over the namespace-scoped dotenv file and the working-directory
+`.env`. Do not copy the source precedence into services or tests.
 
 The composition root reads validated policy and settings and passes the required
 values or typed collaborators into the domain. Domain model declarations do not

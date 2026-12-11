@@ -239,7 +239,8 @@ typed owners, not raw tools, private-module execution or a second dispatcher.
 
 The only UV lock writer is generated `make upg`, which runs native `uv lock
 --upgrade` at the dependency composition root. Its FLEXT Python steps run from
-the isolated upgrade executor. Before resolution, `flext-infra deps
+the runtime environment `<RUNTIME_ROOT>/.venv` that setup provisioned; a missing
+environment fails the verb. Before resolution, `flext-infra deps
 cooldown-admission --repository-root <root>` asks native `uv pip compile`, under
 each project's own `[tool.uv] exclude-newer` cooldown (ADR-030 release
 eligibility), which registry requirement lines it refuses. A refused floor or
@@ -496,19 +497,15 @@ toolchain nor a corrupt lock stops it:
    missing, bumped or newly declared tool (Python and uv included) is the one
    the UV stage uses.
 
-5. `_upg_lifecycle`: the executor formed from the committed lock (a project
-   without one forms it first through native `uv lock`) runs
+5. `_upg_lifecycle`: a project without a committed lock forms it first through
+   native `uv lock`; the runtime environment `<RUNTIME_ROOT>/.venv` then runs
    `deps cooldown-admission`; then native `uv lock --upgrade` with that Python,
    `deps upg-bounds` and a native `uv lock` that records the written bounds,
    then the setup installation of exactly that lock.
 
 6. Mise convergence completes in `_upg_toolchain` before Python; no generated
    recipe invokes `deps repair-mise-platforms`.
-   Native uv syncs the executor from the project's frozen lock, only the
-   dependency group that pins flext-infra, without the project and without
-   editable installs, and runs it with `python -I`, so the step never imports
-   the project's source. Bytecode follows uv's native default: Python compiles
-   it on first import.
+   Bytecode follows uv's native default: Python compiles it on first import.
 
 7. A project verb removes no host-wide cache or tool version. The uv cache
    and the Mise installs are shared by every project on the host:
@@ -518,34 +515,8 @@ toolchain nor a corrupt lock stops it:
    tracked file without that file's own `[vars]` (jdx/mise#15101). Pruning
    either is a host operation, outside project verbs.
 
-Declared prerequisites of stage 6, open until they close:
-
-- **Self-hosting repositories** (flext-infra, flext-cli, flext-core). Every
-  executor syncs one form, `uv sync --frozen --no-default-groups --group
-  <dependency_group> --no-editable`. A project whose distribution belongs to the
-  runtime dependency closure of `codegen.infra_repository.distribution` (read at
-  generation from the installed distribution's metadata, never listed) also
-  installs its own locked non-editable build, because it supplies part of the
-  executor; every other project adds `--no-install-project`, so the executor
-  never imports its source. Before resolution it is formed from the committed
-  lock; after resolution, from the written locks. The executor of flext-cli and
-  flext-core imports, but stays open until their locks run their own source: at
-  the pinned `0.12.0-dev` versions their CLI fails at import time (flext-cli:
-  pydantic cannot build a schema for `os.stat_result`; flext-core:
-  `FlextCliTypes` has no `StrDict`), a defect at the lock owner.
-- **Publication.** A consumer's executor runs the flext-infra version its lock
-  pins, so `deps repair-mise-platforms`, `deps cooldown-admission` and
-  `deps upg-bounds` exist there only after the release that carries them is
-  published and the consumer's `make upg` locks it. A consumer whose earlier
-  lock pins a release without them and whose requirements fall outside the
-  cooldown runs the admission once from a FLEXT checkout,
-  `flext-infra deps cooldown-admission --repository-root <consumer>`, to get the
-  complete report and release the owned bounds before that `make upg`.
-
-A project source that no longer imports still has every lock written and
-installed. Setup runs `uv sync --frozen` in place on the physical `.venv`, and
-the upgrade executor likewise on its own environment (operator decision
-`operator-decision-2026-11-13-venv-sync-in-place`): uv creates or updates the
+Setup runs `uv sync --frozen` in place on the physical `.venv`
+(operator decision `operator-decision-2026-11-13-venv-sync-in-place`): uv creates or updates the
 environment from the shared uv cache with the configured link mode. The source
 policy and checked-in setup and project projections in this checkout select
 `copy` after native generation.
@@ -2879,8 +2850,8 @@ remain declared by the same toolchain owner. Qualify changes through native
 generation, `make upg` and the locked-install checks.
 
 One `make upg` resolves the declared native project/workspace and tool manifests.
-When `UPG_PACKAGES` names packages, the executor sync and the checkout lock
-resolution use the same native package selectors.
+When `UPG_PACKAGES` names packages, the checkout lock
+resolution uses the same native package selectors.
 Attached members delegate resolution to their elected workspace; standalone
 repositories own their own locks. Lock ownership is
 [ADR-030](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/030-member-locks-composition-upg-guard.md)

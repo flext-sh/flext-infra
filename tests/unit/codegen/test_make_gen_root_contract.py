@@ -60,7 +60,7 @@ class TestsFlextInfraMakeGenRootContract:
         """A member checkout that is its own runtime has no flext-infra supplier.
 
         The cold checkout has no acquisition Mise. Refusal precedes tool
-        discovery and leaves the runtime and executor absent.
+        discovery and leaves the runtime absent.
         """
         shape = u.Tests.MakeEnvironmentShape()
         root, _ = u.Tests.render_make_environment(
@@ -88,10 +88,6 @@ class TestsFlextInfraMakeGenRootContract:
             )
         tm.that(tuple(home.iterdir()), eq=())
         tm.that(u.Infra.runtime_environment_dir(root).exists(), eq=False)
-        tm.that(
-            (root / config.Infra.codegen.make.executor_environment.directory).exists(),
-            eq=False,
-        )
 
     @staticmethod
     @c.Tests.MARK.slow

@@ -42,6 +42,13 @@ class TestsFlextInfraFixerInternals:
             u.Infra.docs_maybe_fix_link(tmp_path / "README.md", target)
 
     @staticmethod
+    def test_docs_maybe_fix_link_leaves_a_data_uri_alone(tmp_path: Path) -> None:
+        """A ``data:`` target names no file: no fix and no path probe."""
+        target = "data:image/png;base64," + "A" * 4096
+
+        tm.that(u.Infra.docs_maybe_fix_link(tmp_path / "README.md", target), none=True)
+
+    @staticmethod
     def test_anchorize_and_build_toc_are_public_helpers() -> None:
         """Test anchorize and build toc are public helpers."""
         tm.that(u.Infra.contract_anchorize("Hello World"), eq="hello-world")

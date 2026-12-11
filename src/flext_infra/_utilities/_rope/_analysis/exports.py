@@ -13,6 +13,7 @@ from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntime
 from flext_infra._utilities._rope._analysis import (
     FlextInfraUtilitiesRopeAnalysisSourceScan,
 )
+from flext_infra._utilities.python_model import FlextInfraUtilitiesPythonModel
 
 
 class FlextInfraUtilitiesRopeAnalysisExports:
@@ -112,8 +113,12 @@ class FlextInfraUtilitiesRopeAnalysisExports:
         declared = source_module.get_source_binding_index().assignment_string_sequence(
             c.Infra.DUNDER_ALL, class_metadata=True
         )
-        if declared is not None:
-            return tuple(dict.fromkeys(declared))
+        model = FlextInfraUtilitiesPythonModel
+        derived = declared or model.python_model_exports_source(
+            source_module.source_code
+        )
+        if derived or declared is not None:
+            return tuple(dict.fromkeys(derived))
         if resolved_options.require_explicit_all:
             return ()
         assignments, definitions, conditional_all = (

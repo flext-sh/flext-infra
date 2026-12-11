@@ -815,15 +815,6 @@ Infra:
         reports_directory: .reports/tests
         config_receipts_directory: .testmondata-config
         config_insensitive_executables: [ git ]
-      # Isolated environment that runs `make upg`'s one residual flext-infra
-      # step (the Mise platform-gap repair). Native uv syncs it from the
-      # project's own frozen lock, the dependency group that pins flext-infra,
-      # without installing the project itself, so the step never imports the
-      # project's source. It lives under the project's .flext area, never in
-      # <RUNTIME_ROOT>/.venv and never in a Mise base interpreter.
-      executor_environment:
-        directory: .flext/executor
-        dependency_group: dev
       ruff_cache:
         external_storage_directory: flext/infra/ruff
       # Public verbs execute their declared operation without mode selectors.
@@ -1117,7 +1108,6 @@ Infra:
     - { name: package-lock.json, is_dir: false, vscode_exclude: false, watch_exclude: false, gitignore: false, resolver_owned: true }
     - { name: venv, source_scan_ignore: true, analysis_exclude: true }
     # Gitignore-only entries; they feed no other projection.
-    - { name: .flext-sync.lock, is_dir: false, vscode_exclude: false, watch_exclude: false }
     - { name: .sync.lock, is_dir: false, vscode_exclude: false, watch_exclude: false }
     # pytest-testmon's native checkout-root database and its SQLite WAL/SHM
     # siblings: local state, never tracked.

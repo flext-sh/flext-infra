@@ -167,6 +167,8 @@ class FlextInfraConstantsSharedInfra:
     # --- Dunder names (was: class Dunders) ---
     DUNDER_ALL: ClassVar[str] = "__all__"
     DUNDER_VERSION: ClassVar[str] = "__version__"
+    VERSION_MODULE: ClassVar[str] = "version"
+    "Per-package module that owns ``__version__``; plain name, never the dunder."
     DUNDER_INIT: ClassVar[str] = "__init__"
     DUNDER_PYCACHE: ClassVar[str] = "__pycache__"
 
