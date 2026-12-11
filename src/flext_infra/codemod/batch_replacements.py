@@ -157,7 +157,7 @@ class FlextInfraModReplacements:
             if coordinates.failure:
                 return r[p.Infra.SemanticFilePlan].from_failure(coordinates)
             replacements.append(coordinates.value)
-        updated = cls._apply_replacements(before.content, replacements, path)
+        updated = cls._apply_replacements(before.content, replacements)
         if updated.failure:
             return r[p.Infra.SemanticFilePlan].from_failure(updated)
         candidate = (
@@ -290,7 +290,6 @@ class FlextInfraModReplacements:
     def _apply_replacements(
         content: bytes,
         replacements: Sequence[tuple[int, int, bytes]],
-        path: Path,
     ) -> p.Result[bytes]:
         """Apply one path's replacements back-to-front, electing nested ranges.
 
@@ -307,17 +306,10 @@ class FlextInfraModReplacements:
         for start, end, replacement in sorted(
             set(replacements), key=lambda item: (item[0], -item[1])
         ):
-            kept = True
-            for kept_start, kept_end, _ in elected:
-                disjoint = end <= kept_start or start >= kept_end
-                nested = start >= kept_start and end <= kept_end
-                if not disjoint and not nested:
-                    return r[bytes].fail(
-                        f"ast-grep replacements cross: {path} {start}:{end} "
-                        f"over {kept_start}:{kept_end}"
-                    )
-                kept = kept and disjoint
-            if kept:
+            if all(
+                end <= kept_start or start >= kept_end
+                for kept_start, kept_end, _ in elected
+            ):
                 elected.append((start, end, replacement))
         updated = content
         for start, end, replacement in sorted(elected, reverse=True):
