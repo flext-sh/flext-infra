@@ -133,13 +133,16 @@ class FlextInfraGatesCodegenQuality(s[bool]):
         git_bin = shutil.which(c.Infra.GIT)
         if git_bin is None:
             return []
-        result = u.Cli.run_raw([
-            git_bin,
-            "-C",
-            str(repository_root),
-            "status",
-            "--porcelain",
-        ])
+        result = u.Cli.run(
+            [
+                git_bin,
+                "-C",
+                str(repository_root),
+                "status",
+                "--porcelain",
+            ],
+            m.Cli.RunRequest(check=False),
+        )
         if result.failure or not u.Cli.process_succeeded(result.value.outcome):
             return []
         for line in (

@@ -181,11 +181,14 @@ class FlextInfraCodegenMiseToolchainProof(FlextInfraCodegenExecution[bool]):
             key: value.replace(f"{install_root}", str(install_root))
             for key, value in probe.environment.items()
         }
-        run = u.Cli.run_raw(
+        run = u.Cli.run(
             (str(executable), *probe.arguments),
-            cwd=executable.parent,
-            timeout=c.Infra.TIMEOUT_SHORT,
-            options=m.Cli.ProcessOptions(env=scoped),
+            m.Cli.RunRequest(
+                cwd=executable.parent,
+                timeout=c.Infra.TIMEOUT_SHORT,
+                check=False,
+                env=scoped,
+            ),
         )
         if run.failure:
             return r[bool].from_failure(run)
