@@ -651,10 +651,11 @@ class FlextInfraProtocolsGates:
 
         @property
         def scope(self) -> c.Infra.CodegenConformScope:
-            """Repository selection scope of the captured checker.
+            """Structural member projected from the owning model.
 
-            The commit hook and CI capture the invoked repository only; local
-            runs keep the global workspace admission.
+            Repository selection scope of the captured checker; the commit hook and
+            CI validate the invoked repository only, while local runs keep the
+            global workspace admission.
             """
             ...
 

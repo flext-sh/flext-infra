@@ -27,6 +27,7 @@ from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeCore,
     FlextInfraUtilitiesRopeHelpers,
     FlextInfraUtilitiesRopeImports,
+    FlextInfraUtilitiesRopeInline,
     FlextInfraUtilitiesRopeRuntime,
 )
 
@@ -887,6 +888,23 @@ class FlextInfraUtilitiesRefactorCensus:
         return r[bool].fail(
             "; ".join(reports) if reports else "apply gates rejected removal",
         )
+
+    @staticmethod
+    def rope_inline_function(
+        project: p.Infra.RopeProject,
+        resource: p.Infra.RopeResource,
+        offset: int,
+    ) -> p.Result[Mapping[Path, str]]:
+        """Inline one helper through Rope's native refactoring.
+
+        Rope owns the rewrite; the caller keeps the admission proof and
+        validates the result. This facade exposes the capability by name.
+
+        Returns:
+            Changed sources by real path, or Rope's original refusal.
+
+        """
+        return FlextInfraUtilitiesRopeInline.inline_function(project, resource, offset)
 
     @staticmethod
     def apply_line_ranges(source: str, ranges: Sequence[tuple[int, int]]) -> str:

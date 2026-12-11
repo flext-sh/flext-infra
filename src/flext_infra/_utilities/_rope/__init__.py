@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     )
     from flext_infra._utilities._rope.helpers import FlextInfraUtilitiesRopeHelpers
     from flext_infra._utilities._rope.imports import FlextInfraUtilitiesRopeImports
+    from flext_infra._utilities._rope.inline import FlextInfraUtilitiesRopeInline
     from flext_infra._utilities._rope.inventory import FlextInfraUtilitiesRopeInventory
     from flext_infra._utilities._rope.inventory_sites import (
         FlextInfraUtilitiesRopeInventorySites,
@@ -93,6 +94,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesRopeCoreResources": ".core_resources",
     "FlextInfraUtilitiesRopeHelpers": ".helpers",
     "FlextInfraUtilitiesRopeImports": ".imports",
+    "FlextInfraUtilitiesRopeInline": ".inline",
     "FlextInfraUtilitiesRopeInventory": ".inventory",
     "FlextInfraUtilitiesRopeInventorySites": ".inventory_sites",
     "FlextInfraUtilitiesRopeMethodOrder": ".method_order",
@@ -129,6 +131,7 @@ __all__ = (
     "FlextInfraUtilitiesRopeCoreResources",
     "FlextInfraUtilitiesRopeHelpers",
     "FlextInfraUtilitiesRopeImports",
+    "FlextInfraUtilitiesRopeInline",
     "FlextInfraUtilitiesRopeInventory",
     "FlextInfraUtilitiesRopeInventorySites",
     "FlextInfraUtilitiesRopeMethodOrder",
