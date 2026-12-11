@@ -474,12 +474,16 @@ class FlextInfraProtocolsGates:
 
         @property
         def tree_sha(self) -> str | None:
-            """Observed start commit tree."""
+            """Worktree tree the gates read at start."""
             ...
 
         @property
         def dirty(self) -> bool | None:
-            """Observed start WIP state."""
+            """Structural member projected from the owning model.
+
+            True when any submodule worktree has local changes at start; an
+            uninitialised submodule has no worktree and is clean.
+            """
             ...
 
         @property
@@ -494,12 +498,16 @@ class FlextInfraProtocolsGates:
 
         @property
         def after_tree_sha(self) -> str | None:
-            """Observed end commit tree."""
+            """Worktree tree observed after the run."""
             ...
 
         @property
         def after_dirty(self) -> bool | None:
-            """Observed end WIP state."""
+            """Structural member projected from the owning model.
+
+            True when any submodule worktree has local changes after the run; an
+            uninitialised submodule has no worktree and is clean.
+            """
             ...
 
     @runtime_checkable
@@ -567,12 +575,16 @@ class FlextInfraProtocolsGates:
 
         @property
         def tree_sha(self) -> str | None:
-            """Observed committed tree."""
+            """Worktree tree the gates read."""
             ...
 
         @property
         def dirty(self) -> bool | None:
-            """Observed tracked and untracked WIP."""
+            """Structural member projected from the owning model.
+
+            True when any submodule worktree has local changes at start; an
+            uninitialised submodule has no worktree and is clean.
+            """
             ...
 
         @property
@@ -682,183 +694,12 @@ class FlextInfraProtocolsGates:
             ...
 
     @runtime_checkable
-    class GateAttestationPredicate(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def schema_version(self) -> c.Infra.GateAttestationSchema:
-            """Predicate schema identity."""
-            ...
-
-        @property
-        def anchor_oid(self) -> str:
-            """Original receipt's Git blob."""
-            ...
-
-        @property
-        def signer(self) -> t.NonEmptyStr:
-            """Allowed-signers principal."""
-            ...
-
-        @property
-        def toolchain_digest(self) -> t.NonEmptyStr:
-            """SHA-256 toolchain digest."""
-            ...
-
-        @property
-        def context_digest(self) -> str:
-            """Exact execution context."""
-            ...
-
-        @property
-        def receipt(self) -> FlextInfraProtocolsGates.GateReportEvidence:
-            """Original private producer receipt identity and digest."""
-            ...
-
-        @property
-        def covered_gates(self) -> Sequence[str]:
-            """Exactly covered original stage."""
-            ...
-
-        @property
-        def commands(self) -> tuple[FlextInfraProtocolsGates.GateCommandEvidence, ...]:
-            """Original accepted execution."""
-            ...
-
-    @runtime_checkable
-    class GateAttestationCreateRequest(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def workspace(self) -> str:
-            """Git repository root."""
-            ...
-
-        @property
-        def signer(self) -> t.NonEmptyStr:
-            """Allowed-signers principal."""
-            ...
-
-        @property
-        def gates(self) -> Sequence[str]:
-            """Original canonical Make stage."""
-            ...
-
-        @property
-        def receipt(self) -> Path:
-            """Original producer receipt JSON."""
-            ...
-
-        @property
-        def context_digest(self) -> str:
-            """Expected execution context."""
-            ...
-
-        @property
-        def policy(self) -> c.Infra.GateAcceptancePolicy:
-            """Exact policy requested for this original evidence."""
-            ...
-
-        @property
-        def policy_digest(self) -> str:
-            """Expected recorded policy."""
-            ...
-
-        @property
-        def allowed_signers(self) -> t.NonEmptyStr:
-            """Trust file used before new or repeated publication."""
-            ...
-
-    @runtime_checkable
-    class GateAttestationVerifyRequest(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def workspace(self) -> str:
-            """Git repository root."""
-            ...
-
-        @property
-        def allowed_signers(self) -> t.NonEmptyStr:
-            """OpenSSH allowed_signers file."""
-            ...
-
-        @property
-        def expected_gates(self) -> Sequence[str]:
-            """Required original stage."""
-            ...
-
-        @property
-        def context_digest(self) -> str:
-            """Expected execution context."""
-            ...
-
-        @property
-        def policy(self) -> c.Infra.GateAcceptancePolicy:
-            """Required policy for stage reuse."""
-            ...
-
-        @property
-        def policy_digest(self) -> str:
-            """Required recorded policy."""
-            ...
-
-        @property
-        def receipt(self) -> Path:
-            """Exact original workspace receipt."""
-            ...
-
-        @property
-        def output(self) -> str | None:
-            """Optional path receiving the verified predicate JSON."""
-            ...
-
-    @runtime_checkable
-    class GateAttestationReport(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def tag(self) -> t.NonEmptyStr:
-            """Full attestation tag."""
-            ...
-
-        @property
-        def anchor_oid(self) -> t.NonEmptyStr:
-            """Original receipt blob."""
-            ...
-
-        @property
-        def signer(self) -> t.NonEmptyStr:
-            """Verified signer principal."""
-            ...
-
-        @property
-        def covered_gates(self) -> Sequence[str]:
-            """Covered gates."""
-            ...
-
-        @property
-        def context_digest(self) -> str:
-            """Verified execution context."""
-            ...
-
-        @property
-        def reused(self) -> bool:
-            """Existing immutable proof was reused."""
-            ...
-
-    @runtime_checkable
     class GateTreeAttestationVerifyRequest(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 
         @property
         def workspace(self) -> str:
             """Git repository root."""
-            ...
-
-        @property
-        def allowed_signers(self) -> t.NonEmptyStr:
-            """OpenSSH allowed_signers file of trusted signers."""
             ...
 
         @property
@@ -881,132 +722,8 @@ class FlextInfraProtocolsGates:
             ...
 
         @property
-        def attestations(
-            self,
-        ) -> Sequence[FlextInfraProtocolsGates.GateAttestationReport]:
-            """One verified proof per required gate."""
-            ...
-
-    @runtime_checkable
-    class GateCandidateIdentity(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def repository(self) -> t.NonEmptyStr:
-            """Observed origin remote URL."""
-            ...
-
-        @property
-        def head_oid(self) -> str:
-            """Candidate HEAD commit."""
-            ...
-
-        @property
-        def base_oid(self) -> str | None:
-            """Optional base commit for PR checks."""
-            ...
-
-        @property
-        def tree_oid(self) -> str:
-            """Candidate commit tree."""
-            ...
-
-        @property
-        def merge_oid(self) -> str | None:
-            """Optional synthetic merge commit for PR checks."""
-            ...
-
-        @property
-        def dirty(self) -> bool:
-            """Candidate has uncommitted WIP."""
-            ...
-
-    @runtime_checkable
-    class GateCandidateAdmissionRequest(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def workspace(self) -> str:
-            """Git repository root."""
-            ...
-
-        @property
-        def candidate(self) -> FlextInfraProtocolsGates.GateCandidateIdentity:
-            """Exact candidate identity as a JSON object."""
-            ...
-
-        @property
-        def allowed_signers(self) -> t.NonEmptyStr:
-            """OpenSSH allowed_signers file."""
-            ...
-
-        @property
-        def expected_gates(self) -> Sequence[str]:
-            """Required original stage."""
-            ...
-
-        @property
-        def context_digest(self) -> str:
-            """Expected execution context."""
-            ...
-
-        @property
-        def policy(self) -> c.Infra.GateAcceptancePolicy:
-            """Required policy for stage reuse."""
-            ...
-
-        @property
-        def policy_digest(self) -> str:
-            """Required recorded policy."""
-            ...
-
-        @property
-        def receipt(self) -> Path:
-            """Exact original workspace receipt."""
-            ...
-
-        @property
-        def require_clean(self) -> bool:
-            """Require native_outcome CLEAN (not just complete_execution)."""
-            ...
-
-        @property
-        def merge_check(self) -> bool:
-            """Admit for PR merge (requires clean candidate)."""
-            ...
-
-        @property
-        def ttl_seconds(self) -> int:
-            """Maximum attestation age in seconds."""
-            ...
-
-    @runtime_checkable
-    class GateCandidateAdmissionReport(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def eligible(self) -> bool:
-            """Candidate is eligible."""
-            ...
-
-        @property
-        def reasons(self) -> tuple[str, ...]:
-            """Human-readable admission reasons."""
-            ...
-
-        @property
-        def attestation(self) -> FlextInfraProtocolsGates.GateAttestationReport | None:
-            """Verified attestation if eligible."""
-            ...
-
-        @property
-        def candidate_head(self) -> str | None:
-            """Candidate head that was evaluated."""
-            ...
-
-        @property
-        def attested_head(self) -> str | None:
-            """Attested head from the proof."""
+        def tags(self) -> Sequence[str]:
+            """One proving tag per required gate."""
             ...
 
 
