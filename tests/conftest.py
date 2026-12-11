@@ -81,19 +81,9 @@ def suite_lazy_exports_resolved() -> None:
     the canonical resolver derives them from the classes; deferred models stay
     deferred, and the completeness gate owns forcing their builds.
     """
-    pending = [
-        getattr(package, letter)
-        for package in (flext_infra, sys.modules[__package__ or ""])
-        for letter in ("c", "t", "p", "m", "u")
-    ]
-    while pending:
-        klass = pending.pop()
-        pending.extend(
-            nested
-            for nested in vars(klass).values()
-            if isinstance(nested, type)
-            and nested.__qualname__.startswith(f"{klass.__qualname__}.")
-        )
+    for package in (flext_infra, sys.modules[__package__ or ""]):
+        for letter in ("c", "t", "p", "m", "u"):
+            getattr(package, letter)
 
 
 @pytest.fixture
