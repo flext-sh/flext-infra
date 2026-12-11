@@ -122,12 +122,9 @@ class FlextInfraCodemodLoopPhaseImportNormalization:
             )
             if not selected:
                 continue
-            with u.Infra.workspace_snapshot(
-                project_root, (project_root,)
-            ) as project_snapshot:
-                initializers = self._planned_initializers(
-                    project_root, project_snapshot
-                )
+            initializers = self._planned_initializers(
+                project_root, rope_workspace.snapshot
+            )
             if initializers.failure:
                 return initializers
             planned = u.Infra.plan_import_normalization(
