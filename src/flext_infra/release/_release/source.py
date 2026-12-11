@@ -181,7 +181,7 @@ class FlextInfraReleaseReleaseSource(FlextInfraReleaseReleaseArtifact):
             return r[bool].fail(
                 policy.error or f"release Gitleaks policy is empty: {gitleaks_config}",
             )
-        scan = u.Cli.run_raw(
+        scan = u.Cli.run(
             [
                 c.Infra.GITLEAKS,
                 "dir",
@@ -198,9 +198,10 @@ class FlextInfraReleaseReleaseSource(FlextInfraReleaseReleaseArtifact):
                 "--ignore-gitleaks-allow",
                 str(stage_path),
             ],
-            cwd=gitleaks_config.parent,
-            timeout=c.Infra.TIMEOUT_LONG,
-            options=m.Cli.ProcessOptions(
+            m.Cli.RunRequest(
+                cwd=gitleaks_config.parent,
+                timeout=c.Infra.TIMEOUT_LONG,
+                check=False,
                 remove_env_keys=c.Infra.GITLEAKS_POLICY_ENV_KEYS,
             ),
         )
