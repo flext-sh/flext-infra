@@ -12,8 +12,6 @@ from typing import TYPE_CHECKING
 
 from tests import c, m, tm, u
 
-pytestmark = c.Tests.MARK.slow
-
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -22,6 +20,7 @@ class TestsFlextInfraLazyInitBootstrapPackage:
     """Every initializer publishes its owning modules' declared contract."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("subpackage_first", [False, True])
     def test_shipped_bootstrap_packages_publish_their_declared_classes(
         *, subpackage_first: bool
@@ -151,6 +150,7 @@ class TestsFlextInfraLazyInitBootstrapPackage:
         tm.that(set(mapping), eq={"PublishedOwner"})
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("class_name", ["PublishedOwner", "DifferentDeclaredType"])
     @c.Tests.MARK.parametrize(
         "module_name",
