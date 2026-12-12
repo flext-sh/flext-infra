@@ -43,6 +43,7 @@ Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
   - [Architecture Checkpoints and AST Rule Catalogs](#architecture-checkpoints-and-ast-rule-catalogs)
   - [Rope Superclass Resolution, Lazy-Init Planners, and Candidate Overlays](#rope-superclass-resolution-lazy-init-planners-and-candidate-overlays)
   - [cProfile Thread Isolation and Performance Diagnosis](#cprofile-thread-isolation-and-performance-diagnosis)
+  - [Runtime Verb Costs Measured 2026-12-12](#runtime-verb-costs-measured-2026-12-12)
   - [Candidate File-Effect Composition and Constant/Model Normalization](#candidate-file-effect-composition-and-constantmodel-normalization)
   - [Lazy Initializer Ownership and Transaction Failure Recovery](#lazy-initializer-ownership-and-transaction-failure-recovery)
 - [Check gate partitions](#check-gate-partitions)
@@ -4650,6 +4651,44 @@ transport mechanisms and cannot replace that ownership. Reuse `c/t/p/m/u` with `
 and canonical defaults; closed domains use `c.StrEnum`, while free-form text stays
 open. Type narrowing and redundant conversions are not transport mechanisms.
 Conflicting observations still fail.
+
+### Runtime Verb Costs Measured 2026-12-12
+
+Measured on a 4-vCPU host at load 4.8 to 7.9, in a superproject worktree whose
+flext-infra (f4955853a4) and flext-core (150a35cdc) were at their `0.12.0-dev` tips,
+and in an ai-hub worktree at `origin/dev` 16282de80 bound with
+`make setup FLEXT=<worktree>`. Wall times at that load are indicative only; the
+process counts come from `strace -f -e trace=execve,chdir`, with one count per child
+PID and the failed `PATH` probes excluded, and do not depend on load.
+
+| Operation | Wall | Dominant cost |
+| --- | --- | --- |
+| superproject `make setup`, fresh worktree | 33.1 s | uv sync of 32 members, hook refresh per member |
+| ai-hub `make setup` | 43.1 s | uv sync and editable rebind |
+| ai-hub `make setup FLEXT=<worktree>` | 51.9 s | editable rebuild of 7 FLEXT distributions |
+| `ai-hub --help` | 3.9 s | import: flext-infra `c/t/m/u` 1.2 s, ai-hub `m` 0.8 s, flext-cli 0.4 s |
+| `ai-hub wip status` | 9.8 s | 424 Git/forge processes, import 3.4 s, `ai_hub.api` 1.4 s |
+
+Import findings (cProfile and `-X importtime` of `ai-hub --help`): every process
+that touches a flext-infra letter builds about 2,300 Pydantic classes
+(`collect_model_fields` 1.5 s of profiled time). The generated
+`FlextInfraConstants.Infra` composes `FlextInfraConstantsCst` and
+`FlextInfraConstantsPytest` into its eager MRO, so reading `c` imports libcst
+(0.32 s) and pytest (0.06 s), despite the Cst module's documented deferral and the
+no-pre-discovery law. `FlextInfraUtilitiesPytestConfigDependencies` imports
+pytest-testmon at module import. These are generator-owned; their repair belongs to
+the lazy-init and facade generator.
+
+Worktree registry: `git_list_worktrees` previously ran seven Git processes per
+storage-only primary row (common directory, Git directory, top-level, Git and common
+directory again, `gitdir` backpointer, inside-work-tree). It now reads each fact
+once: one `rev-parse` for the caller's common and Git directories and one for the
+primary checkout's work-tree flag, top-level, Git and common directories. The
+backpointer and the optional `core.worktree` read depend on those answers and stay
+separate. `ai-hub wip status` over the 40-checkout FLEXT family drops from 424 to
+301 processes; repeated same-directory commands drop from 101 to 38. The remaining
+repeats are 30 `git status --porcelain=2` spawned internally by one
+`git submodule status --recursive`, and paginated forge queries.
 
 ### Candidate File-Effect Composition and Constant/Model Normalization
 

@@ -424,6 +424,9 @@ class TestsFlextInfraCodegenHookConformance:
         tm.that(rendered, lacks="stages: [pre-push]")
         tm.that(rendered, lacks="flext-pre-commit-")
         tm.that(rendered, lacks="flext-pre-push-")
+        # The header describes only the stages that render rows.
+        tm.that(rendered, lacks="commit rows")
+        tm.that(rendered, lacks="Pre-push rows")
 
     @staticmethod
     def test_pre_push_runs_the_incremental_tests_after_the_primary_check() -> None:
