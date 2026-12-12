@@ -155,7 +155,7 @@ class FlextInfraModelsCodegenRender(FlextInfraModelsCodegenLazyInit):
                     "server mode the generated Beads policy script asserts."
                 ),
             ),
-        ] = True
+        ] = False
         repository_branch: Annotated[
             t.NonEmptyStr,
             m.Field(description="Repository integration branch"),
