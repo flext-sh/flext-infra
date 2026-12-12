@@ -1039,12 +1039,24 @@ class FlextInfraUtilitiesRopeInventory(FlextInfraUtilitiesRopeInventorySites):
                 all_surfaces=True,
             )
         )
-        hits = FlextInfraUtilitiesRopeImports.find_occurrences(
-            options.rope_project,
-            options.resource,
-            offset,
-            resources=search_resources,
-        )
+        try:
+            hits = FlextInfraUtilitiesRopeImports.find_occurrences(
+                options.rope_project,
+                options.resource,
+                offset,
+                resources=search_resources,
+            )
+        except RuntimeError as search_failure:
+            # A rope recursion on one pathological expression is a known
+            # engine limit: the object keeps uncollected evidence (never an
+            # unused classification) and the census continues.
+            if not isinstance(search_failure.__cause__, RecursionError):
+                raise
+            u.Cli.info(
+                "rope census occurrence search exceeded recursion: "
+                f"{options.resource.path}:{line}:{name}",
+            )
+            return ((), (), (), False)
         runtime_sites, script_sites, all_sites, skipped_definition = (
             FlextInfraUtilitiesRopeInventory._classified_occurrence_sites(
                 hits,

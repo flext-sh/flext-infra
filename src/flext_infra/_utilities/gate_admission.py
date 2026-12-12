@@ -5,13 +5,17 @@ A ticket's owner holds an exclusive liveness lock for its whole life, so a
 dead owner frees its slot the moment any waiter looks, and a live owner is
 never reclaimed while its heartbeat, renewed for the whole declared budget,
 is younger than that budget; an older heartbeat marks a hung owner, which a
-waiter expires and sweeps. Admission is strict FIFO with one run per host
-(the whole execution budget). While the host load per host CPU is above the
-execution budget ceiling, or the host-pressure level the host-budget owner
-publishes is not normal, the host is hot and no waiter is admitted, even with
-no holder. A waiter fails typed (``TimeoutError``) after the declared
-admission wait, naming each holder and the hot reason. An expired or missing
-pressure snapshot never makes the host hot: it logs one WARNING per snapshot.
+waiter expires and sweeps. Admission is strict FIFO within each admission
+class: ``batch`` (every route but the commit hook's) and ``interactive`` (the
+commit hook's commit-stage check and its tests), each with its own declared
+capacity, so batch convergence never occupies a commit-hook slot and a batch
+route never takes one (ADR-032 amendment 2026-12-11). While the host load per
+host CPU is above the execution budget ceiling, or the host-pressure level the
+host-budget owner publishes is not normal, the host is hot and no waiter is
+admitted, even with no holder. A waiter fails typed (``TimeoutError``) after
+its class's declared admission wait, naming each holder and the hot reason. An
+expired or missing pressure snapshot never makes the host hot: it logs one
+WARNING per snapshot.
 A full-weight run that succeeded in a checkout is refused before it queues
 while its declared repeat window is open.
 
@@ -147,6 +151,61 @@ class FlextInfraUtilitiesGateAdmission:
         u.warning(f"gate admission: {message}; admitting without it")
 
     @staticmethod
+    def gate_admission_class() -> c.Infra.GateAdmissionClass:
+        """Read the admission class the invoking verb declares.
+
+        The generated commit hook passes the declared
+        ``make.admission.hook_admission`` variable on each of its rows; every
+        other caller leaves it unset and is batch (ADR-032 amendment
+        2026-12-11 item 3).
+
+        Returns:
+            The declared class, ``batch`` when the variable is unset.
+
+        Raises:
+            ValueError: If the variable names no declared class.
+
+        """
+        marker = config.Infra.codegen.make.admission.hook_admission
+        value = FlextInfraUtilitiesBase.env_value(
+            marker.variable, c.Infra.GateAdmissionClass.BATCH
+        )
+        try:
+            return c.Infra.GateAdmissionClass(value)
+        except ValueError as error:
+            msg = f"{marker.variable}={value!r} names no admission class"
+            raise ValueError(msg) from error
+
+    @staticmethod
+    def gate_admission_ticket_class(gate: str) -> c.Infra.GateAdmissionClass:
+        """Classify one queued ticket by its gate name.
+
+        Returns:
+            ``interactive`` for the commit hook's gates, otherwise ``batch``.
+
+        """
+        if gate in c.Infra.GATE_ADMISSION_INTERACTIVE_GATES:
+            return c.Infra.GateAdmissionClass.INTERACTIVE
+        return c.Infra.GateAdmissionClass.BATCH
+
+    @classmethod
+    def gate_admission_commit_gate(cls, gate: str) -> str:
+        """Elect the interactive form of a gate the commit hook runs.
+
+        Under the hook marker the commit-stage check (``check``: primary,
+        no convergence) and the incremental tests (``tests``) admit as their
+        interactive forms; every other gate keeps its batch name, and
+        ``gate_admitted`` refuses a batch gate under the marker.
+
+        Returns:
+            The interactive form under the marker, otherwise ``gate``.
+
+        """
+        if cls.gate_admission_class() is c.Infra.GateAdmissionClass.BATCH:
+            return gate
+        return c.Infra.GATE_ADMISSION_INTERACTIVE_FORMS.get(gate, gate)
+
+    @staticmethod
     def gate_admission_mod_gate(*, selection: bool) -> str:
         """Name the admission gate of one ``make mod`` run.
 
@@ -205,9 +264,10 @@ class FlextInfraUtilitiesGateAdmission:
     ) -> Generator[p.Infra.GateTicket]:
         """Admit one heavy route, then bound it by its budget from admission on.
 
-        The queue wait is the declared ``admission_wait_seconds`` unless
-        ``wait_seconds`` is given, and its expiry raises ``TimeoutError`` naming
-        the holders. A holder
+        The gate's admission class (``gate_admission_ticket_class``) selects
+        its capacity and FIFO. The queue wait is the class's declared
+        ``admission_wait_seconds`` unless ``wait_seconds`` is given, and its
+        expiry raises ``TimeoutError`` naming the holders. A holder
         whose heartbeat is older than its run budget is hung: it is expired
         and swept (``_sweep``).
 
@@ -229,6 +289,8 @@ class FlextInfraUtilitiesGateAdmission:
         if inherited is not None:
             yield cls._inherited_ticket(Path(inherited))
             return
+        declared_wait = cls._class_wait(gate)
+        wait = declared_wait if wait_seconds is None else wait_seconds
         cls._preflight_toolchain()
         root = cls.gate_admission_root()
         root.mkdir(parents=True, exist_ok=True)
@@ -260,11 +322,6 @@ class FlextInfraUtilitiesGateAdmission:
             target=refresh, name=f"gate-admission-{ticket.stem}", daemon=True
         )
         heartbeat.start()
-        wait = (
-            config.Infra.execution_budget.admission_wait_seconds
-            if wait_seconds is None
-            else wait_seconds
-        )
         try:
             admitted = cls._await_admission(root, ticket, (reclaimed, renewals), wait)
             os.environ[c.Infra.GATE_ADMISSION_TICKET_ENV] = str(ticket)
@@ -661,18 +718,17 @@ class FlextInfraUtilitiesGateAdmission:
                     )
                     raise RuntimeError(msg) from (renewals[0] if renewals else None)
                 live = cls._sweep(root, own=ticket)
-                holders = [record for record in live if record.admitted_at]
                 mine = cls._read(ticket)
+                kind = cls.gate_admission_ticket_class(mine.gate)
+                holders, waiting = cls._class_queue(live, kind)
                 hot = cls.gate_admission_hot(root)
-                waiting = sorted(
-                    (record for record in live if record.admitted_at is None),
-                    key=lambda record: record.sequence,
-                )
+                # Workspace conflicts read every holder, whatever its class.
                 blocked = next(
                     (
                         record
-                        for record in holders
-                        if FlextInfraUtilitiesGateAdmission._workspace_conflict(
+                        for record in live
+                        if record.admitted_at
+                        and FlextInfraUtilitiesGateAdmission._workspace_conflict(
                             mine, record
                         )
                     ),
@@ -681,32 +737,19 @@ class FlextInfraUtilitiesGateAdmission:
                 if (
                     waiting[0].sequence == mine.sequence
                     and hot is None
-                    and len(holders) < config.Infra.gate_admission.capacity
+                    and len(holders) < cls._class_capacity(kind)
                     and blocked is None
                 ):
-                    now = datetime.now(UTC)
-                    admitted = mine.model_copy(
-                        update={
-                            "admitted_at": now,
-                            "heartbeat_at": now,
-                            "deadline_at": None
-                            if mine.budget_seconds is None
-                            else now
-                            + timedelta(
-                                seconds=mine.budget_seconds + (mine.grace_seconds or 0)
-                            ),
-                        }
-                    )
-                    cls._write(ticket, admitted)
                     if reported:
                         u.Cli.emit_raw(
                             f"gate admission: {mine.gate} admitted\n", error=True
                         )
-                    return admitted
+                    return cls._grant(ticket, mine)
                 position = [record.sequence for record in waiting].index(mine.sequence)
             state = (
-                f"gate admission: {mine.gate} waiting, position {position + 1}, "
-                f"capacity {config.Infra.gate_admission.capacity}, holders: "
+                f"gate admission: {mine.gate} waiting, position {position + 1} "
+                f"in the {kind} class, capacity {cls._class_capacity(kind)}, "
+                "holders: "
                 + ", ".join(cls._holder_label(record) for record in holders)
                 + ("" if hot is None else f"; {hot} above the admission ceiling")
                 + (
@@ -723,6 +766,94 @@ class FlextInfraUtilitiesGateAdmission:
                     cls._expiry_message(state, mine, holders, wait_seconds)
                 )
             time.sleep(config.Infra.gate_admission.poll_seconds)
+
+    @classmethod
+    def _grant(cls, ticket: Path, mine: m.Infra.GateTicket) -> m.Infra.GateTicket:
+        """Record the admission of a waiter; must run under the queue lock.
+
+        Returns:
+            The admitted ticket, its deadline armed from now.
+
+        """
+        now = datetime.now(UTC)
+        granted = mine.model_copy(
+            update={
+                "admitted_at": now,
+                "heartbeat_at": now,
+                "deadline_at": None
+                if mine.budget_seconds is None
+                else now
+                + timedelta(seconds=mine.budget_seconds + (mine.grace_seconds or 0)),
+            }
+        )
+        cls._write(ticket, granted)
+        return granted
+
+    @classmethod
+    def _class_wait(cls, gate: str) -> int:
+        """Read the declared admission wait of a gate's class.
+
+        Returns:
+            ``interactive.admission_wait_seconds`` for an interactive gate,
+            else the execution budget's ``admission_wait_seconds``.
+
+        Raises:
+            ValueError: If the commit hook's marker is set for a batch gate:
+                batch traffic never takes an interactive slot.
+
+        """
+        kind = cls.gate_admission_ticket_class(gate)
+        if kind is c.Infra.GateAdmissionClass.INTERACTIVE:
+            return config.Infra.gate_admission.interactive.admission_wait_seconds
+        if cls.gate_admission_class() is c.Infra.GateAdmissionClass.INTERACTIVE:
+            variable = config.Infra.codegen.make.admission.hook_admission.variable
+            msg = (
+                f"gate {gate} is batch traffic and cannot take an interactive "
+                f"admission slot; only the commit hook's commit-stage check and "
+                f"tests run under {variable}"
+            )
+            raise ValueError(msg)
+        return config.Infra.execution_budget.admission_wait_seconds
+
+    @classmethod
+    def _class_queue(
+        cls,
+        live: Sequence[m.Infra.GateTicket],
+        kind: c.Infra.GateAdmissionClass,
+    ) -> tuple[list[m.Infra.GateTicket], list[m.Infra.GateTicket]]:
+        """Split the live tickets of one admission class.
+
+        Each class has its own slots and FIFO.
+
+        Returns:
+            The class's admitted holders and its waiters in FIFO order.
+
+        """
+        mine = [
+            record
+            for record in live
+            if cls.gate_admission_ticket_class(record.gate) is kind
+        ]
+        return (
+            [record for record in mine if record.admitted_at],
+            sorted(
+                (record for record in mine if record.admitted_at is None),
+                key=lambda record: record.sequence,
+            ),
+        )
+
+    @staticmethod
+    def _class_capacity(kind: c.Infra.GateAdmissionClass) -> int:
+        """Read the declared capacity of one admission class.
+
+        Returns:
+            ``interactive.capacity`` for the interactive class, else ``capacity``.
+
+        """
+        spec = config.Infra.gate_admission
+        if kind is c.Infra.GateAdmissionClass.INTERACTIVE:
+            return spec.interactive.capacity
+        return spec.capacity
 
     @classmethod
     def _expiry_message(

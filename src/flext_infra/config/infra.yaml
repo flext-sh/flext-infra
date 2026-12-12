@@ -69,8 +69,17 @@ Infra:
     # holder, named in the message, finishes.
     admission_wait_seconds: 900
   # Heavy gates (check, tests, tests-full, mod and ai-hub's
-  # post-edit pyrefly/pytest) share one per-host FIFO queue (ADR-032):
-  # one run per host (one admitted run holds the whole execution budget);
+  # post-edit pyrefly/pytest) share one per-host queue (ADR-032) with two
+  # admission classes, each with its own capacity and FIFO (amendment
+  # 2026-12-11 item 3): batch (`capacity`, every route but the commit hook's)
+  # and interactive (`interactive.capacity`, only the commit hook's
+  # commit-stage check and its incremental tests, marked by the generated hook
+  # through make.admission.hook_admission). A batch run never takes an
+  # interactive slot and a commit-hook run never waits behind a batch holder.
+  # Host budget arithmetic, validated at load (require_admitted_runs_inside_
+  # budget): (capacity 1 + interactive.capacity 1) admitted runs x
+  # make.admission.max_processes 2 CPUs per run = 4 <= execution_budget
+  # max_parallel 4; capacity is never raised to buy latency.
   # when the host-budget owner publishes high or critical pressure or the host
   # load per CPU is above the execution-budget ceiling the host is hot and no
   # waiter is admitted, even with no holder (an expired or missing snapshot
@@ -85,6 +94,11 @@ Infra:
   # start time matched, so a reused pid is never signalled.
   gate_admission:
     capacity: 1
+    interactive:
+      capacity: 1
+      # A commit-hook gate waits only behind another lane's commit-hook gate,
+      # never behind batch convergence, so its bounded wait is shorter.
+      admission_wait_seconds: 600
     heartbeat_seconds: 10
     poll_seconds: 2
     # Each route arms its budget only after it is admitted. Generation keeps a
