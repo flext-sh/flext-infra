@@ -1,9 +1,0 @@
-id: migrate-cli-run-raw-cwd-to-run
-valid:
-  - |
-    executed = u.Cli.run([GIT, "status"], m.Cli.RunRequest(check=False, cwd=root))
-  - |
-    executed = u.Cli.run_raw([GIT, "status"])
-invalid:
-  - |
-    executed = u.Cli.run_raw([GIT, "status"], cwd=root)

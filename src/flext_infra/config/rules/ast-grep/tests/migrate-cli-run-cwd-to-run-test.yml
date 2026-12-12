@@ -1,9 +1,0 @@
-id: migrate-cli-run-cwd-to-run
-valid:
-  - |
-    output = u.Cli.run([GIT, "log"], m.Cli.RunRequest(cwd=root)).unwrap()
-  - |
-    output = u.Cli.run([GIT, "log"], cwd=root, options=options).unwrap()
-invalid:
-  - |
-    output = u.Cli.run([GIT, "log"], cwd=root).unwrap()

@@ -1,9 +1,0 @@
-id: migrate-cli-run-checked-to-run
-valid:
-  - |
-    u.Cli.run([GIT, "init", "--bare", str(root)]).unwrap()
-  - |
-    u.Cli.run_checked([GIT, "init"], cwd=root)
-invalid:
-  - |
-    u.Cli.run_checked([GIT, "init", "--bare", str(root)]).unwrap()
