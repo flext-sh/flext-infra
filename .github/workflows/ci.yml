@@ -178,8 +178,15 @@ jobs:
             tests/unit/codegen/test_codegen_make_verb_contract.py::TestsFlextInfraCodegenMakeVerbContract::test_help_reads_the_unhooked_catalog_once
             tests/unit/codegen/test_workspace_root_setup_submodules.py::TestsFlextInfraWorkspaceRootSetupSubmodules::test_setup_treats_governed_paths_as_literals
             tests/unit/codegen/test_workspace_root_setup_submodules.py::TestsFlextInfraWorkspaceRootSetupSubmodules::test_setup_rejects_repeated_management_before_initializing
+            tests/unit/codegen/test_codegen_catalog_extensions.py::TestsFlextInfraCodegenCatalogExtensions::test_setup_provisions_only_and_check_owns_conformance
+            tests/unit/codegen/test_utility_facade_projection.py::TestsFlextInfraUtilityFacadeProjection::test_type_facade_imports_its_owner_through_the_family_package
         run: |
-          if git diff --quiet "$PR_BASE" HEAD -- Makefile .envrc .github/ci-custom-post-steps.yml; then
+          set -f
+          set -- Makefile .envrc .github/ci-custom-post-steps.yml
+          set -- "$@" src/flext_infra/codegen/_conform/scaffold_plan.py
+          set -- "$@" tests/unit/codegen/_utility_facade_projection/planning.py
+          for node in $MAKE_CONTRACTS; do set -- "$@" "${node%%::*}"; done
+          if git diff --quiet "$PR_BASE" HEAD -- "$@"; then
             echo "Make provisioning unchanged"
             exit 0
           else

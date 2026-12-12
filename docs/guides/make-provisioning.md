@@ -1,6 +1,6 @@
 # Make provisioning and inventory
 
-Revision 2026-12-12.4 · 2026-12-12 · Marlon Costa <marlon.costa@datacosmos.com.br> · Datacosmos
+Revision 2026-12-12.5 · 2026-12-12 · Marlon Costa <marlon.costa@datacosmos.com.br> · Datacosmos
 
 This is the producer change record for the [FLEXT integration runbook](https://github.com/flext-sh/flext/pull/829).
 It applies to outputs rendered from this revision. A member still pinned to
@@ -174,11 +174,48 @@ tests. The generated workflow mirrors the extension. Do not add new jobs,
 a second checkout or a second installation to execute this selection.
 
 On a PR, compare the checked-out merge result with the event base SHA.
-A change to the rendered Makefile, direnv file or this extension triggers
-one `make tests TESTS="..."` after regular approvals. A Git comparison
-error fails the step. Other diffs exit before launching Make. The manual
-workflow still runs the entire test inventory. This extension is specific
-to Infra. No downstream project should inherit these test paths.
+Watch the rendered Makefile, direnv file, extension, scaffold planner,
+facade planning cases and the test modules derived from each selector.
+Pass the paths as separate arguments. With [Git diff](https://git-scm.com/docs/git-diff),
+exit 0 skips the test process, 1 selects the contracts and other errors
+fail the step. Quote the list in one `make tests TESTS="$MAKE_CONTRACTS"`
+invocation. Each pytest run owns its own timestamped JUnit receipt under
+`.reports/tests/`. Compare the executed node IDs across both receipts.
+This extension is specific to Infra. No downstream project should inherit
+these test paths.
+
+**Selection is not execution.** A [pytest collection hook](https://docs.pytest.org/en/stable/reference/reference.html#pytest.hookspec.pytest_collection_modifyitems)
+can still deselect an explicit node. Count the expanded parameter cases in
+the job. The CI fixture exclusions in `tests/conftest.py` and
+`src/flext_infra/config/tooling.yaml` also apply to a manual CI run of
+`make tests-full`. Run the external installation case on a provisioned
+developer machine outside CI, in an isolated checkout with registry access.
+
+```sh
+make tests TESTS='tests/unit/codegen/test_codegen_setup_submodules.py::TestsFlextInfraCodegenSetupSubmodules::test_setup_is_repeatable_without_gitmodules'
+```
+
+The `resolved_make_templates` fixture obtains its own dependency locks via
+`make upg`. Keep that operation in its disposable roots. Check for the
+specific test name and a pass in the receipt. A skipped or deselected case
+leaves that installation claim open.
+
+**Why generation matters.** The
+[first targeted run](https://github.com/flext-sh/flext-infra/actions/runs/48967898382/job/150611783151)
+passed 2,419 primary cases and then stopped at an occupied
+`FixtureProjectModelsConfig` binding in both activation cases. A new
+facade entered composition before receiving its generated-file marker.
+In `codegen/_conform/scaffold_plan.py`, use the existing
+`_mark_facade_seeds` for both absent-file seeding and immediate stem
+composition. Restrict it to catalog facades with no previous content.
+Preserve the regular binding checks in Rope. Make tests read the published
+Makefile when the fixture already generated it.
+
+Exercise the full scaffold through `test_codegen_catalog_extensions.py`.
+In the type facade test, import the provider from the fixture module that
+actually defines it. An authored name collision must fail. An alias must
+survive a second render and import in a fresh interpreter. Both projections
+must leave the original file bytes untouched before publication.
 
 The installation test proves three states. Check installed metadata after
 a normal setup, repeat setup without changing the lock and remove the
@@ -186,6 +223,14 @@ fixture distribution. Require the isolated environment's interpreter to
 observe [PackageNotFoundError](https://docs.python.org/3/library/importlib.metadata.html#exception-importlib.metadata.PackageNotFoundError)
 before asking setup to repair it. A successful uninstall that only printed
 a warning about an absent package is insufficient proof.
+
+The [next run](https://github.com/flext-sh/flext-infra/actions/runs/48968719888/job/150614385382)
+exposed an invalid precondition in the Mise publication fixture. Its root
+has no tools. [Mise 2026.12.1](https://github.com/jdx/mise/blob/v2026.12.1/src/cli/lock.rs#L1446-L1501)
+can leave an empty target without a lock. Seed a prior version-3 root lock
+for native migration. Require the publication message, equality of root
+and included bytes, and the original excluded bytes. Retain process output
+on failure. Never fabricate a missing production lock.
 
 The Git fixture declares a managed path named `flext-cor[e]` and excludes
 `flext-core`. Both refer to the same local source commit. The original
@@ -222,6 +267,8 @@ the failed report and never discard unrelated work or remove a shared cache.
   and [cache behavior](https://docs.astral.sh/uv/concepts/cache/).
 - [Mise lockfiles](https://mise.jdx.dev/dev-tools/mise-lock.html) and
   [GitHub cache access](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching).
+- 2026-12-12.5 · Marlon Costa · Traced CI selection and receipt boundaries,
+  fixed first-generation ownership and retained authored collision controls.
 - 2026-12-12.4 · Marlon Costa · Restricted Git to literal submodule paths,
   strengthened the repair proof and connected selected slow tests to CI.
 - 2026-12-12.3 · Marlon Costa · Reused the integrated cache policy, removed

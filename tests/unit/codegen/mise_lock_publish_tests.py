@@ -52,6 +52,11 @@ class TestsFlextInfraMiseLockPublish:
         """Render the publication stage over a root and its member checkouts."""
         (root / "home").mkdir(parents=True)
         mise = tm.not_none(shutil.which("mise"))
+        # A manifest without tools does not create a lock. Exercise native
+        # format migration with a real prior root lock before publication.
+        (root / c.Infra.MISE_LOCK_FILENAME).write_text(
+            "lockfile_version = 3\n", encoding=c.DEFAULT_ENCODING
+        )
         manifests = {".": self.ROOT_MANIFEST, **members}
         declarations: list[str] = []
         for checkout, manifest in manifests.items():
@@ -160,8 +165,13 @@ class TestsFlextInfraMiseLockPublish:
             )
         )
 
-        tm.ok(u.Cli.process_succeeded(upgrade.outcome))
+        tm.that(
+            u.Cli.process_succeeded(upgrade.outcome),
+            eq=True,
+            msg=upgrade.stdout + upgrade.stderr,
+        )
         lock = c.Infra.MISE_LOCK_FILENAME
+        tm.that(upgrade.stdout, has="published the root Mise lock")
         tm.that(
             (tmp_path / "included" / lock).read_bytes(),
             eq=(tmp_path / lock).read_bytes(),
