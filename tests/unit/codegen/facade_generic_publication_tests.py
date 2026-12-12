@@ -6,7 +6,6 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 
 from tests import FlextInfraGatesPyrefly, c, m, p, tm, u
@@ -185,51 +184,6 @@ class TestsFacadeGenericPublication:
             future, future + "\nfrom typing import TYPE_CHECKING, TypeAlias\n"
         ).replace(namespace, namespace + "\n" + guard)
 
-    @staticmethod
-    def _check_consumer(
-        root: Path, consumer: Path, report: Path
-    ) -> p.Infra.GateExecution:
-        """Read the real static gate's typed result for one consumer.
-
-        Returns:
-            The executed Pyrefly gate and its native diagnostics.
-
-        """
-        checked = tm.ok(
-            u.Cli.run(
-                (
-                    sys.executable,
-                    "-m",
-                    "flext_infra",
-                    "check",
-                    "run",
-                    "--repository-root",
-                    str(root),
-                    "--scope",
-                    "self",
-                    "--gates",
-                    c.Infra.PYREFLY,
-                    "--file",
-                    consumer.relative_to(root).as_posix(),
-                    "--report-output",
-                    str(report),
-                ),
-                m.Cli.RunRequest(check=False, cwd=root),
-            )
-        )
-        u.Cli.emit_raw(checked.stdout)
-        u.Cli.emit_raw(checked.stderr)
-        evidence = m.Infra.CheckReportSummary.model_validate_json(report.read_bytes())
-        tm.that(len(evidence.results), eq=1)
-        tm.that(tuple(evidence.pending_gates), eq=())
-        gate = evidence.results[0].gates[c.Infra.PYREFLY]
-        tm.that(
-            u.Cli.process_succeeded(checked.outcome),
-            eq=gate.result.passed,
-            msg=checked.stdout + checked.stderr,
-        )
-        return gate
-
     @classmethod
     def test_generic_member_is_published_and_keeps_its_identity(
         cls, tmp_path: Path, native_consumer: p.Tests.NativeConsumer
@@ -406,11 +360,6 @@ class TestsFacadeGenericPublication:
                 "assert_type(read_value(result), int)\n",
             )
         )
-        positive = cls._check_consumer(
-            root, consumer, reports / "generic-publication-positive.json"
-        )
-        tm.that(positive.result.passed, eq=True, msg="\n".join(positive.result.errors))
-        tm.that(positive.issues, eq=())
         native_consumer(
             f"sys.path.insert(0, {str(package.parent)!r})\n"
             f"from {package.name}.protocols import Protocols\n"
@@ -447,14 +396,19 @@ class TestsFacadeGenericPublication:
                 "    return value.value\n",
             )
         )
-        rejected = cls._check_consumer(
-            root, negative, reports / "generic-publication-negative.json"
+        selected = (consumer, negative)
+        rejected = FlextInfraGatesPyrefly(root).check_files(
+            selected,
+            root,
+            m.Infra.GateContext(
+                repository_root=root, reports_dir=reports, selected_files=selected
+            ),
         )
-        tm.that(rejected.result.passed, eq=False)
-        tm.that(tuple(issue.code for issue in rejected.issues), eq=("bad-return",))
+        tm.fail(rejected.result.passed)
         tm.that(
-            all(Path(issue.file).name == negative.name for issue in rejected.issues),
-            eq=True,
+            tuple((root / issue.file, issue.code) for issue in rejected.issues),
+            eq=((negative, "bad-return"),),
+            msg=rejected.raw_output,
         )
         tm.that(cls._rendered(package, facade), eq=rendered)
         tm.that(
