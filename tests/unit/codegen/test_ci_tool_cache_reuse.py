@@ -40,18 +40,25 @@ class TestsFlextInfraCiToolCacheReuse:
         restore_with = u.Cli.JSON_MAPPING_ADAPTER.validate_python(restore["with"])
         save_with = u.Cli.JSON_MAPPING_ADAPTER.validate_python(save["with"])
         restore_paths = str(restore_with["path"]).split()
-        for directory in config.Infra.codegen.make.clean.cache_dirs:
-            tm.ok(directory in restore_paths)
+        # A literal parent lets tar recurse into excluded children. Check
+        # the ordered manifest, including the exclusions after each glob.
+        tm.that(
+            restore_paths,
+            eq=[
+                *config.Infra.codegen.make.clean.cache_dirs,
+                "~/.cache/uv/*",
+                "!~/.cache/uv/git-v*",
+                "~/.local/share/mise/*",
+                "!~/.local/share/mise/shims",
+            ],
+        )
         # Save publishes exactly the key the restore step computed.
         tm.that(
             save_with["key"],
             eq="${{ steps.tool-cache.outputs.cache-primary-key }}",
         )
-        # One path list for both steps; Mise shims never travel through the
-        # cache (a restored shim names an earlier run's Mise binary, which Mise
-        # refuses as unmanaged and warns once per tool).
+        # Both actions derive the same cache version from this path list.
         tm.that(str(save_with["path"]).split(), eq=restore_paths)
-        tm.ok("!~/.local/share/mise/shims" in restore_paths)
 
     @staticmethod
     @c.Tests.MARK.parametrize(
