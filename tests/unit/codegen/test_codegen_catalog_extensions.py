@@ -80,10 +80,13 @@ class TestsFlextInfraCodegenCatalogExtensions:
             ),
         )
         member_head = tm.ok(
-            u.Cli.capture([c.Infra.GIT, "rev-parse", "HEAD"], cwd=member_source),
+            u.Cli.run(
+                [c.Infra.GIT, "rev-parse", "HEAD"], m.Cli.RunRequest(cwd=member_source)
+            ).map(lambda output: output.stdout.strip()),
         )
         bare_repo = tmp_path / f"{member.name}.git"
         tm.ok(
+<<<<<<< HEAD
             u.Cli.run([
                 c.Infra.GIT,
                 "clone",
@@ -101,6 +104,31 @@ class TestsFlextInfraCodegenCatalogExtensions:
                 f"refs/heads/{u.Tests.provider_branch()}",
                 member_head,
             ]).map(lambda _: True),
+=======
+            u.Cli.run(
+                [
+                    c.Infra.GIT,
+                    "clone",
+                    "--bare",
+                    member_source.as_posix(),
+                    bare_repo.as_posix(),
+                ],
+                m.Cli.RunRequest(),
+            ).map(lambda _: True),
+        )
+        tm.ok(
+            u.Cli.run(
+                [
+                    c.Infra.GIT,
+                    "--git-dir",
+                    bare_repo.as_posix(),
+                    "update-ref",
+                    f"refs/heads/{u.Tests.provider_branch()}",
+                    member_head,
+                ],
+                m.Cli.RunRequest(),
+            ).map(lambda _: True),
+>>>>>>> origin/0.12.0-dev
         )
         return bare_repo, member_head
 
@@ -116,7 +144,7 @@ class TestsFlextInfraCodegenCatalogExtensions:
         """
         bare_repo, member_head = remote
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     c.Infra.GIT,
                     "-c",
@@ -128,37 +156,37 @@ class TestsFlextInfraCodegenCatalogExtensions:
                     bare_repo.as_posix(),
                     member.name,
                 ],
-                cwd=repository_root,
-            ),
+                m.Cli.RunRequest(cwd=repository_root),
+            ).map(lambda _: True),
         )
         member_checkout = repository_root / member.name
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "remote", "set-url", "origin", member.url],
-                cwd=member_checkout,
-            ),
+                m.Cli.RunRequest(cwd=member_checkout),
+            ).map(lambda _: True),
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     c.Infra.GIT,
                     "config",
                     "remote.origin.skipDefaultUpdate",
                     c.ParserBooleanToken.TRUE,
                 ],
-                cwd=member_checkout,
-            ),
+                m.Cli.RunRequest(cwd=member_checkout),
+            ).map(lambda _: True),
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     c.Infra.GIT,
                     "update-ref",
                     f"refs/remotes/origin/{u.Tests.provider_branch()}",
                     member_head,
                 ],
-                cwd=member_checkout,
-            ),
+                m.Cli.RunRequest(cwd=member_checkout),
+            ).map(lambda _: True),
         )
         return member_checkout
 
@@ -696,30 +724,33 @@ class TestsFlextInfraCodegenCatalogExtensions:
             (member.name,),
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "add", c.Infra.GITMODULES, member.name],
-                cwd=repository_root,
-            ),
+                m.Cli.RunRequest(cwd=repository_root),
+            ).map(lambda _: True),
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "commit", "-q", "-m", "Attach governed member"],
-                cwd=repository_root,
-            ),
+                m.Cli.RunRequest(cwd=repository_root),
+            ).map(lambda _: True),
         )
         root_head = tm.ok(
-            u.Cli.capture([c.Infra.GIT, "rev-parse", "HEAD"], cwd=repository_root),
+            u.Cli.run(
+                [c.Infra.GIT, "rev-parse", "HEAD"],
+                m.Cli.RunRequest(cwd=repository_root),
+            ).map(lambda output: output.stdout.strip()),
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     c.Infra.GIT,
                     "update-ref",
                     f"refs/remotes/origin/{u.Tests.provider_branch()}",
                     root_head,
                 ],
-                cwd=repository_root,
-            ),
+                m.Cli.RunRequest(cwd=repository_root),
+            ).map(lambda _: True),
         )
         declared_gitmodules = gitmodules.read_bytes()
         # Topology rendering must not require the fixture member to be installed

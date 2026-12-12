@@ -45,9 +45,15 @@ class TestsFlextInfraUtilitiesGates:
         """
         TestsFlextInfraUtilitiesToolingFixture.copy_tracked_mise_seeds(tmp_path)
         tm.ok(
+<<<<<<< HEAD
             u.Cli.run(["mise", "trust", str(tmp_path / ".mise.toml")]).map(
                 lambda _: True
             )
+=======
+            u.Cli.run(
+                ["mise", "trust", str(tmp_path / ".mise.toml")], m.Cli.RunRequest()
+            ).map(lambda _: True)
+>>>>>>> origin/0.12.0-dev
         )
         project = installed_dependency_path / "scanner_contract"
         TestsFlextInfraUtilitiesHermeticGit.write_native_resolution_project(

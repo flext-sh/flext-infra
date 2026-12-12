@@ -92,7 +92,7 @@ class TestsFlextInfraUtilitiesHermeticGit:
             The raw resolver command outcome.
 
         """
-        return u.Cli.run_raw(
+        return u.Cli.run(
             [
                 c.Infra.UV,
                 "lock",
@@ -102,8 +102,9 @@ class TestsFlextInfraUtilitiesHermeticGit:
                 "--project",
                 str(root),
             ],
-            cwd=root,
-            options=m.Cli.ProcessOptions(
+            m.Cli.RunRequest(
+                check=False,
+                cwd=root,
                 env={
                     **(git_environment or {}),
                     "GIT_ALLOW_PROTOCOL": "file",
@@ -150,8 +151,9 @@ class TestsFlextInfraUtilitiesHermeticGit:
 
         """
         url, _branch, sha = source
+        launch = m.Cli.ProcessOptions.model_validate(options, from_attributes=True)
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     c.Infra.GIT,
                     "clone",
@@ -159,16 +161,20 @@ class TestsFlextInfraUtilitiesHermeticGit:
                     url,
                     str(repository),
                 ],
-                cwd=repository.parent,
-                options=options,
-            ),
+                m.Cli.RunRequest.model_validate({
+                    **dict(launch),
+                    "cwd": repository.parent,
+                }),
+            ).map(lambda _: True),
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "checkout", "--detach", sha],
-                cwd=repository,
-                options=options,
-            ),
+                m.Cli.RunRequest.model_validate({
+                    **dict(launch),
+                    "cwd": repository,
+                }),
+            ).map(lambda _: True),
         )
         return tm.ok(u.Infra.git_identity(m.Infra.GitRepoRequest(repo_root=repository)))
 
@@ -215,10 +221,10 @@ class TestsFlextInfraUtilitiesHermeticGit:
                 repository = repositories[directory]
                 tm.that(repository.distribution, eq=package.get("name"))
                 head = tm.ok(
-                    u.Cli.capture(
+                    u.Cli.run(
                         [c.Infra.GIT, "rev-parse", c.Infra.GIT_HEAD],
-                        cwd=directory,
-                    ),
+                        m.Cli.RunRequest(cwd=directory),
+                    ).map(lambda output: output.stdout.strip()),
                 ).strip()
                 sources[repository.url] = (
                     repository.url,
@@ -234,10 +240,10 @@ class TestsFlextInfraUtilitiesHermeticGit:
             config.Infra.codegen.infra_repository.distribution,
         ).url
         head = tm.ok(
-            u.Cli.capture(
+            u.Cli.run(
                 [c.Infra.GIT, "rev-parse", c.Infra.GIT_HEAD],
-                cwd=project_root,
-            ),
+                m.Cli.RunRequest(cwd=project_root),
+            ).map(lambda output: output.stdout.strip()),
         ).strip()
         sources[infra] = (
             infra,
@@ -456,10 +462,11 @@ class TestsFlextInfraUtilitiesHermeticGit:
             if not pending:
                 break
             probe = tm.ok(
-                u.Cli.run_raw(
+                u.Cli.run(
                     [c.Infra.GIT, "cat-file", "--batch-check"],
-                    cwd=database,
-                    options=m.Cli.ProcessOptions(
+                    m.Cli.RunRequest(
+                        check=False,
+                        cwd=database,
                         input_data="".join(f"{sha}^{{commit}}\n" for sha in pending),
                     ),
                 ),
@@ -502,7 +509,9 @@ class TestsFlextInfraUtilitiesHermeticGit:
         """
         cache = Path(
             tm.ok(
-                u.Cli.capture([c.Infra.UV, "cache", "dir"], cwd=project_root),
+                u.Cli.run(
+                    [c.Infra.UV, "cache", "dir"], m.Cli.RunRequest(cwd=project_root)
+                ).map(lambda output: output.stdout.strip()),
             ).strip(),
         )
         context = tm.ok(FlextInfraWorkspaceDetector.resolution_context(project_root))
@@ -530,6 +539,7 @@ class TestsFlextInfraUtilitiesHermeticGit:
             parts = urlsplit(url)
             mirror = mirrors / parts.netloc / parts.path.lstrip("/")
             tm.ok(
+<<<<<<< HEAD
                 u.Cli.run([
                     c.Infra.GIT,
                     "init",
@@ -537,17 +547,29 @@ class TestsFlextInfraUtilitiesHermeticGit:
                     "--bare",
                     str(mirror),
                 ]).map(lambda _: True),
+=======
+                u.Cli.run(
+                    [
+                        c.Infra.GIT,
+                        "init",
+                        "--quiet",
+                        "--bare",
+                        str(mirror),
+                    ],
+                    m.Cli.RunRequest(),
+                ).map(lambda _: True),
+>>>>>>> origin/0.12.0-dev
             )
             common = tm.ok(
-                u.Cli.capture(
+                u.Cli.run(
                     [
                         c.Infra.GIT,
                         "rev-parse",
                         "--path-format=absolute",
                         "--git-common-dir",
                     ],
-                    cwd=origin,
-                ),
+                    m.Cli.RunRequest(cwd=origin),
+                ).map(lambda output: output.stdout.strip()),
             ).strip()
             tm.ok(
                 u.Cli.atomic_write_text_file(
@@ -556,10 +578,10 @@ class TestsFlextInfraUtilitiesHermeticGit:
                 ),
             )
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     [c.Infra.GIT, "update-ref", f"refs/heads/{rev}", sha],
-                    cwd=mirror,
-                ),
+                    m.Cli.RunRequest(cwd=mirror),
+                ).map(lambda _: True),
             )
             mirrored.append(f"{url}@{rev}#{sha}")
         return tuple(mirrored)

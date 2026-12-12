@@ -160,8 +160,10 @@ class TestsFlextInfraRopeRuntimePymodule:
         output = tm.ok(
             u.Cli.run(
                 (sys.executable, "-c", f"import {package.name}.consumer"),
-                cwd=root,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest(
+                    cwd=root,
+                    env={"PYTHONPATH": str(package.parent)},
+                ),
             )
         )
         tm.that(output.stdout, eq=f"{expected_value} foreign\n")
@@ -215,9 +217,9 @@ class TestsFlextInfraRopeRuntimePymodule:
                             f"print(Owner.VALUE)"
                         ),
                     ),
-                    cwd=root,
-                    options=m.Cli.ProcessOptions(
-                        env={"PYTHONPATH": str(package.parent)}
+                    m.Cli.RunRequest(
+                        cwd=root,
+                        env={"PYTHONPATH": str(package.parent)},
                     ),
                 )
             )

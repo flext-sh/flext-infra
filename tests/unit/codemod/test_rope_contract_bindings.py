@@ -154,11 +154,15 @@ class TestsFlextInfraRopeContractBindings:
                 "{'kind': 'ready'}}).model_dump_json())\n"
             ),
         )
-        options = m.Cli.ProcessOptions(env={"PYTHONPATH": str(path.parent.parent)})
+        request = m.Cli.RunRequest(
+            cwd=workspace.repository_root,
+            env={"PYTHONPATH": str(path.parent.parent)},
+        )
         before = tm.ok(
-            infra_subprocess.capture(
-                command, cwd=workspace.repository_root, options=options
-            )
+            infra_subprocess.run(
+                command,
+                request,
+            ).map(lambda output: output.stdout.strip())
         )
         rules = tuple(
             rule
@@ -169,9 +173,10 @@ class TestsFlextInfraRopeContractBindings:
             tm.ok(u.Infra.plan_contract_rules(workspace, sources, rules)), empty=True
         )
         after = tm.ok(
-            infra_subprocess.capture(
-                command, cwd=workspace.repository_root, options=options
-            )
+            infra_subprocess.run(
+                command,
+                request,
+            ).map(lambda output: output.stdout.strip())
         )
         tm.that(after, eq=before)
 
@@ -284,9 +289,10 @@ class TestsFlextInfraRopeContractBindings:
         tm.that(runpy.run_path(str(path))["evidence"], eq=before)
         tm.that(
             tm.ok(
-                infra_subprocess.capture(
-                    (sys.executable, "-O", str(path)), cwd=path.parent
-                )
+                infra_subprocess.run(
+                    (sys.executable, "-O", str(path)),
+                    m.Cli.RunRequest(cwd=path.parent),
+                ).map(lambda output: output.stdout.strip())
             ),
             eq=repr(before),
         )

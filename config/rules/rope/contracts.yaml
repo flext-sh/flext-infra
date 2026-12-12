@@ -9,3 +9,30 @@ rules:
     goal: ''
     arguments:
       helpers: name=tests.utilities.TestsFlextInfraUtilities.Tests
+  # `X in Y.__mro__` reads an owner's internal method-resolution order; the
+  # public relationship is `issubclass(Y, X)`. Mirrors the ast-grep rule
+  # rewire-mro-membership-to-issubclass, including its test-like file globs.
+  # The scope target is the module that calibrates this rule today; the parity
+  # harness proves the path admission independently of module identity.
+  - id: infra-tests-mro-membership-to-issubclass
+    phase: contract-normalization
+    scope:
+      targets:
+        - distribution: flext-infra
+          module: tests.unit.codemod.test_engine_parity
+      files:
+        - "**/tests/**/*.py"
+        - "**/examples/**/*.py"
+        - "**/conftest.py"
+    pattern: '${a} in ${b}.__mro__'
+    goal: 'issubclass(${b}, ${a})'
+    arguments: {}
+  - id: infra-hoist-optional-out-of-port
+    phase: contract-normalization
+    scope:
+      targets:
+        - distribution: flext-infra
+          module: tests.unit.codemod.test_engine_parity
+    pattern: '${port}[${member} | None]'
+    goal: '${port}[${member}] | None'
+    arguments: {}

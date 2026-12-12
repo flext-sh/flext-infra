@@ -70,7 +70,7 @@ class FlextInfraCodegenMiseToolchainRepair(FlextInfraCodegenExecution[bool]):
             )
         plan = self._prepare(requested)
         if not self.effective_dry_run:
-            installed = u.Cli.run_live(
+            installed = u.Cli.run(
                 (
                     str(plan.mise_executable),
                     "-C",
@@ -81,8 +81,11 @@ class FlextInfraCodegenMiseToolchainRepair(FlextInfraCodegenExecution[bool]):
                     "--force",
                     plan.tool,
                 ),
-                cwd=plan.repository_root,
-                timeout=c.Infra.TIMEOUT_LONG,
+                m.Cli.RunRequest(
+                    output=c.Cli.ProcessOutputMode.INHERIT,
+                    cwd=plan.repository_root,
+                    timeout=c.Infra.TIMEOUT_LONG,
+                ),
             )
             if installed.failure:
                 return r[bool].from_failure(installed)

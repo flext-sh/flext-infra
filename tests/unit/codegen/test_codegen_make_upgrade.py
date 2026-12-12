@@ -11,7 +11,12 @@ import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
+<<<<<<< HEAD
 from tests import c, config, p, r, tm, u
+=======
+from flext_infra import config
+from tests import c, m, p, r, tm, u
+>>>>>>> origin/0.12.0-dev
 
 pytestmark = c.Tests.MARK.slow
 
@@ -167,22 +172,26 @@ class TestsFlextInfraCodegenMakeUpgrade:
             eq=True,
         )
         managed_python = tm.ok(
-            u.Cli.capture(
+            u.Cli.run(
                 ["mise", "-C", str(project_root), "which", "python"],
-                cwd=project_root,
-            ),
+                m.Cli.RunRequest(cwd=project_root),
+            ).map(lambda output: output.stdout.strip()),
         ).strip()
         base_prefix_command = ["-c", "import sys; print(sys.base_prefix)"]
         managed_prefix = tm.ok(
-            u.Cli.capture([managed_python, *base_prefix_command], cwd=project_root),
+            u.Cli.run(
+                [managed_python, *base_prefix_command],
+                m.Cli.RunRequest(cwd=project_root),
+            ).map(lambda output: output.stdout.strip()),
         ).strip()
         environment_python = u.Infra.runtime_environment_dir(project_root) / (
             "Scripts/python.exe" if sys.platform == "win32" else "bin/python"
         )
         environment_prefix = tm.ok(
-            u.Cli.capture(
-                [str(environment_python), *base_prefix_command], cwd=project_root
-            ),
+            u.Cli.run(
+                [str(environment_python), *base_prefix_command],
+                m.Cli.RunRequest(cwd=project_root),
+            ).map(lambda output: output.stdout.strip()),
         ).strip()
         tm.that(environment_prefix, eq=managed_prefix)
 
@@ -500,11 +509,18 @@ class TestsFlextInfraCodegenMakeUpgrade:
         tm.ok(u.Cli.atomic_write_text_file(manifest, u.Cli.toml_dumps(document)))
         u.Tests.commit_git_changes(workspace, "select shared native lock")
         tm.ok(
+<<<<<<< HEAD
             u.Cli.run([
                 c.Infra.MISE,
                 "trust",
                 str(member / c.Infra.MISE_TOML_FILENAME),
             ]).map(lambda _: True),
+=======
+            u.Cli.run(
+                [c.Infra.MISE, "trust", str(member / c.Infra.MISE_TOML_FILENAME)],
+                m.Cli.RunRequest(),
+            ).map(lambda _: True),
+>>>>>>> origin/0.12.0-dev
         )
         return workspace, member
 

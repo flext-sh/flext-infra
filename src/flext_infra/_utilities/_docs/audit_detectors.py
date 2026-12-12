@@ -413,7 +413,7 @@ class FlextInfraUtilitiesDocsAuditDetectors:
             if manifest.is_file():
                 command.extend(("--config", manifest.as_posix()))
             command.append(scratch)
-            outcome = u.Cli.run_raw(command, cwd=scope.path)
+            outcome = u.Cli.run(command, m.Cli.RunRequest(check=False, cwd=scope.path))
             if outcome.failure:
                 return FlextInfraUtilitiesDocsAuditDetectors._codeblock_failure(
                     documents,

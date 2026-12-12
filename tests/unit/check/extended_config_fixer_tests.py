@@ -65,6 +65,10 @@ class TestsFlextInfraExtendedConfigFixer:
             tm.that(pyproject.read_text(), eq=original)
 
         @staticmethod
+        # Why (suite budget): the call runs the config fixer over a real Git
+        # fixture; a loaded host measured 1.38 s against the 2 s ordinary
+        # budget.
+        @c.Tests.MARK.slow
         def test_process_file_syncs_search_path_from_public_manager(
             tmp_path: Path,
         ) -> None:
@@ -93,6 +97,10 @@ class TestsFlextInfraExtendedConfigFixer:
             )
 
         @staticmethod
+        # Why (suite budget): the call runs the config fixer over a real Git
+        # fixture; a loaded host measured 1.28 s against the 2 s ordinary
+        # budget.
+        @c.Tests.MARK.slow
         def test_process_file_keeps_all_existing_tracked_project_includes(
             tmp_path: Path,
         ) -> None:
