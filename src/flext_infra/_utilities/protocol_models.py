@@ -875,6 +875,16 @@ class FlextInfraUtilitiesModelsProtocol:
             ] = {}
             # Invocation-local: a native class's elected identity resolves once.
             self.source_class_identities: dict[str, tuple[str, str]] = {}
+            # Invocation-local: one facade ownership walk per package.
+            self.source_model_facade_results: dict[
+                str,
+                tuple[
+                    dict[str, str],
+                    dict[str, str],
+                    dict[str, str],
+                    frozenset[str],
+                ],
+            ] = {}
             self.source_model_facade_model_routes: dict[str, str] = {}
             self.source_model_frozen: dict[str, bool] = {}
             self.source_model_root_annotations: dict[str, ast.expr] = {}
@@ -3407,6 +3417,18 @@ class FlextInfraUtilitiesModelsProtocol:
                 Unique public model routes paired with their structural ports.
 
             """
+            remembered = self.source_model_facade_results.get(package_name)
+            if remembered is not None:
+                (
+                    remembered_owners,
+                    remembered_protocol_routes,
+                    remembered_model_routes,
+                    remembered_import_roots,
+                ) = remembered
+                self.source_model_protocol_routes = remembered_protocol_routes
+                self.source_model_facade_model_routes = remembered_model_routes
+                self.source_model_facade_import_roots = remembered_import_roots
+                return remembered_owners
             module = self.project.get_module(f"{package_name}.models")
             facade = module.get_attribute("m").get_object()
             protocol_facade = (
@@ -3440,11 +3462,18 @@ class FlextInfraUtilitiesModelsProtocol:
                 for route, targets in model_routes.items()
                 if len(targets) == 1
             }
-            return {
+            elected = {
                 route: next(iter(targets))
                 for route, targets in owners.items()
                 if len(targets) == 1
             }
+            self.source_model_facade_results[package_name] = (
+                elected,
+                self.source_model_protocol_routes,
+                self.source_model_facade_model_routes,
+                self.source_model_facade_import_roots,
+            )
+            return elected
 
         def _source_facade_attributes(
             self,
