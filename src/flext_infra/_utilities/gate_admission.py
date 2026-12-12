@@ -5,9 +5,13 @@ A ticket's owner holds an exclusive liveness lock for its whole life, so a
 dead owner frees its slot the moment any waiter looks, and a live owner is
 never reclaimed while its heartbeat, renewed for the whole declared budget,
 is younger than that budget; an older heartbeat marks a hung owner, which a
-waiter expires and sweeps. Admission is strict FIFO within each admission
-class: ``batch`` (every route but the commit hook's) and ``interactive`` (the
-commit hook's commit-stage check and its tests), each with its own declared
+waiter expires and sweeps. Admission is FIFO per workspace within each
+admission class (ADR-032 amendment 2026-12-10): a head blocked by a workspace
+conflict never stalls other workspaces, waiters of one workspace keep their
+order, and a second live ticket of the same gate and repository is refused at
+enqueue. The classes are ``batch`` (every route but the commit hook's) and
+``interactive`` (the commit hook's commit-stage check and its tests), each
+with its own declared
 capacity, so batch convergence never occupies a commit-hook slot and a batch
 route never takes one (ADR-032 amendment 2026-12-11). While the host load per
 host CPU is above the execution budget ceiling, or the host-pressure level the
@@ -645,14 +649,36 @@ class FlextInfraUtilitiesGateAdmission:
         owner keeps its terminal session, so interactive Ctrl-C still reaches
         its group.
 
+        A second enqueue of the same gate for the same repository while a
+        live ticket exists is refused at once, naming that ticket (ADR-032
+        amendment 2026-12-10).
+
         Returns:
             The ticket path and its held liveness lock.
 
         Raises:
-            RuntimeError: If gate admission liveness lock is already held.
+            RuntimeError: If a live ticket of the same gate and repository
+                exists, or the gate admission liveness lock is already held.
 
         """
         with cls._queue_lock(root):
+            duplicate = next(
+                (
+                    record
+                    for record in cls._sweep(root)
+                    if record.gate == gate
+                    and Path(record.repository).resolve() == repository.resolve()
+                ),
+                None,
+            )
+            if duplicate is not None:
+                suffix = c.Infra.GATE_ADMISSION_TICKET_SUFFIX
+                msg = (
+                    f"gate admission: {gate} for {repository} already has live "
+                    f"ticket {duplicate.sequence:020d}{suffix} "
+                    f"({cls._holder_label(duplicate)}); a second enqueue is refused"
+                )
+                raise RuntimeError(msg)
             counter = root / c.Infra.GATE_ADMISSION_SEQUENCE_FILE
             sequence = (
                 int(counter.read_text(encoding=c.DEFAULT_ENCODING))
@@ -691,7 +717,15 @@ class FlextInfraUtilitiesGateAdmission:
         lease: tuple[threading.Event, list[BaseException]],
         wait_seconds: float,
     ) -> m.Infra.GateTicket:
-        """Wait in FIFO order until a slot is free for this ticket.
+        """Wait in per-workspace FIFO order until a slot is free for this ticket.
+
+        ``mine`` is admitted when its class has a free slot, the host is not
+        hot, it has no workspace conflict with any holder, and every waiter
+        ahead of it is blocked by a workspace conflict (with a holder or an
+        earlier waiter) and does not conflict with ``mine`` (ADR-032 amendment
+        2026-12-10). A blocked head never stalls other workspaces, waiters of
+        one workspace keep their order, and the blocked head enters first once
+        its holder leaves.
 
         ``lease`` is the owner's heartbeat state: the reclaimed event and the
         renewal failures.
@@ -722,41 +756,31 @@ class FlextInfraUtilitiesGateAdmission:
                 kind = cls.gate_admission_ticket_class(mine.gate)
                 holders, waiting = cls._class_queue(live, kind)
                 hot = cls.gate_admission_hot(root)
-                # Workspace conflicts read every holder, whatever its class.
-                blocked = next(
-                    (
-                        record
-                        for record in live
-                        if record.admitted_at
-                        and FlextInfraUtilitiesGateAdmission._workspace_conflict(
-                            mine, record
-                        )
-                    ),
-                    None,
-                )
+                position, conflict, passed = cls._workspace_order(mine, live, waiting)
                 if (
-                    waiting[0].sequence == mine.sequence
+                    conflict is None
                     and hot is None
                     and len(holders) < cls._class_capacity(kind)
-                    and blocked is None
                 ):
-                    if reported:
+                    if passed:
+                        u.Cli.emit_raw(
+                            f"gate admission: {mine.gate} admitted ahead of "
+                            f"workspace-blocked {passed}\n",
+                            error=True,
+                        )
+                    elif reported:
                         u.Cli.emit_raw(
                             f"gate admission: {mine.gate} admitted\n", error=True
                         )
                     return cls._grant(ticket, mine)
-                position = [record.sequence for record in waiting].index(mine.sequence)
             state = (
                 f"gate admission: {mine.gate} waiting, position {position + 1} "
                 f"in the {kind} class, capacity {cls._class_capacity(kind)}, "
                 "holders: "
                 + ", ".join(cls._holder_label(record) for record in holders)
                 + ("" if hot is None else f"; {hot} above the admission ceiling")
-                + (
-                    ""
-                    if blocked is None
-                    else f"; workspace conflict with {cls._holder_label(blocked)}"
-                )
+                + (conflict or "")
+                + (f"; workspace-blocked ahead: {passed}" if passed else "")
             )
             if state != reported:
                 u.Cli.emit_raw(f"{state}\n", error=True)
@@ -920,7 +944,61 @@ class FlextInfraUtilitiesGateAdmission:
         return cls._workspace_overlap(mine.repository, holder.repository)
 
     @classmethod
-    def _sweep(cls, root: Path, *, own: Path) -> list[m.Infra.GateTicket]:
+    def _workspace_order(
+        cls,
+        mine: m.Infra.GateTicket,
+        live: Sequence[m.Infra.GateTicket],
+        waiting: Sequence[m.Infra.GateTicket],
+    ) -> tuple[int, str | None, str]:
+        """Place ``mine`` in its class's FIFO per workspace (ADR-032 item 3).
+
+        Workspace conflicts read every holder, whatever its class. A waiter
+        ahead of ``mine`` is passed only when a workspace conflict with a
+        holder or an earlier waiter blocks it and it does not conflict with
+        ``mine``; a waiter of an overlapping workspace is never passed.
+
+        Returns:
+            ``mine``'s FIFO position; ``None`` when the workspace order admits
+            it, otherwise why it does not (empty while an unblocked waiter is
+            ahead); and the labels of the workspace-blocked waiters it passes.
+
+        """
+        admitted = [record for record in live if record.admitted_at]
+        position = [record.sequence for record in waiting].index(mine.sequence)
+        ahead = waiting[:position]
+        blocked = next(
+            (record for record in admitted if cls._workspace_conflict(mine, record)),
+            None,
+        )
+        behind = next(
+            (record for record in ahead if cls._workspace_conflict(record, mine)),
+            None,
+        )
+        passed = [
+            record
+            for index, record in enumerate(ahead)
+            if not cls._workspace_conflict(record, mine)
+            and any(
+                cls._workspace_conflict(record, other)
+                for other in (*admitted, *ahead[:index])
+            )
+        ]
+        conflict = (
+            ""
+            if blocked is None
+            else f"; workspace conflict with {cls._holder_label(blocked)}"
+        ) + (
+            ""
+            if behind is None
+            else f"; behind {cls._holder_label(behind)} of its workspace"
+        )
+        labels = ", ".join(cls._holder_label(record) for record in passed)
+        if conflict or len(passed) < position:
+            return position, conflict, labels
+        return position, None, labels
+
+    @classmethod
+    def _sweep(cls, root: Path, *, own: Path | None = None) -> list[m.Infra.GateTicket]:
         """Drop dead owners' tickets; return every remaining live ticket.
 
         The liveness lock is the only ownership proof: a ticket whose lock no
@@ -929,7 +1007,8 @@ class FlextInfraUtilitiesGateAdmission:
         heartbeat is older than its run budget is hung: it is expired (see
         ``_expire_hung``) and its ticket is released by the sweep that finds its
         lock free. Lock files no flock holds, and no ticket owns, are deleted.
-        Must run under the queue lock.
+        Must run under the queue lock. ``own`` is the caller's ticket, kept
+        without a liveness probe; an enqueue has none yet.
 
         Returns:
             The live tickets, including the caller's own.

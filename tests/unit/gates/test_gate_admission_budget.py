@@ -17,7 +17,7 @@ import signal
 import sys
 import time
 from collections.abc import Generator, Mapping
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -774,3 +774,179 @@ class TestsFlextInfraGateAdmissionClasses:
                 **dict(declared),
                 "gate_admission": raised,
             })
+
+
+@pytest.mark.usefixtures("queue")
+class TestsFlextInfraGateAdmissionWorkspaceOrder:
+    """Prove FIFO per workspace of ADR-032 amendment 2026-12-10 item 3."""
+
+    _PROCESS_SECONDS = 180.0
+
+    @staticmethod
+    def _plant(
+        queue: Path, sequence: int, gate: str, repository: Path, *, admitted: bool
+    ) -> int:
+        """Plant one live ticket of ``gate`` on ``repository``.
+
+        Returns:
+            The held liveness descriptor.
+
+        """
+        repository.mkdir(parents=True, exist_ok=True)
+        return TestsFlextInfraGateAdmissionHolder.plant(
+            queue, sequence, gate, repository=repository, admitted=admitted
+        )
+
+    @staticmethod
+    def _admit(gate: str, repository: Path) -> str:
+        """Admit ``gate`` on ``repository`` within the short wait.
+
+        Returns:
+            The admitted gate name.
+
+        """
+        repository.mkdir(parents=True, exist_ok=True)
+        with u.Infra.gate_admitted(
+            gate, repository, None, wait_seconds=_WAIT_SECONDS
+        ) as ticket:
+            return ticket.gate
+
+    @classmethod
+    def _await_queued(cls, queue: Path, process: p.Cli.ManagedProcess) -> None:
+        """Wait until ``process`` holds a waiting ticket in the queue."""
+        deadline = time.monotonic() + cls._PROCESS_SECONDS
+        while time.monotonic() < deadline:
+            tm.that(process.poll() is None, eq=True, msg=process.stderr)
+            for path in queue.glob(f"*{c.Infra.GATE_ADMISSION_TICKET_SUFFIX}"):
+                with suppress(FileNotFoundError):
+                    ticket = m.Infra.GateTicket.model_validate_json(path.read_bytes())
+                    if ticket.pid == process.pid:
+                        tm.that(ticket.admitted_at is None, eq=True)
+                        return
+            time.sleep(0.05)
+        pytest.fail(f"gate process {process.pid} did not queue")
+
+    @classmethod
+    def test_a_workspace_blocked_head_never_stalls_another_workspace(
+        cls, queue: Path, tmp_path: Path, capfd: pytest.CaptureFixture[str]
+    ) -> None:
+        """A free slot admits the next workspace past a head its holder blocks."""
+        workspace, other = tmp_path / "a", tmp_path / "b"
+        locks = [
+            cls._plant(
+                queue, 1, c.Infra.GATE_ADMISSION_CHECK_COMMIT, workspace, admitted=True
+            ),
+            cls._plant(
+                queue, 2, c.Infra.GATE_ADMISSION_GENERATION, workspace, admitted=False
+            ),
+        ]
+        try:
+            tm.that(cls._admit(c.Infra.VERB_CHECK, other), eq=c.Infra.VERB_CHECK)
+        finally:
+            for lock in locks:
+                os.close(lock)
+        tm.that(
+            f"admitted ahead of workspace-blocked {c.Infra.GATE_ADMISSION_GENERATION}"
+            in capfd.readouterr().err,
+            eq=True,
+        )
+
+    @classmethod
+    def test_waiters_of_one_workspace_keep_their_order(
+        cls, queue: Path, tmp_path: Path
+    ) -> None:
+        """A waiter never passes an earlier waiter of an overlapping workspace."""
+        workspace = tmp_path / "a"
+        locks = [
+            cls._plant(
+                queue, 1, c.Infra.GATE_ADMISSION_CHECK_COMMIT, workspace, admitted=True
+            ),
+            cls._plant(
+                queue, 2, c.Infra.GATE_ADMISSION_GENERATION, workspace, admitted=False
+            ),
+        ]
+        try:
+            with u.Tests.raises(
+                TimeoutError,
+                match=f"behind {c.Infra.GATE_ADMISSION_GENERATION} pid",
+            ):
+                cls._admit(c.Infra.VERB_CHECK, workspace / "member")
+        finally:
+            for lock in locks:
+                os.close(lock)
+
+    @classmethod
+    def test_a_blocked_head_enters_first_once_its_holder_leaves(
+        cls, queue: Path, tmp_path: Path
+    ) -> None:
+        """The released head takes the slot before a later waiter."""
+        workspace = tmp_path / "a"
+        gate = c.Infra.GATE_ADMISSION_GENERATION
+        locks = [
+            cls._plant(
+                queue, 1, c.Infra.GATE_ADMISSION_CHECK_COMMIT, workspace, admitted=True
+            ),
+            cls._plant(queue, 2, c.Infra.VERB_CHECK, tmp_path / "b", admitted=True),
+        ]
+        head = tm.ok(
+            u.Cli.process_start(
+                [
+                    sys.executable,
+                    "-m",
+                    "tests.fixtures.gate_admission_holder",
+                    gate,
+                    str(workspace),
+                    TestsFlextInfraGateAdmissionHolder.Mode.HOLD.value,
+                    "3600",
+                ],
+                cwd=Path.cwd(),
+            )
+        )
+        try:
+            cls._await_queued(queue, head)
+            for lock in locks:
+                os.close(lock)
+            locks.clear()
+            with u.Tests.raises(TimeoutError, match="wait of"):
+                cls._admit(c.Infra.VERB_CHECK, tmp_path / "c")
+            deadline = time.monotonic() + cls._PROCESS_SECONDS
+            while not (workspace / f"{gate}.started").exists():
+                tm.that(time.monotonic() < deadline, eq=True, msg=head.stderr)
+                time.sleep(0.1)
+        finally:
+            for lock in locks:
+                os.close(lock)
+            (workspace / f"{gate}.release").write_text("", encoding="utf-8")
+            tm.that(tm.ok(head.wait(timeout=cls._PROCESS_SECONDS)), eq=0)
+
+    @staticmethod
+    def test_a_duplicate_enqueue_is_refused_naming_the_live_ticket(
+        queue: Path, tmp_path: Path
+    ) -> None:
+        """A second live ticket of one gate and repository is refused at once."""
+        lock = TestsFlextInfraGateAdmissionHolder.plant(
+            queue, 1, c.Infra.VERB_CHECK, repository=tmp_path, admitted=False
+        )
+        try:
+            with u.Tests.raises(
+                RuntimeError,
+                match=f"live ticket {1:020d}{c.Infra.GATE_ADMISSION_TICKET_SUFFIX}",
+            ):
+                TestsFlextInfraGateAdmissionWorkspaceOrder._admit(
+                    c.Infra.VERB_CHECK, tmp_path
+                )
+        finally:
+            os.close(lock)
+        tm.that(len(list(queue.glob(f"*{c.Infra.GATE_ADMISSION_TICKET_SUFFIX}"))), eq=1)
+
+    @classmethod
+    def test_an_unblocked_head_is_never_skipped(
+        cls, queue: Path, tmp_path: Path
+    ) -> None:
+        """Without a workspace conflict the queue stays strict FIFO."""
+        lock = cls._plant(queue, 1, c.Infra.VERB_TEST, tmp_path / "a", admitted=False)
+        try:
+            with u.Tests.raises(TimeoutError, match="position 2"):
+                cls._admit(c.Infra.VERB_CHECK, tmp_path / "b")
+        finally:
+            os.close(lock)
