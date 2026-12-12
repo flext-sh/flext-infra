@@ -1,6 +1,6 @@
 # Make provisioning and inventory
 
-Revision 2026-12-12.6 · 2026-12-12 · Marlon Costa <marlon.costa@datacosmos.com.br> · Datacosmos
+Revision 2026-12-12.7 · 2026-12-12 · Marlon Costa <marlon.costa@datacosmos.com.br> · Datacosmos
 
 This is the producer change record for the [FLEXT integration runbook](https://github.com/flext-sh/flext/pull/829).
 It applies to outputs rendered from this revision. A member still pinned to
@@ -256,6 +256,16 @@ workspace root distribution when exercising simulated provisioning and
 the ordinary standalone distribution for the other profile. Check the
 negative member case in `test_make_gen_root_contract.py` separately.
 
+The [fourth targeted run](https://github.com/flext-sh/flext-infra/actions/runs/48969869618/job/150617994585)
+passed native lock publication but exposed a second context source.
+Pytest collection uses the CI token before each test fixture runs.
+The existing test-scoped environment fixture must also isolate the
+configured runner signal. Make independently detects GitHub Actions
+even after the approval token is cleared. Exercise both contracts in each
+profile. Explicit runner detection must reject `make -n upg` before any
+recipe. Inside the local test scenario, verify all simulated flags and
+unchanged files. Keep approval, collection and deployment contexts intact.
+
 An additional offline experiment with the combined catalog and producer
 used 25 interleaved warm samples. The old digest shortcut took a median
 5.15 ms, frozen synchronization 44.19 ms and check-before-sync 9.10 ms.
@@ -293,6 +303,8 @@ the failed report and never discard unrelated work or remove a shared cache.
   and [cache behavior](https://docs.astral.sh/uv/concepts/cache/).
 - [Mise lockfiles](https://mise.jdx.dev/dev-tools/mise-lock.html) and
   [GitHub cache access](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching).
+- 2026-12-12.7 · Marlon Costa · Isolated runner detection inside tests
+  and added explicit checks that CI rejects simulated upgrades.
 - 2026-12-12.6 · Marlon Costa · Applied the workspace prerequisite to help
   hooks, corrected the workspace simulation fixture and measured warm repair.
 - 2026-12-12.5 · Marlon Costa · Traced CI selection and receipt boundaries,

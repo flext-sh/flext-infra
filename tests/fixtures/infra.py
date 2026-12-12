@@ -331,8 +331,10 @@ def runner_ci_context_cleared() -> Iterator[None]:
         Control inside the scoped environment.
 
     """
+    # Make also detects the runner independently of the approval token.
+    policy = config.Infra.codegen.make.ci
     with u.Tests.env_vars_context(
-        vars_to_clear=(config.Infra.codegen.make.ci.variable,),
+        vars_to_clear=(policy.variable, policy.remote_variable),
     ):
         yield
 

@@ -63,6 +63,16 @@ class TestsFlextInfraCodegenMakeUpgrade:
             "stop-before-provision:\n\t@exit 23\n", encoding=c.DEFAULT_ENCODING
         )
         before = {path: path.lstat().st_mtime_ns for path in tmp_path.rglob("*")}
+        ci = config.Infra.codegen.make.ci
+        denied = tm.ok(
+            u.Tests.run_isolated_make(
+                ["-n", "upg"],
+                cwd=root,
+                env={**environment, ci.remote_variable: ci.remote_value},
+            )
+        )
+        tm.that(denied.outcome.raw_return_code, eq=2)
+        tm.that(denied.stderr, has="Resolution and member propagation are forbidden")
         for verb in ("setup", "upg"):
             stopped = tm.ok(
                 u.Tests.run_isolated_make(
