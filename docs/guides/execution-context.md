@@ -516,7 +516,8 @@ toolchain nor a corrupt lock stops it:
    either is a host operation, outside project verbs.
 
 Setup runs `uv sync --frozen` in place on the physical `.venv`
-(operator decision `operator-decision-2026-11-13-venv-sync-in-place`): uv creates or updates the
+(operator decision `operator-decision-2026-11-13-venv-sync-in-place`): uv creates or
+updates the
 environment from the shared uv cache with the configured link mode. The source
 policy and checked-in setup and project projections in this checkout select
 `copy` after native generation.
