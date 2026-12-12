@@ -527,6 +527,10 @@ class TestsFlextInfraVscodeOwnerMergePublication:
         tm.fail((root / c.Infra.VENV_DIR).exists())
 
     @staticmethod
+    # Why (suite budget): the call renders workspace editor settings through
+    # the real codegen over a Git fixture; a loaded host measured 1.53 s
+    # against the 2 s ordinary budget.
+    @c.Tests.MARK.slow
     def test_invalid_member_config_keeps_versioned_workspace_settings(
         attached_workspace_member: tuple[Path, Path],
     ) -> None:

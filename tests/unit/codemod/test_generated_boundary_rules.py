@@ -146,6 +146,10 @@ class TestsFlextInfraCodemodGeneratedBoundaryRules:
             ("layer-zero/module_guarded_models", MODULE),
         ],
     )
+    # Why (suite budget): every case runs a native ast-grep scan over a
+    # repository; a loaded host measured 1.05 s against the 2 s ordinary
+    # budget.
+    @c.Tests.MARK.slow
     def test_own_namespace_import_fails_only_in_layer_zero(
         fixture_tree: p.Tests.FixtureTree, tmp_path: Path, case: str, shape: str
     ) -> None:

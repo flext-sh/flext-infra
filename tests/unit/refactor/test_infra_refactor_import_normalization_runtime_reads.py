@@ -17,6 +17,10 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
+# Why (suite budget): every case materializes a real Git project and runs the
+# Rope-backed import law over it; CI measured 3.17 s for one case against the
+# 2 s ordinary budget (PR #3108).
+@c.Tests.MARK.slow
 class TestsFlextInfraRefactorImportNormalizationRuntimeReads(
     TestsFlextInfraRefactorImportNormalizationSupport,
 ):
