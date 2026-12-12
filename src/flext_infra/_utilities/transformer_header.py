@@ -212,7 +212,7 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
             The resulting ``bool``.
 
         """
-        module = ast.parse(source)
+        module = FlextInfraUtilitiesRopeAnalysis.Tree.parse_module_source(source)
         header = (
             module.body[1:] if ast.get_docstring(module) is not None else module.body
         )
@@ -429,7 +429,9 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
             isinstance(node, ast.Name)
             and isinstance(node.ctx, ast.Load)
             and node.id == alias
-            for node in ast.walk(ast.parse(source))
+            for node in ast.walk(
+                FlextInfraUtilitiesRopeAnalysis.Tree.parse_module_source(source)
+            )
         ) or (
             c.Infra.compile(rf"\b{c.Infra.escape(alias)}\.(?![0-9])").search(source)
             is not None
@@ -454,7 +456,7 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
 
     @staticmethod
     def import_alias_names(source: str) -> frozenset[str]:
-        """Return names bound by module-level imports in one native parse.
+        """Return names bound by module-level imports from its shared read-only parse.
 
         Conditional module-level bindings count; nested definitions do not.
         Invalid source retains its native ``SyntaxError``.
@@ -463,7 +465,9 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
             The lexical import bindings of the module.
 
         """
-        pending: list[ast.AST] = [ast.parse(source)]
+        pending: list[ast.AST] = [
+            FlextInfraUtilitiesRopeAnalysis.Tree.parse_module_source(source)
+        ]
         aliases: set[str] = set()
         while pending:
             node = pending.pop()
@@ -529,7 +533,7 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
             The resulting ``bool``.
 
         """
-        module = ast.parse(source)
+        module = FlextInfraUtilitiesRopeAnalysis.Tree.parse_module_source(source)
         return annotation_reference_only(
             module, alias, cls._runtime_model_annotation_ids(module)
         )

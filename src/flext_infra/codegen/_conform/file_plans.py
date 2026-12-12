@@ -540,9 +540,12 @@ class FlextInfraCodegenConformFilePlans(FlextInfraCodegenConformBootstrap):
         planned: list[p.Infra.CodegenFilePlan] = []
         # Python-source patterns use the repository's native inventory, which
         # prunes nested repositories and artifact roots before traversal.
-        sources = u.Infra.discover_python_files(
-            root,
-            workspace_excluded_top_dirs=frozenset(),
+        sources = tuple(
+            (path, path.relative_to(root))
+            for path in u.Infra.discover_python_files(
+                root,
+                workspace_excluded_top_dirs=frozenset(),
+            )
         )
         # A retired directory retires each file under it; the generated
         # marker (or declared evidence) below still guards every removal.
@@ -559,8 +562,8 @@ class FlextInfraCodegenConformFilePlans(FlextInfraCodegenConformBootstrap):
                     if (root / destination).is_file()
                     else tuple(
                         path
-                        for path in sources
-                        if path.relative_to(root).full_match(destination)
+                        for path, relative in sources
+                        if relative.full_match(destination)
                     )
                 )
             )

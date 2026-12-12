@@ -76,6 +76,7 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
                 dict[Path, p.Cli.AtomicFileState],
                 dict[Path, set[str]],
                 set[Path],
+                dict[tuple[Path, bool], bool],
                 bool,
             ]
             | None = None,
@@ -96,6 +97,7 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
             self._planned_children: dict[Path, set[str]] = {}
             self._observed_children: dict[Path, set[str]] = {}
             self._observed_directories: set[Path] = set()
+            self._native_kinds: dict[tuple[Path, bool], bool] = {}
             self._closed_observations = False
             self._dependency_roots = tuple(
                 self._resolved(str(path)) for path in dependency_roots
@@ -110,6 +112,7 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
                     self._states,
                     self._observed_children,
                     self._observed_directories,
+                    self._native_kinds,
                     self._closed_observations,
                 ) = captures
             for state in observations if observations is not None else ():
@@ -124,13 +127,15 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
             dict[Path, p.Cli.AtomicFileState],
             dict[Path, set[str]],
             set[Path],
+            dict[tuple[Path, bool], bool],
             bool,
         ]:
             """The first-read witnesses a derived view shares by reference.
 
             Returns:
-                Physical identities, captured states, observed membership and
-                whether the observation is closed.
+                Physical identities, captured states, observed membership,
+                native dependency path kinds and whether the observation is
+                closed.
 
             """
             return (
@@ -138,6 +143,7 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
                 self._states,
                 self._observed_children,
                 self._observed_directories,
+                self._native_kinds,
                 self._closed_observations,
             )
 
@@ -179,6 +185,7 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
             self._states.clear()
             self._observed_children.clear()
             self._observed_directories.clear()
+            self._native_kinds.clear()
 
         def bind_reads(
             self,
@@ -528,7 +535,9 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
                 )
             if self._captured_source(resolved):
                 return False
-            return resolved not in self._hidden and resolved.is_file()
+            return resolved not in self._hidden and self._native_kind(
+                resolved, directory=False
+            )
 
         def isdir(self, path: str) -> bool:
             """Report observed parents, planned directories or native dependencies.
@@ -548,7 +557,25 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
                 return False
             if self._captured_source(resolved):
                 return resolved in self._source_roots
-            return resolved.is_dir()
+            return self._native_kind(resolved, directory=True)
+
+        def _native_kind(self, resolved: Path, *, directory: bool) -> bool:
+            """Observe one native dependency path kind once per physical epoch.
+
+            Native dependency trees are read-only inputs of the view, like its
+            pinned physical identities, so a repeated module lookup reuses the
+            first observation until ``rescan`` begins a new epoch.
+
+            Returns:
+                Whether the physical path is a directory (or a file).
+
+            """
+            key = (resolved, directory)
+            kind = self._native_kinds.get(key)
+            if kind is None:
+                kind = resolved.is_dir() if directory else resolved.is_file()
+                self._native_kinds[key] = kind
+            return kind
 
         def listdir(self, path: str) -> list[str]:
             """List captured or SDK-owned children plus explicit planned effects.

@@ -3920,7 +3920,11 @@ class FlextInfraUtilitiesModelsProtocol(
             if self.project.source_query(target, "isfile") and any(
                 isinstance(statement, ast.ImportFrom)
                 and any(alias.name == own for alias in statement.names)
-                for statement in ast.parse(self.project.source_text(target)).body
+                for statement in (
+                    FlextInfraUtilitiesRopeAnalysis.Tree.parse_module_source(
+                        self.project.source_text(target), str(target)
+                    ).body
+                )
             ):
                 message = (
                     f"mirror base {holder}.{name} in {target} imports {own} "
