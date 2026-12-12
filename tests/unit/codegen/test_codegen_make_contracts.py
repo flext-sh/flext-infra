@@ -129,9 +129,9 @@ class TestsFlextInfraCodegenMakeContracts:
                 "_custom-check-myscan:\n\t@true\n",
             ),
         )
-        outcome = u.Cli.run_raw(
+        outcome = u.Cli.run(
             ["make", "-C", str(root), "help"],
-            options=m.Cli.ProcessOptions(remove_env_keys=("MAKEFLAGS",)),
+            m.Cli.RunRequest(check=False, remove_env_keys=("MAKEFLAGS",)),
         )
         output = tm.ok(outcome)
         tm.that(output.stderr, eq="")

@@ -1,5 +1,57 @@
 id: rewire-cli-run-variants
 snapshots:
+  "from flext_cli import u\n# a trailing comma after the last launch field must not become `...,, ...`\noutcome = u.Cli.run_bytes(\n    command,\n    cwd=root,\n    options=m.Cli.ProcessOptions(\n        input_data=payload,\n    ),\n    timeout=30,\n)\n":
+    fixed: |
+      from flext_cli import u
+      # a trailing comma after the last launch field must not become `...,, ...`
+      outcome = u.Cli.run(command, m.Cli.RunRequest(check=False, output=c.Cli.ProcessOutputMode.BYTES, cwd=root, input_data=payload, timeout=30)).map(lambda output: m.Cli.CommandBytesOutput.model_validate({'stdout': output.stdout_bytes, 'stderr': output.stderr_bytes, 'outcome': output.outcome, 'duration': output.duration}))
+    labels:
+    - source: |-
+        u.Cli.run_bytes(
+            command,
+            cwd=root,
+            options=m.Cli.ProcessOptions(
+                input_data=payload,
+            ),
+            timeout=30,
+        )
+      style: primary
+      start: 109
+      end: 239
+    - source: command
+      style: secondary
+      start: 130
+      end: 137
+    - source: |-
+        (
+            command,
+            cwd=root,
+            options=m.Cli.ProcessOptions(
+                input_data=payload,
+            ),
+            timeout=30,
+        )
+      style: secondary
+      start: 124
+      end: 239
+    - source: from flext_cli import u
+      style: secondary
+      start: 0
+      end: 23
+    - source: |
+        from flext_cli import u
+        # a trailing comma after the last launch field must not become `...,, ...`
+        outcome = u.Cli.run_bytes(
+            command,
+            cwd=root,
+            options=m.Cli.ProcessOptions(
+                input_data=payload,
+            ),
+            timeout=30,
+        )
+      style: secondary
+      start: 0
+      end: 240
   "from flext_cli import u\noutcome = u.Cli.capture(\n    [c.Infra.GIT, \"rev-parse\", c.Infra.GIT_HEAD],\n    options=m.Cli.ProcessOptions(env=environment, input_data=payload),\n    cwd=root,\n)\n":
     fixed: |
       from flext_cli import u

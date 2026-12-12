@@ -38,20 +38,36 @@ files:
   - "scripts/**/*.py"
 rewriters:
   - id: unwrap-process-options
+    # Each direct launch field of the literal options is emitted as its own
+    # keyword (never the options wrapper, whose argument-list text would carry
+    # the trailing comma into the request and produce `...,, ...`). Nested
+    # keywords inside a field value (a call in `env=`) are not direct children
+    # of the ProcessOptions argument list and stay untouched.
     rule:
       kind: keyword_argument
-      all:
-        - has:
-            field: name
-            regex: "^options$"
-        - has:
-            field: value
-            pattern: m.Cli.ProcessOptions($$$OPTIONS)
+      pattern: $KEYWORD
+      inside:
+        kind: argument_list
+        stopBy: neighbor
+        inside:
+          kind: call
+          stopBy: neighbor
+          has:
+            field: function
+            pattern: m.Cli.ProcessOptions
+          inside:
+            kind: keyword_argument
+            stopBy: neighbor
             has:
-              field: arguments
-              has:
-                kind: keyword_argument
-    fix: $$$OPTIONS
+              field: name
+              regex: "^options$"
+            inside:
+              kind: argument_list
+              stopBy: neighbor
+              inside:
+                matches: cli-run-variant-call
+                stopBy: neighbor
+    fix: $KEYWORD
   # `rewrite` emits only the nodes a rewriter matched, so every other keyword of
   # the call is carried over verbatim by this identity rewriter. Only the direct
   # keywords of the variant call qualify: keywords nested inside a value (the
@@ -67,8 +83,10 @@ rewriters:
               regex: "^options$"
         - inside:
             kind: argument_list
+            stopBy: neighbor
             inside:
               matches: cli-run-variant-call
+              stopBy: neighbor
     fix: $KEYWORD
 rule:
   all:

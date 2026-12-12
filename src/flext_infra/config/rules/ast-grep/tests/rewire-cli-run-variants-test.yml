@@ -88,3 +88,14 @@ invalid:
       options=m.Cli.ProcessOptions(env=environment, input_data=payload),
       cwd=root,
   )
+- |
+  from flext_cli import u
+  # a trailing comma after the last launch field must not become `...,, ...`
+  outcome = u.Cli.run_bytes(
+      command,
+      cwd=root,
+      options=m.Cli.ProcessOptions(
+          input_data=payload,
+      ),
+      timeout=30,
+  )

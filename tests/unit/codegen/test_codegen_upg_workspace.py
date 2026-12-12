@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import c, p, r, tm, u
+from tests import c, m, p, r, tm, u
 
 pytestmark = [c.Tests.MARK.slow, c.Tests.MARK.remote]
 
@@ -71,10 +71,10 @@ class TestsFlextInfraCodegenUpgWorkspace:
         u.Tests.git_bootstrap(root, ("add", c.Infra.GITMODULES, member.path.as_posix()))
         u.Tests.git_bootstrap(root, ("commit", "-m", "Declare real workspace member"))
         gitlink = tm.ok(
-            u.Cli.capture(
+            u.Cli.run(
                 [c.Infra.GIT, "rev-parse", f"HEAD:{member.path.as_posix()}"],
-                cwd=root,
-            ),
+                m.Cli.RunRequest(cwd=root),
+            ).map(lambda output: output.stdout.strip()),
         ).strip()
         return gitlink, root / member.path, member
 
@@ -190,7 +190,9 @@ class TestsFlextInfraCodegenUpgWorkspace:
         tm.ok((checkout / c.PYPROJECT_FILENAME).is_file())
         tm.that(
             tm.ok(
-                u.Cli.capture([c.Infra.GIT, "rev-parse", "HEAD"], cwd=checkout),
+                u.Cli.run(
+                    [c.Infra.GIT, "rev-parse", "HEAD"], m.Cli.RunRequest(cwd=checkout)
+                ).map(lambda output: output.stdout.strip()),
             ).strip(),
             eq=gitlink,
         )

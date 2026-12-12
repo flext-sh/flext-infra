@@ -12,7 +12,7 @@ from typing import ClassVar, override
 
 from flext_infra import r, u as infra_u
 from flext_infra.gates import FlextInfraGatesCodemod
-from tests import c, m, p, t, tm, u
+from tests import c, m, p, tm, u
 
 
 @c.Tests.MARK.slow
@@ -114,19 +114,14 @@ class TestsFlextInfraCodemodGateNativeRoute:
 
             @classmethod
             @override
-            def run_to_file(
+            def run(
                 cls,
                 cmd: Sequence[str],
-                output_file: t.Cli.TextPath,
-                cwd: t.Cli.TextPath | None = None,
-                timeout: int | None = None,
-                *,
-                options: p.Cli.ProcessOptions | None = None,
-            ) -> p.Result[p.Cli.ProcessOutcome]:
-                tm.ok(
-                    infra_u.Cli.run_to_file(
-                        cmd, output_file, cwd, timeout, options=options
-                    )
+                request: p.Cli.RunRequest | None = None,
+            ) -> p.Result[p.Cli.CommandOutput]:
+                tm.ok(infra_u.Cli.run(cmd, request))
+                output_file = tm.not_none(
+                    request.output_file if request is not None else None
                 )
                 records = Path(output_file).read_text(encoding="utf-8").splitlines()
                 cls.kept = len(records) - 1 if cls.cut else len(records)
@@ -136,9 +131,11 @@ class TestsFlextInfraCodemodGateNativeRoute:
                         + records[-1][: len(records[-1]) // 2],
                         encoding="utf-8",
                     )
-                return r[p.Cli.ProcessOutcome].ok(
-                    m.Cli.ProcessOutcome(
-                        raw_return_code=-2, timed_out=True, forwarded_signal=None
+                return r[p.Cli.CommandOutput].ok(
+                    m.Cli.CommandOutput(
+                        outcome=m.Cli.ProcessOutcome(
+                            raw_return_code=-2, timed_out=True, forwarded_signal=None
+                        )
                     )
                 )
 

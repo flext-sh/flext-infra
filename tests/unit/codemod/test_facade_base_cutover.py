@@ -145,7 +145,7 @@ __all__ = [{self.PARENT_CLASS!r}, 'm']
         for path, source in sources.items():
             tm.ok(u.Cli.atomic_write_text_file(path, source))
         consumer = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -155,8 +155,9 @@ __all__ = [{self.PARENT_CLASS!r}, 'm']
                         "assert isinstance(ChildModels(), DeclaredAncestor)"
                     ),
                 ),
-                cwd=tmp_path,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=tmp_path,
                     env={
                         "PYTHONPATH": os.pathsep.join(
                             (str(parent.parent), str(child.parent.parent)),
