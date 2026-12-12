@@ -380,7 +380,7 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
         imported = cls._header_import_aliases(tree)
         for letter in sorted(letters):
             if (
-                (letter in loaded or cls._dotted_reference(source, letter))
+                (letter in loaded or cls._header_dotted_reference(source, letter))
                 and letter not in imported
                 and not cls.alias_locally_bound(source, letter)
             ):
@@ -592,7 +592,7 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
             Whether the module loads ``alias`` or quotes it dotted.
 
         """
-        return alias in cls._loaded_names(tree) or cls._dotted_reference(
+        return alias in cls._loaded_names(tree) or cls._header_dotted_reference(
             source, alias
         )
 
@@ -611,7 +611,7 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
         )
 
     @staticmethod
-    def _dotted_reference(source: str, alias: str) -> bool:
+    def _header_dotted_reference(source: str, alias: str) -> bool:
         """Return whether source quotes a dotted reference through ``alias``.
 
         Returns:
