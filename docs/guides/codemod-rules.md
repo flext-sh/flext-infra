@@ -11,6 +11,7 @@
 
 - [Catalogs and layers](#catalogs-and-layers)
 - [Make verbs](#make-verbs)
+  - [Derivation caches](#derivation-caches)
 - [ast-grep rules](#ast-grep-rules)
   - [Pyrefly strict-typing cures (campaign flext-osru9, census 2026-10-28)](#pyrefly-strict-typing-cures-campaign-flext-osru9-census-2026-10-28)
   - [One relocation law: every declaration lives in its family](#one-relocation-law-every-declaration-lives-in-its-family)
@@ -126,11 +127,38 @@ or repairs imports. Each stage's staged `sgconfig.yml` lives under
 The `make check` codemod gate and `make mod` read findings through one native scan
 route, `FlextInfraModGateEngine.native_findings` (ADR-028 Decision 18). Each
 source's native records are a fragment of the ast-grep scan cache in the Infra work
-directory. A fragment's key authenticates the scanner release, every byte of the
-staged ruleset (configuration, rule bundle and utilities), the source's path and its
-content. An unchanged rescan therefore starts no scanner, and an edit rescans only
-the edited sources, in one invocation; the run logs `cache hit=<n> miss=<n>` for
-each ruleset.
+directory. A fragment's key authenticates the Infra release, the scanner
+executable's bytes, every byte of the staged ruleset (configuration, rule bundle and
+utilities), the source's path and its content. An unchanged rescan therefore starts
+no scanner, and an edit rescans only the edited sources, in one invocation; the run
+logs `ast-grep-scan: cache hit=<n> miss=<n>` for each ruleset.
+
+### Derivation caches
+
+The Infra work directory (`settings.work_dir`) holds only the content-addressed
+derivation caches admitted by
+[ADR-028 Decision 16 R1, amendment 2026-12-12](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/028-facade-boundary-orchestrators-declarative-enforcement.md#decision-16).
+`c.Infra.DerivationCache` names them (`ast-grep-scan`, `codemod-renderings`,
+`protocol-projection`) and `u.Infra.derivation_cache_*` is their one owner: it
+locates, reads and atomically publishes entries and reports
+`<cache>: cache hit=<n> miss=<n>`. Rule `ban-work-dir-outside-cache-owner` fails any
+other engine module that names `settings.work_dir`; a scratch file belongs in a
+temporary directory.
+
+Every key starts with `u.Infra.derivation_release_identity()`: the interpreter and,
+for flext-infra and its requirement closure, each distribution's version,
+`direct_url.json` and `RECORD`, or the source tree of an editable install. Each
+lookup authenticates the inputs again before serving:
+
+- `ast-grep-scan` and `codemod-renderings` recompute their keys from the current
+  ruleset, configuration, manifest and source bytes.
+- `protocol-projection` keys one package projection by the release, the resolved
+  `config.Infra` and the Ruff normalizer's executable and resolved settings. Its
+  entry records every source-view question the projection asked (contents, physical
+  witnesses, membership probes and listings), each of which is asked again.
+
+Any difference, or an unreadable or invalid entry, is a miss that recomputes and
+replaces the entry. A projection hit replays the warnings the projection recorded.
 
 Machine-only native configurations use JSON-form YAML documents, serialized by
 the existing typed JSON owner. Elected scan rules share one multi-document YAML

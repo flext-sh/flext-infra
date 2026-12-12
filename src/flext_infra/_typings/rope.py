@@ -47,6 +47,7 @@ class FlextInfraTypesRope(FlextInfraTypesRopeNative):
     type RopeMutablePaths = set[RopeSourcePath]
     type RopeSourceInputKind = Literal["read", "state", "isfile", "isdir", "listdir"]
     type RopeSourceInputs = set[tuple[RopeSourceInputKind, RopeSourcePath]]
+    type RopeSourceInputAnswer = str | bool | tuple[str, ...] | None
     type RopeCallableSignature = tuple[
         Sequence[str],
         Sequence[str],

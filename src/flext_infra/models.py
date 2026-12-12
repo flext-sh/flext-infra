@@ -29,6 +29,7 @@ from flext_infra._models import (
     FlextInfraModelsMiseToolchainRepair,
     FlextInfraModelsMixins,
     FlextInfraModelsPromoted,
+    FlextInfraModelsProtocolProjectionCache,
     FlextInfraModelsRefactor,
     FlextInfraModelsRelease,
     FlextInfraModelsRope,
@@ -80,6 +81,7 @@ class FlextInfraModels(FlextCliModels):
         FlextInfraModelsWorkspaceSnapshot,
         FlextInfraModelsWorktree,
         FlextInfraModelsConfig,
+        FlextInfraModelsProtocolProjectionCache,
     ):
         """Infrastructure-domain models - all classes exposed directly."""
 

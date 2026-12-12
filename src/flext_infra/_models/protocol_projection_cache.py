@@ -17,7 +17,8 @@ from flext_infra import t
 class FlextInfraModelsProtocolProjectionCache:
     """Records the projection cache persists in the Infra work directory."""
 
-    class ProtocolProjectionInput(m.ContractModel):
+    # Recorded names and projected sources are exact bytes: whitespace is data.
+    class ProtocolProjectionInput(m.ContractModel, str_strip_whitespace=False):
         """One overlaid-view question the projection asked and its answer."""
 
         kind: Annotated[
@@ -26,7 +27,7 @@ class FlextInfraModelsProtocolProjectionCache:
         ]
         path: Annotated[Path, m.Field(description="Physical path the view resolved")]
         answer: Annotated[
-            str | bool | tuple[str, ...] | None,
+            t.Infra.RopeSourceInputAnswer,
             m.Field(
                 description=(
                     "Content digest (none when absent), probe result or child names"
@@ -34,13 +35,11 @@ class FlextInfraModelsProtocolProjectionCache:
             ),
         ]
 
-    class ProtocolProjectionEntry(m.ContractModel):
+    class ProtocolProjectionEntry(m.ContractModel, str_strip_whitespace=False):
         """One projection result and the complete inputs that produced it."""
 
         inputs: Annotated[
-            tuple[
-                FlextInfraModelsProtocolProjectionCache.ProtocolProjectionInput, ...
-            ],
+            tuple[FlextInfraModelsProtocolProjectionCache.ProtocolProjectionInput, ...],
             m.Field(description="Every view question of the projection, answered"),
         ]
         sources: Annotated[
@@ -50,6 +49,10 @@ class FlextInfraModelsProtocolProjectionCache:
         retired: Annotated[
             tuple[str, ...],
             m.Field(description="Repository-relative projections the run retires"),
+        ]
+        diagnostics: Annotated[
+            tuple[str, ...],
+            m.Field(description="Warnings the projection emitted, replayed on a hit"),
         ]
 
 

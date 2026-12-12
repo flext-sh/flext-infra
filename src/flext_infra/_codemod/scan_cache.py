@@ -9,34 +9,24 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 
-from flext_infra import p, settings, u
+from flext_infra import c, p, u
 
 
 class FlextInfraCodemodScanCache:
     """Content-addressed native findings of one source under one staged ruleset.
 
     A fragment holds the exact JSONL records ast-grep emitted for one source,
-    empty when the source has no finding. Its key authenticates the scanner
-    release, every byte of the staged ruleset (configuration, rule bundle and
-    utilities), the source's root-relative path and its content, so a change
-    to any of them rescans only the sources it affects.
+    empty when the source has no finding; a hit replays those records. Its
+    key authenticates the deriving release, the scanner executable's bytes,
+    every byte of the staged ruleset (the resolved configuration, rule
+    bundle and utilities), the source's root-relative path and its content,
+    all read again at every lookup, so a change to any of them rescans only
+    the sources it affects (ADR-028 Decision 16 R1, amendment 2026-12-12).
     """
 
     @classmethod
-    def cache_directory(cls) -> Path:
-        """Return the directory where scan fragments are stored.
-
-        Returns:
-            The authenticated cache directory path.
-
-        """
-        path = settings.work_dir / "ast-grep" / "cache"
-        u.Cli.ensure_dir(path).unwrap()
-        return path
-
-    @classmethod
     def ruleset_digest(cls, ruleset_config: Path, scanner: Path) -> str:
-        """Digest the scanner release and every staged ruleset document.
+        """Digest the release, the scanner and every staged ruleset document.
 
         Args:
             ruleset_config: The staged native configuration; its directory
@@ -44,17 +34,10 @@ class FlextInfraCodemodScanCache:
             scanner: The resolved managed scanner executable.
 
         Returns:
-            The hex digest of this exact scanner and ruleset.
+            The hex digest of this release, exact scanner and ruleset.
 
         """
-        root = ruleset_config.parent
-        hasher = hashlib.sha256(str(scanner.resolve()).encode())
-        for document in sorted(path for path in root.rglob("*") if path.is_file()):
-            hasher.update(b"\x00")
-            hasher.update(document.relative_to(root).as_posix().encode())
-            hasher.update(b"=")
-            hasher.update(hashlib.sha256(document.read_bytes()).digest())
-        return hasher.hexdigest()
+        return u.Infra.derivation_cache_key((scanner,), ruleset_config.parent)
 
     @classmethod
     def source_key(
@@ -80,15 +63,19 @@ class FlextInfraCodemodScanCache:
         return hasher.hexdigest()
 
     @classmethod
-    def lookup(cls, cache_key: str) -> Path | None:
-        """Return the stored fragment, empty when the source has no finding.
+    def lookup(cls, cache_key: str) -> str | None:
+        """Return the stored records, empty when the source has no finding.
 
         Returns:
-            The fragment path, or None when this key was never scanned.
+            The fragment's JSONL records, or None when this key has no
+            readable fragment.
 
         """
-        target = cls.cache_directory() / f"{cache_key}.jsonl"
-        return target if target.is_file() else None
+        return u.Infra.derivation_cache_lookup(
+            c.Infra.DerivationCache.AST_GREP_SCAN,
+            cache_key,
+            c.Infra.DERIVATION_CACHE_RECORDS_SUFFIX,
+        )
 
     @classmethod
     def store(cls, cache_key: str, records: str) -> Path:
@@ -98,9 +85,12 @@ class FlextInfraCodemodScanCache:
             The stored fragment path.
 
         """
-        target = cls.cache_directory() / f"{cache_key}.jsonl"
-        u.Cli.atomic_write_text_file(target, records).unwrap()
-        return target
+        return u.Infra.derivation_cache_store(
+            c.Infra.DerivationCache.AST_GREP_SCAN,
+            cache_key,
+            c.Infra.DERIVATION_CACHE_RECORDS_SUFFIX,
+            records,
+        ).unwrap()
 
 
 __all__: list[str] = ["FlextInfraCodemodScanCache"]

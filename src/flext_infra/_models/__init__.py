@@ -56,6 +56,9 @@ if TYPE_CHECKING:
     from flext_infra._models.project_artifacts import FlextInfraModelsProjectArtifacts
     from flext_infra._models.project_gitignore import FlextInfraModelsProjectGitignore
     from flext_infra._models.promoted import FlextInfraModelsPromoted
+    from flext_infra._models.protocol_projection_cache import (
+        FlextInfraModelsProtocolProjectionCache,
+    )
     from flext_infra._models.refactor import FlextInfraModelsRefactor
     from flext_infra._models.refactor_ast_grep import FlextInfraModelsRefactorGrep
     from flext_infra._models.refactor_namespace_enforcer import (
@@ -108,6 +111,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraModelsProjectArtifacts": ".project_artifacts",
     "FlextInfraModelsProjectGitignore": ".project_gitignore",
     "FlextInfraModelsPromoted": ".promoted",
+    "FlextInfraModelsProtocolProjectionCache": ".protocol_projection_cache",
     "FlextInfraModelsRefactor": ".refactor",
     "FlextInfraModelsRefactorGrep": ".refactor_ast_grep",
     "FlextInfraModelsRelease": ".release",
@@ -155,6 +159,7 @@ __all__ = (
     "FlextInfraModelsProjectArtifacts",
     "FlextInfraModelsProjectGitignore",
     "FlextInfraModelsPromoted",
+    "FlextInfraModelsProtocolProjectionCache",
     "FlextInfraModelsRefactor",
     "FlextInfraModelsRefactorGrep",
     "FlextInfraModelsRelease",
