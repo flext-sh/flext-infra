@@ -1,0 +1,20 @@
+id: rewrite-cli-run-checked-to-run
+snapshots:
+  "def check(command):\n    return u.Cli.run_checked(command)\n":
+    fixed: |
+      def check(command):
+          return u.Cli.run(command).map(lambda _: True)
+    labels:
+    - source: u.Cli.run_checked(command)
+      style: primary
+      start: 31
+      end: 57
+  "def check(command):\n    u.Cli.run_checked([\"git\", \"init\"]).unwrap()\n":
+    fixed: |
+      def check(command):
+          u.Cli.run(["git", "init"]).map(lambda _: True).unwrap()
+    labels:
+    - source: u.Cli.run_checked(["git", "init"])
+      style: primary
+      start: 24
+      end: 58

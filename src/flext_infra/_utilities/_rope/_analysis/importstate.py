@@ -214,11 +214,6 @@ class FlextInfraUtilitiesRopeAnalysisImportState:
         """
         class_infos: MutableSequence[p.Infra.ClassInfo] = []
         tree = pymodule.get_ast()
-        declared_base_counts = {
-            node.name: len(node.bases)
-            for node in tree.body
-            if isinstance(node, ast.ClassDef)
-        }
         for name, pyname in pymodule.get_attributes().items():
             if not FlextInfraUtilitiesRopeAnalysisAstHelpers.local_name(
                 pyname,
@@ -239,13 +234,24 @@ class FlextInfraUtilitiesRopeAnalysisImportState:
                 if FlextInfraUtilitiesRopeRuntime.instance_object(superclass)
                 or FlextInfraUtilitiesRopeRuntime.abstract_class(superclass)
             )
-            if len(bases) < declared_base_counts.get(name, 0):
-                # Fewer resolved superclasses than declared bases means a
-                # declared base Rope could not resolve (true unresolved
-                # lineage). Extra entries beyond the declaration are the
-                # indirect ancestry Rope legitimately reports.
+            # Rope's superclass evaluation is not stable across calls for
+            # typing constructs (measured: the same class reports [] and
+            # [ConstructedClass]), so the lineage verdict reads the declared
+            # base NAMES against the module scope - a deterministic fact.
+            # Extra resolved entries beyond the declaration are the indirect
+            # ancestry Rope legitimately reports.
+            unresolved = (
+                FlextInfraUtilitiesRopeAnalysisImportState._unresolved_base_names(
+                    pymodule.get_scope(),
+                    pymodule,
+                    tree,
+                    name,
+                )
+            )
+            if unresolved:
                 msg = (
-                    f"Unresolved Rope superclass lineage for {name} in {resource.path}"
+                    f"Unresolved Rope superclass lineage for {name} "
+                    f"in {resource.path}: {unresolved}"
                 )
                 raise ValueError(msg)
             class_infos.append(m.Infra.ClassInfo(name=name, line=line, bases=bases))
@@ -264,6 +270,74 @@ class FlextInfraUtilitiesRopeAnalysisImportState:
 
         """
         return FlextInfraUtilitiesRopeAnalysisImportState._superclass_name(superclass)
+
+    @staticmethod
+    def _unresolved_base_names(
+        scope: p.Infra.RopeScope,
+        pymodule: t.Infra.RopePyModule,
+        tree: t.Infra.RopeAstNode,
+        class_name: str,
+    ) -> tuple[str, ...]:
+        """Return declared base names the lineage cannot trust.
+
+        Returns:
+            One entry per declared base that is unbound, or bound to a
+            non-class object defined in this very module.
+
+        """
+        if not isinstance(tree, ast.AST):
+            return ()
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.ClassDef) or node.name != class_name:
+                continue
+            return tuple(
+                declared
+                for base in node.bases
+                if (
+                    FlextInfraUtilitiesRopeAnalysisImportState._base_unresolved(
+                        scope,
+                        pymodule,
+                        base,
+                    )
+                    and (declared := getattr(base, "id", ""))
+                )
+            )
+        return ()
+
+    @staticmethod
+    def _base_unresolved(
+        scope: p.Infra.RopeScope,
+        pymodule: t.Infra.RopePyModule,
+        base: ast.expr,
+    ) -> bool:
+        """Whether one declared base is unbound or a local non-class name.
+
+        A non-class base imported from another module is a typing construct
+        (NamedTuple, TypedDict) whose MRO slot builds a real class; the same
+        object defined in this module is the local-function mistake.
+
+        Returns:
+            Whether the base is unresolved for lineage purposes.
+
+        """
+        if not isinstance(base, ast.Name):
+            return False
+        try:
+            bound = scope.lookup(base.id)
+        except KeyError:
+            return True
+        if bound is None:
+            return True
+        try:
+            obj = bound.get_object()
+        except KeyError:
+            return True
+        if FlextInfraUtilitiesRopeRuntime.instance_object(
+            obj
+        ) or FlextInfraUtilitiesRopeRuntime.abstract_class(obj):
+            return False
+        location = bound.get_definition_location()
+        return not location or location[0] is pymodule
 
     @staticmethod
     def _superclass_name(

@@ -1,0 +1,22 @@
+# One surface: run_checked is a deprecated pass-through of run.
+#
+# run_checked returns Result[bool]; run returns Result[CommandOutput]. The
+# fix preserves the payload contract exactly with .map(lambda _: True), the
+# same migration the deprecation message names. Only the single-argument
+# shape is rewritten: capture/cwd/options forms carry legacy parameter
+# semantics that the RunRequest rewrite must express per shape.
+id: rewrite-cli-run-checked-to-run
+language: python
+severity: error
+files:
+  - "src/**/*.py"
+  - "tests/**/*.py"
+  - "!tests/fixtures/**"
+rule:
+  pattern: $FACADE.Cli.run_checked($CMD)
+fix: '$FACADE.Cli.run($CMD).map(lambda _: True)'
+message: >-
+  u.Cli.run_checked is deprecated; call u.Cli.run(cmd, request) and map the
+  payload to the old boolean contract.
+metadata:
+  enforce: [ENFORCE-129]

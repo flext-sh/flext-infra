@@ -468,6 +468,22 @@ class FlextInfraModelsCensus:
             bool, m.Field(description="Whether the declaration is generated")
         ] = False
 
+    class PydanticFieldCensus(FlextInfraModelsBase.FrozenArbitrary):
+        """One annotated model field and its metadata coverage."""
+
+        package: Annotated[str, m.Field(description="Owning FLEXT package")] = ""
+        owner: Annotated[str, m.Field(description="Declaring class name")] = ""
+        name: Annotated[str, m.Field(description="Field name")] = ""
+        annotation: Annotated[str, m.Field(description="Annotation text")] = ""
+        described: Annotated[
+            bool, m.Field(description="Whether the metadata declares a description")
+        ] = False
+        file_path: Annotated[Path, m.Field(description="Declaring source file")]
+        line: Annotated[t.PositiveInt, m.Field(description="Declaration line")] = 1
+        generated: Annotated[
+            bool, m.Field(description="Whether the declaration is generated")
+        ] = False
+
     class PydanticParityCensus(FlextInfraModelsBase.FrozenArbitrary):
         """One divergence between a model and its projected protocol."""
 
@@ -520,6 +536,10 @@ class FlextInfraModelsCensus:
             FlextInfraModelsCensus.PydanticRebuildCensus,
             ...,
         ] = m.Field(default_factory=tuple, description="Banned model_rebuild calls")
+        fields: tuple[
+            FlextInfraModelsCensus.PydanticFieldCensus,
+            ...,
+        ] = m.Field(default_factory=tuple, description="Annotated field inventory")
 
     class CensusFixPlan(FlextInfraModelsBase.FrozenArbitrary):
         """Typed extermination plan over the census rows."""

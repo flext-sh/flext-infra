@@ -289,3 +289,24 @@ class TestsFlextInfraDiscoveryInfraDiscoveryEdgeCases:
         finally:
             blocked_dir.chmod(0o755)
         tm.ok(result, eq=[])
+
+    @staticmethod
+    @c.Tests.MARK.parametrize(
+        ("file_name", "expected"),
+        [
+            ("test_feature.py", True),
+            ("feature_test.py", True),
+            ("feature_tests.py", True),
+            ("conftest.py", True),
+            ("helper.py", False),
+            ("plain.py", False),
+        ],
+    )
+    def test_pytest_module_admission_names_the_pytest_conventions(
+        file_name: str, *, expected: bool
+    ) -> None:
+        """Test modules, their suffix forms and conftest.py are pytest modules."""
+        tm.that(
+            u.Infra.pytest_test_module(Path("/repo/tests") / file_name),
+            eq=expected,
+        )
