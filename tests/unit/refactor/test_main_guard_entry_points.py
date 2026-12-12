@@ -66,6 +66,7 @@ class TestsFlextInfraMainGuardEntryPoints:
         tm.that(guarded, eq=False)
         tm.that(plain, eq=True)
 
+
 class TestsFlextInfraPytestPluginAdmission:
     """Validate that registered pytest11 plugin objects survive removal."""
 
@@ -74,7 +75,7 @@ class TestsFlextInfraPytestPluginAdmission:
         """A class in a pytest11 plugin module is an entry point, not dead code."""
         plugin_modules = u.Infra.pytest_plugin_modules()
         tm.that(len(plugin_modules) > 0, eq=True)
-        plugin_module = sorted(plugin_modules)[0]
+        plugin_module = min(plugin_modules)
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         with FlextInfraRopeWorkspace.open_workspace(root) as workspace:
             item = m.Infra.Object(
