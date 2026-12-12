@@ -20,19 +20,7 @@ valid:
   outcome = u.Cli.run_raw(command, options=m.Cli.ProcessOptions())
 - |
   from flext_cli import u
-  outcome = u.Cli.run_raw(command, cwd=root, options=m.Cli.ProcessOptions(**launch))
-- |
-  from flext_cli import u
-  outcome = u.Cli.capture(command, options=m.Cli.ProcessOptions(env=environment, **launch))
-- |
-  from flext_cli import u
-  outcome = u.Cli.run_checked(command, options=m.Cli.ProcessOptions(*launch))
-- |
-  from flext_cli import u
-  outcome = u.Cli.run_checked(command, options=launch_options)
-- |
-  from flext_cli import u
-  outcome = u.Cli.run(command, options=launch_options)
+  outcome = u.Cli.run_raw(command, cwd=root, options=None)
 - |
   from flext_cli import u
   outcome = u.Cli.run_checked(command, cwd=root, capture=False)
@@ -65,3 +53,39 @@ invalid:
 - |
   from flext_cli import u
   outcome = u.Cli.run(command, cwd=root, request=request)
+- |
+  from flext_cli import u
+  outcome = u.Cli.run_raw(command, cwd=root, options=m.Cli.ProcessOptions(**launch))
+- |
+  from flext_cli import u
+  outcome = u.Cli.capture(command, options=m.Cli.ProcessOptions(env=environment, **launch))
+- |
+  from flext_cli import u
+  outcome = u.Cli.run_checked(command, options=m.Cli.ProcessOptions(*launch))
+- |
+  from flext_cli import u
+  outcome = u.Cli.run_checked(command, options=launch_options)
+- |
+  # a `None`-able options parameter: a `**dict(options)` spread raises on `None`
+  from flext_cli import p, u
+  def launch(root, options: p.Cli.ProcessOptions | None = None):
+      return u.Cli.run_raw(command, cwd=root, options=options)
+- |
+  from flext_cli import u
+  outcome = u.Cli.run(command, options=launch_options)
+- |
+  # ast-grep re-indents a multi-line metavariable: the string bytes would change
+  from flext_cli import u
+  def probe(root):
+      if root:
+          return u.Cli.run_raw(
+              [
+                  "python",
+                  "-c",
+                  """
+  import sys
+  print(sys.argv)
+  """,
+              ],
+              cwd=root,
+          )

@@ -6,6 +6,8 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from hashlib import file_digest
 from pathlib import Path
 
 from git import GitCommandError, Repo
@@ -18,7 +20,71 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
     """Own worktree removal operations."""
 
     @staticmethod
-    def _ignored_receipt(repo: Repo, root: Path) -> p.Infra.GitIgnoredRetirementReceipt:
+    def _retained_ignored(
+        path: Path, peer: Path, removed_roots: tuple[Path, ...]
+    ) -> bool:
+        """Prove a surviving link target or a byte-identical regular file.
+
+        Returns:
+            Whether the named content already survives retirement.
+
+        """
+        surviving = path if path.is_symlink() else peer
+        try:
+            destination = surviving.resolve(strict=True)
+        except (OSError, RuntimeError):
+            return False
+        if any(destination.is_relative_to(root) for root in removed_roots):
+            return False
+        if surviving == path:
+            return True
+        if peer.is_symlink() or not path.is_file() or not peer.is_file():
+            return False
+        if path.stat().st_size != peer.stat().st_size:
+            return False
+        with path.open("rb") as left, peer.open("rb") as right:
+            return (
+                file_digest(left, "sha256").digest()
+                == file_digest(right, "sha256").digest()
+            )
+
+    @staticmethod
+    def _cache_directories(root: Path, ignored: tuple[str, ...]) -> set[Path]:
+        """Recognize only physical tags carrying the producer signature.
+
+        Returns:
+            The directories marked as regenerable cache.
+
+        """
+        # A Cache Directory Tag declares that its producer can regenerate the
+        # contents. Only the standard signature in a physical tag authenticates it.
+        signature = b"Signature: 8a477f597d28d172789f06886806bc55"
+        caches: set[Path] = set()
+        for raw in ignored:
+            if raw.rpartition("/")[2] != "CACHEDIR.TAG":
+                continue
+            tag = root / raw
+            if tag.parent == root or tag.is_symlink():
+                continue
+            if tag.is_file():
+                with tag.open("rb") as contents:
+                    if (
+                        contents.readline(len(signature) + 2).rstrip(b"\r\n")
+                        == signature
+                    ):
+                        caches.add(tag.parent)
+        return caches
+
+    @classmethod
+    def _ignored_receipt(
+        cls,
+        repo: Repo,
+        root: Path,
+        *,
+        reference: Path | None = None,
+        removed_roots: tuple[Path, ...] = (),
+        declared_ignored: Callable[[str], bool] | None = None,
+    ) -> p.Infra.GitIgnoredRetirementReceipt:
         """Classify every ignored path as regenerable or requiring preservation.
 
         Returns:
@@ -27,25 +93,30 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
         """
         paths = repo.git.ls_files("--others", "--ignored", "--exclude-standard", "-z")
         ignored = tuple(filter(None, paths.split("\0")))
-        # A Cache Directory Tag declares that its producer can regenerate the
-        # contents. Only the standard signature in a physical tag authenticates it.
-        signature = b"Signature: 8a477f597d28d172789f06886806bc55"
-        caches: set[Path] = set()
-        for raw in ignored:
-            tag = root / raw
-            if tag.name != "CACHEDIR.TAG" or tag.parent == root or tag.is_symlink():
-                continue
-            if tag.is_file():
-                with tag.open("rb") as contents:
-                    if contents.read(len(signature)) == signature:
-                        caches.add(tag.parent)
-        bytecode = cache = 0
+        caches = cls._cache_directories(root, ignored)
+        bytecode = cache = declared = retained = 0
         preserved: list[str] = []
         for raw in ignored:
+            if raw.endswith("/"):
+                preserved.append(raw)  # Independent repositories are opaque.
+                continue
+            is_report = c.Infra.REPORTS_DIR_NAME in raw.split("/")
+            # Opted-in physical report links require the strict surviving-target
+            # proof even when a declaration covers their name or parent.
+            report_link = (
+                is_report and reference is not None and (root / raw).is_symlink()
+            )
+            if (
+                not report_link
+                and declared_ignored is not None
+                and declared_ignored(raw)
+            ):
+                declared += 1
+                continue
             path = root / raw
-            if raw.endswith("/") or c.Infra.REPORTS_DIR_NAME in Path(raw).parts:
-                preserved.append(raw)  # Independent repositories and evidence.
-            elif path.suffix == ".pyc":
+            if is_report and not report_link:
+                preserved.append(raw)
+            elif not is_report and path.suffix == ".pyc":
                 if (
                     not path.is_symlink()
                     and path.parent.name == c.Infra.DUNDER_PYCACHE
@@ -58,8 +129,12 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
                     bytecode += 1
                 else:
                     preserved.append(raw)
-            elif caches.intersection(path.parents):
+            elif not is_report and caches.intersection(path.parents):
                 cache += 1
+            elif reference is not None and cls._retained_ignored(
+                path, reference / raw, removed_roots
+            ):
+                retained += 1
             else:
                 preserved.append(raw)
         return m.Infra.GitIgnoredRetirementReceipt(
@@ -67,6 +142,8 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
             ignored=len(ignored),
             regenerable_bytecode=bytecode,
             regenerable_cache=cache,
+            regenerable_declared=declared,
+            retained_elsewhere=retained,
             preserved=tuple(preserved),
         )
 
@@ -166,7 +243,12 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
 
     @classmethod
     def _verify_worktree_clean(
-        cls, source_root: Path, worktree_root: Path
+        cls,
+        source_root: Path,
+        worktree_root: Path,
+        *,
+        accept_retained_ignored: bool = False,
+        declared_ignored: Callable[[str], bool] | None = None,
     ) -> p.Result[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]]:
         """Inspect working bytes and nested repositories without index refresh.
 
@@ -186,7 +268,9 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
                 "printf '%s\\0' \"$displaypath\"",
             )
         receipts: list[p.Infra.GitIgnoredRetirementReceipt] = []
-        blockers: list[str] = []
+        blocker_count = 0
+        sample: list[str] = []
+        sample_limit = 8
         for relative in (*reversed(tuple(filter(None, members.split("\0")))), ""):
             root = worktree_root / relative
             with (
@@ -204,10 +288,22 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
                     return r[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]].fail(
                         f"dirty {scope}: {root}"
                     )
-                receipt = cls._ignored_receipt(repo, root)
-                blockers.extend(str(root / raw) for raw in receipt.preserved)
+                receipt = cls._ignored_receipt(
+                    repo,
+                    root,
+                    reference=source_root / relative
+                    if accept_retained_ignored
+                    else None,
+                    removed_roots=removed_roots,
+                    declared_ignored=None if relative else declared_ignored,
+                )
+                blocker_count += len(receipt.preserved)
+                sample.extend(
+                    str(root / raw)
+                    for raw in receipt.preserved[: sample_limit - len(sample)]
+                )
                 receipts.append(receipt)
-                if blockers:
+                if blocker_count:
                     continue  # Retirement is refused; list every checkout's blockers.
                 exclusive = (
                     cls._unretained_submodule(
@@ -220,11 +316,13 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
                     return r[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]].fail(
                         f"commit requires a surviving ref: {exclusive} in {root}"
                     )
-        if blockers:
+        if blocker_count:
             ignored = sum(receipt.ignored for receipt in receipts)
+            remaining = blocker_count - len(sample)
+            suffix = f" ({remaining} more)" if remaining else ""
             return r[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]].fail(
-                f"{len(blockers)} of {ignored} ignored files require "
-                f"preservation: {', '.join(blockers)}"
+                f"{blocker_count} of {ignored} ignored files require "
+                f"preservation: {', '.join(sample)}{suffix}"
             )
         return r[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]].ok(tuple(receipts))
 
@@ -233,12 +331,19 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
         cls,
         source_root: Path,
         worktree_root: Path,
+        *,
+        accept_retained_ignored: bool = False,
+        declared_ignored: Callable[[str], bool] | None = None,
     ) -> p.Result[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]]:
         """Remove the selected worktree once it is registered, unlocked and clean.
 
         Git refuses to remove a worktree that contains submodules unless
         forced; the preflight has already proven it and every nested
         submodule clean, so only such a superproject worktree is forced.
+        With opt-in, identical copies and links with surviving targets are
+        counted in the same read-only preflight as sources, caches and reports.
+        The optional declared policy accepts ignored paths only in the root
+        checkout and cannot authorize removing an independent repository.
 
         Returns:
             One balanced receipt per removed checkout: every ignored path was
@@ -250,7 +355,12 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
             preflight = cls._preflight_clean_worktree(source_root, worktree_root)
             if preflight.failure:
                 return receipts.from_failure(preflight)
-            clean = cls._verify_worktree_clean(source_root, worktree_root)
+            clean = cls._verify_worktree_clean(
+                source_root,
+                worktree_root,
+                accept_retained_ignored=accept_retained_ignored,
+                declared_ignored=declared_ignored,
+            )
             if clean.failure:
                 return clean
             preflight.value.git.worktree(

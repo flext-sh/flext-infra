@@ -371,6 +371,9 @@ class FlextInfraConstantsDocs:
         "from the workspace root. -->"
     )
     "First line of a member guide projected from the workspace source."
+    DOCS_PROJECTION_DIGEST_PREFIX: ClassVar[str] = "<!-- Projection digest: sha256:"
+    "Third line of a member guide: the digest of its bytes without this line."
+    DOCS_PROJECTION_DIGEST_SUFFIX: ClassVar[str] = "; a hand edit fails make check. -->"
     PYTHON_FENCE_RUFF_EXTEND_IGNORE: ClassVar[Sequence[str]] = (
         # A documentation example's lines are its content: an import-only block
         # shows the API to use or avoid, a repeated name contrasts good and bad.

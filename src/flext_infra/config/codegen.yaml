@@ -650,7 +650,8 @@ Infra:
     # Nothing here catalogs organizations, and nothing resolves a provider by
     # matching a Git origin against configured rows.
     branch_policy:
-      # Pushes to these branches trigger the generated CI workflow. The renderer
+      # Pull requests into these branches trigger the generated CI workflow;
+      # their pushes run no CI (operator, 2026-12-06). The renderer
       # adds the repository's own integration branch to this list; it never
       # hardcodes a fleet branch name.
       ci_trigger_branches:
@@ -658,6 +659,11 @@ Infra:
       # The one versioned line this fleet integrates on (SSOT — no fallback
       # probe list; the model probes exactly this line against live Git).
       integration_branch: "0.12.0-dev"
+      # The generated CI runs on this schedule on the default branch and is the
+      # only writer of the shared tool cache: pull requests restore it, and the
+      # integration push runs no CI (operator, 2026-12-06). A lock change stays
+      # cold for pull requests until the next scheduled or dispatched run.
+      tool_cache_refresh_cron: "17 3 * * *"
       # WIP preservation namespaces: a push whose every remote ref falls inside
       # one runs no gate matrix at pre-push (rendered into validate-git-hook.sh).
       preservation_ref_namespaces:
@@ -778,6 +784,12 @@ Infra:
         max_processes: 2
         # Operator 2026-12-10: the queue waits on pressure, nothing refuses.
         pressure_file: ai-hub/host-pressure.json
+        # ADR-032 amendment 2026-12-11 item 3: the generated commit hook passes
+        # variable=value to each of its rows, so its commit-stage check and
+        # tests admit in the interactive class; every other caller is batch.
+        hook_admission:
+          variable: FLEXT_GATE_ADMISSION_CLASS
+          value: interactive
       common_arguments: [ HELP, OPTIONS ]
       examples_timeout_seconds: 120
       # Setup clones absent gitlinks submodule_jobs at a time and gives each
