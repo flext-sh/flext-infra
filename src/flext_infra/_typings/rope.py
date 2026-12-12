@@ -10,9 +10,7 @@ from ast import ClassDef, Import, ImportFrom
 from collections.abc import Callable, Mapping, MutableMapping, Sequence
 from pathlib import Path
 
-from flext_cli import t
-
-from flext_infra import c
+from flext_infra import c, t
 from flext_infra._protocols import (
     FlextInfraProtocolsRefactorAstGrep,
     FlextInfraProtocolsRopeRuntime,

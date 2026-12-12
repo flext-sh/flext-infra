@@ -12,10 +12,9 @@ from contextlib import closing
 from functools import cache, partial
 from pathlib import Path, PurePosixPath
 
-from flext_cli import u
 from packaging.utils import canonicalize_name
 
-from flext_infra import FlextInfraConfig, c, config, m, p, r, settings, t
+from flext_infra import FlextInfraConfig, c, config, m, p, r, settings, t, u
 from flext_infra._utilities._codemod import (
     FlextInfraUtilitiesCodemodRulesDistributions,
     FlextInfraUtilitiesCodemodScopes,

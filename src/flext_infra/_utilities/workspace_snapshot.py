@@ -20,9 +20,7 @@ from functools import cache
 from pathlib import Path
 from typing import ClassVar
 
-from flext_cli import u
-
-from flext_infra import c, config, e, m, p, t
+from flext_infra import c, config, e, m, p, t, u
 from flext_infra._utilities import (
     FlextInfraUtilitiesIterationDirectory,
     FlextInfraUtilitiesProjectDiscovery,
@@ -170,9 +168,7 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
                     path: (
                         project.source_text(path)
                         if path in declared
-                        else cls._unchanged_source_text(
-                            path, cls._source_stamp(path)
-                        )
+                        else cls._unchanged_source_text(path, cls._source_stamp(path))
                     )
                     for scope in sorted({path.resolve() for path in project_roots})
                     or (root.resolve(),)

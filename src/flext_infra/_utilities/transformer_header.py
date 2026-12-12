@@ -439,9 +439,7 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
         if root_package is not None:
             root_initializer = cls._root_initializer(checkout_root, root_package)
             if root_initializer is not None:
-                published_root = cls._initializer_names(
-                    root_initializer.read_text()
-                )
+                published_root = cls._initializer_names(root_initializer.read_text())
                 additions.extend(
                     f"from {root_package} import {name}\n"
                     for name in sorted(published_root - imported)

@@ -10,9 +10,7 @@ import sys
 from collections.abc import MutableMapping, Sequence
 from typing import TYPE_CHECKING
 
-from flext_cli import u
-
-from flext_infra import c, config, m, p
+from flext_infra import c, config, m, p, u
 from flext_infra._utilities._docs import (
     FlextInfraUtilitiesDocsBase,
     FlextInfraUtilitiesDocsContract,

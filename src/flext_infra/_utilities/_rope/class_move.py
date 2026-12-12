@@ -15,9 +15,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Final
 
-from flext_cli import u
-
-from flext_infra import c, m, p, r, t
+from flext_infra import c, m, p, r, t, u
 from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenFilePlan,
     FlextInfraUtilitiesCodegenNamespace,

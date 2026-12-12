@@ -171,7 +171,8 @@ from importlib.resources import files
 from pathlib import Path
 from typing import get_protocol_members, get_type_hints, is_protocol
 
-from flext_cli import FlextCliConfig, u
+from flext_cli import FlextCliConfig
+
 from flext_core import c
 from flext_demo import FlextDemo, FlextDemoConfig, config, m, p, settings
 from flext_tests import tm

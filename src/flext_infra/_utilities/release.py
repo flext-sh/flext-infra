@@ -12,12 +12,11 @@ from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
 
-from flext_cli import u
 from packaging.requirements import InvalidRequirement, Requirement
 from packaging.utils import canonicalize_name
 from packaging.version import InvalidVersion, Version
 
-from flext_infra import c, p, r
+from flext_infra import c, p, r, u
 from flext_infra._utilities import FlextInfraUtilitiesDependencies
 
 

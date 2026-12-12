@@ -221,7 +221,7 @@ class TestsFlextInfraRuleCatalogScope:
 import sys
 from pathlib import Path
 
-from flext_infra import c, m, u
+
 
 expected = m.Infra.CodemodRule.model_validate_json(
     Path(sys.argv[2]).read_text(encoding="utf-8")

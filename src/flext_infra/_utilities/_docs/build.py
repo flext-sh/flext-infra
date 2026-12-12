@@ -9,9 +9,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from flext_cli import u
-
-from flext_infra import c, config, m, p
+from flext_infra import c, config, m, p, u
 from flext_infra._utilities._docs import (
     FlextInfraUtilitiesDocsBase,
     FlextInfraUtilitiesDocsScopePaths,

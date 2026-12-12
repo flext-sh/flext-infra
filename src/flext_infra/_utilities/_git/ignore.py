@@ -11,9 +11,7 @@ from itertools import pairwise
 from operator import itemgetter
 from pathlib import Path
 
-from flext_cli import u
-
-from flext_infra import FlextInfraConfig, c, m, p, r
+from flext_infra import FlextInfraConfig, c, m, p, r, u
 from flext_infra._utilities import (
     FlextInfraUtilitiesDiscovery,
     FlextInfraUtilitiesProjectManagedArtifacts,
