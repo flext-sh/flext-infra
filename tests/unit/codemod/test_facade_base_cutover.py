@@ -50,6 +50,26 @@ class TestsFlextInfraFacadeBaseCutover:
             ")\n"
         )
 
+    @u.Tests.fixture
+    def rebound_checkout(
+        self,
+        tmp_path: Path,
+        statement: str,
+        base: str,
+        rebind: str,
+    ) -> tuple[Path, Mapping[Path, str]]:
+        """Stage the rebound-letter workspace and its Git checkout before the call.
+
+        Returns:
+            The child module and the committed child sources.
+
+        """
+        child, sources = self._workspace(
+            tmp_path,
+            f"{statement}\n\n\nclass ChildModels({base}):\n    pass\n\n\n{rebind}\n",
+        )
+        return child, self._stage(tmp_path, sources, child)
+
     @c.Tests.MARK.parametrize(
         ("statement", "base", "rebind"),
         [
@@ -74,16 +94,13 @@ class TestsFlextInfraFacadeBaseCutover:
     def test_rebound_letter_base_extends_the_declared_class(
         self,
         tmp_path: Path,
-        statement: str,
-        base: str,
-        rebind: str,
+        rebound_checkout: tuple[Path, Mapping[Path, str]],
     ) -> None:
         """Test rebound letter base extends the declared class."""
-        child, sources = self._workspace(
-            tmp_path,
-            f"{statement}\n\n\nclass ChildModels({base}):\n    pass\n\n\n{rebind}\n",
-        )
-        edits = self._edits(tmp_path, sources, child)
+        child, consumer = rebound_checkout
+        planned = self._plan_staged(tmp_path, consumer, child)
+        tm.ok(planned)
+        edits = planned.value
         tm.that(tuple(edit.file_path for edit in edits), eq=(child.resolve(),))
         updated = edits[0].updated_source
         tm.that(updated, has=f"from parent_pkg import {self.PARENT_CLASS}\n")
@@ -91,8 +108,11 @@ class TestsFlextInfraFacadeBaseCutover:
         tm.that(updated, has="\nm = ChildModels\n")
         tm.that(updated, lacks="import m")
         tm.that(updated, lacks="type[ChildModels]")
-        replanned = self._edits(tmp_path, {**sources, child: updated}, child)
-        tm.that(replanned, empty=True)
+        # The checkout already tracks every path, so the replan only needs the
+        # rewritten bytes on disk, not another repository initialization.
+        child.write_text(updated, encoding=c.DEFAULT_ENCODING)
+        replanned = self._plan_staged(tmp_path, {**consumer, child: updated}, child)
+        tm.that(tm.ok(replanned), empty=True)
 
     def test_eager_letter_reads_spell_the_parent_class(self, tmp_path: Path) -> None:
         """Test eager letter reads spell the parent class."""
@@ -581,20 +601,20 @@ __all__ = [{self.PARENT_CLASS!r}, 'm']
         """Expose the import root where the parent package is installed."""
         self.installed = installed_dependency_path
 
-    def _plan(
+    def _stage(
         self,
         tmp_path: Path,
         sources: Mapping[Path, str],
         child: Path,
-    ) -> p.ResultView[tuple[p.Infra.SemanticMigrationEdit, ...]]:
-        """Plan the facade-base phase for the detector finding in ``child``.
+    ) -> Mapping[Path, str]:
+        """Write the workspace to disk and commit it, without planning.
 
         The child project is the scope, as in production: its sources are
         committed checkout files (Git owns the inventory) and the parent is an
         installed dependency, never a sibling tree inside the scope.
 
         Returns:
-            The originating immutable result view of semantic migration edits.
+            The child project's sources, keyed by path.
 
         """
         root = tmp_path / "child"
@@ -613,6 +633,21 @@ __all__ = [{self.PARENT_CLASS!r}, 'm']
         if package_init not in consumer:
             package_init.write_text("", encoding=c.DEFAULT_ENCODING)
         u.Tests.initialize_git_repo(root)
+        return consumer
+
+    def _plan_staged(
+        self,
+        tmp_path: Path,
+        consumer: Mapping[Path, str],
+        child: Path,
+    ) -> p.ResultView[tuple[p.Infra.SemanticMigrationEdit, ...]]:
+        """Plan the facade-base phase for the detector finding in ``child``.
+
+        Returns:
+            The originating immutable result view of semantic migration edits.
+
+        """
+        root = tmp_path / "child"
         with infra.rope_workspace(root) as rope:
             return u.Infra.plan_semantic_cutover(
                 c.Infra.SemanticCutoverPhase.FACADE_BASE,
@@ -620,6 +655,20 @@ __all__ = [{self.PARENT_CLASS!r}, 'm']
                 sources=consumer,
                 findings=(self._finding(child.relative_to(root)),),
             )
+
+    def _plan(
+        self,
+        tmp_path: Path,
+        sources: Mapping[Path, str],
+        child: Path,
+    ) -> p.ResultView[tuple[p.Infra.SemanticMigrationEdit, ...]]:
+        """Stage the workspace, then plan the facade-base phase for ``child``.
+
+        Returns:
+            The originating immutable result view of semantic migration edits.
+
+        """
+        return self._plan_staged(tmp_path, self._stage(tmp_path, sources, child), child)
 
     def _edits(
         self,

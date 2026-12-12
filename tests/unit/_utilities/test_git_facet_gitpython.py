@@ -114,27 +114,12 @@ class TestsFlextInfraGitFacet(_NativeGitHistory):
     @staticmethod
     @c.Tests.MARK.parametrize("index_mode", ["ordinary", "v4", "split"])
     def test_retire_index_artifact_preserves_live_and_staged_siblings(
-        tmp_path: Path,
-        index_mode: str,
+        indexed_checkout: tuple[Path, Path, Path, bytes, bytes],
     ) -> None:
         """Native Git retains the other index entries and every working file."""
-        repository = u.Tests.git_repository(tmp_path, "consumer")
-        artifact = repository / "runtime.json"
-        sibling = repository / "source.py"
-        artifact.write_text('{"portable": true}\n', encoding=c.DEFAULT_ENCODING)
-        sibling.write_text("value = 1\n", encoding=c.DEFAULT_ENCODING)
-        u.Tests.git_run(repository, "add", "--", artifact.name, sibling.name)
-        u.Tests.git_run(repository, "commit", "-m", "test: track fixture artifacts")
-        sibling.write_text("value = 2\n", encoding=c.DEFAULT_ENCODING)
-        u.Tests.git_run(repository, "add", "--", sibling.name)
-        sibling.write_text("value = 3\n", encoding=c.DEFAULT_ENCODING)
-        artifact.write_text('{"operator": true}\n', encoding=c.DEFAULT_ENCODING)
-        if index_mode == "v4":
-            u.Tests.git_run(repository, "update-index", "--index-version=4")
-        elif index_mode == "split":
-            u.Tests.git_run(repository, "update-index", "--split-index")
-        original_artifact = artifact.read_bytes()
-        original_sibling = sibling.read_bytes()
+        repository, artifact, sibling, original_artifact, original_sibling = (
+            indexed_checkout
+        )
         captured_sibling = tm.ok(
             u.Infra.git_capture_index_file(
                 m.Infra.GitRelativePathRequest(
@@ -800,3 +785,37 @@ class TestsFlextInfraBranchRetirement(_NativeGitHistory):
             tm.ok(retirement)
             tm.that(u.Tests.git_ref_exists(repository, target), eq=False)
         tm.that(self._tip(repository, witness), eq=exclusive)
+
+
+@u.Tests.fixture
+def indexed_checkout(
+    tmp_path: Path, index_mode: str
+) -> tuple[Path, Path, Path, bytes, bytes]:
+    """Build the checkout and index layout before the timed call.
+
+    Returns:
+        The repository, artifact, sibling and the artifact and sibling bytes.
+
+    """
+    repository = u.Tests.git_repository(tmp_path, "consumer")
+    artifact = repository / "runtime.json"
+    sibling = repository / "source.py"
+    artifact.write_text('{"portable": true}\n', encoding=c.DEFAULT_ENCODING)
+    sibling.write_text("value = 1\n", encoding=c.DEFAULT_ENCODING)
+    u.Tests.git_run(repository, "add", "--", artifact.name, sibling.name)
+    u.Tests.git_run(repository, "commit", "-m", "test: track fixture artifacts")
+    sibling.write_text("value = 2\n", encoding=c.DEFAULT_ENCODING)
+    u.Tests.git_run(repository, "add", "--", sibling.name)
+    sibling.write_text("value = 3\n", encoding=c.DEFAULT_ENCODING)
+    artifact.write_text('{"operator": true}\n', encoding=c.DEFAULT_ENCODING)
+    if index_mode == "v4":
+        u.Tests.git_run(repository, "update-index", "--index-version=4")
+    elif index_mode == "split":
+        u.Tests.git_run(repository, "update-index", "--split-index")
+    return (
+        repository,
+        artifact,
+        sibling,
+        artifact.read_bytes(),
+        sibling.read_bytes(),
+    )
