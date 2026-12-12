@@ -132,7 +132,7 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
             message = "attribute proof source differs from the Rope snapshot"
             raise ValueError(message)
         method = function.get_ast()
-        if not isinstance(method, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        if not isinstance(method, c.Infra.AST_FUNCTION_TYPES):
             message = "attribute proof requires a native function declaration"
             raise TypeError(message)
         expressions: list[ast.expr] = [*method.decorator_list]

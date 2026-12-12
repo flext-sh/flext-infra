@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import codemod
+from flext_infra.codemod import FlextInfraCodemodSemanticApply
 from tests import c, tm, u
 
 pytestmark = c.Tests.MARK.slow
@@ -46,17 +46,15 @@ class TestsFlextInfraSemanticRenameAtomicity:
         original = f"from {package.name}._facade._module import VALUE\n"
         consumer.write_text(original, encoding=c.DEFAULT_ENCODING)
         seed = tm.ok(
-            codemod.FlextInfraCodemodSemanticApply.build_source_plan(root, (receiver,))
+            FlextInfraCodemodSemanticApply.build_source_plan(root, (receiver,))
         )
-        planned = tm.ok(
-            codemod.FlextInfraCodemodSemanticApply.plan_module_names(root, seed)
-        )
+        planned = tm.ok(FlextInfraCodemodSemanticApply.plan_module_names(root, seed))
         tm.that(planned.candidate.updates[source], eq=None)
         tm.ok(consumer in planned.candidate.updates)
         injected = original + "# concurrent writer\n"
         consumer.write_text(injected, encoding=c.DEFAULT_ENCODING)
 
-        published = codemod.FlextInfraCodemodSemanticApply.publish_candidate(
+        published = FlextInfraCodemodSemanticApply.publish_candidate(
             root, planned, publish=True
         )
 

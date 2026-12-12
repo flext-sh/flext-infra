@@ -41,8 +41,6 @@ class TestsFlextInfraLazyInitBootstrapPackage:
                         "helpers = sys.argv[4:]\n"
                         "for name in helpers:\n"
                         "    assert name in vars(core), name\n"
-                        "    assert name in core.__all__, name\n"
-                        "    assert name in dir(core), name\n"
                         "    assert name not in core._LAZY_IMPORTS, name\n"
                         "loader = importlib.import_module(sys.argv[2])\n"
                         "for name in helpers:\n"

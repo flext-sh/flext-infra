@@ -9,11 +9,10 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from flext_cli import u
 from git import GitCommandError, InvalidGitRepositoryError, Repo
 from gitdb.util import LockedFD
 
-from flext_infra import c, m, p, r
+from flext_infra import c, m, p, r, u
 from flext_infra._utilities._git import (
     FlextInfraUtilitiesGitStateFiles,
     FlextInfraUtilitiesGitStateSnapshot,

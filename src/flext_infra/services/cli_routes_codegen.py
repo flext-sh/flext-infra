@@ -6,8 +6,25 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from flext_infra import c, codegen, deps, infra, m, p, u
-from flext_infra._utilities import FlextInfraUtilitiesBase
+from flext_infra import c, infra, m, p, u
+from flext_infra.codegen import (
+    FlextInfraCodegenConsolidator,
+    FlextInfraCodegenLayout,
+    FlextInfraCodegenLazyInit,
+    FlextInfraCodegenMakeBootstrap,
+    FlextInfraCodegenMiseToolchainProof,
+    FlextInfraCodegenMiseToolchainRepair,
+    FlextInfraCodegenPyTyped,
+    FlextInfraCodegenScaffolder,
+    FlextInfraCodegenVersionFile,
+)
+from flext_infra.deps import (
+    FlextInfraConfigFixer,
+    FlextInfraCooldownAdmission,
+    FlextInfraLockIntegrityVerifier,
+    FlextInfraPyprojectModernizer,
+    FlextInfraRuntimeDevDependencyDetector,
+)
 
 
 class FlextInfraCodegenRoutes:
@@ -15,7 +32,7 @@ class FlextInfraCodegenRoutes:
 
     @staticmethod
     def execute_modernize(
-        command: deps.FlextInfraPyprojectModernizer,
+        command: FlextInfraPyprojectModernizer,
     ) -> p.Result[bool]:
         """Propagate modernization failures to the native CLI finalizer.
 
@@ -35,9 +52,7 @@ class FlextInfraCodegenRoutes:
             The complete native lock proof, or the first admission or Mise failure.
 
         """
-        return deps.FlextInfraLockIntegrityVerifier.repair_mise_platforms(
-            request, u.Cli
-        )
+        return FlextInfraLockIntegrityVerifier.repair_mise_platforms(request, u.Cli)
 
     @staticmethod
     def execute_cooldown_admission(
@@ -49,7 +64,7 @@ class FlextInfraCodegenRoutes:
             Success once every requirement is inside the window, or every refusal.
 
         """
-        return deps.FlextInfraCooldownAdmission.admit(request, u.Cli)
+        return FlextInfraCooldownAdmission.admit(request, u.Cli)
 
     @staticmethod
     def execute_upg_bounds(
@@ -61,7 +76,7 @@ class FlextInfraCodegenRoutes:
             Success once every owned bound equals its locked version.
 
         """
-        return deps.FlextInfraCooldownAdmission.record_bounds(request)
+        return FlextInfraCooldownAdmission.record_bounds(request)
 
     @staticmethod
     def execute_verify_pin_convergence(
@@ -73,7 +88,7 @@ class FlextInfraCodegenRoutes:
             Success when every governed lock converges, or the drift report.
 
         """
-        return deps.FlextInfraLockIntegrityVerifier.verify_pin_convergence(request)
+        return FlextInfraLockIntegrityVerifier.verify_pin_convergence(request)
 
     @staticmethod
     def check_routes() -> tuple[p.Cli.ResultCommandRoute, ...]:
@@ -83,7 +98,7 @@ class FlextInfraCodegenRoutes:
             The ordered check command routes.
 
         """
-        return FlextInfraUtilitiesBase.result_routes((
+        return u.Infra.result_routes((
             (
                 c.Infra.VERB_RUN,
                 "Run workspace quality gates",
@@ -102,7 +117,7 @@ class FlextInfraCodegenRoutes:
                 "fix-pyrefly-settings",
                 "Repair [tool.pyrefly] blocks",
                 m.Infra.FixPyreflyConfigCommand,
-                deps.FlextInfraConfigFixer.execute_payload,
+                FlextInfraConfigFixer.execute_payload,
                 None,
             ),
         ))
@@ -117,7 +132,7 @@ class FlextInfraCodegenRoutes:
             The ordered codegen command routes.
 
         """
-        bootstrap = FlextInfraUtilitiesBase.result_routes((
+        bootstrap = u.Infra.result_routes((
             (
                 "candidate-bootstrap",
                 "Atomically conform all declared candidate Makefiles",
@@ -126,15 +141,15 @@ class FlextInfraCodegenRoutes:
                 "candidate bootstrap complete",
             ),
         ))
-        remaining = FlextInfraUtilitiesBase.result_routes((
+        remaining = u.Infra.result_routes((
             (
                 "init",
                 (
                     "Initialize an explicitly declared new target or recover its "
                     "canonical Makefile"
                 ),
-                codegen.FlextInfraCodegenMakeBootstrap,
-                codegen.FlextInfraCodegenMakeBootstrap.execute,
+                FlextInfraCodegenMakeBootstrap,
+                FlextInfraCodegenMakeBootstrap.execute,
                 "declared target bootstrap complete",
             ),
             (
@@ -143,8 +158,8 @@ class FlextInfraCodegenRoutes:
                     "Regenerate PEP 562 lazy-import __init__.py files as part of the "
                     "continuous gen check/apply cycle"
                 ),
-                codegen.FlextInfraCodegenLazyInit,
-                codegen.FlextInfraCodegenLazyInit.execute,
+                FlextInfraCodegenLazyInit,
+                FlextInfraCodegenLazyInit.execute,
                 "lazy-init complete",
             ),
             (
@@ -157,8 +172,8 @@ class FlextInfraCodegenRoutes:
             (
                 "scaffold",
                 "Generate missing base modules in src/ and tests/",
-                codegen.FlextInfraCodegenScaffolder,
-                codegen.FlextInfraCodegenScaffolder.execute,
+                FlextInfraCodegenScaffolder,
+                FlextInfraCodegenScaffolder.execute,
                 None,
             ),
             (
@@ -171,8 +186,8 @@ class FlextInfraCodegenRoutes:
             (
                 "py-typed",
                 "Create/remove PEP 561 py.typed markers",
-                codegen.FlextInfraCodegenPyTyped,
-                codegen.FlextInfraCodegenPyTyped.execute,
+                FlextInfraCodegenPyTyped,
+                FlextInfraCodegenPyTyped.execute,
                 "py-typed markers updated",
             ),
             (
@@ -185,36 +200,36 @@ class FlextInfraCodegenRoutes:
             (
                 "consolidate",
                 "Consolidate inline constants into c.Infra.* references",
-                codegen.FlextInfraCodegenConsolidator,
-                codegen.FlextInfraCodegenConsolidator.execute,
+                FlextInfraCodegenConsolidator,
+                FlextInfraCodegenConsolidator.execute,
                 None,
             ),
             (
                 "layout",
                 "Check/apply the canonical project layout (SSOT-driven)",
-                codegen.FlextInfraCodegenLayout,
-                codegen.FlextInfraCodegenLayout.execute,
+                FlextInfraCodegenLayout,
+                FlextInfraCodegenLayout.execute,
                 "layout conformance complete",
             ),
             (
                 "mise-proof",
                 "Prove each declared tool is the self-contained locked release",
-                codegen.FlextInfraCodegenMiseToolchainProof,
-                codegen.FlextInfraCodegenMiseToolchainProof.execute,
+                FlextInfraCodegenMiseToolchainProof,
+                FlextInfraCodegenMiseToolchainProof.execute,
                 "Mise toolchain reality proof complete",
             ),
             (
                 "mise-repair",
                 "Reinstall one explicitly selected locked tool and prove reality",
-                codegen.FlextInfraCodegenMiseToolchainRepair,
-                codegen.FlextInfraCodegenMiseToolchainRepair.execute,
+                FlextInfraCodegenMiseToolchainRepair,
+                FlextInfraCodegenMiseToolchainRepair.execute,
                 "Selected tool installation and complete toolchain verified",
             ),
             (
                 "version-file",
                 "Generate __version__.py from project-metadata SSOT",
-                codegen.FlextInfraCodegenVersionFile,
-                codegen.FlextInfraCodegenVersionFile.execute,
+                FlextInfraCodegenVersionFile,
+                FlextInfraCodegenVersionFile.execute,
                 "version-file generation complete",
             ),
         ))
@@ -231,7 +246,7 @@ class FlextInfraCodegenRoutes:
             The ordered dependency command routes.
 
         """
-        return FlextInfraUtilitiesBase.result_routes((
+        return u.Infra.result_routes((
             (
                 "repair-mise-platforms",
                 "Migrate and verify every declared Mise lock platform natively",
@@ -257,21 +272,21 @@ class FlextInfraCodegenRoutes:
                 "detect",
                 "Detect runtime vs dev dependencies",
                 m.Infra.DetectCommand,
-                deps.FlextInfraRuntimeDevDependencyDetector.execute,
+                FlextInfraRuntimeDevDependencyDetector.execute,
                 None,
             ),
             (
                 "modernize",
                 "Modernize workspace pyproject files",
-                deps.FlextInfraPyprojectModernizer,
+                FlextInfraPyprojectModernizer,
                 FlextInfraCodegenRoutes.execute_modernize,
                 None,
             ),
             (
                 "verify-locks",
                 "Verify committed generated TOML locks parse and repeat no section",
-                deps.FlextInfraLockIntegrityVerifier,
-                deps.FlextInfraLockIntegrityVerifier.execute,
+                FlextInfraLockIntegrityVerifier,
+                FlextInfraLockIntegrityVerifier.execute,
                 None,
             ),
             (

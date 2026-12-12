@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from flext_infra import gates
+from flext_infra.gates import FlextInfraGatesPyrefly, FlextInfraGatesRuffLint
 from tests import c, m, p, tm, u
 
 if TYPE_CHECKING:
@@ -95,7 +95,7 @@ class TestsFlextInfraReadonlyNamespaceContract:
             ),
             encoding="utf-8",
         )
-        checked = gates.FlextInfraGatesPyrefly(project).check_files(
+        checked = FlextInfraGatesPyrefly(project).check_files(
             (proof,), project, semantic_checker_context
         )
         tm.that(checked.result.passed, eq=not write_branch, msg=checked.raw_output)
@@ -118,7 +118,7 @@ class TestsFlextInfraReadonlyNamespaceContract:
         context = m.Infra.GateContext(
             repository_root=tmp_path, reports_dir=tmp_path / "reports"
         )
-        checked = gates.FlextInfraGatesRuffLint(tmp_path).check_files(
+        checked = FlextInfraGatesRuffLint(tmp_path).check_files(
             (contracts,), project, context
         )
         tm.that(checked.result.passed, eq=False)

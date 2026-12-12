@@ -335,7 +335,7 @@ class FlextInfraGatesDeps(FlextInfraGates):
         scan: p.Infra.DeptryScan,
         project_dir: Path,
         ctx: p.Infra.GateContext,
-    ) -> tuple[str, tuple[m.Infra.Issue, ...], c.Infra.ToolOutcome]:
+    ) -> tuple[str, tuple[p.Infra.Issue, ...], c.Infra.ToolOutcome]:
         """Build the native receipt with only the findings current usage leaves.
 
         Returns:
@@ -467,7 +467,7 @@ class FlextInfraGatesDeps(FlextInfraGates):
         """
         started = time.monotonic()
         raw_output = ""
-        issues: tuple[m.Infra.Issue, ...] = ()
+        issues: tuple[p.Infra.Issue, ...] = ()
         outcome = c.Infra.ToolOutcome.ERROR
         scan: p.Infra.DeptryScan | None = None
         try:

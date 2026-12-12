@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Annotated, ClassVar
+from typing import Annotated, ClassVar, Self
 
 from flext_cli import m
 
@@ -48,7 +48,9 @@ class FlextInfraModelsGit(
             str | None, m.Field(description="Native effective config origin")
         ]
         value: str | None = m.Field(
-            None, exclude=True, description="Private native config value for projection"
+            default=None,
+            exclude=True,
+            description="Private native config value for projection",
         )
         process: Annotated[
             m.Cli.ProcessOutcome,
@@ -211,7 +213,10 @@ class FlextInfraModelsGit(
         model_config: ClassVar[t.ConfigDict] = m.ConfigDict(extra="forbid", frozen=True)
 
         ancestor: Annotated[t.NonEmptyStr, m.Field(description="Candidate ancestor")]
-        descendant: t.NonEmptyStr = m.Field("HEAD", description="Candidate descendant")
+        descendant: t.NonEmptyStr = m.Field(
+            default="HEAD",
+            description="Candidate descendant",
+        )
 
     class GitPathPairRequest(GitRepoRequest):
         """Repository plus source/target relative paths."""
@@ -359,7 +364,7 @@ class FlextInfraModelsGit(
         ]
 
         @m.model_validator(mode="after")
-        def _balanced(self) -> FlextInfraModelsGit.GitIgnoredRetirementReceipt:
+        def _balanced(self) -> Self:
             if len(set(self.preserved)) != len(self.preserved):
                 msg = f"duplicate preserved path in receipt for {self.root}"
                 raise ValueError(msg)

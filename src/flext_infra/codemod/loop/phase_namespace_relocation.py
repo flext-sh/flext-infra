@@ -34,16 +34,18 @@ class FlextInfraCodemodLoopPhaseNamespaceRelocation:
         """
         cascade = FlextInfraNamespaceRelocationCascade()
         working = dict(sources)
+        owned: MutableMapping[Path, list[Path]] = {}
+        for path in working:
+            if path.suffix in {c.Infra.EXT_PYTHON, c.Infra.EXT_PYTHON_STUB}:
+                owned.setdefault(u.Infra.project_root(path) or root, []).append(path)
         effects: MutableMapping[Path, p.Infra.CodegenFilePlan] = {}
         for project_root in u.Infra.governed_project_roots(root):
             if not u.Infra.namespace_enabled(project_root):
                 continue
             py_files = tuple(
                 path
-                for path in working
+                for path in owned.get(project_root, ())
                 if path.is_relative_to(project_root)
-                and path.suffix in {c.Infra.EXT_PYTHON, c.Infra.EXT_PYTHON_STUB}
-                and (u.Infra.project_root(path) or project_root) == project_root
             )
             planned = cascade.plan(
                 m.Infra.NamespaceRelocationRequest.model_validate({
@@ -68,14 +70,7 @@ class FlextInfraCodemodLoopPhaseNamespaceRelocation:
                 effects[plan.path] = (
                     plan
                     if previous is None
-                    else m.Infra.CodegenFilePlan(
-                        project=plan.project,
-                        path=plan.path,
-                        before=previous.before,
-                        desired_content=plan.desired_content,
-                        desired_mode=plan.desired_mode,
-                        owner=plan.owner,
-                    )
+                    else plan.model_copy(update={"before": previous.before})
                 )
                 working[plan.path] = plan.desired_content.decode(c.DEFAULT_ENCODING)
         return r[tuple[p.Infra.CodegenFilePlan, ...]].ok(tuple(effects.values()))

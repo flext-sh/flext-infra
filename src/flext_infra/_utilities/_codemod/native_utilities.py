@@ -26,11 +26,10 @@ from functools import cache
 from pathlib import Path
 from types import MappingProxyType
 
-from flext_cli import u
 from packaging.utils import canonicalize_name
 from typing_extensions import TypeForm
 
-from flext_infra import c, config, m, p, r, settings, t
+from flext_infra import c, config, m, p, r, settings, t, u
 from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
     FlextInfraUtilitiesDependencyRequirements,
@@ -380,7 +379,7 @@ class FlextInfraUtilitiesCodemodNative:
         return settings.work_dir / "codemod-renderings" / f"{digest}.json"
 
     @staticmethod
-    def _store_rendering(path: Path, rendered: m.Infra.CodemodNativeGenerated) -> None:
+    def _store_rendering(path: Path, rendered: p.Infra.CodemodNativeGenerated) -> None:
         """Publish one rendering to its cache without exposing a partial file.
 
         The cache is content-addressed, so concurrent writers of one digest

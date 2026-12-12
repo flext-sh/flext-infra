@@ -353,8 +353,6 @@ class FlextInfraModelsConfigWorkspace:
     class DependencyGroupInclude(m.ContractModel):
         """One native PEP 735 inclusion at its original array position."""
 
-        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(extra="forbid", frozen=True)
-
         include_group: t.NonEmptyStr = m.Field(
             alias="include-group", description="Referenced dependency group"
         )
@@ -481,7 +479,7 @@ class FlextInfraModelsConfigWorkspace:
             description="PEP 621 distribution name",
         )
         dependencies: Sequence[str] = m.Field(
-            (),
+            default=(),
             validation_alias=m.AliasPath("project", "dependencies"),
             description="PEP 621 runtime requirements",
         )

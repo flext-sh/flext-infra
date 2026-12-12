@@ -8,10 +8,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_cli import u
 from git import BadName, GitCommandError
 
-from flext_infra import c, m, p, r
+from flext_infra import c, m, p, r, u
 from flext_infra._utilities._git import FlextInfraUtilitiesGitRepo
 
 

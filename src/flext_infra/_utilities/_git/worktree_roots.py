@@ -10,10 +10,9 @@ from collections.abc import Mapping, MutableMapping, Sequence
 from pathlib import Path
 from tempfile import TemporaryFile
 
-from flext_cli import u
 from git import Git, GitCommandError
 
-from flext_infra import c, m, p, r
+from flext_infra import c, m, p, r, u
 from flext_infra._utilities._git import FlextInfraUtilitiesGitRepo
 
 

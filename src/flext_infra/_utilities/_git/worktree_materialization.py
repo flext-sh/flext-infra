@@ -11,10 +11,9 @@ from pathlib import Path
 from stat import S_IMODE
 from typing import TYPE_CHECKING
 
-from flext_cli import u
 from git import GitCommandError
 
-from flext_infra import c, p, r
+from flext_infra import c, p, r, u
 from flext_infra._utilities._git import (
     FlextInfraUtilitiesGitWorktreeIO,
     FlextInfraUtilitiesGitWorktreeStatus,

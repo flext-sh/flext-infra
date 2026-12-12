@@ -215,7 +215,7 @@ class FlextInfraUtilitiesFacadeMembers:
                 assigned = imported.assignments[0].ast_node
                 module, _line = runtime.definition_location(imported)
                 if not isinstance(
-                    assigned, ast.Name | ast.Attribute
+                    assigned, c.Infra.AST_NAME_REFERENCE_TYPES
                 ) or not types.source_module(module):
                     return None
                 scope = runtime.scope_at(

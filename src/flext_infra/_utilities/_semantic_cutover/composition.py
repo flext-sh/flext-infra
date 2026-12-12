@@ -560,7 +560,7 @@ class FlextInfraUtilitiesSemanticComposition(
 
         """
         return all(
-            isinstance(node, (ast.Import, ast.ImportFrom))
+            isinstance(node, c.Infra.AST_IMPORT_TYPES)
             or (isinstance(node, ast.ClassDef) and node.name == owner)
             or (
                 isinstance(node, ast.Expr)
@@ -591,7 +591,7 @@ class FlextInfraUtilitiesSemanticComposition(
             return isinstance(value, ast.Name) and value.id == owner
         return (
             name == "__all__"
-            and isinstance(value, (ast.Tuple, ast.List))
+            and isinstance(value, c.Infra.AST_SEQUENCE_DISPLAY_TYPES)
             and all(
                 isinstance(item, ast.Constant) and item.value in {alias, owner}
                 for item in value.elts
@@ -796,7 +796,7 @@ class FlextInfraUtilitiesSemanticComposition(
                 text="",
             )
             for node in ast.walk(ast.parse(source))
-            if isinstance(node, ast.Assign | ast.AnnAssign)
+            if isinstance(node, c.Infra.AST_ASSIGNMENT_TYPES)
             and (node.lineno, node.end_lineno or node.lineno) in retired
         )
 

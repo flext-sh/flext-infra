@@ -11,12 +11,11 @@ from collections.abc import Mapping, MutableSequence, Sequence
 from html import unescape
 from typing import TYPE_CHECKING
 
-from flext_cli import u
 from markdown import Markdown
 from markdown.extensions.toc import slugify
 from pymdownx.superfences import SuperFencesCodeExtension
 
-from flext_infra import c, m, p, r, t
+from flext_infra import c, m, p, r, t, u
 from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenFilePlan,
     FlextInfraUtilitiesProjectManagedArtifacts,

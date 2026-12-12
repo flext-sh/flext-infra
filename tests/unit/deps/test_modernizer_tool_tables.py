@@ -9,7 +9,6 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
-import pytest
 from typing_extensions import TypeForm
 
 from flext_infra import config
@@ -323,7 +322,7 @@ class TestsFlextInfraDepsModernizerToolTables:
         tm.that(second, empty=True)
 
     @staticmethod
-    @pytest.mark.slow
+    @c.Tests.MARK.slow
     def test_modernizer_roots_and_members_converge_without_coverage_floor(
         tmp_path: Path,
     ) -> None:

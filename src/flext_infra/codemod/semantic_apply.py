@@ -904,7 +904,7 @@ class FlextInfraCodemodSemanticApply(
             ]
             if not selections:
                 return r[p.Infra.SemanticSourcePlan].ok(source_plan)
-            planned = cls.build_rename_plan(
+            return cls.build_rename_plan(
                 root,
                 workspace,
                 m.Infra.SemanticRenameSelections.model_validate({
@@ -913,9 +913,6 @@ class FlextInfraCodemodSemanticApply(
                 }),
                 source_plan=source_plan,
             )
-            if planned.failure:
-                return r[p.Infra.SemanticSourcePlan].from_failure(planned)
-            return r[p.Infra.SemanticSourcePlan].ok(planned.value)
 
     @staticmethod
     def _module_naming_selection(

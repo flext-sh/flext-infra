@@ -332,7 +332,10 @@ class TestsFlextInfraUtilitiesformatting:
         tm.that(normalized, has=values_line)
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=original)
         output = tm.ok(
-            u.Cli.run((sys.executable, "-c", preserved + "print(sum(values))\n"))
+            u.Cli.run(
+                (sys.executable, "-c", preserved + "print(sum(values))\n"),
+                m.Cli.RunRequest(check=False),
+            )
         )
         tm.that(output.stdout.strip(), eq=str(sum(values)))
         with u.Tests.raises(SyntaxError):
@@ -431,7 +434,10 @@ class TestsFlextInfraUtilitiesformatting:
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=normalized)
         tm.fail(missing.exists())
         output = tm.ok(
-            u.Cli.run((sys.executable, "-c", normalized + "print(sum(values))\n"))
+            u.Cli.run(
+                (sys.executable, "-c", normalized + "print(sum(values))\n"),
+                m.Cli.RunRequest(check=False),
+            )
         )
         tm.that(output.stdout.strip(), eq="3")
 

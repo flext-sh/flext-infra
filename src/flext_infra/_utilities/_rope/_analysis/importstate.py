@@ -728,7 +728,7 @@ class FlextInfraUtilitiesRopeAnalysisImportState:
         aliases: set[str] = set()
         for statement in module.get_ast().body:
             if not isinstance(statement, ast.Assign) or isinstance(
-                statement.value, ast.Tuple | ast.List
+                statement.value, c.Infra.AST_SEQUENCE_DISPLAY_TYPES
             ):
                 continue
             names = FlextInfraUtilitiesRopeAnalysisAstHelpers.statement_target_names(

@@ -523,7 +523,7 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
             ):
                 continue
             declared = ast.literal_eval(value) if value is not None else ()
-            if isinstance(declared, (list, tuple)):
+            if isinstance(declared, c.SEQUENCE_PAIR_TYPES):
                 return tuple(str(item) for item in declared)
             return ()
         return ()

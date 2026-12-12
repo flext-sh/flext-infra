@@ -34,19 +34,19 @@ class FlextInfraDocsGeneratorBundle:
     @staticmethod
     def _presentation_metadata(
         scopes: Sequence[p.Infra.DocScope],
-        declared_files: tuple[p.Infra.CodegenFilePlan, ...] = (),
-    ) -> p.Result[tuple[p.Infra.CodegenFilePlan, ...]]:
+        declared_files: tuple[m.Infra.CodegenFilePlan, ...] = (),
+    ) -> p.Result[tuple[m.Infra.CodegenFilePlan, ...]]:
         """Prepare only authorial YAML and the owned pyproject locale leaf.
 
         Returns:
             Exact metadata plans, without Python or tooling source planning.
 
         """
-        result_type = r[tuple[p.Infra.CodegenFilePlan, ...]]
+        result_type = r[tuple[m.Infra.CodegenFilePlan, ...]]
         ownership = u.Infra.pyproject_managed_file()
         if ownership.failure:
             return result_type.from_failure(ownership)
-        plans: list[p.Infra.CodegenFilePlan] = []
+        plans: list[m.Infra.CodegenFilePlan] = []
         declared = {plan.path: plan for plan in declared_files}
         for root in dict.fromkeys(scope.path for scope in scopes):
             declaration = u.Infra.load_repository_declaration_inputs(root)
@@ -535,18 +535,12 @@ class FlextInfraDocsGeneratorBundle:
                 page.value.rstrip("/").removesuffix(c.GIT_DIR_NAME)
                 == c.Infra.GITHUB_REPO_URL
             ):
-                branch = u.Infra.resolve_integration_branch(
+                return u.Infra.resolve_integration_branch(
                     repository_root,
                     policy_branch=inputs.spec.branch_policy.integration_branch,
                     inputs=inputs,
                 )
-                if branch.failure:
-                    return result_type.from_failure(branch)
-                return result_type.ok(branch.value)
-        family = cls._family_governance_ref(repository_root, inputs)
-        if family.failure:
-            return result_type.from_failure(family)
-        return result_type.ok(family.value)
+        return cls._family_governance_ref(repository_root, inputs)
 
     @classmethod
     def _family_governance_ref(

@@ -179,7 +179,7 @@ class FlextInfraUtilitiesGateAdmission:
     @staticmethod
     def gate_admission_check_budget(
         gates_seconds: int, grace_seconds: int, *, converge: bool
-    ) -> m.Infra.RouteBudgetSpec:
+    ) -> p.Infra.RouteBudgetSpec:
         """Budget one check from its gates plus, when converging, its convergence.
 
         Returns:
@@ -535,7 +535,7 @@ class FlextInfraUtilitiesGateAdmission:
         )
 
     @classmethod
-    def _ledger(cls, root: Path, repository: Path) -> list[m.Infra.GateRunRecord]:
+    def _ledger(cls, root: Path, repository: Path) -> list[p.Infra.GateRunRecord]:
         """Read a checkout's repeat ledger; must run under the queue lock.
 
         Returns:
@@ -552,7 +552,7 @@ class FlextInfraUtilitiesGateAdmission:
         ]
 
     @classmethod
-    def _inherited_ticket(cls, ticket: Path) -> m.Infra.GateTicket:
+    def _inherited_ticket(cls, ticket: Path) -> p.Infra.GateTicket:
         """Accept an ancestor's ticket only while it is admitted and alive.
 
         Returns:
@@ -633,7 +633,7 @@ class FlextInfraUtilitiesGateAdmission:
         ticket: Path,
         lease: tuple[threading.Event, list[BaseException]],
         wait_seconds: float,
-    ) -> m.Infra.GateTicket:
+    ) -> p.Infra.GateTicket:
         """Wait in FIFO order until a slot is free for this ticket.
 
         ``lease`` is the owner's heartbeat state: the reclaimed event and the
@@ -728,8 +728,8 @@ class FlextInfraUtilitiesGateAdmission:
     def _expiry_message(
         cls,
         state: str,
-        mine: m.Infra.GateTicket,
-        holders: Sequence[m.Infra.GateTicket],
+        mine: p.Infra.GateTicket,
+        holders: Sequence[p.Infra.GateTicket],
         wait_seconds: float,
     ) -> str:
         """Describe an expired wait by its route and every holder's age.
@@ -769,8 +769,8 @@ class FlextInfraUtilitiesGateAdmission:
     @classmethod
     def _workspace_conflict(
         cls,
-        mine: m.Infra.GateTicket,
-        holder: m.Infra.GateTicket,
+        mine: p.Infra.GateTicket,
+        holder: p.Infra.GateTicket,
     ) -> bool:
         """Whether admitting ``mine`` beside ``holder`` would race mutations.
 
@@ -789,7 +789,7 @@ class FlextInfraUtilitiesGateAdmission:
         return cls._workspace_overlap(mine.repository, holder.repository)
 
     @classmethod
-    def _sweep(cls, root: Path, *, own: Path) -> list[m.Infra.GateTicket]:
+    def _sweep(cls, root: Path, *, own: Path) -> list[p.Infra.GateTicket]:
         """Drop dead owners' tickets; return every remaining live ticket.
 
         The liveness lock is the only ownership proof: a ticket whose lock no
@@ -804,7 +804,7 @@ class FlextInfraUtilitiesGateAdmission:
             The live tickets, including the caller's own.
 
         """
-        live: list[m.Infra.GateTicket] = []
+        live: list[p.Infra.GateTicket] = []
         for ticket in sorted(root.glob(f"*{c.Infra.GATE_ADMISSION_TICKET_SUFFIX}")):
             record = cls._read(ticket)
             if ticket == own:
@@ -826,7 +826,7 @@ class FlextInfraUtilitiesGateAdmission:
         return live
 
     @staticmethod
-    def _holder_label(record: m.Infra.GateTicket) -> str:
+    def _holder_label(record: p.Infra.GateTicket) -> str:
         """Name a holder by its gate, owner process and checkout.
 
         Returns:
@@ -911,7 +911,7 @@ class FlextInfraUtilitiesGateAdmission:
         return found
 
     @classmethod
-    def _expire_hung(cls, ticket: Path, record: m.Infra.GateTicket) -> None:
+    def _expire_hung(cls, ticket: Path, record: p.Infra.GateTicket) -> None:
         """Expire an admitted holder that outlived its run budget.
 
         A live owner stops by its ticket's ``deadline_at`` (run budget plus
@@ -1006,7 +1006,7 @@ class FlextInfraUtilitiesGateAdmission:
         return found
 
     @classmethod
-    def _kill_holder(cls, record: m.Infra.GateTicket, label: str, holder: int) -> None:
+    def _kill_holder(cls, record: p.Infra.GateTicket, label: str, holder: int) -> None:
         """Send the single SIGKILL to a holder that ignored its expired deadline.
 
         ``holder`` is the pidfd pinned after its start time matched. A holder
@@ -1178,11 +1178,11 @@ class FlextInfraUtilitiesGateAdmission:
             os.close(descriptor)
 
     @staticmethod
-    def _read(ticket: Path) -> m.Infra.GateTicket:
+    def _read(ticket: Path) -> p.Infra.GateTicket:
         return m.Infra.GateTicket.model_validate_json(ticket.read_bytes())
 
     @staticmethod
-    def _write(ticket: Path, record: m.Infra.GateTicket) -> None:
+    def _write(ticket: Path, record: p.Infra.GateTicket) -> None:
         u.Cli.atomic_write_text_file(
             ticket,
             record.model_dump_json(),

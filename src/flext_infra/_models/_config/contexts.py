@@ -84,10 +84,9 @@ class FlextInfraModelsConfigContexts(FlextInfraModelsConfigRepository):
                 min_length=1, description="Quoted source paths in dependency order"
             ),
         ]
-        inputs: Annotated[
-            tuple[t.Port[p.Cli.AtomicFileState], ...],
-            m.Field(exclude=True, description="Original declarations consumed here"),
-        ]
+        inputs: tuple[t.Port[p.Cli.AtomicFileState], ...] = m.Field(
+            exclude=True, description="Original declarations consumed here"
+        )
 
     class MakefileProjectRenderSpec(MakeCommandContext):
         """Bootstrap evidence and repository topology rendered into the Makefile."""

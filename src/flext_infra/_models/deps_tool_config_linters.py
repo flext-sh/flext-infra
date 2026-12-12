@@ -138,7 +138,7 @@ class FlextInfraModelsDepsToolConfigLinters(FlextInfraModelsDepsToolConfigProjec
             return owners
 
         ruling_disabled_rules: tuple[t.NonEmptyStr, ...] = m.Field(
-            (),
+            default=(),
             alias="ruling-disabled-rules",
             strict=False,
             description=(

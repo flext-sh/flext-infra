@@ -89,15 +89,15 @@ class FlextInfraUtilitiesDocsGuides:
     @staticmethod
     def docs_make_contract_plans(
         repository_root: Path,
-        declared_files: tuple[p.Infra.CodegenFilePlan, ...] = (),
-    ) -> p.Result[tuple[p.Infra.CodegenFilePlan, ...]]:
+        declared_files: tuple[m.Infra.CodegenFilePlan, ...] = (),
+    ) -> p.Result[tuple[m.Infra.CodegenFilePlan, ...]]:
         """Plan the declared catalog section against its original guide.
 
         Returns:
             The mixed-file effect, empty when undeclared, or the original failure.
 
         """
-        result = r[tuple[p.Infra.CodegenFilePlan, ...]]
+        result = r[tuple[m.Infra.CodegenFilePlan, ...]]
         owner = FlextInfraUtilitiesProjectDiscovery.runtime_owner_root(repository_root)
         if owner.failure:
             return result.from_failure(owner)
@@ -392,12 +392,8 @@ class FlextInfraUtilitiesDocsGuides:
             destinations,
             owned,
         )
-        if artifacts.failure:
-            return r[tuple[t.Infra.DocsRenderedArtifactTuple, ...]].from_failure(
-                artifacts,
-            )
-        return FlextInfraUtilitiesDocsGeneratePlan.docs_normalize_artifacts(
-            artifacts.value,
+        return artifacts.flat_map(
+            FlextInfraUtilitiesDocsGeneratePlan.docs_normalize_artifacts
         )
 
 

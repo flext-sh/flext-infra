@@ -15,9 +15,7 @@ from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from flext_cli import u
-
-from flext_infra import FlextInfraConfig, c, config, m, p, t
+from flext_infra import FlextInfraConfig, c, config, m, p, t, u
 from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
     FlextInfraUtilitiesLintRecipes,

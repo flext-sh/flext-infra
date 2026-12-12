@@ -1,7 +1,7 @@
 id: ban-subprocess-outside-run-owner
 valid:
   - from flext_cli import u
-  - result = u.Cli.run_raw(["git", "status"])
+  - result = u.Cli.run(["git", "status"])
   - import subprocessing
   - from subprocessing import run
   - module = importlib.import_module("subprocess_like")
