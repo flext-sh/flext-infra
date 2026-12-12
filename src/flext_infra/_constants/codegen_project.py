@@ -272,6 +272,14 @@ class FlextInfraConstantsCodegenProject(FlextInfraConstantsConfig):
     TEMPLATE_TEST_MODULE_SKELETON: ClassVar[str] = "test_module_skeleton.py.j2"
     "Scaffold template for canonical test c/t/p/m/u facades."
     TEMPLATE_MODEL_PROTOCOL: ClassVar[str] = "model_protocol.py.j2"
+    MODEL_PROTOCOL_RUNTIME_BASE_ROOTS: ClassVar[frozenset[str]] = frozenset({
+        "builtins",
+        "pydantic",
+        "pydantic_core",
+        "typing",
+        "abc",
+    })
+    """Runtime/library module roots whose classes never project model fields."""
     PROTOCOL_EXCLUDED_DUNDERS: ClassVar[frozenset[str]] = frozenset({
         "__init__",
         "__new__",

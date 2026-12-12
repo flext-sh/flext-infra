@@ -519,6 +519,22 @@ class FlextInfraProtocolsConfigMake:
             ...
 
     @runtime_checkable
+    class MakeAdmissionClassMarkerSpec(
+        FlextInfraProtocolsConfigContract.ConfigContract, Protocol
+    ):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def variable(self) -> str:
+            """Make variable the generated commit hook passes."""
+            ...
+
+        @property
+        def value(self) -> c.Infra.GateAdmissionClass:
+            """Admission class the commit hook's rows declare."""
+            ...
+
+    @runtime_checkable
     class MakeAdmissionSpec(MakeAdmissionLimitsSpec, Protocol):
         """Structural data contract projected from the owning model."""
 
@@ -537,6 +553,17 @@ class FlextInfraProtocolsConfigMake:
 
             ADR-0044 pressure snapshot path under $XDG_STATE_HOME (default
             ~/.local/state).
+            """
+            ...
+
+        @property
+        def hook_admission(
+            self,
+        ) -> FlextInfraProtocolsConfigMake.MakeAdmissionClassMarkerSpec:
+            """Structural member projected from the owning model.
+
+            Class marker the generated commit hook passes to its rows (ADR-032
+            amendment 2026-12-11 item 3).
             """
             ...
 
