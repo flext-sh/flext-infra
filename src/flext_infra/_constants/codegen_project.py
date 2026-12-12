@@ -230,7 +230,8 @@ class FlextInfraConstantsCodegenProject(FlextInfraConstantsConfig):
 
     ``mise --version`` prints a daily "newer mise available" notice on stderr;
     mise moves only through ``mise.lock`` under the supply-chain cooldown, so
-    the notice is not actionable and the strict probes would fail on it.
+    the notice is not actionable and is silenced at its origin instead of
+    being reported as a WARNING by every identity probe.
     Documented mise setting since 2026.9.5 (tracker memory
     operator-ruling-2026-10-09-mise-update-notice-probes).
     """
@@ -272,6 +273,14 @@ class FlextInfraConstantsCodegenProject(FlextInfraConstantsConfig):
     TEMPLATE_TEST_MODULE_SKELETON: ClassVar[str] = "test_module_skeleton.py.j2"
     "Scaffold template for canonical test c/t/p/m/u facades."
     TEMPLATE_MODEL_PROTOCOL: ClassVar[str] = "model_protocol.py.j2"
+    MODEL_PROTOCOL_RUNTIME_BASE_ROOTS: ClassVar[frozenset[str]] = frozenset({
+        "builtins",
+        "pydantic",
+        "pydantic_core",
+        "typing",
+        "abc",
+    })
+    """Runtime/library module roots whose classes never project model fields."""
     PROTOCOL_EXCLUDED_DUNDERS: ClassVar[frozenset[str]] = frozenset({
         "__init__",
         "__new__",

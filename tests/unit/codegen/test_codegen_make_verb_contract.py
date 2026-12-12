@@ -76,6 +76,25 @@ class TestsFlextInfraCodegenMakeVerbContract:
             )
 
     @staticmethod
+    def test_help_reads_the_unhooked_catalog_once(infra_git_repo: Path) -> None:
+        """Plain help should never re-evaluate the project in a second Make."""
+        root = infra_git_repo
+        TestsFlextInfraCodegenMakeVerbContract._scaffold(root)
+        tm.ok(
+            u.Cli.atomic_write_text_file(
+                root / c.Infra.CUSTOM_MAKE_FILENAME,
+                "$(info catalog-read)\n",
+            ),
+        )
+        output = tm.ok(u.Tests.run_isolated_make(["help"], cwd=root))
+        tm.that(
+            u.Cli.process_succeeded(output.outcome),
+            eq=True,
+            msg=output.stdout + output.stderr,
+        )
+        tm.that(output.stdout.splitlines().count("catalog-read"), eq=1)
+
+    @staticmethod
     def _scaffold(root: Path) -> None:
         """Materialize the generated Makefile with a hook that marks execution."""
         workspace = TestsFlextInfraConformSupport.standalone_workspace(root)

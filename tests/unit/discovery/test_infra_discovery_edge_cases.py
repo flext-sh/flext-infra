@@ -216,10 +216,10 @@ class TestsFlextInfraDiscoveryInfraDiscoveryEdgeCases:
         )
 
     @staticmethod
-    def test_find_all_pyproject_files_with_nonexistent_path() -> None:
+    def test_find_all_pyproject_files_with_nonexistent_path(tmp_path: Path) -> None:
         """Test find all pyproject files with nonexistent path."""
         service = u.Infra()
-        nonexistent = Path("/nonexistent/path/to/workspace")
+        nonexistent = tmp_path / "nonexistent" / "path" / "to" / "workspace"
         result = service.find_all_pyproject_files(nonexistent)
         tm.ok(result, eq=[])
 
@@ -275,17 +275,37 @@ class TestsFlextInfraDiscoveryInfraDiscoveryEdgeCases:
     def test_find_all_pyproject_files_skips_unreadable_subdir(
         tmp_path: Path,
     ) -> None:
-        """Test find all pyproject files skips unreadable subdir."""
+        """A subdirectory discovery cannot list is skipped, not fatal.
+
+        The subdirectory lies beyond ``PATH_MAX`` (``ENAMETOOLONG`` for every
+        user, root included).
+        """
         service = u.Infra()
-        blocked_dir = tmp_path / "blocked"
-        blocked_dir.mkdir()
-        (blocked_dir / c.PYPROJECT_FILENAME).write_text(
-            "[project]\nname='blocked'\n",
-            encoding="utf-8",
+        u.Tests.write_beyond_path_max(
+            tmp_path, c.PYPROJECT_FILENAME, b"[project]\nname='blocked'\n"
         )
-        blocked_dir.chmod(0)
-        try:
-            result = service.find_all_pyproject_files(tmp_path)
-        finally:
-            blocked_dir.chmod(0o755)
+
+        result = service.find_all_pyproject_files(tmp_path)
+
         tm.ok(result, eq=[])
+
+    @staticmethod
+    @c.Tests.MARK.parametrize(
+        ("file_name", "expected"),
+        [
+            ("test_feature.py", True),
+            ("feature_test.py", True),
+            ("feature_tests.py", True),
+            ("conftest.py", True),
+            ("helper.py", False),
+            ("plain.py", False),
+        ],
+    )
+    def test_pytest_module_admission_names_the_pytest_conventions(
+        file_name: str, *, expected: bool
+    ) -> None:
+        """Test modules, their suffix forms and conftest.py are pytest modules."""
+        tm.that(
+            u.Infra.pytest_test_module(Path("/repo/tests") / file_name),
+            eq=expected,
+        )

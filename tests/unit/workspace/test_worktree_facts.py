@@ -133,7 +133,9 @@ class TestsFlextInfraWorktreeFacts(u.Tests.WorktreeFixture):
         repo = tmp_path / "repo"
         registry = repo / c.GIT_DIR_NAME / "worktrees" / "ghost"
         registry.mkdir(parents=True)
-        (registry / "gitdir").write_text("/nonexistent/wt/.git\n", encoding="utf-8")
+        (registry / "gitdir").write_text(
+            f"{tmp_path / 'nonexistent' / 'wt' / c.GIT_DIR_NAME}\n", encoding="utf-8"
+        )
 
         facts, actions = u.Infra.collect_worktree_facts(self._query(repo))
 

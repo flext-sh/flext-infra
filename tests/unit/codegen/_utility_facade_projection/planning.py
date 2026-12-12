@@ -1027,8 +1027,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
         )
         self._write(
             owners / c.Infra.INIT_PY,
-            f"from flext_sample_typings import {owner_name}, t\n"
-            f"__all__ = [{owner_name!r}, 't']\n",
+            f"from .sample import {owner_name}, t\n__all__ = [{owner_name!r}, 't']\n",
         )
         facade = package / c.Infra.TYPINGS_PY
         self._write(
@@ -1044,10 +1043,12 @@ class UtilityFacadePlanning(UtilityFacadePublication):
             + "t = FlextSampleTypes\n\n"
             "__all__: list[str] = ['FlextSampleTypes', 't']\n",
         )
+        before = facade.read_bytes()
         with u.Infra.facade_source_project(root) as (project, sources):
             projected = u.Infra.render_type_facade(
                 package, facade, dict(sources), project=project
             )
+        tm.that(facade.read_bytes(), eq=before)
         if owner_name == "FlextSampleTypes":
             error = tm.fail(projected, has="Occupied facade provider binding")
             tm.that(error, ends=":FlextSampleTypes")

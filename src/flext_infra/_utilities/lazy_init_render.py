@@ -109,7 +109,7 @@ class FlextInfraUtilitiesLazyInitRender:
                     cls._lazy_init_type_checking(public, first_party)
                 ),
                 lazy_export_mapping=cls.lazy_init_mapping(entries),
-                lazy_export_all=cls.lazy_init_all(entries),
+                lazy_export_all=cls.lazy_init_all((*entries, *helpers)),
             ),
         ).unwrap()
         cls.lazy_init_refuse_removed(rendered)
@@ -356,15 +356,18 @@ class FlextInfraUtilitiesLazyInitRender:
         return "\n".join(lines)
 
     @classmethod
-    def lazy_init_all(cls, entries: t.LazyAliasMap) -> str:
-        """Render the literal ``__all__`` tuple of the mapping keys as Ruff formats it.
+    def lazy_init_all(cls, names: Sequence[str]) -> str:
+        """Render the literal ``__all__`` tuple of exported names as Ruff formats it.
+
+        The names are the lazy mapping keys plus the eager bootstrap helpers
+        the root package imports at runtime.
 
         Returns:
             The ``__all__ = (...)`` assignment, one line when it fits the width,
             otherwise one name per line with the trailing comma.
 
         """
-        ordered = sorted(entries, key=cls.lazy_init_export_key)
+        ordered = sorted(names, key=cls.lazy_init_export_key)
         inner = ", ".join(f'"{name}"' for name in ordered)
         compact = f"__all__ = ({inner}{',' if len(ordered) == 1 else ''})"
         if len(compact) <= cls.lazy_init_width():

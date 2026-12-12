@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Literal, Protocol, Self, runtime_checkable
 from flext_cli import FlextCliProtocols
 
 from flext_infra import t
-from flext_infra._protocols import FlextInfraProtocolsBase
+from flext_infra._protocols import FlextInfraProtocolsBase, FlextInfraProtocolsMixins
 
 if TYPE_CHECKING:
     from collections.abc import MutableMapping
@@ -150,13 +150,8 @@ class FlextInfraProtocolsRope:
     # NOTE (multi-agent, flext-wkii.17.24 / agent: codex): source discovery is a
     # Rope boundary and consumes the exact field-only runtime request model.
     @runtime_checkable
-    class ClassInfo(FlextCliProtocols.BaseModel, Protocol):
+    class ClassInfo(FlextInfraProtocolsMixins.PositiveLineMixin, Protocol):
         """Structural data contract projected from the owning model."""
-
-        @property
-        def line(self) -> t.PositiveInt:
-            """Line number."""
-            ...
 
         @property
         def name(self) -> str:
@@ -777,13 +772,8 @@ class FlextInfraProtocolsRope:
             ...
 
     @runtime_checkable
-    class ScopeDefinition(FlextCliProtocols.BaseModel, Protocol):
+    class ScopeDefinition(FlextInfraProtocolsMixins.PositiveLineMixin, Protocol):
         """Structural data contract projected from the owning model."""
-
-        @property
-        def line(self) -> t.PositiveInt:
-            """Line number."""
-            ...
 
         @property
         def name(self) -> str:
@@ -801,13 +791,8 @@ class FlextInfraProtocolsRope:
             ...
 
     @runtime_checkable
-    class LogicalStatement(FlextCliProtocols.BaseModel, Protocol):
+    class LogicalStatement(FlextInfraProtocolsMixins.PositiveLineMixin, Protocol):
         """Structural data contract projected from the owning model."""
-
-        @property
-        def line(self) -> t.PositiveInt:
-            """Line number."""
-            ...
 
         @property
         def indent(self) -> int:
@@ -884,18 +869,12 @@ class FlextInfraProtocolsRope:
             ...
 
     @runtime_checkable
-    class ConstantInfo(FlextCliProtocols.BaseModel, Protocol):
+    class ConstantInfo(
+        FlextInfraProtocolsMixins.NonNegativeLineMixin,
+        FlextInfraProtocolsMixins.NestedClassPathMixin,
+        Protocol,
+    ):
         """Structural data contract projected from the owning model."""
-
-        @property
-        def class_path(self) -> str:
-            """Nested class path."""
-            ...
-
-        @property
-        def line(self) -> t.NonNegativeInt:
-            """Line number."""
-            ...
 
         @property
         def name(self) -> str:
@@ -913,13 +892,8 @@ class FlextInfraProtocolsRope:
             ...
 
     @runtime_checkable
-    class SymbolInfo(FlextCliProtocols.BaseModel, Protocol):
+    class SymbolInfo(FlextInfraProtocolsMixins.NonNegativeLineMixin, Protocol):
         """Structural data contract projected from the owning model."""
-
-        @property
-        def line(self) -> t.NonNegativeInt:
-            """Line number."""
-            ...
 
         @property
         def name(self) -> str:

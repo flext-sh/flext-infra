@@ -356,6 +356,8 @@ class FlextInfraTypesBase:
     "Owner name, literal values, classification and line."
     type PydanticRebuildFact = tuple[str, int]
     "Called rebuild target and logical line."
+    type PydanticFieldFact = tuple[str, str, str, bool]
+    "Owner class, field name, annotation text and whether it is described."
 
 
 __all__: list[str] = ["FlextInfraTypesBase"]

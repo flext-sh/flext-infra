@@ -175,7 +175,12 @@ class TestsFlextInfraFreshImport:
 
     @staticmethod
     def test_flext_core_imports_cleanly(v: FlextInfraValidateFreshImport) -> None:
-        """Test flext core imports cleanly."""
+        """Core's lazy initializer passes its own pre-discovery snapshot.
+
+        The probe's check owners import Core's letters, which binds names on
+        ``flext_core``; the snapshot is taken before they load, so only Core's
+        own import is graded.
+        """
         report: p.Infra.ValidationReport = tm.ok(
             v.build_report(packages=("flext_core",)),
         )

@@ -315,11 +315,48 @@ class TestsFlextInfraCodegenSetupSubmodules:
         tmp_path: Path,
         generated_project_template: Path,
     ) -> None:
-        """Test setup is repeatable without gitmodules."""
+        """Repeated setup restores a removed distribution without changing the lock."""
         project = tmp_path / "project"
         self._generated_project(project, generated_project_template)
         self._assert_setup(project)
+        lock = project / c.Infra.UV_LOCK_FILENAME
+        before = lock.read_bytes()
         self._assert_setup(project)
+        tm.that(lock.read_bytes(), eq=before)
+        distribution = tm.ok(
+            u.Infra.read_project_metadata_state(project)
+        ).metadata.project.name
+        python = str(u.Infra.runtime_python(project))
+        tm.ok(
+            u.Cli.run(
+                [
+                    u.Tests.managed_uv(),
+                    "pip",
+                    "uninstall",
+                    "--python",
+                    python,
+                    distribution,
+                ],
+                m.Cli.RunRequest(cwd=project),
+            ),
+        )
+        # uv may return success for an already absent distribution. Require the
+        # installed runtime to confirm the transition before testing repair.
+        probe = (
+            "import importlib.metadata as metadata, sys\n"
+            "try:\n    metadata.distribution(sys.argv[1])\n"
+            "except metadata.PackageNotFoundError:\n    sys.exit(0)\n"
+            "sys.exit('distribution still installed')"
+        )
+        absent = tm.ok(
+            u.Cli.run(
+                [python, "-I", "-c", probe, distribution],
+                m.Cli.RunRequest(cwd=project),
+            ),
+        )
+        tm.that(u.Cli.process_succeeded(absent.outcome), eq=True, msg=absent.stderr)
+        self._assert_setup(project)
+        tm.that(lock.read_bytes(), eq=before)
 
     def test_ci_setup_runs_declared_post_setup_dependencies(
         self,
