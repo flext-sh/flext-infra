@@ -1076,13 +1076,10 @@ class FlextInfraWorkspaceDetector(
             return result_type.fail(
                 f"repository root is not a directory: {resolved_root}",
             )
-        identity = u.Infra.git_identity(
+        return u.Infra.git_identity(
             m.Infra.GitRepoRequest(repo_root=resolved_root),
             include_status=False,
         )
-        if identity.failure:
-            return result_type.from_failure(identity)
-        return result_type.ok(identity.value)
 
     @classmethod
     def _effective_workspace_beads(

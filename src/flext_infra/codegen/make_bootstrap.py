@@ -7,9 +7,9 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from pathlib import Path
-from typing import override
+from typing import ClassVar, override
 
-from flext_infra import c, m, p, r, u
+from flext_infra import c, m, p, r, t, u
 from flext_infra._conform import FlextInfraConformWiring
 from flext_infra.codegen import FlextInfraCodegenConform, FlextInfraCodegenExecution
 from flext_infra.workspace import FlextInfraWorkspaceDetector
@@ -21,7 +21,7 @@ class FlextInfraCodegenMakeBootstrap(
 ):
     """Compose the existing Make planner, publisher and receipt verifier."""
 
-    model_config = m.ConfigDict(use_enum_values=False)
+    model_config: ClassVar[t.ConfigDict] = m.ConfigDict(use_enum_values=False)
 
     @staticmethod
     def _admit_new_target(requested: Path) -> p.Result[bool]:

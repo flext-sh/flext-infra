@@ -535,18 +535,12 @@ class FlextInfraDocsGeneratorBundle:
                 page.value.rstrip("/").removesuffix(c.GIT_DIR_NAME)
                 == c.Infra.GITHUB_REPO_URL
             ):
-                branch = u.Infra.resolve_integration_branch(
+                return u.Infra.resolve_integration_branch(
                     repository_root,
                     policy_branch=inputs.spec.branch_policy.integration_branch,
                     inputs=inputs,
                 )
-                if branch.failure:
-                    return result_type.from_failure(branch)
-                return result_type.ok(branch.value)
-        family = cls._family_governance_ref(repository_root, inputs)
-        if family.failure:
-            return result_type.from_failure(family)
-        return result_type.ok(family.value)
+        return cls._family_governance_ref(repository_root, inputs)
 
     @classmethod
     def _family_governance_ref(

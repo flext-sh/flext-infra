@@ -13,7 +13,7 @@ from typing import NamedTuple
 
 from flext_cli import u
 
-from flext_infra import m, p
+from flext_infra import c, m, p
 from flext_infra._utilities import (
     FlextInfraUtilitiesProjectDiscovery,
     FlextInfraUtilitiesWorkspaceSnapshot,
@@ -139,7 +139,7 @@ class FlextInfraUtilitiesSemanticModelEnvelopes:
         """
         runtime = FlextInfraUtilitiesRopeRuntimeModules
         origin = None
-        if isinstance(expression, ast.Name | ast.Attribute):
+        if isinstance(expression, c.Infra.AST_NAME_REFERENCE_TYPES):
             binding = runtime.resolve_symbol(scope, expression)
             declared = (
                 None
@@ -222,8 +222,8 @@ class FlextInfraUtilitiesSemanticModelEnvelopes:
             return cls._container_match(
                 project, (supplied, requested), scopes, twins, actual_origin
             )
-        if not isinstance(supplied, ast.Name | ast.Attribute) or not isinstance(
-            requested, ast.Name | ast.Attribute
+        if not isinstance(supplied, c.Infra.AST_NAME_REFERENCE_TYPES) or not isinstance(
+            requested, c.Infra.AST_NAME_REFERENCE_TYPES
         ):
             return False, False
         expected = cls._atom_identity(project, requested, scopes[1], twins)

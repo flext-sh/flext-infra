@@ -616,7 +616,7 @@ class FlextInfraModelsCodegenRender(FlextInfraModelsCodegenLazyInit):
             ),
         )
         publications: Mapping[str, str] = m.Field(
-            default_factory=dict[str, str],
+            default_factory=dict,
             description=(
                 "Generic member class publications and their ``Part.Name``"
                 " expressions (python/mypy#22457)."

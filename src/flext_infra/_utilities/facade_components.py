@@ -567,12 +567,12 @@ class FlextInfraUtilitiesFacadeComponents:
                 pending.extend((child, guarded) for child in node.orelse)
                 continue
             names = type_only if guarded else possible_runtime
-            if isinstance(node, ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef):
+            if isinstance(node, c.Infra.AST_DEFINITION_TYPES):
                 names.add(node.name)
                 continue
             if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
                 names.add(node.id)
-            elif isinstance(node, ast.Import | ast.ImportFrom):
+            elif isinstance(node, c.Infra.AST_IMPORT_TYPES):
                 names.update(
                     alias.asname or alias.name.split(".")[0] for alias in node.names
                 )
@@ -1651,6 +1651,7 @@ class FlextInfraUtilitiesFacadeComponents:
         rendered = owner.get_module().source_code.startswith(c.Infra.AUTOGEN_MARKER)
         nested: list[p.Infra.RopeSourceClass] = []
         storage: set[p.Infra.RopeSourceClass] = set()
+        kinds: t.Infra.FacadeMemberKindCache = {}
         for scope in owner.get_scope().get_scopes():
             child = scope.pyobject
             if not types.py_class(child):
@@ -1660,6 +1661,7 @@ class FlextInfraUtilitiesFacadeComponents:
                     child,
                     resolver_factory=resolver_factory,
                     source_project=project,
+                    cache=kinds,
                 )
                 is c.Infra.FacadeMemberKind.TYPE
             )
@@ -2035,6 +2037,7 @@ class FlextInfraUtilitiesFacadeComponents:
             )
         )
         payload = FlextInfraUtilitiesDeclarationPayload
+        kinds: t.Infra.FacadeMemberKindCache = {}
         admitted: list[tuple[Path, p.Infra.RopeSourceClass]] = []
         nominal: list[p.Infra.RopeSourceClass] = []
         for provider_path, provider in declarations:
@@ -2049,7 +2052,10 @@ class FlextInfraUtilitiesFacadeComponents:
             ):
                 continue
             kind = FlextInfraUtilitiesFacadeMembers.class_kind(
-                provider, resolver_factory=resolver_factory, source_project=project
+                provider,
+                resolver_factory=resolver_factory,
+                source_project=project,
+                cache=kinds,
             )
             if family is c.Infra.FacadeFamily.M and any(
                 isinstance(ancestor, p.Infra.RopeBuiltinClass)

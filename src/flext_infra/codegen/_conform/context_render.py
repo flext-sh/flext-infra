@@ -10,8 +10,8 @@ from collections.abc import Mapping, Sequence
 from functools import partial
 from pathlib import Path
 
-from flext_infra import c, check, config, m, p, r, t, u
-from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
+from flext_infra import c, config, m, p, r, t, u
+from flext_infra.check import FlextInfraGateRegistry
 from flext_infra.codegen._conform import FlextInfraCodegenConformPyprojectPolicy
 from flext_infra.deps.phases import FlextInfraEnsurePackagingPhase
 
@@ -27,7 +27,7 @@ class FlextInfraCodegenConformContextRender(FlextInfraCodegenConformPyprojectPol
         codegen: p.Infra.CodegenConfigSpec,
         tooling_runtime: p.Infra.ToolingRuntimeContext | None,
         managed_artifacts: p.Infra.ProjectManagedArtifactsSnapshot,
-    ) -> m.Infra.CodegenRenderInputs:
+    ) -> p.Infra.CodegenRenderInputs:
         """Resolve every input shared by one repository's renders exactly once.
 
         The integration branch probes the manifest and, undeclared, the
@@ -137,7 +137,7 @@ class FlextInfraCodegenConformContextRender(FlextInfraCodegenConformPyprojectPol
                 },
             )
         toolchain = codegen.toolchain
-        return FlextInfraUtilitiesPyprojectConform.pyproject_conform(
+        return u.Infra.pyproject_conform(
             source,
             workspace=workspace,
             required_dev_dependencies=u.Infra.project_development_requirements(
@@ -282,7 +282,7 @@ class FlextInfraCodegenConformContextRender(FlextInfraCodegenConformPyprojectPol
             codegen,
         )
         try:
-            gates = check.FlextInfraGateRegistry.default()
+            gates = FlextInfraGateRegistry.default()
             delegated_rules = gates.delegated_lint_rules(
                 tooling.tools.ruff.lint.rule_owners,
                 check_gates=codegen.make.check_gates_default,
@@ -893,13 +893,10 @@ class FlextInfraCodegenConformContextRender(FlextInfraCodegenConformPyprojectPol
         resolved = self._resolved_render_project(render_inputs)
         if resolved.failure:
             return r[p.Infra.ProjectSpec].from_failure(resolved)
-        validated = self._validated_scaffold_project(
+        return self._validated_scaffold_project(
             resolved.value,
             render_inputs,
         )
-        if validated.failure:
-            return r[p.Infra.ProjectSpec].from_failure(validated)
-        return r[p.Infra.ProjectSpec].ok(validated.value)
 
     @staticmethod
     def _resolved_packaged_data(

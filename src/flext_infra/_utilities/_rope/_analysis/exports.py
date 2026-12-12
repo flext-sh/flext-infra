@@ -9,11 +9,11 @@ from __future__ import annotations
 from collections.abc import MutableSequence, Sequence
 
 from flext_infra import c, m, p, t
+from flext_infra._utilities import FlextInfraUtilitiesPythonModel
 from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntime
 from flext_infra._utilities._rope._analysis import (
     FlextInfraUtilitiesRopeAnalysisSourceScan,
 )
-from flext_infra._utilities.python_model import FlextInfraUtilitiesPythonModel
 
 
 class FlextInfraUtilitiesRopeAnalysisExports:

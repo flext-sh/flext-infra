@@ -13,7 +13,7 @@ from time import monotonic
 from typing import TYPE_CHECKING
 
 from flext_infra import c, m, u
-from flext_infra.workspace.native_setup import FlextInfraNativeSetup
+from flext_infra.workspace import FlextInfraNativeSetup
 
 if TYPE_CHECKING:
     from flext_infra import p
@@ -26,8 +26,8 @@ class FlextInfraPytestFixtureElection:
     def elect(
         cls,
         context: p.Infra.WorkspaceProjectContext,
-        declaration: m.Infra.PytestFixtureConfig,
-    ) -> m.Infra.PytestFixture:
+        declaration: p.Infra.PytestFixtureConfig,
+    ) -> p.Infra.PytestFixture:
         """Bind the original setup qualification to the prepared checkout.
 
         Returns:
@@ -75,7 +75,7 @@ class FlextInfraPytestFixtureElection:
     @staticmethod
     def capture_runtime_trees(
         roots: tuple[Path, ...],
-    ) -> tuple[m.Cli.AtomicPhysicalTreeManifest, ...]:
+    ) -> tuple[p.Cli.AtomicPhysicalTreeManifest, ...]:
         """Capture the shared interpreter version for one fixture operation.
 
         Returns:
@@ -99,7 +99,7 @@ class FlextInfraPytestFixtureElection:
     @staticmethod
     def _sources(
         context: p.Infra.WorkspaceProjectContext,
-        declaration: m.Infra.PytestFixtureConfig,
+        declaration: p.Infra.PytestFixtureConfig,
     ) -> tuple[Path, ...]:
         root = context.cwd
         git_root = root / c.GIT_DIR_NAME
@@ -145,7 +145,7 @@ class FlextInfraPytestFixtureElection:
         )
 
     @staticmethod
-    def _capture(path: Path) -> m.Cli.AtomicFileState:
+    def _capture(path: Path) -> p.Cli.AtomicFileState:
         if not path.is_absolute() or path.resolve(strict=True) != path:
             msg = f"pytest fixture input is outside its physical declaration: {path}"
             raise ValueError(msg)
@@ -155,7 +155,7 @@ class FlextInfraPytestFixtureElection:
         )
 
     @staticmethod
-    def _validate_environment(declaration: m.Infra.PytestFixtureConfig) -> None:
+    def _validate_environment(declaration: p.Infra.PytestFixtureConfig) -> None:
         for name in ("PATH", "LD_LIBRARY_PATH", "TERMINFO"):
             value = declaration.environment.get(name)
             if value is None:

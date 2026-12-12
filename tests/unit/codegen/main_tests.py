@@ -19,10 +19,10 @@ from typing_extensions import TypeForm
 
 from flext_infra import FlextInfraCli, config
 from flext_infra.services import FlextInfraCliRouteService
-from tests import c, m, tm, u
+from tests import c, m, t, tm, u
 
 if TYPE_CHECKING:
-    import pytest
+    pass
 
 
 class TestsFlextInfraCodegenMain:
@@ -126,7 +126,7 @@ class TestsFlextInfraCodegenMain:
         @staticmethod
         @c.Tests.MARK.slow
         def test_check_mode(
-            real_git_repo: Path, capsys: pytest.CaptureFixture[str]
+            real_git_repo: Path, capsys: t.Tests.CaptureFixture[str]
         ) -> None:
             """Init check reports managed drift without mutating the repository."""
             repository = TestsFlextInfraCodegenMain.seed_pep621_identity(real_git_repo)

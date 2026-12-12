@@ -19,7 +19,8 @@ from pathlib import Path
 
 from packaging.utils import NormalizedName, canonicalize_name
 
-from flext_infra import c, codegen, config, m, p, r, u
+from flext_infra import c, config, m, p, r, u
+from flext_infra.codegen import FlextInfraCodegenConform
 from flext_infra.workspace import (
     FlextInfraBindingService,
     FlextInfraWorkspaceDetector,
@@ -202,7 +203,7 @@ class FlextInfraWorkspaceFlextEditable:
                 "install",
                 "--no-config",
                 "--link-mode",
-                codegen.FlextInfraCodegenConform.Generate.link_mode(
+                FlextInfraCodegenConform.Generate.link_mode(
                     workspace.value.repository, inputs.value.spec.toolchain
                 ),
                 "--reinstall",

@@ -18,8 +18,8 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesIterationDirectory,
     FlextInfraUtilitiesProject,
     FlextInfraUtilitiesProjectManagedArtifacts,
+    FlextInfraUtilitiesRuntimeOwner,
 )
-from flext_infra._utilities.runtime_owner import FlextInfraUtilitiesRuntimeOwner
 
 if TYPE_CHECKING:
     from flext_infra import p

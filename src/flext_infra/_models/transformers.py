@@ -142,14 +142,14 @@ class FlextInfraModelsTransformers:
         utility_imports: Annotated[
             frozenset[tuple[str, str]],
             m.Field(description="Elected self-facade import identities"),
-        ] = m.Field(default_factory=frozenset[tuple[str, str]])
+        ] = m.Field(default_factory=frozenset)
         declaration_imports: Annotated[
             frozenset[tuple[str, str]],
             m.Field(
                 description="External declaration receivers eligible for proven lower "
                 "binding"
             ),
-        ] = m.Field(default_factory=frozenset[tuple[str, str]])
+        ] = m.Field(default_factory=frozenset)
 
     class DeclarationRelocationFinding(m.ContractModel):
         """One payload declaration whose relocation owner cannot be resolved."""
@@ -207,7 +207,7 @@ class FlextInfraModelsTransformers:
             m.Field(
                 description=("Service modules whose aliases the package root publishes")
             ),
-        ] = m.Field(default_factory=frozenset[str])
+        ] = m.Field(default_factory=frozenset)
 
     class PrivateImportRewritePlan(FlextInfraModelsBase.FrozenArbitrary):
         """Binding-proven import rewrites planned for one private-import file."""
@@ -249,21 +249,21 @@ class FlextInfraModelsTransformers:
         category_a: Annotated[
             frozenset[str],
             m.Field(description="Top-level aliases that are informational only"),
-        ] = m.Field(default_factory=frozenset[str])
+        ] = m.Field(default_factory=frozenset)
         category_b: Annotated[
             frozenset[str],
             m.Field(description="Core aliases to redirect to the core package"),
-        ] = m.Field(default_factory=frozenset[str])
+        ] = m.Field(default_factory=frozenset)
         category_c: Annotated[
             frozenset[str],
             m.Field(description="Aliases to move into a TYPE_CHECKING block"),
-        ] = m.Field(default_factory=frozenset[str])
+        ] = m.Field(default_factory=frozenset)
         category_d: Annotated[
             frozenset[str],
             m.Field(
                 description="Runtime-used aliases requiring direct import handling",
             ),
-        ] = m.Field(default_factory=frozenset[str])
+        ] = m.Field(default_factory=frozenset)
 
         @m.computed_field
         @property

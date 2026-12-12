@@ -9,7 +9,8 @@ from __future__ import annotations
 import sys
 from typing import TYPE_CHECKING
 
-from flext_infra import check, config
+from flext_infra import config
+from flext_infra.check import FlextInfraWorkspaceChecker
 from tests import c, m, tm, u
 
 if TYPE_CHECKING:
@@ -43,7 +44,7 @@ class TestsFlextInfraCheckReportProgress:
 
         with u.Tests.env_vars_context({c.Infra.CUBIC_API_KEY_ENV: ""}):
             summary = tm.ok(
-                check.FlextInfraWorkspaceChecker(
+                FlextInfraWorkspaceChecker(
                     repository_root=project,
                 ).run_projects_report(
                     projects=(
@@ -295,7 +296,7 @@ class TestsFlextInfraCheckReportProgress:
         reports = root / "reports"
 
         summary = tm.ok(
-            check.FlextInfraWorkspaceChecker(
+            FlextInfraWorkspaceChecker(
                 repository_root=root,
             ).run_projects_report(
                 projects=tuple(

@@ -196,7 +196,7 @@ class FlextInfraModelsGates(FlextInfraModelsDuplication):
             m.Field(description="Explicit composition-owned target supplier collector"),
         ] = None
         scope_facts: t.Port[FlextInfraProtocolsCheck.GitScopeFacts] | None = m.Field(
-            None,
+            default=None,
             description=(
                 "Invocation-owned Git scope facts shared by applicability and every "
                 "gate; absent means each query reads Git"
@@ -204,7 +204,7 @@ class FlextInfraModelsGates(FlextInfraModelsDuplication):
             exclude=True,
         )
         signal_wave: t.Port[p.Cli.SignalWave] | None = m.Field(
-            None,
+            default=None,
             description=(
                 "Signal wave of the concurrent stage running this gate; absent on the "
                 "main thread"
@@ -228,7 +228,7 @@ class FlextInfraModelsGates(FlextInfraModelsDuplication):
         check_progress: (
             Callable[[Path, FlextInfraProtocolsCheck.ProjectResult], None] | None
         ) = m.Field(
-            None,
+            default=None,
             description="Invocation-owned observer of reached native gate results",
             exclude=True,
         )

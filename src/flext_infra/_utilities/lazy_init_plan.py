@@ -11,7 +11,8 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import sys
-from collections.abc import Mapping, Sequence
+import time
+from collections.abc import Callable, Mapping, MutableMapping, MutableSequence, Sequence
 from graphlib import TopologicalSorter
 from heapq import heappop, heappush
 from keyword import iskeyword
@@ -41,6 +42,43 @@ class FlextInfraUtilitiesLazyInitPlan:
     """Decide every package initializer of one repository, children first."""
 
     @staticmethod
+    def plan_memoized(
+        memo: MutableMapping[
+            tuple[object, ...],
+            tuple[FlextInfraModelsCodegenTransaction.CodegenFilePlan, ...],
+        ],
+        receipts: MutableSequence[tuple[str, float]],
+        key: tuple[object, ...],
+        produce: Callable[
+            [],
+            p.Result[
+                tuple[FlextInfraModelsCodegenTransaction.CodegenFilePlan, ...]
+            ],
+        ],
+    ) -> p.Result[tuple[FlextInfraModelsCodegenTransaction.CodegenFilePlan, ...]]:
+        """Return this invocation's one plan for ``key``, recording its receipt.
+
+        A memo hit never produces again; a failure is never memoized; a produced
+        plan appends one receipt with its elapsed time, in call order.
+
+        Returns:
+            The planned initializer files, or the planning failure.
+
+        """
+        remembered = memo.get(key)
+        if remembered is not None:
+            return r[
+                tuple[FlextInfraModelsCodegenTransaction.CodegenFilePlan, ...]
+            ].ok(remembered)
+        started = time.monotonic()
+        produced = produce()
+        if produced.failure:
+            return produced
+        memo[key] = produced.value
+        receipts.append(("lazy-init", time.monotonic() - started))
+        return produced
+
+    @staticmethod
     def lazy_init_run(
         source_project: FlextInfraProtocolsWorkspaceSnapshot.RopeProject,
         index: FlextInfraProtocolsCodegenLazyInit.RopeWorkspaceIndex,
@@ -51,7 +89,7 @@ class FlextInfraUtilitiesLazyInitPlan:
             FlextInfraProtocolsWorkspaceSnapshot.WorkspaceSnapshot | None,
             Mapping[str, Path] | None,
         ] = (None, None),
-    ) -> FlextInfraModelsCodegenLazyInit.LazyInitRun:
+    ) -> p.Infra.LazyInitRun:
         """Open one repository run over its source inventory.
 
         Returns:
@@ -116,8 +154,8 @@ class FlextInfraUtilitiesLazyInitPlan:
 
     @classmethod
     def lazy_init_plan_root(
-        cls, run: FlextInfraModelsCodegenLazyInit.LazyInitRun, target: Path | None
-    ) -> p.Result[tuple[FlextInfraModelsCodegenLazyInit.LazyInitPlan, ...]]:
+        cls, run: p.Infra.LazyInitRun, target: Path | None
+    ) -> p.Result[tuple[p.Infra.LazyInitPlan, ...]]:
         """Plan the repository's packages bottom-up; a target narrows the tree.
 
         ``target`` is the selected package directory, ``None`` plans the tree.
@@ -198,7 +236,7 @@ class FlextInfraUtilitiesLazyInitPlan:
 
     @staticmethod
     def _lazy_init_plan_order(
-        run: FlextInfraModelsCodegenLazyInit.LazyInitRun,
+        run: p.Infra.LazyInitRun,
         package_dirs: Sequence[Path],
         target: Path | None,
     ) -> Sequence[Path]:
@@ -238,11 +276,11 @@ class FlextInfraUtilitiesLazyInitPlan:
     @classmethod
     def lazy_init_file_plans(
         cls,
-        run: FlextInfraModelsCodegenLazyInit.LazyInitRun,
-        plans: tuple[FlextInfraModelsCodegenLazyInit.LazyInitPlan, ...],
+        run: p.Infra.LazyInitRun,
+        plans: tuple[p.Infra.LazyInitPlan, ...],
         *,
         first_party: Mapping[Path, frozenset[str]],
-    ) -> p.Result[tuple[FlextInfraModelsCodegenTransaction.CodegenFilePlan, ...]]:
+    ) -> p.Result[tuple[p.Infra.CodegenFilePlan, ...]]:
         """Bind every decided initializer and generated-source tree to its effect.
 
         ``first_party`` maps each owning project root to its first-party
@@ -254,7 +292,7 @@ class FlextInfraUtilitiesLazyInitPlan:
         """
         result_type = r[tuple[FlextInfraModelsCodegenTransaction.CodegenFilePlan, ...]]
         view = run.model.source_project
-        by_path: dict[Path, FlextInfraModelsCodegenTransaction.CodegenFilePlan] = {}
+        by_path: dict[Path, p.Infra.CodegenFilePlan] = {}
         for plan in plans:
             entry = run.index.packages_by_dir.get(str(plan.context.pkg_dir))
             project = entry.project_root if entry is not None else None
@@ -285,8 +323,8 @@ class FlextInfraUtilitiesLazyInitPlan:
     @classmethod
     def _lazy_init_effects(
         cls,
-        run: FlextInfraModelsCodegenLazyInit.LazyInitRun,
-        plan: FlextInfraModelsCodegenLazyInit.LazyInitPlan,
+        run: p.Infra.LazyInitRun,
+        plan: p.Infra.LazyInitPlan,
         first_party: frozenset[str],
     ) -> Sequence[tuple[Path, bytes | None]]:
         """Return the desired bytes of one package and its generated-source trees.
@@ -362,8 +400,8 @@ class FlextInfraUtilitiesLazyInitPlan:
 
     @classmethod
     def lazy_init_context(
-        cls, run: FlextInfraModelsCodegenLazyInit.LazyInitRun, pkg_dir: Path
-    ) -> FlextInfraModelsCodegenLazyInit.LazyInitPackageContext:
+        cls, run: p.Infra.LazyInitRun, pkg_dir: Path
+    ) -> p.Infra.LazyInitPackageContext:
         """Return the package context of one directory.
 
         Returns:
@@ -396,11 +434,11 @@ class FlextInfraUtilitiesLazyInitPlan:
     @classmethod
     def _lazy_init_build_plan(
         cls,
-        run: FlextInfraModelsCodegenLazyInit.LazyInitRun,
+        run: p.Infra.LazyInitRun,
         pkg_dir: Path,
         *,
         namespace: bool,
-    ) -> FlextInfraModelsCodegenLazyInit.LazyInitPlan:
+    ) -> p.Infra.LazyInitPlan:
         """Decide one package's initializer after its children are planned.
 
         ``namespace`` marks a declared repository namespace, which stays
@@ -483,11 +521,11 @@ class FlextInfraUtilitiesLazyInitPlan:
 
     @staticmethod
     def _lazy_init_empty_plan(
-        context: FlextInfraModelsCodegenLazyInit.LazyInitPackageContext,
+        context: p.Infra.LazyInitPackageContext,
         action: c.Infra.LazyInitAction,
         *,
         child_packages: Sequence[str] = (),
-    ) -> FlextInfraModelsCodegenLazyInit.LazyInitPlan:
+    ) -> p.Infra.LazyInitPlan:
         """Return a plan without exports for one decided action.
 
         Returns:
@@ -506,7 +544,7 @@ class FlextInfraUtilitiesLazyInitPlan:
 
     @staticmethod
     def lazy_init_is_facade_root(
-        context: FlextInfraModelsCodegenLazyInit.LazyInitPackageContext,
+        context: p.Infra.LazyInitPackageContext,
     ) -> bool:
         """Return whether a package is a public ``src`` root or a tier root.
 
@@ -530,7 +568,7 @@ class FlextInfraUtilitiesLazyInitPlan:
 
     @staticmethod
     def _lazy_init_shadows_stdlib(
-        context: FlextInfraModelsCodegenLazyInit.LazyInitPackageContext,
+        context: p.Infra.LazyInitPackageContext,
     ) -> bool:
         """Return whether the importable name shadows a stdlib module for Ruff.
 
@@ -544,9 +582,7 @@ class FlextInfraUtilitiesLazyInitPlan:
         return len(parts) == 1 and parts[0] in sys.stdlib_module_names
 
     @staticmethod
-    def _lazy_init_owns_modules(
-        run: FlextInfraModelsCodegenLazyInit.LazyInitRun, pkg_dir: Path
-    ) -> bool:
+    def _lazy_init_owns_modules(run: p.Infra.LazyInitRun, pkg_dir: Path) -> bool:
         """Return whether a package tree owns any module besides initializers.
 
         Returns:
@@ -566,8 +602,8 @@ class FlextInfraUtilitiesLazyInitPlan:
     @classmethod
     def _lazy_init_package_exports(
         cls,
-        run: FlextInfraModelsCodegenLazyInit.LazyInitRun,
-        context: FlextInfraModelsCodegenLazyInit.LazyInitPackageContext,
+        run: p.Infra.LazyInitRun,
+        context: p.Infra.LazyInitPackageContext,
     ) -> t.MutableLazyAliasMap:
         """Collect what the package's direct modules declare in ``__all__``.
 
@@ -636,8 +672,8 @@ class FlextInfraUtilitiesLazyInitPlan:
     @classmethod
     def _lazy_init_child_packages(
         cls,
-        run: FlextInfraModelsCodegenLazyInit.LazyInitRun,
-        context: FlextInfraModelsCodegenLazyInit.LazyInitPackageContext,
+        run: p.Infra.LazyInitRun,
+        context: p.Infra.LazyInitPackageContext,
     ) -> Sequence[str]:
         """Record importable direct child packages without publishing their names.
 
@@ -673,8 +709,8 @@ class FlextInfraUtilitiesLazyInitPlan:
     @classmethod
     def _lazy_init_child_name(
         cls,
-        run: FlextInfraModelsCodegenLazyInit.LazyInitRun,
-        context: FlextInfraModelsCodegenLazyInit.LazyInitPackageContext,
+        run: p.Infra.LazyInitRun,
+        context: p.Infra.LazyInitPackageContext,
         child_dir: Path,
     ) -> str:
         """Return an importable child package name for the parent's metadata.
@@ -719,7 +755,7 @@ class FlextInfraUtilitiesLazyInitPlan:
 
     @classmethod
     def _lazy_init_has_live_content(
-        cls, run: FlextInfraModelsCodegenLazyInit.LazyInitRun, pkg_dir: Path
+        cls, run: p.Infra.LazyInitRun, pkg_dir: Path
     ) -> bool:
         """Return whether a package tree owns a module or an authored initializer.
 
@@ -746,7 +782,7 @@ class FlextInfraUtilitiesLazyInitPlan:
     @classmethod
     def _lazy_init_add(
         cls,
-        run: FlextInfraModelsCodegenLazyInit.LazyInitRun,
+        run: p.Infra.LazyInitRun,
         lazy_map: t.MutableLazyAliasMap,
         name: str,
         target: tuple[str, str],
@@ -770,7 +806,7 @@ class FlextInfraUtilitiesLazyInitPlan:
     @classmethod
     def _lazy_init_elect(
         cls,
-        run: FlextInfraModelsCodegenLazyInit.LazyInitRun,
+        run: p.Infra.LazyInitRun,
         a: tuple[str, str],
         b: tuple[str, str],
         *,
@@ -825,7 +861,7 @@ class FlextInfraUtilitiesLazyInitPlan:
     @classmethod
     def _lazy_init_rank(
         cls,
-        run: FlextInfraModelsCodegenLazyInit.LazyInitRun,
+        run: p.Infra.LazyInitRun,
         a: tuple[str, str],
         b: tuple[str, str],
         *,
@@ -856,9 +892,9 @@ class FlextInfraUtilitiesLazyInitPlan:
 
     @staticmethod
     def _lazy_init_route_identity(
-        run: FlextInfraModelsCodegenLazyInit.LazyInitRun,
+        run: p.Infra.LazyInitRun,
         path: Path,
-        module: FlextInfraModelsCodegenLazyInit.PythonModuleFacts,
+        module: p.Infra.PythonModuleFacts,
         exports: Sequence[str],
     ) -> tuple[str | None, str | None]:
         """Return a route module's facade alias and family suffix.
@@ -897,7 +933,7 @@ class FlextInfraUtilitiesLazyInitPlan:
     @classmethod
     def _lazy_init_score(
         cls,
-        run: FlextInfraModelsCodegenLazyInit.LazyInitRun,
+        run: p.Infra.LazyInitRun,
         name: str,
         target: tuple[str, str],
     ) -> int:

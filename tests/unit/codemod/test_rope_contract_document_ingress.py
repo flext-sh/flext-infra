@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from typing_extensions import TypeForm
+
 from tests import c, m, t, tm, u
 
 if TYPE_CHECKING:
@@ -96,7 +98,7 @@ class TestsFlextInfraRopeContractDocumentIngress:
             "arguments": {},
             "owner_root": str(tmp_path),
         }
-        encoded = u.type_adapter(t.JsonValue).dump_json(document)
+        encoded = u.type_adapter(TypeForm(t.JsonValue)).dump_json(document)
 
         rule = m.Infra.RopeContractRule.model_validate_json(encoded)
 

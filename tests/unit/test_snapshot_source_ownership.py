@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import codemod
+from flext_infra.codemod import FlextInfraCodemodSemanticApply
 from flext_infra.codemod.loop import FlextInfraCodemodLoopPhaseAccessorRename
 from tests import c, tm, u
 
@@ -62,8 +62,8 @@ class TestsFlextInfraSnapshotSourceOwnership:
         proposed = "VALUE = 'candidate'\n"
         source.write_text(physical, encoding=c.DEFAULT_ENCODING)
         original = tm.ok(u.Cli.atomic_read_binary_file_state(source, required=True))
-        seed = tm.ok(codemod.FlextInfraCodemodSemanticApply.build_source_plan(root))
-        with codemod.FlextInfraCodemodSemanticApply.planning_workspace(
+        seed = tm.ok(FlextInfraCodemodSemanticApply.build_source_plan(root))
+        with FlextInfraCodemodSemanticApply.planning_workspace(
             root, seed, {source: proposed}
         ) as workspace:
             captured = u.Infra.workspace_source(workspace.snapshot, source)
@@ -105,9 +105,9 @@ class TestsFlextInfraSnapshotSourceOwnership:
             ),
         }
         frozen = dict(sources)
-        with codemod.FlextInfraCodemodSemanticApply.planning_workspace(
+        with FlextInfraCodemodSemanticApply.planning_workspace(
             root,
-            tm.ok(codemod.FlextInfraCodemodSemanticApply.build_source_plan(root)),
+            tm.ok(FlextInfraCodemodSemanticApply.build_source_plan(root)),
             {initializer: planned_initializer},
         ) as workspace:
             phase = FlextInfraCodemodLoopPhaseAccessorRename(workspace.rope_project)
