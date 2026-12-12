@@ -11,7 +11,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from flext_infra import u
-from tests import FlextInfraConfigFixer, c, infra, m, p, tm
+from flext_infra.deps import FlextInfraConfigFixer
+from tests import c, infra, m, p, tm
 from tests._utilities import (
     TestsFlextInfraUtilitiesGit,
     TestsFlextInfraUtilitiesHermeticGit,
@@ -19,7 +20,7 @@ from tests._utilities import (
 )
 
 if TYPE_CHECKING:
-    from tests import FlextInfraGates
+    from flext_infra.gates import FlextInfraGates
 
 
 class TestsFlextInfraUtilitiesGates:
@@ -45,15 +46,9 @@ class TestsFlextInfraUtilitiesGates:
         """
         TestsFlextInfraUtilitiesToolingFixture.copy_tracked_mise_seeds(tmp_path)
         tm.ok(
-<<<<<<< HEAD
-            u.Cli.run(["mise", "trust", str(tmp_path / ".mise.toml")]).map(
-                lambda _: True
-            )
-=======
             u.Cli.run(
                 ["mise", "trust", str(tmp_path / ".mise.toml")], m.Cli.RunRequest()
             ).map(lambda _: True)
->>>>>>> origin/0.12.0-dev
         )
         project = installed_dependency_path / "scanner_contract"
         TestsFlextInfraUtilitiesHermeticGit.write_native_resolution_project(

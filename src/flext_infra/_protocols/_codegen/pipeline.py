@@ -276,20 +276,6 @@ class FlextInfraProtocolsCodegenPipeline:
             """Original cohort plans available to native source reads."""
             ...
 
-        @property
-        def lazy_init_plans(
-            self,
-        ) -> Mapping[
-            tuple[object, ...],
-            tuple[FlextInfraProtocolsCodegenTransaction.CodegenFilePlan, ...],
-        ]:
-            """Structural member projected from the owning model.
-
-            This invocation's one lazy-init plan per distinct planning key: a second
-            stage over the same snapshot reuses the first result.
-            """
-            ...
-
         repository_root: Path
         initial_workspace: FlextInfraProtocolsConfigWorkspace.WorkspaceSpec | None
         ports: FlextInfraProtocolsCodegenPipeline.CodegenConformPorts | None

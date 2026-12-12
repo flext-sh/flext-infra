@@ -628,15 +628,11 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         if active is None:
             message = "projected exports require the run snapshot"
             raise RuntimeError(message)
-<<<<<<< HEAD
-        remembered = self.state.lazy_init_plans.get((id(active), root.resolve(), None))
-=======
         remembered = self.state.lazy_init_plans.get(
             FlextInfraCodegenLazyInit.facts_key(
                 roots=(root.resolve(),), module=None, scoped=True
             )
         )
->>>>>>> origin/0.12.0-dev
         if selection is None and remembered is not None:
             # The workspace plan already read this snapshot: when every
             # declared initializer carries exactly its planned bytes, the

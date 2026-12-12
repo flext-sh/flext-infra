@@ -13,7 +13,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import FlextInfraCodegenConform, c, e, m, p, t, tm, u
+from flext_infra.codegen import FlextInfraCodegenConform
+from tests import c, e, m, p, t, tm, u
 
 pytestmark = c.Tests.MARK.slow
 
@@ -164,18 +165,6 @@ class TestsFlextInfraCodegenAttachedWorkspaceProfile:
         _, member = self._attached_workspace(tmp_path)
         lane = tmp_path / "lane"
         tm.ok(
-<<<<<<< HEAD
-            u.Cli.run((
-                "git",
-                "-C",
-                str(member),
-                "worktree",
-                "add",
-                "-b",
-                "lane",
-                str(lane),
-            )).map(lambda _: True)
-=======
             u.Cli.run(
                 (
                     "git",
@@ -189,7 +178,6 @@ class TestsFlextInfraCodegenAttachedWorkspaceProfile:
                 ),
                 m.Cli.RunRequest(),
             ).map(lambda _: True)
->>>>>>> origin/0.12.0-dev
         )
         attached = self._member_files(member, member, c.Infra.CodegenConformScope.SELF)
         linked = self._member_files(lane, lane, c.Infra.CodegenConformScope.SELF)
@@ -276,18 +264,6 @@ class TestsFlextInfraCodegenAttachedWorkspaceProfile:
         _, member = self._attached_workspace(tmp_path)
         lane = tmp_path / "lane-runtime"
         tm.ok(
-<<<<<<< HEAD
-            u.Cli.run((
-                "git",
-                "-C",
-                str(member),
-                "worktree",
-                "add",
-                "-b",
-                "lane-runtime",
-                str(lane),
-            )).map(lambda _: True)
-=======
             u.Cli.run(
                 (
                     "git",
@@ -301,7 +277,6 @@ class TestsFlextInfraCodegenAttachedWorkspaceProfile:
                 ),
                 m.Cli.RunRequest(),
             ).map(lambda _: True)
->>>>>>> origin/0.12.0-dev
         )
         owner = tm.ok(u.Infra.runtime_owner_root(lane))
         tm.that(owner, eq=lane.resolve())
