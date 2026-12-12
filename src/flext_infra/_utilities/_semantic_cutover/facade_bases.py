@@ -32,7 +32,7 @@ from libcst.metadata import (
     ScopeProvider,
 )
 
-from flext_infra import FlextInfraSyntaxTree, c, config, m, p, r, t
+from flext_infra import FlextInfraSyntaxTree, c, config, e, m, p, r, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
     FlextInfraUtilitiesImportLaw,
@@ -69,10 +69,12 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
             resolve_reference: Callable[[str], tuple[str, str, str] | None],
             equivalent_receiver: Callable[[str, tuple[str, str, str]], bool],
             context: CodemodContext,
+            path: Path,
         ) -> None:
             self.resolve_reference = resolve_reference
             self.equivalent_receiver = equivalent_receiver
             self.context = context
+            self.path = path
             self.destinations: MutableMapping[str, str] = {}
 
         @override
@@ -94,7 +96,9 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
                 return updated_node
             if len(targets) != 1 or (target := targets.pop()) is None:
                 msg = "behavior reference has ambiguous imported identity"
-                raise ValueError(msg)
+                raise e.ValidationError(
+                    msg, context={c.Infra.MOD_FAILURE_MODULE_KEY: str(self.path)}
+                )
             scope = self.get_metadata(ScopeProvider, original_node)
             if not isinstance(scope, Scope):
                 msg = "behavior reference has no lexical scope"
@@ -125,7 +129,9 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
                     )
                 ):
                     msg = f"relocated behavior receiver is shadowed: {receiver}"
-                    raise ValueError(msg)
+                    raise e.ValidationError(
+                        msg, context={c.Infra.MOD_FAILURE_MODULE_KEY: str(self.path)}
+                    )
             if module != self.context.full_module_name and not assignments:
                 self._reserve_destination(bound_name, imported_identity)
                 AddImportsVisitor.add_needed_import(
@@ -1007,6 +1013,7 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
                     project=project,
                 ),
                 context,
+                request.path,
             )
         )
         if not obsolete:

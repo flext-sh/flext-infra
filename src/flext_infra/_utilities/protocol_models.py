@@ -4476,10 +4476,14 @@ class FlextInfraUtilitiesModelsProtocol(
                             names = set()
                     for name in names & roots:
                         unbound.setdefault(name, self.source_module_names[id(tree)])
+            # A model this destination projects is a sibling contract of the
+            # same holder: its bare name is bound wherever the holder reads it.
+            projected = {node.name for node, _path, _tree in classes}
             unbound = {
                 name: module
                 for name, module in unbound.items()
-                if name not in self.source_family_classes
+                if name not in projected
+                and name not in self.source_family_classes
                 and name not in FlextInfraUtilitiesCodegenNamespace.facade_families()
             }
             if unbound:
