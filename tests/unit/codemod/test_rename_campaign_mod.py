@@ -123,7 +123,7 @@ class TestsFlextInfraRenameCampaignMod:
                         "print(ModWorkspaceSample.PAYLOAD)"
                     ),
                 ),
-                cwd=mod_workspace,
+                m.Cli.RunRequest(cwd=mod_workspace),
             ),
         )
         tm.that(consumer.stdout, eq="campaign_token\n")
@@ -242,7 +242,7 @@ class TestsFlextInfraRenameCampaignMod:
                         "print(ModWorkspaceSample.values())"
                     ),
                 ),
-                cwd=mod_workspace,
+                m.Cli.RunRequest(cwd=mod_workspace),
             ),
         )
         tm.that(consumer.stdout, eq="('configured', 'service')\n")

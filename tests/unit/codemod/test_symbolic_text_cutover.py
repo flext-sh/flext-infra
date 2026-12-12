@@ -400,7 +400,7 @@ class TestsFlextInfraSymbolicTextCutover:
         output = tm.ok(
             u.Cli.run(
                 (sys.executable, "-m", "tests.unit.codegen.consumer"),
-                cwd=mod_workspace,
+                m.Cli.RunRequest(cwd=mod_workspace),
             )
         )
         observed = json.loads(output.stdout)
@@ -441,5 +441,9 @@ class TestsFlextInfraSymbolicTextCutover:
         original = consumer.read_bytes()
         tm.ok(FlextInfraModTextGateEngine.scan(mod_workspace, fix=True))
         tm.that(consumer.read_bytes(), eq=original)
-        result = tm.ok(u.Cli.run((sys.executable, str(consumer)), cwd=mod_workspace))
+        result = tm.ok(
+            u.Cli.run(
+                (sys.executable, str(consumer)), m.Cli.RunRequest(cwd=mod_workspace)
+            )
+        )
         tm.that(result.stdout.strip(), eq="TOOL_ERROR")

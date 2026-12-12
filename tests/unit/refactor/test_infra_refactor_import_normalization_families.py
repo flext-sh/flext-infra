@@ -65,11 +65,11 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
                     "-c",
                     "from scripts.run import stage; assert stage('script') == 'script'",
                 ),
-                cwd=project,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    cwd=project,
                     env={
                         "PYTHONPATH": pathsep.join((str(project), str(package.parent)))
-                    }
+                    },
                 ),
             )
         )
@@ -187,9 +187,8 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
                         "assert sibling('sibling-local') == 'sibling-local'"
                     ),
                 ),
-                cwd=project,
-                options=m.Cli.ProcessOptions(
-                    env={"PYTHONPATH": f"{project}:{package.parent}"},
+                m.Cli.RunRequest(
+                    cwd=project, env={"PYTHONPATH": f"{project}:{package.parent}"}
                 ),
             ),
         )
@@ -273,8 +272,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
                         "assert DemoRecord is provider"
                     ),
                 ),
-                cwd=project,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest(cwd=project, env={"PYTHONPATH": str(package.parent)}),
             ),
         )
         tm.ok(u.Cli.process_succeeded(result.outcome))
