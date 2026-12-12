@@ -350,9 +350,7 @@ class TestsFlextInfraUtilitiesGit:
             The resulting ``Path``.
 
         """
-        venv.EnvBuilder(
-            with_pip=False, symlinks=True, scm_ignore_files={"git"}
-        ).create(
+        venv.EnvBuilder(with_pip=False, symlinks=True, scm_ignore_files={"git"}).create(
             u.Infra.runtime_environment_dir(runtime_root, runtime_root=runtime_root),
         )
         return u.Infra.runtime_python(runtime_root)

@@ -4659,13 +4659,13 @@ and in an ai-hub worktree at `origin/dev` 16282de80 bound with
 process counts come from `strace -f -e trace=execve,chdir`, with one count per child
 PID and the failed `PATH` probes excluded, and do not depend on load.
 
-| Operation | Wall | Dominant cost |
-| --- | --- | --- |
-| superproject `make setup`, fresh worktree | 33.1 s | uv sync of 32 members, hook refresh per member |
-| ai-hub `make setup` | 43.1 s | uv sync and editable rebind |
-| ai-hub `make setup FLEXT=<worktree>` | 51.9 s | editable rebuild of 7 FLEXT distributions |
-| `ai-hub --help` | 3.9 s | import: flext-infra `c/t/m/u` 1.2 s, ai-hub `m` 0.8 s, flext-cli 0.4 s |
-| `ai-hub wip status` | 9.8 s | 424 Git/forge processes, import 3.4 s, `ai_hub.api` 1.4 s |
+| Operation                                 | Wall   | Dominant cost                                                          |
+| ----------------------------------------- | ------ | ---------------------------------------------------------------------- |
+| superproject `make setup`, fresh worktree | 33.1 s | uv sync of 32 members, hook refresh per member                         |
+| ai-hub `make setup`                       | 43.1 s | uv sync and editable rebind                                            |
+| ai-hub `make setup FLEXT=<worktree>`      | 51.9 s | editable rebuild of 7 FLEXT distributions                              |
+| `ai-hub --help`                           | 3.9 s  | import: flext-infra `c/t/m/u` 1.2 s, ai-hub `m` 0.8 s, flext-cli 0.4 s |
+| `ai-hub wip status`                       | 9.8 s  | 424 Git/forge processes, import 3.4 s, `ai_hub.api` 1.4 s              |
 
 Import findings (cProfile and `-X importtime` of `ai-hub --help`): every process
 that touches a flext-infra letter builds about 2,300 Pydantic classes

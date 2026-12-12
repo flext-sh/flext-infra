@@ -210,9 +210,7 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
                 f"scaffold workspace has no project metadata: {workspace.name}",
             )
         root = target.root
-        required_data_destinations = self._required_data_destinations(
-            codegen, project
-        )
+        required_data_destinations = self._required_data_destinations(codegen, project)
         selected_destinations = (
             None
             if contract.destinations is None

@@ -693,11 +693,15 @@ class TestsFlextInfraCodegenPackagedDataWheel:
             )
         )
         with u.Tests.env_vars_context({"MISE_TRUSTED_CONFIG_PATHS": trusted}):
-            tm.ok(TestsFlextInfraConformSupport.conform_in_workspace(request, workspace))
+            tm.ok(
+                TestsFlextInfraConformSupport.conform_in_workspace(request, workspace)
+            )
             tm.ok((root / declared_file).is_file())
             directory = Path(declared_file).parent.as_posix()
             tm.that(
-                u.Tests.toml_mapping(self._wheel_target(root)["sources"]).get(directory),
+                u.Tests.toml_mapping(self._wheel_target(root)["sources"]).get(
+                    directory
+                ),
                 eq=f"{project.package_name}/{directory}",
             )
             wheel_dir = tmp_path / "scaffold-artifacts"
@@ -743,5 +747,7 @@ class TestsFlextInfraCodegenPackagedDataWheel:
                     m.Cli.RunRequest(check=False, cwd=consumer_root),
                 ),
             )
-            tm.that(u.Cli.process_succeeded(consumer.outcome), eq=True, msg=consumer.stderr)
+            tm.that(
+                u.Cli.process_succeeded(consumer.outcome), eq=True, msg=consumer.stderr
+            )
             tm.that(consumer.stdout.strip(), eq="True")
