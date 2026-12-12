@@ -875,6 +875,9 @@ class FlextInfraUtilitiesModelsProtocol:
             ] = {}
             # Invocation-local: a native class's elected identity resolves once.
             self.source_class_identities: dict[str, tuple[str, str]] = {}
+            # Invocation-local: the pydantic root base resolves once across
+            # every model field of the run.
+            self.source_root_model: p.Infra.RopePyObject | None = None
             # Invocation-local: one facade ownership walk per package.
             self.source_model_facade_results: dict[
                 str,
@@ -3259,9 +3262,11 @@ class FlextInfraUtilitiesModelsProtocol:
             owner = self.project.get_module(self.source_module_names[id(tree)])
             for part in path:
                 owner = self._source_class(owner.get_attribute(part))
-            root = self.qualified_name(
-                self.project, "RootModel", module_name="pydantic"
-            ).get_object()
+            if self.source_root_model is None:
+                self.source_root_model = self.qualified_name(
+                    self.project, "RootModel", module_name="pydantic"
+                ).get_object()
+            root = self.source_root_model
             for base in model.bases:
                 if not isinstance(base, ast.Subscript):
                     continue
