@@ -215,6 +215,41 @@ class TestsFlextInfraGateAdmission:
 
     @classmethod
     @pytest.mark.slow
+    def test_conflict_blocked_head_does_not_stall_an_unrelated_workspace(
+        cls,
+        tmp_path: Path,
+    ) -> None:
+        """A batch writer blocks its own hook while an unrelated hook proceeds."""
+        environment = cls._environment(tmp_path, "normal")
+        workspace = tmp_path / "workspace"
+        unrelated = tmp_path / "unrelated"
+        workspace.mkdir()
+        unrelated.mkdir()
+        writer = c.Infra.GATE_ADMISSION_GENERATION
+        hook = c.Infra.GATE_ADMISSION_CHECK_COMMIT
+        processes = [(workspace, writer, cls._gate_in(environment, writer, workspace))]
+        try:
+            cls._await(workspace / f"{writer}.started", processes[0][2])
+            blocked = cls._gate_in(environment, hook, workspace)
+            processes.append((workspace, hook, blocked))
+            cls._await_waiting(tmp_path, blocked)
+            independent = cls._gate_in(environment, hook, unrelated)
+            processes.append((unrelated, hook, independent))
+
+            cls._await(unrelated / f"{hook}.started", independent)
+            tm.that((workspace / f"{hook}.started").exists(), eq=False)
+            (unrelated / f"{hook}.release").write_text("", encoding="utf-8")
+            (workspace / f"{writer}.release").write_text("", encoding="utf-8")
+            cls._await(workspace / f"{hook}.started", blocked)
+        finally:
+            for project, gate, process in processes:
+                if process.poll() is None:
+                    (project / f"{gate}.release").write_text("", encoding="utf-8")
+            for _, _, process in processes:
+                tm.ok(process.wait(timeout=_WAIT_SECONDS))
+
+    @classmethod
+    @pytest.mark.slow
     @pytest.mark.parametrize("status", [0, 17])
     def test_native_gate_preserves_child_status(
         cls, tmp_path: Path, status: int
