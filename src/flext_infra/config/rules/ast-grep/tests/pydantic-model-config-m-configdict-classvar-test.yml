@@ -5,7 +5,7 @@ valid:
         model_config: ClassVar[t.ConfigDict] = m.ConfigDict(frozen=True)
   - |
     class Settings:
-        model_config: ClassVar[t.SettingsConfigDict] = m.SettingsConfigDict()
+        model_config: ClassVar[t.SettingsConfigDict] = FlextSettingsConfig.SettingsConfigDict()
   - |
     class Base:
         model_config: ClassVar[t.ConfigDict] = FlextModelsPydantic.ConfigDict()
@@ -21,7 +21,7 @@ invalid:
         model_config = m.ConfigDict()
   - |
     class Settings:
-        model_config = m.SettingsConfigDict(env_prefix='APP_')
+        model_config = FlextSettingsConfig.SettingsConfigDict(env_prefix='APP_')
   - |
     class Base:
         model_config = FlextModelsPydantic.ConfigDict(frozen=True)
