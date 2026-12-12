@@ -370,15 +370,8 @@ ifeq ($(APPROVAL_CONTEXT),Y)
 ifneq ($(filter setup check tests check-full,$(CUSTOM_DECLARED_TARGETS)),)
 $(error Approval stages cannot be replaced by custom targets)
 endif
-
 ifneq ($(filter _custom-setup,$(CUSTOM_DECLARED_TARGETS)),)
-override CUSTOM_WRAPPER_REFERENCE_COUNT := $(shell awk -v reference="_builtin-setup" 'index($$0, reference) { count++ } END { print count + 0 }' "$(CUSTOM_MAKEFILE)")
-ifneq ($(.SHELLSTATUS),0)
-$(error Failed to inspect custom approval reference in $(CUSTOM_MAKEFILE))
-endif
-ifeq ($(CUSTOM_WRAPPER_REFERENCE_COUNT),0)
-$(error Approval stage _custom-setup must chain _builtin-setup (wrapper parity; replacements are forbidden))
-endif
+$(error Approval stage _custom-setup is never dispatched: setup has no replaceable handler; declare pre-setup or post-setup instead)
 endif
 
 ifneq ($(filter _custom-check,$(CUSTOM_DECLARED_TARGETS)),)
@@ -917,7 +910,7 @@ $(PROFILE_VERBS_DISPATCH):
 	$(call RUN_PUBLIC,$@)
 
 
-$(PROFILE_VERBS_ACTIVATED): %: _builtin_require_provisioned
+$(PROFILE_VERBS_ACTIVATED): %: _builtin_require_workspace
 	@printf '==> %s | project=%s | profile=%s\n' '$@' "$(PROJECT_ROOT)" 'standalone'
 	+@$(if $(filter Y,$(CI)),$(MISE) -C "$(RUNTIME_ROOT)" exec -- $(SELF_MAKE) _activated-$@,$(DIRENV) exec "$(PROJECT_ROOT)" $(SELF_MAKE) _activated-$@)
 .PHONY: $(addprefix _activated-,$(PROFILE_VERBS_ACTIVATED))
@@ -1004,7 +997,7 @@ SCRIPT_VERBS_DIRECT := $(filter-out $(SCRIPT_VERBS_HOOKED),$(SCRIPT_VERBS_ACTIVA
 
 
 
-$(SCRIPT_VERBS_ACTIVATED): %: _builtin_require_provisioned
+$(SCRIPT_VERBS_ACTIVATED): %: _builtin_require_workspace
 	@printf '==> %s | project=%s | profile=%s\n' '$@' "$(PROJECT_ROOT)" 'standalone'
 	+@$(if $(filter Y,$(CI)),$(MISE) -C "$(RUNTIME_ROOT)" exec -- $(SELF_MAKE) _activated-$@,$(DIRENV) exec "$(PROJECT_ROOT)" $(SELF_MAKE) _activated-$@)
 .PHONY: $(addprefix _activated-,$(SCRIPT_VERBS_ACTIVATED))
@@ -1133,16 +1126,6 @@ ifneq ($(MAKECMDGOALS),help)
 		exit 2; \
 	fi
 endif
-
-# An activated verb in a checkout that was never provisioned (no physical
-# interpreter, hence no environment authorization) runs this checkout's own
-# setup first, so a fresh worktree's commit hook or first verb never stops on a
-# blocked .envrc. The commit hook's setup row stays filtered by setup inputs
-# (ADR-038 decision 7); a provisioned checkout skips this at once. CI always
-# provisions before its verbs.
-.PHONY: _builtin_require_provisioned
-_builtin_require_provisioned: _builtin_require_workspace
-	+@$(if $(filter Y,$(CI)),:,if [ ! -x "$(RUNTIME_PYTHON)" ]; then $(SELF_MAKE) setup; fi)
 
 # Operation prerequisites require only this checkout's physical interpreter.
 # The check engine's runtime-integrity gate owns environment provenance.
