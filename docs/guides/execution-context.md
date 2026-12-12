@@ -3758,6 +3758,24 @@ The platforms declared by `toolchain.mise_lockfile_platforms` compose the lock
 together with the platform of the machine running the upgrade, which Mise always
 includes.
 
+### Member guide projections
+
+The workspace owns `docs/guides`; a member never receives a copy of a root guide
+([FLEXT ADR-010, member guide link pages](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/010-unified-project-standardization-via-codegen.md#member-guide-link-pages-amended-2026-12-12),
+operator decision 2026-12-12). For each root `docs/guides/<name>.md` each member
+receives a short link-page projection whose first two lines name the regeneration
+route and the workspace source. Its third line records
+`Projection digest: sha256:<hex>`, the digest of the projection's bytes without that
+line. The body carries the member title and one link to
+`https://github.com/flext-sh/flext/blob/<ref>/docs/guides/<name>.md`, where `<ref>` is
+the governance reference the bundle captured for that scope; a scope without one fails
+before effects. The page changes only with the root title, the guide set or that
+reference, so a root body change publishes nothing in members. An attached member regenerates from the workspace source. A
+standalone checkout has no workspace source, so `make check` verifies each owned
+projection against its recorded digest instead: a hand-edited or unsealed
+projection fails closed and names the file. Guidance belongs in the workspace
+source, followed by regeneration from the workspace root.
+
 ### Generation Staging, Transaction Journals, and Modernization
 
 Local source binding remains part of `make setup FLEXT=<workspace>`. The frozen
