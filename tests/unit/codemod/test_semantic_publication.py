@@ -9,7 +9,7 @@ from __future__ import annotations
 import stat
 from pathlib import Path
 
-from flext_infra import infra
+from flext_infra import codemod, infra
 from flext_infra.codemod import FlextInfraCodemodSemanticApply, FlextInfraModGateEngine
 from flext_infra.services import FlextInfraCliModProgress
 from tests import c, m, p, tm, u
