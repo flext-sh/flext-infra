@@ -75,10 +75,10 @@ class TestsFlextInfraCiMiseInstallResilience:
         home.mkdir()
         runner.mkdir()
         process = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 ["bash", "-c", self._rendered_step()],
-                cwd=project,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    cwd=project,
                     env={
                         "PATH": "/usr/bin:/bin",
                         "HOME": str(home),
@@ -87,6 +87,7 @@ class TestsFlextInfraCiMiseInstallResilience:
                         "RUNNER_TEMP": str(runner),
                         "GITHUB_PATH": str(github_path),
                     },
+                    check=False,
                 ),
             ),
         )

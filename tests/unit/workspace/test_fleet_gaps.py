@@ -68,9 +68,9 @@ class TestsFlextInfraWorkspaceFleetGaps:
         u.Tests.commit_git_changes(member, "commit published facts")
         u.Tests.checkout_integration(member)
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "switch", "--create", "lane/unmerged"],
-                cwd=member,
+                m.Cli.RunRequest(cwd=member),
             ),
         )
         (member / "lane.txt").write_text("lane\n", encoding="utf-8")

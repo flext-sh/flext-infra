@@ -86,7 +86,10 @@ class TestsFlextInfraPytestProfile:
             "assert not tuple(output.parent.glob('.current.pstats.*.tmp'))\n"
         )
         result = tm.ok(
-            u.Cli.run_raw((sys.executable, "-c", script, str(output)), cwd=tmp_path)
+            u.Cli.run(
+                (sys.executable, "-c", script, str(output)),
+                m.Cli.RunRequest(cwd=tmp_path, check=False),
+            )
         )
         tm.that(
             result.outcome.raw_return_code,
@@ -131,9 +134,9 @@ class TestsFlextInfraPytestProfile:
             "assert pstats.Stats(str(output)).get_stats_profile().func_profiles\n"
         )
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (sys.executable, "-c", script, str(output)),
-                cwd=tmp_path,
+                m.Cli.RunRequest(cwd=tmp_path, check=False),
             ),
         )
         tm.that(
@@ -171,9 +174,9 @@ class TestsFlextInfraPytestProfile:
             + c.Infra.PYTEST_PROFILE_LAUNCHER
         )
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (sys.executable, "-c", script, str(output), str(tmp_path)),
-                cwd=tmp_path,
+                m.Cli.RunRequest(cwd=tmp_path, check=False),
             )
         )
         tm.ok(u.Cli.process_succeeded(result.outcome), msg=result.stderr)
@@ -206,14 +209,14 @@ class TestsFlextInfraPytestProfile:
             + c.Infra.PYTEST_PROFILE_LAUNCHER
         )
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
                     script,
                     str(tmp_path / "missing" / "suite.pstats"),
                 ),
-                cwd=tmp_path,
+                m.Cli.RunRequest(cwd=tmp_path, check=False),
             )
         )
         tm.that(result.outcome.raw_return_code, eq=7 if cause == "exit" else 1)
@@ -245,9 +248,9 @@ class TestsFlextInfraPytestProfile:
             "assert pstats.Stats(str(immutable)).get_stats_profile().func_profiles\n"
         )
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (sys.executable, "-c", script, str(output), str(immutable)),
-                cwd=tmp_path,
+                m.Cli.RunRequest(cwd=tmp_path, check=False),
             ),
         )
         tm.that(
@@ -311,7 +314,12 @@ class TestsFlextInfraPytestProfile:
                     tm.ok(process.kill())
                     tm.ok(process.wait(timeout=deadline))
         else:
-            result = tm.ok(u.Cli.run_raw(command, cwd=tmp_path, timeout=deadline))
+            result = tm.ok(
+                u.Cli.run(
+                    command,
+                    m.Cli.RunRequest(cwd=tmp_path, timeout=deadline, check=False),
+                )
+            )
             tm.that(result.outcome.raw_return_code, eq=-signal.SIGTERM)
             tm.fail(result.outcome.timed_out)
             tm.that(result.outcome.forwarded_signal, eq=None)
@@ -540,11 +548,11 @@ class TestsFlextInfraPytestProfile:
             + "runpy.run_module('flext_infra._pytest.entry', run_name='__main__')\n"
         )
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (sys.executable, "-c", script, str(output)),
-                cwd=cached_runner_project,
-                timeout=policy.run_timeout_seconds,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    cwd=cached_runner_project,
+                    timeout=policy.run_timeout_seconds,
                     env=u.Cli.process_env(
                         overrides={
                             c.Infra.PYTEST_ENV_REPOSITORY_ROOT: str(
@@ -555,6 +563,7 @@ class TestsFlextInfraPytestProfile:
                             c.Infra.PYTEST_ENV_REPORTS: str(runner.reports),
                         },
                     ),
+                    check=False,
                 ),
             ),
         )
@@ -650,16 +659,16 @@ class TestsFlextInfraPytestProfile:
             + "runpy.run_module('flext_infra._pytest.entry', run_name='__main__')\n"
         )
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
                     script,
                     str(output),
                 ),
-                cwd=cached_runner_project,
-                timeout=policy.run_timeout_seconds,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    cwd=cached_runner_project,
+                    timeout=policy.run_timeout_seconds,
                     env=u.Cli.process_env(
                         overrides={
                             c.Infra.PYTEST_ENV_REPOSITORY_ROOT: str(
@@ -670,6 +679,7 @@ class TestsFlextInfraPytestProfile:
                             c.Infra.PYTEST_ENV_REPORTS: str(runner.reports),
                         },
                     ),
+                    check=False,
                 ),
             ),
         )

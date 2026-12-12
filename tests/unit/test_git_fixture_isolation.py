@@ -99,7 +99,7 @@ class TestsFlextInfraGitFixtureIsolation:
         """Test initialize git repo ignores inherited git local environment."""
         poison = tmp_path / "poison"
         poison.mkdir()
-        tm.ok(u.Cli.run_checked(["git", "init", "-b", "main"], cwd=poison))
+        tm.ok(u.Cli.run(["git", "init", "-b", "main"], m.Cli.RunRequest(cwd=poison)))
         target = tmp_path / "target"
         target.mkdir()
         poisoned_environment = {
@@ -113,12 +113,11 @@ class TestsFlextInfraGitFixtureIsolation:
 
         tm.ok((target / c.GIT_DIR_NAME).is_dir())
         resolved = tm.ok(
-            u.Cli.capture(
+            u.Cli.run(
                 ["git", "rev-parse", "--show-toplevel"],
-                cwd=target,
-                options=m.Cli.ProcessOptions(
-                    remove_env_keys=c.Tests.GIT_LOCAL_ENV_KEYS,
+                m.Cli.RunRequest(
+                    cwd=target, remove_env_keys=c.Tests.GIT_LOCAL_ENV_KEYS
                 ),
-            ),
+            ).map(lambda out: out.stdout.strip()),
         )
         tm.that(Path(resolved).resolve(), eq=target.resolve())

@@ -43,7 +43,7 @@ class TestsFlextInfraSetupIntegration:
     ) -> p.Cli.CommandOutput:
         policy = config.Infra.codegen.make.ci
         return tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-m",
@@ -54,9 +54,9 @@ class TestsFlextInfraSetupIntegration:
                     "--repository-root",
                     str(root),
                 ),
-                cwd=Path(__file__).resolve().parents[3],
-                timeout=c.Infra.TIMEOUT_SHORT,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    cwd=Path(__file__).resolve().parents[3],
+                    timeout=c.Infra.TIMEOUT_SHORT,
                     env={
                         policy.variable: "",
                         policy.remote_variable: policy.remote_value if remote else "",
@@ -67,6 +67,7 @@ class TestsFlextInfraSetupIntegration:
                         ),
                     },
                     remove_env_keys=("PREK_HOOK_STAGE",),
+                    check=False,
                 ),
             )
         )
@@ -133,7 +134,7 @@ class TestsFlextInfraSetupIntegration:
     def _member(root: Path, name: str, *, managed: bool = True) -> Path:
         member = root / name
         member.mkdir()
-        tm.ok(u.Cli.run_checked((c.Infra.GIT, "init", str(member)), cwd=root))
+        tm.ok(u.Cli.run((c.Infra.GIT, "init", str(member)), m.Cli.RunRequest(cwd=root)))
         section = f"submodule.{name}"
         u.Tests.git_run(
             root, "config", "--file", ".gitmodules", f"{section}.path", name
@@ -176,14 +177,16 @@ class TestsFlextInfraSetupIntegration:
         tm.ok(os.access(hook, os.X_OK))
         tm.fail(backup.exists())
         tm.that(retired.read_bytes(), eq=b"#!/bin/sh\nprintf retained\n")
-        executed = tm.ok(u.Cli.run_raw((str(hook),), cwd=root))
+        executed = tm.ok(
+            u.Cli.run((str(hook),), m.Cli.RunRequest(cwd=root, check=False))
+        )
         tm.that(executed.outcome.raw_return_code, eq=0, msg=executed.stderr)
         tm.that(executed.stdout, has=str(root))
         tm.that((root / "foreign-hook-ran").read_text(), eq="foreign\n")
 
         (root / "foreign-hook-ran").unlink()
         self._configuration(root, entry="false")
-        failed = tm.ok(u.Cli.run_raw((str(hook),), cwd=root))
+        failed = tm.ok(u.Cli.run((str(hook),), m.Cli.RunRequest(cwd=root, check=False)))
         tm.that(failed.outcome.raw_return_code, ne=0)
         tm.fail((root / "foreign-hook-ran").exists())
 
@@ -205,7 +208,7 @@ class TestsFlextInfraSetupIntegration:
             "PATH": os.pathsep.join((str(native_reader.parent), os.environ["PATH"])),
         }):
             native = tm.ok(
-                u.Cli.run_raw(
+                u.Cli.run(
                     (
                         str(native_reader),
                         "-C",
@@ -213,13 +216,14 @@ class TestsFlextInfraSetupIntegration:
                         "which",
                         c.Infra.SETUP_PREK_TOOL,
                     ),
-                    cwd=root,
-                    timeout=c.Infra.TIMEOUT_SHORT,
-                    options=m.Cli.ProcessOptions(
+                    m.Cli.RunRequest(
+                        cwd=root,
+                        timeout=c.Infra.TIMEOUT_SHORT,
                         env={
                             "MISE_DATA_DIR": str(mise_data),
                             c.Infra.MISE_CEILING_PATHS: str(root.parent),
                         },
+                        check=False,
                     ),
                 )
             )
@@ -348,10 +352,9 @@ class TestsFlextInfraSetupIntegration:
         refs = "refs/heads/main 111 refs/heads/preserve/checkpoint 222\n"
 
         process = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (str(hook), "origin", "unused"),
-                cwd=sibling,
-                options=m.Cli.ProcessOptions(input_data=refs),
+                m.Cli.RunRequest(cwd=sibling, input_data=refs, check=False),
             )
         )
 
@@ -406,7 +409,7 @@ class TestsFlextInfraSetupIntegration:
         direnv = tm.ok(u.Infra.managed_mise_binary("direnv", root))
         for checkout in (root, member):
             value = tm.ok(
-                u.Cli.capture(
+                u.Cli.run(
                     (
                         str(direnv),
                         "exec",
@@ -414,12 +417,12 @@ class TestsFlextInfraSetupIntegration:
                         "printenv",
                         "FLEXT_SETUP_INTEGRATION",
                     ),
-                    cwd=checkout,
-                )
+                    m.Cli.RunRequest(cwd=checkout),
+                ).map(lambda out: out.stdout.strip())
             )
             tm.that(value, eq="authorized")
         refused = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     str(direnv),
                     "exec",
@@ -427,7 +430,7 @@ class TestsFlextInfraSetupIntegration:
                     "printenv",
                     "FLEXT_SETUP_INTEGRATION",
                 ),
-                cwd=excluded,
+                m.Cli.RunRequest(cwd=excluded, check=False),
             )
         )
         tm.that(refused.outcome.raw_return_code, ne=0)

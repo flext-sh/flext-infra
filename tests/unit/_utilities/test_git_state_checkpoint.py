@@ -31,7 +31,11 @@ class TestsFlextInfraGitStateCheckpoint:
 
     @staticmethod
     def _blob_text(root: Path, revision: str) -> str:
-        execution = tm.ok(u.Cli.run_raw(["git", "show", revision], cwd=root))
+        execution = tm.ok(
+            u.Cli.run(
+                ["git", "show", revision], m.Cli.RunRequest(cwd=root, check=False)
+            )
+        )
         tm.ok(u.Cli.process_succeeded(execution.outcome))
         return execution.stdout
 

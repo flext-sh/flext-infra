@@ -200,13 +200,19 @@ class TestsFlextInfraPytestRunnerSelection:
         work.mkdir()
         declared = "plain.py quote'd;touch pwned glob*"
         output = tm.ok(
-            u.Cli.run_raw(("sh", "-c", stub), cwd=work, env={"TESTS": declared})
+            u.Cli.run(
+                ("sh", "-c", stub),
+                m.Cli.RunRequest(cwd=work, env={"TESTS": declared}, check=False),
+            )
         ).stdout.splitlines()
         expected = [token for entry in declared.split() for token in ("--tests", entry)]
         tm.that(output, eq=expected)
         tm.that((work / "pwned").exists(), truth=False)
         unselected = tm.ok(
-            u.Cli.run_raw(("sh", "-c", stub), cwd=work, env={"TESTS": ""})
+            u.Cli.run(
+                ("sh", "-c", stub),
+                m.Cli.RunRequest(cwd=work, env={"TESTS": ""}, check=False),
+            )
         ).stdout
         tm.that(unselected.strip(), eq="")
 

@@ -10,7 +10,7 @@ import sys
 from itertools import permutations
 from pathlib import Path
 
-from tests import c, config, infra, t, tm, u
+from tests import c, config, infra, m, t, tm, u
 from tests.unit.codegen import TestsFlextInfraCodegenCiMatrix
 
 
@@ -208,7 +208,7 @@ for singleton in (config, settings):
 """
         for order in permutations(("classes", "submodules", "aliases")):
             process = tm.ok(
-                u.Cli.run_raw(
+                u.Cli.run(
                     [
                         sys.executable,
                         "-c",
@@ -218,7 +218,7 @@ for singleton in (config, settings):
                         names["settings"],
                         *order,
                     ],
-                    cwd=root,
+                    m.Cli.RunRequest(cwd=root, check=False),
                 )
             )
             tm.that(

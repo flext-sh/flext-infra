@@ -415,7 +415,7 @@ class TestsFlextInfraCodemodGate:
             ("src/vendor",),
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 (
                     "git",
                     "config",
@@ -424,7 +424,7 @@ class TestsFlextInfraCodemodGate:
                     f"submodule.src/vendor.{c.Infra.GITMODULE_MANAGED_KEY}",
                     c.ParserBooleanToken.FALSE,
                 ),
-                cwd=project,
+                m.Cli.RunRequest(cwd=project),
             ),
         )
         vendor = project / "src" / "vendor"

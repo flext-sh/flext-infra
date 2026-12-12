@@ -338,10 +338,11 @@ print(
 )
 """
         process = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [str(u.Infra.runtime_python(root)), "-c", script],
-                cwd=root,
-                options=m.Cli.ProcessOptions(remove_env_keys=(c.ENV_FILE_ENV_VAR,)),
+                m.Cli.RunRequest(
+                    cwd=root, remove_env_keys=(c.ENV_FILE_ENV_VAR,), check=False
+                ),
             ),
         )
         tm.that(

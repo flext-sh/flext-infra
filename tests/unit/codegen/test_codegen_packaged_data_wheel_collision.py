@@ -70,11 +70,10 @@ class TestsFlextInfraCodegenPackagedDataWheel:
         )
         resolver = tm.ok(u.Infra.invocation_runtime_root(Path(__file__).parent))
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 ["uv", "sync", "--project", str(resolver), "--frozen", "--offline"],
-                cwd=root,
-                options=m.Cli.ProcessOptions(
-                    env={"UV_PROJECT_ENVIRONMENT": str(environment)},
+                m.Cli.RunRequest(
+                    cwd=root, env={"UV_PROJECT_ENVIRONMENT": str(environment)}
                 ),
             ),
         )
@@ -299,7 +298,7 @@ class TestsFlextInfraCodegenPackagedDataWheel:
         wheel_dir = output / "wheel"
         sdist_dir = output / "sdist"
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     "uv",
                     "build",
@@ -309,11 +308,11 @@ class TestsFlextInfraCodegenPackagedDataWheel:
                     "--out-dir",
                     str(wheel_dir),
                 ],
-                cwd=infra_git_repo,
+                m.Cli.RunRequest(cwd=infra_git_repo),
             ),
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     "uv",
                     "build",
@@ -323,7 +322,7 @@ class TestsFlextInfraCodegenPackagedDataWheel:
                     "--out-dir",
                     str(sdist_dir),
                 ],
-                cwd=infra_git_repo,
+                m.Cli.RunRequest(cwd=infra_git_repo),
             ),
         )
         with zipfile.ZipFile(next(wheel_dir.glob("*.whl"))) as archive:
@@ -398,7 +397,7 @@ class TestsFlextInfraCodegenPackagedDataWheel:
         )
         output = infra_git_repo.parent / "package-default-artifacts"
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     "uv",
                     "build",
@@ -408,7 +407,7 @@ class TestsFlextInfraCodegenPackagedDataWheel:
                     "--out-dir",
                     str(output),
                 ],
-                cwd=infra_git_repo,
+                m.Cli.RunRequest(cwd=infra_git_repo),
             ),
         )
         with zipfile.ZipFile(next(output.glob("*.whl"))) as archive:
@@ -598,7 +597,7 @@ class TestsFlextInfraCodegenPackagedDataWheel:
         source = output / "source"
         rebuilt = output / "rebuilt"
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     "uv",
                     "build",
@@ -608,11 +607,11 @@ class TestsFlextInfraCodegenPackagedDataWheel:
                     "--out-dir",
                     str(direct),
                 ],
-                cwd=infra_git_repo,
+                m.Cli.RunRequest(cwd=infra_git_repo),
             ),
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     "uv",
                     "build",
@@ -622,14 +621,14 @@ class TestsFlextInfraCodegenPackagedDataWheel:
                     "--out-dir",
                     str(source),
                 ],
-                cwd=infra_git_repo,
+                m.Cli.RunRequest(cwd=infra_git_repo),
             ),
         )
         sdist = next(source.glob("*.tar.gz"))
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 ["uv", "build", str(sdist), "--wheel", "--out-dir", str(rebuilt)],
-                cwd=infra_git_repo,
+                m.Cli.RunRequest(cwd=infra_git_repo),
             ),
         )
         package_name = u.Tests.project_spec(FIXTURE_DISTRIBUTION).package_name
@@ -711,7 +710,7 @@ class TestsFlextInfraCodegenPackagedDataWheel:
         )
         wheel_dir = tmp_path / "scaffold-artifacts"
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     "uv",
                     "build",
@@ -721,7 +720,7 @@ class TestsFlextInfraCodegenPackagedDataWheel:
                     "--out-dir",
                     str(wheel_dir),
                 ],
-                cwd=root,
+                m.Cli.RunRequest(cwd=root),
             ),
         )
         wheel = next(wheel_dir.glob("*.whl"))
@@ -734,7 +733,7 @@ class TestsFlextInfraCodegenPackagedDataWheel:
         consumer_root = tmp_path / "scaffold-consumer"
         consumer_root.mkdir()
         consumer = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [
                     sys.executable,
                     "-c",
@@ -749,7 +748,7 @@ class TestsFlextInfraCodegenPackagedDataWheel:
                         f"print(payload == Path({str(manifest)!r}).read_bytes())\n"
                     ),
                 ],
-                cwd=consumer_root,
+                m.Cli.RunRequest(cwd=consumer_root, check=False),
             ),
         )
         tm.that(u.Cli.process_succeeded(consumer.outcome), eq=True, msg=consumer.stderr)

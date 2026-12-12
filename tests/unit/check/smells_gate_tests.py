@@ -91,7 +91,11 @@ class TestsFlextInfraSmellsGate:
             The resulting ``m.ConfigDocument``.
 
         """
-        output = tm.ok(u.Cli.run([c.Infra.QLTY_BINARY, "config", "show"], cwd=root))
+        output = tm.ok(
+            u.Cli.run(
+                [c.Infra.QLTY_BINARY, "config", "show"], m.Cli.RunRequest(cwd=root)
+            )
+        )
         path = root / "effective-qlty.yaml"
         path.write_text(output.stdout, encoding=c.DEFAULT_ENCODING)
         return tm.ok(u.Cli.config_load(path, expand_env=False))
@@ -321,7 +325,7 @@ class TestsFlextInfraSmellsGate:
 
     @staticmethod
     def _configure(root: Path) -> None:
-        tm.ok(u.Cli.run_checked(["git", "init", "-q", str(root)]))
+        tm.ok(u.Cli.run(["git", "init", "-q", str(root)], m.Cli.RunRequest()))
         config_dir = root / c.Infra.QLTY_CONFIG_DIRNAME
         config_dir.mkdir()
         generated_config = (

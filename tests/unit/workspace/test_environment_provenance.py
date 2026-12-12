@@ -236,7 +236,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
 
         """
         outcome = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     executable,
                     "-c",
@@ -247,9 +247,10 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
                         ".installed_toolchain_identity())\n"
                     ),
                 ),
-                cwd=site_packages.parent,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    cwd=site_packages.parent,
                     env={"PYTHONPATH": str(site_packages)},
+                    check=False,
                 ),
             ),
         )

@@ -65,9 +65,9 @@ class TestsFlextInfraMiseLockPublish:
                     self.PRIOR_LOCK, encoding=c.DEFAULT_ENCODING
                 )
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     [mise, "trust", str(directory / c.Infra.MISE_TOML_FILENAME)],
-                    options=m.Cli.ProcessOptions(env=self.environment(root)),
+                    m.Cli.RunRequest(env=self.environment(root)),
                 ),
             )
         template_root = u.Infra.codegen_templates_root(config.Infra.codegen)

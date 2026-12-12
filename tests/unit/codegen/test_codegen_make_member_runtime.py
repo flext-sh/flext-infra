@@ -168,11 +168,12 @@ class TestsFlextInfraCodegenMakeMemberRuntime:
             eq=str(workspace) if attached else "",
         )
         native = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (u.Tests.managed_uv(), "workspace", "dir", "--project", str(member)),
-                cwd=member,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    cwd=member,
                     remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
+                    check=False,
                 ),
             )
         )
@@ -219,10 +220,14 @@ class TestsFlextInfraCodegenMakeMemberRuntime:
         owner = tm.ok(u.Infra.runtime_owner_root(entry))
         u.Tests.provision_runtime_environment(owner)
         (entry / ".envrc.local").write_text(local, encoding="utf-8")
-        tm.ok(u.Cli.run_checked((c.Infra.CLI_DIRENV, "allow", str(entry)), cwd=entry))
+        tm.ok(
+            u.Cli.run(
+                (c.Infra.CLI_DIRENV, "allow", str(entry)), m.Cli.RunRequest(cwd=entry)
+            )
+        )
         try:
             process = tm.ok(
-                u.Cli.run_raw(
+                u.Cli.run(
                     (
                         c.Infra.CLI_DIRENV,
                         # Enter the directory as a shell does: direnv 2.37
@@ -232,15 +237,19 @@ class TestsFlextInfraCodegenMakeMemberRuntime:
                         ".",
                         *command,
                     ),
-                    cwd=entry,
-                    options=m.Cli.ProcessOptions(
+                    m.Cli.RunRequest(
+                        cwd=entry,
                         remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
+                        check=False,
                     ),
                 ),
             )
         finally:
             tm.ok(
-                u.Cli.run_checked((c.Infra.CLI_DIRENV, "deny", str(entry)), cwd=entry),
+                u.Cli.run(
+                    (c.Infra.CLI_DIRENV, "deny", str(entry)),
+                    m.Cli.RunRequest(cwd=entry),
+                ),
             )
         return process
 

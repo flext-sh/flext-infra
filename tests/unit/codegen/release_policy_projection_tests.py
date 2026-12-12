@@ -85,9 +85,9 @@ class TestsFlextInfraReleasePolicyProjection:
         seed = tmp_path / "seed"
         u.Tests.WorktreeFixture.self_named_project(seed, "fixture-project")
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "branch", "-m", u.Tests.integration_branch(owner)],
-                cwd=seed,
+                m.Cli.RunRequest(cwd=seed),
             ),
         )
         tm.ok(u.Infra.replace_project_version(seed, version))
@@ -98,9 +98,9 @@ class TestsFlextInfraReleasePolicyProjection:
         member = seed.rename(owner / "member")
         mise = tm.ok(u.Infra.managed_mise_self(Path(__file__).resolve().parents[3]))
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [str(mise), "trust", str(member / c.Infra.MISE_TOML_FILENAME)],
-                cwd=member,
+                m.Cli.RunRequest(cwd=member),
             ),
         )
         u.Tests.WorktreeFixture.attach_submodule(
@@ -110,9 +110,8 @@ class TestsFlextInfraReleasePolicyProjection:
             relative_path="member",
         )
         tm.ok(
-            u.Cli.run_checked(
-                [c.Infra.GIT, "submodule", "absorbgitdirs"],
-                cwd=owner,
+            u.Cli.run(
+                [c.Infra.GIT, "submodule", "absorbgitdirs"], m.Cli.RunRequest(cwd=owner)
             ),
         )
         destination = member / "config" / "infra.yaml"
@@ -143,18 +142,30 @@ class TestsFlextInfraReleasePolicyProjection:
         u.Tests.commit_git_changes(member, "chore: retain generated closure policy")
         standalone = tmp_path / "standalone"
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "clone", "--no-hardlinks", str(member), str(standalone)],
-                cwd=tmp_path,
+                m.Cli.RunRequest(cwd=tmp_path),
             ),
         )
-        tm.ok(u.Cli.run_checked([c.Infra.GIT, "checkout", "--detach"], cwd=standalone))
+        tm.ok(
+            u.Cli.run(
+                [c.Infra.GIT, "checkout", "--detach"], m.Cli.RunRequest(cwd=standalone)
+            )
+        )
         tm.fail((standalone / ".gitmodules").exists())
         tm.that((standalone / "config" / "infra.yaml").read_text(), eq=staged)
         u.Tests.checkout_integration(standalone)
-        tm.ok(u.Cli.run_checked([c.Infra.GIT, "tag", f"v{version}"], cwd=standalone))
+        tm.ok(
+            u.Cli.run(
+                [c.Infra.GIT, "tag", f"v{version}"], m.Cli.RunRequest(cwd=standalone)
+            )
+        )
         u.Tests.merge_pull_request(standalone, "feat!: opaque historical feature")
-        tm.ok(u.Cli.run_checked([c.Infra.GIT, "checkout", "--detach"], cwd=standalone))
+        tm.ok(
+            u.Cli.run(
+                [c.Infra.GIT, "checkout", "--detach"], m.Cli.RunRequest(cwd=standalone)
+            )
+        )
         tm.that(u.Tests.run_release_main(standalone, "--phase", "plan"), eq=0)
         report = standalone / ".reports" / "release" / c.Infra.RELEASE_PLAN_FILENAME
         plan = m.Infra.ReleasePlan.model_validate_json(
@@ -171,14 +182,14 @@ class TestsFlextInfraReleasePolicyProjection:
         root = tmp_path / "external"
         u.Tests.WorktreeFixture.self_named_project(root, "fixture-project")
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     c.Infra.GIT,
                     "branch",
                     "-m",
                     config.Infra.codegen.branch_policy.integration_branch,
                 ],
-                cwd=root,
+                m.Cli.RunRequest(cwd=root),
             ),
         )
         staged = tm.not_none(
@@ -203,7 +214,9 @@ class TestsFlextInfraReleasePolicyProjection:
             root, "chore: retain generated generic release policy"
         )
         version = tm.ok(u.Infra.current_workspace_version(root))
-        tm.ok(u.Cli.run_checked([c.Infra.GIT, "tag", f"v{version}"], cwd=root))
+        tm.ok(
+            u.Cli.run([c.Infra.GIT, "tag", f"v{version}"], m.Cli.RunRequest(cwd=root))
+        )
         u.Tests.merge_pull_request(root, "feat: independent consumer capability")
         tm.that(u.Tests.run_release_main(root, "--phase", "plan"), eq=0)
         report = root / ".reports" / "release" / c.Infra.RELEASE_PLAN_FILENAME

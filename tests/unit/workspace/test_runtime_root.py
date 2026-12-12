@@ -190,7 +190,7 @@ class TestsFlextInfraRuntimeRoot:
             origin.mkdir()
             u.Tests.initialize_git_repo(origin)
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     (
                         "git",
                         "-c",
@@ -200,7 +200,7 @@ class TestsFlextInfraRuntimeRoot:
                         str(origin),
                         "member",
                     ),
-                    cwd=workspace,
+                    m.Cli.RunRequest(cwd=workspace),
                 ),
             )
             project = workspace / "member"
@@ -262,7 +262,7 @@ class TestsFlextInfraRuntimeRoot:
         u.Tests.initialize_git_repo(workspace)
         u.Tests.initialize_git_repo(origin)
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 (
                     "git",
                     "-c",
@@ -272,7 +272,7 @@ class TestsFlextInfraRuntimeRoot:
                     str(origin),
                     "member",
                 ),
-                cwd=workspace,
+                m.Cli.RunRequest(cwd=workspace),
             ),
         )
         member = workspace / "member"
