@@ -53,4 +53,4 @@ invalid:
   - |
     from typing import Literal
     class Model:
-        model_config = m.SettingsConfigDict(env_prefix="X_")
+        model_config = FlextSettingsConfig.SettingsConfigDict(env_prefix="X_")
