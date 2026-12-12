@@ -12,6 +12,7 @@ from __future__ import annotations
 import fcntl
 import json
 import os
+import signal
 import sys
 import time
 from datetime import UTC, datetime, timedelta
@@ -727,6 +728,122 @@ class TestsFlextInfraGateAdmission:
                 eq=c.Infra.GATE_ADMISSION_REFUSED_EXIT_CODE,
             )
             tm.that((tmp_path / f"{name}.started").exists(), eq=False)
+
+        @staticmethod
+        @pytest.mark.slow
+        def test_conflict_blocked_head_does_not_stall_other_workspaces(
+            tmp_path: Path,
+        ) -> None:
+            """A blocked head lets unrelated repos pass, but not its own overlap."""
+            environment = TestsFlextInfraGateAdmission._environment(tmp_path, "normal")
+            gate = c.Infra.GATE_ADMISSION_CHECK_CONVERGING
+            # Capacity is 2 (normal pressure). The holder is held/holder; the
+            # head is its parent (conflicts with the holder); the follower is a
+            # member of the head (conflicts with the head, not with the holder).
+            held = tmp_path / "held"
+            holder, follower = held / "holder", held / "follower"
+            other = tmp_path / "other"
+            for path in (holder, follower, other):
+                path.mkdir(parents=True)
+            processes = {
+                holder: TestsFlextInfraGateAdmission._gate_in(environment, gate, holder)
+            }
+            try:
+                TestsFlextInfraGateAdmission._await(
+                    holder / f"{gate}.started", processes[holder]
+                )
+                for root in (held, follower):
+                    processes[root] = TestsFlextInfraGateAdmission._gate_in(
+                        environment, gate, root
+                    )
+                    TestsFlextInfraGateAdmission._await_waiting(
+                        tmp_path, processes[root]
+                    )
+                processes[other] = TestsFlextInfraGateAdmission._gate_in(
+                    environment, gate, other
+                )
+                TestsFlextInfraGateAdmission._await(
+                    other / f"{gate}.started", processes[other]
+                )
+                tm.that((held / f"{gate}.started").exists(), eq=False)
+                tm.that((follower / f"{gate}.started").exists(), eq=False)
+                (holder / f"{gate}.release").write_text("", encoding="utf-8")
+                TestsFlextInfraGateAdmission._await(
+                    held / f"{gate}.started", processes[held]
+                )
+                # The follower conflicts with the now-admitted head, so it waits
+                # whatever the capacity; it runs only after the head leaves.
+                policy = FlextInfraConfig.fetch_global().Infra.gate_admission
+                time.sleep(2 * policy.poll_seconds + 1)
+                tm.that((follower / f"{gate}.started").exists(), eq=False)
+                (held / f"{gate}.release").write_text("", encoding="utf-8")
+                TestsFlextInfraGateAdmission._await(
+                    follower / f"{gate}.started", processes[follower]
+                )
+            finally:
+                for root, process in processes.items():
+                    if process.poll() is None:
+                        (root / f"{gate}.release").write_text("", encoding="utf-8")
+                    tm.ok(process.wait(timeout=_WAIT_SECONDS))
+
+        @staticmethod
+        @pytest.mark.slow
+        def test_dead_holder_ticket_does_not_refuse_its_repeat(tmp_path: Path) -> None:
+            """A killed holder's ticket is swept, so the same gate and repo enqueues."""
+            environment = TestsFlextInfraGateAdmission._environment(tmp_path, "normal")
+            gate = c.Infra.GATE_ADMISSION_CHECK_CONVERGING
+            root = tmp_path / "repo"
+            root.mkdir()
+            dead = TestsFlextInfraGateAdmission._gate_in(environment, gate, root)
+            TestsFlextInfraGateAdmission._await(root / f"{gate}.started", dead)
+            os.kill(dead.pid, signal.SIGKILL)
+            dead.wait(timeout=_WAIT_SECONDS)
+            (root / f"{gate}.started").unlink()
+            fresh = TestsFlextInfraGateAdmission._gate_in(environment, gate, root)
+            try:
+                TestsFlextInfraGateAdmission._await(root / f"{gate}.started", fresh)
+            finally:
+                (root / f"{gate}.release").write_text("", encoding="utf-8")
+                tm.ok(fresh.wait(timeout=_WAIT_SECONDS))
+
+        @staticmethod
+        @pytest.mark.slow
+        def test_duplicate_gate_on_a_live_workspace_is_refused(tmp_path: Path) -> None:
+            """A second enqueue of one gate and repository is refused, not queued."""
+            environment = TestsFlextInfraGateAdmission._environment(tmp_path, "normal")
+            gate = c.Infra.GATE_ADMISSION_CHECK_CONVERGING
+            first_root, other_root = tmp_path / "first", tmp_path / "other"
+            first_root.mkdir()
+            other_root.mkdir()
+            processes = {
+                first_root: TestsFlextInfraGateAdmission._gate_in(
+                    environment, gate, first_root
+                )
+            }
+            try:
+                TestsFlextInfraGateAdmission._await(
+                    first_root / f"{gate}.started", processes[first_root]
+                )
+                duplicate = TestsFlextInfraGateAdmission._gate_in(
+                    environment, gate, first_root
+                )
+                tm.that(
+                    tm.ok(duplicate.wait(timeout=_WAIT_SECONDS)),
+                    eq=c.Infra.GATE_ADMISSION_REFUSED_EXIT_CODE,
+                )
+                tm.that("gate admission: refused" in duplicate.stderr, eq=True)
+                tm.that(f"pid {processes[first_root].pid}" in duplicate.stderr, eq=True)
+                processes[other_root] = TestsFlextInfraGateAdmission._gate_in(
+                    environment, gate, other_root
+                )
+                TestsFlextInfraGateAdmission._await(
+                    other_root / f"{gate}.started", processes[other_root]
+                )
+            finally:
+                for root, process in processes.items():
+                    if process.poll() is None:
+                        (root / f"{gate}.release").write_text("", encoding="utf-8")
+                    tm.ok(process.wait(timeout=_WAIT_SECONDS))
 
         @staticmethod
         @pytest.mark.slow

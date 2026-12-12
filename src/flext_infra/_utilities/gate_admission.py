@@ -4,10 +4,15 @@ Every heavy gate on one host joins one queue under the user's state home.
 A ticket's owner holds an exclusive liveness lock for its whole life, so a
 dead owner frees its slot the moment any waiter looks, and a live owner is
 never reclaimed: its heartbeat renews for the whole declared budget but is
-diagnostic, never ownership. Admission is strict FIFO and capacity follows
-the host-pressure level the host-budget owner publishes. A full-weight run
-that succeeded in a checkout is refused before it queues while its declared
-repeat window is open.
+diagnostic, never ownership. Admission is FIFO within a workspace: a waiter
+held back only by a workspace conflict with a holder, or by an earlier waiter
+of an overlapping workspace, never stalls waiters of unrelated workspaces,
+and never lets a later overlapping waiter pass it, so the blocked head is
+admitted first once its holder leaves. Capacity follows the host-pressure
+level the host-budget owner publishes. A second run of one gate on one
+workspace is refused while a live ticket for it exists, admitted or waiting.
+A full-weight run that succeeded in a checkout is refused before it queues
+while its declared repeat window is open.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -521,6 +526,7 @@ class FlextInfraUtilitiesGateAdmission:
 
         """
         with cls._queue_lock(root):
+            cls._refuse_duplicate(root, gate, repository)
             counter = root / c.Infra.GATE_ADMISSION_SEQUENCE_FILE
             sequence = (
                 int(counter.read_text(encoding=c.DEFAULT_ENCODING))
@@ -548,6 +554,31 @@ class FlextInfraUtilitiesGateAdmission:
         return ticket, liveness
 
     @classmethod
+    def _refuse_duplicate(cls, root: Path, gate: str, repository: Path) -> None:
+        """Refuse a second run of one gate on one workspace while one is live.
+
+        Must run under the queue lock.
+
+        Raises:
+            SystemExit: With the refusal status when a live ticket for the
+                same gate and repository exists, admitted or waiting.
+
+        """
+        target = Path(repository).resolve()
+        # No own ticket exists yet: ``root`` is a directory, never a ticket.
+        for record in cls._sweep(root, own=root):
+            if record.gate == gate and Path(record.repository).resolve() == target:
+                u.Cli.emit_raw(
+                    f"gate admission: refused {gate} in {repository}: the same "
+                    f"gate is already live on this workspace (ticket sequence "
+                    f"{record.sequence}, pid {record.pid}); a duplicate run "
+                    "would only clog the queue.\n"
+                    "This refusal is a failure, never a pass (FLEXT ADR-032).\n",
+                    error=True,
+                )
+                raise SystemExit(c.Infra.GATE_ADMISSION_REFUSED_EXIT_CODE)
+
+    @classmethod
     def _await_admission(
         cls,
         root: Path,
@@ -557,6 +588,12 @@ class FlextInfraUtilitiesGateAdmission:
         wait_seconds: float | None,
     ) -> m.Infra.GateTicket:
         """Wait in FIFO order until a slot is free for this ticket.
+
+        A waiter is admitted when a slot is free, it has no workspace conflict
+        with any holder, and every waiter ahead of it is itself held back by a
+        workspace conflict with a holder and does not conflict with it. A
+        conflict-blocked head therefore never stalls unrelated workspaces,
+        while waiters of one workspace keep their order.
 
         Returns:
             The admitted ticket.
@@ -602,9 +639,9 @@ class FlextInfraUtilitiesGateAdmission:
                     None,
                 )
                 if (
-                    waiting[0].sequence == mine.sequence
-                    and len(holders) < capacity
+                    len(holders) < capacity
                     and blocked is None
+                    and cls._ahead_clear(mine, waiting, holders)
                 ):
                     now = datetime.now(UTC)
                     admitted = mine.model_copy(
@@ -639,6 +676,34 @@ class FlextInfraUtilitiesGateAdmission:
                 msg = f"{state} (wait of {wait_seconds}s expired)"
                 raise TimeoutError(msg)
             time.sleep(policy.poll_seconds)
+
+    @classmethod
+    def _ahead_clear(
+        cls,
+        mine: m.Infra.GateTicket,
+        waiting: list[m.Infra.GateTicket],
+        holders: list[m.Infra.GateTicket],
+    ) -> bool:
+        """Whether every waiter ahead of ``mine`` may be passed.
+
+        Returns:
+            True when each earlier waiter is held back by a workspace conflict
+            with a holder or with a waiter ahead of it, and does not conflict
+            with ``mine`` itself.
+
+        """
+        return all(
+            any(
+                cls._workspace_conflict(record, other)
+                for other in (
+                    *holders,
+                    *(w for w in waiting if w.sequence < record.sequence),
+                )
+            )
+            and not cls._workspace_conflict(mine, record)
+            for record in waiting
+            if record.sequence < mine.sequence
+        )
 
     @staticmethod
     def _workspace_overlap(left: str, right: str) -> bool:
