@@ -5,8 +5,7 @@ repos:
     hooks:
     # Each hook invokes its declared public verb once, without parameters.
     # The Makefile reads prek's PREK_HOOK_STAGE: commit rows run setup, then
-    # check with only the fast commit-stage gates; pre-push rows run their
-    # complete declared verbs.
+    # check with only the fast commit-stage gates.
 
 
 
