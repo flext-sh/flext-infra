@@ -5,7 +5,7 @@ A ticket's owner holds an exclusive liveness lock for its whole life, so a
 dead owner frees its slot the moment any waiter looks, and a live owner is
 never reclaimed while its heartbeat, renewed for the whole declared budget,
 is younger than that budget; an older heartbeat marks a hung owner, which a
-waiter expires and sweeps. Admission is strict FIFO within each admission
+waiter expires and sweeps. Admission is FIFO within a workspace within each admission
 class: ``batch`` (every route but the commit hook's) and ``interactive`` (the
 commit hook's commit-stage check and its tests), each with its own declared
 capacity, so batch convergence never occupies a commit-hook slot and a batch
@@ -756,22 +756,22 @@ class FlextInfraUtilitiesGateAdmission:
                     else cls.gate_admission_hot(root)
                 )
                 # Workspace conflicts read every holder, whatever its class.
+                admitted = tuple(
+                    record for record in live.values() if record.admitted_at
+                )
                 blocked = next(
                     (
                         record
-                        for record in live.values()
-                        if record.admitted_at
-                        and FlextInfraUtilitiesGateAdmission._workspace_conflict(
-                            mine, record
-                        )
+                        for record in admitted
+                        if cls._workspace_conflict(mine, record)
                     ),
                     None,
                 )
                 if (
-                    waiting[0].sequence == mine.sequence
-                    and hot is None
+                    hot is None
                     and len(holders) < cls._class_capacity(kind)
                     and blocked is None
+                    and cls._may_pass_blocked_waiters(mine, waiting, admitted)
                 ):
                     if reported:
                         u.Cli.emit_raw(
@@ -913,6 +913,32 @@ class FlextInfraUtilitiesGateAdmission:
             f"{state} (wait of {wait_seconds}s expired for route {mine.gate} in "
             f"{mine.repository}; holder ages: {ages})"
         )
+
+    @classmethod
+    def _may_pass_blocked_waiters(
+        cls,
+        mine: m.Infra.GateTicket,
+        waiting: Sequence[m.Infra.GateTicket],
+        admitted: Sequence[m.Infra.GateTicket],
+    ) -> bool:
+        """Allow an unrelated waiter past an earlier workspace conflict.
+
+        Returns:
+            True when every earlier waiter in this class remains blocked
+            and its workspace does not conflict with this waiter.
+
+        """
+        earlier: list[m.Infra.GateTicket] = []
+        for record in waiting:
+            if record.sequence == mine.sequence:
+                return True
+            if cls._workspace_conflict(mine, record) or not (
+                any(cls._workspace_conflict(record, holder) for holder in admitted)
+                or any(cls._workspace_conflict(record, other) for other in earlier)
+            ):
+                return False
+            earlier.append(record)
+        return False
 
     @staticmethod
     def _workspace_overlap(left: str, right: str) -> bool:
