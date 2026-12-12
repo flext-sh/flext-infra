@@ -3770,7 +3770,10 @@ line. The body carries the member title and one link to
 `https://github.com/flext-sh/flext/blob/<ref>/docs/guides/<name>.md`, where `<ref>` is
 the governance reference the bundle captured for that scope; a scope without one fails
 before effects. The page changes only with the root title, the guide set or that
-reference, so a root body change publishes nothing in members. An attached member regenerates from the workspace source. A
+reference, so a root body change publishes nothing in members. The page is final
+before sealing: its body is wrapped at the member's configured Markdown width and its
+managed table of contents is already in place, so later normalization and the Markdown
+gates change no byte and the recorded digest stays valid. An attached member regenerates from the workspace source. A
 standalone checkout has no workspace source, so `make check` verifies each owned
 projection against its recorded digest instead: a hand-edited or unsealed
 projection fails closed and names the file. Guidance belongs in the workspace
@@ -4679,13 +4682,13 @@ and in an ai-hub worktree at `origin/dev` 16282de80 bound with
 process counts come from `strace -f -e trace=execve,chdir`, with one count per child
 PID and the failed `PATH` probes excluded, and do not depend on load.
 
-| Operation | Wall | Dominant cost |
-| --- | --- | --- |
-| superproject `make setup`, fresh worktree | 33.1 s | uv sync of 32 members, hook refresh per member |
-| ai-hub `make setup` | 43.1 s | uv sync and editable rebind |
-| ai-hub `make setup FLEXT=<worktree>` | 51.9 s | editable rebuild of 7 FLEXT distributions |
-| `ai-hub --help` | 3.9 s | import: flext-infra `c/t/m/u` 1.2 s, ai-hub `m` 0.8 s, flext-cli 0.4 s |
-| `ai-hub wip status` | 9.8 s | 424 Git/forge processes, import 3.4 s, `ai_hub.api` 1.4 s |
+| Operation                                 | Wall   | Dominant cost                                                          |
+| ----------------------------------------- | ------ | ---------------------------------------------------------------------- |
+| superproject `make setup`, fresh worktree | 33.1 s | uv sync of 32 members, hook refresh per member                         |
+| ai-hub `make setup`                       | 43.1 s | uv sync and editable rebind                                            |
+| ai-hub `make setup FLEXT=<worktree>`      | 51.9 s | editable rebuild of 7 FLEXT distributions                              |
+| `ai-hub --help`                           | 3.9 s  | import: flext-infra `c/t/m/u` 1.2 s, ai-hub `m` 0.8 s, flext-cli 0.4 s |
+| `ai-hub wip status`                       | 9.8 s  | 424 Git/forge processes, import 3.4 s, `ai_hub.api` 1.4 s              |
 
 Import findings (cProfile and `-X importtime` of `ai-hub --help`): every process
 that touches a flext-infra letter builds about 2,300 Pydantic classes
@@ -5241,7 +5244,11 @@ A reusable call passes `inputs.ref` and keeps its caller's
 matrix groups runs by workflow, event and ref without accessing a PR number.
 
 The shared `_fragments/toolchain_cache_paths.j2` manifest selects the immediate
-children of the uv and Mise directories before excluding `git-v*` and `shims`.
+children of the uv and Mise directories before excluding `git-v*` and `shims`,
+then re-selects `git-v*/db`: the locked Git objects stay cached for fixtures
+that materialize locked sources offline, while working-tree checkouts do not.
+A warm cache can install a locked Git dependency from its built wheel without
+fetching it, so the objects must travel with the cache.
 The [Actions cache resolver](https://github.com/actions/cache/blob/55cc8345863c7cc4c66a329aec7e433d2d1c52a9/dist/save-only/index.js#L43322)
 disables implicit descendants. Its [archive step](https://github.com/actions/cache/blob/55cc8345863c7cc4c66a329aec7e433d2d1c52a9/dist/save-only/index.js#L94082)
 passes the matched paths to tar. A matched parent would recursively archive even

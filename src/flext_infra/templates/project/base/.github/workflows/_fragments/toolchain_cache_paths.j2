@@ -1,5 +1,6 @@
             {{ make.clean.cache_dirs | join("\n            ") }}
             ~/.cache/uv/*
             !~/.cache/uv/git-v*
+            ~/.cache/uv/git-v*/db
             ~/.local/share/mise/*
             !~/.local/share/mise/shims
