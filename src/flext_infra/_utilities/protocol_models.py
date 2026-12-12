@@ -968,7 +968,9 @@ class FlextInfraUtilitiesModelsProtocol(
             )
             if facade is not None:
                 rendered[
-                    (package_dir / "protocols.py").relative_to(self.repository_root)
+                    (package_dir / c.Infra.PROTOCOLS_PY).relative_to(
+                        self.repository_root
+                    )
                 ] = facade
             self._source_apply_protocol_rewrites(package_dir, rendered)
             # Displaced authored Protocols retire in the candidate that composes
@@ -1843,7 +1845,7 @@ class FlextInfraUtilitiesModelsProtocol(
                 fails with ``ValueError``.
 
             """
-            destination = package_dir / "protocols.py"
+            destination = package_dir / c.Infra.PROTOCOLS_PY
             if not self.project.source_query(destination, "isfile"):
                 return None
             source = self.project.source_text(destination)
@@ -2118,7 +2120,7 @@ class FlextInfraUtilitiesModelsProtocol(
                 The nested namespace name, or ``None`` when the facade is flat.
 
             """
-            models = package_dir / "models.py"
+            models = package_dir / c.Infra.MODELS_PY
             if not self.project.source_query(models, "isfile"):
                 return None
             facade_name = (
@@ -3221,7 +3223,7 @@ class FlextInfraUtilitiesModelsProtocol(
             if (
                 resource is None
                 or not isinstance(resource, p.Infra.RopeFile)
-                or Path(resource.real_path).name != "models.py"
+                or Path(resource.real_path).name != c.Infra.MODELS_PY
             ):
                 return ()
             facade = FlextInfraUtilitiesRopeAnalysis.published_facade_owner(
@@ -3288,16 +3290,16 @@ class FlextInfraUtilitiesModelsProtocol(
                 for directory, children, files in self.project.source_walk(
                     namespace_root
                 ):
-                    if "models.py" not in files or "_models" not in children:
+                    if c.Infra.MODELS_PY not in files or "_models" not in children:
                         continue
                     model_name = self._source_facade_class_name(
-                        directory / "models.py", "m"
+                        directory / c.Infra.MODELS_PY, "m"
                     )
                     if not model_name.endswith("Models"):
                         msg = f"public model facade name is not canonical: {directory}"
                         raise ValueError(msg)
                     class_stem = model_name.removesuffix("Models")
-                    protocols = directory / "protocols.py"
+                    protocols = directory / c.Infra.PROTOCOLS_PY
                     if not self.project.source_query(protocols, "isfile"):
                         continue
                     if (
@@ -3340,20 +3342,26 @@ class FlextInfraUtilitiesModelsProtocol(
                     FlextInfraUtilitiesProjectDiscovery.root_namespace(
                         self.repository_root, child, source_project=self.project
                     )
-                    and self.project.source_query(directory / "models.py", "isfile")
+                    and self.project.source_query(
+                        directory / c.Infra.MODELS_PY, "isfile"
+                    )
                     and self.project.source_query(directory / "_models", "isdir")
-                    and self.project.source_query(directory / "protocols.py", "isfile")
+                    and self.project.source_query(
+                        directory / c.Infra.PROTOCOLS_PY, "isfile"
+                    )
                 ):
                     continue
                 model_name = self._source_facade_class_name(
-                    directory / "models.py", "m"
+                    directory / c.Infra.MODELS_PY, "m"
                 )
                 if not model_name.endswith("Models"):
                     msg = f"tier model facade name is not canonical: {directory}"
                     raise ValueError(msg)
                 class_stem = model_name.removesuffix("Models")
                 if (
-                    self._source_facade_class_name(directory / "protocols.py", "p")
+                    self._source_facade_class_name(
+                        directory / c.Infra.PROTOCOLS_PY, "p"
+                    )
                     != f"{class_stem}Protocols"
                 ):
                     msg = (
@@ -3395,7 +3403,9 @@ class FlextInfraUtilitiesModelsProtocol(
                 return None
             if not self.project.source_query(
                 package_dir / "_models", "isdir"
-            ) or not self.project.source_query(package_dir / "protocols.py", "isfile"):
+            ) or not self.project.source_query(
+                package_dir / c.Infra.PROTOCOLS_PY, "isfile"
+            ):
                 return None
             return (
                 package_dir,
@@ -3437,7 +3447,10 @@ class FlextInfraUtilitiesModelsProtocol(
             """
             facade_names = {
                 alias: self._source_facade_class_name(package_dir / module, alias)
-                for module, alias in (("models.py", "m"), ("protocols.py", "p"))
+                for module, alias in (
+                    (c.Infra.MODELS_PY, "m"),
+                    (c.Infra.PROTOCOLS_PY, "p"),
+                )
             }
             model_name = facade_names["m"]
             protocol_name = facade_names["p"]
