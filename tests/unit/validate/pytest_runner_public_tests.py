@@ -119,7 +119,7 @@ class TestsFlextInfraPytestRunner:
         tm.that(evidence.commit_sha, eq=original_head)
         tm.that(evidence.after_commit_sha, eq=advanced_head)
         tm.that(identity.head_oid, eq=advanced_head)
-        tm.that(evidence.dirty, eq=True)
+        tm.that(evidence.dirty, eq=False)
         tm.that(evidence.after_dirty, eq=True)
         tm.that(evidence.repository is not None, eq=has_origin)
         tm.that(tracked.read_text(encoding=c.DEFAULT_ENCODING), eq="during\n")
