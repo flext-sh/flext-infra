@@ -232,8 +232,24 @@ class TestsFlextInfraUtilitiesToolingFixture:
         return str(tm.ok(u.Infra.managed_mise_binary(c.Infra.UV, checkout)))
 
     @staticmethod
+    def workspace_source_root(checkout: Path) -> Path:
+        """Elect the workspace whose member sources a checkout's fixtures install.
+
+        The checkout's own runtime owner names that workspace: an attached
+        member resolves its superproject, while a standalone checkout or a
+        linked worktree owns itself. A linked worktree never borrows its
+        primary checkout's superproject, whose members sit at that rig's own
+        revisions and configuration rather than the code under test.
+
+        Returns:
+            The physical runtime owner of ``checkout``.
+
+        """
+        return tm.ok(u.Infra.runtime_owner_root(checkout)).resolve()
+
+    @classmethod
     @cache
-    def workspace_source_projects() -> Mapping[str, Path]:
+    def workspace_source_projects(cls) -> Mapping[str, Path]:
         """Map each workspace distribution to its source owner once per session.
 
         The workspace topology is read-only for the whole session, so every
@@ -244,27 +260,13 @@ class TestsFlextInfraUtilitiesToolingFixture:
             Each declared distribution and the checkout that owns its source.
 
         """
-        # A linked worktree is never a registered submodule: its primary
-        # checkout names the superproject that owns the sibling sources. The
-        # checkout under test stays its own source, never the primary's copy.
-        checkout = tm.not_none(u.Infra.project_root(Path(__file__)))
-        primary = tm.ok(
-            u.Infra.git_primary_worktree_root(
-                m.Infra.GitRepoRequest(repo_root=checkout)
-            )
-        ).primary_root.resolve()
-        source_root = tm.ok(
-            u.Infra.git_repository_root(m.Infra.GitRepoRequest(repo_root=primary))
-        ).repository_root
+        checkout = tm.not_none(u.Infra.project_root(Path(__file__))).resolve()
+        source_root = cls.workspace_source_root(checkout)
         specification = tm.ok(
             workspace.FlextInfraWorkspaceDetector.load_workspace_spec(source_root),
         )
         return {
-            repository.distribution: (
-                checkout
-                if (source_root / repository.path).resolve() == primary
-                else source_root / repository.path
-            )
+            repository.distribution: (source_root / repository.path).resolve()
             for repository in (specification.repository, *specification.subprojects)
         }
 

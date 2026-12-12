@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 
 from flext_cli import FlextCliProtocols
 
-from flext_infra._protocols import FlextInfraProtocolsBase
+from flext_infra._protocols import FlextInfraProtocolsBase, FlextInfraProtocolsMixins
 
 if TYPE_CHECKING:
     from flext_cli import p
@@ -59,13 +59,8 @@ class FlextInfraProtocolsScan:
             ...
 
     @runtime_checkable
-    class ScanViolation(FlextCliProtocols.BaseModel, Protocol):
+    class ScanViolation(FlextInfraProtocolsMixins.PositiveLineMixin, Protocol):
         """Structural data contract projected from the owning model."""
-
-        @property
-        def line(self) -> t.PositiveInt:
-            """Line number."""
-            ...
 
         @property
         def message(self) -> str:

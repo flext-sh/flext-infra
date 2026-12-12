@@ -31,6 +31,37 @@ class TestsFlextInfraSuiteRuntimeContract:
         tm.that(FlextCliSettings.fetch_global().cli_publish_durable, eq=False)
 
     @staticmethod
+    def test_member_lane_sources_never_come_from_its_primary_workspace(
+        tmp_path: Path,
+    ) -> None:
+        """A linked member lane owns its sources; the attached member inherits."""
+        rig = u.Tests.git_repository(tmp_path, "rig")
+        (rig / c.PYPROJECT_FILENAME).write_text(
+            '[project]\nname = "rig"\nversion = "0.1.0"\n',
+            encoding=c.DEFAULT_ENCODING,
+        )
+        source = u.Tests.git_repository(tmp_path, "member-source")
+        u.Tests.git_add_submodule(rig, source, "member")
+        lane = u.Tests.git_linked_lane(tmp_path, rig / "member", "member-lane")
+
+        tm.that(u.Tests.workspace_source_root(lane), eq=lane.resolve())
+        tm.that(u.Tests.workspace_source_root(rig / "member"), eq=rig.resolve())
+
+    @staticmethod
+    def test_checkout_sources_stay_inside_its_runtime_owner() -> None:
+        """Fixture dependency sources never leave the checkout's own workspace."""
+        checkout = tm.not_none(u.Infra.project_root(Path(__file__))).resolve()
+        owner = u.Tests.workspace_source_root(checkout)
+        sources = u.Tests.workspace_source_projects()
+
+        tm.that(checkout.is_relative_to(owner), eq=True)
+        tm.that(checkout in sources.values(), eq=True)
+        tm.that(
+            all(source.is_relative_to(owner) for source in sources.values()),
+            eq=True,
+        )
+
+    @staticmethod
     def _provisioned_dependency(
         parent: Path, session_runtime: p.Tests.SessionRuntime
     ) -> Path:
