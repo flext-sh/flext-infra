@@ -15,6 +15,10 @@ at the first defect, that what runs is what the lock pins:
 5. runtime lint inventory — every executable declared by ``c.Infra.LINT_TOOLS``
    exists in the invoking virtual environment, never a host PATH substitute.
 
+A secret-bound tool whose ``credential_environment`` variable is empty is
+reported ``NOT EXECUTED`` (never proven, never green) and blocks nothing
+(ADR-025 amendment 2026-12-12).
+
 There is no fallback, retry, or warning-only mode.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
@@ -462,13 +466,24 @@ class FlextInfraCodegenMiseToolchainProof(FlextInfraCodegenExecution[bool]):
                 ),
             ),
         )
-        host_os = platform_name.value.split("-", maxsplit=1)[0]
+        dormant = u.Infra.mise_dormant_credentials(toolchain.tools, os.environ)
+        for name, variable in dormant.items():
+            self.logger.info(
+                "mise_toolchain_not_executed",
+                tool=name,
+                verdict="NOT EXECUTED",
+                credential_environment=variable,
+            )
         declared = (
             *runtime_entries,
             *(
                 entry
                 for entry in toolchain.tools
-                if not entry.os or host_os in entry.os
+                if entry.name not in dormant
+                and (
+                    not entry.os
+                    or platform_name.value.split("-", maxsplit=1)[0] in entry.os
+                )
             ),
         )
         order = u.Cli.dag_order({

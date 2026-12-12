@@ -216,10 +216,10 @@ class TestsFlextInfraDiscoveryInfraDiscoveryEdgeCases:
         )
 
     @staticmethod
-    def test_find_all_pyproject_files_with_nonexistent_path() -> None:
+    def test_find_all_pyproject_files_with_nonexistent_path(tmp_path: Path) -> None:
         """Test find all pyproject files with nonexistent path."""
         service = u.Infra()
-        nonexistent = Path("/nonexistent/path/to/workspace")
+        nonexistent = tmp_path / "nonexistent" / "path" / "to" / "workspace"
         result = service.find_all_pyproject_files(nonexistent)
         tm.ok(result, eq=[])
 
@@ -277,32 +277,13 @@ class TestsFlextInfraDiscoveryInfraDiscoveryEdgeCases:
     ) -> None:
         """A subdirectory discovery cannot list is skipped, not fatal.
 
-        The subdirectory lies beyond ``PATH_MAX``, so listing it fails with
-        ``ENAMETOOLONG`` for every user, root included; permission bits would
-        not stop root. The tree is built with ``dir_fd``-relative calls.
+        The subdirectory lies beyond ``PATH_MAX`` (``ENAMETOOLONG`` for every
+        user, root included).
         """
         service = u.Infra()
-        segment = "d" * 200
-        depth = os.pathconf(tmp_path, "PC_PATH_MAX") // (len(segment) + 1) + 1
-        descriptor = os.open(tmp_path, os.O_RDONLY | os.O_DIRECTORY)
-        try:
-            for _ in range(depth):
-                os.mkdir(segment, dir_fd=descriptor)
-                child = os.open(
-                    segment, os.O_RDONLY | os.O_DIRECTORY, dir_fd=descriptor
-                )
-                os.close(descriptor)
-                descriptor = child
-            pyproject = os.open(
-                c.PYPROJECT_FILENAME,
-                os.O_WRONLY | os.O_CREAT | os.O_EXCL,
-                0o644,
-                dir_fd=descriptor,
-            )
-            os.write(pyproject, b"[project]\nname='blocked'\n")
-            os.close(pyproject)
-        finally:
-            os.close(descriptor)
+        u.Tests.write_beyond_path_max(
+            tmp_path, c.PYPROJECT_FILENAME, b"[project]\nname='blocked'\n"
+        )
 
         result = service.find_all_pyproject_files(tmp_path)
 

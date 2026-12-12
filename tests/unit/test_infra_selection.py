@@ -189,9 +189,11 @@ class TestsFlextInfraInfraSelection:
         tm.fail(result, has="unknown projects")
 
     @staticmethod
-    def test_resolve_projects_discovery_failure(selector: type[u.Infra]) -> None:
+    def test_resolve_projects_discovery_failure(
+        selector: type[u.Infra], tmp_path: Path
+    ) -> None:
         """Test handling discovery failure with non-existent path."""
-        result = selector.resolve_projects(Path("/nonexistent/path"), ["alpha"])
+        result = selector.resolve_projects(tmp_path / "nonexistent" / "path", ["alpha"])
         tm.fail(result)
 
     @staticmethod

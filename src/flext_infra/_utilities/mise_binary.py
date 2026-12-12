@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import os
 import shutil
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -76,6 +77,28 @@ class FlextInfraUtilitiesMiseBinary:
         )
 
     @staticmethod
+    def mise_dormant_credentials(
+        tools: Sequence[p.Infra.MiseToolEntry],
+        environment: Mapping[str, str],
+    ) -> Mapping[str, str]:
+        """Name the secret-bound tools whose credential variable is empty.
+
+        A secret-bound tool (ADR-025 amendment 2026-12-12) is executed only
+        while its one ``credential_environment`` variable is non-empty in
+        ``environment``; otherwise it is dormant and reported NOT EXECUTED.
+
+        Returns:
+            Each dormant tool name mapped to its missing variable.
+
+        """
+        return {
+            tool.name: tool.credential_environment
+            for tool in tools
+            if tool.credential_environment is not None
+            and not environment.get(tool.credential_environment, "")
+        }
+
+    @staticmethod
     def resolve_declared_tools(owner_root: Path) -> p.Result[tuple[Path, ...]]:
         """Resolve the declared tools the committed runtime actually projects.
 
@@ -90,7 +113,13 @@ class FlextInfraUtilitiesMiseBinary:
 
         """
         resolved: list[Path] = []
-        for tool in config.Infra.codegen.toolchain.tools:
+        tools = config.Infra.codegen.toolchain.tools
+        dormant = FlextInfraUtilitiesMiseBinary.mise_dormant_credentials(
+            tools, os.environ
+        )
+        for tool in tools:
+            if tool.name in dormant:
+                continue
             outcome = FlextInfraUtilitiesMiseBinary.managed_mise_binary(
                 tool.name, owner_root
             )
