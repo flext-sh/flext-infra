@@ -347,12 +347,24 @@ class FlextInfraModelsGit(
         ignored: Annotated[int, m.Field(ge=0, description="Ignored paths Git reported")]
         regenerable_bytecode: Annotated[
             int,
-            m.Field(ge=0, description="Bytecode removed beside its tracked source"),
+            m.Field(ge=0, description="Bytecode removed beside its Python source"),
         ]
         regenerable_cache: Annotated[
             int,
             m.Field(ge=0, description="Files removed under an authenticated cache tag"),
         ]
+        regenerable_declared: Annotated[
+            int,
+            m.Field(
+                ge=0, description="Ignored files covered by the project declaration"
+            ),
+        ] = 0
+        retained_elsewhere: Annotated[
+            int,
+            m.Field(
+                ge=0, description="Ignored copies and links retained outside the lane"
+            ),
+        ] = 0
         preserved: Annotated[
             tuple[str, ...],
             m.Field(description="Paths that block retirement until preserved"),
@@ -364,7 +376,11 @@ class FlextInfraModelsGit(
                 msg = f"duplicate preserved path in receipt for {self.root}"
                 raise ValueError(msg)
             classified = (
-                self.regenerable_bytecode + self.regenerable_cache + len(self.preserved)
+                self.regenerable_bytecode
+                + self.regenerable_cache
+                + self.regenerable_declared
+                + self.retained_elsewhere
+                + len(self.preserved)
             )
             if classified != self.ignored:
                 msg = (
@@ -377,11 +393,21 @@ class FlextInfraModelsGit(
         @property
         def summary(self) -> str:
             """One line that shows the balance of this receipt."""
+            declared = (
+                f"{self.regenerable_declared} declared derived + "
+                if self.regenerable_declared
+                else ""
+            )
+            retained = (
+                f"{self.retained_elsewhere} retained elsewhere + "
+                if self.retained_elsewhere
+                else ""
+            )
             return (
                 f"{self.root}: {self.ignored} ignored = "
                 f"{self.regenerable_bytecode} bytecode + "
                 f"{self.regenerable_cache} cache-tag removed + "
-                f"{len(self.preserved)} preserved"
+                f"{declared}{retained}{len(self.preserved)} preserved"
             )
 
     class GitFingerprintInputsReport(m.ContractModel):

@@ -67,6 +67,7 @@ def queue(tmp_path: Path) -> Generator[Path]:
         "XDG_STATE_HOME": str(tmp_path / "state"),
         c.Infra.GATE_ADMISSION_PRESSURE_FILE_ENV: None,
         c.Infra.GATE_ADMISSION_TICKET_ENV: None,
+        c.Infra.GATE_REPEAT_HOOK_STAGE_ENV: None,
     }):
         FlextInfraConfig.reset_for_testing()
         directory = tmp_path / "state" / Path(*c.Infra.GATE_ADMISSION_STATE_PARTS)
@@ -267,15 +268,18 @@ class TestsFlextInfraGateAdmissionBudget:
 
     @staticmethod
     def _wait_for_slot(
-        tmp_path: Path, load: float, wait_seconds: float = _WAIT_SECONDS
+        tmp_path: Path,
+        load: float,
+        wait_seconds: float = _WAIT_SECONDS,
+        gate: str = "check",
     ) -> None:
         """Queue one read-only gate behind the planted holders; return if admitted."""
         TestsFlextInfraGateAdmissionHolder.declare_load(tmp_path, load)
-        with u.Infra.gate_admitted("check", tmp_path, None, wait_seconds=wait_seconds):
+        with u.Infra.gate_admitted(gate, tmp_path, None, wait_seconds=wait_seconds):
             return
 
     @staticmethod
-    def test_a_hot_host_admits_nobody_until_the_wait_expires(
+    def test_a_hot_host_holds_a_batch_waiter_until_the_wait_expires(
         tmp_path: Path,
     ) -> None:
         """Load per host CPU above the ceiling holds a waiter even with no holder."""
@@ -287,6 +291,22 @@ class TestsFlextInfraGateAdmissionBudget:
             TestsFlextInfraGateAdmissionBudget._wait_for_slot(tmp_path, ceiling + _HOT)
         TestsFlextInfraGateAdmissionHolder.declare_load(tmp_path, _IDLE)
         tm.that(u.Infra.gate_admission_hot(tmp_path), eq=None)
+
+    @staticmethod
+    def test_the_pre_commit_hook_is_admitted_on_a_hot_host(
+        tmp_path: Path,
+    ) -> None:
+        """The projected pre-commit stage skips the hot check; others still wait."""
+        budget = FlextInfraConfig.fetch_global().Infra.execution_budget
+        hot = budget.load_per_cpu_ceiling + _HOT
+        wait = TestsFlextInfraGateAdmissionBudget._wait_for_slot
+        for gate in ("check", "tests"):
+            with _scoped_environment({
+                c.Infra.GATE_REPEAT_HOOK_STAGE_ENV: c.Infra.SETUP_PRE_COMMIT_STAGE
+            }):
+                wait(tmp_path, hot, gate=gate)
+            with u.Tests.raises(TimeoutError, match="above the admission ceiling"):
+                wait(tmp_path, hot, gate=gate)
 
     @staticmethod
     def test_load_per_cpu_divides_by_the_host_cpus(tmp_path: Path) -> None:
@@ -686,11 +706,16 @@ class TestsFlextInfraGateAdmissionClasses:
             return ticket.gate
 
     @classmethod
-    def test_a_commit_hook_gate_is_admitted_beside_full_batch_slots(
+    def test_a_commit_hook_gate_is_admitted_on_a_hot_host_beside_full_batch_slots(
         cls, queue: Path, tmp_path: Path
     ) -> None:
-        """Batch holders at capacity never hold the commit hook's check or tests."""
-        spec = FlextInfraConfig.fetch_global().Infra.gate_admission
+        """Hot-host pressure and full batch slots leave the projected hook eligible."""
+        infra = FlextInfraConfig.fetch_global().Infra
+        TestsFlextInfraGateAdmissionHolder.declare_load(
+            tmp_path, infra.execution_budget.load_per_cpu_ceiling + _HOT
+        )
+        tm.that(u.Infra.gate_admission_hot(queue) is not None, eq=True)
+        spec = infra.gate_admission
         locks = cls._fill(queue, spec.capacity, c.Infra.VERB_CHECK_FULL)
         try:
             with _scoped_environment(_hook_marker("interactive")):
