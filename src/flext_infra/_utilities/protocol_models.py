@@ -844,6 +844,7 @@ class FlextInfraUtilitiesModelsProtocol:
                 Path, list[tuple[ast.ClassDef, tuple[str, ...], ast.Module]]
             ] = {}
             self.source_field_cache: dict[str, tuple[_SourceFieldProjection, ...]] = {}
+            self.source_frozen_heir_bases: frozenset[str] | None = None
             # Invocation-local: a native resource's real path resolves once.
             self.resolved_paths: dict[str, Path] = {}
             self.source_model_protocol_routes: dict[str, str] = {}
@@ -3345,6 +3346,59 @@ class FlextInfraUtilitiesModelsProtocol:
                     frozen = config
             return frozen
 
+        def _source_read_only_projection(
+            self, route: str, binding: p.Infra.RopePyName
+        ) -> bool:
+            """Whether a model's contract projects its members read-only.
+
+            A frozen model's members are read-only. So are those of every model
+            a frozen projected model inherits (a mixin): its contract is the
+            frozen heir's protocol base, which a mutable member there would
+            make unsatisfiable, while a mutable model still satisfies a
+            read-only member.
+
+            Returns:
+                Whether the model's projected members are read-only.
+
+            """
+            if self.source_frozen_heir_bases is None:
+                self.source_frozen_heir_bases = self._source_collect_frozen_heir_bases()
+            return (
+                route in self.source_frozen_heir_bases
+                or self._source_effective_model_frozen(binding)
+            )
+
+        def _source_collect_frozen_heir_bases(self) -> frozenset[str]:
+            """Collect the routes of models a frozen projected model inherits.
+
+            Returns:
+                The declaring routes of every source ancestor of a frozen model.
+
+            """
+            routes: set[str] = set()
+            for classes in self.source_model_protocol_classes.values():
+                for node, path, tree in classes:
+                    if not self._source_effective_model_frozen(
+                        self.qualified_name(
+                            self.project,
+                            ".".join(path),
+                            module_name=self.source_module_names[id(tree)],
+                        )
+                    ):
+                        continue
+                    for ancestor in self._source_model_class(node, classes).get_mro()[
+                        1:
+                    ]:
+                        if (
+                            not self.py_class(ancestor)
+                            or ancestor.get_module().get_name().split(".", 1)[0]
+                            in c.Infra.MODEL_PROTOCOL_RUNTIME_BASE_ROOTS
+                        ):
+                            continue
+                        module_name, qualified = self._source_class_identity(ancestor)
+                        routes.add(f"{module_name}.{qualified}")
+            return frozenset(routes)
+
         def _source_model_package_exports(
             self, package_dir: Path, package_name: str
         ) -> dict[tuple[str, str], str]:
@@ -4170,7 +4224,10 @@ class FlextInfraUtilitiesModelsProtocol:
             node: ast.ClassDef,
             destination: Path,
             classes: list[tuple[ast.ClassDef, tuple[str, ...], ast.Module]],
-        ) -> tuple[tuple[str, dict[str, str], str | None, frozenset[str]], ...]:
+        ) -> tuple[
+            tuple[str, dict[str, tuple[str, str | None]], str | None, frozenset[str]],
+            ...,
+        ]:
             """Name the mirrored model bases a mirror inherits as protocols.
 
             A direct model base that owns a mirror is inherited by its protocol
@@ -4190,8 +4247,9 @@ class FlextInfraUtilitiesModelsProtocol:
                 source for candidate, _path, source in classes if candidate is node
             )
             module_name, qualified = self._source_class_identity(model)
-            frozen = self._source_effective_model_frozen(
-                self.qualified_name(self.project, qualified, module_name=module_name)
+            frozen = self._source_read_only_projection(
+                f"{module_name}.{qualified}",
+                self.qualified_name(self.project, qualified, module_name=module_name),
             )
             # A subscripted model base keeps its type arguments on the protocol
             # base, projected like any field annotation (model -> protocol).
@@ -4200,7 +4258,11 @@ class FlextInfraUtilitiesModelsProtocol:
                 for base in node.bases
                 if isinstance(base, ast.Subscript)
             }
-            bases: list[tuple[str, dict[str, str], str | None, frozenset[str]]] = []
+            bases: list[
+                tuple[
+                    str, dict[str, tuple[str, str | None]], str | None, frozenset[str]
+                ]
+            ] = []
             for ancestor in model.get_superclasses():
                 if not self.py_class(ancestor):
                     continue
@@ -4215,10 +4277,11 @@ class FlextInfraUtilitiesModelsProtocol:
                 target = self.source_model_protocol_destinations.get(route)
                 if target is None:
                     continue
-                if frozen and not self._source_effective_model_frozen(
+                if frozen and not self._source_read_only_projection(
+                    route,
                     self.qualified_name(
                         self.project, qualified, module_name=module_name
-                    )
+                    ),
                 ):
                     continue
                 fields, methods = self._source_mirror_base_members(route, target)
@@ -4280,11 +4343,12 @@ class FlextInfraUtilitiesModelsProtocol:
 
         def _source_mirror_base_members(
             self, route: str, target: Path
-        ) -> tuple[dict[str, str], frozenset[str]]:
+        ) -> tuple[dict[str, tuple[str, str | None]], frozenset[str]]:
             """Read the fields and methods a mirrored model base already owns.
 
             Returns:
-                The base's field annotations and its callable signatures.
+                The base's field annotations with their descriptions, and its
+                callable signatures.
 
             """
             siblings = self.source_model_protocol_classes[target]
@@ -4294,8 +4358,9 @@ class FlextInfraUtilitiesModelsProtocol:
                 if ".".join((self.source_module_names[id(tree)], *path)) == route
             )
             fields = {
-                projection.declaration.target.id: ast.unparse(
-                    projection.declaration.annotation
+                projection.declaration.target.id: (
+                    ast.unparse(projection.declaration.annotation),
+                    projection.description,
                 )
                 for projection in self.source_fields(declaration, siblings)
                 if isinstance(projection.declaration.target, ast.Name)
@@ -4398,19 +4463,25 @@ class FlextInfraUtilitiesModelsProtocol:
             node: ast.ClassDef,
             classes: list[tuple[ast.ClassDef, tuple[str, ...], ast.Module]],
             local_bases: tuple[
-                tuple[str, dict[str, str], str | None, frozenset[str]], ...
+                tuple[
+                    str, dict[str, tuple[str, str | None]], str | None, frozenset[str]
+                ],
+                ...,
             ],
         ) -> list[_SourceFieldProjection]:
             """Select the fields a contract declares instead of inheriting them.
+
+            A field the model redeclares with another annotation or
+            description stays declared.
 
             Returns:
                 The projected fields its mirrored bases do not already own.
 
             """
             inherited = {
-                field: annotation
+                field: member
                 for _base, fields, _import, _methods in local_bases
-                for field, annotation in fields.items()
+                for field, member in fields.items()
             }
             return [
                 projection
@@ -4419,7 +4490,10 @@ class FlextInfraUtilitiesModelsProtocol:
                     isinstance(projection.declaration.target, ast.Name)
                     and (
                         inherited.get(projection.declaration.target.id)
-                        == ast.unparse(projection.declaration.annotation)
+                        == (
+                            ast.unparse(projection.declaration.annotation),
+                            projection.description,
+                        )
                         # A root model's root type flows through its
                         # subscripted root base (``RootModel[X]``);
                         # redeclaring it overrides the base's member with an
@@ -4437,7 +4511,10 @@ class FlextInfraUtilitiesModelsProtocol:
             node: ast.ClassDef,
             classes: list[tuple[ast.ClassDef, tuple[str, ...], ast.Module]],
             local_bases: tuple[
-                tuple[str, dict[str, str], str | None, frozenset[str]], ...
+                tuple[
+                    str, dict[str, tuple[str, str | None]], str | None, frozenset[str]
+                ],
+                ...,
             ],
         ) -> list[str]:
             """Declare the members a model contract does not inherit from its bases.
@@ -5156,10 +5233,11 @@ class FlextInfraUtilitiesModelsProtocol:
             if route in self.source_field_cache:
                 return list(self.source_field_cache[route])
             model = self._source_model_class(node, classes)
-            frozen = self._source_effective_model_frozen(
+            frozen = self._source_read_only_projection(
+                route,
                 self.qualified_name(
                     self.project, ".".join(path), module_name=module_name
-                )
+                ),
             )
             model_base = self.qualified_name(
                 self.project, "BaseModel", module_name="pydantic"
@@ -5173,13 +5251,10 @@ class FlextInfraUtilitiesModelsProtocol:
                 # mixin's declared fields are effective model fields even
                 # though the mixin is outside the BaseModel MRO. Skip only the
                 # runtime/library bases (object, pydantic, typing, abc).
-                if ancestor.get_module().get_name().split(".", 1)[0] in {
-                    "builtins",
-                    "pydantic",
-                    "pydantic_core",
-                    "typing",
-                    "abc",
-                }:
+                if (
+                    ancestor.get_module().get_name().split(".", 1)[0]
+                    in c.Infra.MODEL_PROTOCOL_RUNTIME_BASE_ROOTS
+                ):
                     continue
                 declaration, ancestor_tree = self._source_register_ancestor(
                     ancestor, declarations

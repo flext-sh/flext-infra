@@ -2805,8 +2805,16 @@ regenerating unrelated project files.
 When Beads tracking is configured, `config/beads.yaml` owns the repository's ledger
 identity and declared wrapper for ownership reads. The generated `.beads/metadata.json`
 and `.beads/config.yaml` carry that identity and the catalog's storage contract.
-For a Gas City participant, the projection declares an inherited city endpoint,
-keeps `dolt.mode: server` and disables repository auto-start. Gas City owns the
+Gas City participation is opt-in only (operator order 2026-12-12): it is never a
+default, a prerequisite of setup, check, tests or CI, or a tool that setup
+installs or detects. A repository that uses Gas City declares
+`repository.gascity_enabled: true` in its own `config/codegen.yaml`. Without that
+declaration the projection carries only the bd keys (`issue_prefix`,
+`export.auto`, `backup.enabled`, `types.custom`), `.beads/metadata.json` records
+the storage mode, and bd owns its repository-local Dolt server with its own
+defaults. For an opted-in Gas City participant, the projection also declares an
+inherited city endpoint (`gc.endpoint_origin`, `gc.endpoint_status`), keeps
+`dolt.mode: server` and disables repository auto-start. Gas City then owns the
 endpoint mirror and server lifecycle; the client uses native discovery. The
 declared identity and endpoint mirror do not prove a live connection.
 
@@ -3325,11 +3333,12 @@ prefix for these verbs.
   host CPU, counted from `/proc/cpuinfo` so `PYTHON_CPU_COUNT` never changes it), `load_source`
   (the absolute path of the load-average file; it has one declaration, validated as
   absolute, and no model default) and `admission_wait_seconds`.
-  `Infra.gate_admission` declares the capacity (one run per host, the whole execution
-  budget), the heartbeat ceiling and the budgets of generation, modification and
-  `converge` (the extra budget a converging local check adds for its gen, fix and fmt
-  phases; operator order 2026-12-05). Check arms the largest declared budget of the
-  gates it runs; tests keep the deadline of the pytest runner.
+  `Infra.gate_admission` declares the batch `capacity`, the `interactive` class
+  (its own `capacity` and `admission_wait_seconds`), the heartbeat ceiling and the
+  budgets of generation, modification and `converge` (the extra budget a converging
+  local check adds for its gen, fix and fmt phases; operator order 2026-12-05).
+  Check arms the largest declared budget of the gates it runs; tests keep the
+  deadline of the pytest runner.
 - While the 1-minute load per host CPU read from `load_source` is above
   `load_per_cpu_ceiling`, or the host-pressure level of the published snapshot is
   not normal, the host is hot and no waiter is admitted, even with no holder. The
@@ -3359,9 +3368,30 @@ prefix for these verbs.
   built by `bounded_pool` reports the `share` each worker may still spend, and a
   worker that builds an inner pool passes it as `remaining`, so the workers times
   their inner pools stay within `min(max_parallel, process CPUs)`.
-- A converging local check is admitted as a mutating gate
-  (`check-converge`, `check-full-converge`); with one run per host, two of them
-  serialize.
+- Two admission classes share the queue, each with its own capacity and its own
+  FIFO ([ADR-032 amendment 2026-12-11][adr-032-interactive], item 3).
+  `interactive` is the commit hook's own traffic: the generated
+  `.pre-commit-config.yaml` passes the declared `make.admission.hook_admission`
+  Make variable (`FLEXT_GATE_ADMISSION_CLASS=interactive`) on its commit rows, and
+  under it the commit-stage check (`check`: primary, commit-stage gates, no
+  convergence) admits as `check-commit` and the incremental tests as
+  `tests-commit` (`c.Infra.GATE_ADMISSION_INTERACTIVE_FORMS`). Every other route is
+  `batch`. An interactive waiter counts only interactive holders and waiters, so
+  batch convergence, full forms and mod never hold a commit; a batch waiter counts
+  only batch holders, so it never takes an interactive slot, and a batch gate run
+  under the marker fails loud. Workspace conflicts and the hot-host rule still
+  read every holder. The interactive wait is `interactive.admission_wait_seconds`.
+- The classes never raise the host total. Each admitted run is a Make verb whose
+  pools and xdist workers are bounded by the CPUs the admission prelude exports
+  (`make.admission.max_processes`, or a verb override), and the configuration load
+  refuses `(capacity + interactive.capacity) × widest run` above
+  `execution_budget.max_parallel`. The declared values give `(1 + 1) × 2 = 4 ≤ 4`.
+  The interactive class is a queue, never a bypass: its routes keep their strict
+  budgets (the check's gate budget armed at admission, and the tests' native
+  2 s ordinary-test and 240 s suite deadlines from `tooling.yaml`).
+- A converging local check is admitted as a mutating batch gate
+  (`check-converge`, `check-full-converge`); with one batch run per host, two of
+  them serialize.
 - A waiter prints its position and the current holders on stderr each time they
   change, and is admitted only when a slot is free and no live ticket is ahead of it.
 - The budget is armed after admission through the flext-cli process deadline
@@ -6684,3 +6714,5 @@ analysis of 32 paths and 2,690 files, and produced
 counts. The output also references matches in example and test paths, so its comparison
 population is broader than the requested source roots. Findings require causal triage;
 exit 0 is not a clean-quality claim.
+
+[adr-032-interactive]: https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/032-host-wide-heavy-gate-admission.md#amendment-2026-12-11-the-holder-budget-is-enforced-independently-of-cooperation
