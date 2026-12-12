@@ -86,7 +86,10 @@ class TestsFlextInfraPytestProfile:
             "assert not tuple(output.parent.glob('.current.pstats.*.tmp'))\n"
         )
         result = tm.ok(
-            u.Cli.run_raw((sys.executable, "-c", script, str(output)), cwd=tmp_path)
+            u.Cli.run(
+                (sys.executable, "-c", script, str(output)),
+                m.Cli.RunRequest(check=False, cwd=tmp_path),
+            )
         )
         tm.that(
             result.outcome.raw_return_code,
@@ -131,9 +134,9 @@ class TestsFlextInfraPytestProfile:
             "assert pstats.Stats(str(output)).get_stats_profile().func_profiles\n"
         )
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (sys.executable, "-c", script, str(output)),
-                cwd=tmp_path,
+                m.Cli.RunRequest(check=False, cwd=tmp_path),
             ),
         )
         tm.that(
@@ -171,9 +174,9 @@ class TestsFlextInfraPytestProfile:
             + c.Infra.PYTEST_PROFILE_LAUNCHER
         )
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (sys.executable, "-c", script, str(output), str(tmp_path)),
-                cwd=tmp_path,
+                m.Cli.RunRequest(check=False, cwd=tmp_path),
             )
         )
         tm.ok(u.Cli.process_succeeded(result.outcome), msg=result.stderr)
@@ -208,16 +211,21 @@ class TestsFlextInfraPytestProfile:
             + c.Infra.PYTEST_PROFILE_LAUNCHER
         )
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
                     script,
                     str(capture / "suite.pstats"),
                 ),
-                cwd=tmp_path,
-                options=m.Cli.ProcessOptions(
-                    env={c.Infra.PYTEST_PROFILE_CHILD_ROOT_ENV: str(tmp_path)}
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=tmp_path,
+                    **dict(
+                        m.Cli.ProcessOptions(
+                            env={c.Infra.PYTEST_PROFILE_CHILD_ROOT_ENV: str(tmp_path)}
+                        )
+                    ),
                 ),
             )
         )
@@ -250,9 +258,9 @@ class TestsFlextInfraPytestProfile:
             "assert pstats.Stats(str(immutable)).get_stats_profile().func_profiles\n"
         )
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (sys.executable, "-c", script, str(output), str(immutable)),
-                cwd=tmp_path,
+                m.Cli.RunRequest(check=False, cwd=tmp_path),
             ),
         )
         tm.that(
@@ -325,12 +333,19 @@ class TestsFlextInfraPytestProfile:
                     tm.ok(process.wait(timeout=deadline))
         else:
             result = tm.ok(
-                u.Cli.run_raw(
+                u.Cli.run(
                     command,
-                    cwd=tmp_path,
-                    timeout=deadline,
-                    options=m.Cli.ProcessOptions(
-                        env={c.Infra.PYTEST_PROFILE_CHILD_ROOT_ENV: str(tmp_path)}
+                    m.Cli.RunRequest(
+                        check=False,
+                        cwd=tmp_path,
+                        timeout=deadline,
+                        **dict(
+                            m.Cli.ProcessOptions(
+                                env={
+                                    c.Infra.PYTEST_PROFILE_CHILD_ROOT_ENV: str(tmp_path)
+                                }
+                            )
+                        ),
                     ),
                 )
             )
@@ -562,20 +577,25 @@ class TestsFlextInfraPytestProfile:
             + "runpy.run_module('flext_infra._pytest.entry', run_name='__main__')\n"
         )
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (sys.executable, "-c", script, str(output)),
-                cwd=cached_runner_project,
-                timeout=policy.run_timeout_seconds,
-                options=m.Cli.ProcessOptions(
-                    env=u.Cli.process_env(
-                        overrides={
-                            c.Infra.PYTEST_ENV_REPOSITORY_ROOT: str(
-                                runner.repository_root
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=cached_runner_project,
+                    timeout=policy.run_timeout_seconds,
+                    **dict(
+                        m.Cli.ProcessOptions(
+                            env=u.Cli.process_env(
+                                overrides={
+                                    c.Infra.PYTEST_ENV_REPOSITORY_ROOT: str(
+                                        runner.repository_root
+                                    ),
+                                    c.Infra.PYTEST_ENV_TARGET: str(runner.target),
+                                    c.Infra.PYTEST_ENV_TARGET_SELECTION: str(target),
+                                    c.Infra.PYTEST_ENV_REPORTS: str(runner.reports),
+                                },
                             ),
-                            c.Infra.PYTEST_ENV_TARGET: str(runner.target),
-                            c.Infra.PYTEST_ENV_TARGET_SELECTION: str(target),
-                            c.Infra.PYTEST_ENV_REPORTS: str(runner.reports),
-                        },
+                        )
                     ),
                 ),
             ),
@@ -672,25 +692,30 @@ class TestsFlextInfraPytestProfile:
             + "runpy.run_module('flext_infra._pytest.entry', run_name='__main__')\n"
         )
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
                     script,
                     str(output),
                 ),
-                cwd=cached_runner_project,
-                timeout=policy.run_timeout_seconds,
-                options=m.Cli.ProcessOptions(
-                    env=u.Cli.process_env(
-                        overrides={
-                            c.Infra.PYTEST_ENV_REPOSITORY_ROOT: str(
-                                runner.repository_root
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=cached_runner_project,
+                    timeout=policy.run_timeout_seconds,
+                    **dict(
+                        m.Cli.ProcessOptions(
+                            env=u.Cli.process_env(
+                                overrides={
+                                    c.Infra.PYTEST_ENV_REPOSITORY_ROOT: str(
+                                        runner.repository_root
+                                    ),
+                                    c.Infra.PYTEST_ENV_TARGET: str(runner.target),
+                                    c.Infra.PYTEST_ENV_TARGET_SELECTION: str(target),
+                                    c.Infra.PYTEST_ENV_REPORTS: str(runner.reports),
+                                },
                             ),
-                            c.Infra.PYTEST_ENV_TARGET: str(runner.target),
-                            c.Infra.PYTEST_ENV_TARGET_SELECTION: str(target),
-                            c.Infra.PYTEST_ENV_REPORTS: str(runner.reports),
-                        },
+                        )
                     ),
                 ),
             ),

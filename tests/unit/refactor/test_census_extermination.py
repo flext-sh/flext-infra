@@ -231,11 +231,11 @@ class TestsFlextInfraCensusExtermination:
             census_kinds=frozenset({"helper"}),
         ) as (_aliases, _duplicates, shortest):
             by_target = {row.target: row for row in shortest}
-        tm.that(by_target["clone"].kind, eq="single-statement")
-        tm.that(by_target["clone"].canonical_form, eq="factory(value, 1)")
-        tm.that(by_target["clone"].cure, eq="inline-helper")
-        # A parameter evaluated more than once cannot be inlined safely.
-        tm.that("doubled" in by_target, eq=False)
+            tm.that(by_target["clone"].kind, eq="single-statement")
+            tm.that(by_target["clone"].canonical_form, eq="factory(value, 1)")
+            tm.that(by_target["clone"].cure, eq="inline-helper")
+            # A parameter evaluated more than once cannot be inlined safely.
+            tm.that("doubled" in by_target, eq=False)
 
     @staticmethod
     def test_canonical_rebinds_shells_and_entrypoints_are_lawful(

@@ -274,9 +274,15 @@ class TestsFlextInfraRopeContractCatalog:
                         "assert normalize(' AbC ') == 'abc'"
                     ),
                 ),
-                cwd=view_root,
-                options=m.Cli.ProcessOptions(
-                    env={"PYTHONPATH": str(view_root / c.Infra.DEFAULT_SRC_DIR)},
+                m.Cli.RunRequest(
+                    cwd=view_root,
+                    **dict(
+                        m.Cli.ProcessOptions(
+                            env={
+                                "PYTHONPATH": str(view_root / c.Infra.DEFAULT_SRC_DIR)
+                            },
+                        )
+                    ),
                 ),
             ).map(lambda consumer: u.Cli.process_succeeded(consumer.outcome))
 

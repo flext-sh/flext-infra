@@ -152,7 +152,7 @@ class TestsArtifactRuntime:
         # By default uv builds the wheel from its newly built sdist.
         build_selection = ("--wheel",) if archive_kind == "wheel" else ()
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     uv,
                     "build",
@@ -162,9 +162,10 @@ class TestsArtifactRuntime:
                     "--out-dir",
                     str(artifacts),
                 ],
-                cwd=repository.parent,
-                options=options,
-            ),
+                m.Cli.RunRequest.model_validate(
+                    options, from_attributes=True
+                ).model_copy(update={"cwd": repository.parent}),
+            ).map(lambda _: True),
         )
         if archive_kind == "sdist":
             tm.that(len(tuple(artifacts.glob("*.tar.gz"))), eq=1)
@@ -252,19 +253,22 @@ class TestsArtifactRuntime:
             ),
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [uv, "lock", "--python", sys.executable],
-                cwd=consumer,
-                options=consumer_options,
-            ),
+                m.Cli.RunRequest.model_validate(
+                    consumer_options, from_attributes=True
+                ).model_copy(update={"cwd": consumer}),
+            ).map(lambda _: True),
         )
         synced = tm.ok(
             u.Cli.run(
                 # uv compiles the consumer's bytecode in parallel at install;
                 # otherwise every probe process compiles it serially on import.
                 [uv, "sync", "--frozen", "--no-default-groups", "--compile-bytecode"],
-                cwd=consumer,
-                options=consumer_options,
+                m.Cli.RunRequest.model_validate({
+                    **dict(consumer_options),
+                    "cwd": consumer,
+                }),
             ),
         )
         python = environment / "bin" / c.Infra.PYTHON
@@ -354,7 +358,7 @@ class TestsArtifactRuntime:
             )
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     str(python),
                     "-I",
@@ -366,17 +370,19 @@ class TestsArtifactRuntime:
                     json.dumps(facades),
                     wheel.as_uri(),
                 ],
-                cwd=consumer,
-                options=consumer_options,
-            ),
+                m.Cli.RunRequest.model_validate(
+                    consumer_options, from_attributes=True
+                ).model_copy(update={"cwd": consumer}),
+            ).map(lambda _: True),
         )
         if subject == "infra":
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     [str(python), "-I", "-m", package_name, "--help"],
-                    cwd=consumer,
-                    options=consumer_options,
-                ),
+                    m.Cli.RunRequest.model_validate(
+                        consumer_options, from_attributes=True
+                    ).model_copy(update={"cwd": consumer}),
+                ).map(lambda _: True),
             )
         tm.that(
             (repository / c.PYPROJECT_FILENAME).read_bytes(),

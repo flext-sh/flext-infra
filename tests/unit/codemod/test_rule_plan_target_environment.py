@@ -28,7 +28,11 @@ class TestsFlextInfraRulePlanTargetEnvironment:
             'dependencies = ["pulumi-oci"]\n',
             encoding="utf-8",
         )
-        tm.ok(u.Cli.capture(["git", "init", "--quiet", str(project)]))
+        tm.ok(
+            u.Cli.run(["git", "init", "--quiet", str(project)], m.Cli.RunRequest()).map(
+                lambda output: output.stdout.strip()
+            )
+        )
         probe = (
             "from pathlib import Path\n"
             "from flext_infra import u\n"
@@ -42,8 +46,10 @@ class TestsFlextInfraRulePlanTargetEnvironment:
         observed = tm.ok(
             u.Cli.run(
                 (sys.executable, "-c", probe),
-                cwd=project,
-                options=m.Cli.ProcessOptions(env={"RUNTIME_ROOT": str(project)}),
+                m.Cli.RunRequest(
+                    cwd=project,
+                    **dict(m.Cli.ProcessOptions(env={"RUNTIME_ROOT": str(project)})),
+                ),
             )
         )
         tm.that(observed.stdout, has="target repository environment is not provisioned")

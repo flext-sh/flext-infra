@@ -83,10 +83,13 @@ class FlextInfraWorkspaceSetupIntegration:
         if selected.failure:
             return r[int].from_failure(selected)
         for root in roots:
-            authorized = u.Cli.run_live(
+            authorized = u.Cli.run(
                 (str(selected.value), "allow", str(root)),
-                cwd=root,
-                timeout=c.Infra.TIMEOUT_SHORT,
+                m.Cli.RunRequest(
+                    output=c.Cli.ProcessOutputMode.INHERIT,
+                    cwd=root,
+                    timeout=c.Infra.TIMEOUT_SHORT,
+                ),
             )
             if authorized.failure:
                 return r[int].from_failure(authorized)
@@ -160,7 +163,7 @@ class FlextInfraWorkspaceSetupIntegration:
         *,
         available: bool,
     ) -> p.Result[int]:
-        located = u.Cli.capture(
+        located = u.Cli.run(
             (
                 c.Infra.GIT,
                 "-C",
@@ -170,9 +173,8 @@ class FlextInfraWorkspaceSetupIntegration:
                 "--git-path",
                 "hooks",
             ),
-            cwd=checkout,
-            timeout=c.Infra.TIMEOUT_SHORT,
-        )
+            m.Cli.RunRequest(cwd=checkout, timeout=c.Infra.TIMEOUT_SHORT),
+        ).map(lambda output: output.stdout.strip())
         if located.failure:
             return r[int].from_failure(located)
         hooks = Path(located.value)
@@ -293,16 +295,56 @@ class FlextInfraWorkspaceSetupIntegration:
         validator = (
             f'"$(git rev-parse --show-toplevel)/{c.Infra.GIT_HOOK_VALIDATOR_RELPATH}"'
         )
-        invocation = f'PREK={runner} {validator} {shlex.quote(stage)} "$@" || exit $?'
-        if stage == c.Infra.SETUP_PRE_PUSH_STAGE:
-            invocation = (
+        quoted_stage = shlex.quote(stage)
+        invocation = f'PREK={runner} {validator} {quoted_stage} "$@"'
+        pre_push = stage == c.Infra.SETUP_PRE_PUSH_STAGE
+        if not foreign.strip():
+            # Nothing follows the managed section: this shell becomes the
+            # validator, which becomes the runner, so the prek process holding
+            # the shared cache lock is the hook itself and cannot be orphaned.
+            managed = (
+                f'PREK={runner}\nexport PREK\nexec {validator} {quoted_stage} "$@"\n'
+            )
+        else:
+            # Foreign sections run after the validator, so it cannot replace
+            # this shell; forward termination to the runner and reap it.
+            launch = (
                 'flext_hook_stdin="$(cat)"\n'
-                f"printf '%s\\n' \"$flext_hook_stdin\" | {invocation}\n"
+                f"printf '%s\\n' \"$flext_hook_stdin\" | {invocation} &\n"
+                if pre_push
+                else f"{invocation} &\n"
+            )
+            replay = (
                 'if [ -n "$flext_hook_stdin" ]; then\n'
                 "exec <<FLEXT_PRE_PUSH_STDIN\n"
                 "$flext_hook_stdin\n"
                 "FLEXT_PRE_PUSH_STDIN\n"
-                "else exec </dev/null; fi"
+                "else exec </dev/null; fi\n"
+                if pre_push
+                else ""
+            )
+            managed = (
+                "flext_hook_child=\n"
+                "flext_hook_stop=\n"
+                "flext_hook_forward() {\n"
+                '  if [ -n "$flext_hook_child" ]; then\n'
+                '    kill -TERM "$flext_hook_child" 2>/dev/null || :\n'
+                "  else\n"
+                "    flext_hook_stop=1\n"
+                "  fi\n"
+                "}\n"
+                "trap flext_hook_forward TERM INT HUP\n"
+                f"{launch}"
+                "flext_hook_child=$!\n"
+                'if [ -n "$flext_hook_stop" ]; then '
+                'kill -TERM "$flext_hook_child" 2>/dev/null || :; fi\n'
+                'wait "$flext_hook_child"\n'
+                "flext_hook_status=$?\n"
+                "flext_hook_child=\n"
+                "trap - TERM INT HUP\n"
+                'if [ "$flext_hook_status" -ne 0 ]; then '
+                'exit "$flext_hook_status"; fi\n'
+                f"{replay}"
             )
         return b"".join((
             c.Infra.SETUP_HOOK_SHEBANG,
@@ -310,8 +352,7 @@ class FlextInfraWorkspaceSetupIntegration:
             b": ",
             c.Infra.SETUP_HOOK_MARKER,
             b"; rerun make setup to refresh.\n",
-            invocation.encode(c.DEFAULT_ENCODING),
-            b"\n",
+            managed.encode(c.DEFAULT_ENCODING),
             c.Infra.SETUP_HOOK_END,
             b"\n",
             foreign,

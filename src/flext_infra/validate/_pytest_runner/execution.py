@@ -122,12 +122,16 @@ class FlextInfraPytestRunnerExecution(
                 selection_manifest=selection_manifest,
             )
         return (
-            u.Cli.run_to_file(
+            u.Cli.run(
                 command,
-                stdout_file,
-                cwd=self.repository_root,
-                options=options,
-            ),
+                m.Cli.RunRequest.model_validate({
+                    **dict(options),
+                    "cwd": self.repository_root,
+                    "check": False,
+                    "output": c.Cli.ProcessOutputMode.FILE,
+                    "output_file": stdout_file,
+                }),
+            ).map(lambda output: output.outcome),
             None,
         )
 
@@ -207,16 +211,18 @@ class FlextInfraPytestRunnerExecution(
             ),
         )
         return (
-            u.Cli.run_to_file(
+            u.Cli.run(
                 command,
-                stdout_file,
-                cwd=checkout,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    cwd=checkout,
+                    check=False,
+                    output=c.Cli.ProcessOutputMode.FILE,
+                    output_file=stdout_file,
                     live=options.live,
                     deadline=options.deadline,
                     isolation=isolation,
                 ),
-            ),
+            ).map(lambda output: output.outcome),
             output_inventory.root,
         )
 

@@ -49,7 +49,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenanceDeclarations:
                 msg=setup.stdout + setup.stderr,
             )
         locations = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [
                     str(u.Infra.runtime_python(root)),
                     "-c",
@@ -58,7 +58,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenanceDeclarations:
                         "print(json.dumps([sysconfig.get_path('purelib')]))"
                     ),
                 ],
-                cwd=root,
+                m.Cli.RunRequest(check=False, cwd=root),
             )
         )
         tm.that(

@@ -375,9 +375,7 @@ class TestsFlextInfraUtilitiesCodegen(
             options = m.Cli.ProcessOptions(env=probe_env)
         result = tm.ok(
             u.Cli.run(
-                [*command, *arguments],
-                options=options,
-                cwd=cwd,
+                [*command, *arguments], m.Cli.RunRequest(**dict(options), cwd=cwd)
             ),
         )
         return result.stdout.splitlines()

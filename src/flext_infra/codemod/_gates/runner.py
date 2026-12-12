@@ -12,7 +12,7 @@ import time
 from collections.abc import Sequence
 from pathlib import Path
 
-from flext_infra import m, p, r, u
+from flext_infra import c, m, p, r, u
 
 
 class FlextInfraModGateRunner:
@@ -56,12 +56,16 @@ class FlextInfraModGateRunner:
         )
         sys.stderr.flush()
         started = time.monotonic()
-        run = runner.run_to_file(
+        run = runner.run(
             (str(binary.value), *command[1:]),
-            stdout_file,
-            cwd=root,
-            options=m.Cli.ProcessOptions(stderr_file=stderr_file),
-        )
+            m.Cli.RunRequest(
+                cwd=root,
+                check=False,
+                output=c.Cli.ProcessOutputMode.FILE,
+                output_file=stdout_file,
+                stderr_file=stderr_file,
+            ),
+        ).map(lambda output: output.outcome)
         if run.failure:
             return r[p.Cli.ProcessOutcome].from_failure(run)
         outcome = run.value

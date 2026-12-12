@@ -1,9 +1,72 @@
 id: rewire-cli-run-variants
 snapshots:
+  "from flext_cli import m, u\noutcome = u.Cli.run(command, cwd=root)\n":
+    fixed: |
+      from flext_cli import m, u
+      outcome = u.Cli.run(command, m.Cli.RunRequest(cwd=root))
+    labels:
+    - source: u.Cli.run(command, cwd=root)
+      style: primary
+      start: 37
+      end: 65
+  "from flext_cli import m, u\noutcome = u.Cli.run(command, cwd=root, timeout=30, options=m.Cli.ProcessOptions())\n":
+    fixed: |
+      from flext_cli import m, u
+      outcome = u.Cli.run(command, m.Cli.RunRequest(cwd=root, timeout=30, **dict(m.Cli.ProcessOptions())))
+    labels:
+    - source: u.Cli.run(command, cwd=root, timeout=30, options=m.Cli.ProcessOptions())
+      style: primary
+      start: 37
+      end: 109
+  "from flext_cli import m, u\noutcome = u.Cli.run(command, options=launch_options)\n":
+    fixed: |
+      from flext_cli import m, u
+      outcome = u.Cli.run(command, m.Cli.RunRequest(**dict(launch_options)))
+    labels:
+    - source: u.Cli.run(command, options=launch_options)
+      style: primary
+      start: 37
+      end: 79
+  "from flext_cli import m, u\noutcome = u.Cli.run(command, options=m.Cli.ProcessOptions(env=environment), cwd=root)\n":
+    fixed: |
+      from flext_cli import m, u
+      outcome = u.Cli.run(command, m.Cli.RunRequest(**dict(m.Cli.ProcessOptions(env=environment)), cwd=root))
+    labels:
+    - source: u.Cli.run(command, options=m.Cli.ProcessOptions(env=environment), cwd=root)
+      style: primary
+      start: 37
+      end: 112
+  "from flext_cli import m, u\noutcome = u.Cli.run(command, timeout=30)\n":
+    fixed: |
+      from flext_cli import m, u
+      outcome = u.Cli.run(command, m.Cli.RunRequest(timeout=30))
+    labels:
+    - source: u.Cli.run(command, timeout=30)
+      style: primary
+      start: 37
+      end: 67
+  "from flext_cli import m, u\noutcome = u.Cli.run_checked(command, options=launch_options)\n":
+    fixed: |
+      from flext_cli import m, u
+      outcome = u.Cli.run(command, m.Cli.RunRequest(**dict(launch_options))).map(lambda _: True)
+    labels:
+    - source: u.Cli.run_checked(command, options=launch_options)
+      style: primary
+      start: 37
+      end: 87
+  "from flext_cli import m, u\noutcome = u.Cli.run_raw(command, cwd=root, options=m.Cli.ProcessOptions(**launch))\n":
+    fixed: |
+      from flext_cli import m, u
+      outcome = u.Cli.run(command, m.Cli.RunRequest(check=False, cwd=root, **dict(m.Cli.ProcessOptions(**launch))))
+    labels:
+    - source: u.Cli.run_raw(command, cwd=root, options=m.Cli.ProcessOptions(**launch))
+      style: primary
+      start: 37
+      end: 109
   "from flext_cli import u\noutcome = u.Cli.capture(\n    [c.Infra.GIT, \"rev-parse\", c.Infra.GIT_HEAD],\n    options=m.Cli.ProcessOptions(env=environment, input_data=payload),\n    cwd=root,\n)\n":
     fixed: |
       from flext_cli import u
-      outcome = u.Cli.run([c.Infra.GIT, "rev-parse", c.Infra.GIT_HEAD], m.Cli.RunRequest(env=environment, input_data=payload, cwd=root)).map(lambda output: output.stdout.strip())
+      outcome = u.Cli.run([c.Infra.GIT, "rev-parse", c.Infra.GIT_HEAD], m.Cli.RunRequest(**dict(m.Cli.ProcessOptions(env=environment, input_data=payload)), cwd=root)).map(lambda output: output.stdout.strip())
     labels:
     - source: |-
         u.Cli.capture(
@@ -14,33 +77,15 @@ snapshots:
       style: primary
       start: 34
       end: 185
-    - source: "[c.Infra.GIT, \"rev-parse\", c.Infra.GIT_HEAD]"
-      style: secondary
-      start: 53
-      end: 97
-    - source: |-
-        (
-            [c.Infra.GIT, "rev-parse", c.Infra.GIT_HEAD],
-            options=m.Cli.ProcessOptions(env=environment, input_data=payload),
-            cwd=root,
-        )
-      style: secondary
-      start: 47
-      end: 185
-    - source: from flext_cli import u
-      style: secondary
-      start: 0
-      end: 23
-    - source: |
-        from flext_cli import u
-        outcome = u.Cli.capture(
-            [c.Infra.GIT, "rev-parse", c.Infra.GIT_HEAD],
-            options=m.Cli.ProcessOptions(env=environment, input_data=payload),
-            cwd=root,
-        )
-      style: secondary
-      start: 0
-      end: 186
+  "from flext_cli import u\noutcome = u.Cli.capture(command, capture=False)\n":
+    fixed: |
+      from flext_cli import u
+      outcome = u.Cli.run(command, m.Cli.RunRequest(output=c.Cli.ProcessOutputMode.INHERIT)).map(lambda output: output.stdout.strip())
+    labels:
+    - source: u.Cli.capture(command, capture=False)
+      style: primary
+      start: 34
+      end: 71
   "from flext_cli import u\noutcome = u.Cli.capture(command, cwd=root)\n":
     fixed: |
       from flext_cli import u
@@ -50,23 +95,14 @@ snapshots:
       style: primary
       start: 34
       end: 66
-    - source: command
-      style: secondary
-      start: 48
-      end: 55
-    - source: (command, cwd=root)
-      style: secondary
-      start: 47
-      end: 66
-    - source: from flext_cli import u
-      style: secondary
-      start: 0
-      end: 23
-    - source: |
-        from flext_cli import u
-        outcome = u.Cli.capture(command, cwd=root)
-      style: secondary
-      start: 0
+  "from flext_cli import u\noutcome = u.Cli.run(command, capture=False)\n":
+    fixed: |
+      from flext_cli import u
+      outcome = u.Cli.run(command, m.Cli.RunRequest(output=c.Cli.ProcessOutputMode.INHERIT))
+    labels:
+    - source: u.Cli.run(command, capture=False)
+      style: primary
+      start: 34
       end: 67
   "from flext_cli import u\noutcome = u.Cli.run_bytes(command, cwd=root)\n":
     fixed: |
@@ -77,24 +113,6 @@ snapshots:
       style: primary
       start: 34
       end: 68
-    - source: command
-      style: secondary
-      start: 50
-      end: 57
-    - source: (command, cwd=root)
-      style: secondary
-      start: 49
-      end: 68
-    - source: from flext_cli import u
-      style: secondary
-      start: 0
-      end: 23
-    - source: |
-        from flext_cli import u
-        outcome = u.Cli.run_bytes(command, cwd=root)
-      style: secondary
-      start: 0
-      end: 69
   "from flext_cli import u\noutcome = u.Cli.run_checked(command, cwd=root)\n":
     fixed: |
       from flext_cli import u
@@ -104,28 +122,10 @@ snapshots:
       style: primary
       start: 34
       end: 70
-    - source: command
-      style: secondary
-      start: 52
-      end: 59
-    - source: (command, cwd=root)
-      style: secondary
-      start: 51
-      end: 70
-    - source: from flext_cli import u
-      style: secondary
-      start: 0
-      end: 23
-    - source: |
-        from flext_cli import u
-        outcome = u.Cli.run_checked(command, cwd=root)
-      style: secondary
-      start: 0
-      end: 71
   "from flext_cli import u\noutcome = u.Cli.run_checked(command, timeout=30, options=m.Cli.ProcessOptions(input_data=payload), cwd=root)\n":
     fixed: |
       from flext_cli import u
-      outcome = u.Cli.run(command, m.Cli.RunRequest(timeout=30, input_data=payload, cwd=root)).map(lambda _: True)
+      outcome = u.Cli.run(command, m.Cli.RunRequest(timeout=30, **dict(m.Cli.ProcessOptions(input_data=payload)), cwd=root)).map(lambda _: True)
     labels:
     - source: >-
         u.Cli.run_checked(command, timeout=30,
@@ -133,26 +133,6 @@ snapshots:
       style: primary
       start: 34
       end: 132
-    - source: command
-      style: secondary
-      start: 52
-      end: 59
-    - source: >-
-        (command, timeout=30, options=m.Cli.ProcessOptions(input_data=payload),
-        cwd=root)
-      style: secondary
-      start: 51
-      end: 132
-    - source: from flext_cli import u
-      style: secondary
-      start: 0
-      end: 23
-    - source: |
-        from flext_cli import u
-        outcome = u.Cli.run_checked(command, timeout=30, options=m.Cli.ProcessOptions(input_data=payload), cwd=root)
-      style: secondary
-      start: 0
-      end: 133
   "from flext_cli import u\noutcome = u.Cli.run_live(command, cwd=root)\n":
     fixed: |
       from flext_cli import u
@@ -162,51 +142,15 @@ snapshots:
       style: primary
       start: 34
       end: 67
-    - source: command
-      style: secondary
-      start: 49
-      end: 56
-    - source: (command, cwd=root)
-      style: secondary
-      start: 48
-      end: 67
-    - source: from flext_cli import u
-      style: secondary
-      start: 0
-      end: 23
-    - source: |
-        from flext_cli import u
-        outcome = u.Cli.run_live(command, cwd=root)
-      style: secondary
-      start: 0
-      end: 68
   "from flext_cli import u\noutcome = u.Cli.run_live(command, options=m.Cli.ProcessOptions(env=environment), cwd=root)\n":
     fixed: |
       from flext_cli import u
-      outcome = u.Cli.run(command, m.Cli.RunRequest(output=c.Cli.ProcessOutputMode.INHERIT, env=environment, cwd=root))
+      outcome = u.Cli.run(command, m.Cli.RunRequest(output=c.Cli.ProcessOutputMode.INHERIT, **dict(m.Cli.ProcessOptions(env=environment)), cwd=root))
     labels:
     - source: u.Cli.run_live(command, options=m.Cli.ProcessOptions(env=environment), cwd=root)
       style: primary
       start: 34
       end: 114
-    - source: command
-      style: secondary
-      start: 49
-      end: 56
-    - source: (command, options=m.Cli.ProcessOptions(env=environment), cwd=root)
-      style: secondary
-      start: 48
-      end: 114
-    - source: from flext_cli import u
-      style: secondary
-      start: 0
-      end: 23
-    - source: |
-        from flext_cli import u
-        outcome = u.Cli.run_live(command, options=m.Cli.ProcessOptions(env=environment), cwd=root)
-      style: secondary
-      start: 0
-      end: 115
   "from flext_cli import u\noutcome = u.Cli.run_raw(command)\n":
     fixed: |
       from flext_cli import u
@@ -216,24 +160,6 @@ snapshots:
       style: primary
       start: 34
       end: 56
-    - source: command
-      style: secondary
-      start: 48
-      end: 55
-    - source: (command)
-      style: secondary
-      start: 47
-      end: 56
-    - source: from flext_cli import u
-      style: secondary
-      start: 0
-      end: 23
-    - source: |
-        from flext_cli import u
-        outcome = u.Cli.run_raw(command)
-      style: secondary
-      start: 0
-      end: 57
   "from flext_cli import u\noutcome = u.Cli.run_raw(command, cwd=root)\n":
     fixed: |
       from flext_cli import u
@@ -243,51 +169,15 @@ snapshots:
       style: primary
       start: 34
       end: 66
-    - source: command
-      style: secondary
-      start: 48
-      end: 55
-    - source: (command, cwd=root)
-      style: secondary
-      start: 47
-      end: 66
-    - source: from flext_cli import u
-      style: secondary
-      start: 0
-      end: 23
-    - source: |
-        from flext_cli import u
-        outcome = u.Cli.run_raw(command, cwd=root)
-      style: secondary
-      start: 0
-      end: 67
   "from flext_cli import u\noutcome = u.Cli.run_raw(command, cwd=root, options=m.Cli.ProcessOptions(env=environment))\n":
     fixed: |
       from flext_cli import u
-      outcome = u.Cli.run(command, m.Cli.RunRequest(check=False, cwd=root, env=environment))
+      outcome = u.Cli.run(command, m.Cli.RunRequest(check=False, cwd=root, **dict(m.Cli.ProcessOptions(env=environment))))
     labels:
     - source: u.Cli.run_raw(command, cwd=root, options=m.Cli.ProcessOptions(env=environment))
       style: primary
       start: 34
       end: 113
-    - source: command
-      style: secondary
-      start: 48
-      end: 55
-    - source: (command, cwd=root, options=m.Cli.ProcessOptions(env=environment))
-      style: secondary
-      start: 47
-      end: 113
-    - source: from flext_cli import u
-      style: secondary
-      start: 0
-      end: 23
-    - source: |
-        from flext_cli import u
-        outcome = u.Cli.run_raw(command, cwd=root, options=m.Cli.ProcessOptions(env=environment))
-      style: secondary
-      start: 0
-      end: 114
   "from flext_cli import u\noutcome = u.Cli.run_raw(command, cwd=root, timeout=30)\n":
     fixed: |
       from flext_cli import u
@@ -297,51 +187,15 @@ snapshots:
       style: primary
       start: 34
       end: 78
-    - source: command
-      style: secondary
-      start: 48
-      end: 55
-    - source: (command, cwd=root, timeout=30)
-      style: secondary
-      start: 47
-      end: 78
-    - source: from flext_cli import u
-      style: secondary
-      start: 0
-      end: 23
-    - source: |
-        from flext_cli import u
-        outcome = u.Cli.run_raw(command, cwd=root, timeout=30)
-      style: secondary
-      start: 0
-      end: 79
   "from flext_cli import u\noutcome = u.Cli.run_raw(command, options=m.Cli.ProcessOptions())\n":
     fixed: |
       from flext_cli import u
-      outcome = u.Cli.run(command, m.Cli.RunRequest(check=False, ))
+      outcome = u.Cli.run(command, m.Cli.RunRequest(check=False, **dict(m.Cli.ProcessOptions())))
     labels:
     - source: u.Cli.run_raw(command, options=m.Cli.ProcessOptions())
       style: primary
       start: 34
       end: 88
-    - source: command
-      style: secondary
-      start: 48
-      end: 55
-    - source: (command, options=m.Cli.ProcessOptions())
-      style: secondary
-      start: 47
-      end: 88
-    - source: from flext_cli import u
-      style: secondary
-      start: 0
-      end: 23
-    - source: |
-        from flext_cli import u
-        outcome = u.Cli.run_raw(command, options=m.Cli.ProcessOptions())
-      style: secondary
-      start: 0
-      end: 89
   "from flext_cli import u\noutcome = u.Cli.run_to_file(command, output_file=target, cwd=root)\n":
     fixed: |
       from flext_cli import u
@@ -351,24 +205,6 @@ snapshots:
       style: primary
       start: 34
       end: 90
-    - source: command
-      style: secondary
-      start: 52
-      end: 59
-    - source: (command, output_file=target, cwd=root)
-      style: secondary
-      start: 51
-      end: 90
-    - source: from flext_cli import u
-      style: secondary
-      start: 0
-      end: 23
-    - source: |
-        from flext_cli import u
-        outcome = u.Cli.run_to_file(command, output_file=target, cwd=root)
-      style: secondary
-      start: 0
-      end: 91
   "from flext_cli import u\noutcome = u.Cli.run_to_file(command, timeout=30, cwd=root, output_file=target)\n":
     fixed: |
       from flext_cli import u
@@ -378,21 +214,3 @@ snapshots:
       style: primary
       start: 34
       end: 102
-    - source: command
-      style: secondary
-      start: 52
-      end: 59
-    - source: (command, timeout=30, cwd=root, output_file=target)
-      style: secondary
-      start: 51
-      end: 102
-    - source: from flext_cli import u
-      style: secondary
-      start: 0
-      end: 23
-    - source: |
-        from flext_cli import u
-        outcome = u.Cli.run_to_file(command, timeout=30, cwd=root, output_file=target)
-      style: secondary
-      start: 0
-      end: 103

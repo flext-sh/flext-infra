@@ -83,16 +83,21 @@ class TestsFlextInfraProfilePreservationAdmission:
         root.mkdir()
         script = c.Infra.PYTEST_PROFILE_BOOTSTRAP + c.Infra.PYTEST_PROFILE_LAUNCHER
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
                     script,
                     str(tmp_path / "suite.pstats"),
                 ),
-                cwd=tmp_path,
-                options=m.Cli.ProcessOptions(
-                    env={c.Infra.PYTEST_PROFILE_CHILD_ROOT_ENV: str(root)}
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=tmp_path,
+                    **dict(
+                        m.Cli.ProcessOptions(
+                            env={c.Infra.PYTEST_PROFILE_CHILD_ROOT_ENV: str(root)}
+                        )
+                    ),
                 ),
             )
         )

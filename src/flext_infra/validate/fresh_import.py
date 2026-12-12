@@ -652,7 +652,7 @@ class FlextInfraValidateFreshImport(s[bool]):
                     )
                 ),
             )
-        return u.Cli.run_raw(
+        return u.Cli.run(
             [
                 str(interpreter),
                 *("-O",) * sys.flags.optimize,
@@ -660,11 +660,16 @@ class FlextInfraValidateFreshImport(s[bool]):
                 "error",
                 "-",
             ],
-            cwd=self.repository_root,
-            timeout=deadline,
-            options=m.Cli.ProcessOptions(
-                env=self._workspace_import_env(source_roots),
-                input_data=source,
+            m.Cli.RunRequest(
+                check=False,
+                cwd=self.repository_root,
+                timeout=deadline,
+                **dict(
+                    m.Cli.ProcessOptions(
+                        env=self._workspace_import_env(source_roots),
+                        input_data=source,
+                    )
+                ),
             ),
         )
 

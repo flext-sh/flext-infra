@@ -9,7 +9,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from tests import c, tm, u
+from tests import c, m, tm, u
 
 pytestmark = c.Tests.MARK.slow
 
@@ -132,23 +132,23 @@ class TestsFlextInfraLazyInitProcessing:
         contents = tuple(
             path.read_text(encoding=c.DEFAULT_ENCODING) for path in generated_paths
         )
-        u.Cli.run_raw(
+        u.Cli.run(
             [
                 c.Infra.RUFF,
                 c.Infra.FORMAT,
                 "--check",
                 *(str(path) for path in generated_paths),
             ],
-            cwd=repository_root,
+            m.Cli.RunRequest(check=False, cwd=repository_root),
         ).unwrap()
-        u.Cli.run_raw(
+        u.Cli.run(
             [
                 c.Infra.RUFF,
                 c.Infra.CHECK,
                 "--no-fix",
                 *(str(path) for path in generated_paths),
             ],
-            cwd=repository_root,
+            m.Cli.RunRequest(check=False, cwd=repository_root),
         ).unwrap()
         check_result = u.Tests.run_lazy_init(repository_root, check_only=True)
         after = tuple(path.read_bytes() for path in generated_paths)

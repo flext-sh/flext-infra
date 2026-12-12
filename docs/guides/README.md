@@ -18,6 +18,7 @@ sourced from code and docstrings.
 - [Flext wip status 2026 11 30](flext-wip-status-2026-11-30.md)
 - [Getting started](getting-started.md)
 - [Git state capture](git-state-capture.md)
+- [Lazy adapter pattern](lazy-adapter-pattern.md)
 - [Local config overrides](local-config-overrides.md)
 - [Make commands](make-commands.md)
 - [Migration to v0.13.0](migration-to-v0.13.0.md)

@@ -116,7 +116,7 @@ class TestsFlextInfraSelfFacadeCutover:
                         str(package.parent),
                         str(root),
                     ),
-                    cwd=root,
+                    m.Cli.RunRequest(cwd=root),
                 )
             )
             tm.that(evidence.stdout.strip(), eq="forwarded composition accepted")
@@ -233,13 +233,17 @@ class TestsFlextInfraSelfFacadeCutover:
                         "print('external declaration accepted')"
                     ),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(
-                    env={
-                        c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(
-                            root / c.Infra.DEFAULT_SRC_DIR
+                m.Cli.RunRequest(
+                    cwd=root,
+                    **dict(
+                        m.Cli.ProcessOptions(
+                            env={
+                                c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(
+                                    root / c.Infra.DEFAULT_SRC_DIR
+                                )
+                            }
                         )
-                    }
+                    ),
                 ),
             )
         )
@@ -315,14 +319,18 @@ class TestsFlextInfraSelfFacadeCutover:
                         "print('declaration contract accepted')"
                     ),
                 ],
-                cwd=root,
-                options=m.Cli.ProcessOptions(
-                    env={
-                        c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: os.pathsep.join((
-                            str(root / c.Infra.DEFAULT_SRC_DIR),
-                            str(root),
-                        ))
-                    }
+                m.Cli.RunRequest(
+                    cwd=root,
+                    **dict(
+                        m.Cli.ProcessOptions(
+                            env={
+                                c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: os.pathsep.join((
+                                    str(root / c.Infra.DEFAULT_SRC_DIR),
+                                    str(root),
+                                ))
+                            }
+                        )
+                    ),
                 ),
             )
         )
@@ -459,14 +467,18 @@ class TestsFlextInfraSelfFacadeCutover:
                         "print('model-owner-proven')\n"
                     ),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(
-                    env={
-                        c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: os.pathsep.join((
-                            str(root / "src"),
-                            str(root),
-                        ))
-                    }
+                m.Cli.RunRequest(
+                    cwd=root,
+                    **dict(
+                        m.Cli.ProcessOptions(
+                            env={
+                                c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: os.pathsep.join((
+                                    str(root / "src"),
+                                    str(root),
+                                ))
+                            }
+                        )
+                    ),
                 ),
             )
         )
@@ -535,9 +547,13 @@ class TestsFlextInfraSelfFacadeCutover:
                         "print('native-factory-proven')\n"
                     ),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(
-                    env={c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(root / "src")}
+                m.Cli.RunRequest(
+                    cwd=root,
+                    **dict(
+                        m.Cli.ProcessOptions(
+                            env={c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(root / "src")}
+                        )
+                    ),
                 ),
             )
         )
@@ -597,9 +613,13 @@ class TestsFlextInfraSelfFacadeCutover:
                         "print('declaring-policy-proven')\n"
                     ),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(
-                    env={c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(root / "src")}
+                m.Cli.RunRequest(
+                    cwd=root,
+                    **dict(
+                        m.Cli.ProcessOptions(
+                            env={c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(root / "src")}
+                        )
+                    ),
                 ),
             )
         )
@@ -700,13 +720,17 @@ class TestsFlextInfraSelfFacadeCutover:
                         "print('consumer contract accepted')"
                     ),
                 ],
-                cwd=root,
-                options=m.Cli.ProcessOptions(
-                    env={
-                        c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(
-                            root / c.Infra.DEFAULT_SRC_DIR,
-                        ),
-                    },
+                m.Cli.RunRequest(
+                    cwd=root,
+                    **dict(
+                        m.Cli.ProcessOptions(
+                            env={
+                                c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(
+                                    root / c.Infra.DEFAULT_SRC_DIR,
+                                ),
+                            },
+                        )
+                    ),
                 ),
             ),
         )
