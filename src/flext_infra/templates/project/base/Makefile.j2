@@ -104,8 +104,11 @@ ifneq ($(wildcard $(ADMISSION_PRESSURE_FILE)),)
 export FLEXT_GATE_ADMISSION_PRESSURE_FILE := $(ADMISSION_PRESSURE_FILE)
 endif
 {%- endif %}
+export ADMISSION_MAX_PROCESSES
 export PYTHON_CPU_COUNT := $(ADMISSION_MAX_PROCESSES)
 endif
+# Bound native Mise lock and install workers in local, recursive and CI recipes.
+override export MISE_JOBS := $(or $(ADMISSION_MAX_PROCESSES),{{ make.admission.max_processes }})
 # End SECTION: host admission
 ifneq ($(strip $(MAKEFILES)),)
 $(error MAKEFILES makes the selected project Makefile ambiguous; invoke one project Makefile directly)
