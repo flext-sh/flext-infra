@@ -4306,7 +4306,9 @@ class FlextInfraUtilitiesModelsProtocol(
 
             """
             try:
-                ast.parse(source, filename=str(destination))
+                FlextInfraUtilitiesRopeAnalysis.Tree.parse_module_source(
+                    source, str(destination)
+                )
             except SyntaxError as error:
                 message = (
                     "generated Protocol source is invalid: "
@@ -7072,7 +7074,11 @@ class FlextInfraUtilitiesModelsProtocol(
                 source,
                 frozenset(
                     node.name
-                    for node in ast.walk(ast.parse(generated_source))
+                    for node in ast.walk(
+                        FlextInfraUtilitiesRopeAnalysis.Tree.parse_module_source(
+                            generated_source
+                        )
+                    )
                     if isinstance(node, ast.ClassDef)
                 ),
             )
@@ -7285,7 +7291,11 @@ class FlextInfraUtilitiesModelsProtocol(
             """
             emitted = next(
                 declaration
-                for declaration in ast.walk(ast.parse(generated_source))
+                for declaration in ast.walk(
+                    FlextInfraUtilitiesRopeAnalysis.Tree.parse_module_source(
+                        generated_source
+                    )
+                )
                 if isinstance(declaration, ast.ClassDef) and declaration.name == name
             )
             return ast.get_source_segment(generated_source, emitted)
@@ -7458,7 +7468,9 @@ class FlextInfraUtilitiesModelsProtocol(
                 The runtime base imports and the generated family imports.
 
             """
-            generated_tree = ast.parse(generated_source)
+            generated_tree = FlextInfraUtilitiesRopeAnalysis.Tree.parse_module_source(
+                generated_source
+            )
             base_roots = {
                 name.id
                 for declaration in ast.walk(generated_tree)

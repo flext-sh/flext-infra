@@ -18,6 +18,7 @@ import operator
 import tomllib
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
 from typing import Protocol, TypeIs, override
 
@@ -712,10 +713,16 @@ def _cleanup_normalized_imports(source: str, filename: str) -> str:
     return cleaned
 
 
+@cache
 def normalize_protocol_source(
     source: str, *, package_name: str, filename: str = "<protocol>"
 ) -> str:
-    """Return source with Pydantic field syntax removed from ``Protocol`` bodies."""
+    """Return source with Pydantic field syntax removed from ``Protocol`` bodies.
+
+    The result is a pure function of its arguments, so each exact source is
+    normalized once per run; a source that does not parse raises its
+    ``SyntaxError`` on every call.
+    """
     tree = ast.parse(source, filename=filename)
     offsets = _line_offsets(source)
     protocols = tuple(_protocol_classes(tree))
