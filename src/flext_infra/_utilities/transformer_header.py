@@ -649,7 +649,9 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
             The lexical import bindings of the module.
 
         """
-        return FlextInfraUtilitiesTransformerHeader._header_import_aliases(ast.parse(source))
+        return FlextInfraUtilitiesTransformerHeader._header_import_aliases(
+            ast.parse(source)
+        )
 
     @staticmethod
     def _header_import_aliases(tree: ast.Module) -> frozenset[str]:

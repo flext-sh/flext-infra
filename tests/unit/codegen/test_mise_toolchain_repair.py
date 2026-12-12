@@ -52,7 +52,7 @@ class TestsFlextInfraMiseToolchainRepair:
             u.Cli.run(
                 (str(reader), "-C", str(tmp_path), "lock"),
                 m.Cli.RunRequest.model_validate({
-                    **dict(options),
+                    **options.model_dump(),
                     "cwd": tmp_path,
                     "timeout": c.Infra.TIMEOUT_LONG,
                     "check": False,
@@ -136,7 +136,7 @@ class TestsFlextInfraMiseToolchainRepair:
             u.Cli.run(
                 (str(reader), "-C", str(tmp_path), "lock", "--check"),
                 m.Cli.RunRequest.model_validate({
-                    **dict(options),
+                    **options.model_dump(),
                     "cwd": tmp_path,
                     "timeout": c.Infra.TIMEOUT_LONG,
                     "check": False,
