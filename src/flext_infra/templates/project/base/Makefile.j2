@@ -994,6 +994,15 @@ _builtin-check: _builtin_check_all
 _builtin-check-full:
 	+@$(SELF_MAKE) _activated-check CHECK_PHASE=complete
 
+# Verification only: the signed receipts must cover the exact tree written from
+# the index (the tree being committed); no gate runs and nothing is retried. The
+# trusted signers come from Git's own gpg.ssh.allowedSignersFile.
+_builtin-verify-attestation: _builtin_require_environment
+	@set -eu; \
+	signers="$$(git -C "$(PROJECT_ROOT)" config --get --type=path gpg.ssh.allowedSignersFile)" || { printf '%s\n' "ERROR: verify-attestation: gpg.ssh.allowedSignersFile is not configured" >&2; exit 1; }; \
+	tree="$$(git -C "$(PROJECT_ROOT)" write-tree)"; \
+	$(PROJECT_FLEXT_INFRA) {{ workspace_cli_group }} verify-tree-attestation --workspace "$(PROJECT_ROOT)" --allowed-signers "$$signers" --revision "$$tree"
+
 _builtin-lints: _builtin_require_environment
 	@{{ check_run("check", " --scope self --gates " ~ make.lints_gates | join(",")) }}
 

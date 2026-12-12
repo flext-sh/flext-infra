@@ -1012,15 +1012,15 @@ class FlextInfraModelsConfigMake(
             """Validate the workflow verbs against the declared public verbs.
 
             CI provisions first and runs the read-only check and complete test
-            owners in order. The pre-commit rows run setup, then the read-only
-            check.
+            owners in order. The pre-commit rows run setup, then verify the signed
+            receipt of the committed tree.
 
             Raises:
                 ValueError: If make workflow verbs must be unique; or if make
                     workflow verbs are not declared public verbs; or if make
                     workflow verbs must be available in every profile; or if CI
                     approval boundaries or milestone order are invalid; or if
-                    the pre-commit rows are not setup followed by check.
+                    the pre-commit rows are not setup followed by verify-attestation.
 
             """
             workflow_verbs = tuple(step.make_verb for step in self.workflow)
@@ -1090,13 +1090,10 @@ class FlextInfraModelsConfigMake(
             hook = tuple(
                 step.verb for step in self.workflow if "pre_commit" in step.contexts
             )
-            # The hook runs what CI runs, setup first (ADR-038 decision 7,
-            # operator order 11): setup, the fast check, optionally the tests.
-            if hook not in {
-                (c.Infra.VERB_SETUP, c.Infra.VERB_CHECK),
-                (c.Infra.VERB_SETUP, c.Infra.VERB_CHECK, c.Infra.VERB_TEST),
-            }:
-                msg = "the pre-commit hook requires setup, then check, then tests"
+            # Operator decision 2026-12-10 (final v4): the hook provisions, then
+            # only verifies the signed receipt of the tree it commits.
+            if hook != (c.Infra.VERB_SETUP, c.Infra.VERB_VERIFY_ATTESTATION):
+                msg = "the pre-commit hook requires setup, then verify-attestation"
                 raise ValueError(msg)
 
         def _validate_workflow_requirements(self) -> None:
