@@ -796,6 +796,74 @@ class TestsFlextInfraGitWorktreeRetirementReceipt:
         tm.that(lane.exists(), eq=False)
 
     @staticmethod
+    def test_retirement_retains_live_external_report_symlink_targets(
+        tmp_path: Path,
+    ) -> None:
+        """Only opted-in report links with surviving targets can retire."""
+        repository = u.Tests.git_repository(tmp_path)
+        (repository / ".git" / "info" / "exclude").write_text(
+            ".reports\n", encoding="utf-8"
+        )
+        lane = u.Tests.git_linked_lane(tmp_path, repository, "report-links")
+        external = tmp_path / "retained.json"
+        external.write_bytes(b"retained")
+        root_link = lane / ".reports"
+        root_link.symlink_to(external)
+        nested_link = lane / ".hypothesis" / ".reports"
+        nested_link.parent.mkdir()
+        nested_link.symlink_to(Path("../../retained.json"))
+
+        regular = lane / "cache" / ".reports" / "evidence.json"
+        regular.parent.mkdir(parents=True)
+        regular.write_bytes(b"evidence")
+        peer = repository / regular.relative_to(lane)
+        peer.parent.mkdir(parents=True)
+        peer.write_bytes(b"evidence")
+        internal = regular.with_name("internal.json")
+        internal.symlink_to(regular)
+        broken = regular.with_name("broken.json")
+        broken.symlink_to(tmp_path / "missing.json")
+
+        tm.fail(
+            u.Infra.git_remove_clean_worktree(repository, lane),
+            has="5 of 5 ignored files require preservation",
+        )
+
+        def declared(relative: str) -> bool:
+            return relative in {
+                internal.relative_to(lane).as_posix(),
+                broken.relative_to(lane).as_posix(),
+            }
+
+        refused = u.Infra.git_remove_clean_worktree(
+            repository,
+            lane,
+            accept_retained_ignored=True,
+            declared_ignored=declared,
+        )
+        tm.fail(refused, has="3 of 5 ignored files require preservation")
+        for blocker in (regular, internal, broken):
+            tm.that(str(blocker) in (refused.error or ""), truth=True)
+        tm.that(regular.read_bytes(), eq=b"evidence")
+        tm.that(internal.readlink(), eq=regular)
+        tm.that(broken.readlink(), eq=tmp_path / "missing.json")
+        tm.that(root_link.read_bytes(), eq=b"retained")
+        tm.that(nested_link.read_bytes(), eq=b"retained")
+
+        regular.rename(tmp_path / regular.name)
+        internal.unlink()
+        broken.unlink()
+        (receipt,) = tm.ok(
+            u.Infra.git_remove_clean_worktree(
+                repository, lane, accept_retained_ignored=True
+            )
+        )
+        tm.that(receipt.ignored, eq=2)
+        tm.that(receipt.retained_elsewhere, eq=2)
+        tm.that(lane.exists(), eq=False)
+        tm.that(external.read_bytes(), eq=b"retained")
+
+    @staticmethod
     def test_retirement_receipt_refuses_an_unbalanced_account(tmp_path: Path) -> None:
         """A receipt whose classes do not sum to the ignored total cannot exist."""
         with u.Tests.raises(m.ValidationError, match="unbalanced retirement receipt"):
