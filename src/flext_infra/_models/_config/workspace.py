@@ -210,8 +210,13 @@ class FlextInfraModelsConfigWorkspace:
         ] = True
         gascity_enabled: Annotated[
             bool,
-            m.Field(description="Repository consumes the Gas City runtime contract"),
-        ] = True
+            m.Field(
+                description=(
+                    "Repository consumes the Gas City runtime contract; opt-in "
+                    "only, never a default or a prerequisite"
+                ),
+            ),
+        ] = False
         ci_enabled: Annotated[
             bool,
             m.Field(description="Repository projects its canonical CI surface"),
@@ -579,7 +584,7 @@ class FlextInfraModelsConfigWorkspace:
                     "shape: repository-local Dolt server owned by Beads."
                 ),
             ),
-        ] = True
+        ] = False
 
     class WorkspaceExclusionSpec(FlextInfraModelsConfigContract.ConfigContract):
         """One explicitly excluded workspace-relative path."""
@@ -851,11 +856,11 @@ class FlextInfraModelsConfigWorkspace:
             m.Field(
                 description=(
                     "Gas City runtime-contract participation resolved from the "
-                    "matched repository policy overlay; True when the checkout "
-                    "declares no manifest or no overlay."
+                    "repository declaration; opt-in only, False when the "
+                    "checkout declares no explicit participation."
                 ),
             ),
-        ] = True
+        ] = False
         repository: Annotated[
             FlextInfraModelsConfigContexts.RepositoryRef,
             m.Field(description="Local repository Git contract"),
