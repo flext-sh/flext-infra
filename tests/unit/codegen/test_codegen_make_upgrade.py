@@ -37,6 +37,40 @@ class TestsFlextInfraCodegenMakeUpgrade:
         tm.fail(environment.exists())
 
     @staticmethod
+    def test_nonexecuting_modes_leave_provisioning_untouched(
+        tmp_path: Path,
+        generated_make_template: tuple[c.Infra.MakeProfile, Path],
+    ) -> None:
+        """Simulated public provisioning leaves no acquisition or child effects."""
+        _profile, template = generated_make_template
+        root = shutil.copytree(template, tmp_path / "checkout", symlinks=True)
+        environment = {
+            **u.Tests.cold_mise_environment(tmp_path),
+            "HOME": str(tmp_path),
+            "https_proxy": "http://127.0.0.1:9",
+            "HTTPS_PROXY": "http://127.0.0.1:9",
+            "NO_PROXY": "",
+            "no_proxy": "",
+        }
+        before = {path: path.lstat().st_mtime_ns for path in tmp_path.rglob("*")}
+        for verb in ("setup", "upg"):
+            for mode, expected in (("-n", 0), ("--touch", 0), ("-kq", 1)):
+                result = tm.ok(
+                    u.Tests.run_isolated_make([mode, verb], cwd=root, env=environment)
+                )
+                tm.that(
+                    result.outcome.raw_return_code,
+                    eq=expected,
+                    msg=result.stdout + result.stderr,
+                )
+                if mode == "-n":
+                    tm.that(result.stdout, has=verb)
+                tm.that(
+                    {path: path.lstat().st_mtime_ns for path in tmp_path.rglob("*")},
+                    eq=before,
+                )
+
+    @staticmethod
     def test_setup_installs_dependencies_before_invoking_installed_infra(
         generated_make_template: tuple[c.Infra.MakeProfile, Path],
     ) -> None:

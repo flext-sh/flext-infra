@@ -416,11 +416,20 @@ class TestsFlextInfraCodegenMakeEnvironment:
             "UV_PROJECT_ENVIRONMENT",
             "VIRTUAL_ENV",
         )
-        redirected = (*names, "UV_PROJECT")
+        selectors = (
+            "UV_PROJECT",
+            "UV_NO_GROUP",
+            "UV_NO_EDITABLE",
+            "UV_NO_INSTALL_LOCAL",
+            "UV_NO_INSTALL_PROJECT",
+            "UV_NO_INSTALL_WORKSPACE",
+        )
+        redirected = (*names, *selectors)
         (plain_checkout / "custom.mk").write_text(
             "post-help:\n\t@printf '%s\\n' "
             + " ".join(f"'{name}=$({name})'" for name in names)
-            + ' "UV_PROJECT_CHILD=$${UV_PROJECT-}"\n',
+            + "".join(f' "{name}_CHILD=$${{{name}-}}"' for name in selectors)
+            + "\n",
             encoding="utf-8",
         )
         process = tm.ok(
@@ -436,7 +445,8 @@ class TestsFlextInfraCodegenMakeEnvironment:
         )
         tm.that(u.Cli.process_succeeded(process.outcome), eq=True, msg=process.stderr)
         tm.that(process.stdout, lacks=str(foreign))
-        tm.that(process.stdout, has="UV_PROJECT_CHILD=\n")
+        for name in selectors:
+            tm.that(process.stdout, has=f"{name}_CHILD=\n")
         for name in (
             "MAKEFILE_ROOT",
             "PROJECT_ROOT",

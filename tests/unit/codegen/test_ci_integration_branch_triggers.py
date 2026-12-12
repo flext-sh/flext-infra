@@ -92,6 +92,15 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
                 ),
             ),
         )
+        jobs = u.Cli.json_as_mapping(guard["jobs"])
+        job = u.Cli.json_as_mapping(jobs["release-plan"])
+        actions = [
+            u.Cli.json_as_mapping(step).get("uses")
+            for step in u.Cli.json_as_sequence(job["steps"])
+        ]
+        cache = config.Infra.codegen.github_actions["cache"]
+        tm.that(actions, has=f"{cache.repository}/restore@{cache.version}")
+        tm.that(actions, lacks=f"{cache.repository}/save@{cache.version}")
         guard_events = u.Cli.json_as_mapping(guard[c.ParserBooleanToken.ON])
         tm.that(
             u.Cli.json_as_sequence(

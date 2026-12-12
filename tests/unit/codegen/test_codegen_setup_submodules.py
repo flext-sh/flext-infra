@@ -315,11 +315,33 @@ class TestsFlextInfraCodegenSetupSubmodules:
         tmp_path: Path,
         generated_project_template: Path,
     ) -> None:
-        """Test setup is repeatable without gitmodules."""
+        """Repeated setup restores a removed distribution without changing the lock."""
         project = tmp_path / "project"
         self._generated_project(project, generated_project_template)
         self._assert_setup(project)
+        lock = project / c.Infra.UV_LOCK_FILENAME
+        before = lock.read_bytes()
+        manifest = u.Tests.toml_table_at(
+            (project / c.PYPROJECT_FILENAME).read_text(encoding=c.DEFAULT_ENCODING),
+            "project",
+        )
+        distribution = str(manifest["name"])
+        removed = tm.ok(
+            u.Cli.run(
+                (
+                    u.Tests.managed_uv(),
+                    "pip",
+                    "uninstall",
+                    "--python",
+                    str(u.Infra.runtime_python(project)),
+                    distribution,
+                ),
+                m.Cli.RunRequest(cwd=project),
+            ),
+        )
+        tm.that(removed.stderr, has=distribution)
         self._assert_setup(project)
+        tm.that(lock.read_bytes(), eq=before)
 
     def test_ci_setup_runs_declared_post_setup_dependencies(
         self,

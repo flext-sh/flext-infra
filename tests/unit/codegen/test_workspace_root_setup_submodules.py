@@ -269,6 +269,31 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
         tm.ok(bool(process.stderr))
         tm.fail((workspace / "flext-core" / c.GIT_DIR_NAME).exists())
 
+    def test_setup_rejects_repeated_management_before_initializing(
+        self, tmp_path: Path
+    ) -> None:
+        """Conflicting flags must never silently exclude an absent checkout."""
+        workspace = self._create_uninitialized_workspace(
+            tmp_path, self._render_repository_root_makefile(tmp_path)
+        )
+        for value in ("false", "true"):
+            self._git_stdout(
+                workspace,
+                "config",
+                "-f",
+                c.Infra.GITMODULES,
+                "--add",
+                "submodule.flext-core.flext-managed",
+                value,
+            )
+
+        env = {**os.environ, "GIT_ALLOW_PROTOCOL": "file"}
+        process = self._run_setup(workspace, env)
+
+        tm.that(process.outcome.raw_return_code, eq=2)
+        tm.that(process.stderr, has="submodule.flext-core.flext-managed")
+        tm.fail((workspace / "flext-core" / c.GIT_DIR_NAME).exists())
+
     def test_make_setup_initializes_once_then_leaves_present_checkout_untouched(
         self,
         tmp_path: Path,

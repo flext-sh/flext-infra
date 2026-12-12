@@ -1,4 +1,68 @@
-{% macro submodule_setup_recipe(target, project_root, timeout_command, timeout_kill_after_seconds, submodule_timeout_seconds, submodule_jobs) -%}
+{% macro governed_checkouts(project_root) -%}
+# Read paths and Git-normalized booleans once per inventory. Both setup and
+# upgrade reject ambiguous membership before acting on it. Callers use set -f.
+override define GOVERNED_SUBMODULES
+root="{{ project_root }}"; \
+managed=""; \
+if [ -e "$${root}/.gitmodules" ]; then \
+	[ -f "$${root}/.gitmodules" ] || { printf 'ERROR: .gitmodules must be a regular file\n' >&2; exit 2; }; \
+	nl=$$(printf '\n_'); nl=$${nl%_}; \
+	if paths=$$(git -C "$${root}" config -f .gitmodules --get-regexp '^submodule\..*\.path$$'); then :; else \
+		status=$$?; [ "$${status}" -eq 1 ] || exit "$${status}"; paths=""; \
+	fi; \
+	if flags=$$(git -C "$${root}" config -f .gitmodules --type=bool --get-regexp '^submodule\..*\.flext-managed$$'); then :; else \
+		status=$$?; [ "$${status}" -eq 1 ] || exit "$${status}"; flags=""; \
+	fi; \
+	unmanaged=""; flag_keys=""; path_keys=""; declared=""; \
+	inventory_ifs=$$IFS; IFS="$${nl}"; \
+	for line in $${flags}; do \
+		key=$${line% *}; \
+		case " $${flag_keys} " in \
+			*" $${key} "*) printf 'ERROR: duplicate Git submodule key: %s\n' "$${key}" >&2; exit 2 ;; \
+		esac; \
+		flag_keys="$${flag_keys} $${key}"; \
+		case "$${line}" in \
+			*" true") ;; \
+			*" false") unmanaged="$${unmanaged} $${key}" ;; \
+			*) printf 'ERROR: Git returned an invalid management boolean: %s\n' "$${line}" >&2; exit 2 ;; \
+		esac; \
+	done; \
+	for line in $${paths}; do \
+		key=$${line%% *}; path=$${line#* }; \
+		case "$${key}" in \
+			submodule.*.path) ;; \
+			*) printf 'ERROR: invalid Git submodule declaration: %s\n' "$${key}" >&2; exit 2 ;; \
+		esac; \
+		case " $${path_keys} " in \
+			*" $${key} "*) printf 'ERROR: duplicate Git submodule key: %s\n' "$${key}" >&2; exit 2 ;; \
+		esac; \
+		path_keys="$${path_keys} $${key}"; \
+		case "$${path}" in \
+			""|"$$line"|/*|.|./*|*/./*|*/.|*/|*//*|..|../*|*/../*|*/..|*[[:space:]]*) \
+				printf 'ERROR: governed gitlink path is not a safe relative Make path: %s\n' "$${path}" >&2; exit 2 ;; \
+		esac; \
+		case " $${declared} " in \
+			*" $${path} "*) printf 'ERROR: governed gitlink path is duplicated: %s\n' "$${path}" >&2; exit 2 ;; \
+		esac; \
+		declared="$${declared} $${path}"; \
+		case " $${unmanaged} " in *" $${key%.path}.flext-managed "*) continue ;; esac; \
+		managed="$${managed} $${path}"; \
+	done; \
+	IFS=$$inventory_ifs; \
+fi
+endef
+
+# Upgrade always processes the root, even with no governed members.
+override GOVERNED_CHECKOUTS = $(GOVERNED_SUBMODULES); \
+	for path in $$managed; do \
+		if [ ! -e "$$root/$$path/.git" ]; then \
+			printf 'ERROR[upg] governed gitlink is not initialized: %s\n' "$$path" >&2; exit 2; \
+		fi; \
+	done; \
+	checkouts=".$$managed"
+{%- endmacro %}
+
+{% macro submodule_setup_recipe(target, timeout_command, timeout_kill_after_seconds, submodule_timeout_seconds, submodule_jobs) -%}
 .PHONY: {{ target }}
 
 # === SECTION: submodule setup (managed) ===
@@ -26,41 +90,7 @@
 {{ target }}:
 	@set -euf; \
 	umask 022; \
-	root="{{ project_root }}"; \
-	if [ ! -f "$${root}/.gitmodules" ]; then exit 0; fi; \
-	nl=$$(printf '\n_'); nl=$${nl%_}; \
-	if paths=$$(git -C "$${root}" config -f .gitmodules --get-regexp '^submodule\..*\.path$$'); then :; else \
-		status=$$?; [ "$${status}" -eq 1 ] || exit "$${status}"; paths=""; \
-	fi; \
-	if flags=$$(git -C "$${root}" config -f .gitmodules --type=bool --get-regexp '^submodule\..*\.flext-managed$$'); then :; else \
-		status=$$?; [ "$${status}" -eq 1 ] || exit "$${status}"; flags=""; \
-	fi; \
-	unmanaged=""; \
-	IFS="$${nl}"; \
-	for line in $${flags}; do \
-		case "$${line}" in \
-			*" true") ;; \
-			*" false") unmanaged="$${unmanaged} $${line% false}" ;; \
-			*) printf 'ERROR: Git returned an invalid management boolean: %s\n' "$${line}" >&2; exit 2 ;; \
-		esac; \
-	done; \
-	managed=""; \
-	for line in $${paths}; do \
-		key=$${line%% *}; \
-		path=""; \
-		[ "$${key}" = "$${line}" ] || path=$${line#* }; \
-		case " $${unmanaged} " in *" $${key%.path}.flext-managed "*) continue ;; esac; \
-		case "$${path}" in \
-			""|/*|..|../*|*/../*|*/..|*[[:space:]]*) \
-				printf 'ERROR: governed gitlink path is not a safe relative Make path: %s\n' "$${path}" >&2; \
-				exit 2 ;; \
-		esac; \
-		case " $${managed} " in \
-			*" $${path} "*) printf 'ERROR: governed gitlink path is duplicated: %s\n' "$${path}" >&2; exit 2 ;; \
-		esac; \
-		managed="$${managed} $${path}"; \
-	done; \
-	IFS=' '; \
+	$(GOVERNED_SUBMODULES); \
 	if [ -z "$${managed}" ]; then exit 0; fi; \
 	if [ "$${GIT_INDEX_FILE+x}" = x ]; then \
 		printf 'ERROR: submodule setup cannot authenticate a relocated Git index\n' >&2; \
