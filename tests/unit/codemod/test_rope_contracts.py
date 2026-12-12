@@ -66,6 +66,9 @@ class TestsFlextInfraRopeContractCatalog:
             source_root / "flext_core",
             ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
         )
+        # Source discovery reads the Git-tracked tree, so the provider project
+        # must be a checkout exactly as a real workspace member is.
+        u.Tests.initialize_git_repo(root)
         with u.Infra.facade_source_project(root, project_roots=(source_root,)) as (
             project,
             _sources,
