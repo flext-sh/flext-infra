@@ -11,7 +11,8 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import sys
-from collections.abc import Mapping, Sequence
+import time
+from collections.abc import Callable, Mapping, MutableMapping, MutableSequence, Sequence
 from graphlib import TopologicalSorter
 from heapq import heappop, heappush
 from keyword import iskeyword
@@ -39,6 +40,43 @@ from flext_infra._utilities import (
 
 class FlextInfraUtilitiesLazyInitPlan:
     """Decide every package initializer of one repository, children first."""
+
+    @staticmethod
+    def plan_memoized(
+        memo: MutableMapping[
+            tuple[object, ...],
+            tuple[FlextInfraModelsCodegenTransaction.CodegenFilePlan, ...],
+        ],
+        receipts: MutableSequence[tuple[str, float]],
+        key: tuple[object, ...],
+        produce: Callable[
+            [],
+            p.Result[
+                tuple[FlextInfraModelsCodegenTransaction.CodegenFilePlan, ...]
+            ],
+        ],
+    ) -> p.Result[tuple[FlextInfraModelsCodegenTransaction.CodegenFilePlan, ...]]:
+        """Return this invocation's one plan for ``key``, recording its receipt.
+
+        A memo hit never produces again; a failure is never memoized; a produced
+        plan appends one receipt with its elapsed time, in call order.
+
+        Returns:
+            The planned initializer files, or the planning failure.
+
+        """
+        remembered = memo.get(key)
+        if remembered is not None:
+            return r[
+                tuple[FlextInfraModelsCodegenTransaction.CodegenFilePlan, ...]
+            ].ok(remembered)
+        started = time.monotonic()
+        produced = produce()
+        if produced.failure:
+            return produced
+        memo[key] = produced.value
+        receipts.append(("lazy-init", time.monotonic() - started))
+        return produced
 
     @staticmethod
     def lazy_init_run(
