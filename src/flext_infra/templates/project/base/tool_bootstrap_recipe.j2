@@ -307,10 +307,15 @@ endef
 .PHONY: {{ target }}
 
 # The lifecycle invokes recursive make through mise, so preserve jobserver FDs.
+# The operation owns its reader: acquisition provisions the declared release
+# before the first Mise invocation on the checkout, so a lock this checkout
+# cannot read (written by a newer release) never decides the bootstrap. A
+# recipe that already acquired repeats only the release check.
 {{ target }}:
 	+@set -eu; \
 	{{ bootstrap_operation_report(project_root, toolchain, report_literal, report_relative_path) }} \
 	$(MISE_NETWORK_ADMISSION) \
+	$(MISE_ACQUISITION) \
 	{{ mise_locked_reader(project_root, toolchain) }}
 	$(MISE_INSTALL) \
 	mise_active="$$(MISE_LOCKED=1 "$${mise_reader}" -C "{{ project_root }}" tool "{{ mise_selector }}" --active)"; \

@@ -419,12 +419,17 @@ that result with the caller's pre-execution path. UV owns creation of `.venv`.
 The shared native environment boundary removes an inherited
 `MISE_PYTHON_UV_VENV_AUTO` request so executable discovery cannot start a second
 environment creator. Acquisition passes only options supported by the official
-installer, which places Mise at its default `~/.local/bin/mise`
-(`~\.local\bin\mise.exe` on Windows): one executable shared by every checkout,
-installed with the pinned `MISE_VERSION` only when absent. The rendered
-`.mise.toml` declares `min_version` as the pinned release, so Mise itself refuses
-an older acquisition executable, and execution resolves the pinned self-managed
-release through `mise which mise`. No checkout keeps its own Mise copy.
+installer. It publishes the pinned release at
+`$(MISE_DATA_DIR)/installs/github-jdx-mise/<release>/bin/mise`, inside Mise's own
+data directory, when that executable is absent or older than the pin; a newer one
+is kept, and `~/.local/bin/mise` belongs to another owner and is never written
+(flext-s2ugf.2.5). The rendered `.mise.toml` declares `min_version` as the pinned
+release, so Mise itself refuses an older executable, and execution resolves the
+pinned self-managed release through `mise which mise`. No checkout keeps its own
+Mise copy. Provisioning expands acquisition before its first Mise invocation on
+the checkout, so no lock read depends on a release older than the declaration; a
+lock written by a release newer than the declaration still stops with the
+upgrade remedy.
 
 Native executable discovery uses `mise which <binary>` in the authenticated
 configuration root with locked mode retained. Each lookup sets its discovery
