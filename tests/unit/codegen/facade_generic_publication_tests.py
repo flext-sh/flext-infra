@@ -312,7 +312,6 @@ class TestsFacadeGenericPublication:
         cls,
         tmp_path: Path,
         native_consumer: p.Tests.NativeConsumer,
-        session_runtime: p.Tests.SessionRuntime,
     ) -> None:
         """Preserve concrete result types, constructors and native type parameters."""
         root, package, facade = cls._workspace(tmp_path)
@@ -321,15 +320,6 @@ class TestsFacadeGenericPublication:
             package,
             package / "protocols.py",
             family=c.Infra.FacadeFamily.P,
-        )
-        tm.ok(
-            u.Tests.create_python_environment(
-                root,
-                dependency_projects=u.Tests.python_dependency_projects(
-                    root, session_runtime=session_runtime
-                ),
-                session_runtime=session_runtime,
-            )
         )
         u.Tests.provision_checkout(root)
         reports = tm.ok(u.Cli.ensure_dir(root / c.Infra.REPORTS_DIR_NAME))
