@@ -127,12 +127,8 @@ class TestsFlextInfraToolchainMake:
                 m.Cli.RunRequest(
                     check=False,
                     cwd=project,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env=environment,
-                            remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
-                        )
-                    ),
+                    env=environment,
+                    remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                 ),
             )
         )
@@ -178,12 +174,8 @@ class TestsFlextInfraToolchainMake:
                 m.Cli.RunRequest(
                     check=False,
                     cwd=project,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env=environment,
-                            remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
-                        )
-                    ),
+                    env=environment,
+                    remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                 ),
             )
         )
@@ -235,18 +227,14 @@ class TestsFlextInfraToolchainMake:
                 m.Cli.RunRequest(
                     check=False,
                     cwd=project,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={
-                                ci.variable: "caller-value",
-                                "GITHUB_ACTIONS": "",
-                                "PREK_HOOK_STAGE": "",
-                                "CHECK_PHASE": "complete",
-                                **signal,
-                            },
-                            remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
-                        )
-                    ),
+                    env={
+                        ci.variable: "caller-value",
+                        "GITHUB_ACTIONS": "",
+                        "PREK_HOOK_STAGE": "",
+                        "CHECK_PHASE": "complete",
+                        **signal,
+                    },
+                    remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                 ),
             )
         )
@@ -273,17 +261,13 @@ class TestsFlextInfraToolchainMake:
                 m.Cli.RunRequest(
                     check=False,
                     cwd=project,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={
-                                ci.variable: "caller-value",
-                                "GITHUB_ACTIONS": "",
-                                "PREK_HOOK_STAGE": "commit-msg",
-                                "CHECK_PHASE": "complete",
-                            },
-                            remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
-                        )
-                    ),
+                    env={
+                        ci.variable: "caller-value",
+                        "GITHUB_ACTIONS": "",
+                        "PREK_HOOK_STAGE": "commit-msg",
+                        "CHECK_PHASE": "complete",
+                    },
+                    remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                 ),
             )
         )

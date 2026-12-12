@@ -69,9 +69,7 @@ class TestsFlextInfraUtilitiesDeps:
                 str(repository_root if repository_root is not None else root),
                 *arguments,
             ],
-            m.Cli.RunRequest(
-                check=False, cwd=root, **dict(m.Cli.ProcessOptions(env=environment))
-            ),
+            m.Cli.RunRequest(check=False, cwd=root, env=environment),
         )
         if result.success:
             TestsFlextInfraUtilitiesDeps.record_dependency_command_output(

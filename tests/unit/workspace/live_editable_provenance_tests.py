@@ -63,12 +63,7 @@ class TestsLiveEditableProvenance:
                     config.Infra.codegen.toolchain.uv_link_mode,
                 ),
                 m.Cli.RunRequest(
-                    cwd=workspace,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
-                        )
-                    ),
+                    cwd=workspace, remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS
                 ),
             ).map(lambda _: True),
         )
@@ -90,12 +85,8 @@ class TestsLiveEditableProvenance:
                 m.Cli.RunRequest(
                     check=False,
                     cwd=root,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={c.Infra.ENV_VAR_GITHUB_ACTIONS: ""},
-                            remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
-                        )
-                    ),
+                    env={c.Infra.ENV_VAR_GITHUB_ACTIONS: ""},
+                    remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                 ),
             ),
         )
@@ -123,11 +114,7 @@ class TestsLiveEditableProvenance:
                 m.Cli.RunRequest(
                     check=False,
                     cwd=root,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
-                        )
-                    ),
+                    remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                 ),
             ),
         )
@@ -262,11 +249,7 @@ class TestsLiveEditableProvenance:
                 m.Cli.RunRequest(
                     check=False,
                     cwd=root,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
-                        )
-                    ),
+                    remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                 ),
             )
         )

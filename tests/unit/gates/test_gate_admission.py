@@ -288,15 +288,11 @@ class TestsFlextInfraGateAdmission:
                 m.Cli.RunRequest(
                     check=False,
                     timeout=10,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={
-                                **cls._environment(tmp_path, "normal"),
-                                f"{env_prefix}LOGGING_PROFILE": "json",
-                            },
-                            remove_env_keys=[c.Infra.GATE_ADMISSION_TICKET_ENV],
-                        )
-                    ),
+                    env={
+                        **cls._environment(tmp_path, "normal"),
+                        f"{env_prefix}LOGGING_PROFILE": "json",
+                    },
+                    remove_env_keys=[c.Infra.GATE_ADMISSION_TICKET_ENV],
                 ),
             )
         )

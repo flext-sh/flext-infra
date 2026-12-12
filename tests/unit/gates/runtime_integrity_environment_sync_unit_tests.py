@@ -12,7 +12,7 @@ from typing import ClassVar, override
 
 from flext_infra import r, u as infra_u
 from flext_infra.gates import FlextInfraGatesRuntimeIntegrity
-from tests import c, m, p, t, tm, u
+from tests import c, m, p, tm, u
 
 _NATIVE = "error: The environment is outdated"
 _REMEDY = "make setup"
@@ -36,7 +36,6 @@ class _FakeRunner(infra_u.Cli):
         cls,
         cmd: Sequence[str],
         request: p.Cli.RunRequest | None = None,
-        **legacy: t.Cli.CliValue | p.Cli.ProcessOptions | Path | None,
     ) -> p.Result[p.Cli.CommandOutput]:
         return r[p.Cli.CommandOutput].ok(
             m.Cli.CommandOutput(outcome=cls.outcome, stderr=_NATIVE)

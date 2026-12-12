@@ -173,11 +173,7 @@ class TestsFlextInfraCodegenMakeMemberRuntime:
                 m.Cli.RunRequest(
                     check=False,
                     cwd=member,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
-                        )
-                    ),
+                    remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                 ),
             )
         )
@@ -244,11 +240,7 @@ class TestsFlextInfraCodegenMakeMemberRuntime:
                     m.Cli.RunRequest(
                         check=False,
                         cwd=entry,
-                        **dict(
-                            m.Cli.ProcessOptions(
-                                remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
-                            )
-                        ),
+                        remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                     ),
                 ),
             )

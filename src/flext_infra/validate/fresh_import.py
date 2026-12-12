@@ -664,12 +664,8 @@ class FlextInfraValidateFreshImport(s[bool]):
                 check=False,
                 cwd=self.repository_root,
                 timeout=deadline,
-                **dict(
-                    m.Cli.ProcessOptions(
-                        env=self._workspace_import_env(source_roots),
-                        input_data=source,
-                    )
-                ),
+                env=self._workspace_import_env(source_roots),
+                input_data=source,
             ),
         )
 

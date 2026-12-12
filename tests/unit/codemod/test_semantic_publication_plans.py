@@ -123,15 +123,9 @@ class TestsFlextInfraSemanticPublicationPlans:
                 ),
                 m.Cli.RunRequest(
                     cwd=mod_workspace,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={
-                                c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(
-                                    package.parent
-                                ),
-                            },
-                        )
-                    ),
+                    env={
+                        c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(package.parent),
+                    },
                 ),
             ),
         )

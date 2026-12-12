@@ -124,13 +124,14 @@ class FlextInfraNativeSetup:
     ) -> str:
         result = u.Cli.run(
             argv,
-            m.Cli.RunRequest.model_validate(options, from_attributes=True).model_copy(
-                update={
-                    "check": False,
-                    "cwd": cwd,
-                    "timeout": c.Infra.TIMEOUT_SHORT,
-                }
-            ),
+            m.Cli.RunRequest.model_validate({
+                **dict(
+                    m.Cli.ProcessOptions.model_validate(options, from_attributes=True)
+                ),
+                "cwd": cwd,
+                "timeout": c.Infra.TIMEOUT_SHORT,
+                "check": False,
+            }),
         ).unwrap()
         if (
             not u.Cli.process_succeeded(result.outcome)
@@ -156,13 +157,9 @@ class FlextInfraNativeSetup:
                     check=False,
                     output=c.Cli.ProcessOutputMode.BYTES,
                     cwd=cwd,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            pass_fds=pass_fds,
-                            env={"HOME": str(cwd), "TMPDIR": str(cwd)},
-                            inherit_environment=False,
-                        )
-                    ),
+                    pass_fds=pass_fds,
+                    env={"HOME": str(cwd), "TMPDIR": str(cwd)},
+                    inherit_environment=False,
                     timeout=c.Infra.TIMEOUT_DEFAULT,
                 ),
             )

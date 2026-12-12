@@ -142,10 +142,10 @@ class TestsFlextInfraUtilitiesToolingFixture:
                         str(output),
                     ),
                     m.Cli.RunRequest(
-                        cwd=runner.repository_root,
                         check=False,
                         output=c.Cli.ProcessOutputMode.FILE,
                         output_file=log,
+                        cwd=runner.repository_root,
                         env=u.Cli.process_env(
                             overrides={
                                 c.Infra.PYTEST_ENV_REPOSITORY_ROOT: str(
@@ -165,7 +165,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
                             termination_grace_seconds=policy.termination_grace_seconds,
                         ),
                     ),
-                ).map(lambda output: output.outcome),
+                ).map(lambda process: process.outcome),
             )
             if not u.Cli.process_succeeded(outcome):
                 raise RuntimeError(log.read_text(encoding=c.DEFAULT_ENCODING))
@@ -195,15 +195,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
                         check=False,
                         cwd=output.parent,
                         timeout=config.Infra.tooling.tools.pytest.run_timeout_seconds,
-                        **dict(
-                            m.Cli.ProcessOptions(
-                                env={
-                                    c.Infra.PYTEST_PROFILE_CHILD_ROOT_ENV: str(
-                                        output.parent
-                                    )
-                                }
-                            )
-                        ),
+                        env={c.Infra.PYTEST_PROFILE_CHILD_ROOT_ENV: str(output.parent)},
                     ),
                 ),
             )
@@ -785,30 +777,26 @@ class TestsFlextInfraUtilitiesToolingFixture:
             return u.Cli.run(
                 [c.Infra.MAKE, *args],
                 m.Cli.RunRequest(
-                    check=False,
                     cwd=cwd,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={
-                                "GH_CONFIG_DIR": gh_config,
-                                "DBUS_SESSION_BUS_ADDRESS": "disabled:",
-                                **(env or {}),
-                                **{
-                                    key: value.get_secret_value()
-                                    for key, value in (private_env or {}).items()
-                                },
-                            },
-                            remove_env_keys=tuple(
-                                key
-                                for key in c.Tests.MAKE_ISOLATION_ENV_KEYS
-                                if (env is None or key not in env)
-                                and (private_env is None or key not in private_env)
-                            ),
-                        )
+                    env={
+                        "GH_CONFIG_DIR": gh_config,
+                        "DBUS_SESSION_BUS_ADDRESS": "disabled:",
+                        **(env or {}),
+                        **{
+                            key: value.get_secret_value()
+                            for key, value in (private_env or {}).items()
+                        },
+                    },
+                    remove_env_keys=tuple(
+                        key
+                        for key in c.Tests.MAKE_ISOLATION_ENV_KEYS
+                        if (env is None or key not in env)
+                        and (private_env is None or key not in private_env)
                     ),
+                    check=False,
                     output=(
                         c.Cli.ProcessOutputMode.TEXT
-                        if (capture)
+                        if capture
                         else c.Cli.ProcessOutputMode.INHERIT
                     ),
                 ),

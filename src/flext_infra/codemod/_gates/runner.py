@@ -59,16 +59,16 @@ class FlextInfraModGateRunner:
         run = runner.run(
             (str(binary.value), *command[1:]),
             m.Cli.RunRequest(
-                cwd=root,
                 check=False,
                 output=c.Cli.ProcessOutputMode.FILE,
                 output_file=stdout_file,
+                cwd=root,
                 stderr_file=stderr_file,
             ),
-        ).map(lambda output: output.outcome)
+        )
         if run.failure:
             return r[p.Cli.ProcessOutcome].from_failure(run)
-        outcome = run.value
+        outcome = run.value.outcome
         sys.stderr.write(
             f"mod: finish {command[0]} exit={outcome.raw_return_code} "
             f"duration={time.monotonic() - started:.2f}s "

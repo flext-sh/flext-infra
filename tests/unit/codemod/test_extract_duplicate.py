@@ -87,7 +87,7 @@ class TestsFlextInfraExtractDuplicate:
         outcome = tm.ok(
             u.Cli.run(
                 [sys.executable, "-c", probe],
-                m.Cli.RunRequest(cwd=root, **dict(m.Cli.ProcessOptions(env=env))),
+                m.Cli.RunRequest(cwd=root, env=env),
             ),
         )
         return outcome.stdout.strip()

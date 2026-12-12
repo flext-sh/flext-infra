@@ -60,22 +60,16 @@ class TestsFlextInfraSetupIntegration:
                     check=False,
                     cwd=Path(__file__).resolve().parents[3],
                     timeout=c.Infra.TIMEOUT_SHORT,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={
-                                policy.variable: "",
-                                policy.remote_variable: policy.remote_value
-                                if remote
-                                else "",
-                                **(
-                                    {"MISE_DATA_DIR": str(mise_data)}
-                                    if mise_data is not None
-                                    else {}
-                                ),
-                            },
-                            remove_env_keys=("PREK_HOOK_STAGE",),
-                        )
-                    ),
+                    env={
+                        policy.variable: "",
+                        policy.remote_variable: policy.remote_value if remote else "",
+                        **(
+                            {"MISE_DATA_DIR": str(mise_data)}
+                            if mise_data is not None
+                            else {}
+                        ),
+                    },
+                    remove_env_keys=("PREK_HOOK_STAGE",),
                 ),
             )
         )
@@ -347,14 +341,10 @@ class TestsFlextInfraSetupIntegration:
                         check=False,
                         cwd=root,
                         timeout=c.Infra.TIMEOUT_SHORT,
-                        **dict(
-                            m.Cli.ProcessOptions(
-                                env={
-                                    "MISE_DATA_DIR": str(mise_data),
-                                    c.Infra.MISE_CEILING_PATHS: str(root.parent),
-                                },
-                            )
-                        ),
+                        env={
+                            "MISE_DATA_DIR": str(mise_data),
+                            c.Infra.MISE_CEILING_PATHS: str(root.parent),
+                        },
                     ),
                 )
             )
@@ -485,11 +475,7 @@ class TestsFlextInfraSetupIntegration:
         process = tm.ok(
             u.Cli.run(
                 (str(hook), "origin", "unused"),
-                m.Cli.RunRequest(
-                    check=False,
-                    cwd=sibling,
-                    **dict(m.Cli.ProcessOptions(input_data=refs)),
-                ),
+                m.Cli.RunRequest(check=False, cwd=sibling, input_data=refs),
             )
         )
 

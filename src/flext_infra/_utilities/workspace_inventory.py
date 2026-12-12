@@ -36,11 +36,7 @@ class FlextInfraUtilitiesWorkspaceInventory:
             command,
             m.Cli.RunRequest(
                 cwd=root,
-                **dict(
-                    m.Cli.ProcessOptions(
-                        remove_env_keys=c.Infra.ORCHESTRATOR_REMOVE_ENV_KEYS,
-                    )
-                ),
+                remove_env_keys=c.Infra.ORCHESTRATOR_REMOVE_ENV_KEYS,
             ),
         )
         if executed.failure:

@@ -809,12 +809,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
             u.Cli.run(
                 [c.Infra.MISE, "trust", str(manifest)],
                 m.Cli.RunRequest(
-                    cwd=tmp_path,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={"XDG_STATE_HOME": str(external), **environment},
-                        )
-                    ),
+                    cwd=tmp_path, env={"XDG_STATE_HOME": str(external), **environment}
                 ),
             ).map(lambda _: True),
         )

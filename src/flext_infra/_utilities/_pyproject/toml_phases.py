@@ -98,11 +98,11 @@ class FlextInfraUtilitiesPyprojectTomlPhases:
         result = u.Cli.run(
             command,
             m.Cli.RunRequest(
-                cwd=execution_root,
-                timeout=process_timeout_seconds,
                 check=False,
                 output=c.Cli.ProcessOutputMode.BYTES,
+                cwd=execution_root,
                 input_data=source.encode(c.DEFAULT_ENCODING),
+                timeout=process_timeout_seconds,
             ),
         ).map(
             lambda output: m.Cli.CommandBytesOutput.model_validate({
@@ -110,7 +110,7 @@ class FlextInfraUtilitiesPyprojectTomlPhases:
                 "stderr": output.stderr_bytes,
                 "outcome": output.outcome,
                 "duration": output.duration,
-            }),
+            })
         )
         if result.failure:
             return r[str].from_failure(result)

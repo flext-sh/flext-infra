@@ -443,7 +443,8 @@ class TestsFlextInfraSymbolicTextCutover:
         tm.that(consumer.read_bytes(), eq=original)
         result = tm.ok(
             u.Cli.run(
-                (sys.executable, str(consumer)), m.Cli.RunRequest(cwd=mod_workspace)
-            )
+                (sys.executable, str(consumer)),
+                m.Cli.RunRequest(cwd=mod_workspace),
+            ),
         )
         tm.that(result.stdout.strip(), eq="TOOL_ERROR")

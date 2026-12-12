@@ -252,6 +252,21 @@ class FlextInfraProtocolsCodegenPipeline:
 
         source_inputs: dict[Path, p.Cli.AtomicFileState]
         source_imports: dict[Path, tuple[frozenset[str], frozenset[str]]]
+
+        @property
+        def lazy_init_plans(
+            self,
+        ) -> Mapping[
+            str, tuple[FlextInfraProtocolsCodegenTransaction.CodegenFilePlan, ...]
+        ]:
+            """Structural member projected from the owning model.
+
+            Run-scoped facts ledger of complete lazy-init plans by input key, shared
+            by every conform planning phase so none re-plans a captured source
+            state.
+            """
+            ...
+
         request: FlextInfraProtocolsConfigArtifact.CodegenGenerateRequest | None
 
         @property
@@ -259,20 +274,6 @@ class FlextInfraProtocolsCodegenPipeline:
             self,
         ) -> tuple[FlextInfraProtocolsCodegenTransaction.CodegenFilePlan, ...] | None:
             """Original cohort plans available to native source reads."""
-            ...
-
-        @property
-        def lazy_init_plans(
-            self,
-        ) -> Mapping[
-            tuple[object, ...],
-            tuple[FlextInfraProtocolsCodegenTransaction.CodegenFilePlan, ...],
-        ]:
-            """Structural member projected from the owning model.
-
-            This invocation's one lazy-init plan per distinct planning key: a second
-            stage over the same snapshot reuses the first result.
-            """
             ...
 
         repository_root: Path

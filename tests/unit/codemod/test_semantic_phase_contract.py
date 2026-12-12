@@ -692,15 +692,11 @@ class TestsFlextInfraSemanticPhaseContract:
                 ],
                 m.Cli.RunRequest(
                     cwd=root,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={
-                                c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(
-                                    root / c.Infra.DEFAULT_SRC_DIR,
-                                ),
-                            },
-                        )
-                    ),
+                    env={
+                        c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(
+                            root / c.Infra.DEFAULT_SRC_DIR,
+                        ),
+                    },
                 ),
             ),
         )

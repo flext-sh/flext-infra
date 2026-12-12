@@ -339,7 +339,7 @@ Infra:
       # override-dependencies bind only this project's own resolution, never
       # the metadata an installer of this distribution resolves.
       uv_override_dependencies:
-      - rope @ git+https://github.com/marlon-costa-dc/rope.git@7c20328d2f065688c4a85aa1e318ffd45416b54d
+      - rope @ git+https://github.com/marlon-costa-dc/rope.git@29730e558b185e4db44216ba43f0270547906e8b
       # Moving selectors consumed by generated .mise.toml and CI. Only
       # `make upg` resolves them to the newest release and writes mise.lock;
       # setup installs exactly what the committed lock pins, and only these
@@ -1000,7 +1000,7 @@ Infra:
       - name: lints
         description: Read-only fast format, lint and type check of this repository (Ruff format check, Ruff lint and Pyrefly) without convergence, generation or tests.
       - name: tests
-        description: Run native incremental tests through the persistent Testmon selection; TESTS="path-or-node-id ..." runs exactly that selection inside the test root, slow-marked items included, under the same per-test and run budgets.
+        description: Run native incremental tests through the persistent Testmon selection; TESTS="`<path-or-node-id>` ..." runs exactly that selection inside the test root, slow-marked items included, under the same per-test and run budgets.
         arguments: [ TESTS ]
       - name: tests-full
         description: Run the complete selected inventory once and record it in Testmon.

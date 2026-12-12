@@ -44,10 +44,7 @@ class TestsFlextInfraCodegenMakeVerbContract:
             output = tm.ok(
                 u.Cli.run(
                     ["make", "--no-print-directory", "-C", str(root), *goals],
-                    m.Cli.RunRequest(
-                        check=False,
-                        **dict(m.Cli.ProcessOptions(remove_env_keys=("MAKEFLAGS",))),
-                    ),
+                    m.Cli.RunRequest(check=False, remove_env_keys=("MAKEFLAGS",)),
                 ),
             )
             tm.that(
@@ -119,10 +116,7 @@ class TestsFlextInfraCodegenMakeVerbContract:
         before = sorted(path.relative_to(root) for path in root.rglob("*"))
         outcome = u.Cli.run(
             ["make", "-C", str(root), verb, selector],
-            m.Cli.RunRequest(
-                check=False,
-                **dict(m.Cli.ProcessOptions(remove_env_keys=("MAKEFLAGS",))),
-            ),
+            m.Cli.RunRequest(check=False, remove_env_keys=("MAKEFLAGS",)),
         )
         output = tm.ok(outcome)
         tm.that(

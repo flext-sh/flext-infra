@@ -221,11 +221,7 @@ class TestsFlextInfraPytestProfile:
                 m.Cli.RunRequest(
                     check=False,
                     cwd=tmp_path,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={c.Infra.PYTEST_PROFILE_CHILD_ROOT_ENV: str(tmp_path)}
-                        )
-                    ),
+                    env={c.Infra.PYTEST_PROFILE_CHILD_ROOT_ENV: str(tmp_path)},
                 ),
             )
         )
@@ -339,13 +335,7 @@ class TestsFlextInfraPytestProfile:
                         check=False,
                         cwd=tmp_path,
                         timeout=deadline,
-                        **dict(
-                            m.Cli.ProcessOptions(
-                                env={
-                                    c.Infra.PYTEST_PROFILE_CHILD_ROOT_ENV: str(tmp_path)
-                                }
-                            )
-                        ),
+                        env={c.Infra.PYTEST_PROFILE_CHILD_ROOT_ENV: str(tmp_path)},
                     ),
                 )
             )
@@ -583,19 +573,12 @@ class TestsFlextInfraPytestProfile:
                     check=False,
                     cwd=cached_runner_project,
                     timeout=policy.run_timeout_seconds,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env=u.Cli.process_env(
-                                overrides={
-                                    c.Infra.PYTEST_ENV_REPOSITORY_ROOT: str(
-                                        runner.repository_root
-                                    ),
-                                    c.Infra.PYTEST_ENV_TARGET: str(runner.target),
-                                    c.Infra.PYTEST_ENV_TARGET_SELECTION: str(target),
-                                    c.Infra.PYTEST_ENV_REPORTS: str(runner.reports),
-                                },
+                    env=u.Cli.process_env(
+                        overrides={
+                            c.Infra.PYTEST_ENV_REPOSITORY_ROOT: str(
+                                runner.repository_root
                             ),
-                        )
+                        }
                     ),
                 ),
             ),
@@ -703,19 +686,12 @@ class TestsFlextInfraPytestProfile:
                     check=False,
                     cwd=cached_runner_project,
                     timeout=policy.run_timeout_seconds,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env=u.Cli.process_env(
-                                overrides={
-                                    c.Infra.PYTEST_ENV_REPOSITORY_ROOT: str(
-                                        runner.repository_root
-                                    ),
-                                    c.Infra.PYTEST_ENV_TARGET: str(runner.target),
-                                    c.Infra.PYTEST_ENV_TARGET_SELECTION: str(target),
-                                    c.Infra.PYTEST_ENV_REPORTS: str(runner.reports),
-                                },
+                    env=u.Cli.process_env(
+                        overrides={
+                            c.Infra.PYTEST_ENV_REPOSITORY_ROOT: str(
+                                runner.repository_root
                             ),
-                        )
+                        }
                     ),
                 ),
             ),

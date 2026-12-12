@@ -1,68 +1,25 @@
 id: rewire-cli-run-variants
 snapshots:
-  "from flext_cli import m, u\noutcome = u.Cli.run(command, cwd=root)\n":
+  "from flext_cli import u\n# a trailing comma after the last launch field must not become `...,, ...`\noutcome = u.Cli.run_bytes(\n    command,\n    cwd=root,\n    options=m.Cli.ProcessOptions(\n        input_data=payload,\n    ),\n    timeout=30,\n)\n":
     fixed: |
-      from flext_cli import m, u
-      outcome = u.Cli.run(command, m.Cli.RunRequest(cwd=root))
+      from flext_cli import u
+      # a trailing comma after the last launch field must not become `...,, ...`
+      outcome = u.Cli.run(command, m.Cli.RunRequest(check=False, output=c.Cli.ProcessOutputMode.BYTES, cwd=root, **dict(m.Cli.ProcessOptions(
+          input_data=payload,
+      )), timeout=30)).map(lambda output: m.Cli.CommandBytesOutput.model_validate({'stdout': output.stdout_bytes, 'stderr': output.stderr_bytes, 'outcome': output.outcome, 'duration': output.duration}))
     labels:
-    - source: u.Cli.run(command, cwd=root)
+    - source: |-
+        u.Cli.run_bytes(
+            command,
+            cwd=root,
+            options=m.Cli.ProcessOptions(
+                input_data=payload,
+            ),
+            timeout=30,
+        )
       style: primary
-      start: 37
-      end: 65
-  "from flext_cli import m, u\noutcome = u.Cli.run(command, cwd=root, timeout=30, options=m.Cli.ProcessOptions())\n":
-    fixed: |
-      from flext_cli import m, u
-      outcome = u.Cli.run(command, m.Cli.RunRequest(cwd=root, timeout=30, **dict(m.Cli.ProcessOptions())))
-    labels:
-    - source: u.Cli.run(command, cwd=root, timeout=30, options=m.Cli.ProcessOptions())
-      style: primary
-      start: 37
-      end: 109
-  "from flext_cli import m, u\noutcome = u.Cli.run(command, options=launch_options)\n":
-    fixed: |
-      from flext_cli import m, u
-      outcome = u.Cli.run(command, m.Cli.RunRequest(**dict(launch_options)))
-    labels:
-    - source: u.Cli.run(command, options=launch_options)
-      style: primary
-      start: 37
-      end: 79
-  "from flext_cli import m, u\noutcome = u.Cli.run(command, options=m.Cli.ProcessOptions(env=environment), cwd=root)\n":
-    fixed: |
-      from flext_cli import m, u
-      outcome = u.Cli.run(command, m.Cli.RunRequest(**dict(m.Cli.ProcessOptions(env=environment)), cwd=root))
-    labels:
-    - source: u.Cli.run(command, options=m.Cli.ProcessOptions(env=environment), cwd=root)
-      style: primary
-      start: 37
-      end: 112
-  "from flext_cli import m, u\noutcome = u.Cli.run(command, timeout=30)\n":
-    fixed: |
-      from flext_cli import m, u
-      outcome = u.Cli.run(command, m.Cli.RunRequest(timeout=30))
-    labels:
-    - source: u.Cli.run(command, timeout=30)
-      style: primary
-      start: 37
-      end: 67
-  "from flext_cli import m, u\noutcome = u.Cli.run_checked(command, options=launch_options)\n":
-    fixed: |
-      from flext_cli import m, u
-      outcome = u.Cli.run(command, m.Cli.RunRequest(**dict(launch_options))).map(lambda _: True)
-    labels:
-    - source: u.Cli.run_checked(command, options=launch_options)
-      style: primary
-      start: 37
-      end: 87
-  "from flext_cli import m, u\noutcome = u.Cli.run_raw(command, cwd=root, options=m.Cli.ProcessOptions(**launch))\n":
-    fixed: |
-      from flext_cli import m, u
-      outcome = u.Cli.run(command, m.Cli.RunRequest(check=False, cwd=root, **dict(m.Cli.ProcessOptions(**launch))))
-    labels:
-    - source: u.Cli.run_raw(command, cwd=root, options=m.Cli.ProcessOptions(**launch))
-      style: primary
-      start: 37
-      end: 109
+      start: 109
+      end: 239
   "from flext_cli import u\noutcome = u.Cli.capture(\n    [c.Infra.GIT, \"rev-parse\", c.Infra.GIT_HEAD],\n    options=m.Cli.ProcessOptions(env=environment, input_data=payload),\n    cwd=root,\n)\n":
     fixed: |
       from flext_cli import u

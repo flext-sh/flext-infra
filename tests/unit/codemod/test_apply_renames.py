@@ -407,19 +407,15 @@ class TestsFlextInfraApplyRenames:
                 (str(python), "-B", "-c", code),
                 m.Cli.RunRequest(
                     cwd=root,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env=u.Cli.process_env(
-                                overrides={
-                                    c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: (
-                                        c.Infra.ORCHESTRATOR_ENV_PATH_SEPARATOR.join(
-                                            str(project / c.Infra.DEFAULT_SRC_DIR)
-                                            for project in projects
-                                        )
-                                    ),
-                                }
-                            )
-                        )
+                    env=u.Cli.process_env(
+                        overrides={
+                            c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: (
+                                c.Infra.ORCHESTRATOR_ENV_PATH_SEPARATOR.join(
+                                    str(project / c.Infra.DEFAULT_SRC_DIR)
+                                    for project in projects
+                                )
+                            ),
+                        }
                     ),
                 ),
             )
@@ -436,16 +432,12 @@ class TestsFlextInfraApplyRenames:
                     ),
                     m.Cli.RunRequest(
                         cwd=project,
-                        **dict(
-                            m.Cli.ProcessOptions(
-                                env=u.Cli.process_env(
-                                    overrides={
-                                        c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(
-                                            package.parent
-                                        ),
-                                    }
-                                )
-                            )
+                        env=u.Cli.process_env(
+                            overrides={
+                                c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(
+                                    package.parent
+                                ),
+                            }
                         ),
                     ),
                 )

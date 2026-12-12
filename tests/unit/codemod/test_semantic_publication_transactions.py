@@ -124,11 +124,7 @@ class TestsFlextInfraSemanticPublicationTransactions:
                 ),
                 m.Cli.RunRequest(
                     cwd=mod_workspace,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={"PYTHONPATH": str(package.parent)},
-                        )
-                    ),
+                    env={"PYTHONPATH": str(package.parent)},
                 ),
             ),
         )
@@ -183,11 +179,7 @@ class TestsFlextInfraSemanticPublicationTransactions:
                 ),
                 m.Cli.RunRequest(
                     cwd=mod_workspace,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={"PYTHONPATH": str(package.parent)},
-                        )
-                    ),
+                    env={"PYTHONPATH": str(package.parent)},
                 ),
             ),
         )
@@ -250,13 +242,7 @@ class TestsFlextInfraSemanticPublicationTransactions:
                 ),
                 m.Cli.RunRequest(
                     cwd=mod_workspace,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={
-                                c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(package.parent)
-                            },
-                        )
-                    ),
+                    env={c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(package.parent)},
                 ),
             ),
         )
@@ -323,15 +309,11 @@ class TestsFlextInfraSemanticPublicationTransactions:
                     ),
                     m.Cli.RunRequest(
                         cwd=candidate_root,
-                        **dict(
-                            m.Cli.ProcessOptions(
-                                env={
-                                    c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(
-                                        candidate_root / c.Infra.DEFAULT_SRC_DIR
-                                    ),
-                                }
-                            )
-                        ),
+                        env={
+                            c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(
+                                candidate_root / c.Infra.DEFAULT_SRC_DIR
+                            ),
+                        },
                     ),
                 )
             )
@@ -536,15 +518,9 @@ class TestsFlextInfraSemanticPublicationTransactions:
                 m.Cli.RunRequest(
                     check=False,
                     cwd=root,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={
-                                c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(
-                                    package.parent
-                                ),
-                            },
-                        )
-                    ),
+                    env={
+                        c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(package.parent),
+                    },
                 ),
             ),
         )
@@ -726,16 +702,12 @@ class TestsFlextInfraSemanticPublicationTransactions:
                     ),
                     m.Cli.RunRequest(
                         cwd=candidate_root,
-                        **dict(
-                            m.Cli.ProcessOptions(
-                                env={
-                                    c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(
-                                        candidate_root
-                                        / package.parent.relative_to(mod_workspace)
-                                    ),
-                                },
-                            )
-                        ),
+                        env={
+                            c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(
+                                candidate_root
+                                / package.parent.relative_to(mod_workspace)
+                            ),
+                        },
                     ),
                 ),
             )
@@ -807,13 +779,7 @@ class TestsFlextInfraSemanticPublicationTransactions:
                 ),
                 m.Cli.RunRequest(
                     cwd=mod_workspace,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={
-                                c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(package.parent)
-                            },
-                        )
-                    ),
+                    env={c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(package.parent)},
                 ),
             ),
         )

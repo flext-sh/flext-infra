@@ -36,11 +36,7 @@ def _run_make_help(
             m.Cli.RunRequest(
                 check=False,
                 cwd=project_root,
-                **dict(
-                    m.Cli.ProcessOptions(
-                        remove_env_keys=c.Infra.ORCHESTRATOR_REMOVE_ENV_KEYS,
-                    )
-                ),
+                remove_env_keys=c.Infra.ORCHESTRATOR_REMOVE_ENV_KEYS,
             ),
         ),
     )
@@ -228,15 +224,11 @@ class TestsFlextInfraCodegenMakeVerbs:
                 m.Cli.RunRequest(
                     check=False,
                     cwd=project_root,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env=hostile_env,
-                            remove_env_keys=tuple(
-                                key
-                                for key in c.Infra.ORCHESTRATOR_REMOVE_ENV_KEYS
-                                if key not in hostile_env
-                            ),
-                        )
+                    env=hostile_env,
+                    remove_env_keys=tuple(
+                        key
+                        for key in c.Infra.ORCHESTRATOR_REMOVE_ENV_KEYS
+                        if key not in hostile_env
                     ),
                 ),
             ),

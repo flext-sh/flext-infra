@@ -250,11 +250,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
                 m.Cli.RunRequest(
                     check=False,
                     cwd=site_packages.parent,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={"PYTHONPATH": str(site_packages)},
-                        )
-                    ),
+                    env={"PYTHONPATH": str(site_packages)},
                 ),
             ),
         )

@@ -150,12 +150,8 @@ class FlextInfraUtilitiesProtectedEditApply(FlextInfraUtilitiesProtectedEditPrev
                 m.Cli.RunRequest(
                     check=False,
                     cwd=cls._command_cwd(py_file, workspace),
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env=cls._command_env(),
-                            remove_env_keys=cls._COMMAND_ENV_REMOVE_KEYS,
-                        )
-                    ),
+                    env=cls._command_env(),
+                    remove_env_keys=cls._COMMAND_ENV_REMOVE_KEYS,
                     timeout=c.Infra.TIMEOUT_SHORT,
                 ),
             )
@@ -191,12 +187,8 @@ class FlextInfraUtilitiesProtectedEditApply(FlextInfraUtilitiesProtectedEditPrev
             m.Cli.RunRequest(
                 check=False,
                 cwd=cls._command_cwd(py_file, workspace),
-                **dict(
-                    m.Cli.ProcessOptions(
-                        env=cls._command_env(),
-                        remove_env_keys=cls._COMMAND_ENV_REMOVE_KEYS,
-                    )
-                ),
+                env=cls._command_env(),
+                remove_env_keys=cls._COMMAND_ENV_REMOVE_KEYS,
                 timeout=c.Infra.TIMEOUT_MEDIUM,
             ),
         )

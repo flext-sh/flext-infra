@@ -835,15 +835,11 @@ class TestsFlextInfraDepsGate:
             m.Cli.RunRequest(
                 check=False,
                 cwd=root,
-                **dict(
-                    m.Cli.ProcessOptions(
-                        env={
-                            "PYTHONPATH": os.pathsep.join(
-                                str(Path(path).absolute()) for path in sys.path
-                            ),
-                        },
-                    )
-                ),
+                env={
+                    "PYTHONPATH": os.pathsep.join(
+                        str(Path(path).absolute()) for path in sys.path
+                    ),
+                },
             ),
         ).unwrap()
         tm.ok(u.Cli.process_succeeded(executed.outcome))

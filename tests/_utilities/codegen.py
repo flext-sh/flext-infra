@@ -375,7 +375,8 @@ class TestsFlextInfraUtilitiesCodegen(
             options = m.Cli.ProcessOptions(env=probe_env)
         result = tm.ok(
             u.Cli.run(
-                [*command, *arguments], m.Cli.RunRequest(**dict(options), cwd=cwd)
+                [*command, *arguments],
+                m.Cli.RunRequest.model_validate({**dict(options), "cwd": cwd}),
             ),
         )
         return result.stdout.splitlines()
@@ -519,6 +520,8 @@ class TestsFlextInfraUtilitiesCodegen(
     @staticmethod
     def create_lazy_init_service(
         repository_root: Path,
+        *,
+        facts: dict[str, tuple[m.Infra.CodegenFilePlan, ...]] | None = None,
     ) -> codegen.FlextInfraCodegenLazyInit:
         """Provide the typed test helper `create_lazy_init_service`.
 
@@ -526,7 +529,9 @@ class TestsFlextInfraUtilitiesCodegen(
             The resulting ``FlextInfraCodegenLazyInit``.
 
         """
-        return codegen.FlextInfraCodegenLazyInit(repository_root=repository_root)
+        return codegen.FlextInfraCodegenLazyInit(
+            repository_root=repository_root, facts=facts
+        )
 
     @staticmethod
     def lazy_init_scenario(

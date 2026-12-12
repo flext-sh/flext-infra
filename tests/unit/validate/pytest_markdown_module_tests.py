@@ -112,16 +112,8 @@ class TestsFlextInfraMarkdownModule:
                     check=False,
                     cwd=tmp_path,
                     timeout=config.Infra.tooling.tools.pytest.slow_timeout_seconds,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={
-                                "PYTEST_DISABLE_PLUGIN_AUTOLOAD": (
-                                    c.ParserBooleanToken.ONE
-                                )
-                            },
-                            remove_env_keys=("PYTEST_ADDOPTS",),
-                        )
-                    ),
+                    env={"PYTEST_DISABLE_PLUGIN_AUTOLOAD": c.ParserBooleanToken.ONE},
+                    remove_env_keys=("PYTEST_ADDOPTS",),
                 ),
             ),
         )

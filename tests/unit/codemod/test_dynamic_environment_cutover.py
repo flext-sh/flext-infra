@@ -207,12 +207,8 @@ class TestsFlextInfraDynamicEnvironmentCutover:
                 (sys.executable, "-I", str(path), mode),
                 m.Cli.RunRequest(
                     check=False,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env=environment,
-                            remove_env_keys=(key,) if value is None else (),
-                        )
-                    ),
+                    env=environment,
+                    remove_env_keys=(key,) if value is None else (),
                 ),
             ),
         )

@@ -44,15 +44,11 @@ class TestsFlextInfraCodegenLayout:
                 m.Cli.RunRequest(
                     check=False,
                     cwd=project,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={
-                                "FLEXT_INFRA_CONFIG_DIR": str(
-                                    FlextInfraConfig.ssot_config_dir(),
-                                ),
-                            },
-                        )
-                    ),
+                    env={
+                        "FLEXT_INFRA_CONFIG_DIR": str(
+                            FlextInfraConfig.ssot_config_dir(),
+                        ),
+                    },
                 ),
             ),
         )

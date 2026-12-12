@@ -159,9 +159,7 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
                 ),
                 m.Cli.RunRequest(
                     cwd=project,
-                    **dict(
-                        m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)})
-                    ),
+                    env={"PYTHONPATH": str(package.parent)},
                 ),
             ),
         )
@@ -310,7 +308,7 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
                 (sys.executable, "-c", "from tests import c, r; print(c.NAME)"),
                 m.Cli.RunRequest(
                     cwd=project,
-                    **dict(m.Cli.ProcessOptions(env={"PYTHONPATH": str(project)})),
+                    env={"PYTHONPATH": str(project)},
                 ),
             ),
         )
@@ -365,7 +363,10 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
         )
         options = m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)})
         before = tm.ok(
-            u.Cli.run(command, m.Cli.RunRequest(cwd=project, **dict(options)))
+            u.Cli.run(
+                command,
+                m.Cli.RunRequest.model_validate({**dict(options), "cwd": project}),
+            ),
         )
         tm.that(u.Cli.process_succeeded(before.outcome), eq=True, msg=before.stderr)
         tm.that(before.stdout.strip(), eq="first provider second provider")
@@ -374,7 +375,10 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
                 project, (consumer,)
             )
         after = tm.ok(
-            u.Cli.run(command, m.Cli.RunRequest(cwd=project, **dict(options)))
+            u.Cli.run(
+                command,
+                m.Cli.RunRequest.model_validate({**dict(options), "cwd": project}),
+            ),
         )
         tm.that(u.Cli.process_succeeded(after.outcome), eq=True, msg=after.stderr)
         tm.that(after.stdout, eq=before.stdout)
@@ -435,7 +439,10 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
         )
         module.write_text(normalized, encoding="utf-8")
         result = tm.ok(
-            u.Cli.run((sys.executable, str(module)), m.Cli.RunRequest(cwd=project)),
+            u.Cli.run(
+                (sys.executable, str(module)),
+                m.Cli.RunRequest(cwd=project),
+            ),
         )
         tm.ok(u.Cli.process_succeeded(result.outcome))
         tm.that(result.stdout.strip(), eq=expected)
@@ -480,9 +487,7 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
                 (sys.executable, str(module)),
                 m.Cli.RunRequest(
                     cwd=project,
-                    **dict(
-                        m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)})
-                    ),
+                    env={"PYTHONPATH": str(package.parent)},
                 ),
             ),
         )
@@ -555,9 +560,7 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
                 (sys.executable, str(module)),
                 m.Cli.RunRequest(
                     cwd=project,
-                    **dict(
-                        m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)})
-                    ),
+                    env={"PYTHONPATH": str(package.parent)},
                 ),
             ),
         )
@@ -685,9 +688,7 @@ class TestsFlextInfraInheritedFacadeImportNormalization(
                 ),
                 m.Cli.RunRequest(
                     cwd=project,
-                    **dict(
-                        m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)})
-                    ),
+                    env={"PYTHONPATH": str(package.parent)},
                 ),
             )
         )
@@ -727,9 +728,7 @@ class TestsFlextInfraInheritedFacadeImportNormalization(
                 ),
                 m.Cli.RunRequest(
                     cwd=project,
-                    **dict(
-                        m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)})
-                    ),
+                    env={"PYTHONPATH": str(package.parent)},
                 ),
             )
         )
@@ -832,9 +831,7 @@ class TestsFlextInfraInheritedFacadeImportNormalization(
                 ),
                 m.Cli.RunRequest(
                     cwd=project,
-                    **dict(
-                        m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)})
-                    ),
+                    env={"PYTHONPATH": str(package.parent)},
                 ),
             )
         )
@@ -915,9 +912,7 @@ class TestsFlextInfraInheritedFacadeImportNormalization(
                 (sys.executable, "-c", "from demo_pkg.alpha import Alpha"),
                 m.Cli.RunRequest(
                     cwd=project,
-                    **dict(
-                        m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)})
-                    ),
+                    env={"PYTHONPATH": str(package.parent)},
                 ),
             )
         )

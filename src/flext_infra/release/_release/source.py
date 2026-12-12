@@ -202,11 +202,7 @@ class FlextInfraReleaseReleaseSource(FlextInfraReleaseReleaseArtifact):
                 check=False,
                 cwd=gitleaks_config.parent,
                 timeout=c.Infra.TIMEOUT_LONG,
-                **dict(
-                    m.Cli.ProcessOptions(
-                        remove_env_keys=c.Infra.GITLEAKS_POLICY_ENV_KEYS,
-                    )
-                ),
+                remove_env_keys=c.Infra.GITLEAKS_POLICY_ENV_KEYS,
             ),
         )
         if scan.failure:

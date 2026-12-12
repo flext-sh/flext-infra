@@ -628,7 +628,11 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         if active is None:
             message = "projected exports require the run snapshot"
             raise RuntimeError(message)
-        remembered = self.state.lazy_init_plans.get((id(active), root.resolve(), None))
+        remembered = self.state.lazy_init_plans.get(
+            FlextInfraCodegenLazyInit.facts_key(
+                roots=(root.resolve(),), module=None, scoped=True
+            )
+        )
         if selection is None and remembered is not None:
             # The workspace plan already read this snapshot: when every
             # declared initializer carries exactly its planned bytes, the
@@ -648,7 +652,11 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
                     )
                 )
         return FlextInfraCodegenLazyInit.plan_candidate(
-            root, declared_files=declared_files, snapshot=active, selection=selection
+            root,
+            declared_files=declared_files,
+            snapshot=active,
+            selection=selection,
+            facts=self.state.lazy_init_plans,
         )
 
     def _provided_lazy_sources(
@@ -833,18 +841,11 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         if snapshot is None:
             msg = "lazy-init planning requires the run's workspace snapshot"
             raise RuntimeError(msg)
-        key: tuple[object, ...] = (id(snapshot), root.resolve(), None)
-        planned = self.state.lazy_init_plans.get(key)
-        if planned is None:
-            produced = FlextInfraCodegenLazyInit(
-                repository_root=root,
-                project_scope_roots=(root,),
-            ).plan_files(source_project=snapshot.engine, snapshot=snapshot)
-            if produced.failure:
-                return produced
-            planned = produced.value
-            self.state.lazy_init_plans[key] = planned
-        return r[Sequence[p.Infra.CodegenFilePlan]].ok(planned)
+        return FlextInfraCodegenLazyInit(
+            repository_root=root,
+            project_scope_roots=(root,),
+            facts=self.state.lazy_init_plans,
+        ).plan_files(source_project=snapshot.engine, snapshot=snapshot)
 
     @staticmethod
     def _existing_tooling_context(

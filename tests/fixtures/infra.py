@@ -151,17 +151,14 @@ def native_cprofile(tmp_path: Path) -> Path:
     workload = tmp_path / "profile_workload.py"
     workload.write_text("sum(range(3))\n", encoding=c.DEFAULT_ENCODING)
     tm.ok(
-        u.Cli.run(
-            (
-                sys.executable,
-                "-m",
-                "cProfile",
-                "-o",
-                str(profile),
-                str(workload),
-            ),
-            m.Cli.RunRequest(cwd=tmp_path),
-        ).map(lambda _: True)
+        u.Cli.run((
+            sys.executable,
+            "-m",
+            "cProfile",
+            "-o",
+            str(profile),
+            str(workload),
+        ), m.Cli.RunRequest(cwd=tmp_path)).map(lambda _: True)
     )
     return profile
 
@@ -742,23 +739,20 @@ def mod_workspace(
     workspace = installed_dependency_path.parent / template.name
     u.Tests.reflink_copy_tree(template, workspace)
     tm.ok(
-        u.Cli.run(
-            (
-                u.Tests.managed_uv(),
-                "pip",
-                "install",
-                "--no-config",
-                "--link-mode",
-                config.Infra.codegen.toolchain.uv_link_mode,
-                "--python",
-                sys.executable,
-                "--no-deps",
-                "--target",
-                str(installed_dependency_path),
-                str(wheel),
-            ),
-            m.Cli.RunRequest(cwd=workspace),
-        ).map(lambda _: True),
+        u.Cli.run((
+            u.Tests.managed_uv(),
+            "pip",
+            "install",
+            "--no-config",
+            "--link-mode",
+            config.Infra.codegen.toolchain.uv_link_mode,
+            "--python",
+            sys.executable,
+            "--no-deps",
+            "--target",
+            str(installed_dependency_path),
+            str(wheel),
+        ), m.Cli.RunRequest(cwd=workspace)).map(lambda _: True),
     )
     u.Tests.initialize_git_repo(workspace)
     tm.ok(
@@ -768,21 +762,18 @@ def mod_workspace(
         )
     )
     tm.ok(
-        u.Cli.run(
-            (
-                u.Tests.managed_uv(),
-                "pip",
-                "install",
-                "--offline",
-                "--no-deps",
-                "--link-mode",
-                config.Infra.codegen.toolchain.uv_link_mode,
-                "--python",
-                str(u.Infra.runtime_environment_dir(workspace)),
-                f"{c.Infra.PYREFLY}=={version(c.Infra.PYREFLY)}",
-            ),
-            m.Cli.RunRequest(cwd=workspace),
-        ).map(lambda _: True)
+        u.Cli.run((
+            u.Tests.managed_uv(),
+            "pip",
+            "install",
+            "--offline",
+            "--no-deps",
+            "--link-mode",
+            config.Infra.codegen.toolchain.uv_link_mode,
+            "--python",
+            str(u.Infra.runtime_environment_dir(workspace)),
+            f"{c.Infra.PYREFLY}=={version(c.Infra.PYREFLY)}",
+        ), m.Cli.RunRequest(cwd=workspace)).map(lambda _: True)
     )
     return workspace
 

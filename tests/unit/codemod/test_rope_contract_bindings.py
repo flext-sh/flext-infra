@@ -159,9 +159,10 @@ class TestsFlextInfraRopeContractBindings:
             env={"PYTHONPATH": str(path.parent.parent)},
         )
         before = tm.ok(
-            infra_subprocess.run(command, request).map(
-                lambda output: output.stdout.strip()
-            )
+            infra_subprocess.run(
+                command,
+                request,
+            ).map(lambda output: output.stdout.strip())
         )
         rules = tuple(
             rule
@@ -172,9 +173,10 @@ class TestsFlextInfraRopeContractBindings:
             tm.ok(u.Infra.plan_contract_rules(workspace, sources, rules)), empty=True
         )
         after = tm.ok(
-            infra_subprocess.run(command, request).map(
-                lambda output: output.stdout.strip()
-            )
+            infra_subprocess.run(
+                command,
+                request,
+            ).map(lambda output: output.stdout.strip())
         )
         tm.that(after, eq=before)
 

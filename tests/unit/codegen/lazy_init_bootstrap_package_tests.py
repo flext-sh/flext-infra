@@ -167,11 +167,7 @@ class TestsFlextInfraLazyInitBootstrapPackage:
                 m.Cli.RunRequest(
                     check=False,
                     cwd=repository_root,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={"PYTHONPATH": str(package_root.parent)},
-                        )
-                    ),
+                    env={"PYTHONPATH": str(package_root.parent)},
                 ),
             ),
         )

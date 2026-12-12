@@ -187,7 +187,7 @@ class FlextInfraCodegenMiseToolchainProof(FlextInfraCodegenExecution[bool]):
                 check=False,
                 cwd=executable.parent,
                 timeout=c.Infra.TIMEOUT_SHORT,
-                **dict(m.Cli.ProcessOptions(env=scoped)),
+                env=scoped,
             ),
         )
         if run.failure:

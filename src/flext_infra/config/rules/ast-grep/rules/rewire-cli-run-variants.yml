@@ -118,8 +118,10 @@ rewriters:
               regex: "^options$"
         - inside:
             kind: argument_list
+            stopBy: neighbor
             inside:
               matches: cli-run-variant-call
+              stopBy: neighbor
     fix: $KEYWORD
 rule:
   all:

@@ -182,18 +182,14 @@ class TestsFlextInfraCodegenHookConformance:
                 m.Cli.RunRequest(
                     check=False,
                     cwd=root,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={
-                                policy.ci.variable: (
-                                    policy.ci.value
-                                    if inherited == "ci"
-                                    else policy.ci.local_value
-                                ),
-                            },
-                            remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
-                        )
-                    ),
+                    env={
+                        policy.ci.variable: (
+                            policy.ci.value
+                            if inherited == "ci"
+                            else policy.ci.local_value
+                        ),
+                    },
+                    remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                 ),
             ),
         )

@@ -158,15 +158,11 @@ __all__ = [{self.PARENT_CLASS!r}, 'm']
                 m.Cli.RunRequest(
                     check=False,
                     cwd=tmp_path,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={
-                                "PYTHONPATH": os.pathsep.join(
-                                    (str(parent.parent), str(child.parent.parent)),
-                                ),
-                            },
-                        )
-                    ),
+                    env={
+                        "PYTHONPATH": os.pathsep.join(
+                            (str(parent.parent), str(child.parent.parent)),
+                        ),
+                    },
                 ),
             ),
         )

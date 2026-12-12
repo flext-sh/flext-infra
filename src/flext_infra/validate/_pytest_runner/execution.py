@@ -126,10 +126,10 @@ class FlextInfraPytestRunnerExecution(
                 command,
                 m.Cli.RunRequest.model_validate({
                     **dict(options),
-                    "cwd": self.repository_root,
                     "check": False,
                     "output": c.Cli.ProcessOutputMode.FILE,
                     "output_file": stdout_file,
+                    "cwd": self.repository_root,
                 }),
             ).map(lambda output: output.outcome),
             None,
@@ -214,10 +214,10 @@ class FlextInfraPytestRunnerExecution(
             u.Cli.run(
                 command,
                 m.Cli.RunRequest(
-                    cwd=checkout,
                     check=False,
                     output=c.Cli.ProcessOutputMode.FILE,
                     output_file=stdout_file,
+                    cwd=checkout,
                     live=options.live,
                     deadline=options.deadline,
                     isolation=isolation,
