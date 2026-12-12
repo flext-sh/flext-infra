@@ -258,7 +258,7 @@ class FlextInfraPytestRunnerBase(s[int]):
         return report_dir if self.fixture is None else report_dir / phase
 
     @classmethod
-    def _elect_tooling(cls, repository_root: Path) -> p.Infra.ToolConfigDocument:
+    def _elect_tooling(cls, repository_root: Path) -> m.Infra.ToolConfigDocument:
         """Elect the repository's tooling document from its governed YAML layers.
 
         The election always merges the packaged fleet defaults as its base. It

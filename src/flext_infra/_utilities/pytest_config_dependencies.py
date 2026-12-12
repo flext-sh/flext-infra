@@ -126,7 +126,7 @@ class FlextInfraUtilitiesPytestConfigDependencies:
             self.module_files: dict[str, str | None] = {}
             self.retained: tuple[p.BaseModel, ...] = ()
             self.observed: dict[
-                type[t.BaseModelType],
+                type[p.BaseModel],
                 Callable[[p.BaseModel, str], t.Infra.ConfigLeafValue] | None,
             ] = {}
 
@@ -259,7 +259,7 @@ class FlextInfraUtilitiesPytestConfigDependencies:
                     if stale not in current:
                         stale.unlink()
             reads: dict[int, t.Infra.ConfigLeafReads] = {}
-            unions: dict[type[t.BaseModelType], t.Infra.ConfigLeafReads] = {}
+            unions: dict[type[p.BaseModel], t.Infra.ConfigLeafReads] = {}
             for path, node, owned in nodes:
                 whole = frozenset(
                     receipt
@@ -354,7 +354,7 @@ class FlextInfraUtilitiesPytestConfigDependencies:
 
         def install(
             self,
-            model: type[t.BaseModelType],
+            model: type[p.BaseModel],
             reads: Mapping[int, t.Infra.ConfigLeafReads],
             union: t.Infra.ConfigLeafReads,
         ) -> None:

@@ -117,7 +117,7 @@ class FlextInfraUtilitiesLazyInitPlan:
     @classmethod
     def lazy_init_plan_root(
         cls, run: m.Infra.LazyInitRun, target: Path | None
-    ) -> p.Result[tuple[p.Infra.LazyInitPlan, ...]]:
+    ) -> p.Result[tuple[m.Infra.LazyInitPlan, ...]]:
         """Plan the repository's packages bottom-up; a target narrows the tree.
 
         ``target`` is the selected package directory, ``None`` plans the tree.
@@ -242,7 +242,7 @@ class FlextInfraUtilitiesLazyInitPlan:
         plans: tuple[p.Infra.LazyInitPlan, ...],
         *,
         first_party: Mapping[Path, frozenset[str]],
-    ) -> p.Result[tuple[p.Infra.CodegenFilePlan, ...]]:
+    ) -> p.Result[tuple[m.Infra.CodegenFilePlan, ...]]:
         """Bind every decided initializer and generated-source tree to its effect.
 
         ``first_party`` maps each owning project root to its first-party
@@ -254,7 +254,7 @@ class FlextInfraUtilitiesLazyInitPlan:
         """
         result_type = r[tuple[FlextInfraModelsCodegenTransaction.CodegenFilePlan, ...]]
         view = run.model.source_project
-        by_path: dict[Path, p.Infra.CodegenFilePlan] = {}
+        by_path: dict[Path, m.Infra.CodegenFilePlan] = {}
         for plan in plans:
             entry = run.index.packages_by_dir.get(str(plan.context.pkg_dir))
             project = entry.project_root if entry is not None else None
@@ -487,7 +487,7 @@ class FlextInfraUtilitiesLazyInitPlan:
         action: c.Infra.LazyInitAction,
         *,
         child_packages: Sequence[str] = (),
-    ) -> p.Infra.LazyInitPlan:
+    ) -> m.Infra.LazyInitPlan:
         """Return a plan without exports for one decided action.
 
         Returns:

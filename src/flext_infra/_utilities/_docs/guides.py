@@ -89,7 +89,7 @@ class FlextInfraUtilitiesDocsGuides:
     @staticmethod
     def docs_make_contract_plans(
         repository_root: Path,
-        declared_files: tuple[m.Infra.CodegenFilePlan, ...] = (),
+        declared_files: tuple[p.Infra.CodegenFilePlan, ...] = (),
     ) -> p.Result[tuple[m.Infra.CodegenFilePlan, ...]]:
         """Plan the declared catalog section against its original guide.
 

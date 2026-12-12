@@ -90,7 +90,7 @@ class FlextInfraPyprojectModernizerTooling(FlextInfraPyprojectModernizerDocument
         request: p.Infra.ToolingContextRequest,
         *,
         source_project: p.Infra.RopeProject | None = None,
-    ) -> p.Result[p.Infra.ToolingRuntimeContext]:
+    ) -> p.Result[m.Infra.ToolingRuntimeContext]:
         """Resolve typed Jinja values from the seed conformed to one topology.
 
         Returns:
@@ -156,7 +156,7 @@ class FlextInfraPyprojectModernizerTooling(FlextInfraPyprojectModernizerDocument
         project_kind: str,
         tool_config: p.Infra.ToolConfigDocument,
         sources: tuple[p.Cli.AtomicFileState, ...] = (),
-    ) -> p.Result[p.Infra.ToolingRuntimeContext]:
+    ) -> p.Result[m.Infra.ToolingRuntimeContext]:
         """Project every declared table from one conformed native document.
 
         Returns:

@@ -7,7 +7,6 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
-import re
 import sys
 from collections.abc import Mapping, MutableMapping, Sequence
 from pathlib import Path
@@ -390,26 +389,10 @@ class FlextInfraModReplacements:
                 path, root, gates=(c.Infra.LINT,), source=final.value
             ),
         )
-        # A fix can introduce the name a follow-up generator rule binds in the
-        # next pass (the secrets import beside its first use): only a name the
-        # rewrite itself introduced is deferred, and the final fixed point is
-        # still judged.
-        pattern = r"[A-Za-z_][A-Za-z0-9_]*"
-        introduced_names = frozenset(
-            re.findall(pattern, candidate.decode(c.DEFAULT_ENCODING))
-        ) - frozenset(re.findall(pattern, before.decode(c.DEFAULT_ENCODING)))
-        blocking = tuple(
-            line
-            for lines in introduced.values()
-            for line in lines
-            if not (
-                (missing := re.search(r"Undefined name `(\w+)`", line))
-                and missing.group(1) in introduced_names
-            )
-        )
-        if blocking:
+        if introduced:
             return r[bytes].fail(
-                f"mod introduced Ruff findings in {path}: " + "\n".join(blocking),
+                f"mod introduced Ruff findings in {path}: "
+                + "\n".join(line for lines in introduced.values() for line in lines),
                 error_data={c.Infra.MOD_FAILURE_MODULE_KEY: str(path)},
             )
         return r[bytes].ok(final.value.encode(c.DEFAULT_ENCODING))

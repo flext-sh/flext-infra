@@ -366,7 +366,7 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
         root: Path,
         roots: tuple[Path, ...],
         module: str | None,
-    ) -> p.Result[tuple[p.Infra.CodegenFilePlan, ...]]:
+    ) -> p.Result[tuple[m.Infra.CodegenFilePlan, ...]]:
         """Return this invocation's one lazy-init plan for the workspace scope.
 
         The run-scoped facts ledger serves a complete plan recorded for the same
