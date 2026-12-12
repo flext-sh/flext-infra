@@ -9,6 +9,7 @@ from __future__ import annotations
 from ast import ClassDef, Import, ImportFrom
 from collections.abc import Callable, Mapping, MutableMapping, Sequence
 from pathlib import Path
+from typing import Literal
 
 from flext_cli import t
 
@@ -44,6 +45,9 @@ class FlextInfraTypesRope(FlextInfraTypesRopeNative):
     type RopeSourcePath = Path
     type RopeImplementationPaths = frozenset[RopeSourcePath]
     type RopeMutablePaths = set[RopeSourcePath]
+    type RopeSourceInputKind = Literal["read", "state", "isfile", "isdir", "listdir"]
+    type RopeSourceInputs = set[tuple[RopeSourceInputKind, RopeSourcePath]]
+    type RopeSourceInputAnswer = str | bool | tuple[str, ...] | None
     type RopeCallableSignature = tuple[
         Sequence[str],
         Sequence[str],
