@@ -89,10 +89,9 @@ class FlextInfraModelsConfigBeads:
             bool,
             m.Field(
                 description=(
-                    "Gas City runtime-contract participation, opt-in "
-                    "(ADR-025 §2); False drops the gc endpoint keys and makes "
-                    "Beads own a repository-local Dolt server "
-                    "(native bd auto-start; the key is omitted)."
+                    "Explicit Gas City runtime-contract participation (opt-in, "
+                    "default off); False renders no gc endpoint keys and leaves "
+                    "the Dolt server lifecycle to the bd client's own defaults."
                 ),
             ),
         ] = False

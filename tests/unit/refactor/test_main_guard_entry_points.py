@@ -65,3 +65,31 @@ class TestsFlextInfraMainGuardEntryPoints:
 
         tm.that(guarded, eq=False)
         tm.that(plain, eq=True)
+
+
+class TestsFlextInfraPytestPluginAdmission:
+    """Validate that registered pytest11 plugin objects survive removal."""
+
+    @staticmethod
+    def test_registered_plugin_class_is_not_unused(tmp_path: Path) -> None:
+        """A class in a pytest11 plugin module is an entry point, not dead code."""
+        plugin_modules = u.Infra.pytest_plugin_modules()
+        tm.that(len(plugin_modules) > 0, eq=True)
+        plugin_module = min(plugin_modules)
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        with FlextInfraRopeWorkspace.open_workspace(root) as workspace:
+            item = m.Infra.Object(
+                name="PluginOwner",
+                kind="class",
+                file_path=str(package / "plugin_owner.py"),
+                line=1,
+                project="demo",
+                module_name=plugin_module,
+                payload_fingerprint="same",
+                reference_evidence_collected=True,
+                references_count=0,
+            )
+            admitted = FlextInfraRefactorCensus.unused(
+                item, source_project=workspace.rope_project
+            )
+        tm.that(admitted, eq=False)

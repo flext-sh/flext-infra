@@ -213,7 +213,7 @@ class FlextInfraModelsConfigWorkspace:
             m.Field(
                 description=(
                     "Repository consumes the Gas City runtime contract; opt-in "
-                    "through the overlay (ADR-025 §2)"
+                    "only, never a default or a prerequisite"
                 ),
             ),
         ] = False
@@ -857,9 +857,8 @@ class FlextInfraModelsConfigWorkspace:
             m.Field(
                 description=(
                     "Gas City runtime-contract participation resolved from the "
-                    "matched repository policy overlay; opt-in (ADR-025 §2), "
-                    "so False when the checkout declares no manifest or no "
-                    "overlay."
+                    "repository declaration; opt-in only, False when the "
+                    "checkout declares no explicit participation."
                 ),
             ),
         ] = False

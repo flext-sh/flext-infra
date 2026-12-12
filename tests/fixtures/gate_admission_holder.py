@@ -13,15 +13,18 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import fcntl
 import json
+import os
 import signal
 import sys
 import time
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from enum import StrEnum, unique
 from pathlib import Path
 
-from flext_infra import FlextInfraConfig, config, m, u
+from flext_infra import FlextInfraConfig, c, config, m, u
 
 
 class TestsFlextInfraGateAdmissionHolder:
@@ -64,6 +67,42 @@ class TestsFlextInfraGateAdmissionHolder:
         )
         delta = json.dumps({"execution_budget": {"load_source": str(loadavg)}})
         return {f"{FlextInfraConfig.model_config.get('env_prefix')}Infra": delta}
+
+    @staticmethod
+    def plant(queue: Path, sequence: int, gate: str) -> int:
+        """Plant one admitted ticket of ``gate`` owned by this process.
+
+        The ticket's liveness lock stays held by the returned descriptor, so the
+        queue sees a live holder until the caller closes it.
+
+        Returns:
+            The held liveness descriptor.
+
+        """
+        now = datetime.now(UTC)
+        ticket = queue / f"{sequence:020d}{c.Infra.GATE_ADMISSION_TICKET_SUFFIX}"
+        ticket.write_text(
+            m.Infra.GateTicket(
+                sequence=sequence,
+                pid=os.getpid(),
+                gate=gate,
+                repository=str(queue.parent),
+                enqueued_at=now,
+                admitted_at=now,
+                heartbeat_at=now,
+            ).model_dump_json(),
+            encoding="utf-8",
+        )
+        (queue / c.Infra.GATE_ADMISSION_SEQUENCE_FILE).write_text(
+            str(sequence), encoding="utf-8"
+        )
+        lock = os.open(
+            queue / f"{ticket.name}{c.Infra.GATE_ADMISSION_LIVENESS_SUFFIX}",
+            os.O_RDWR | os.O_CREAT | os.O_CLOEXEC,
+            0o600,
+        )
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return lock
 
     @classmethod
     def main(cls, arguments: Sequence[str]) -> int:

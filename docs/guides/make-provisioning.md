@@ -1,5 +1,19 @@
 # Make provisioning and inventory
 
+<!-- TOC START -->
+
+- [What to change and where](#what-to-change-and-where)
+- [Admission and failure behavior](#admission-and-failure-behavior)
+- [Mixed goals and attached members](#mixed-goals-and-attached-members)
+- [Evidence and reproducibility](#evidence-and-reproducibility)
+  - [Verification sequence](#verification-sequence)
+  - [Selecting the provisioning regressions](#selecting-the-provisioning-regressions)
+  - [Runtime and profile controls](#runtime-and-profile-controls)
+- [Promotion and reversal](#promotion-and-reversal)
+- [Sources and revision history](#sources-and-revision-history)
+
+<!-- TOC END -->
+
 Revision 2026-12-12.8 · 2026-12-12 · Marlon Costa <marlon.costa@datacosmos.com.br> · Datacosmos
 
 This is the producer change record for the [FLEXT integration runbook](https://github.com/flext-sh/flext/pull/829).
@@ -10,15 +24,15 @@ another Infra revision retains its previous behavior. See the
 
 ## What to change and where
 
-| Entry point | Owner under `src/flext_infra/` | Invariant and observable result |
-| --- | --- | --- |
-| Plain `make`, `make help` | `templates/project/base/Makefile.j2` | Use the loaded catalog directly. An explicit pre, replacement or post hook keeps the existing dispatcher and order. A help request can still read Git metadata. |
-| `make check OPTIONS=Y` and equivalent contracts | Same template and verb definitions in `config/codegen.yaml` | No tool acquisition or project activation. Do not implement a second argument parser in a wrapper. |
-| `make setup` and `make upg` | Same Make template | Guard nonexecuting modes before reaching recursive recipes. Preserve CI authorization, physical owner checks, normal jobserver propagation and explicit setup. |
-| Setup and lock publication | `templates/project/base/submodule_setup_recipe.j2` | One shared Git reader. A missing manifest means no members. The upgrade root still participates. Preserve initialized and excluded checkouts. |
-| Runtime ownership | `templates/project/base/runtime_context_recipe.j2` | Batch path lookup for Make and direnv. Prove physical identity. Keep runtime attachment separate from the upgrade participation flag. |
-| Installation | `config/codegen.yaml`, `templates/project/base/Makefile.j2` and generated `.envrc` | Keep acquisition separate from activation. Reconcile the selected runtime once per install recipe with frozen inputs. Keep the dependency update in the upgrade path. |
-| Release guard | `templates/project/base/.github/workflows/release-plan.yml.j2` | Restore the existing key and run the guard on PRs. Reuse the upstream restore-only policy from PR 3130. Preserve deferred bytecode only for hosted release metadata jobs. |
+| Entry point                                     | Owner under `src/flext_infra/`                                                     | Invariant and observable result                                                                                                                                           |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Plain `make`, `make help`                       | `templates/project/base/Makefile.j2`                                               | Use the loaded catalog directly. An explicit pre, replacement or post hook keeps the existing dispatcher and order. A help request can still read Git metadata.           |
+| `make check OPTIONS=Y` and equivalent contracts | Same template and verb definitions in `config/codegen.yaml`                        | No tool acquisition or project activation. Do not implement a second argument parser in a wrapper.                                                                        |
+| `make setup` and `make upg`                     | Same Make template                                                                 | Guard nonexecuting modes before reaching recursive recipes. Preserve CI authorization, physical owner checks, normal jobserver propagation and explicit setup.            |
+| Setup and lock publication                      | `templates/project/base/submodule_setup_recipe.j2`                                 | One shared Git reader. A missing manifest means no members. The upgrade root still participates. Preserve initialized and excluded checkouts.                             |
+| Runtime ownership                               | `templates/project/base/runtime_context_recipe.j2`                                 | Batch path lookup for Make and direnv. Prove physical identity. Keep runtime attachment separate from the upgrade participation flag.                                     |
+| Installation                                    | `config/codegen.yaml`, `templates/project/base/Makefile.j2` and generated `.envrc` | Keep acquisition separate from activation. Reconcile the selected runtime once per install recipe with frozen inputs. Keep the dependency update in the upgrade path.     |
+| Release guard                                   | `templates/project/base/.github/workflows/release-plan.yml.j2`                     | Restore the existing key and run the guard on PRs. Reuse the upstream restore-only policy from PR 3130. Preserve deferred bytecode only for hosted release metadata jobs. |
 
 Regenerate projections at the producer. Do not patch individual generated
 Makefiles. Keep custom actions in the supported local extension. The direct
@@ -105,15 +119,15 @@ direnv file and release guard byte for byte before rendering the changes.
 This checks template behavior independently of the packaged generator.
 Require native convergence and CI separately.
 
-| Experiment | Baseline | Candidate | Scope |
-| --- | --- | --- | --- |
-| Default, help and two contract selectors for each of 18 verbs | 38 outputs | Same stdout and stderr | Standalone Make in an isolated Git repository |
-| Plain help, 31 interleaved pairs | 12 Git starts, median 29.73 ms | 6 starts, 15.18 ms | Make process wall time, no hooks |
-| Inventory for 31 declared paths, 25 interleaved pairs | 32 Git config starts, 36.71 ms | 2 starts, 4.59 ms | Extracted upgrade reader, identical selected list, no network or locks |
-| Member positions 1, 4 and 31 | 2, 5 and 32 Git config calls | 1 each | Real local submodules, standalone and workspace template contexts, 7 total Git starts each after batching |
-| Two goals under `-j2`, no downloader available | Both writers attempted acquisition | Only the first attempted it, both still attempted with `-k` | Inverted goal order tested too, no successful installation claimed |
-| Remove one distribution after a second setup | Setup returned 0, native check returned 1 | Both returned 0 | Offline fixture with real wheels and the rendered sync fragment, same lock bytes |
-| File named `_builtin_build_artifacts` | Make reported up to date | Recipe visible in dry run | Planning only, no artifact build |
+| Experiment                                                    | Baseline                                  | Candidate                                                   | Scope                                                                                                     |
+| ------------------------------------------------------------- | ----------------------------------------- | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Default, help and two contract selectors for each of 18 verbs | 38 outputs                                | Same stdout and stderr                                      | Standalone Make in an isolated Git repository                                                             |
+| Plain help, 31 interleaved pairs                              | 12 Git starts, median 29.73 ms            | 6 starts, 15.18 ms                                          | Make process wall time, no hooks                                                                          |
+| Inventory for 31 declared paths, 25 interleaved pairs         | 32 Git config starts, 36.71 ms            | 2 starts, 4.59 ms                                           | Extracted upgrade reader, identical selected list, no network or locks                                    |
+| Member positions 1, 4 and 31                                  | 2, 5 and 32 Git config calls              | 1 each                                                      | Real local submodules, standalone and workspace template contexts, 7 total Git starts each after batching |
+| Two goals under `-j2`, no downloader available                | Both writers attempted acquisition        | Only the first attempted it, both still attempted with `-k` | Inverted goal order tested too, no successful installation claimed                                        |
+| Remove one distribution after a second setup                  | Setup returned 0, native check returned 1 | Both returned 0                                             | Offline fixture with real wheels and the rendered sync fragment, same lock bytes                          |
+| File named `_builtin_build_artifacts`                         | Make reported up to date                  | Recipe visible in dry run                                   | Planning only, no artifact build                                                                          |
 
 Use two disposable checkouts with the same interpreter, filesystem and
 configuration. Warm both before timing. Alternate the order and report the
@@ -156,19 +170,19 @@ and a detached linked worktree. Keep the approval tests on real platforms.
 
 The regression tests, including the existing cache and bytecode tests, live in `tests/unit/codegen/`.
 
-| Contract | Files |
-| --- | --- |
-| Simulation, help and public selectors | `test_codegen_make_upgrade.py`, `test_codegen_make_verb_contract.py` |
-| Inherited environment and recovery | `makefile_bootstrap_soundness_tests.py`, `test_codegen_make_environment.py`, `test_codegen_setup_submodules.py` |
-| Attached runtime | `test_codegen_make_member_runtime.py` |
-| Initialization and publication | `test_workspace_root_setup_submodules.py`, `mise_lock_publish_tests.py` |
-| Hosted bytecode and cache writer | `toolchain_make_tests.py`, `test_ci_tool_cache_reuse.py`, `test_ci_integration_branch_triggers.py` |
+| Contract                              | Files                                                                                                           |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Simulation, help and public selectors | `test_codegen_make_upgrade.py`, `test_codegen_make_verb_contract.py`                                            |
+| Inherited environment and recovery    | `makefile_bootstrap_soundness_tests.py`, `test_codegen_make_environment.py`, `test_codegen_setup_submodules.py` |
+| Attached runtime                      | `test_codegen_make_member_runtime.py`                                                                           |
+| Initialization and publication        | `test_workspace_root_setup_submodules.py`, `mise_lock_publish_tests.py`                                         |
+| Hosted bytecode and cache writer      | `toolchain_make_tests.py`, `test_ci_tool_cache_reuse.py`, `test_ci_integration_branch_triggers.py`              |
 
 ### Selecting the provisioning regressions
 
 The default PR suite excludes slow cases. Its pass count alone cannot
 certify a change to provisioning. The Infra project extension in
-[`ci-custom-post-steps.yml`](../../.github/ci-custom-post-steps.yml) owns
+[`ci-custom-post-steps.yml`](https://github.com/flext-sh/flext-infra/blob/0.12.0-dev/.github/ci-custom-post-steps.yml) owns
 one explicit selection of slow node IDs. Keep those IDs there when moving
 tests. The generated workflow mirrors the extension. Do not add new jobs,
 a second checkout or a second installation to execute this selection.
