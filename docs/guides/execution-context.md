@@ -4722,6 +4722,21 @@ separate. `ai-hub wip status` over the 40-checkout FLEXT family drops from 424 t
 repeats are 30 `git status --porcelain=2` spawned internally by one
 `git submodule status --recursive`, and paginated forge queries.
 
+Submodule paths: `git_submodule_paths` (consumed by ai-hub `wip_ports.submodule_paths`
+and the workspace-discovery scanner) previously ran `git submodule status --recursive`
+only to read paths. On the 31-member superproject that spawned 32 `submodule--helper`
+processes plus a `git status`, `rev-parse` and `describe` per member: 85 processes
+and 0.68 to 0.90 s (0.90 to 1.27 s under `strace`) at load 2.5 to 4.6. It now reads the index gitlinks with one
+`ls-files --stage -z` and maps them through `.gitmodules` with one `git config` per
+visited repository, descending only into initialized, unconflicted members that
+declare their own `.gitmodules`. The same call takes 6 processes (the interpreter,
+three GitPython `git version` probes, `ls-files` and `config`) and 0.016 to 0.021 s
+(0.020 to 0.063 s under `strace`).
+The facts are unchanged: a path is reported when its checkout carries `.git`, an
+unmapped gitlink fails as `git submodule status` fails, and the order is depth then
+text. `tests/unit/test_infra_git_submodule_paths.py` compares the result with Git's
+own recursive status on a real nested superproject.
+
 ### Candidate File-Effect Composition and Constant/Model Normalization
 
 The exhaustive-enum contract action resolves each reference through the installed
