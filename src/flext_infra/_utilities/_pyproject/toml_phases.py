@@ -95,26 +95,24 @@ class FlextInfraUtilitiesPyprojectTomlPhases:
         if config_path is not None:
             command.extend(("--config", str(config_path)))
         # Generated content must not pass through normalized text model fields.
-        result = cast(
-            "p.Cli.CommandBytesOutput",
-            u.Cli.run(
-                command,
-                m.Cli.RunRequest(
-                    cwd=execution_root,
-                    input_data=source.encode(c.DEFAULT_ENCODING),
-                    timeout=process_timeout_seconds,
-                    check=False,
-                    output=c.Cli.ProcessOutputMode.BYTES,
-                ),
-            ).unwrap(),
+        executed = u.Cli.run(
+            command,
+            m.Cli.RunRequest(
+                cwd=execution_root,
+                input_data=source.encode(c.DEFAULT_ENCODING),
+                timeout=process_timeout_seconds,
+                check=False,
+                output=c.Cli.ProcessOutputMode.BYTES,
+            ),
         )
-        result = r[p.Cli.CommandBytesOutput].ok(result)
-        if result.failure:
-            return r[str].from_failure(result)
-        output = result.value
+        if executed.failure:
+            return r[str].from_failure(executed)
+        output = executed.value
+        stdout_bytes = output.stdout_bytes or b""
+        stderr_bytes = output.stderr_bytes or b""
         if not u.Cli.process_succeeded(output.outcome):
             detail = (
-                (output.stderr or output.stdout)
+                (stderr_bytes or stdout_bytes)
                 .decode(c.DEFAULT_ENCODING, errors="backslashreplace")
                 .strip()
             )
@@ -122,7 +120,7 @@ class FlextInfraUtilitiesPyprojectTomlPhases:
                 f"taplo format failed ({output.outcome.raw_return_code}): {detail}",
             )
         try:
-            formatted = output.stdout.decode(c.DEFAULT_ENCODING)
+            formatted = stdout_bytes.decode(c.DEFAULT_ENCODING)
         except UnicodeDecodeError as exc:
             return r[str].fail(
                 f"taplo format returned non-UTF-8 output: {exc}",

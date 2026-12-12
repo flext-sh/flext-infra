@@ -822,6 +822,8 @@ class TestsFlextInfraReleaseProtocol:
     class TestsReleaseLane:
         """Release-lane phases: open the pull request and resume it idempotently."""
 
+        pytestmark = c.Tests.MARK.slow
+
         @staticmethod
         def test_apply_opens_the_release_pull_request(
             tmp_path: Path,
