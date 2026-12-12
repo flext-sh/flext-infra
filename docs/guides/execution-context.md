@@ -3342,8 +3342,8 @@ prefix for these verbs.
   deadline of the pytest runner.
 - While the 1-minute load per host CPU read from `load_source` is above
   `load_per_cpu_ceiling`, or the host-pressure level of the published snapshot is
-  not normal, the host is hot and no waiter is admitted, even with no holder. The
-  snapshot path resolves from `make.admission.pressure_file` under
+  not normal, the host is hot and no batch waiter is admitted, even with no
+  holder. The snapshot path resolves from `make.admission.pressure_file` under
   `$XDG_STATE_HOME`; `FLEXT_GATE_ADMISSION_PRESSURE_FILE` only overrides it, and the
   Makefile exports it only when the file exists. An expired or missing snapshot never
   makes the host hot: it logs one WARNING per snapshot (path and mtime, recorded in
@@ -3380,8 +3380,10 @@ prefix for these verbs.
   `batch`. An interactive waiter counts only interactive holders and waiters, so
   batch convergence, full forms and mod never hold a commit; a batch waiter counts
   only batch holders, so it never takes an interactive slot, and a batch gate run
-  under the marker fails loud. Workspace conflicts and the hot-host rule still
-  read every holder. The interactive wait is `interactive.admission_wait_seconds`.
+  under the marker fails loud. Workspace conflicts still read every holder.
+  Projected commit hooks are exempt from the host-load and pressure-snapshot
+  wait. Their FIFO, capacity, workspace conflict checks and
+  `interactive.admission_wait_seconds` still apply.
 - The classes never raise the host total. Each admitted run is a Make verb whose
   pools and xdist workers are bounded by the CPUs the admission prelude exports
   (`make.admission.max_processes`, or a verb override), and the configuration load
@@ -3755,6 +3757,24 @@ Only successful resolution, installation and generation establish alignment.
 The platforms declared by `toolchain.mise_lockfile_platforms` compose the lock
 together with the platform of the machine running the upgrade, which Mise always
 includes.
+
+### Member guide projections
+
+The workspace owns `docs/guides`; a member never receives a copy of a root guide
+([FLEXT ADR-010, member guide link pages](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/010-unified-project-standardization-via-codegen.md#member-guide-link-pages-amended-2026-12-12),
+operator decision 2026-12-12). For each root `docs/guides/<name>.md` each member
+receives a short link-page projection whose first two lines name the regeneration
+route and the workspace source. Its third line records
+`Projection digest: sha256:<hex>`, the digest of the projection's bytes without that
+line. The body carries the member title and one link to
+`https://github.com/flext-sh/flext/blob/<ref>/docs/guides/<name>.md`, where `<ref>` is
+the governance reference the bundle captured for that scope; a scope without one fails
+before effects. The page changes only with the root title, the guide set or that
+reference, so a root body change publishes nothing in members. An attached member regenerates from the workspace source. A
+standalone checkout has no workspace source, so `make check` verifies each owned
+projection against its recorded digest instead: a hand-edited or unsealed
+projection fails closed and names the file. Guidance belongs in the workspace
+source, followed by regeneration from the workspace root.
 
 ### Generation Staging, Transaction Journals, and Modernization
 
@@ -5906,16 +5926,6 @@ journal writer. Changed current-batch inputs reject the affected publication wit
 discarding accepted earlier batches. Generation does not re-render the full workspace
 at commit or run formatting, linting, or test gates; the corresponding Make verbs own
 those operations.
-
-A member never receives a copy of a shared root guide (FLEXT
-[ADR-010, member guide link pages](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/010-unified-project-standardization-via-codegen.md#member-guide-link-pages-amended-2026-12-12),
-operator decision 2026-12-12). For each root `docs/guides/<name>.md` the member
-batch publishes a short page with the ownership header, the member title and one
-link to `https://github.com/flext-sh/flext/blob/<ref>/docs/guides/<name>.md`, where
-`<ref>` is the governance reference the bundle captured for that scope. The member
-page changes only with the root title, the guide set or that reference; a root body
-change publishes nothing in members. A scope without a captured governance reference
-fails before effects.
 
 Plan collection uses its own `docs-collection` phase and source topology rather
 than the renderer's input inventory. Publication passes the same durable journal

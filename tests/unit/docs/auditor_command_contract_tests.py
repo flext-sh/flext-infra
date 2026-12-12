@@ -343,6 +343,8 @@ class TestsFlextInfraAuditorCommandContract:
         )
         tm.that(member_page, has="# member - Using Demo")
         tm.that(member_page, lacks="Workspace-owned guidance.")
+        recorded, actual = u.Infra.docs_guide_projection_digest(member_page)
+        tm.that(recorded, eq=actual)
         for scope, root in (
             (workspace_scope, workspace),
             (
@@ -357,3 +359,53 @@ class TestsFlextInfraAuditorCommandContract:
             own = u.Infra.docs_project_guides_artifacts(scope, repository_root=root)
             tm.ok(own)
             tm.that(own.value, eq=())
+
+    @staticmethod
+    def test_standalone_guide_projection_fails_closed_on_hand_edit(
+        command_contract_scope: p.Infra.DocScope,
+    ) -> None:
+        """A standalone checkout verifies each owned projection's digest."""
+        root = command_contract_scope.path
+        projection = root / "docs/guides/testing.md"
+        projection.parent.mkdir(parents=True)
+        guide_url = (
+            f"{c.Infra.GITHUB_REPO_URL}/blob/"
+            f"{config.Infra.codegen.branch_policy.integration_branch}/"
+            f"docs/guides/{projection.name}"
+        )
+        sealed = u.Infra.docs_sealed_guide_projection(
+            u.Infra.docs_project_guide_content(
+                "# Testing\n\nWorkspace guidance.\n",
+                command_contract_scope.name,
+                projection.name,
+                guide_url,
+            ),
+        )
+        u.write_file(projection, sealed)
+        tm.ok(
+            u.Infra.docs_project_guides_artifacts(
+                command_contract_scope, repository_root=root
+            )
+        )
+
+        u.write_file(projection, sealed + "\nHand-edited guidance.\n")
+        tm.fail(
+            u.Infra.docs_project_guides_artifacts(
+                command_contract_scope, repository_root=root
+            ),
+            has=projection.as_posix(),
+        )
+
+        unsealed = u.Infra.docs_project_guide_content(
+            "# Testing\n\nWorkspace guidance.\n",
+            command_contract_scope.name,
+            projection.name,
+            guide_url,
+        )
+        u.write_file(projection, unsealed)
+        tm.fail(
+            u.Infra.docs_project_guides_artifacts(
+                command_contract_scope, repository_root=root
+            ),
+            has="recorded=None",
+        )
