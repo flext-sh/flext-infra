@@ -173,6 +173,9 @@ class FlextInfraUtilitiesDocsGuides:
         The member page never copies the workspace guide body: it carries the
         ownership header, the member title and profile, and one link to the
         branch-matched workspace guide (FLEXT ADR-010, member guide link pages).
+        It is rendered in its published form, including the managed table of
+        contents the docs normalizer keeps, so its digest seals the exact bytes
+        a standalone checkout verifies.
 
         Returns:
             The resulting ``str``.
@@ -187,6 +190,7 @@ class FlextInfraUtilitiesDocsGuides:
             f"<!-- Source of truth: `<workspace-root>/docs/guides/{guide_name}`; "
             "adjust that workspace source, never this member projection. -->\n\n"
             f"# {project_name} - {title}\n\n"
+            f"{c.Infra.TOC_START}\n\n{c.Infra.TOC_END}\n\n"
             f"> Project profile: `{project_name}`\n\n"
             "This guide is maintained once in the FLEXT workspace and is not "
             "copied into members. Read it on the branch this project integrates "
