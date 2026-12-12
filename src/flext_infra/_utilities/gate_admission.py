@@ -11,8 +11,10 @@ commit hook's commit-stage check and its tests), each with its own declared
 capacity, so batch convergence never occupies a commit-hook slot and a batch
 route never takes one (ADR-032 amendment 2026-12-11). While the host load per
 host CPU is above the execution budget ceiling, or the host-pressure level the
-host-budget owner publishes is not normal, the host is hot and no waiter is
-admitted, even with no holder. A waiter fails typed (``TimeoutError``) after
+host-budget owner publishes is not normal, the host is hot and no batch
+waiter is admitted, even with no holder. Commit hooks are exempt from the
+hot-host wait and still honor their class and workspace limits (ADR-032
+amendment 2026-12-12). A waiter fails typed (``TimeoutError``) after
 its class's declared admission wait, naming each holder and the hot reason. An
 expired or missing pressure snapshot never makes the host hot: it logs one
 WARNING per snapshot.
