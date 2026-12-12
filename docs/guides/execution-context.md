@@ -897,6 +897,8 @@ guides, site configuration, presentation metadata and stale generated API remova
 not admit that complete bundle. If the declared public operation cannot isolate
 the authorized destinations, leave projections unchanged and return the planned
 scope for an owner-level decision; do not invent a CLI selector or another renderer.
+Member guide digests cover the final Markdown bytes after normalization, including
+the managed table of contents. Standalone checkouts verify those published bytes.
 
 Workflow admission errors report the rejected rows' declared input names and
 profile coverage against the typed required profile universe. A verb name alone

@@ -406,14 +406,12 @@ class FlextInfraDocsGeneratorBundle:
                         f"docs artifact owner differs from scope: {target}",
                     )
                 normalized_content = content
-                if normalized_content is not None and target.suffix == ".md":
-                    normalized_content = u.Infra.docs_rewrite_bare_notest(
-                        normalized_content,
-                        "{}",
-                    )[0]
-                    normalized_content = u.Infra.contract_update_toc(
-                        normalized_content,
-                    )[0]
+                if (
+                    content is not None
+                    and target.suffix == ".md"
+                    and not content.startswith(c.Infra.DOCS_PROJECTION_MARKER)
+                ):
+                    normalized_content = u.Infra.docs_normalize_rendered_markdown(content)
                 normalized_artifacts.append(
                     m.Infra.DocsRenderedArtifact(
                         relative_path=target.relative_to(project),

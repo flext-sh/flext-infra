@@ -26,6 +26,13 @@ if TYPE_CHECKING:
 class FlextInfraUtilitiesDocsFix:
     """Reusable fix helpers exposed through ``u.Infra``."""
 
+    @classmethod
+    def docs_normalize_rendered_markdown(cls, content: str) -> str:
+        """Return the presentation-normalized Markdown before publication."""
+        with_fences, _ = cls.docs_rewrite_bare_notest(content, "{}")
+        with_toc, _ = FlextInfraUtilitiesDocsContract.contract_update_toc(with_fences)
+        return with_toc
+
     @staticmethod
     def docs_maybe_fix_link(md_file: Path, raw_link: str) -> str | None:
         """Return a corrected link target when a simple fix is possible.

@@ -21,6 +21,7 @@ from flext_infra._utilities import (
 )
 from flext_infra._utilities._docs import (
     FlextInfraUtilitiesDocsCommandContract,
+    FlextInfraUtilitiesDocsFix,
     FlextInfraUtilitiesDocsGeneratePlan,
     FlextInfraUtilitiesDocsRender,
 )
@@ -415,12 +416,13 @@ class FlextInfraUtilitiesDocsGuides:
                     governance_source=scope.governance_source,
                 ),
             )
+            normalized = FlextInfraUtilitiesDocsFix.docs_normalize_rendered_markdown(
+                cls.docs_sanitize_internal_anchor_links(rendered),
+            )
             artifacts.append((
                 scope.path,
                 destination,
-                cls.docs_sealed_guide_projection(
-                    cls.docs_sanitize_internal_anchor_links(rendered),
-                ),
+                cls.docs_sealed_guide_projection(normalized),
             ))
         expected_paths = {destination_root / path.name for path in sources}
         artifacts.extend(
