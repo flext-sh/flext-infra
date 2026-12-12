@@ -8,11 +8,11 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Annotated, ClassVar
+from typing import Annotated, ClassVar, Self
 
 from flext_cli import m
 
-from flext_infra import p, t
+from flext_infra import t
 from flext_infra._models._git import (
     FlextInfraModelsGitIdentity,
     FlextInfraModelsGitWorktreeFacts,
@@ -364,7 +364,7 @@ class FlextInfraModelsGit(
         ]
 
         @m.model_validator(mode="after")
-        def _balanced(self) -> p.Infra.GitIgnoredRetirementReceipt:
+        def _balanced(self) -> Self:
             if len(set(self.preserved)) != len(self.preserved):
                 msg = f"duplicate preserved path in receipt for {self.root}"
                 raise ValueError(msg)
