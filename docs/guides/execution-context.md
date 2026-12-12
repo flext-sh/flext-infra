@@ -518,38 +518,27 @@ toolchain nor a corrupt lock stops it:
 Setup runs `uv sync --frozen` in place on the physical `.venv`
 (operator decision `operator-decision-2026-11-13-venv-sync-in-place`): uv creates
 or updates the environment from the shared uv cache with the configured link
-mode. The source policy and checked-in setup and project projections in this
-checkout select `copy` after native generation.
+mode. The source policy selects `clone` (operator decision 2026-12-12).
 uv's [`clone` fallback](https://github.com/astral-sh/uv/blob/0.13.9/crates/uv-fs/src/link.rs#L266-L281)
-tries hardlinks before copies. A later install from the same cache can therefore
-change an existing environment's `st_nlink` and `st_ctime_ns`. Copy mode keeps
-package inodes independent while preserving the shared cache and the existing
-setup timeout. The earlier `flext-r3rs4` measurement found about 1 GB copied per
-environment, twice per upgrade; native setup qualification must still establish
-that cost stays inside its declared bound.
+tries hardlinks only where reflinks fail. On the shared btrfs cache the reflink
+succeeds: a cloned file was measured with `st_nlink` 1 and its own inode, as with
+copy, so a later install cannot change an existing environment's `st_nlink` or
+`st_ctime_ns`, and setup no longer copies about 1 GB per environment
+(`flext-r3rs4`).
 
 A sync that already satisfies the lock changes nothing. This repair does not
 migrate existing environments; a no-op sync preserves their installed files.
 Fresh CI and bootstrap environments in this checkout are configured to use the
-adopted copy default; other checkouts still require native projection adoption.
+adopted clone default; other checkouts still require native projection adoption.
 Migration of existing environments remains an open prerequisite for claiming their inode
 isolation. The environment-provisioning owner still needs to define and qualify
 that migration path.
 No run stages, copies or exchanges a second environment. The editable binding,
 its environment-owned receipt and the real Python/console validation follow the
-sync. Setup normally passes [`--compile-bytecode`](https://docs.astral.sh/uv/reference/cli/#uv-sync--compile-bytecode)
-so tests with deadlines avoid compiling dependencies on first import. GitHub-hosted
-Actions jobs defer compilation to the modules they actually import only when
-the repository, workflow path and job match one of these pairs.
+sync. Setup does not pass `--compile-bytecode` (operator decision 2026-12-12):
+compilation measured 31.6 s of a ~121 s setup against its 118 s budget, and
+Python compiles each module on its first import.
 
-| Workflow in the current repository   | Job            |
-| ------------------------------------ | -------------- |
-| `.github/workflows/docs.yml`         | `docs-quality` |
-| `.github/workflows/release-plan.yml` | `release-plan` |
-| `.github/workflows/release.yml`      | `version`      |
-
-Local runs, self-hosted runners, test jobs and publication still precompile.
-The dependency selection and lock remain the same in all three exceptions.
 Measure setup and the following commands together to account for first imports.
 
 No sync targets a directory without its
@@ -3294,7 +3283,10 @@ prefix for these verbs.
   gates it runs; tests keep the deadline of the pytest runner.
 - While the 1-minute load per host CPU read from `load_source` is above
   `load_per_cpu_ceiling`, or the host-pressure level of the published snapshot is
-  not normal, the host is hot and no waiter is admitted, even with no holder. The
+  not normal, the host is hot and no waiter is admitted, even with no holder,
+  except a run of the projected pre-commit hook (`PREK_HOOK_STAGE=pre-commit`),
+  which skips this hot check (operator decision 2026-12-12); capacity, holders and
+  workspace conflicts still apply to it. The
   snapshot path resolves from `make.admission.pressure_file` under
   `$XDG_STATE_HOME`; `FLEXT_GATE_ADMISSION_PRESSURE_FILE` only overrides it, and the
   Makefile exports it only when the file exists. An expired or missing snapshot never
