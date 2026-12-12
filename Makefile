@@ -1172,7 +1172,12 @@ _builtin_require_environment: _builtin_require_interpreter
 # governed member in .gitmodules order forms its own uv.lock, then this
 # project, whose lock is their composition. flext_infra writes the upg-owned
 # bounds from those locks, the locks record them without upgrading, and the
-# frozen installation follows. The lifecycle generates no projection.
+# frozen installation follows. Over that installation the resolution-metadata
+# repairs (`check run --gate-set upg`: the deps gate declaring direct imports
+# and aligning internal references) publish the requirement lists, and the
+# locks record them without upgrading before the final frozen installation:
+# `make check` never changes a requirement (FLEXT ADR-030 amendment
+# 2026-12-12). The lifecycle generates no other projection.
 .PHONY: _upg_toolchain _upg_lifecycle
 _upg_toolchain: _builtin_require_workspace
 	+@set -eu; \
@@ -1293,6 +1298,20 @@ _upg_lifecycle:
 	set +f; \
 	$(UV) lock $(UV_UPGRADE_ARGS) --project "$(PROJECT_ROOT)" --python "$$desired_python" --no-python-downloads; \
 	PATH="$$(dirname "$$mise_bin"):$$PATH" $(PROJECT_FLEXT_INFRA) deps upg-bounds --repository-root "$(RUNTIME_ROOT)"; \
+	$(MISE_NETWORK_ADMISSION) \
+	mise_bin="$(MISE)"; \
+	$(RESOLVE_DESIRED_PYTHON); \
+	set -f; \
+	$(GOVERNED_CHECKOUTS); \
+	for checkout in $$checkouts; do \
+		case "$$checkout" in .) continue ;; esac; \
+		[ ! -f "$$root/$$checkout/pyproject.toml" ] || \
+			$(UV) lock --project "$$root/$$checkout" --python "$$desired_python" --no-python-downloads; \
+	done; \
+	set +f; \
+	$(UV) lock --project "$(PROJECT_ROOT)" --python "$$desired_python" --no-python-downloads; \
+	$(INSTALL_RUNTIME_RECIPE); \
+	PATH="$$(dirname "$$mise_bin"):$$PATH" $(PROJECT_FLEXT_INFRA) check run --repository-root "$(PROJECT_ROOT)" --gate-set upg --scope self --apply; \
 	$(MISE_NETWORK_ADMISSION) \
 	mise_bin="$(MISE)"; \
 	$(RESOLVE_DESIRED_PYTHON); \
