@@ -113,6 +113,8 @@ class TestsFlextInfraGateAdmission:
         environment: dict[str, str],
         name: str,
         root: Path,
+        *,
+        invocation_root: Path | None = None,
     ) -> p.Cli.ManagedProcess:
         """Start one held gate whose ticket repository is ``root``.
 
@@ -132,7 +134,7 @@ class TestsFlextInfraGateAdmission:
                     TestsFlextInfraGateAdmissionHolder.Mode.HOLD,
                     "3600",
                 ],
-                cwd=Path.cwd(),
+                cwd=invocation_root or Path.cwd(),
                 options=m.Cli.ProcessOptions(
                     env=environment,
                     remove_env_keys=[
@@ -220,20 +222,35 @@ class TestsFlextInfraGateAdmission:
         tmp_path: Path,
     ) -> None:
         """A batch writer blocks its own hook while an unrelated hook proceeds."""
-        environment = cls._environment(tmp_path, "normal")
+        (tmp_path / ".mise.toml").write_text("[tools]\n", encoding="utf-8")
+        environment = {
+            **cls._environment(tmp_path, "normal"),
+            "PYTHONPATH": str(Path.cwd()),
+            "RUNTIME_ROOT": str(tmp_path),
+        }
         workspace = tmp_path / "workspace"
         unrelated = tmp_path / "unrelated"
         workspace.mkdir()
         unrelated.mkdir()
         writer = c.Infra.GATE_ADMISSION_GENERATION
         hook = c.Infra.GATE_ADMISSION_CHECK_COMMIT
-        processes = [(workspace, writer, cls._gate_in(environment, writer, workspace))]
+        processes = [
+            (
+                workspace,
+                writer,
+                cls._gate_in(environment, writer, workspace, invocation_root=tmp_path),
+            )
+        ]
         try:
             cls._await(workspace / f"{writer}.started", processes[0][2])
-            blocked = cls._gate_in(environment, hook, workspace)
+            blocked = cls._gate_in(
+                environment, hook, workspace, invocation_root=tmp_path
+            )
             processes.append((workspace, hook, blocked))
             cls._await_waiting(tmp_path, blocked)
-            independent = cls._gate_in(environment, hook, unrelated)
+            independent = cls._gate_in(
+                environment, hook, unrelated, invocation_root=tmp_path
+            )
             processes.append((unrelated, hook, independent))
 
             cls._await(unrelated / f"{hook}.started", independent)
