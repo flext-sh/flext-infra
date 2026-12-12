@@ -2260,6 +2260,12 @@ The `make setup` contract includes approving the `.envrc` with `direnv allow`.
 Every generated `direnv` invocation, in Make and in `.envrc` publication, runs the
 executable the project's locked Mise toolchain resolves (`mise which direnv`), never
 a `direnv` found on the caller's `PATH`.
+An activated verb in a checkout that was never provisioned (its physical
+interpreter is absent, so its `.envrc` was never authorized) runs that checkout's
+own `make setup` before entering `direnv`. A fresh worktree's first verb, or its
+commit hook whose setup row ADR-038 decision 7 admits only for changed setup
+inputs, therefore never stops on a blocked `.envrc`; a provisioned checkout skips
+the step at once and CI provisions before its verbs.
 Make verbs declare their activation requirement in `make.verbs`; activation is
 required by default before handlers and hooks. Activated verbs with custom hooks
 share the public runner after environment validation. Verbs without activation
@@ -3167,6 +3173,12 @@ workspace and standalone modes. A generated member projection cannot omit a newl
 declared checkout. An absent management flag inherits participation; explicit values
 are parsed by Git's native boolean GET operation. A malformed value fails before
 provisioning and preserves Git's diagnostic; it never becomes an exclusion.
+Setup initializes every uninitialized governed gitlink and moves each clean governed
+member that `git submodule status` reports at another commit (`+`) to its recorded
+gitlink, so a new worktree or a merged integration tip needs no manual
+`git submodule update`. A member with tracked or untracked changes, or with a
+detached HEAD that no ref contains, fails setup loudly and stays untouched; a
+member on a branch keeps that branch and its commits.
 Run runtime actions through the root Make dispatcher. Its recipes use the
 setup-owned interpreter without selecting a member's lock for synchronization. Only
 setup provisions dependencies. A stale Git binding requires canonical
