@@ -463,11 +463,9 @@ class TestsFlextInfraCodegenMakeEnvironment:
         ):
             tm.that(process.stdout, has=f"{name}={plain_checkout}\n")
         tm.that(process.stdout, has=f"RUNTIME_ROOT={runtime}\n")
+        environment = runtime / c.Infra.ENVIRONMENT_DIRECTORY
         for name in ("RUNTIME_VENV", "UV_PROJECT_ENVIRONMENT", "VIRTUAL_ENV"):
-            tm.that(
-                process.stdout,
-                has=f"{name}={u.Infra.runtime_environment_dir(runtime)}\n",
-            )
+            tm.that(process.stdout, has=f"{name}={environment}\n")
 
     @staticmethod
     def _hostile_interpreter_probe(

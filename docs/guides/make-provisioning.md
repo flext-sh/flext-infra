@@ -1,6 +1,6 @@
 # Make provisioning and inventory
 
-Revision 2026-12-12.7 · 2026-12-12 · Marlon Costa <marlon.costa@datacosmos.com.br> · Datacosmos
+Revision 2026-12-12.8 · 2026-12-12 · Marlon Costa <marlon.costa@datacosmos.com.br> · Datacosmos
 
 This is the producer change record for the [FLEXT integration runbook](https://github.com/flext-sh/flext/pull/829).
 It applies to outputs rendered from this revision. A member still pinned to
@@ -266,6 +266,13 @@ profile. Explicit runner detection must reject `make -n upg` before any
 recipe. Inside the local test scenario, verify all simulated flags and
 unchanged files. Keep approval, collection and deployment contexts intact.
 
+The [next run](https://github.com/flext-sh/flext-infra/actions/runs/48970410993/job/150619688427)
+passed both simulation profiles. The explicit session case reached its
+final assertion and tried to rediscover a Git owner from a directory that
+only hosts a runtime. Compare all environment paths to the selected root
+plus the configured environment directory. No new Git election belongs
+in that assertion. Keep the independent checkout and runtime checks.
+
 An additional offline experiment with the combined catalog and producer
 used 25 interleaved warm samples. The old digest shortcut took a median
 5.15 ms, frozen synchronization 44.19 ms and check-before-sync 9.10 ms.
@@ -303,6 +310,8 @@ the failed report and never discard unrelated work or remove a shared cache.
   and [cache behavior](https://docs.astral.sh/uv/concepts/cache/).
 - [Mise lockfiles](https://mise.jdx.dev/dev-tools/mise-lock.html) and
   [GitHub cache access](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching).
+- 2026-12-12.8 · Marlon Costa · Verified session paths against the elected
+  root without repeated repository discovery in the test.
 - 2026-12-12.7 · Marlon Costa · Isolated runner detection inside tests
   and added explicit checks that CI rejects simulated upgrades.
 - 2026-12-12.6 · Marlon Costa · Applied the workspace prerequisite to help
