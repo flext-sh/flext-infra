@@ -33,7 +33,7 @@ import os
 import signal
 import threading
 import time
-from collections.abc import Generator, Sequence
+from collections.abc import Generator, Iterable, Sequence
 from contextlib import contextmanager, suppress
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -723,13 +723,10 @@ class FlextInfraUtilitiesGateAdmission:
                         else f"gate admission ticket {ticket.name} was reclaimed"
                     )
                     raise RuntimeError(msg) from (renewals[0] if renewals else None)
-                live = tuple(
-                    m.Infra.GateTicket.model_validate(entry)
-                    for entry in cls._sweep(root, own=ticket)
-                )
-                mine = m.Infra.GateTicket.model_validate(cls._read(ticket))
+                live = cls._sweep(root, own=ticket)
+                mine = live[ticket]
                 kind = cls.gate_admission_ticket_class(mine.gate)
-                holders, waiting = cls._class_queue(live, kind)
+                holders, waiting = cls._class_queue(live.values(), kind)
                 hot = (
                     None
                     if u.Cli.process_env().get(c.Infra.GATE_REPEAT_HOOK_STAGE_ENV)
@@ -740,7 +737,7 @@ class FlextInfraUtilitiesGateAdmission:
                 blocked = next(
                     (
                         record
-                        for record in live
+                        for record in live.values()
                         if record.admitted_at
                         and FlextInfraUtilitiesGateAdmission._workspace_conflict(
                             mine, record
@@ -832,7 +829,7 @@ class FlextInfraUtilitiesGateAdmission:
     @classmethod
     def _class_queue(
         cls,
-        live: Sequence[m.Infra.GateTicket],
+        live: Iterable[m.Infra.GateTicket],
         kind: c.Infra.GateAdmissionClass,
     ) -> tuple[list[m.Infra.GateTicket], list[m.Infra.GateTicket]]:
         """Split the live tickets of one admission class.
@@ -934,7 +931,7 @@ class FlextInfraUtilitiesGateAdmission:
         return cls._workspace_overlap(mine.repository, holder.repository)
 
     @classmethod
-    def _sweep(cls, root: Path, *, own: Path) -> list[p.Infra.GateTicket]:
+    def _sweep(cls, root: Path, *, own: Path) -> dict[Path, m.Infra.GateTicket]:
         """Drop dead owners' tickets; return every remaining live ticket.
 
         The liveness lock is the only ownership proof: a ticket whose lock no
@@ -946,18 +943,21 @@ class FlextInfraUtilitiesGateAdmission:
         Must run under the queue lock.
 
         Returns:
-            The live tickets, including the caller's own.
+            Live tickets keyed by path, including the caller's own.
 
         """
-        live: list[p.Infra.GateTicket] = []
-        for ticket in sorted(root.glob(f"*{c.Infra.GATE_ADMISSION_TICKET_SUFFIX}")):
+        entries = tuple(root.iterdir())
+        suffix = c.Infra.GATE_ADMISSION_TICKET_SUFFIX
+        tickets = {path for path in entries if path.name.endswith(suffix)}
+        live: dict[Path, m.Infra.GateTicket] = {}
+        for ticket in sorted(tickets):
             record = cls._read(ticket)
             if ticket == own:
-                live.append(record)
+                live[ticket] = record
                 continue
             if cls._alive(ticket):
                 cls._expire_hung(ticket, record)
-                live.append(record)
+                live[ticket] = record
                 continue
             ticket.unlink()
             cls._liveness_path(ticket).unlink(missing_ok=True)
@@ -967,7 +967,7 @@ class FlextInfraUtilitiesGateAdmission:
                 "its owner no longer holds the liveness lock\n",
                 error=True,
             )
-        cls._sweep_orphans(root)
+        cls._sweep_orphans(entries, tickets)
         return live
 
     @staticmethod
@@ -1200,13 +1200,15 @@ class FlextInfraUtilitiesGateAdmission:
             os.close(descriptor)
 
     @classmethod
-    def _sweep_orphans(cls, root: Path) -> None:
+    def _sweep_orphans(cls, entries: Sequence[Path], tickets: set[Path]) -> None:
         """Delete lock files that no ticket owns and no flock holds."""
         liveness = c.Infra.GATE_ADMISSION_LIVENESS_SUFFIX
+        suffix = f"{c.Infra.GATE_ADMISSION_TICKET_SUFFIX}{liveness}"
         candidates = (
             path
-            for path in root.glob(f"*{c.Infra.GATE_ADMISSION_TICKET_SUFFIX}{liveness}")
-            if not path.with_name(path.name.removesuffix(liveness)).is_file()
+            for path in entries
+            if path.name.endswith(suffix)
+            and path.with_name(path.name.removesuffix(liveness)) not in tickets
         )
         for orphan in candidates:
             probe = cls._try_lock(orphan)
@@ -1323,7 +1325,7 @@ class FlextInfraUtilitiesGateAdmission:
             os.close(descriptor)
 
     @staticmethod
-    def _read(ticket: Path) -> p.Infra.GateTicket:
+    def _read(ticket: Path) -> m.Infra.GateTicket:
         return m.Infra.GateTicket.model_validate_json(ticket.read_bytes())
 
     @staticmethod

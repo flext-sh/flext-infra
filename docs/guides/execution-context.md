@@ -3758,6 +3758,17 @@ The platforms declared by `toolchain.mise_lockfile_platforms` compose the lock
 together with the platform of the machine running the upgrade, which Mise always
 includes.
 
+### Member guide projections
+
+The workspace owns `docs/guides`; each member receives a projection whose first
+two lines name the regeneration route and the workspace source. Its third line
+records `Projection digest: sha256:<hex>`, the digest of the projection's bytes
+without that line. An attached member regenerates from the workspace source. A
+standalone checkout has no workspace source, so `make check` verifies each owned
+projection against its recorded digest instead: a hand-edited or unsealed
+projection fails closed and names the file. Guidance belongs in the workspace
+source, followed by regeneration from the workspace root.
+
 ### Generation Staging, Transaction Journals, and Modernization
 
 Local source binding remains part of `make setup FLEXT=<workspace>`. The frozen
