@@ -131,6 +131,17 @@ class TestsFlextInfraFamilyTypeReferences:
                 ),
                 (),
             ),
+            (
+                "from flext_core import r\nvalue = [r['Domain.Item'] for r in []]\n",
+                (),
+            ),
+            (
+                (
+                    "from flext_core import r\n"
+                    "class Consumer:\n    r = list\n    value = r['Domain.Item']\n"
+                ),
+                (),
+            ),
             ("value = list['Domain.Item']\n", ()),
             (
                 "from flext_core import r\nvalue = r[str].ok('Domain.Item')\n",
