@@ -718,7 +718,10 @@ class TestsFlextInfraGateAdmissionClasses:
         spec = infra.gate_admission
         locks = cls._fill(queue, spec.capacity, c.Infra.VERB_CHECK_FULL)
         try:
-            with _scoped_environment(_hook_marker("interactive")):
+            with _scoped_environment({
+                **_hook_marker("interactive"),
+                c.Infra.GATE_REPEAT_HOOK_STAGE_ENV: c.Infra.SETUP_PRE_COMMIT_STAGE,
+            }):
                 for verb in (c.Infra.VERB_CHECK, c.Infra.VERB_TEST):
                     tm.that(
                         cls._admit(tmp_path, verb),
