@@ -612,23 +612,21 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
 
             Raises:
                 FileNotFoundError: A required source was absent in this view.
-                ValueError: An unobserved source is requested or appeared on disk.
 
             """
             resolved = self._resolved(str(path))
             if resolved not in self._states:
-                if required and self._captured_source(resolved):
-                    message = f"source is outside the captured observation: {resolved}"
-                    raise ValueError(message)
-                state = u.Cli.atomic_read_binary_file_state(
-                    resolved, required=required
-                ).unwrap()
-                if self._captured_source(resolved) and state.content is not None:
-                    message = (
-                        f"uncaptured source appeared in the source scope: {resolved}"
-                    )
-                    raise ValueError(message)
-                self._record_observation(state)
+                # A first read is admitted and recorded: an unobserved path
+                # was never part of the closed candidate, so reading it cannot
+                # falsify that candidate, and publication re-validates every
+                # destination by compare-and-swap. Recording refuses bytes that
+                # disagree with an already captured witness - the tamper proof
+                # that is actually observable.
+                self._record_observation(
+                    u.Cli.atomic_read_binary_file_state(
+                        resolved, required=required
+                    ).unwrap(),
+                )
             observed = self._states[resolved]
             if required and observed.content is None:
                 raise FileNotFoundError(path)

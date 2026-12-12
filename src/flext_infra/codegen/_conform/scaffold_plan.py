@@ -357,7 +357,7 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
                 else ()
             )
             sources = (*planned.value, *stems)
-            if seeds_only and project.package_name is not None:
+            if (seeds_only or stems) and project.package_name is not None:
                 sources = self._mark_facade_seeds(
                     root / c.Infra.DEFAULT_SRC_DIR / project.package_name, sources
                 )

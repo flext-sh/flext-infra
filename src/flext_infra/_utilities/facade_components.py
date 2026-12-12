@@ -19,6 +19,8 @@ import tokenize
 from collections.abc import Generator, Mapping, MutableMapping, Sequence
 from functools import partial
 from pathlib import Path
+from typing import ClassVar
+from weakref import WeakKeyDictionary
 
 from flext_cli import u
 from rope.base import ast, pyobjects
@@ -62,6 +64,16 @@ from flext_infra._utilities._semantic_cutover import (
 
 class FlextInfraUtilitiesFacadeComponents:
     """Derive component-to-namespace references and render their relocation."""
+
+    _declarations: ClassVar[
+        WeakKeyDictionary[
+            p.Infra.RopeProject,
+            tuple[
+                int,
+                MutableMapping[Path, tuple[tuple[Path, p.Infra.RopeSourceClass], ...]],
+            ],
+        ]
+    ] = WeakKeyDictionary()
 
     @staticmethod
     def _same_facade_target(
@@ -115,10 +127,24 @@ class FlextInfraUtilitiesFacadeComponents:
     ) -> tuple[tuple[Path, p.Infra.RopeSourceClass], ...]:
         """Read exported local declarations from the indexed immediate modules.
 
+        The read is a pure function of the bound source view, so one epoch's
+        result serves every caller; a view transition advances the native
+        module-cache epoch and retires it.
+
         Returns:
             Source-owned classes, without reconstructing a syntax inventory.
 
         """
+        epoch = FlextInfraUtilitiesRopeRuntimeModules.project_core(
+            project
+        ).module_cache.data_epoch
+        memo = cls._declarations.get(project)
+        if memo is None or memo[0] != epoch:
+            memo = (epoch, {})
+            cls._declarations[project] = memo
+        cached = memo[1].get(directory)
+        if cached is not None:
+            return cached
         runtime = FlextInfraUtilitiesRopeRuntimeModules
         declarations: list[tuple[Path, p.Infra.RopeSourceClass]] = []
         for path in sorted(project.source_children(directory)):
@@ -147,11 +173,13 @@ class FlextInfraUtilitiesFacadeComponents:
                 ):
                     declarations.append((path, owner))
         alias_composers = cls._facade_namespace_alias_composers(project, declarations)
-        return tuple(
+        elected = tuple(
             declaration
             for declaration in declarations
             if declaration[1].get_name() not in alias_composers
         )
+        memo[1][directory] = elected
+        return elected
 
     @staticmethod
     def _facade_namespace_alias_composers(
@@ -2220,11 +2248,28 @@ class FlextInfraUtilitiesFacadeComponents:
             the first module binding occupied by a different class.
 
         """
+        # Rope caches an MRO only when it is complete; a lazy facade class
+        # carries unresolved bases, so every call re-linearizes its ancestry.
+        # One visit holds each class's native order once, keyed by identity.
+        mros: MutableMapping[
+            int, tuple[p.Infra.RopeClassObject, tuple[p.Infra.RopePyObject, ...]]
+        ] = {}
+
+        def native_mro(
+            value: p.Infra.RopeClassObject,
+        ) -> tuple[p.Infra.RopePyObject, ...]:
+            cached = mros.get(id(value))
+            if cached is not None and cached[0] is value:
+                return cached[1]
+            ordered = tuple(value.get_mro())
+            mros[id(value)] = (value, ordered)
+            return ordered
+
         maximal = tuple(
             (provider_path, provider)
             for provider_path, provider in admitted
             if not any(
-                other is not provider and provider in other.get_mro()[1:]
+                other is not provider and provider in native_mro(other)[1:]
                 for _, other in admitted
             )
         )
@@ -2232,7 +2277,7 @@ class FlextInfraUtilitiesFacadeComponents:
         retained = [
             (expression, base)
             for expression, base in bases
-            if not any(base in provider.get_mro()[1:] for _, provider in maximal)
+            if not any(base in native_mro(provider)[1:] for _, provider in maximal)
         ]
         bindings: list[str] = []
         for _provider_path, provider in maximal:
@@ -2244,7 +2289,7 @@ class FlextInfraUtilitiesFacadeComponents:
                 cls._same_facade_target(base, provider)
                 or (
                     FlextInfraUtilitiesRopeRuntimeTypes.py_class(base)
-                    and provider in base.get_mro()[1:]
+                    and provider in native_mro(base)[1:]
                 )
                 for _expression, base in retained
             ):
