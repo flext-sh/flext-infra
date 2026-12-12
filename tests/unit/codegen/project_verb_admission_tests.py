@@ -226,3 +226,37 @@ class TestsFlextInfraCodegenProjectVerbAdmission:
             has=f"Approval stage _custom-{verb} must chain _builtin-{verb}",
         )
         tm.that(process.stdout, lacks="CUSTOM_REPLACEMENT_RAN")
+
+    @staticmethod
+    def test_ci_setup_custom_handler_is_refused_as_never_dispatched(
+        tmp_path: Path,
+    ) -> None:
+        """Setup renders no builtin handler, so a custom one is refused in CI.
+
+        Setup provisions through its own recipe and dispatches only its
+        pre-/post- hooks: a ``_custom-setup`` can neither chain a builtin nor
+        run, even when it names ``_builtin-setup``.
+        """
+        root, _ = u.Tests.render_make_environment(
+            tmp_path,
+            c.Infra.MakeProfile.STANDALONE,
+        )
+        make = config.Infra.codegen.make
+        tm.ok(
+            u.Cli.atomic_write_text_file(
+                root / make.custom_handler_policy.filename,
+                "_custom-setup:\n\t@$(MAKE) _builtin-setup\n",
+            ),
+        )
+        process = tm.ok(
+            u.Tests.run_isolated_make(
+                ["--no-print-directory", "help"],
+                cwd=root,
+                env={make.ci.variable: make.ci.value},
+            )
+        )
+        tm.that(u.Cli.process_succeeded(process.outcome), eq=False)
+        tm.that(
+            process.stderr,
+            has="Approval stage _custom-setup is never dispatched",
+        )

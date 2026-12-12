@@ -11,8 +11,10 @@ commit hook's commit-stage check and its tests), each with its own declared
 capacity, so batch convergence never occupies a commit-hook slot and a batch
 route never takes one (ADR-032 amendment 2026-12-11). While the host load per
 host CPU is above the execution budget ceiling, or the host-pressure level the
-host-budget owner publishes is not normal, the host is hot and no waiter is
-admitted, even with no holder. A waiter fails typed (``TimeoutError``) after
+host-budget owner publishes is not normal, the host is hot and no batch
+waiter is admitted, even with no holder. Commit hooks are exempt from the
+hot-host wait and still honor their class and workspace limits (ADR-032
+amendment 2026-12-12). A waiter fails typed (``TimeoutError``) after
 its class's declared admission wait, naming each holder and the hot reason. An
 expired or missing pressure snapshot never makes the host hot: it logs one
 WARNING per snapshot.
@@ -90,9 +92,13 @@ class FlextInfraUtilitiesGateAdmission:
         declared ``make.admission.pressure_file`` under the state home;
         ``FLEXT_GATE_ADMISSION_PRESSURE_FILE`` only overrides that path.
         A hot host admits
-        nobody, even with no holder, until the wait expires. An expired or
-        missing snapshot never blocks (operator decision 2026-12-10): it logs
-        one WARNING per snapshot (path and mtime, recorded in ``root``).
+        nobody, even with no holder, until the wait expires, except a run of
+        the projected pre-commit hook (``PREK_HOOK_STAGE=pre-commit``), which
+        ``_await_admission`` admits without this check (operator decision
+        2026-12-12); capacity, holders and workspace conflicts still apply.
+        An expired or missing snapshot never blocks (operator decision
+        2026-12-10): it logs one WARNING per snapshot (path and mtime,
+        recorded in ``root``).
 
         Returns:
             The reason the host is hot, or ``None``.
@@ -724,7 +730,12 @@ class FlextInfraUtilitiesGateAdmission:
                 mine = m.Infra.GateTicket.model_validate(cls._read(ticket))
                 kind = cls.gate_admission_ticket_class(mine.gate)
                 holders, waiting = cls._class_queue(live, kind)
-                hot = cls.gate_admission_hot(root)
+                hot = (
+                    None
+                    if u.Cli.process_env().get(c.Infra.GATE_REPEAT_HOOK_STAGE_ENV)
+                    == c.Infra.SETUP_PRE_COMMIT_STAGE
+                    else cls.gate_admission_hot(root)
+                )
                 # Workspace conflicts read every holder, whatever its class.
                 blocked = next(
                     (
