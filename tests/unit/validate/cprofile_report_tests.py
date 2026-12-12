@@ -11,7 +11,8 @@ import sys
 from pathlib import Path
 from time import monotonic
 
-from flext_infra import FlextInfraCli, config, validate
+from flext_infra import FlextInfraCli, config
+from flext_infra.validate import FlextInfraCProfileReport
 from tests import c, m, t, tm, u
 
 pytestmark = c.Tests.MARK.slow
@@ -163,7 +164,7 @@ class TestsFlextInfraCProfileReport:
                 encoding=c.DEFAULT_ENCODING,
             )
         output = directory / "profile.txt"
-        result = validate.FlextInfraCProfileReport(
+        result = FlextInfraCProfileReport(
             repository_root=tmp_path,
             profile=profile,
             output=output,
@@ -247,7 +248,7 @@ class TestsFlextInfraCProfileReport:
                 encoding=c.DEFAULT_ENCODING,
             )
         output = directory / "profile.txt"
-        result = validate.FlextInfraCProfileReport(
+        result = FlextInfraCProfileReport(
             repository_root=tmp_path,
             profile=profile,
             output=output,
@@ -304,7 +305,7 @@ class TestsFlextInfraCProfileReport:
             ).map(lambda _: True),
         )
         tm.ok(
-            validate.FlextInfraCProfileReport(
+            FlextInfraCProfileReport(
                 repository_root=root,
                 profile=profile,
                 output=output,
@@ -459,7 +460,7 @@ class TestsFlextInfraCProfileReport:
             ),
         )
 
-        result = validate.FlextInfraCProfileReport(
+        result = FlextInfraCProfileReport(
             repository_root=repository_root,
             profile=profile_path,
             output=output_path,
@@ -495,7 +496,7 @@ class TestsFlextInfraCProfileReport:
         policy = config.Infra.tooling.tools.pytest
 
         with u.Tests.raises(ValueError, match="cProfile path must stay under"):
-            validate.FlextInfraCProfileReport(
+            FlextInfraCProfileReport(
                 repository_root=tmp_path,
                 profile=tmp_path / "outside.pstats",
                 output=tmp_path / "outside.txt",

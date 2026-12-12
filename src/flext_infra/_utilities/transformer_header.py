@@ -112,7 +112,7 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
         tree = ast.parse(source)
         if not cls._alias_used(tree, source, alias):
             return source
-        if alias in cls._header_import_aliases(tree):
+        if alias in FlextInfraUtilitiesTransformerHeader._header_import_aliases(tree):
             deferred = (
                 not runtime_required
                 and "from __future__ import annotations" in source
@@ -377,7 +377,7 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
         if provider is None:
             return source
         loaded = cls._loaded_names(tree)
-        imported = cls._header_import_aliases(tree)
+        imported = FlextInfraUtilitiesTransformerHeader._header_import_aliases(tree)
         for letter in sorted(letters):
             if (
                 (letter in loaded or cls._header_dotted_reference(source, letter))
@@ -649,7 +649,7 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
             The lexical import bindings of the module.
 
         """
-        return cls._header_import_aliases(ast.parse(source))
+        return FlextInfraUtilitiesTransformerHeader._header_import_aliases(ast.parse(source))
 
     @staticmethod
     def _header_import_aliases(tree: ast.Module) -> frozenset[str]:

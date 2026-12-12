@@ -16,7 +16,8 @@ from time import monotonic
 
 import pytest
 
-from flext_infra import config, validate
+from flext_infra import config
+from flext_infra.validate import FlextInfraCProfileReport, FlextInfraPytestRunner
 from tests import c, m, t, tm, u
 
 
@@ -420,7 +421,7 @@ class TestsFlextInfraPytestProfile:
         )
         report = output.with_suffix(".txt")
         tm.ok(
-            validate.FlextInfraCProfileReport(
+            FlextInfraCProfileReport(
                 repository_root=cached_runner_project,
                 profile=output,
                 output=report,
@@ -509,7 +510,7 @@ class TestsFlextInfraPytestProfile:
             output = directory / "interrupted-profile.txt"
             tm.that(
                 tm.ok(
-                    validate.FlextInfraCProfileReport(
+                    FlextInfraCProfileReport(
                         repository_root=cached_runner_project,
                         profile=profile,
                         run_receipt=receipt,
@@ -614,7 +615,7 @@ class TestsFlextInfraPytestProfile:
             with u.Tests.raises(ProcessLookupError):
                 os.kill(int(child_pid.read_text(encoding=c.DEFAULT_ENCODING)), 0)
             tm.ok(
-                validate.FlextInfraCProfileReport(
+                FlextInfraCProfileReport(
                     repository_root=cached_runner_project,
                     profile=output,
                     run_receipt=receipt,
@@ -764,7 +765,7 @@ class TestsFlextInfraPytestProfile:
         tm.that(command, lacks="test_unselected.py")
         tm.ok(tm.not_none(runner.testmon_db).is_file())
         stats = pstats.Stats(str(output)).get_stats_profile().func_profiles
-        tm.ok(validate.FlextInfraPytestRunner.__name__ in stats)
+        tm.ok(FlextInfraPytestRunner.__name__ in stats)
         tm.ok("FlextInfraPytestProfile" in stats)
         processes = (
             output.parent / config.Infra.tooling.tools.pytest.profile_process_directory
@@ -877,7 +878,7 @@ class TestsFlextInfraPytestProfile:
                 any("_pytest" in function.file_name for function in functions.values()),
                 eq=True,
             )
-        report = validate.FlextInfraCProfileReport(
+        report = FlextInfraCProfileReport(
             repository_root=cached_runner_project,
             profile=output,
             output=output.with_suffix(".txt"),
