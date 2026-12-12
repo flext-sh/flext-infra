@@ -341,13 +341,16 @@ class TestsFlextInfraUtilitiesGit:
 
         A stdlib venv built from the base interpreter with nothing installed,
         at the path the production owner resolves for that declared root: an
-        environment independent of the runner's. Returns its interpreter.
+        environment independent of the runner's. Like ``python -m venv`` and
+        ``uv venv``, it carries its own Git ignore marker, so the fixture
+        checkout's Git inventory never lists the environment's files.
+        Returns its interpreter.
 
         Returns:
             The resulting ``Path``.
 
         """
-        venv.EnvBuilder(with_pip=False, symlinks=True).create(
+        venv.EnvBuilder(with_pip=False, symlinks=True, scm_ignore_files={"git"}).create(
             u.Infra.runtime_environment_dir(runtime_root, runtime_root=runtime_root),
         )
         return u.Infra.runtime_python(runtime_root)

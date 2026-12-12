@@ -136,6 +136,7 @@ jobs:
             .hypothesis
             ~/.cache/uv/*
             !~/.cache/uv/git-v*
+            ~/.cache/uv/git-v*/db
             ~/.local/share/mise/*
             !~/.local/share/mise/shims
           key: ${{ runner.os }}-3.13-tools-${{ hashFiles('uv.lock', 'mise.lock', 'pyproject.toml', '.mise.toml') }}
@@ -284,6 +285,7 @@ jobs:
             .hypothesis
             ~/.cache/uv/*
             !~/.cache/uv/git-v*
+            ~/.cache/uv/git-v*/db
             ~/.local/share/mise/*
             !~/.local/share/mise/shims
           key: ${{ steps.tool-cache.outputs.cache-primary-key }}
