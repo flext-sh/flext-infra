@@ -144,8 +144,10 @@ modification is required, invoke `make mod` after setup and before primary admis
 with a `LAWS` or `RULES` selection declared by its registry. It publishes the
 dependent projections required by its own change.
 Run `make upg` only when dependency resolution needs to change, then `make setup`
-to install that resolution and resume the cycle. Mutation and documentation
-generation finish before final runtime and test proof. `make build` packages an
+to install that resolution and resume the cycle. Local Make passes the selected
+worker limit to uv for package installation and bytecode compilation. Mutation
+and documentation generation finish before final runtime and test proof.
+`make build` packages an
 artifact when the active acceptance requires it; it does not replace runtime proof.
 Each standard verb executes its declared operation directly. `CHECK_PHASE` selects
 the verification phase declared by the typed workflow; convergence follows the
