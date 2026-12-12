@@ -284,13 +284,17 @@ class TestsFlextInfraToolchainMake:
 
     @staticmethod
     @c.Tests.MARK.slow
-    def test_only_hosted_release_metadata_defers_bytecode(tmp_path: Path) -> None:
-        """The runner and the workflow must both identify a metadata-only job."""
+    def test_hosted_docs_and_release_metadata_defer_bytecode(tmp_path: Path) -> None:
+        """Match runner, workflow and job before deferring compilation."""
         project = tmp_path / "project"
         TestsFlextInfraToolchainMake._render_project(project)
         for runner, workflow, job, compile_now in (
             ("github-hosted", "release-plan", "release-plan", False),
             ("github-hosted", "release", "version", False),
+            ("github-hosted", "docs", "docs-quality", False),
+            ("github-hosted", "docs", "ci", True),
+            ("github-hosted", "ci", "docs-quality", True),
+            ("self-hosted", "docs", "docs-quality", True),
             ("github-hosted", "release", "publish", True),
             ("github-hosted", "ci", "ci", True),
             ("github-hosted", "ci", "version", True),

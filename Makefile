@@ -765,10 +765,10 @@ ifeq ($(CI),Y)
 override SETUP_SYNC_ARGS := --all-extras --all-groups --compile-bytecode --link-mode copy --no-editable
 endif
 
-# Metadata-only hosted jobs exit after the release command. Leave bytecode
-# to the imports they actually use. Test and publish jobs still precompile.
+# Hosted docs and release planning compile only the modules they import.
+# Test and publish jobs still precompile the complete environment.
 ifeq ($(GITHUB_ACTIONS)/$(RUNNER_ENVIRONMENT),true/github-hosted)
-ifneq ($(filter release-plan/$(GITHUB_REPOSITORY)/.github/workflows/release-plan.yml@% version/$(GITHUB_REPOSITORY)/.github/workflows/release.yml@%,$(GITHUB_JOB)/$(GITHUB_WORKFLOW_REF)),)
+ifneq ($(filter release-plan/$(GITHUB_REPOSITORY)/.github/workflows/release-plan.yml@% version/$(GITHUB_REPOSITORY)/.github/workflows/release.yml@% docs-quality/$(GITHUB_REPOSITORY)/.github/workflows/docs.yml@%,$(GITHUB_JOB)/$(GITHUB_WORKFLOW_REF)),)
 override SETUP_SYNC_ARGS := $(filter-out --compile-bytecode,$(SETUP_SYNC_ARGS))
 endif
 endif
