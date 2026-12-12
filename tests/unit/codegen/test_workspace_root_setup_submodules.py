@@ -240,6 +240,39 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
             eq=(Path("flext-core"),),
         )
 
+    def test_setup_treats_governed_paths_as_literals(self, tmp_path: Path) -> None:
+        """A managed path must not select an excluded sibling through Git globbing."""
+        workspace = self._create_uninitialized_workspace(
+            tmp_path, self._render_repository_root_makefile(tmp_path)
+        )
+        literal = "flext-cor[e]"
+        revision = self._git_stdout(workspace, "rev-parse", "HEAD:flext-core")
+        manifest = c.Infra.GITMODULES
+        url = self._git_stdout(
+            workspace, "config", "-f", manifest, "submodule.flext-core.url"
+        )
+        for key, value in (
+            ("submodule.flext-core.flext-managed", "false"),
+            ("submodule.literal.path", literal),
+            ("submodule.literal.url", url),
+        ):
+            self._git_stdout(workspace, "config", "-f", manifest, key, value)
+        self._git_stdout(workspace, "add", manifest)
+        self._git_stdout(
+            workspace,
+            "update-index",
+            "--add",
+            "--cacheinfo",
+            f"160000,{revision},{literal}",
+        )
+        process = self._run_setup(
+            workspace, {**os.environ, "GIT_ALLOW_PROTOCOL": "file"}
+        )
+
+        tm.that(u.Cli.process_succeeded(process.outcome), eq=True, msg=process.stderr)
+        tm.ok((workspace / literal / c.PYPROJECT_FILENAME).is_file())
+        tm.fail((workspace / "flext-core" / c.GIT_DIR_NAME).exists())
+
     def test_setup_rejects_malformed_management_before_provisioning(
         self,
         tmp_path: Path,

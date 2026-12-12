@@ -1091,7 +1091,7 @@ _builtin_setup_submodules:
 		printf 'ERROR: submodule setup cannot authenticate a relocated Git index\n' >&2; \
 		exit 2; \
 	fi; \
-	state=$$(git -C "$${root}" submodule status -- $${managed}); \
+	state=$$(git --literal-pathspecs -C "$${root}" submodule status -- $${managed}); \
 	absent=""; \
 	IFS="$${nl}"; \
 	for line in $${state}; do \
@@ -1102,7 +1102,7 @@ _builtin_setup_submodules:
 	set -- $${absent}; \
 	clone_waves=$$(( ($$# + 2 - 1) / 2 )); \
 	GIT_TERMINAL_PROMPT=0 timeout --signal=TERM --kill-after=5s "$$(( clone_waves * 120 ))s" \
-		git -C "$${root}" \
+		git --literal-pathspecs -C "$${root}" \
 		submodule update --init --checkout --depth 1 --jobs "2" -- "$$@"
 _builtin_setup_submodules: _builtin_require_workspace
 

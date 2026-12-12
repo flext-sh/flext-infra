@@ -96,7 +96,7 @@ override GOVERNED_CHECKOUTS = $(GOVERNED_SUBMODULES); \
 		printf 'ERROR: submodule setup cannot authenticate a relocated Git index\n' >&2; \
 		exit 2; \
 	fi; \
-	state=$$(git -C "$${root}" submodule status -- $${managed}); \
+	state=$$(git --literal-pathspecs -C "$${root}" submodule status -- $${managed}); \
 	absent=""; \
 	IFS="$${nl}"; \
 	for line in $${state}; do \
@@ -107,6 +107,6 @@ override GOVERNED_CHECKOUTS = $(GOVERNED_SUBMODULES); \
 	set -- $${absent}; \
 	clone_waves=$$(( ($$# + {{ submodule_jobs }} - 1) / {{ submodule_jobs }} )); \
 	GIT_TERMINAL_PROMPT=0 {{ timeout_command }} --signal=TERM --kill-after={{ timeout_kill_after_seconds }}s "$$(( clone_waves * {{ submodule_timeout_seconds }} ))s" \
-		git -C "$${root}" \
+		git --literal-pathspecs -C "$${root}" \
 		submodule update --init --checkout --depth 1 --jobs "{{ submodule_jobs }}" -- "$$@"
 {%- endmacro %}

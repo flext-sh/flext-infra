@@ -416,13 +416,10 @@ class TestsFlextInfraCodegenMakeEnvironment:
             "UV_PROJECT_ENVIRONMENT",
             "VIRTUAL_ENV",
         )
-        selectors = (
-            "UV_PROJECT",
-            "UV_NO_GROUP",
-            "UV_NO_EDITABLE",
-            "UV_NO_INSTALL_LOCAL",
-            "UV_NO_INSTALL_PROJECT",
-            "UV_NO_INSTALL_WORKSPACE",
+        selectors = tuple(
+            name
+            for name in config.Infra.codegen.make.native_environment_unset
+            if name == "UV_PROJECT" or name.startswith("UV_NO_")
         )
         redirected = (*names, *selectors)
         (plain_checkout / "custom.mk").write_text(

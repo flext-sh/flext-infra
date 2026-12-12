@@ -1,6 +1,6 @@
 # Make provisioning and inventory
 
-Revision 2026-12-12.3 · 2026-12-12 · Marlon Costa <marlon.costa@datacosmos.com.br> · Datacosmos
+Revision 2026-12-12.4 · 2026-12-12 · Marlon Costa <marlon.costa@datacosmos.com.br> · Datacosmos
 
 This is the producer change record for the [FLEXT integration runbook](https://github.com/flext-sh/flext/pull/829).
 It applies to outputs rendered from this revision. A member still pinned to
@@ -164,6 +164,37 @@ The regression tests, including the existing cache and bytecode tests, live in `
 | Initialization and publication | `test_workspace_root_setup_submodules.py`, `mise_lock_publish_tests.py` |
 | Hosted bytecode and cache writer | `toolchain_make_tests.py`, `test_ci_tool_cache_reuse.py`, `test_ci_integration_branch_triggers.py` |
 
+### Selecting the provisioning regressions
+
+The default PR suite excludes slow cases. Its pass count alone cannot
+certify a change to provisioning. The Infra project extension in
+[`ci-custom-post-steps.yml`](../../.github/ci-custom-post-steps.yml) owns
+one explicit selection of slow node IDs. Keep those IDs there when moving
+tests. The generated workflow mirrors the extension. Do not add new jobs,
+a second checkout or a second installation to execute this selection.
+
+On a PR, compare the checked-out merge result with the event base SHA.
+A change to the rendered Makefile, direnv file or this extension triggers
+one `make tests TESTS="..."` after regular approvals. A Git comparison
+error fails the step. Other diffs exit before launching Make. The manual
+workflow still runs the entire test inventory. This extension is specific
+to Infra. No downstream project should inherit these test paths.
+
+The installation test proves three states. Check installed metadata after
+a normal setup, repeat setup without changing the lock and remove the
+fixture distribution. Require the isolated environment's interpreter to
+observe [PackageNotFoundError](https://docs.python.org/3/library/importlib.metadata.html#exception-importlib.metadata.PackageNotFoundError)
+before asking setup to repair it. A successful uninstall that only printed
+a warning about an absent package is insufficient proof.
+
+The Git fixture declares a managed path named `flext-cor[e]` and excludes
+`flext-core`. Both refer to the same local source commit. The original
+recipe selected both checkouts. Disabling shell expansion does not disable
+Git pathspec matching. Use [literal pathspecs](https://git-scm.com/docs/git#Documentation/git.txt---literal-pathspecs)
+for both the status query and the update. Keep the option local to the
+two commands. Require the declared package and an untouched excluded
+checkout. No external clone or package index is needed for this test.
+
 ## Promotion and reversal
 
 First integrate a verified producer revision. Then align the consuming
@@ -191,6 +222,8 @@ the failed report and never discard unrelated work or remove a shared cache.
   and [cache behavior](https://docs.astral.sh/uv/concepts/cache/).
 - [Mise lockfiles](https://mise.jdx.dev/dev-tools/mise-lock.html) and
   [GitHub cache access](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching).
+- 2026-12-12.4 · Marlon Costa · Restricted Git to literal submodule paths,
+  strengthened the repair proof and connected selected slow tests to CI.
 - 2026-12-12.3 · Marlon Costa · Reused the integrated cache policy, removed
   duplicate producer changes and kept the hosted bytecode conditions.
 - 2026-12-12.2 · Marlon Costa · Added mixed-goal scheduling, normalized

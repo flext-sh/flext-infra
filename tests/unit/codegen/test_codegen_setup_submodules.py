@@ -321,25 +321,40 @@ class TestsFlextInfraCodegenSetupSubmodules:
         self._assert_setup(project)
         lock = project / c.Infra.UV_LOCK_FILENAME
         before = lock.read_bytes()
-        manifest = u.Tests.toml_table_at(
-            (project / c.PYPROJECT_FILENAME).read_text(encoding=c.DEFAULT_ENCODING),
-            "project",
-        )
-        distribution = str(manifest["name"])
-        removed = tm.ok(
+        self._assert_setup(project)
+        tm.that(lock.read_bytes(), eq=before)
+        distribution = tm.ok(
+            u.Infra.read_project_metadata_state(project)
+        ).metadata.project.name
+        python = str(u.Infra.runtime_python(project))
+        tm.ok(
             u.Cli.run(
-                (
+                [
                     u.Tests.managed_uv(),
                     "pip",
                     "uninstall",
                     "--python",
-                    str(u.Infra.runtime_python(project)),
+                    python,
                     distribution,
-                ),
+                ],
                 m.Cli.RunRequest(cwd=project),
             ),
         )
-        tm.that(removed.stderr, has=distribution)
+        # uv may return success for an already absent distribution. Require the
+        # installed runtime to confirm the transition before testing repair.
+        probe = (
+            "import importlib.metadata as metadata, sys\n"
+            "try:\n    metadata.distribution(sys.argv[1])\n"
+            "except metadata.PackageNotFoundError:\n    sys.exit(0)\n"
+            "sys.exit('distribution still installed')"
+        )
+        absent = tm.ok(
+            u.Cli.run(
+                [python, "-I", "-c", probe, distribution],
+                m.Cli.RunRequest(cwd=project),
+            ),
+        )
+        tm.that(u.Cli.process_succeeded(absent.outcome), eq=True, msg=absent.stderr)
         self._assert_setup(project)
         tm.that(lock.read_bytes(), eq=before)
 
