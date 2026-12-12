@@ -21,10 +21,10 @@ class TestsFlextInfraDocsGeneratorGuides:
     """Root-owned guide projections through the public immutable docs planner."""
 
     @staticmethod
-    def test_root_guide_change_reaches_member_and_one_pass_fixed_point(
+    def test_member_guide_links_branch_matched_root_guide_without_copy(
         tmp_path: Path,
     ) -> None:
-        """Render current root bytes and the desired index without a second pass."""
+        """Project a link page; a root body change leaves the member unchanged."""
         workspace, generator = u.Tests.docs_workspace_generator(
             tmp_path,
             project_names=("flext-a",),
@@ -33,9 +33,21 @@ class TestsFlextInfraDocsGeneratorGuides:
         source = workspace / "docs/guides/operator.md"
         source.write_text("# Operator\n\nFirst body.\n", encoding="utf-8")
         destination = workspace / "flext-a/docs/guides/operator.md"
+        scope = next(
+            item.scope
+            for item in u.Tests.prepare_docs_bundle(generator).scopes
+            if item.scope.path == workspace / "flext-a"
+        )
+        governance = scope.governance_source
+        tm.that(governance, none=False)
+        ref = governance.ref if governance is not None else ""
+        guide_url = f"{c.Infra.GITHUB_REPO_URL}/blob/{ref}/docs/guides/operator.md"
         plans = u.Tests.plan_docs_bundle(generator)
         guide_plan = next(plan for plan in plans if plan.path == destination)
-        tm.that(guide_plan.desired_content or b"", has=b"First body.")
+        desired = (guide_plan.desired_content or b"").decode("utf-8")
+        tm.that(desired, has=f"[Operator]({guide_url})")
+        tm.that(desired, has="# flext-a - Operator")
+        tm.that(desired, lacks="First body.")
         tm.that(guide_plan.owner, eq="docs")
         tm.fail(destination.exists())
         tm.ok(
@@ -54,6 +66,15 @@ class TestsFlextInfraDocsGeneratorGuides:
         )
 
         source.write_text("# Operator\n\nChanged root body.\n", encoding="utf-8")
+        tm.that(
+            any(
+                plan.path == destination and u.Infra.codegen_file_requires_effect(plan)
+                for plan in u.Tests.plan_docs_bundle(generator)
+            ),
+            eq=False,
+        )
+
+        source.write_text("# Operations\n\nChanged root body.\n", encoding="utf-8")
         changed = u.Tests.publish_docs_bundle(generator)
         tm.that(
             any(
@@ -62,9 +83,9 @@ class TestsFlextInfraDocsGeneratorGuides:
             ),
             eq=True,
         )
-        tm.that(destination.read_text(encoding="utf-8"), has="Changed root body.")
-        tm.that(destination.read_text(encoding="utf-8"), lacks="First body.")
-        tm.that(index.read_text(encoding="utf-8"), has="(operator.md)")
+        published = destination.read_text(encoding="utf-8")
+        tm.that(published, has=f"[Operations]({guide_url})")
+        tm.that(published, lacks="Changed root body.")
         fixed_point = u.Tests.plan_docs_bundle(generator)
         tm.that(
             any(u.Infra.codegen_file_requires_effect(plan) for plan in fixed_point),
@@ -72,7 +93,7 @@ class TestsFlextInfraDocsGeneratorGuides:
         )
         tm.that(
             source.read_text(encoding="utf-8"),
-            eq="# Operator\n\nChanged root body.\n",
+            eq="# Operations\n\nChanged root body.\n",
         )
 
     @staticmethod
@@ -180,7 +201,8 @@ class TestsFlextInfraDocsGeneratorGuides:
             plan.desired_content or b"",
             has=b"`<workspace-root>/docs/guides/operator.md`",
         )
-        tm.that(plan.desired_content or b"", has=b"Current.")
+        tm.that(plan.desired_content or b"", has=b"/docs/guides/operator.md)")
+        tm.that(plan.desired_content or b"", lacks=b"Previous.")
 
     @staticmethod
     def test_stale_guide_ownership_change_rejects_prepared_delete(
