@@ -376,8 +376,11 @@ class TestsFlextInfraUtilitiesCodegen(
         result = tm.ok(
             u.Cli.run(
                 [*command, *arguments],
-                options=options,
-                cwd=cwd,
+                m.Cli.RunRequest.model_validate({
+                    **m.Cli.ProcessOptions.model_validate(
+                        options, from_attributes=True
+                    ).model_dump()
+                }),
             ),
         )
         return result.stdout.splitlines()

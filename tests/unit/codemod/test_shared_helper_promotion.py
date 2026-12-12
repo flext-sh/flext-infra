@@ -105,9 +105,7 @@ class TestsFlextInfraSharedHelperPromotion:
         env["PYTHONPATH"] = os.pathsep.join([str(root), *sys.path])
         outcome = tm.ok(
             u.Cli.run(
-                [sys.executable, "-c", probe],
-                cwd=root,
-                options=m.Cli.ProcessOptions(env=env),
+                [sys.executable, "-c", probe], m.Cli.RunRequest(cwd=root, env=env)
             ),
         )
         return outcome.stdout.strip()

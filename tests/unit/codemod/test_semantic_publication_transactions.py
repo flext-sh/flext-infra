@@ -34,9 +34,7 @@ class TestsFlextInfraSemanticPublicationTransactions:
         reference = workspace.FlextInfraWorkspaceNativeReference
         tm.that(threading.excepthook is threading.__excepthook__, truth=True)
         selections = tm.ok(reference.producer_selections(threading.Thread.__init__, ()))
-        before = tm.ok(
-            reference.capture(selections)
-        )
+        before = tm.ok(reference.capture(selections))
         tm.ok(
             any(
                 item.kind != "alias"
@@ -50,9 +48,7 @@ class TestsFlextInfraSemanticPublicationTransactions:
         tm.ok(
             reference.compare(
                 before,
-                tm.ok(
-                    reference.capture(selections)
-                ),
+                tm.ok(reference.capture(selections)),
             )
         )
 
