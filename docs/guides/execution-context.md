@@ -2781,8 +2781,16 @@ regenerating unrelated project files.
 When Beads tracking is configured, `config/beads.yaml` owns the repository's ledger
 identity and declared wrapper for ownership reads. The generated `.beads/metadata.json`
 and `.beads/config.yaml` carry that identity and the catalog's storage contract.
-For a Gas City participant, the projection declares an inherited city endpoint,
-keeps `dolt.mode: server` and disables repository auto-start. Gas City owns the
+Gas City participation is opt-in only (operator order 2026-12-12): it is never a
+default, a prerequisite of setup, check, tests or CI, or a tool that setup
+installs or detects. A repository that uses Gas City declares
+`repository.gascity_enabled: true` in its own `config/codegen.yaml`. Without that
+declaration the projection carries only the bd keys (`issue_prefix`,
+`export.auto`, `backup.enabled`, `types.custom`), `.beads/metadata.json` records
+the storage mode, and bd owns its repository-local Dolt server with its own
+defaults. For an opted-in Gas City participant, the projection also declares an
+inherited city endpoint (`gc.endpoint_origin`, `gc.endpoint_status`), keeps
+`dolt.mode: server` and disables repository auto-start. Gas City then owns the
 endpoint mirror and server lifecycle; the client uses native discovery. The
 declared identity and endpoint mirror do not prove a live connection.
 
