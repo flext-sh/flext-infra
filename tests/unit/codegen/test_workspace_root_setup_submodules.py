@@ -11,8 +11,7 @@ import shlex
 import shutil
 from pathlib import Path
 
-from flext_infra import config
-from tests import c, m, p, tm, u
+from tests import c, config, m, p, tm, u
 
 pytestmark = c.Tests.MARK.slow
 
@@ -171,13 +170,13 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
         )
         checkout = tmp_path / "workspace-checkout"
         tm.ok(
-            u.Cli.run_checked([
+            u.Cli.run([
                 "git",
                 "clone",
                 "-q",
                 str(workspace_origin),
                 str(checkout),
-            ]),
+            ]).map(lambda _: True),
         )
         return checkout
 

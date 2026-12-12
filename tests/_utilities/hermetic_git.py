@@ -24,8 +24,7 @@ from typing import ClassVar
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from flext_infra import u
-from flext_infra.workspace import FlextInfraWorkspaceDetector
-from tests import c, config, m, p, t, tm
+from tests import FlextInfraWorkspaceDetector, c, config, m, p, t, tm
 from tests._utilities import (
     TestsFlextInfraUtilitiesProjectFixture,
     TestsFlextInfraUtilitiesToml,
@@ -531,13 +530,13 @@ class TestsFlextInfraUtilitiesHermeticGit:
             parts = urlsplit(url)
             mirror = mirrors / parts.netloc / parts.path.lstrip("/")
             tm.ok(
-                u.Cli.run_checked([
+                u.Cli.run([
                     c.Infra.GIT,
                     "init",
                     "--quiet",
                     "--bare",
                     str(mirror),
-                ]),
+                ]).map(lambda _: True),
             )
             common = tm.ok(
                 u.Cli.capture(

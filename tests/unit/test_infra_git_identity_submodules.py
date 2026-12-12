@@ -45,7 +45,7 @@ class TestsFlextInfraGitIdentitySubmodules:
         child = cls._repo(tmp_path / "child")
         parent = cls._repo(tmp_path / "parent")
         tm.ok(
-            u.Cli.run_checked([
+            u.Cli.run([
                 "git",
                 "-C",
                 str(parent),
@@ -56,10 +56,10 @@ class TestsFlextInfraGitIdentitySubmodules:
                 "--quiet",
                 str(child),
                 "vendored",
-            ]),
+            ]).map(lambda _: True),
         )
         tm.ok(
-            u.Cli.run_checked([
+            u.Cli.run([
                 "git",
                 "-C",
                 str(parent),
@@ -67,7 +67,7 @@ class TestsFlextInfraGitIdentitySubmodules:
                 "--quiet",
                 "-m",
                 "add submodule",
-            ]),
+            ]).map(lambda _: True),
         )
         return parent
 
@@ -89,7 +89,7 @@ class TestsFlextInfraGitIdentitySubmodules:
         origin = "https://example.test/owner/repository.git"
         upstream = "https://example.test/upstream/repository.git"
         tm.ok(
-            u.Cli.run_checked([
+            u.Cli.run([
                 c.Infra.GIT,
                 "-C",
                 str(plain),
@@ -97,10 +97,10 @@ class TestsFlextInfraGitIdentitySubmodules:
                 "set-url",
                 "origin",
                 origin,
-            ]),
+            ]).map(lambda _: True),
         )
         tm.ok(
-            u.Cli.run_checked([
+            u.Cli.run([
                 c.Infra.GIT,
                 "-C",
                 str(plain),
@@ -108,10 +108,10 @@ class TestsFlextInfraGitIdentitySubmodules:
                 "set-url",
                 "origin",
                 origin,
-            ]),
+            ]).map(lambda _: True),
         )
         tm.ok(
-            u.Cli.run_checked([
+            u.Cli.run([
                 c.Infra.GIT,
                 "-C",
                 str(plain),
@@ -119,7 +119,7 @@ class TestsFlextInfraGitIdentitySubmodules:
                 "add",
                 "upstream",
                 upstream,
-            ]),
+            ]).map(lambda _: True),
         )
 
         identity = tm.ok(u.Infra.git_identity(m.Infra.GitRepoRequest(repo_root=plain)))
@@ -133,7 +133,9 @@ class TestsFlextInfraGitIdentitySubmodules:
         """An initialized repository has identity before its first commit."""
         unborn = tmp_path / "unborn"
         unborn.mkdir()
-        tm.ok(u.Cli.run_checked(["git", "-C", str(unborn), "init", "--quiet"]))
+        tm.ok(
+            u.Cli.run(["git", "-C", str(unborn), "init", "--quiet"]).map(lambda _: True)
+        )
 
         identity = u.Infra.git_identity(m.Infra.GitRepoRequest(repo_root=unborn))
 
@@ -154,7 +156,7 @@ class TestsFlextInfraGitIdentitySubmodules:
         """Add a lane of the parent's ``vendored`` member and check its facts."""
         primary = parent / "vendored"
         tm.ok(
-            u.Cli.run_checked([
+            u.Cli.run([
                 c.Infra.GIT,
                 "-C",
                 str(primary),
@@ -164,7 +166,7 @@ class TestsFlextInfraGitIdentitySubmodules:
                 "-b",
                 "identity-lane",
                 str(lane),
-            ]),
+            ]).map(lambda _: True),
         )
 
         identity = tm.ok(u.Infra.git_identity(m.Infra.GitRepoRequest(repo_root=lane)))
@@ -221,9 +223,13 @@ class TestsFlextInfraGitIdentitySubmodules:
             oid = (member / c.GIT_DIR_NAME / ref).read_text(encoding="utf-8").strip()
         else:
             oid = head
-        tm.ok(u.Cli.run_checked(["git", "-C", str(parent), "add", ".gitmodules"]))
         tm.ok(
-            u.Cli.run_checked([
+            u.Cli.run(["git", "-C", str(parent), "add", ".gitmodules"]).map(
+                lambda _: True
+            )
+        )
+        tm.ok(
+            u.Cli.run([
                 "git",
                 "-C",
                 str(parent),
@@ -231,10 +237,10 @@ class TestsFlextInfraGitIdentitySubmodules:
                 "--add",
                 "--cacheinfo",
                 f"160000,{oid},apps/member",
-            ]),
+            ]).map(lambda _: True),
         )
         tm.ok(
-            u.Cli.run_checked([
+            u.Cli.run([
                 "git",
                 "-C",
                 str(parent),
@@ -242,7 +248,7 @@ class TestsFlextInfraGitIdentitySubmodules:
                 "--quiet",
                 "-m",
                 "absorb member",
-            ]),
+            ]).map(lambda _: True),
         )
         tm.ok((member / c.GIT_DIR_NAME).is_dir())
         identity = tm.ok(u.Infra.git_identity(m.Infra.GitRepoRequest(repo_root=member)))

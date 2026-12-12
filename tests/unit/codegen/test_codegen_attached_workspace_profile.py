@@ -13,8 +13,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra.codegen import FlextInfraCodegenConform
-from tests import c, e, m, p, t, tm, u
+from tests import FlextInfraCodegenConform, c, e, m, p, t, tm, u
 
 pytestmark = c.Tests.MARK.slow
 
@@ -165,7 +164,7 @@ class TestsFlextInfraCodegenAttachedWorkspaceProfile:
         _, member = self._attached_workspace(tmp_path)
         lane = tmp_path / "lane"
         tm.ok(
-            u.Cli.run_checked((
+            u.Cli.run((
                 "git",
                 "-C",
                 str(member),
@@ -174,7 +173,7 @@ class TestsFlextInfraCodegenAttachedWorkspaceProfile:
                 "-b",
                 "lane",
                 str(lane),
-            ))
+            )).map(lambda _: True)
         )
         attached = self._member_files(member, member, c.Infra.CodegenConformScope.SELF)
         linked = self._member_files(lane, lane, c.Infra.CodegenConformScope.SELF)
@@ -261,7 +260,7 @@ class TestsFlextInfraCodegenAttachedWorkspaceProfile:
         _, member = self._attached_workspace(tmp_path)
         lane = tmp_path / "lane-runtime"
         tm.ok(
-            u.Cli.run_checked((
+            u.Cli.run((
                 "git",
                 "-C",
                 str(member),
@@ -270,7 +269,7 @@ class TestsFlextInfraCodegenAttachedWorkspaceProfile:
                 "-b",
                 "lane-runtime",
                 str(lane),
-            ))
+            )).map(lambda _: True)
         )
         owner = tm.ok(u.Infra.runtime_owner_root(lane))
         tm.that(owner, eq=lane.resolve())

@@ -11,13 +11,17 @@ import json
 import sys
 from pathlib import Path
 
-from flext_infra import infra
-from flext_infra.codemod import (
+from tests import (
     FlextInfraApplyRenames,
     FlextInfraCodemodRename,
     FlextInfraCodemodSemanticApply,
+    c,
+    infra,
+    m,
+    p,
+    tm,
+    u,
 )
-from tests import c, m, p, tm, u
 
 pytestmark = c.Tests.MARK.slow
 
@@ -944,7 +948,11 @@ class TestsFlextInfraApplyRenames:
             "msg = result.error\n"
             "assert 'rename campaign driver changed during publish' in msg, msg\n"
         )
-        tm.ok(u.Cli.run_checked((sys.executable, "-c", script, str(mod_workspace))))
+        tm.ok(
+            u.Cli.run((sys.executable, "-c", script, str(mod_workspace))).map(
+                lambda _: True
+            )
+        )
         tm.that(target.read_bytes(), eq=original)
         tm.that((mod_workspace / "renames.csv").read_text(), has="concurrent_name")
 

@@ -11,8 +11,7 @@ import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from flext_infra import config
-from tests import c, p, r, tm, u
+from tests import c, config, p, r, tm, u
 
 pytestmark = c.Tests.MARK.slow
 
@@ -501,9 +500,11 @@ class TestsFlextInfraCodegenMakeUpgrade:
         tm.ok(u.Cli.atomic_write_text_file(manifest, u.Cli.toml_dumps(document)))
         u.Tests.commit_git_changes(workspace, "select shared native lock")
         tm.ok(
-            u.Cli.run_checked(
-                [c.Infra.MISE, "trust", str(member / c.Infra.MISE_TOML_FILENAME)],
-            ),
+            u.Cli.run([
+                c.Infra.MISE,
+                "trust",
+                str(member / c.Infra.MISE_TOML_FILENAME),
+            ]).map(lambda _: True),
         )
         return workspace, member
 

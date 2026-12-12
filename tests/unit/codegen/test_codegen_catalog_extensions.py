@@ -8,10 +8,16 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import config
-from flext_infra.codegen import FlextInfraCodegenConform
-from flext_infra.workspace import FlextInfraWorkspaceDetector
-from tests import c, m, p, tm, u
+from tests import (
+    FlextInfraCodegenConform,
+    FlextInfraWorkspaceDetector,
+    c,
+    config,
+    m,
+    p,
+    tm,
+    u,
+)
 
 pytestmark = c.Tests.MARK.slow
 
@@ -78,23 +84,23 @@ class TestsFlextInfraCodegenCatalogExtensions:
         )
         bare_repo = tmp_path / f"{member.name}.git"
         tm.ok(
-            u.Cli.run_checked([
+            u.Cli.run([
                 c.Infra.GIT,
                 "clone",
                 "--bare",
                 member_source.as_posix(),
                 bare_repo.as_posix(),
-            ]),
+            ]).map(lambda _: True),
         )
         tm.ok(
-            u.Cli.run_checked([
+            u.Cli.run([
                 c.Infra.GIT,
                 "--git-dir",
                 bare_repo.as_posix(),
                 "update-ref",
                 f"refs/heads/{u.Tests.provider_branch()}",
                 member_head,
-            ]),
+            ]).map(lambda _: True),
         )
         return bare_repo, member_head
 

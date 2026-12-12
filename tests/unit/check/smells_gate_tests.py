@@ -11,9 +11,17 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import override
 
-from flext_infra.check import FlextInfraGateRegistry, FlextInfraWorkspaceChecker
-from flext_infra.gates import FlextInfraGatesSmells
-from tests import c, m, p, t, tm, u
+from tests import (
+    FlextInfraGateRegistry,
+    FlextInfraGatesSmells,
+    FlextInfraWorkspaceChecker,
+    c,
+    m,
+    p,
+    t,
+    tm,
+    u,
+)
 
 pytestmark = c.Tests.MARK.slow
 
@@ -321,7 +329,7 @@ class TestsFlextInfraSmellsGate:
 
     @staticmethod
     def _configure(root: Path) -> None:
-        tm.ok(u.Cli.run_checked(["git", "init", "-q", str(root)]))
+        tm.ok(u.Cli.run(["git", "init", "-q", str(root)]).map(lambda _: True))
         config_dir = root / c.Infra.QLTY_CONFIG_DIRNAME
         config_dir.mkdir()
         generated_config = (
