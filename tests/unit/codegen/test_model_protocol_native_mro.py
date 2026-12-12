@@ -1170,3 +1170,58 @@ class TestsModelProtocolBuiltLazyMap:
             )
         destination = (package / "_protocols" / "consumer.py").relative_to(root)
         tm.ok(destination in projected)
+
+    @staticmethod
+    def test_frozen_heir_inherits_mutable_mixin_protocol(tmp_path: Path) -> None:
+        """A frozen model's contract inherits its mixin and keeps only overrides."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        sources = {
+            package / "models.py": "class Models:\n    pass\nm = Models\n",
+            package / "protocols.py": "class Protocols:\n    pass\np = Protocols\n",
+            package / "_models" / "command.py": (
+                "from pydantic import BaseModel\n"
+                "from flext_cli import m\n"
+                "class ModelsCommand:\n"
+                "    class ScopeMixin(BaseModel):\n"
+                "        root: str\n"
+                "        verbose: bool = False\n"
+                "    class Command(ScopeMixin, m.ContractModel):\n"
+                "        verbose: int = 0\n"
+                "        title: str\n"
+                "__all__ = ['ModelsCommand']\n"
+            ),
+        }
+        for path, source in sources.items():
+            tm.ok(u.Cli.ensure_dir(path.parent))
+            tm.ok(
+                u.Cli.atomic_write_text_file(
+                    path, source, durability=c.Cli.WriteDurability.SCRATCH
+                )
+            )
+        with u.Infra.facade_source_project(root) as binding:
+            projected = tm.ok(
+                u.Infra.protocol_model_sources_from_source(root, binding[0])
+            )
+        generated = projected[(package / "_protocols" / "command.py").relative_to(root)]
+        contracts = {
+            node.name: node
+            for node in ast.walk(ast.parse(generated))
+            if isinstance(node, ast.ClassDef)
+        }
+        command = contracts["Command"]
+        tm.ok(
+            any(
+                ast.unparse(base).rsplit(".", 1)[-1] == "ScopeMixin"
+                for base in command.bases
+            )
+        )
+        declared = {
+            member.name
+            for member in command.body
+            if isinstance(member, ast.FunctionDef)
+        } | {
+            member.target.id
+            for member in command.body
+            if isinstance(member, ast.AnnAssign) and isinstance(member.target, ast.Name)
+        }
+        tm.that(declared, eq={"verbose", "title"})

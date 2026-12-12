@@ -44,7 +44,34 @@ valid:
 - |
   from flext_cli import u
   outcome = u.Cli.run(command, cwd=root, request=request)
+- |
+  # a non-literal options value may be `None`: `**dict(None)` raises
+  from flext_cli import p, u
+  def launch(root, options: p.Cli.ProcessOptions | None = None):
+      return u.Cli.run_raw(command, cwd=root, options=options)
+- |
+  # ast-grep re-indents a multi-line metavariable: the string bytes would change
+  from flext_cli import u
+  def probe(root):
+      if root:
+          return u.Cli.run_raw(
+              [
+                  "python",
+                  "-c",
+                  """
+  import sys
+  print(sys.argv)
+  """,
+              ],
+              cwd=root,
+          )
 invalid:
+- |
+  from flext_cli import u
+  outcome = u.Cli.run_raw(command, options=None, cwd=root)
+- |
+  from flext_cli import u
+  outcome = u.Cli.run_raw(command, options=m.Cli.ProcessOptions(), timeout=30)
 - |
   from flext_cli import u
   outcome = u.Cli.capture(command, capture=False)
