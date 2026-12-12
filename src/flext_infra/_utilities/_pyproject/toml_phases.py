@@ -13,11 +13,11 @@ from typing import TYPE_CHECKING, cast
 
 from flext_cli import u
 
-from flext_infra import c, config, m, r, t
+from flext_infra import c, config, m, p, r, t
 from flext_infra._utilities import FlextInfraUtilitiesMiseBinary
 
 if TYPE_CHECKING:
-    from flext_infra import p
+    pass
 
 
 class FlextInfraUtilitiesPyprojectTomlPhases:
