@@ -21,6 +21,7 @@ sourced from code and docstrings.
 - [Lazy adapter pattern](lazy-adapter-pattern.md)
 - [Local config overrides](local-config-overrides.md)
 - [Make commands](make-commands.md)
+- [Make provisioning](make-provisioning.md)
 - [Migration to v0.13.0](migration-to-v0.13.0.md)
 - [Model fields migration](model-fields-migration.md)
 - [Onboarding](onboarding.md)
