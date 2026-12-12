@@ -934,6 +934,11 @@ class TestsFlextInfraRopeTypePositionContracts:
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
+    @c.Tests.MARK.parametrize(
+        "rope_contract_consumer",
+        u.Tests.contract_rule_targets("pydantic-annotated-empty-factory"),
+        indirect=True,
+    )
     def test_literal_and_annotated_payload_strings_remain_data(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
     ) -> None:
