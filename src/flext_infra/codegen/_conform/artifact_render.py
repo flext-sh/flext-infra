@@ -12,6 +12,7 @@ from pathlib import Path
 
 from flext_infra import c, config, deps, m, p, r, t, u
 from flext_infra.codegen._conform import FlextInfraCodegenConformContextRender
+from flext_infra.deps import FlextInfraExtraPathsManager
 from flext_infra.deps.phases import FlextInfraToolTablesPhase
 
 
@@ -1113,7 +1114,9 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
                 "package": (target.repository.package),
                 "analyzer_roots": (
                     tuple(
-                        config.Infra.tooling.tools.pyrefly.path_rules.env_dirs,
+                        FlextInfraExtraPathsManager.pyrefly_path_rules(
+                            target.root
+                        ).env_dirs,
                     )
                 ),
                 "workspace_repositories": (

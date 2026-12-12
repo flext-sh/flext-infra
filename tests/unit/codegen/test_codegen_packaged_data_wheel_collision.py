@@ -232,6 +232,58 @@ class TestsFlextInfraCodegenPackagedDataWheel:
         )
 
     @c.Tests.MARK.slow
+    def test_declared_data_dir_with_python_installs_editable(
+        self,
+        infra_git_repo: Path,
+    ) -> None:
+        """A prefix-adding data rewrite still installs editable.
+
+        Hatch's detected dev mode refuses a ``sources`` rewrite that adds a
+        prefix to a path holding Python files; the rendered wheel target names
+        its editable import roots explicitly instead.
+        """
+        self._prepare_project(
+            infra_git_repo,
+            package_config=False,
+            packaged_data_paths=(FIXTURE_DISTRIBUTION_DATA_DIR,),
+        )
+        tm.ok(
+            u.Cli.atomic_write_text_file(
+                infra_git_repo / FIXTURE_DISTRIBUTION_DATA_DIR / "probe.py",
+                "VALUE = 'fixture'\n",
+            ),
+        )
+
+        tm.that(self._conform_self(infra_git_repo), eq=0)
+
+        tm.that(
+            u.Tests.toml_list(self._wheel_target(infra_git_repo)["dev-mode-dirs"]),
+            eq=(c.Infra.DEFAULT_SRC_DIR,),
+        )
+        environment = infra_git_repo.parent / "editable-environment"
+        tm.ok(
+            u.Cli.run(
+                ["uv", "venv", "--python", sys.executable, str(environment)],
+                m.Cli.RunRequest(cwd=infra_git_repo),
+            ).map(lambda _: True),
+        )
+        tm.ok(
+            u.Cli.run(
+                [
+                    "uv",
+                    "pip",
+                    "install",
+                    "--python",
+                    str(environment),
+                    "--no-deps",
+                    "--editable",
+                    str(infra_git_repo),
+                ],
+                m.Cli.RunRequest(cwd=infra_git_repo),
+            ).map(lambda _: True),
+        )
+
+    @c.Tests.MARK.slow
     def test_undeclared_governance_config_stays_out_of_archives(
         self,
         infra_git_repo: Path,
