@@ -129,7 +129,11 @@ class FlextInfraUtilitiesProjectDiscovery(
         direct child holding a ``pyproject.toml`` re-entered the scope the
         manifest had just excluded, and lazy-init planned files for a directory
         the transaction has no participant for -- which aborts staging after the
-        phase root already exists on disk.
+        phase root already exists on disk. A Git linked worktree is a second
+        checkout of one repository, never a member of its own: only declared
+        submodules and non-Git project directories are members, and the
+        checkout's own Git facts decide it (worktree directory differs from the
+        shared common directory), never a path name.
 
         Returns:
             Every Python project this repository's Rope workspace owns.
@@ -173,6 +177,7 @@ class FlextInfraUtilitiesProjectDiscovery(
                 else source_project.source_query(child / c.PYPROJECT_FILENAME, "isfile")
             )
             and not cls._is_nonparticipant(child, resolved_root, nonparticipants)
+            and not cls._is_linked_worktree(child)
         )
         return tuple(
             sorted(
