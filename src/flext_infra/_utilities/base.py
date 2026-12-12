@@ -101,6 +101,8 @@ class FlextInfraUtilitiesBase(FlextInfraUtilitiesExecutionBudget):
                 return make.check_gates_fixable
             case c.Infra.CheckGateSet.FMT:
                 return make.fmt_gates
+            case c.Infra.CheckGateSet.UPG:
+                return c.Infra.UPG_REPAIR_GATE_IDS
             case c.Infra.CheckGateSet.CHECK:
                 partitions = {
                     make.ci.value: make.check_gates_ci,

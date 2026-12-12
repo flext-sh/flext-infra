@@ -823,6 +823,55 @@ class TestsFlextInfraReleaseProtocol:
         tm.that(plan.bump, eq=c.Infra.VersionBump.NONE)
         tm.fail(plan.releasable)
 
+    def _untagged_release_workspace(self, tmp_path: Path) -> Path:
+        """Return a workspace whose HEAD is the untagged ``v0.12.2`` release commit.
+
+        Returns:
+            A workspace released at ``v0.12.1`` carrying ``chore(release): v0.12.2``.
+
+        """
+        workspace = u.Tests.create_release_workspace(tmp_path, version="0.12.1")
+        u.Tests.checkout_integration(workspace)
+        self._tag(workspace, "v0.12.1")
+        tm.ok(u.Infra.replace_project_version(workspace, "0.12.2"))
+        subject = c.Infra.RELEASE_COMMIT_SUBJECT.format(version="0.12.2")
+        tm.ok(
+            u.Cli.run(
+                [c.Infra.GIT, "commit", "-am", subject],
+                m.Cli.RunRequest(cwd=workspace),
+            ).map(lambda _: True),
+        )
+        return workspace
+
+    def test_untagged_release_commit_at_head_awaits_its_tag(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """HEAD on the untagged release commit keeps the version for the tag job."""
+        workspace = self._untagged_release_workspace(tmp_path)
+
+        plan = self._planned_release(workspace)
+
+        tm.that(plan.next, eq="0.12.2")
+        tm.that(plan.bump, eq=c.Infra.VersionBump.NONE)
+        tm.fail(plan.releasable)
+
+    def test_untagged_release_commit_with_later_work_is_superseded(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """Work landed after an untagged release commit steps past its version."""
+        workspace = self._untagged_release_workspace(tmp_path)
+        self._commit_merge_subject(workspace, "docs: later work on the line")
+
+        plan = self._planned_release(workspace)
+
+        tm.that(plan.current, eq="0.12.2")
+        tm.that(plan.next, eq="0.12.3")
+        tm.that(plan.bump, eq=c.Infra.VersionBump.PATCH)
+        tm.that(plan.previous_tag, eq="v0.12.1")
+        tm.ok(plan.releasable)
+
     class TestsReleaseLane:
         """Release-lane phases: open the pull request and resume it idempotently."""
 

@@ -286,7 +286,7 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
             if distro == "alpine":
                 tm.that(content, has="bash")
                 tm.that(content, has="build-base")
-            tm.that(content, has="USER runner")
+            tm.that(content, has="USER ${RUNNER_USER}")
             tm.that(content, lacks="./bin/mise install --locked --yes")
             tm.that(content, has="RUN --mount=type=bind,source=.,target=/source,ro")
             tm.that(content, has="cp -R /source/. /workspace/")
