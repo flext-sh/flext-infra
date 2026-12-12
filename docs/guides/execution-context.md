@@ -537,19 +537,9 @@ isolation. The environment-provisioning owner still needs to define and qualify
 that migration path.
 No run stages, copies or exchanges a second environment. The editable binding,
 its environment-owned receipt and the real Python/console validation follow the
-sync. Setup normally passes [`--compile-bytecode`](https://docs.astral.sh/uv/reference/cli/#uv-sync--compile-bytecode)
-so tests with deadlines avoid compiling dependencies on first import. GitHub-hosted
-Actions jobs defer compilation to the modules they actually import only when
-the repository, workflow path and job match one of these pairs.
-
-| Workflow in the current repository   | Job            |
-| ------------------------------------ | -------------- |
-| `.github/workflows/docs.yml`         | `docs-quality` |
-| `.github/workflows/release-plan.yml` | `release-plan` |
-| `.github/workflows/release.yml`      | `version`      |
-
-Local runs, self-hosted runners, test jobs and publication still precompile.
-The dependency selection and lock remain the same in all three exceptions.
+sync. Setup leaves bytecode compilation to the first import in every execution
+context. Measure setup and the commands that follow together to include the
+cost of those first imports.
 Measure setup and the following commands together to account for first imports.
 
 No sync targets a directory without its
