@@ -12,7 +12,7 @@ valid:
   from flext_ldif import m, t
   from typing import ClassVar
   class B:
-      model_config: ClassVar[t.SettingsConfigDict] = m.SettingsConfigDict()
+      model_config: ClassVar[t.SettingsConfigDict] = FlextSettingsConfig.SettingsConfigDict()
 # value not constructed through m.ConfigDict(...): no rewrite target is bound
 - |
   from flext_ldif import p
@@ -41,7 +41,7 @@ invalid:
   from flext_cli import m, t
   from typing import ClassVar
   class G:
-      model_config: ClassVar[p.SettingsConfigDict] = m.SettingsConfigDict(env_prefix="APP_")
+      model_config: ClassVar[p.SettingsConfigDict] = FlextSettingsConfig.SettingsConfigDict(env_prefix="APP_")
 - |
   from flext_cli import c, m, t
   from typing import ClassVar
