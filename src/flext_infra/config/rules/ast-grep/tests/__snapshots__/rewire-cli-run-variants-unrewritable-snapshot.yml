@@ -1,29 +1,11 @@
 id: rewire-cli-run-variants-unrewritable
 snapshots:
-  "from flext_cli import u\noutcome = u.Cli.capture(command, options=m.Cli.ProcessOptions(env=environment, **launch))\n":
+  "from flext_cli import u\noutcome = u.Cli.run(command, cwd=root, request=request)\n":
     labels:
-    - source: u.Cli.capture(command, options=m.Cli.ProcessOptions(env=environment, **launch))
+    - source: u.Cli.run(command, cwd=root, request=request)
       style: primary
       start: 34
-      end: 113
-  "from flext_cli import u\noutcome = u.Cli.run_checked(command, cwd=root, capture=False)\n":
-    labels:
-    - source: u.Cli.run_checked(command, cwd=root, capture=False)
-      style: primary
-      start: 34
-      end: 85
-  "from flext_cli import u\noutcome = u.Cli.run_checked(command, options=launch_options)\n":
-    labels:
-    - source: u.Cli.run_checked(command, options=launch_options)
-      style: primary
-      start: 34
-      end: 84
-  "from flext_cli import u\noutcome = u.Cli.run_checked(command, options=m.Cli.ProcessOptions(*launch))\n":
-    labels:
-    - source: u.Cli.run_checked(command, options=m.Cli.ProcessOptions(*launch))
-      style: primary
-      start: 34
-      end: 99
+      end: 79
   "from flext_cli import u\noutcome = u.Cli.run_raw(\n    command,\n    # kept: a comment inside the call has no argument to move with\n    cwd=root,\n)\n":
     labels:
     - source: |-
@@ -41,12 +23,6 @@ snapshots:
       style: primary
       start: 34
       end: 66
-  "from flext_cli import u\noutcome = u.Cli.run_raw(command, cwd=root, options=m.Cli.ProcessOptions(**launch))\n":
-    labels:
-    - source: u.Cli.run_raw(command, cwd=root, options=m.Cli.ProcessOptions(**launch))
-      style: primary
-      start: 34
-      end: 106
   "from flext_cli import u\noutcome = u.Cli.run_raw(command, root)\n":
     labels:
     - source: u.Cli.run_raw(command, root)

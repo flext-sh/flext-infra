@@ -92,34 +92,30 @@ class TestsFlextInfraClassNestingSuiteScope:
             The cold pytest run's standard output.
 
         """
-        result = tm.ok(
-            u.Cli.run(
-                (
-                    sys.executable,
-                    "-m",
-                    "pytest",
-                    "-c",
-                    str(root / c.PYPROJECT_FILENAME),
-                    "-p",
-                    "testmon.pytest_testmon",
-                    "--testmon",
-                    "-p",
-                    "pytest_asyncio.plugin",
-                    *arguments,
-                    str(path),
-                ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(
-                    env=u.Cli.process_env(
-                        overrides={
-                            "PYTEST_DISABLE_PLUGIN_AUTOLOAD": c.ParserBooleanToken.ONE,
-                            "PYTEST_ADDOPTS": "",
-                            "PYTEST_PLUGINS": "",
-                        }
-                    ),
-                ),
+        command = (
+            sys.executable,
+            "-m",
+            "pytest",
+            "-c",
+            str(root / c.PYPROJECT_FILENAME),
+            "-p",
+            "testmon.pytest_testmon",
+            "--testmon",
+            "-p",
+            "pytest_asyncio.plugin",
+            *arguments,
+            str(path),
+        )
+        options = m.Cli.ProcessOptions(
+            env=u.Cli.process_env(
+                overrides={
+                    "PYTEST_DISABLE_PLUGIN_AUTOLOAD": c.ParserBooleanToken.ONE,
+                    "PYTEST_ADDOPTS": "",
+                    "PYTEST_PLUGINS": "",
+                }
             ),
         )
+        result = tm.ok(u.Cli.run(command, cwd=root, options=options))
         tm.that(
             u.Cli.process_succeeded(result.outcome),
             eq=True,

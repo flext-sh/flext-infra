@@ -91,29 +91,31 @@ class TestsFlextInfraMarkdownModule:
             f"```python\n{fence}{ending}```\n\n```python\n{fence}```\n",
             encoding="utf-8",
         )
+        command = (
+            sys.executable,
+            "-m",
+            "pytest",
+            "sample.md",
+            "--markdown-docs",
+            "-p",
+            "pytest_markdown_docs.plugin",
+            "-p",
+            "pytest_reportlog.plugin",
+            "-p",
+            config.Infra.tooling.tools.pytest.enforcement_plugin,
+            "-p",
+            "flext_infra._pytest.collection",
+        )
+        options = m.Cli.ProcessOptions(
+            env={"PYTEST_DISABLE_PLUGIN_AUTOLOAD": c.ParserBooleanToken.ONE},
+            remove_env_keys=("PYTEST_ADDOPTS",),
+        )
         output = tm.ok(
             u.Cli.run_raw(
-                (
-                    sys.executable,
-                    "-m",
-                    "pytest",
-                    "sample.md",
-                    "--markdown-docs",
-                    "-p",
-                    "pytest_markdown_docs.plugin",
-                    "-p",
-                    "pytest_reportlog.plugin",
-                    "-p",
-                    config.Infra.tooling.tools.pytest.enforcement_plugin,
-                    "-p",
-                    "flext_infra._pytest.collection",
-                ),
+                command,
                 cwd=tmp_path,
                 timeout=config.Infra.tooling.tools.pytest.slow_timeout_seconds,
-                options=m.Cli.ProcessOptions(
-                    env={"PYTEST_DISABLE_PLUGIN_AUTOLOAD": c.ParserBooleanToken.ONE},
-                    remove_env_keys=("PYTEST_ADDOPTS",),
-                ),
+                options=options,
             ),
         )
         tm.that(output.outcome.timed_out, eq=False)

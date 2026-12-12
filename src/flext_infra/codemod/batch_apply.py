@@ -544,15 +544,20 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
                 finding, or the syntax cascade repeats a source state.
 
         """
-        residue = sorted({
-            entry.rule_id
+        leftovers = tuple(
+            entry
             for entry in after_ast.entries
             if entry.actionable and entry.rule_id in native_ids
-        })
+        )
+        residue = sorted({entry.rule_id for entry in leftovers})
         if residue:
+            detail = "\n".join(
+                f"{entry.rule_id} {entry.file}: {entry.text.splitlines()[0][:100]}"
+                for entry in leftovers[:20]
+            )
             msg = (
                 "native cascade left actionable findings of native rules: "
-                f"{', '.join(residue)}"
+                f"{', '.join(residue)}\n{detail}"
             )
             raise RuntimeError(msg)
         state = tuple(

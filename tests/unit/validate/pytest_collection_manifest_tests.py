@@ -47,34 +47,30 @@ class TestsFlextInfraPytestCollectionManifest:
             "        str('flext_infra.models' in sys.modules))\n",
             encoding="utf-8",
         )
-        tm.ok(
-            u.Cli.run(
-                [
-                    sys.executable,
-                    "-m",
-                    "pytest",
-                    "tests",
-                    "--collect-only",
-                    "-q",
-                    *(("-p", "pytest_reportlog.plugin") if reportlog else ()),
-                    "-p",
-                    config.Infra.tooling.tools.pytest.enforcement_plugin,
-                    "-p",
-                    "flext_infra._pytest.collection",
-                    *(
-                        ("-p", "pytest_markdown_docs.plugin", "--markdown-docs")
-                        if markdown is not None
-                        else ()
-                    ),
-                    *options,
-                ],
-                cwd=project,
-                options=m.Cli.ProcessOptions(
-                    env={"PYTEST_DISABLE_PLUGIN_AUTOLOAD": c.ParserBooleanToken.ONE},
-                    remove_env_keys=("PYTEST_ADDOPTS",),
-                ),
+        command = [
+            sys.executable,
+            "-m",
+            "pytest",
+            "tests",
+            "--collect-only",
+            "-q",
+            *(("-p", "pytest_reportlog.plugin") if reportlog else ()),
+            "-p",
+            config.Infra.tooling.tools.pytest.enforcement_plugin,
+            "-p",
+            "flext_infra._pytest.collection",
+            *(
+                ("-p", "pytest_markdown_docs.plugin", "--markdown-docs")
+                if markdown is not None
+                else ()
             ),
+            *options,
+        ]
+        process_options = m.Cli.ProcessOptions(
+            env={"PYTEST_DISABLE_PLUGIN_AUTOLOAD": c.ParserBooleanToken.ONE},
+            remove_env_keys=("PYTEST_ADDOPTS",),
         )
+        tm.ok(u.Cli.run(command, cwd=project, options=process_options))
         return (project / "models-loaded.txt").read_text(encoding="utf-8")
 
     @c.Tests.MARK.parametrize("reportlog", [False, True])
