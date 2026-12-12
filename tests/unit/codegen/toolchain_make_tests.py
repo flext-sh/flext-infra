@@ -281,3 +281,43 @@ class TestsFlextInfraToolchainMake:
         tm.that(process.stdout, has="CHECK_PHASE = complete\n")
         tm.that(process.stdout, lacks=f"{ci.variable} := ")
         tm.that(process.stdout, lacks="CHECK_PHASE := primary\n")
+
+    @staticmethod
+    @c.Tests.MARK.slow
+    def test_only_hosted_release_metadata_defers_bytecode(tmp_path: Path) -> None:
+        """The runner and the workflow must both identify a metadata-only job."""
+        project = tmp_path / "project"
+        TestsFlextInfraToolchainMake._render_project(project)
+        for runner, workflow, job, compile_now in (
+            ("github-hosted", "release-plan", "release-plan", False),
+            ("github-hosted", "release", "version", False),
+            ("github-hosted", "release", "publish", True),
+            ("github-hosted", "ci", "ci", True),
+            ("github-hosted", "ci", "version", True),
+            ("self-hosted", "release", "version", True),
+        ):
+            output = tm.ok(
+                u.Cli.run(
+                    [c.Infra.MAKE, "-pn", "help"],
+                    m.Cli.RunRequest(
+                        cwd=project,
+                        env={
+                            "GITHUB_ACTIONS": "true",
+                            "RUNNER_ENVIRONMENT": runner,
+                            "GITHUB_JOB": job,
+                            "GITHUB_REPOSITORY": "example/project",
+                            "GITHUB_WORKFLOW_REF": (
+                                f"example/project/.github/workflows/{workflow}.yml@refs/heads/dev"
+                            ),
+                        },
+                        remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
+                    ),
+                )
+            )
+            args = next(
+                line.split()
+                for line in output.stdout.splitlines()
+                if line.startswith("SETUP_SYNC_ARGS := ")
+            )
+            tm.that("--compile-bytecode" in args, eq=compile_now)
+            tm.that(args, has=["--all-groups", "--all-extras", "--no-editable"])
