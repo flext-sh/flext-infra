@@ -68,7 +68,7 @@ class FlextInfraExtraPathsManager(
         )
 
     @staticmethod
-    def _path_rules(project_dir: Path) -> p.Infra.PyreflyConfigPathRulesConfig:
+    def pyrefly_path_rules(project_dir: Path) -> p.Infra.PyreflyConfigPathRulesConfig:
         """Return the Pyrefly path rules the project's tooling layers resolve.
 
         The packaged catalog is only the base layer: a repository declares its
@@ -126,7 +126,7 @@ class FlextInfraExtraPathsManager(
             The resulting ``Sequence[str]``.
 
         """
-        rules = self._path_rules(project_dir)
+        rules = self.pyrefly_path_rules(project_dir)
         source_root = rules.source_dir
         # Why: the project root closes the chain for
         # cross-tree imports. `scripts/` is a checked env dir and owns
@@ -192,7 +192,7 @@ class FlextInfraExtraPathsManager(
             The resulting ``Sequence[str]``.
 
         """
-        rules = self._path_rules(project_dir)
+        rules = self.pyrefly_path_rules(project_dir)
         includes: t.Infra.StrSet = set(
             self.pyrefly_include_globs(
                 self._included_pyrefly_env_dirs(project_dir=project_dir, rules=rules),

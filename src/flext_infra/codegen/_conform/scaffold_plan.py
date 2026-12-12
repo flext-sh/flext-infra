@@ -301,7 +301,9 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
                 ),
                 declared_python_dirs=tuple(
                     self._scaffold_python_dirs(
-                        codegen.templates.entries, target.make_profile
+                        codegen.templates.entries,
+                        target.make_profile,
+                        root=target.root,
                     ),
                 ),
                 declared_python_dirs_are_complete=(

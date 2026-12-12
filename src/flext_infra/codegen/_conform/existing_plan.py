@@ -1203,6 +1203,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
                         self._scaffold_python_dirs(
                             codegen.templates.entries,
                             target.make_profile,
+                            root=target.root,
                             package=target.repository.package,
                         )
                     ),
