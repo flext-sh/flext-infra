@@ -3633,6 +3633,25 @@ order, it stops at the first defect:
 4. the tool's declared `version_probe` reports the locked version.
 
 The proof has no fallback, retry, or warning-only mode.
+
+**Secret-bound tools (amendment 2026-12-12, FLEXT ADR-025 amendment item 2).** A
+`toolchain.tools` entry whose tool cannot run without a secret declares the one
+variable it needs in `credential_environment` (an environment-variable name; a
+malformed name fails the configuration load). The entry stays in the generated
+`.mise.toml` and in `mise.lock` like any other tool, and `toolchain.mise_credential_tools`
+projects its key and variable. The generated `mise install` adds the key to its
+explicit list only while that variable is non-empty in the process environment;
+otherwise it prints `toolchain: <key> NOT EXECUTED: <VARIABLE> is empty` and
+continues. `mise-proof` and the heavy-gate toolchain preflight check the same
+rule (`u.Infra.mise_dormant_credentials`): a dormant tool is logged
+`mise_toolchain_not_executed` with verdict `NOT EXECUTED`, is never reported as
+proven, and blocks nothing. Explicitly selecting the tool (`mise-repair`) makes the
+variable required and refuses before any effect when it is empty. A tool that
+depends on a secret-bound tool must declare the same variable, and a native-isolation
+provider is never secret-bound. Installation reads only that variable: it never
+depends on, detects or installs Gas City. Lock resolution through `make upg` is
+unchanged and still resolves every declared tool.
+
 Executable resolution selects the declared tool explicitly. A binary bundled by
 another tool, such as UV inside a Python installation, cannot replace the declared
 producer. The proof also checks the executable the Make consumer actually invokes.

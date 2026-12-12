@@ -182,7 +182,7 @@ The regression tests, including the existing cache and bytecode tests, live in `
 
 The default PR suite excludes slow cases. Its pass count alone cannot
 certify a change to provisioning. The Infra project extension in
-[`ci-custom-post-steps.yml`](../../.github/ci-custom-post-steps.yml) owns
+[`ci-custom-post-steps.yml`](https://github.com/flext-sh/flext-infra/blob/0.12.0-dev/.github/ci-custom-post-steps.yml) owns
 one explicit selection of slow node IDs. Keep those IDs there when moving
 tests. The generated workflow mirrors the extension. Do not add new jobs,
 a second checkout or a second installation to execute this selection.

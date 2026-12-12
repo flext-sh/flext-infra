@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import os
 from typing import override
 
 from flext_infra import c, m, p, r, settings, u
@@ -36,6 +37,12 @@ class FlextInfraCodegenMiseToolchainRepair(FlextInfraCodegenExecution[bool]):
         )
         if entry is None:
             message = f"toolchain repair refuses undeclared tool: {requested}"
+            raise ValueError(message)
+        if u.Infra.mise_dormant_credentials((entry,), os.environ):
+            message = (
+                f"toolchain repair of secret-bound {requested} requires "
+                f"{entry.credential_environment}"
+            )
             raise ValueError(message)
         lock = u.Cli.toml_read_json(root / c.Infra.MISE_LOCK_FILENAME).unwrap()
         FlextInfraCodegenMiseToolchainProof.lock_identity(
