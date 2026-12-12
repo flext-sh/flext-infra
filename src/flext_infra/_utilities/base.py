@@ -85,8 +85,7 @@ class FlextInfraUtilitiesBase:
 
         The primary phase selects only prerequisite gates. For complete checks,
         the CI token selects the partition: its declared CI value runs
-        the CI partition, its declared pre-commit value the commit-stage
-        gates, its declared local value the local partition, and any other
+        the CI partition, its declared local value the local partition, and any other
         value the complete default set.
 
         Returns:
@@ -103,7 +102,6 @@ class FlextInfraUtilitiesBase:
             case c.Infra.CheckGateSet.CHECK:
                 partitions = {
                     make.ci.value: make.check_gates_ci,
-                    make.ci.pre_commit_value: make.pre_commit_check_gates,
                     make.ci.local_value: make.check_gates_local,
                 }
                 return partitions.get(

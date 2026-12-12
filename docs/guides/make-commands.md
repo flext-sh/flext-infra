@@ -209,8 +209,7 @@ exit status and emission. Reached, incomplete and not-reached phases remain
 explicit in the existing receipts; partial execution is never complete acceptance.
 
 The root `pre-check` hook invokes the existing typed plan collector using
-`config/plan-collection.yaml` outside CI and commit-hook contexts (`CI=Y` and
-`CI=C`). That configuration alone authorizes collection.
+`config/plan-collection.yaml` outside CI (`CI=Y`). That configuration alone authorizes collection.
 When disabled, the collector retires only its recorded manifest-owned
 outputs; the hook does not enable sources or expand ownership.
 
@@ -248,6 +247,7 @@ to repair authored declarations.
 | `mod`           | Refactor declared source structure through the shared pipeline and publish the complete coherent change; LAWS (ENFORCE ids) or RULES (rule ids) diagnose or repair one law (ADR-028 Decision 18 item 2).                                                                                               | LAWS, RULES     |
 | `check`         | Locally, converge generation, repairs and formatting to a fixed point; then run the selected validation phase (primary by default). Use check-full for complete validation on demand. CI and commit hooks skip convergence (ADR-037).                                                                  | CHECK_PHASE     |
 | `check-full`    | On demand, run the existing check hooks and handler with the complete phase, including the context's full gate partition and, outside commit hooks, projection and documentation validation. Local execution first converges generation, repairs and formatting; CI and commit hooks skip convergence. | —               |
+| `verify-attestation` | Verify, without running any gate, that signed gate receipts cover the exact tree written from the Git index (the tree being committed); the commit hook and CI consume it. | — |
 | `lints`         | Read-only fast format, lint and type check of this repository (Ruff format check, Ruff lint and Pyrefly) without convergence, generation or tests.                                                                                                                                                     | —               |
 | `tests`         | Run native incremental tests through the persistent Testmon selection.                                                                                                                                                                                                                                 | —               |
 | `tests-full`    | Run the complete selected inventory once and record it in Testmon.                                                                                                                                                                                                                                     | —               |
@@ -445,7 +445,7 @@ internal phases. Each phase uses one checker invocation with the generated
 a gate whose tool natively accepts several project roots (`union_capable`, today
 Ruff format) runs once over the union of every project's targets and its findings
 are split back per project for the report; the other gates still run per project
-inside that single process. CI (`CI=Y`) and commit hooks (`CI=C`) skip the mutating
+inside that single process. CI (`CI=Y`) skips the mutating
 convergence phases.
 The internal repair phase also consumes the existing documentation repair owner
 for authored links, table-of-contents projections and fenced-code lint repairs.
@@ -499,14 +499,11 @@ The typed report retains the requested inventory and explicitly records pending
 applicability. Later gates elect their applicability after the prerequisites finish;
 that planning cannot delay the initial lint/type diagnostics or imply approval.
 
-Use `make check-full` for explicitly required remaining gates. Outside
-the commit-hook context, that phase then requires the read-only projection verdict
+Use `make check-full` for explicitly required remaining gates. That phase then requires the read-only projection verdict
 (`codegen conform --mode check`) and documentation validation and audit. Under
 `CI=Y`, complete checking retains the CI gate partition; it does not run every
-local gate. Under `CI=C`, complete checking selects the declared commit-stage
-partition and omits projection and documentation validation. The generated commit
-hook requests `primary`, so it runs the prerequisites rather than that complete
-partition. A primary success is not evidence of complete verification. A dirty or
+local gate. The generated commit hook runs no check: it verifies the signed
+receipt of the tree being committed. A primary success is not evidence of complete verification. A dirty or
 changing tree is never a check condition.
 
 ### Runtime Integrity and Report Receipts

@@ -264,52 +264,6 @@ class TestsFlextInfraCodegenProjectVerbAdmission:
             tm.fail(u.Cli.process_succeeded(process.outcome))
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
-        ("goals", "phase"),
-        [
-            ((c.Infra.VERB_CHECK_FULL,), None),
-            ((c.Infra.VERB_CHECK,), c.Infra.CheckPhase.COMPLETE),
-            (
-                (c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL),
-                c.Infra.CheckPhase.COMPLETE,
-            ),
-            (
-                (c.Infra.VERB_CHECK_FULL, c.Infra.VERB_CHECK),
-                c.Infra.CheckPhase.COMPLETE,
-            ),
-        ],
-    )
-    def test_commit_check_forms_keep_light_admission(
-        tmp_path: Path,
-        goals: tuple[str, ...],
-        phase: c.Infra.CheckPhase | None,
-    ) -> None:
-        """Commit checks retain light admission for every requested check form."""
-        root, _ = u.Tests.render_make_environment(
-            tmp_path,
-            c.Infra.MakeProfile.STANDALONE,
-            shape=u.Tests.MakeEnvironmentShape(
-                local_admission={
-                    "host_load_gate": True,
-                    "max_load5": 0.001,
-                    "gated_verbs": [c.Infra.VERB_CHECK_FULL],
-                },
-            ),
-        )
-        selector = [] if phase is None else [f"CHECK_PHASE={phase.value}"]
-        ci = config.Infra.codegen.make.ci
-        with u.Tests.env_vars_context(vars_to_clear=("CHECK_PHASE",)):
-            process = tm.ok(
-                u.Tests.run_isolated_make(
-                    ["--no-print-directory", *goals, *selector],
-                    cwd=root,
-                    env={ci.variable: ci.pre_commit_value},
-                ),
-            )
-        tm.that(process.stderr, lacks="Refused: 5-minute load average")
-        tm.that(process.stderr, lacks="of 'check-full'")
-
-    @staticmethod
     @c.Tests.MARK.parametrize("verb", [c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL])
     def test_ci_check_custom_handler_requires_native_wrapper(
         tmp_path: Path,

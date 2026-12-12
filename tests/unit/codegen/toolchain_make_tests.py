@@ -202,7 +202,6 @@ class TestsFlextInfraToolchainMake:
         ("signal", "token"),
         [
             ({"GITHUB_ACTIONS": "true"}, "value"),
-            ({"PREK_HOOK_STAGE": "pre-commit"}, "pre_commit_value"),
             ({"PREK_HOOK_STAGE": "pre-push"}, "local_value"),
         ],
     )

@@ -20,7 +20,7 @@ $(shell awk -v reference="{{ reference }}" 'index($$0, reference) { count++ } EN
     primary captures prerequisites; complete captures the context's gate
     partition, then checks projections and documentation outside commit hooks. -#}
 {%- macro local_check_body() -%}
-{{ "\t" }}@$(if $(CHECK_PROFILE),FLEXT_INFRA_PROFILE=$(CHECK_PROFILE) ,)$(if $(filter {{ make.ci.pre_commit_value }},$({{ make.ci.variable }})),{{ make.ci.variable }}={{ make.ci.pre_commit_value }} )FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/{{ make.check_profile_path }}" $(PROJECT_FLEXT_INFRA) {{ workspace_cli_group }} check --repository-root "$(PROJECT_ROOT)"$(if $(CHECK_PHASE), --phase "$$CHECK_PHASE")
+{{ "\t" }}@$(if $(CHECK_PROFILE),FLEXT_INFRA_PROFILE=$(CHECK_PROFILE) ,)FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/{{ make.check_profile_path }}" $(PROJECT_FLEXT_INFRA) {{ workspace_cli_group }} check --repository-root "$(PROJECT_ROOT)"$(if $(CHECK_PHASE), --phase "$$CHECK_PHASE")
 {%- endmacro -%}
 {%- macro fmt_body() -%}
 {{ "\t" }}@{{ check_run("fmt", " --scope self --apply") }}
@@ -49,13 +49,11 @@ override SHELL := /bin/sh
 # The verb detects its context natively before host admission or shell
 # probes (ADR-037): GitHub Actions exports GITHUB_ACTIONS=true and prek
 # exports PREK_HOOK_STAGE to every Git hook it runs. Callers pass no context
-# parameter; a bare `make <verb>` verifies in CI, runs the commit-stage gates
-# in the pre-commit hook and the local gate set in the pre-push hook, always
-# in the primary check phase.
+# parameter; a bare `make <verb>` verifies in CI and runs the local gate set
+# in the pre-push hook, always in the primary check phase. The pre-commit hook
+# selects no CI token: it runs setup and verify-attestation only.
 ifeq ($(GITHUB_ACTIONS),true)
 override {{ make.ci.variable }} := {{ make.ci.value }}
-else ifeq ($(PREK_HOOK_STAGE),pre-commit)
-override {{ make.ci.variable }} := {{ make.ci.pre_commit_value }}
 else ifeq ($(PREK_HOOK_STAGE),pre-push)
 override {{ make.ci.variable }} := {{ make.ci.local_value }}
 endif
@@ -77,7 +75,7 @@ endif
 # gated heavy form refuses to start while the 5-minute load average exceeds
 # its limit and every other verb always starts; a mod without RULES or LAWS is the full form,
 # named mod-full; check-full and a check without CHECK_PHASE=primary use the
-# full check form outside the commit stage. Overrides apply when
+# full check form. Overrides apply when
 # the invocation names exactly one verb.
 # The default phase is assigned before admission reads it, so a bare
 # `make check` is the primary form and never the gated check-full.
@@ -85,8 +83,7 @@ CHECK_PHASE ?= primary
 ifeq ($(MAKELEVEL)$(filter {{ make.ci.value }},$({{ make.ci.variable }})),0)
 override ADMISSION_VERBS := $(or $(MAKECMDGOALS),$(.DEFAULT_GOAL),help)
 override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(filter mod,$(verb)),$(if $(strip $(RULES)$(LAWS)),mod,mod-full),$(verb)))
-override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(filter check,$(verb)),$(if $(filter primary,$(CHECK_PHASE))$(filter {{ make.ci.pre_commit_value }},$({{ make.ci.variable }})),check,check-full),$(verb)))
-override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(and $(filter check-full,$(verb)),$(filter {{ make.ci.pre_commit_value }},$({{ make.ci.variable }}))),check,$(verb)))
+override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(filter check,$(verb)),$(if $(filter primary,$(CHECK_PHASE)),check,check-full),$(verb)))
 override ADMISSION_VERB := $(if $(word 2,$(ADMISSION_VERBS)),,$(ADMISSION_VERBS))
 override ADMISSION_MAX_LOAD5 := {{ make.admission.max_load5 }}
 override ADMISSION_MAX_PROCESSES := {{ make.admission.max_processes }}
@@ -894,10 +891,9 @@ _builtin_build_artifacts:
 # the private generation, repair and formatting phases; CI and hooks never do.
 # Primary selects only make.check_prerequisite_gates. Complete checking uses
 # each gate's declared stage to select its partition: CI={{ make.ci.value }} runs
-# make.check_gates_ci, CI={{ make.ci.pre_commit_value }} (the commit hook) runs
-# make.pre_commit_check_gates, CI={{ make.ci.local_value }} runs
+# make.check_gates_ci, CI={{ make.ci.local_value }} runs
 # make.check_gates_local, and an absent CI token runs every active gate.
-# Outside CI and the commit hook, the admitted check route first converges
+# Outside CI, the admitted check route first converges
 # generation, repair and formatting inside its own queue ticket: passes repeat
 # until Git trees for the root and declared members stop changing; a workspace
 # still moving after
@@ -993,6 +989,15 @@ _builtin-check: _builtin_check_all
 
 _builtin-check-full:
 	+@$(SELF_MAKE) _activated-check CHECK_PHASE=complete
+
+# Verification only: the signed receipts must cover the exact tree written from
+# the index (the tree being committed); no gate runs and nothing is retried. The
+# trusted signers come only from Git's own gpg.ssh.allowedSignersFile, which the
+# verifier reads.
+_builtin-verify-attestation: _builtin_require_environment
+	@set -eu; \
+	tree="$$(git -C "$(PROJECT_ROOT)" write-tree)"; \
+	$(PROJECT_FLEXT_INFRA) {{ workspace_cli_group }} verify-tree-attestation --workspace "$(PROJECT_ROOT)" --revision "$$tree"
 
 _builtin-lints: _builtin_require_environment
 	@{{ check_run("check", " --scope self --gates " ~ make.lints_gates | join(",")) }}

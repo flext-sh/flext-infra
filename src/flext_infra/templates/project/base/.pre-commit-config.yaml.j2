@@ -18,8 +18,9 @@ repos:
     hooks:
     # Each hook invokes its declared public verb once, without parameters.
     # The Makefile reads prek's PREK_HOOK_STAGE: commit rows run setup, then
-    # check with only the fast commit-stage gates; pre-push rows run their
-    # complete declared verbs.
+    # verify-attestation, which runs no gate and only verifies the signed
+    # receipt of the tree being committed; pre-push rows run their complete
+    # declared verbs.
 {% for context, enabled in (("pre_commit", make.pre_commit), ("pre_push", make.pre_push)) if enabled %}
 {% for step in make.workflow if context in step.contexts %}
 {{ workflow_hook(step, context) -}}
