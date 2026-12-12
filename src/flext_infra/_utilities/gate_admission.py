@@ -144,7 +144,7 @@ class FlextInfraUtilitiesGateAdmission:
         if marker.is_file() and marker.read_text(encoding=c.DEFAULT_ENCODING) == key:
             return
         u.Cli.atomic_write_text_file(marker, key).unwrap()
-        u.warning(f"gate admission: {message}; admitting without it")
+        u.Cli.warning(f"gate admission: {message}; admitting without it")
 
     @staticmethod
     def gate_admission_mod_gate(*, selection: bool) -> str:
