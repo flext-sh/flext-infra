@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import errno
 from collections.abc import Sequence
 from pathlib import Path
 from re import escape
@@ -642,21 +643,22 @@ class TestsFlextInfraCodemodGate:
         installed_dependency_path: Path,
         session_runtime: p.Tests.SessionRuntime,
     ) -> None:
-        """A partial walk remains red even when another file has an error match."""
+        """A partial walk remains red even when another file has an error match.
+
+        The unlistable subtree lies beyond ``PATH_MAX``, so the walk fails with
+        ``ENAMETOOLONG`` for every user, root included.
+        """
         project = self._project(tmp_path, installed_dependency_path, session_runtime)
         (project / "src" / "subject.py").write_text("second(1)\n", encoding="utf-8")
         blocked = project / "src" / "unreadable"
         blocked.mkdir()
-        (blocked / "hidden.py").write_text("second(2)\n", encoding="utf-8")
-        original_mode = blocked.stat().st_mode
-        blocked.chmod(0)
-        try:
-            with u.Tests.raises(PermissionError):
-                tuple(blocked.iterdir())
-            with u.Tests.raises(PermissionError):
-                u.Tests.run_gate_check(FlextInfraGatesCodemod, tmp_path, project)
-        finally:
-            blocked.chmod(original_mode)
+        hidden = u.Tests.write_beyond_path_max(blocked, "hidden.py", b"second(2)\n")
+        with u.Tests.raises(OSError) as listing:
+            tuple(hidden.iterdir())
+        tm.that(listing.value.errno, eq=errno.ENAMETOOLONG)
+        with u.Tests.raises(OSError) as walk:
+            u.Tests.run_gate_check(FlextInfraGatesCodemod, tmp_path, project)
+        tm.that(walk.value.errno, eq=errno.ENAMETOOLONG)
 
 
 class TestsFlextInfraCodemodNativeJson:

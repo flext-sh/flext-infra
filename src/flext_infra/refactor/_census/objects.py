@@ -161,10 +161,11 @@ class FlextInfraRefactorCensusObjects:
         """Return whether the object is a pytest entry point in a test module.
 
         Pytest discovers test callables AND fixtures by name in test
-        modules and executes them without any in-repository reference, so a
-        zero reference count never makes a public one a removal candidate:
-        census apply would otherwise delete the tests or fixtures it is asked
-        to validate. Private helpers stay removable.
+        modules, and loads registered ``pytest11`` plugin objects from any
+        module, executing them without an in-repository reference - so a zero
+        reference count never makes a public one a removal candidate: census
+        apply would otherwise delete the tests, fixtures or plugins it is
+        asked to validate. Private helpers stay removable.
 
         Returns:
             Whether the object is a pytest entry point in a test module.
@@ -173,7 +174,10 @@ class FlextInfraRefactorCensusObjects:
         return (
             item.kind in {"class", "function", "method"}
             and not item.name.startswith("_")
-            and u.Infra.pytest_test_module(Path(item.file_path))
+            and (
+                u.Infra.pytest_test_module(Path(item.file_path))
+                or item.module_name in u.Infra.pytest_plugin_modules()
+            )
         )
 
     @classmethod

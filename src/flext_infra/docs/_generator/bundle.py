@@ -34,7 +34,7 @@ class FlextInfraDocsGeneratorBundle:
     @staticmethod
     def _presentation_metadata(
         scopes: Sequence[p.Infra.DocScope],
-        declared_files: tuple[m.Infra.CodegenFilePlan, ...] = (),
+        declared_files: tuple[p.Infra.CodegenFilePlan, ...] = (),
     ) -> p.Result[tuple[m.Infra.CodegenFilePlan, ...]]:
         """Prepare only authorial YAML and the owned pyproject locale leaf.
 

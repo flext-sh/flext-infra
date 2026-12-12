@@ -156,7 +156,7 @@ class _RecordingReleaseForge:
 
     def __init__(
         self,
-        identities: tuple[tuple[p.Infra.GithubReleaseIdentity, ...], ...],
+        identities: tuple[tuple[m.Infra.GithubReleaseIdentity, ...], ...],
         head: str,
     ) -> None:
         self._identities = list(identities)

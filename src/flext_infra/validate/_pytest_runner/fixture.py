@@ -145,7 +145,7 @@ class FlextInfraPytestFixtureElection:
         )
 
     @staticmethod
-    def _capture(path: Path) -> p.Cli.AtomicFileState:
+    def _capture(path: Path) -> m.Cli.AtomicFileState:
         if not path.is_absolute() or path.resolve(strict=True) != path:
             msg = f"pytest fixture input is outside its physical declaration: {path}"
             raise ValueError(msg)

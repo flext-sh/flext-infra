@@ -1304,7 +1304,9 @@ class TestsFlextInfraGithubTreeAttestation(FlextInfraGitAttestationLane):
         """A checkout with a broken ``.git`` file fails; it is not a non-repository."""
         signed_repository_factory(tmp_path)
         shutil.rmtree(tmp_path / ".git")
-        (tmp_path / ".git").write_text("gitdir: /nonexistent\n", encoding="utf-8")
+        (tmp_path / ".git").write_text(
+            f"gitdir: {tmp_path / 'nonexistent'}\n", encoding="utf-8"
+        )
         tm.fail(cls._begin_result(tmp_path))
 
     @classmethod

@@ -235,7 +235,11 @@ class FlextInfraProtocolsConfigWorkspace:
 
         @property
         def gascity_enabled(self) -> bool:
-            """Repository consumes the Gas City runtime contract."""
+            """Structural member projected from the owning model.
+
+            Repository consumes the Gas City runtime contract; opt-in only, never a
+            default or a prerequisite.
+            """
             ...
 
         @property
@@ -716,9 +720,9 @@ class FlextInfraProtocolsConfigWorkspace:
         def gascity_enabled(self) -> bool:
             """Structural member projected from the owning model.
 
-            Gas City runtime-contract participation resolved from the matched
-            repository policy overlay; True when the checkout declares no manifest
-            or no overlay.
+            Gas City runtime-contract participation resolved from the repository
+            declaration; opt-in only, False when the checkout declares no explicit
+            participation.
             """
             ...
 
