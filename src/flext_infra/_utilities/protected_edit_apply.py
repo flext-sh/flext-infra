@@ -140,19 +140,20 @@ class FlextInfraUtilitiesProtectedEditApply(FlextInfraUtilitiesProtectedEditPrev
         if "tests" not in py_file.parts and not py_file.name.startswith("test_"):
             return r[bool].ok(value=True)
         if not cls._file_contains_tests(py_file):
-            compile_result = u.Cli.run_raw(
+            compile_result = u.Cli.run(
                 [
                     *cls._workspace_tool_command(c.Infra.PYTHON),
                     "-m",
                     "py_compile",
                     str(py_file),
                 ],
-                cwd=cls._command_cwd(py_file, workspace),
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=cls._command_cwd(py_file, workspace),
                     env=cls._command_env(),
                     remove_env_keys=cls._COMMAND_ENV_REMOVE_KEYS,
+                    timeout=c.Infra.TIMEOUT_SHORT,
                 ),
-                timeout=c.Infra.TIMEOUT_SHORT,
             )
             if compile_result.failure:
                 return r[bool].from_failure(compile_result)
@@ -181,14 +182,15 @@ class FlextInfraUtilitiesProtectedEditApply(FlextInfraUtilitiesProtectedEditPrev
             )
         else:
             command = (*cls._workspace_tool_command("pytest"), *arguments)
-        run_result = u.Cli.run_raw(
+        run_result = u.Cli.run(
             command,
-            cwd=cls._command_cwd(py_file, workspace),
-            options=m.Cli.ProcessOptions(
+            m.Cli.RunRequest(
+                check=False,
+                cwd=cls._command_cwd(py_file, workspace),
                 env=cls._command_env(),
                 remove_env_keys=cls._COMMAND_ENV_REMOVE_KEYS,
+                timeout=c.Infra.TIMEOUT_MEDIUM,
             ),
-            timeout=c.Infra.TIMEOUT_MEDIUM,
         )
         if run_result.failure:
             return r[bool].from_failure(run_result)

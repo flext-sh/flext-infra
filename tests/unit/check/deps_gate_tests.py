@@ -131,6 +131,7 @@ class TestsFlextInfraDepsGate:
             "development_only": (()),
             "invoked_executables": (()),
             "loaded_plugins": (()),
+            "declared_runtime_requirements": (()),
             "inputs": ((
                 u.Cli.atomic_read_binary_file_state(
                     root / "src" / "fixturepkg" / "__init__.py",
@@ -706,10 +707,10 @@ class TestsFlextInfraDepsGate:
         elif change == "bytecode":
             plan = u.Infra.runtime_dependency_plan(scan, inputs).unwrap()
             tm.ok(
-                u.Cli.capture(
+                u.Cli.run(
                     [sys.executable, "-m", "compileall", "-q", c.Infra.DEFAULT_SRC_DIR],
-                    cwd=root,
-                )
+                    m.Cli.RunRequest(cwd=root),
+                ).map(lambda output: output.stdout.strip())
             )
             tm.that(
                 bool(tuple((root / c.Infra.DEFAULT_SRC_DIR).rglob("*.pyc"))), eq=True
@@ -815,7 +816,7 @@ class TestsFlextInfraDepsGate:
         root = TestsFlextInfraDepsGate._project(tmp_path, '"pyyaml>=6"', "import os\n")
         environment = tmp_path / "runtime"
         venv.EnvBuilder(system_site_packages=True, symlinks=True).create(environment)
-        executed = u.Cli.run_raw(
+        executed = u.Cli.run(
             (
                 str(environment / "bin" / "python"),
                 "-c",
@@ -831,8 +832,9 @@ class TestsFlextInfraDepsGate:
                     "round_trip=True))"
                 ),
             ),
-            cwd=root,
-            options=m.Cli.ProcessOptions(
+            m.Cli.RunRequest(
+                check=False,
+                cwd=root,
                 env={
                     "PYTHONPATH": os.pathsep.join(
                         str(Path(path).absolute()) for path in sys.path

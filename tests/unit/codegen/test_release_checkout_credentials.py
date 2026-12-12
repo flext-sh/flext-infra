@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import c, t, tm, u
+from tests import c, m, t, tm, u
 
 
 class TestsFlextInfraReleaseCheckoutCredentials:
@@ -82,23 +82,68 @@ class TestsFlextInfraReleaseCheckoutCredentials:
         tm.ok(self.checkout_credentials(jobs["version"]))
         tm.ok(self.checkout_credentials(jobs["publish"]))
 
+    def test_integrating_push_starts_release_without_ci_trigger(self) -> None:
+        """The integration push starts Release; CI itself runs only on PRs."""
+        document = self.render_release()
+        triggers = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
+            document[c.ParserBooleanToken.ON]
+        )
+        tm.that(set(triggers), eq={"push", "workflow_dispatch"})
+        tm.that(triggers["push"], eq={"branches": ["develop"]})
+        jobs = u.Cli.JSON_MAPPING_ADAPTER.validate_python(document["jobs"])
+        identity = u.Cli.JSON_MAPPING_ADAPTER.validate_python(jobs["identity"])
+        tm.that(
+            " ".join(str(identity["if"]).split()),
+            eq=(
+                "github.event_name == 'workflow_dispatch' || "
+                "(github.event_name == 'push' && "
+                "github.ref_type == 'branch' && "
+                "github.ref_name == 'develop' && "
+                "github.sha != '')"
+            ),
+        )
+        permissions = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
+            identity["permissions"]
+        )
+        tm.that(permissions, eq={"actions": "read", "contents": "read"})
+        concurrency = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
+            document["concurrency"]
+        )
+        tm.that(concurrency["cancel-in-progress"], eq=False)
+        tm.that(concurrency["group"], eq="release-${{ github.ref_name }}")
+
     def test_release_effects_require_exact_candidate_ci(self) -> None:
-        """Dispatch and release commits share one immutable, blocking CI input."""
+        """Dispatch retains canonical CI for its immutable selected candidate."""
         jobs = u.Cli.JSON_MAPPING_ADAPTER.validate_python(self.render_release()["jobs"])
         candidate = u.Cli.JSON_MAPPING_ADAPTER.validate_python(jobs["candidate-ci"])
         tm.that(candidate["needs"], eq="identity")
+        tm.that(
+            " ".join(str(candidate["if"]).split()),
+            eq=(
+                "github.event_name == 'workflow_dispatch' || "
+                "(github.event_name == 'push' && "
+                "needs.identity.outputs.proven != 'true')"
+            ),
+        )
         tm.that(candidate["uses"], eq="./.github/workflows/ci.yml")
         tm.that(candidate["secrets"], eq="inherit")
         inputs = u.Cli.JSON_MAPPING_ADAPTER.validate_python(candidate["with"])
         tm.that(inputs["ref"], eq="${{ needs.identity.outputs.ref }}")
+        admission = (
+            "github.event_name == 'workflow_dispatch' || "
+            "(github.event_name == 'push' && "
+            "github.sha == needs.identity.outputs.ref)"
+        )
         for name in ("version", "publish"):
             job = u.Cli.JSON_MAPPING_ADAPTER.validate_python(jobs[name])
             tm.that(job["needs"], eq=["identity", "candidate-ci"])
             steps = u.json_list_adapter().validate_python(job["steps"])
             checkout = u.Cli.JSON_MAPPING_ADAPTER.validate_python(steps[0])
+            tm.that(" ".join(str(checkout["if"]).split()), eq=admission)
             checkout_inputs = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
                 checkout["with"]
             )
+            tm.that(checkout_inputs["repository"], eq="${{ github.repository }}")
             tm.that(checkout_inputs["ref"], eq=inputs["ref"])
         publish = u.Cli.JSON_MAPPING_ADAPTER.validate_python(jobs["publish"])
         tm.that(
@@ -121,7 +166,7 @@ class TestsFlextInfraReleaseCheckoutCredentials:
             ),
         )
         head = u.Cli.JSON_MAPPING_ADAPTER.validate_python(steps[1])
-        tm.that(str(head["run"]), has='ref=$(git rev-parse "HEAD^{commit}")')
+        tm.that(str(head["run"]), has='head="$(git rev-parse "HEAD^{commit}")"')
 
     def test_dispatch_selects_release_by_tag_and_version_otherwise(self) -> None:
         """The only dispatch input is the tag; no job carries a lane receipt."""
@@ -141,15 +186,27 @@ class TestsFlextInfraReleaseCheckoutCredentials:
         version = u.Cli.JSON_MAPPING_ADAPTER.validate_python(jobs["version"])
         environment = u.Cli.JSON_MAPPING_ADAPTER.validate_python(version["env"])
         tm.that("LANE_CHECKPOINT_REF" in environment, eq=False)
-        tm.that(version["if"], eq="needs.identity.outputs.release_commit == 'false'")
+        tm.that(
+            " ".join(str(version["if"]).split()),
+            eq=(
+                "${{ !cancelled() && needs.identity.result == 'success' && "
+                "needs.identity.outputs.release_commit == 'false' && "
+                "(needs.candidate-ci.result == 'success' || "
+                "(github.event_name == 'push' && "
+                "needs.identity.outputs.proven == 'true' && "
+                "needs.candidate-ci.result == 'skipped')) }}"
+            ),
+        )
 
     @c.Tests.MARK.parametrize(
-        (c.HandlerType.EVENT, "tag", "succeeds", "release"),
+        (c.HandlerType.EVENT, "tag", "expect"),
         [
-            ("push", "", True, False),
-            ("workflow_dispatch", "fixture-release", True, True),
-            ("workflow_dispatch", "", True, False),
-            ("workflow_dispatch", "$(touch injected)", False, False),
+            ("push", "", (True, False, True)),
+            ("push", "", (True, True, True)),
+            ("push", "", (False, False, False)),
+            ("workflow_dispatch", "fixture-release", (True, True, True)),
+            ("workflow_dispatch", "", (True, False, True)),
+            ("workflow_dispatch", "$(touch injected)", (False, False, True)),
         ],
     )
     def test_dispatch_identity_preserves_native_candidate(
@@ -158,10 +215,10 @@ class TestsFlextInfraReleaseCheckoutCredentials:
         event: str,
         tag: str,
         *,
-        succeeds: bool,
-        release: bool,
+        expect: tuple[bool, bool, bool],
     ) -> None:
-        """Real Git classifies the dispatch tag without executing or moving HEAD."""
+        """Native Git retains the candidate and rejects an unrelated upstream SHA."""
+        succeeds, release, matching_head = expect
         jobs = u.Cli.JSON_MAPPING_ADAPTER.validate_python(self.render_release()["jobs"])
         identity = u.Cli.JSON_MAPPING_ADAPTER.validate_python(jobs["identity"])
         steps = u.json_list_adapter().validate_python(identity["steps"])
@@ -169,31 +226,202 @@ class TestsFlextInfraReleaseCheckoutCredentials:
         tm.that("${{" in str(classify["run"]), eq=False)
         root = u.Tests.git_repository(tmp_path / "repo")
         u.Tests.git_run(root, "tag", "fixture-release")
+        if event == "push" and release:
+            u.Tests.git_run(
+                root,
+                "commit",
+                "--allow-empty",
+                "-m",
+                c.Infra.RELEASE_COMMIT_SUBJECT.format(version="0.1.0"),
+            )
         candidate = u.Tests.git_capture(root, "rev-parse", "HEAD").strip()
         index = (root / c.GIT_DIR_NAME / "index").read_bytes()
         output = tmp_path / "github-output"
         with u.Tests.env_vars_context({
             "EVENT_NAME": event,
             "RELEASE_TAG": tag,
+            "PUSH_SHA": candidate if matching_head else "0" * 40,
             "GITHUB_OUTPUT": str(output),
         }):
             process = tm.ok(
-                u.Cli.run_raw(["bash", "-eu", "-c", str(classify["run"])], cwd=root)
+                u.Cli.run(
+                    ["bash", "-eu", "-c", str(classify["run"])],
+                    m.Cli.RunRequest(check=False, cwd=root),
+                )
             )
         tm.that(u.Cli.process_succeeded(process.outcome), eq=succeeds)
         if succeeds:
             lines = output.read_text(encoding=c.DEFAULT_ENCODING).splitlines()
             tm.that(f"ref={candidate}" in lines, eq=True)
             tm.that(f"release_commit={str(release).lower()}" in lines, eq=True)
+        elif event == "push":
+            tm.fail(output.exists())
         tm.that(u.Tests.git_capture(root, "rev-parse", "HEAD").strip(), eq=candidate)
         tm.that((root / c.GIT_DIR_NAME / "index").read_bytes(), eq=index)
         tm.that((root / "injected").exists(), eq=False)
+
+    def identity_step(self, name: str) -> t.JsonMapping:
+        """Return the named step of the rendered identity job.
+
+        Returns:
+            The resulting ``t.JsonMapping``.
+
+        """
+        jobs = u.Cli.JSON_MAPPING_ADAPTER.validate_python(self.render_release()["jobs"])
+        identity = u.Cli.JSON_MAPPING_ADAPTER.validate_python(jobs["identity"])
+        steps = u.json_list_adapter().validate_python(identity["steps"])
+        return next(
+            mapping
+            for step in steps
+            if (mapping := u.Cli.JSON_MAPPING_ADAPTER.validate_python(step)).get("name")
+            == name
+        )
+
+    def test_ci_evidence_reads_the_validated_merge_commit_of_each_run(self) -> None:
+        """Evidence comes from the CI workflow runs of the pushed commit and parents."""
+        collect = self.identity_step("Collect CI evidence")
+        tm.that(collect["if"], eq="github.event_name == 'push'")
+        environment = u.Cli.JSON_MAPPING_ADAPTER.validate_python(collect["env"])
+        tm.that(environment["GH_TOKEN"], eq="${{ github.token }}")
+        tm.that(
+            f"{c.Infra.GITHUB_WORKFLOWS_RELATIVE_PATH}/{environment['CI_WORKFLOW']}",
+            eq=f"{c.Infra.GITHUB_WORKFLOWS_RELATIVE_PATH}/ci.yml",
+        )
+        script = str(collect["run"])
+        tm.that("${{" in script, eq=False)
+        tm.that(
+            script,
+            has=[
+                "git rev-parse HEAD HEAD^@",
+                "actions/workflows/${CI_WORKFLOW}/runs?head_sha=${candidate}",
+                '(.display_title | split(" ") | last)',
+                "git/commits/${tested}",
+            ],
+        )
+        # The CI title ends with the commit it validated, so the evidence names
+        # refs/pull/N/merge for a pull_request run.
+        spec = u.CodegenTestSupport.Ci.workflow_spec(
+            dist="example-workspace",
+            make_profile=c.Infra.MakeProfile.STANDALONE,
+            repository_branch="develop",
+            ci_trigger_branches=u.CodegenTestSupport.Ci.ci_trigger_branches(
+                "develop",
+            ),
+        )
+        ci = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
+            tm.ok(
+                u.Cli.yaml_parse(
+                    tm.ok(
+                        u.Cli.template_render(
+                            self.release_template.with_name("ci.yml.j2"), spec
+                        )
+                    )
+                )
+            ),
+        )
+        tm.that(
+            ci["run-name"],
+            eq="CI ${{ github.event_name }} ${{ inputs.ref || github.sha }}",
+        )
+
+    def admit_proof(self, root: Path, evidence: str) -> tuple[str, ...]:
+        """Run the rendered proof admission over ``evidence`` inside ``root``.
+
+        Returns:
+            The ``GITHUB_OUTPUT`` lines the step wrote.
+
+        """
+        admit = self.identity_step("Admit CI proof")
+        tm.that(admit["if"], eq="github.event_name == 'push'")
+        script = str(admit["run"])
+        tm.that("${{" in script, eq=False)
+        evidence_file = root.parent / "evidence.tsv"
+        evidence_file.write_text(evidence, encoding=c.DEFAULT_ENCODING)
+        output = root.parent / "github-output"
+        with u.Tests.env_vars_context({
+            "REPOSITORY": "owner/example",
+            "EVIDENCE": str(evidence_file),
+            "GITHUB_OUTPUT": str(output),
+        }):
+            process = tm.ok(
+                u.Cli.run(
+                    ["bash", "-eu", "-c", script],
+                    m.Cli.RunRequest(check=False, cwd=root),
+                )
+            )
+        tm.ok(u.Cli.process_succeeded(process.outcome))
+        return tuple(output.read_text(encoding=c.DEFAULT_ENCODING).splitlines())
+
+    @c.Tests.MARK.parametrize(
+        "case",
+        [
+            ("pull_request", "success", "owner/example", "full", True, True),
+            ("push", "success", "owner/example", "full", True, True),
+            ("pull_request", "success", "owner/example", "full", False, False),
+            ("pull_request", "success", "fork/example", "full", True, False),
+            ("pull_request", "failure", "owner/example", "full", True, False),
+            ("pull_request", "cancelled", "owner/example", "full", True, False),
+            ("pull_request", "success", "owner/example", "empty", True, False),
+            ("pull_request", "success", "owner/example", "abbreviated", True, False),
+            ("schedule", "success", "owner/example", "full", True, False),
+        ],
+    )
+    def test_release_reuses_only_same_tree_successful_ci(
+        self,
+        tmp_path: Path,
+        case: tuple[str, str, str, str, bool, bool],
+    ) -> None:
+        """Only a same-repository green run of this exact tree avoids the gates.
+
+        Each case is (event, conclusion, repository, tested SHA form, whether
+        the validated tree equals HEAD^{tree}, expected admission).
+        """
+        event, conclusion, repository, tested, same_tree, proven = case
+        root = u.Tests.git_repository(tmp_path / "repo")
+        diverged_tree = u.Tests.git_capture(root, "rev-parse", "HEAD^{tree}").strip()
+        (root / "integrated.txt").write_text(
+            "integrated\n", encoding=c.DEFAULT_ENCODING
+        )
+        u.Tests.git_run(root, "add", "integrated.txt")
+        u.Tests.git_run(root, "commit", "-m", "integrate")
+        head = u.Tests.git_capture(root, "rev-parse", "HEAD").strip()
+        row = (
+            "4242",
+            event,
+            conclusion,
+            repository,
+            {"full": head, "empty": "", "abbreviated": head[:12]}[tested],
+            u.Tests.git_capture(root, "rev-parse", "HEAD^{tree}").strip()
+            if same_tree
+            else diverged_tree,
+        )
+        lines = self.admit_proof(root, "\t".join(row) + "\n")
+        tm.that(f"proven={str(proven).lower()}" in lines, eq=True)
+        tm.that(f"proof_run={'4242' if proven else ''}" in lines, eq=True)
+
+    def test_unreadable_ci_evidence_runs_the_gates(self, tmp_path: Path) -> None:
+        """No evidence row admits nothing: the canonical gates must run."""
+        lines = self.admit_proof(u.Tests.git_repository(tmp_path / "repo"), "")
+        tm.that("proven=false" in lines, eq=True)
+        jobs = u.Cli.JSON_MAPPING_ADAPTER.validate_python(self.render_release()["jobs"])
+        candidate = u.Cli.JSON_MAPPING_ADAPTER.validate_python(jobs["candidate-ci"])
+        tm.that(candidate["uses"], eq="./.github/workflows/ci.yml")
+        tm.that(str(candidate["if"]), has="needs.identity.outputs.proven != 'true'")
 
     def test_generated_version_head_gets_direct_ci_without_publication(self) -> None:
         """The token-created PR receives CI without becoming a publication path."""
         jobs = u.Cli.JSON_MAPPING_ADAPTER.validate_python(self.render_release()["jobs"])
         version_ci = u.Cli.JSON_MAPPING_ADAPTER.validate_python(jobs["version-ci"])
-        tm.that(version_ci["needs"], eq="version")
+        tm.that(version_ci["needs"], eq=["identity", "version"])
+        tm.that(
+            " ".join(str(version_ci["if"]).split()),
+            eq=(
+                "${{ !cancelled() && needs.identity.result == 'success' && "
+                "needs.version.result == 'success' && "
+                "needs.version.outputs.ref != '' && "
+                "needs.version.outputs.ref != needs.identity.outputs.ref }}"
+            ),
+        )
         tm.that(version_ci["uses"], eq="./.github/workflows/ci.yml")
         inputs = u.Cli.JSON_MAPPING_ADAPTER.validate_python(version_ci["with"])
         tm.that(inputs["ref"], eq="${{ needs.version.outputs.ref }}")
@@ -272,10 +500,16 @@ class TestsFlextInfraReleaseCheckoutCredentials:
             ],
             ["git", "checkout", "--detach", "HEAD"],
         ):
-            tm.ok(u.Cli.run_checked(command, cwd=tmp_path))
-        candidate = tm.ok(u.Cli.capture(["git", "rev-parse", "HEAD"], cwd=tmp_path))
+            tm.ok(
+                u.Cli.run(command, m.Cli.RunRequest(cwd=tmp_path)).map(lambda _: True)
+            )
+        candidate = tm.ok(
+            u.Cli.run(["git", "rev-parse", "HEAD"], m.Cli.RunRequest(cwd=tmp_path)).map(
+                lambda output: output.stdout.strip()
+            )
+        )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     "env",
                     f"INTEGRATION_BRANCH={branch}",
@@ -284,15 +518,23 @@ class TestsFlextInfraReleaseCheckoutCredentials:
                     "-c",
                     str(admission["run"]),
                 ],
-                cwd=tmp_path,
-            ),
+                m.Cli.RunRequest(cwd=tmp_path),
+            ).map(lambda _: True),
         )
         tm.that(
-            tm.ok(u.Cli.capture(["git", "branch", "--show-current"], cwd=tmp_path)),
+            tm.ok(
+                u.Cli.run(
+                    ["git", "branch", "--show-current"], m.Cli.RunRequest(cwd=tmp_path)
+                ).map(lambda output: output.stdout.strip())
+            ),
             eq=branch,
         )
         tm.that(
-            tm.ok(u.Cli.capture(["git", "rev-parse", "HEAD"], cwd=tmp_path)),
+            tm.ok(
+                u.Cli.run(
+                    ["git", "rev-parse", "HEAD"], m.Cli.RunRequest(cwd=tmp_path)
+                ).map(lambda output: output.stdout.strip())
+            ),
             eq=candidate,
         )
 

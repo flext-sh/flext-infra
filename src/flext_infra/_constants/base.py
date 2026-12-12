@@ -289,6 +289,8 @@ class FlextInfraConstantsBase(
     "Canonical ast-grep include/exclude glob option."
     SG_UPDATE_ALL: ClassVar[str] = "--update-all"
     "ast-grep fixture and rewrite update flag."
+    SG_JSON_STREAM: ClassVar[str] = "--json=stream"
+    "ast-grep option streaming one JSON record per finding."
     SG_THREADS_FLAG: ClassVar[str] = "--threads"
     "Canonical ast-grep worker thread count option."
     SG_INSPECT_FLAG: ClassVar[str] = "--inspect"

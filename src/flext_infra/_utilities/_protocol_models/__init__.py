@@ -23,19 +23,15 @@ if TYPE_CHECKING:
     )
 
 
-__all__: tuple[str, ...] = (
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextInfraUtilitiesModelsProtocolBootstrapAdmission": ".bootstrap_admission",
+    "FlextInfraUtilitiesModelsProtocolBootstrapPackage": ".bootstrap_package",
+    "FlextInfraUtilitiesModelsProtocolBootstrapSources": ".bootstrap_sources",
+}
+__all__ = (
     "FlextInfraUtilitiesModelsProtocolBootstrapAdmission",
     "FlextInfraUtilitiesModelsProtocolBootstrapPackage",
     "FlextInfraUtilitiesModelsProtocolBootstrapSources",
 )
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "FlextInfraUtilitiesModelsProtocolBootstrapAdmission": ".bootstrap_admission",
-        "FlextInfraUtilitiesModelsProtocolBootstrapPackage": ".bootstrap_package",
-        "FlextInfraUtilitiesModelsProtocolBootstrapSources": ".bootstrap_sources",
-    },
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

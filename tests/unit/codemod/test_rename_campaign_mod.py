@@ -42,6 +42,30 @@ class TestsFlextInfraRenameCampaignMod:
         compat = next(owner for owner in owners if owner.id == "semantic:compat-alias")
         tm.that(compat.phase, eq="compat-alias")
 
+    @c.Tests.MARK.usefixtures("codemod_rule_plan_runtime")
+    @c.Tests.MARK.parametrize("dry_run", [False, True])
+    @c.Tests.MARK.slow
+    def test_selected_csv_inspection_preserves_source(
+        self, tmp_path: Path, *, dry_run: bool
+    ) -> None:
+        """Selected CSV inspection reports pending edits without publishing."""
+        mod_workspace, _package = u.Tests.create_lazy_init_workspace(tmp_path)
+        self._declare(mod_workspace / c.CONFIG_DIR_NAME)
+        guide = mod_workspace / "guide.md"
+        guide.write_text("A campaign_token paragraph.\n", encoding=c.DEFAULT_ENCODING)
+        original = tm.ok(u.Cli.atomic_read_binary_file_state(guide, required=True))
+        request = m.Infra.ModCommand(
+            repository_root=mod_workspace,
+            rule_id="csv:campaign",
+            check=not dry_run,
+            dry_run_mode=dry_run,
+        )
+        tm.fail(
+            infra.mod(request, services.FlextInfraCliModProgress()),
+            has="retains 1 occurrence(s)",
+        )
+        tm.ok(u.Cli.atomic_verify_binary_file_states((original,)))
+
     @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("apply", [False, True])
     def test_public_mod_consumes_declared_text_campaign(
@@ -64,7 +88,7 @@ class TestsFlextInfraRenameCampaignMod:
         guide = mod_workspace / "guide.md"
         guide.write_text("A campaign_token paragraph.\n", encoding="utf-8")
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-m",
@@ -77,6 +101,7 @@ class TestsFlextInfraRenameCampaignMod:
                     "csv:campaign",
                     *(() if apply else ("--check",)),
                 ),
+                m.Cli.RunRequest(check=False),
             ),
         )
         tm.that(u.Cli.process_succeeded(result.outcome), eq=apply, msg=result.stderr)
@@ -98,7 +123,7 @@ class TestsFlextInfraRenameCampaignMod:
                         "print(ModWorkspaceSample.PAYLOAD)"
                     ),
                 ),
-                cwd=mod_workspace,
+                m.Cli.RunRequest(cwd=mod_workspace),
             ),
         )
         tm.that(consumer.stdout, eq="campaign_token\n")
@@ -187,7 +212,7 @@ class TestsFlextInfraRenameCampaignMod:
         tm.that(preview.preview_diff, lacks="client.Ldif")
         tm.that(source.read_bytes(), eq=original)
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-m",
@@ -199,6 +224,7 @@ class TestsFlextInfraRenameCampaignMod:
                     "--rule",
                     "csv:campaign",
                 ),
+                m.Cli.RunRequest(check=False),
             ),
         )
         tm.that(u.Cli.process_succeeded(result.outcome), eq=True, msg=result.stderr)
@@ -216,18 +242,19 @@ class TestsFlextInfraRenameCampaignMod:
                         "print(ModWorkspaceSample.values())"
                     ),
                 ),
-                cwd=mod_workspace,
+                m.Cli.RunRequest(cwd=mod_workspace),
             ),
         )
         tm.that(consumer.stdout, eq="('configured', 'service')\n")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_repository_campaigns_preserve_prose_and_converge(
-        tmp_path: Path,
+        repository_campaign_workspace: Path,
         infra_project_root: Path,
     ) -> None:
         """Repository campaigns preserve prose and converge."""
-        mod_workspace, _package = u.Tests.create_lazy_init_workspace(tmp_path)
+        mod_workspace = repository_campaign_workspace
         config_dir = infra_project_root / c.CONFIG_DIR_NAME
         campaigns = tm.ok(
             u.Infra.load_refactor_csv_campaigns(infra_project_root)
@@ -295,7 +322,7 @@ class TestsFlextInfraRenameCampaignMod:
         guide = mod_workspace / "guide.md"
         guide.write_text("A campaign_token paragraph.\n", encoding="utf-8")
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-m",
@@ -305,6 +332,7 @@ class TestsFlextInfraRenameCampaignMod:
                     "--repository-root",
                     str(mod_workspace),
                 ),
+                m.Cli.RunRequest(check=False),
             ),
         )
         tm.fail(u.Cli.process_succeeded(result.outcome))
@@ -347,7 +375,7 @@ class TestsFlextInfraRenameCampaignMod:
             )
             expected = "CSV campaign scan root escapes repository"
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-m",
@@ -357,6 +385,7 @@ class TestsFlextInfraRenameCampaignMod:
                     "--repository-root",
                     str(mod_workspace),
                 ),
+                m.Cli.RunRequest(check=False),
             ),
         )
         tm.fail(u.Cli.process_succeeded(result.outcome))

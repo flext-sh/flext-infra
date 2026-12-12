@@ -70,26 +70,28 @@ class FlextInfraUtilitiesRopeInventory(FlextInfraUtilitiesRopeInventorySites):
         module_scope = pymodule.get_scope()
         child_scopes = tuple(module_scope.get_scopes())
         for name, pyname in cls._sorted_module_names(pymodule, resource):
-            record_options = m.Infra.RopeInventoryRecordInput(
-                rope_project=rope_project,
-                resource=resource,
-                source=source,
-                parameter_lines=parameter_lines,
-                constant_bindings=constant_bindings,
-                name=name,
-                pyname=pyname,
-                module_name=module_entry.module_name
-                if module_entry is not None
-                else "",
-                project_name=convention.project_layout.project_name
-                if convention.project_layout is not None
-                else convention.file_path.parent.name,
-                convention=convention,
-                scope_chain=(),
-                class_chain=(),
-                child_scope=cls._child_scope_for(child_scopes, pyname),
-                rope_workspace=rope_workspace,
-            )
+            record_options = m.Infra.RopeInventoryRecordInput.model_validate({
+                "rope_project": rope_project,
+                "resource": resource,
+                "source": source,
+                "parameter_lines": parameter_lines,
+                "constant_bindings": constant_bindings,
+                "name": name,
+                "pyname": pyname,
+                "module_name": (
+                    module_entry.module_name if module_entry is not None else ""
+                ),
+                "project_name": (
+                    convention.project_layout.project_name
+                    if convention.project_layout is not None
+                    else convention.file_path.parent.name
+                ),
+                "convention": convention,
+                "scope_chain": (),
+                "class_chain": (),
+                "child_scope": cls._child_scope_for(child_scopes, pyname),
+                "rope_workspace": rope_workspace,
+            })
             items.extend(
                 cls._recorded_objects(
                     record_options,
@@ -1037,12 +1039,24 @@ class FlextInfraUtilitiesRopeInventory(FlextInfraUtilitiesRopeInventorySites):
                 all_surfaces=True,
             )
         )
-        hits = FlextInfraUtilitiesRopeImports.find_occurrences(
-            options.rope_project,
-            options.resource,
-            offset,
-            resources=search_resources,
-        )
+        try:
+            hits = FlextInfraUtilitiesRopeImports.find_occurrences(
+                options.rope_project,
+                options.resource,
+                offset,
+                resources=search_resources,
+            )
+        except RuntimeError as search_failure:
+            # A rope recursion on one pathological expression is a known
+            # engine limit: the object keeps uncollected evidence (never an
+            # unused classification) and the census continues.
+            if not isinstance(search_failure.__cause__, RecursionError):
+                raise
+            u.Cli.info(
+                "rope census occurrence search exceeded recursion: "
+                f"{options.resource.path}:{line}:{name}",
+            )
+            return ((), (), (), False)
         runtime_sites, script_sites, all_sites, skipped_definition = (
             FlextInfraUtilitiesRopeInventory._classified_occurrence_sites(
                 hits,

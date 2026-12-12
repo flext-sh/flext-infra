@@ -12,7 +12,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from flext_infra import config
-from tests import c, p, r, tm, u
+from tests import c, m, p, r, tm, u
 
 pytestmark = c.Tests.MARK.slow
 
@@ -37,10 +37,80 @@ class TestsFlextInfraCodegenMakeUpgrade:
         tm.fail(environment.exists())
 
     @staticmethod
+    @c.Tests.MARK.parametrize("profile", list(c.Infra.MakeProfile))
+    def test_nonexecuting_modes_leave_provisioning_untouched(
+        tmp_path: Path,
+        profile: c.Infra.MakeProfile,
+    ) -> None:
+        """Simulated public provisioning leaves no acquisition or child effects."""
+        root, _ = u.Tests.render_make_environment(
+            tmp_path,
+            profile,
+            bootstrap=True,
+            shape=u.Tests.MakeEnvironmentShape(project_name=c.Infra.PKG_ROOT)
+            if profile is c.Infra.MakeProfile.WORKSPACE
+            else None,
+        )
+        environment = {
+            **u.Tests.cold_mise_environment(tmp_path),
+            "HOME": str(tmp_path),
+            "https_proxy": "http://127.0.0.1:9",
+            "HTTPS_PROXY": "http://127.0.0.1:9",
+            "NO_PROXY": "",
+            "no_proxy": "",
+        }
+        (root / c.Infra.CUSTOM_MAKE_FILENAME).write_text(
+            "stop-before-provision:\n\t@exit 23\n", encoding=c.DEFAULT_ENCODING
+        )
+        before = {path: path.lstat().st_mtime_ns for path in tmp_path.rglob("*")}
+        ci = config.Infra.codegen.make.ci
+        denied = tm.ok(
+            u.Tests.run_isolated_make(
+                ["-n", "upg"],
+                cwd=root,
+                env={**environment, ci.remote_variable: ci.remote_value},
+            )
+        )
+        tm.that(denied.outcome.raw_return_code, eq=2)
+        tm.that(denied.stderr, has="Resolution and member propagation are forbidden")
+        for verb in ("setup", "upg"):
+            stopped = tm.ok(
+                u.Tests.run_isolated_make(
+                    ["-j2", "stop-before-provision", verb], cwd=root, env=environment
+                )
+            )
+            tm.that(stopped.outcome.raw_return_code, eq=2)
+            tm.that(stopped.stderr, has="stop-before-provision")
+            tm.that(
+                {path: path.lstat().st_mtime_ns for path in tmp_path.rglob("*")},
+                eq=before,
+            )
+            for mode, expected in (
+                ("-n", 0),
+                ("--touch", 0),
+                ("-kq", 1),
+                ("MAKEFLAGS=--dry", 0),
+            ):
+                result = tm.ok(
+                    u.Tests.run_isolated_make([mode, verb], cwd=root, env=environment)
+                )
+                tm.that(
+                    result.outcome.raw_return_code,
+                    eq=expected,
+                    msg=result.stdout + result.stderr,
+                )
+                if mode in {"-n", "MAKEFLAGS=--dry"}:
+                    tm.that(result.stdout, has=verb)
+                tm.that(
+                    {path: path.lstat().st_mtime_ns for path in tmp_path.rglob("*")},
+                    eq=before,
+                )
+
+    @staticmethod
     def test_setup_installs_dependencies_before_invoking_installed_infra(
         generated_make_template: tuple[c.Infra.MakeProfile, Path],
     ) -> None:
-        """Floor admission uses a separate executor and setup uses its own venv."""
+        """Setup and upg both run flext_infra from the runtime environment."""
         _profile, project_root = generated_make_template
         makefile = (project_root / c.Infra.MAKEFILE_FILENAME).read_text(
             encoding=c.DEFAULT_ENCODING,
@@ -53,11 +123,11 @@ class TestsFlextInfraCodegenMakeUpgrade:
         )
         upgrade_steps = (
             '$(UV) lock --project "$(RUNTIME_ROOT)"',
-            "$(SYNC_UPGRADE_EXECUTOR_PRE_RESOLUTION_RECIPE)",
-            "$(EXECUTOR_FLEXT_INFRA) deps cooldown-admission",
+            "$(PROJECT_FLEXT_INFRA) deps cooldown-admission",
             "$(UV) lock $(UV_UPGRADE_ARGS)",
+            "$(PROJECT_FLEXT_INFRA) deps upg-bounds",
             "$(INSTALL_RUNTIME_RECIPE)",
-            "$(EXECUTOR_FLEXT_INFRA) deps verify-pin-convergence",
+            "$(PROJECT_FLEXT_INFRA) deps verify-pin-convergence",
         )
         for start, steps in (
             ("INSTALL_RUNTIME_RECIPE = ", setup_steps),
@@ -168,22 +238,26 @@ class TestsFlextInfraCodegenMakeUpgrade:
             eq=True,
         )
         managed_python = tm.ok(
-            u.Cli.capture(
+            u.Cli.run(
                 ["mise", "-C", str(project_root), "which", "python"],
-                cwd=project_root,
-            ),
+                m.Cli.RunRequest(cwd=project_root),
+            ).map(lambda output: output.stdout.strip()),
         ).strip()
         base_prefix_command = ["-c", "import sys; print(sys.base_prefix)"]
         managed_prefix = tm.ok(
-            u.Cli.capture([managed_python, *base_prefix_command], cwd=project_root),
+            u.Cli.run(
+                [managed_python, *base_prefix_command],
+                m.Cli.RunRequest(cwd=project_root),
+            ).map(lambda output: output.stdout.strip()),
         ).strip()
         environment_python = u.Infra.runtime_environment_dir(project_root) / (
             "Scripts/python.exe" if sys.platform == "win32" else "bin/python"
         )
         environment_prefix = tm.ok(
-            u.Cli.capture(
-                [str(environment_python), *base_prefix_command], cwd=project_root
-            ),
+            u.Cli.run(
+                [str(environment_python), *base_prefix_command],
+                m.Cli.RunRequest(cwd=project_root),
+            ).map(lambda output: output.stdout.strip()),
         ).strip()
         tm.that(environment_prefix, eq=managed_prefix)
 
@@ -501,9 +575,10 @@ class TestsFlextInfraCodegenMakeUpgrade:
         tm.ok(u.Cli.atomic_write_text_file(manifest, u.Cli.toml_dumps(document)))
         u.Tests.commit_git_changes(workspace, "select shared native lock")
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.MISE, "trust", str(member / c.Infra.MISE_TOML_FILENAME)],
-            ),
+                m.Cli.RunRequest(),
+            ).map(lambda _: True),
         )
         return workspace, member
 

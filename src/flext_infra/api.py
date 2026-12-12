@@ -309,7 +309,9 @@ class FlextInfra(
             return r[bool].ok(value=True)
         authored: set[str] = set()
         for project in u.Infra.governed_project_roots(root):
-            planned = u.Infra.codemod_compose_rule_plan(project, {project: None})
+            planned = u.Infra.codemod_compose_rule_plan(
+                project, {project: None}, catalogs={}
+            )
             if planned.failure:
                 return r[bool].from_failure(planned)
             authored.update(rule.id for rule in planned.value.rules)
@@ -374,29 +376,11 @@ class FlextInfra(
         )
         if observed.failure:
             return result_type.from_failure(observed)
-        references = tuple(
-            repository
-            for repository in (
-                observed.value.repository,
-                *observed.value.subprojects,
-            )
-            if (root / repository.path).resolve() in governed
-        )
-        by_root = {
-            (root / repository.path).resolve(): repository for repository in references
-        }
-        if len(by_root) != len(references) or frozenset(by_root) != governed:
-            return result_type.fail(
-                "mod workspace declarations differ from governed repositories: "
-                f"duplicate_paths={len(references) - len(by_root)}; "
-                f"missing={tuple(sorted(governed.difference(by_root)))}"
-            )
-        ordered = u.Infra.workspace_dependency_order(root, references)
-        by_distribution = {
-            repository.distribution: repository_root
-            for repository_root, repository in by_root.items()
-        }
-        return result_type.ok((ordered, by_distribution))
+        return u.Infra.workspace_dependency_roots(
+            root,
+            (observed.value.repository, *observed.value.subprojects),
+            governed=governed,
+        ).map_error(lambda error: f"mod {error}")
 
     @staticmethod
     def _mod_child_request(
@@ -686,7 +670,8 @@ class FlextInfra(
         predecessors did not spend.
         FULL executes the complete applicable suite once in each project context
         and records it in Testmon without selecting, warming the incremental run.
-        A declared file selects only this repository through that same runner.
+        A declared selection runs exactly its entries, slow-marked items
+        included, in this repository through that same runner.
         A declared marker narrows only the harness scope to that harness gate.
         A qualified fixture binds a single project to its private working checkout.
 
@@ -707,7 +692,7 @@ class FlextInfra(
             return r[int].from_failure(resolved_context)
         context = resolved_context.value
         if (
-            request.file is not None
+            bool(request.tests)
             or request.scope == c.Infra.CodegenConformScope.SELF
             or fixture is not None
         ):
@@ -767,10 +752,10 @@ class FlextInfra(
                 started_at_monotonic=started_at_monotonic,
                 execution_mode=(
                     c.Infra.PytestExecutionMode.FULL
-                    if request.file is not None
+                    if request.tests
                     else execution_mode
                 ),
-                target_file=request.file,
+                target_selection=request.tests,
                 harness_marker=request.marker,
             )
         )
@@ -797,20 +782,16 @@ class FlextInfra(
             ].from_failure(spec)
         observed = spec.value
         governed = frozenset(u.Infra.governed_project_roots(workspace_root))
-        references = tuple(
-            repository
-            for repository in (observed.repository, *observed.subprojects)
-            if (workspace_root / repository.path).resolve() in governed
-        )
-        ordered = u.Infra.workspace_dependency_order(workspace_root, references)
-        by_distribution = {
-            repository.distribution: (workspace_root / repository.path).resolve()
-            for repository in references
-        }
-        if frozenset(by_distribution.values()) != governed:
-            return r[Sequence[tuple[str, Path, p.Infra.WorkspaceProjectContext]]].fail(
-                "tests workspace declarations differ from governed roots"
-            )
+        ordered_roots = u.Infra.workspace_dependency_roots(
+            workspace_root,
+            (observed.repository, *observed.subprojects),
+            governed=governed,
+        ).map_error(lambda error: f"tests {error}")
+        if ordered_roots.failure:
+            return r[
+                Sequence[tuple[str, Path, p.Infra.WorkspaceProjectContext]]
+            ].from_failure(ordered_roots)
+        ordered, by_distribution = ordered_roots.value
         return r.traverse(
             ordered,
             lambda distribution: (

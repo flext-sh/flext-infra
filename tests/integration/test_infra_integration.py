@@ -147,7 +147,11 @@ class TestsFlextInfraIntegrationInfraIntegration:
             "from flext_evidence.helpers import helper\nuses = (helper, helper)\n",
             encoding="utf-8",
         )
-        status = tm.ok(u.Cli.capture(["git", "status", "--porcelain"], cwd=root))
+        status = tm.ok(
+            u.Cli.run(["git", "status", "--porcelain"], m.Cli.RunRequest(cwd=root)).map(
+                lambda output: output.stdout.strip()
+            )
+        )
         tm.that(status, has=f"?? {c.Infra.DIR_TESTS}/")
 
         report = FlextInfraRefactorCensus(
@@ -455,31 +459,34 @@ class TestsFlextInfraIntegrationInfraIntegration:
         """Test git branch detection through the canonical CLI runtime surface."""
         repo_root = tmp_path / "repo"
         repo_root.mkdir()
-        init_result = u.Cli.run_checked(["git", "init"], cwd=repo_root)
+        init_result = u.Cli.run(["git", "init"], m.Cli.RunRequest(cwd=repo_root)).map(
+            lambda _: True
+        )
         tm.ok(init_result)
-        email_result = u.Cli.run_checked(
+        email_result = u.Cli.run(
             ["git", "config", "user.email", "infra@example.com"],
-            cwd=repo_root,
-        )
+            m.Cli.RunRequest(cwd=repo_root),
+        ).map(lambda _: True)
         tm.ok(email_result)
-        name_result = u.Cli.run_checked(
+        name_result = u.Cli.run(
             ["git", "config", "user.name", "Infra Test"],
-            cwd=repo_root,
-        )
+            m.Cli.RunRequest(cwd=repo_root),
+        ).map(lambda _: True)
         tm.ok(name_result)
         sample_file = repo_root / "README.md"
         _ = sample_file.write_text("infra test\n", encoding="utf-8")
-        add_result = u.Cli.run_checked(["git", "add", "README.md"], cwd=repo_root)
+        add_result = u.Cli.run(
+            ["git", "add", "README.md"], m.Cli.RunRequest(cwd=repo_root)
+        ).map(lambda _: True)
         tm.ok(add_result)
-        commit_result = u.Cli.run_checked(
-            ["git", "commit", "-m", "initial"],
-            cwd=repo_root,
-        )
+        commit_result = u.Cli.run(
+            ["git", "commit", "-m", "initial"], m.Cli.RunRequest(cwd=repo_root)
+        ).map(lambda _: True)
         tm.ok(commit_result)
-        branch_result = u.Cli.capture(
+        branch_result = u.Cli.run(
             ["git", "rev-parse", "--abbrev-ref", "HEAD"],
-            cwd=repo_root,
-        )
+            m.Cli.RunRequest(cwd=repo_root),
+        ).map(lambda output: output.stdout.strip())
         tm.ok(branch_result)
         tm.that(branch_result.value, ne="")
 
@@ -487,5 +494,7 @@ class TestsFlextInfraIntegrationInfraIntegration:
     @c.Tests.MARK.integration
     def test_command_runner_capture_executes_real_command() -> None:
         """Test u.Cli.capture with a real external command."""
-        capture_result = u.Cli.capture(["python3", "-c", "print('infra-ok')"])
+        capture_result = u.Cli.run(
+            ["python3", "-c", "print('infra-ok')"], m.Cli.RunRequest()
+        ).map(lambda output: output.stdout.strip())
         tm.ok(capture_result, eq="infra-ok")

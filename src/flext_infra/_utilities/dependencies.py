@@ -70,7 +70,11 @@ class FlextInfraUtilitiesDependencies(
             declarations.value,
             suppliers.value,
             development_only=inputs.development_only,
-            used_without_import=(*inputs.invoked_executables, *inputs.loaded_plugins),
+            used_without_import=(
+                *inputs.invoked_executables,
+                *inputs.loaded_plugins,
+                *inputs.declared_runtime_requirements,
+            ),
         )
         return result_type.ok(
             m.Infra.RuntimeDependencyPlan.model_validate({
@@ -209,7 +213,8 @@ class FlextInfraUtilitiesDependencies(
 
         A requirement deptry reports unused stays when the project uses it
         without an import: it invokes one of its console scripts, or pytest
-        autoloads it through its plugin entry point.
+        autoloads it through its plugin entry point, or the repository's active
+        runtime dependency overlay explicitly retains it.
 
         Returns:
             The retained requirement strings and the unresolved import modules.
@@ -514,6 +519,44 @@ class FlextInfraUtilitiesDependencies(
         return tuple(names)
 
     @classmethod
+    def workspace_dependency_roots(
+        cls,
+        root: Path,
+        repositories: Sequence[p.Infra.RepositoryRef],
+        *,
+        governed: frozenset[Path],
+    ) -> p.Result[tuple[Sequence[str], Mapping[str, Path]]]:
+        """Order the explicitly governed roots from already observed references.
+
+        Scope is supplied by the caller. Selection uses each path's physical identity;
+        missing or repeated roots fail before reading dependency manifests.
+
+        Returns:
+            The distributions in dependency order and their physical roots,
+            or a declaration mismatch retaining duplicate and missing-root details.
+
+        """
+        by_root: dict[Path, p.Infra.RepositoryRef] = {}
+        selected_count = 0
+        for repository in repositories:
+            repository_root = (root / repository.path).resolve()
+            if repository_root in governed:
+                selected_count += 1
+                by_root[repository_root] = repository
+        if selected_count != len(by_root) or frozenset(by_root) != governed:
+            return r.fail(
+                "workspace declarations differ from governed repositories: "
+                f"duplicate_paths={selected_count - len(by_root)}; "
+                f"missing={tuple(sorted(governed.difference(by_root)))}"
+            )
+        ordered = cls.workspace_dependency_order(root, tuple(by_root.values()))
+        by_distribution = {
+            repository.distribution: repository_root
+            for repository_root, repository in by_root.items()
+        }
+        return r.ok((ordered, by_distribution))
+
+    @classmethod
     def workspace_dependency_order(
         cls,
         root: Path,
@@ -715,6 +758,24 @@ class FlextInfraUtilitiesDependencies(
             )
         )
         if recovered.failure:
+            if recovered.error_code == c.ErrorCode.VALIDATION_ERROR:
+                recovered = recovered.map_error(
+                    lambda error: f"invalid workspace manifest: {path}: {error}",
+                )
+                message = r.require_error(recovered)
+                error = ValueError(message)
+                if recovered.exception is not None:
+                    error.__cause__ = recovered.exception
+                return (
+                    r[t.JsonMapping]
+                    .fail(
+                        message,
+                        error_code=recovered.error_code,
+                        error_data=recovered.error_data,
+                        exception=error,
+                    )
+                    .unwrap()
+                )
             if recovered.exception is not None:
                 raise recovered.exception
             raise ValueError(recovered.error)

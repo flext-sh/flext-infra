@@ -43,8 +43,8 @@ class TestsFlextInfraTemplateFormatterFixedPoint:
                 f"from {c.Infra.LAZY_BOOTSTRAP_ROOT_PACKAGE} import "
                 "install_lazy_exports"
             ),
-            exports_tuple="()",
-            lazy_export_mapping="    {},",
+            lazy_export_mapping="_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {}",
+            lazy_export_all="__all__ = ()",
         )
 
     @staticmethod
@@ -119,21 +119,20 @@ class TestsFlextInfraTemplateFormatterFixedPoint:
         for rendered in (without, with_devcontainer):
             tm.that(rendered, has="package-ecosystem: pip")
 
-    def test_lazy_root_renders_one_argument_per_line_with_trailing_commas(self) -> None:
-        """Render the formatter fixed point under magic trailing commas.
-
-        Ruff respects magic trailing commas and COM812 demands one on every
-        exploded call, so the projection is the one-argument-per-line form
-        with a trailing comma after each argument, including the flat map.
-        """
+    def test_lazy_root_installs_its_own_literal_map_without_public_exports(
+        self,
+    ) -> None:
+        """Render the one-line installer call over the literal map and no keyword."""
         rendered = tm.ok(
             u.Cli.template_render(self._ROOT_TEMPLATE, self._empty_root_render()),
         )
 
+        tm.that(rendered, has="__all__ = ()")
+        tm.that(rendered, lacks="tuple(_LAZY_IMPORTS)")
         tm.that(
-            rendered,
-            has="    {},\n    public_exports=__all__,\n)[0]",
+            rendered, has="install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)"
         )
+        tm.that(rendered, lacks="public_exports")
         tm.that(rendered, lacks="MappingProxyType")
 
     def test_lazy_root_preserves_module_documentation(self) -> None:

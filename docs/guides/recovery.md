@@ -2,6 +2,7 @@
 
 <!-- Revision 2026-11-28.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 <!-- Revision 2026-11-29.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos: named complete validation on demand. -->
+<!-- Revision 2026-12-08.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos: coherent Make and Mise bootstrap publication. -->
 
 <!-- TOC START -->
 
@@ -39,9 +40,14 @@ variables, references to template features the pinned motor never emits).
 Use the internal `codegen init` adapter from a provisioned generation tool
 runtime, selecting the affected repository with `--repository-root`. An existing
 project receives the canonical Makefile and its declared bootstrap dependencies
-through the existing guarded planner and publisher. Change the renderer or its
-configuration when that projection is wrong, then publish through this owner.
-The adapter adds no public Make verb.
+through the existing guarded planner and publisher. The artifact catalog declares
+`.mise.toml` and `.envrc` as Makefile dependencies: provisioning and subsequent
+direnv activation consume the same toolchain declaration. The existing Mise
+composer retains the project's declared overlays. Planning and candidate admission
+use that dependency closure. Neither initialization nor its fixed-point
+verification writes `mise.lock` or `uv.lock`.
+Change the renderer or its configuration when that projection is wrong, then
+publish through this owner. The adapter adds no public Make verb.
 
 Creation normally runs through the workspace's `make check` after the new member
 declares its own metadata and its Git checkout is prepared. A standalone target

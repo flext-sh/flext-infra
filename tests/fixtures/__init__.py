@@ -17,19 +17,15 @@ if TYPE_CHECKING:
     from tests.fixtures.imported_model_reference import TestsImportedModelReference
 
 
-__all__: tuple[str, ...] = (
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "TestsFlextInfraGateAdmissionHolder": ".gate_admission_holder",
+    "TestsImportedModelCollision": ".imported_model_collision",
+    "TestsImportedModelReference": ".imported_model_reference",
+}
+__all__ = (
     "TestsFlextInfraGateAdmissionHolder",
     "TestsImportedModelCollision",
     "TestsImportedModelReference",
 )
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "TestsFlextInfraGateAdmissionHolder": ".gate_admission_holder",
-        "TestsImportedModelCollision": ".imported_model_collision",
-        "TestsImportedModelReference": ".imported_model_reference",
-    },
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

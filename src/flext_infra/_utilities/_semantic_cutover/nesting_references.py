@@ -780,7 +780,10 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
             transformer.type_reference,
         )
         transformer.quoted.update(((edit.start, edit.end), edit) for edit in edits)
-        updated = MetadataWrapper(cst.parse_module(source)).visit(transformer)
+        updated = MetadataWrapper(
+            cst.parse_module(source),
+            unsafe_skip_copy=True,
+        ).visit(transformer)
         if transformer.quoted:
             msg = f"unmatched native nesting quote ranges: {sorted(transformer.quoted)}"
             raise ValueError(msg)

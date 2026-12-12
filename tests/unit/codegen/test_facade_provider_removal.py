@@ -17,11 +17,13 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-@c.Tests.MARK.slow
 class TestsFlextInfraFacadeProviderRemoval:
     """A generated facade never keeps a provider the family no longer declares."""
 
     @staticmethod
+    # Why (suite budget): the call regenerates a facade from a real Rope
+    # project; a loaded host measured 1.57 s against the 2 s ordinary budget.
+    @c.Tests.MARK.slow
     def test_removed_provider_leaves_the_regenerated_facade(
         stale_facade_checkout: tuple[p.Infra.RopeProject, Path, Path],
     ) -> None:

@@ -15,11 +15,7 @@ if TYPE_CHECKING:
     from flext_infra._preview.wiring import FlextInfraPreviewWiring
 
 
-__all__: tuple[str, ...] = ("FlextInfraPreviewWiring",)
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {"FlextInfraPreviewWiring": ".wiring"}
+__all__ = ("FlextInfraPreviewWiring",)
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {"FlextInfraPreviewWiring": ".wiring"},
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

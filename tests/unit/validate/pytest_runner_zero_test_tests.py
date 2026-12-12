@@ -124,19 +124,21 @@ class TestsFlextInfraPytestRunnerZeroTest:
         elapsed = timeout if expired else 0
         testmon_db = tmp_path / ".testmon-cache" / cache.database_filename
         testmon_db.parent.mkdir(parents=True, exist_ok=True)
-        return FlextInfraPytestRunner(
-            repository_root=project_root,
-            tooling=tooling,
-            started_at_monotonic=time.monotonic() - elapsed,
-            target=cache.target_directory,
-            reports=cache.reports_directory,
-            testmon_db=testmon_db,
-            apply_changes=True,
-            slow_phase=slow_phase,
-            target_file=target_file,
-            run_timeout_seconds=timeout,
-            termination_grace_seconds=policy.termination_grace_seconds,
-        )
+        return FlextInfraPytestRunner.model_validate({
+            "repository_root": project_root,
+            "tooling": tooling,
+            "started_at_monotonic": time.monotonic() - elapsed,
+            "target": cache.target_directory,
+            "reports": cache.reports_directory,
+            "testmon_db": testmon_db,
+            "apply_changes": True,
+            "slow_phase": slow_phase,
+            "target_selection": (
+                (str(target_file),) if target_file is not None else ()
+            ),
+            "run_timeout_seconds": timeout,
+            "termination_grace_seconds": policy.termination_grace_seconds,
+        })
 
     @c.Tests.MARK.slow
     def test_plural_module_form_still_owns_its_tests(
@@ -181,6 +183,7 @@ class TestsFlextInfraPytestRunnerZeroTest:
         tm.fail(accounting.owns_no_tests)
         tm.that(self._read(summary), has=["outcome=cache_hit\n", "exit=0\n"])
 
+    @c.Tests.MARK.slow
     def test_held_latest_pointer_lease_preserves_context_and_deadline(
         self,
         tmp_path: Path,

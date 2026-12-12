@@ -37,6 +37,38 @@ class FlextInfraModelsGateAdmission:
         heartbeat_at: Annotated[
             t.AwareDatetime, m.Field(description="Last liveness refresh by the owner")
         ]
+        budget_seconds: Annotated[
+            t.PositiveInt | None,
+            m.Field(description="Run budget of the owner; none for a native deadline"),
+        ] = None
+        grace_seconds: Annotated[
+            t.PositiveInt | None,
+            m.Field(description="Termination reserve inside the run budget"),
+        ] = None
+        start_ticks: Annotated[
+            t.PositiveInt | None,
+            m.Field(description="Owner start time (/proc stat field 22) at enqueue"),
+        ] = None
+        mismatch_at: Annotated[
+            t.AwareDatetime | None,
+            m.Field(description="Time a waiter logged a pid/start-time mismatch"),
+        ] = None
+        process_group: Annotated[
+            t.PositiveInt | None,
+            m.Field(description="Process group the owner ran in at enqueue"),
+        ] = None
+        deadline_at: Annotated[
+            t.AwareDatetime | None,
+            m.Field(description="Run budget plus reserve; the lease renews up to it"),
+        ] = None
+        expired_at: Annotated[
+            t.AwareDatetime | None,
+            m.Field(description="Time a waiter signalled the hung owner; once only"),
+        ] = None
+        killed_at: Annotated[
+            t.AwareDatetime | None,
+            m.Field(description="Time a waiter sent the single SIGKILL; once only"),
+        ] = None
 
     class GateRunRecord(m.ContractModel):
         """Latest recorded run of one gate and selection.

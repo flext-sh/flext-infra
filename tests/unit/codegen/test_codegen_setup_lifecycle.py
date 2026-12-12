@@ -31,7 +31,11 @@ class TestsFlextInfraSetupLifecycle:
             1,
         )[0]
         tm.that(
-            lifecycle, has=["$(GOVERNED_CHECKOUTS)", '$(DIRENV) allow "$$allow_root"']
+            lifecycle,
+            has=[
+                "workspace authorize-environments",
+                '--repository-root "$(PROJECT_ROOT)"',
+            ],
         )
         tm.that(
             lifecycle,

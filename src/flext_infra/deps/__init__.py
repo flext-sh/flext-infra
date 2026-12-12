@@ -23,7 +23,18 @@ if TYPE_CHECKING:
     from flext_infra.deps.pyrefly import FlextInfraDepsPyrefly
 
 
-__all__: tuple[str, ...] = (
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextInfraConfigFixer": ".fix_pyrefly_config",
+    "FlextInfraCooldownAdmission": ".cooldown_admission",
+    "FlextInfraDependencyDetectionService": ".detection",
+    "FlextInfraDependencyDetectorRuntime": ".detector_runtime",
+    "FlextInfraDepsPyrefly": ".pyrefly",
+    "FlextInfraExtraPathsManager": ".extra_paths",
+    "FlextInfraLockIntegrityVerifier": ".lock_integrity",
+    "FlextInfraPyprojectModernizer": ".modernizer",
+    "FlextInfraRuntimeDevDependencyDetector": ".detector",
+}
+__all__ = (
     "FlextInfraConfigFixer",
     "FlextInfraCooldownAdmission",
     "FlextInfraDependencyDetectionService",
@@ -35,19 +46,4 @@ __all__: tuple[str, ...] = (
     "FlextInfraRuntimeDevDependencyDetector",
 )
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "FlextInfraConfigFixer": ".fix_pyrefly_config",
-        "FlextInfraCooldownAdmission": ".cooldown_admission",
-        "FlextInfraDependencyDetectionService": ".detection",
-        "FlextInfraDependencyDetectorRuntime": ".detector_runtime",
-        "FlextInfraDepsPyrefly": ".pyrefly",
-        "FlextInfraExtraPathsManager": ".extra_paths",
-        "FlextInfraLockIntegrityVerifier": ".lock_integrity",
-        "FlextInfraPyprojectModernizer": ".modernizer",
-        "FlextInfraRuntimeDevDependencyDetector": ".detector",
-    },
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

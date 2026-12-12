@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Annotated, Self
 
 from flext_cli import m
@@ -31,6 +32,48 @@ class FlextInfraModelsConfigStatic:
             tuple[t.NonEmptyStr, ...],
             m.Field(description="Ordered production source directory names"),
         ]
+
+    class ExecutionBudgetSpec(FlextInfraModelsConfigContract.ConfigContract):
+        """Resources every agent-run command fits (operator order 2026-12-10)."""
+
+        memory_gib: Annotated[
+            t.PositiveInt,
+            m.Field(description="Physical memory one run may use, in GiB"),
+        ]
+        max_parallel: Annotated[
+            t.PositiveInt,
+            m.Field(description="Ceiling of every worker pool and xdist worker count"),
+        ]
+        load_per_cpu_ceiling: Annotated[
+            t.PositiveFloat,
+            m.Field(
+                description=(
+                    "1-minute load average per host CPU above which the host is hot "
+                    "and no heavy gate is admitted, even with no holder"
+                ),
+            ),
+        ]
+        admission_wait_seconds: Annotated[
+            t.PositiveInt,
+            m.Field(description="Wait of a queued gate before it fails typed"),
+        ]
+        load_source: Annotated[
+            t.NonEmptyStr,
+            m.Field(
+                description=(
+                    "Absolute path of the load-average file the admission reads "
+                    "(first field is the 1-minute load)"
+                ),
+            ),
+        ]
+
+        @m.field_validator("load_source")
+        @classmethod
+        def _validate_absolute_load_source(cls, value: str) -> str:
+            if not Path(value).is_absolute():
+                msg = f"execution_budget.load_source must be absolute: {value}"
+                raise ValueError(msg)
+            return value
 
     class RouteBudgetSpec(FlextInfraModelsConfigContract.ConfigContract):
         """Wall-time budget one heavy route arms after it is admitted."""
@@ -109,16 +152,28 @@ class FlextInfraModelsConfigStatic:
             ),
         ]
 
+    class GateAdmissionInteractiveSpec(FlextInfraModelsConfigContract.ConfigContract):
+        """Interactive admission class of the commit hook (ADR-032, 2026-12-11)."""
+
+        capacity: Annotated[
+            t.PositiveInt,
+            m.Field(description="Concurrent commit-hook gates admitted on the host"),
+        ]
+        admission_wait_seconds: Annotated[
+            t.PositiveInt,
+            m.Field(description="Wait of a queued commit-hook gate before it fails"),
+        ]
+
     class GateAdmissionSpec(FlextInfraModelsConfigContract.ConfigContract):
         """Host-wide FIFO admission for heavy gates (FLEXT ADR-032)."""
 
-        capacity_normal: Annotated[
+        capacity: Annotated[
             t.PositiveInt,
-            m.Field(description="Concurrent heavy gates admitted at normal pressure"),
+            m.Field(description="Concurrent batch heavy gates admitted on the host"),
         ]
-        capacity_high: Annotated[
-            t.PositiveInt,
-            m.Field(description="Concurrent heavy gates admitted under host pressure"),
+        interactive: Annotated[
+            FlextInfraModelsConfigStatic.GateAdmissionInteractiveSpec,
+            m.Field(description="Separate class and FIFO of the commit hook's gates"),
         ]
         heartbeat_seconds: Annotated[
             t.PositiveInt,
@@ -136,26 +191,16 @@ class FlextInfraModelsConfigStatic:
             FlextInfraModelsConfigStatic.RouteBudgetSpec,
             m.Field(description="Budget of refactor mod after admission"),
         ]
+        converge: Annotated[
+            FlextInfraModelsConfigStatic.RouteBudgetSpec,
+            m.Field(
+                description="Budget the local convergence adds to a converging check"
+            ),
+        ]
         repeat: Annotated[
             FlextInfraModelsConfigStatic.GateRepeatSpec,
             m.Field(description="Repeat limit of the full-weight forms"),
         ]
-
-        @m.model_validator(mode="after")
-        def require_bounded_admission(self) -> Self:
-            """Keep the declared pressure capacity coherent.
-
-            Returns:
-                The resulting ``Self``.
-
-            Raises:
-                ValueError: If pressure capacity exceeds normal capacity.
-
-            """
-            if self.capacity_high > self.capacity_normal:
-                msg = "capacity_high must not exceed capacity_normal"
-                raise ValueError(msg)
-            return self
 
     class ConsolidationOutcome(FlextInfraModelsConfigContract.ConfigContract):
         """Per-file constants consolidation outcome."""

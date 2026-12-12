@@ -377,11 +377,7 @@ class FlextInfraUtilitiesLazyInitLetters:
                 or attribute not in plan.exports
             ):
                 return ("", False), final
-            route = (
-                plan.lazy_map.get(attribute) or plan.eager_dunders.get(attribute)
-                if plan is not None
-                else None
-            )
+            route = plan.lazy_map.get(attribute) if plan is not None else None
             if route is not None and route != target:
                 target = route
                 continue
@@ -492,7 +488,7 @@ class FlextInfraUtilitiesLazyInitLetters:
             ):
                 msg = f"lazy-init facet route is not published by its plan: {target}"
                 raise ValueError(msg)
-            route = plan.lazy_map.get(attribute) or plan.eager_dunders.get(attribute)
+            route = plan.lazy_map.get(attribute)
             if route is None:
                 msg = f"lazy-init published facet has no planned route: {target}"
                 raise ValueError(msg)

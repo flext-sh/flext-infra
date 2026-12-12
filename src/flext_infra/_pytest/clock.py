@@ -20,7 +20,6 @@ import traceback
 from collections.abc import Callable, Generator, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
-from functools import partial
 from pathlib import Path
 from threading import get_ident
 from types import FrameType, TracebackType
@@ -170,11 +169,11 @@ class FlextInfraPytestClock:
         command: Callable[[], int],
         output: Path,
         *,
-        after_profile: Callable[[Path], None] | None = None,
+        prepare_profile: Callable[[Path], Callable[[], None]] | None = None,
     ) -> int:
         """Return the native command status without replacing its first failure."""
         return FlextInfraPytestClock.profile_operation(
-            command, output, is_failure=bool, after_profile=after_profile
+            command, output, is_failure=bool, prepare_profile=prepare_profile
         )
 
     @staticmethod
@@ -183,7 +182,7 @@ class FlextInfraPytestClock:
         output: Path,
         *,
         is_failure: Callable[[T], bool],
-        after_profile: Callable[[Path], None] | None = None,
+        prepare_profile: Callable[[Path], Callable[[], None]] | None = None,
     ) -> T:
         """Return the original operation value with immutable native evidence."""
         current = FlextInfraPytestClock._operation_profile.get()
@@ -192,9 +191,12 @@ class FlextInfraPytestClock:
             and FlextInfraPytestClock._threads[current] == get_ident()
         ):
             return operation()
-        output.parent.mkdir(parents=True, exist_ok=True)
         immutable_output = output.with_stem(f"{output.stem}-{uuid4().hex}")
         previous_output = output.with_stem(f"{output.stem}.previous-{uuid4().hex}")
+        after_profile = (
+            prepare_profile(immutable_output) if prepare_profile is not None else None
+        )
+        output.parent.mkdir(parents=True, exist_ok=True)
         profiler = FlextInfraPytestClock.create_profiler()
         failed = False
         completed = False
@@ -223,11 +225,7 @@ class FlextInfraPytestClock:
                         immutable_output=immutable_output,
                         previous_output=previous_output,
                     ),
-                    *(
-                        (partial(after_profile, immutable_output),)
-                        if after_profile is not None
-                        else ()
-                    ),
+                    *((after_profile,) if after_profile is not None else ()),
                 ),
                 completed=completed,
                 failed=failed,
@@ -455,8 +453,13 @@ class FlextInfraPytestClock:
     def _preserve_previous(output: Path, previous_output: Path) -> None:
         """Link the previous regular profile artifact before it is replaced.
 
+        The preservation destination must be the artifact's declared sibling:
+        the same resolved directory and no symlink at the destination, so the
+        link can never escape the directory owning the published artifact.
+
         Raises:
-            OSError: If the previous artifact is not a regular file.
+            OSError: If the previous artifact is not a regular file or the
+                preservation destination is not its declared sibling.
 
         """
         try:
@@ -465,6 +468,11 @@ class FlextInfraPytestClock:
             return
         if not stat.S_ISREG(previous.st_mode):
             msg = "previous profile artifact is not a regular file"
+            raise OSError(errno.EINVAL, msg)
+        if previous_output.is_symlink() or (
+            previous_output.parent.resolve() != output.parent.resolve()
+        ):
+            msg = "profile preservation destination is not the artifact sibling"
             raise OSError(errno.EINVAL, msg)
         os.link(output, previous_output, follow_symlinks=False)
         FlextInfraPytestClock._guard_staging_identity(previous_output, previous)

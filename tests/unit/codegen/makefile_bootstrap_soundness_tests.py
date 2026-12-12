@@ -134,34 +134,30 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         tm.that(check_body, lacks="--apply")
 
     @staticmethod
-    def test_upg_pre_resolution_executor_follows_declared_sources(
+    def test_upg_runs_flext_infra_from_the_runtime_environment(
         tmp_path: Path,
     ) -> None:
-        """The pre-resolution executor and lock honor the same scope."""
+        """Every upg flext_infra step uses the runtime interpreter; no side venv."""
         root, _ = u.Tests.render_make_environment(
-            tmp_path / "upg-executor", c.Infra.MakeProfile.STANDALONE
+            tmp_path / "upg-runtime", c.Infra.MakeProfile.STANDALONE
         )
         rendered = (root / "Makefile").read_text(encoding=c.DEFAULT_ENCODING)
-        tm.that(
-            rendered,
-            has=(
-                "SYNC_UPGRADE_EXECUTOR_PRE_RESOLUTION_RECIPE = "
-                "$(call SYNC_UPGRADE_EXECUTOR_WITH,--no-frozen $(UV_UPGRADE_ARGS))"
-            ),
-        )
-        tm.that(
-            rendered,
-            has=(
-                "SYNC_UPGRADE_EXECUTOR_RECIPE = "
-                "$(call SYNC_UPGRADE_EXECUTOR_WITH,--frozen)"
-            ),
-        )
         lifecycle = rendered.split("_upg_lifecycle:", 1)[1].split("\n\n", 1)[0]
-        tm.that(lifecycle, has="$(UV) lock $(UV_UPGRADE_ARGS)")
-        tm.ok(
-            lifecycle.index("SYNC_UPGRADE_EXECUTOR_PRE_RESOLUTION_RECIPE")
-            < lifecycle.index("$(SYNC_UPGRADE_EXECUTOR_RECIPE)")
+        tm.that(
+            rendered,
+            has="override FLEXT_INFRA_PYTHON := $(RUNTIME_PYTHON)",
         )
+        tm.that(
+            rendered,
+            has=(
+                "override RUNTIME_VENV := "
+                f"$(RUNTIME_ROOT)/{c.Infra.ENVIRONMENT_DIRECTORY}"
+            ),
+        )
+        for verb in ("cooldown-admission", "upg-bounds", "verify-pin-convergence"):
+            tm.that(lifecycle, has=f"$(PROJECT_FLEXT_INFRA) deps {verb}")
+        tm.that(lifecycle, has="$(UV) lock $(UV_UPGRADE_ARGS)")
+        tm.that(rendered.lower(), lacks="executor")
 
     @staticmethod
     @c.Tests.MARK.parametrize("profile", list(c.Infra.MakeProfile))
@@ -177,16 +173,16 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         configured ``make.native_environment_unset``, never a copy.
         """
         root, _ = u.Tests.render_make_environment(tmp_path, profile)
-        spec = tm.ok(workspace.FlextInfraWorkspaceDetector.load_workspace_spec(root))
-        rendered = u.Tests.conform_makefile_text(root, spec)
+        rendered = (root / c.Infra.MAKEFILE_FILENAME).read_text(
+            encoding=c.DEFAULT_ENCODING
+        )
         unset = "env" + "".join(
             f" -u {variable}"
             for variable in config.Infra.codegen.make.native_environment_unset
         )
         syncs = [line for line in rendered.splitlines() if "$(UV) sync" in line]
-        tm.that(len(syncs), gt=1)
-        for line in syncs:
-            tm.that(line.split("$(UV) sync", 1)[0], has=unset, msg=line)
+        tm.that(len(syncs), eq=1)
+        tm.that(syncs[0].split("$(UV) sync", 1)[0], has=unset, msg=syncs[0])
 
     @staticmethod
     def _reader_workspace_checkout(
@@ -303,10 +299,10 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         )
         for project in (root, member):
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     ["mise", "trust", str(project / c.Infra.MISE_TOML_FILENAME)],
-                    options=m.Cli.ProcessOptions(env=native_env),
-                ),
+                    m.Cli.RunRequest(env=native_env),
+                ).map(lambda _: True),
             )
         lock_paths = tuple(
             project / relative
@@ -337,14 +333,6 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         tm.that(
             process.outcome.raw_return_code,
             eq=2,
-            msg=process.stdout + process.stderr,
-        )
-        tm.that(
-            process.stderr,
-            has=(
-                "github-auth source=none extraction-exit=not-selected "
-                "present=no ci=local"
-            ),
             msg=process.stdout + process.stderr,
         )
         tm.that(
@@ -410,7 +398,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
             ci.variable: ci.local_value,
         }
         observed = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-I",
@@ -424,8 +412,9 @@ class TestsFlextInfraMakefileBootstrapSoundness:
                     ),
                     str(invoked),
                 ),
-                cwd=caller,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=caller,
                     env=context_env,
                     remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                 ),
@@ -480,10 +469,16 @@ class TestsFlextInfraMakefileBootstrapSoundness:
 
         """
         created = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [str(binary), "venv", "--python", sys.executable, str(environment)],
-                cwd=environment.parent,
-                options=native_options,
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions.model_validate(
+                            native_options, from_attributes=True
+                        )
+                    ),
+                    "cwd": environment.parent,
+                }),
             ),
         )
         tm.that(
@@ -511,7 +506,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
 
         """
         observed = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-I",
@@ -525,8 +520,9 @@ class TestsFlextInfraMakefileBootstrapSoundness:
                     ),
                     str(project),
                 ),
-                cwd=cwd,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=cwd,
                     env=env,
                     remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                 ),
@@ -685,20 +681,24 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         )
         owner = Path(
             tm.ok(
-                u.Cli.capture(
+                u.Cli.run(
                     [str(binary), "workspace", "dir", "--project", str(project)],
-                    cwd=project,
-                    options=native_options,
-                ),
+                    m.Cli.RunRequest.model_validate({
+                        **dict(native_options),
+                        "cwd": project,
+                    }),
+                ).map(lambda output: output.stdout.strip()),
             ).strip(),
         ).resolve()
         tm.that(owner, eq=project.resolve())
         environment = project / c.Infra.ENVIRONMENT_DIRECTORY
         provisioned = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [str(binary), "venv", "--python", sys.executable, str(environment)],
-                cwd=project,
-                options=native_options,
+                m.Cli.RunRequest.model_validate({
+                    **dict(native_options),
+                    "cwd": project,
+                }),
             ),
         )
         tm.that(
@@ -784,7 +784,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         marker = boundary / c.Infra.GIT_DIR
         marker.symlink_to(tmp_path / "missing-git-directory", target_is_directory=True)
         native_error = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [
                     c.Infra.GIT,
                     "-C",
@@ -793,8 +793,9 @@ class TestsFlextInfraMakefileBootstrapSoundness:
                     "--resolve-git-dir",
                     str(marker),
                 ],
-                cwd=boundary,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=boundary,
                     remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                 ),
             ),
@@ -889,17 +890,19 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         )
         owner = Path(
             tm.ok(
-                u.Cli.capture(
+                u.Cli.run(
                     [str(binary), "workspace", "dir", "--project", str(member)],
-                    cwd=member,
-                    options=native_options,
-                ),
+                    m.Cli.RunRequest.model_validate({
+                        **dict(native_options),
+                        "cwd": member,
+                    }),
+                ).map(lambda output: output.stdout.strip()),
             ).strip(),
         ).resolve()
         tm.that(owner, eq=root.resolve())
         environment = root / c.Infra.ENVIRONMENT_DIRECTORY
         created = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [
                     str(binary),
                     "venv",
@@ -907,8 +910,10 @@ class TestsFlextInfraMakefileBootstrapSoundness:
                     sys.executable,
                     str(environment),
                 ],
-                cwd=root,
-                options=native_options,
+                m.Cli.RunRequest.model_validate({
+                    **dict(native_options),
+                    "cwd": root,
+                }),
             ),
         )
         tm.that(
@@ -1138,144 +1143,6 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         if not broken:
             tm.that(tuple(foreign.iterdir()), eq=(foreign / "owner.txt",))
             tm.that((foreign / "owner.txt").read_bytes(), eq=b"foreign-owned bytes")
-
-
-class TestsFlextInfraHookRetirement:
-    """Setup retires only its managed hook section when the validator is absent."""
-
-    @staticmethod
-    def _bootstrap_stub(fake_home: Path, mise: Path) -> dict[str, str]:
-        """Place the bootstrap Mise stand-in where the Makefile resolves it.
-
-        Returns:
-            The HOME and MISE_DATA_DIR overrides that select the stand-in.
-
-        """
-        mise_data = fake_home / "mise-data"
-        suffix = ".exe" if os.name == "nt" else ""
-        bootstrap = mise_data / (
-            config.Infra.codegen.toolchain.mise_bootstrap_binary + suffix
-        )
-        bootstrap.parent.mkdir(parents=True)
-        bootstrap.write_text(
-            f"#!/bin/sh\nprintf '%s\\n' '{mise.as_posix()}'\n",
-            encoding=c.DEFAULT_ENCODING,
-        )
-        bootstrap.chmod(0o755)
-        return {"HOME": str(fake_home), "MISE_DATA_DIR": str(mise_data)}
-
-    @staticmethod
-    def test_setup_resolves_prek_through_mise_exec(tmp_path: Path) -> None:
-        """Prek is resolved in the activated Mise environment, never a bare shim."""
-        root, _ = u.Tests.render_make_environment(
-            tmp_path / "prek-resolution", c.Infra.MakeProfile.STANDALONE
-        )
-        fake_home = tmp_path / "home"
-        fake_home.mkdir(parents=True)
-        prek = fake_home / "fake-prek"
-        prek.write_text("#!/bin/sh\nexit 0\n", encoding=c.DEFAULT_ENCODING)
-        prek.chmod(0o755)
-        mise = fake_home / "fake-mise"
-        mise.write_text(
-            "#!/bin/sh\n"
-            'case "$*" in\n'
-            "  *'exec -- which prek'*) printf '%s\\n' \"" + str(prek) + '" ;;\n'
-            "  *'which prek'*) "
-            "echo 'mise ERROR prek is a mise bin however it is not "
-            "currently active' >&2; "
-            "exit 1 ;;\n"
-            "  *) exit 0 ;;\n"
-            "esac\n",
-            encoding=c.DEFAULT_ENCODING,
-        )
-        mise.chmod(0o755)
-        bootstrap_env = TestsFlextInfraHookRetirement._bootstrap_stub(fake_home, mise)
-        (root / c.Infra.CUSTOM_MAKE_FILENAME).write_text(
-            "$(file >hooks-recipe.sh,$(INSTALL_GIT_HOOKS_RECIPE))\n",
-            encoding=c.DEFAULT_ENCODING,
-        )
-        tm.ok(
-            u.Tests.run_isolated_make(
-                ["help"],
-                cwd=root,
-                env=bootstrap_env,
-            ),
-        )
-        env = {**os.environ, **bootstrap_env, "CI": ""}
-        process = tm.ok(
-            u.Cli.run_raw(
-                ("sh", "hooks-recipe.sh"),
-                cwd=root,
-                env=env,
-                timeout=c.Infra.TIMEOUT_SHORT,
-            )
-        )
-        output = process.stdout + process.stderr
-        tm.that(output, has="hooks skipped (no validator)")
-
-    @staticmethod
-    def test_setup_retires_managed_hook_without_validator(tmp_path: Path) -> None:
-        """A missing validator removes the managed section and keeps foreign content."""
-        root, _ = u.Tests.render_make_environment(
-            tmp_path / "hook-retirement", c.Infra.MakeProfile.STANDALONE
-        )
-        hook = root / ".git" / "hooks" / "pre-commit"
-        hook.parent.mkdir(parents=True, exist_ok=True)
-        hook.write_text(
-            "#!/bin/sh\n"
-            "# BEGIN FLEXT-INFRA SETUP: Generated by make setup (flext-infra); "
-            "rerun make setup to refresh.\n"
-            "echo managed\n"
-            "# END FLEXT-INFRA SETUP\n"
-            "echo foreign\n",
-            encoding=c.DEFAULT_ENCODING,
-        )
-        hook.chmod(0o755)
-        fake_home = tmp_path / "home"
-        fake_home.mkdir(parents=True)
-        prek = fake_home / "fake-prek"
-        prek.write_text("#!/bin/sh\nexit 0\n", encoding=c.DEFAULT_ENCODING)
-        prek.chmod(0o755)
-        mise = fake_home / "fake-mise"
-        mise.write_text(
-            "#!/bin/sh\n"
-            'case "$*" in\n'
-            "  *'which prek'*) printf '%s\\n' \"$0\".fake-prek ;;\n"
-            "  *) exit 0 ;;\n"
-            "esac\n",
-            encoding=c.DEFAULT_ENCODING,
-        )
-        mise.chmod(0o755)
-        (mise.with_name("fake-mise.fake-prek")).symlink_to(prek)
-        bootstrap_env = TestsFlextInfraHookRetirement._bootstrap_stub(fake_home, mise)
-        tm.fail((root / ".github" / "scripts" / "validate-git-hook.sh").exists())
-        (root / c.Infra.CUSTOM_MAKE_FILENAME).write_text(
-            "$(file >hooks-recipe.sh,$(INSTALL_GIT_HOOKS_RECIPE))\n",
-            encoding=c.DEFAULT_ENCODING,
-        )
-        tm.ok(
-            u.Tests.run_isolated_make(
-                ["help"],
-                cwd=root,
-                env=bootstrap_env,
-            )
-        )
-        recipe = root / "hooks-recipe.sh"
-        tm.ok(recipe.is_file())
-        env = {**os.environ, **bootstrap_env, "CI": ""}
-        process = tm.ok(
-            u.Cli.run_raw(
-                ("sh", "hooks-recipe.sh"),
-                cwd=root,
-                env=env,
-                timeout=c.Infra.TIMEOUT_SHORT,
-            )
-        )
-        output = process.stdout + process.stderr
-        tm.that(output, has="hooks skipped (no validator)")
-        content = hook.read_text(encoding=c.DEFAULT_ENCODING)
-        tm.that(content, lacks="Generated by make setup (flext-infra)")
-        tm.that(content, has="echo foreign")
 
 
 class TestsFlextInfraToolchainProjection:

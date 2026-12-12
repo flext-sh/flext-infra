@@ -255,19 +255,19 @@ class FlextInfraCodemodSemanticApply(
             if observed.get(path) != content.encode(c.DEFAULT_ENCODING)
         }
         return r[p.Infra.SemanticRenamePlan].ok(
-            m.Infra.SemanticRenamePlan(
-                candidate=source_plan.candidate,
-                consumer_roots=source_plan.consumer_roots,
-                decisions=(),
-                rewires=tuple(intents),
-                rewire_sources=overlays,
-                edits=cls._rename_edits(
+            m.Infra.SemanticRenamePlan.model_validate({
+                "candidate": source_plan.candidate,
+                "consumer_roots": source_plan.consumer_roots,
+                "decisions": (),
+                "rewires": tuple(intents),
+                "rewire_sources": overlays,
+                "edits": cls._rename_edits(
                     u.Infra.candidate_python_sources(
                         source_plan.candidate, source_plan.candidate.inputs
                     ),
                     source_plan.candidate.updates,
                 ),
-            )
+            })
         )
 
     @classmethod
@@ -907,10 +907,10 @@ class FlextInfraCodemodSemanticApply(
             planned = cls.build_rename_plan(
                 root,
                 workspace,
-                m.Infra.SemanticRenameSelections(
-                    decisions=tuple(selections),
-                    consumer_roots=source_plan.consumer_roots,
-                ),
+                m.Infra.SemanticRenameSelections.model_validate({
+                    "decisions": tuple(selections),
+                    "consumer_roots": source_plan.consumer_roots,
+                }),
                 source_plan=source_plan,
             )
             if planned.failure:
@@ -1400,29 +1400,42 @@ class FlextInfraCodemodSemanticApply(
             The original source closure.
 
         """
+        projects = tuple(
+            project
+            for scope in scopes
+            for project in (
+                u.Infra.import_project_roots(scope)
+                if (scope / c.Infra.GITMODULES).is_file()
+                else (scope,)
+            )
+        )
+        # The closed observation must cover every module the planning view can
+        # read: the rule-catalog targets and, when the workspace snapshot lists
+        # the project, its complete Python inventory (scenario data included).
+        # A narrower capture makes the first planned read of an uncaptured
+        # source fail as "uncaptured source appeared in the source scope".
+        targets = dict.fromkeys(
+            project.resolve() / target
+            for project in projects
+            for target in u.Infra.ast_grep_scan_targets(project.resolve())
+        )
+        if snapshot is not None:
+            targets.update(
+                dict.fromkeys(
+                    path
+                    for project in projects
+                    for path in u.Infra.workspace_python_files(
+                        snapshot, project.resolve()
+                    )
+                )
+            )
         return FlextInfraStagedPackage.plan_sources(
             scopes[0],
             {},
             options=m.Infra.StageSourceOptions.model_validate({
                 "workspaces": scopes,
                 "snapshot": (snapshot),
-                "inputs": (
-                    tuple(
-                        cls._input_state(path, snapshot)
-                        for path in dict.fromkeys(
-                            project.resolve() / target
-                            for scope in scopes
-                            for project in (
-                                u.Infra.import_project_roots(scope)
-                                if (scope / c.Infra.GITMODULES).is_file()
-                                else (scope,)
-                            )
-                            for target in u.Infra.ast_grep_scan_targets(
-                                project.resolve()
-                            )
-                        )
-                    )
-                ),
+                "inputs": tuple(cls._input_state(path, snapshot) for path in targets),
             }),
         )
 
@@ -1747,7 +1760,9 @@ class FlextInfraCodemodSemanticApply(
                 )
             )
             snapshot = stack.enter_context(
-                u.Infra.workspace_snapshot(candidate.workspace, projects)
+                u.Infra.workspace_snapshot(
+                    candidate.workspace, projects, source_project=project
+                )
             )
             with FlextInfraRopeWorkspace.open_workspace(
                 root,

@@ -134,6 +134,13 @@ class FlextInfraModTextGateEngine:
             identity.content.decode(c.DEFAULT_ENCODING),
         )
         if recovered.failure:
+            if recovered.error_code == c.ErrorCode.VALIDATION_ERROR:
+                recovered = recovered.map_error(
+                    lambda error: (
+                        "text rule project identity is invalid TOML: "
+                        f"{identity.path}: {error}"
+                    ),
+                )
             return r[tuple[p.Infra.ModTextRule, ...]].from_failure(recovered)
         payload = u.Cli.toml_mapping_from_text(recovered.value)
         if payload is None:

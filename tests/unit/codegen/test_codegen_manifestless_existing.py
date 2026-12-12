@@ -11,7 +11,7 @@ from pathlib import Path
 
 from flext_infra import config, infra
 from flext_infra.workspace import FlextInfraWorkspaceDetector
-from tests import c, e, p, t, tm, u
+from tests import c, e, m, p, t, tm, u
 
 
 # Exemplar: conform materializes a full managed tree on disk, so the render
@@ -128,12 +128,16 @@ class TestsFlextInfraCodegenManifestlessExisting:
         for relative, content in seeded.items():
             tm.ok(u.Cli.atomic_write_text_file(root / relative, content))
         u.Tests.write_project_beads_config(root, config.Infra.name)
-        tm.ok(u.Cli.run_checked(["git", "add", "-A"], cwd=root))
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(["git", "add", "-A"], m.Cli.RunRequest(cwd=root)).map(
+                lambda _: True
+            )
+        )
+        tm.ok(
+            u.Cli.run(
                 ["git", "commit", "-q", "--no-verify", "-m", "Seed manifestless tree"],
-                cwd=root,
-            ),
+                m.Cli.RunRequest(cwd=root),
+            ).map(lambda _: True),
         )
 
     @staticmethod

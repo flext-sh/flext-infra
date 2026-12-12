@@ -216,6 +216,7 @@ __all__ = ["documented_fn", "undocumented_fn"]
         self._assert_verdict(result)
         tm.that(result.error, has="issues:")
 
+    @c.Tests.MARK.slow
     def test_no_threshold_still_reports_missing_docstrings(
         self,
         tmp_path: Path,
@@ -231,6 +232,7 @@ __all__ = ["documented_fn", "undocumented_fn"]
         self._assert_verdict(result)
         tm.that(result.error, has="issues:")
 
+    @c.Tests.MARK.slow
     def test_coverage_floor_applies_with_other_selected_checks(
         self,
         tmp_path: Path,

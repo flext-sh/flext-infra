@@ -15,11 +15,9 @@ if TYPE_CHECKING:
     from flext_infra.refactor._wrapper.rewrite import FlextInfraRefactorWrapperRewrite
 
 
-__all__: tuple[str, ...] = ("FlextInfraRefactorWrapperRewrite",)
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextInfraRefactorWrapperRewrite": ".rewrite",
+}
+__all__ = ("FlextInfraRefactorWrapperRewrite",)
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {"FlextInfraRefactorWrapperRewrite": ".rewrite"},
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

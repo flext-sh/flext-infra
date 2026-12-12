@@ -112,9 +112,14 @@ Infra:
     # One probe imports a whole package; a project whose import is slower
     # declares its own deadline under the same key.
     fresh_import_timeout_seconds: 60
-    # Protected-edit lint snapshots run their gate subprocesses in this many
-    # threads per level (paths, then gates per level); pyrefly keeps its own
-    # resource-limited deadline, so the bound caps concurrent type checkers.
+    # A package import loads its own modules only; the budget bounds the
+    # modules one probe import may add, so an eager part or a heavy library
+    # pulled at import time fails the gate instead of hiding.
+    fresh_import_max_modules: 400
+    # Protected-edit lint snapshots request this many threads (paths, then
+    # gates per level); the execution_budget caps the request, and the nested
+    # level gets only what the outer level leaves of max_parallel. Pyrefly
+    # keeps its own resource-limited deadline.
     lint_snapshot_workers: 4
 
     # Per-module scc code-LOC ceiling of authored modules, enforced by the
@@ -299,13 +304,13 @@ Infra:
       # (mappings merge). Remove an entry once its fix ages past the cooldown.
       dependency_cooldown_exceptions:
         soupsieve: GHSA-mmhr-3c5m-f64f
-      # Native uv default on Linux/macOS: copy-on-write clone from the uv cache.
-      # The cache (~/.cache/uv) and the checkouts share one btrfs filesystem
-      # here, so `copy` duplicated about 1 GB per environment, twice per upg,
-      # and pushed setup past its bound under load (flext-r3rs4). uv falls back
-      # to copy with its own warning where the cache lives on another
-      # filesystem; that project then declares its measured override.
-      uv_link_mode: clone
+      # Copy keeps each environment's package inodes independent of the uv cache.
+      # uv clone may fall back to hardlinks, so another install can change
+      # nlink/ctime during an authenticated read. Copy previously duplicated
+      # about 1 GB per environment, twice per upg, on the shared btrfs cache
+      # and exceeded setup's bound under load (flext-r3rs4). Keep the cache
+      # and existing bounds; qualify the copy cost through native setup.
+      uv_link_mode: copy
       editable_sources: {}
       uv_environments: [ "sys_platform == 'linux'", "sys_platform == 'darwin'" ]
       # Security floors become [tool.uv] constraint-dependencies in every
@@ -334,7 +339,7 @@ Infra:
       # override-dependencies bind only this project's own resolution, never
       # the metadata an installer of this distribution resolves.
       uv_override_dependencies:
-      - rope @ git+https://github.com/marlon-costa-dc/rope.git@1745c16c46142a7580c848d24fe4978c3022bbd9
+      - rope @ git+https://github.com/marlon-costa-dc/rope.git@29730e558b185e4db44216ba43f0270547906e8b
       # Moving selectors consumed by generated .mise.toml and CI. Only
       # `make upg` resolves them to the newest release and writes mise.lock;
       # setup installs exactly what the committed lock pins, and only these
@@ -353,7 +358,7 @@ Infra:
       # from the artifact when the upstream registry publishes none.
       # Base toolchain: only what this generator's own verbs run (python, the
       # self-managed mise, uv, direnv, taplo, ast-grep, gitleaks, scc, qlty,
-      # jscpd, waza, prek, gh, bd). A project that needs more
+      # jscpd, waza, prek, gh, bd, rtk). A project that needs more
       # (kubectl, helm, kind, kubeconform, go, ...) declares them as additions
       # in its own config/codegen.yaml under Infra.codegen.toolchain.tools;
       # the config loader concatenates them onto this base. The library never
@@ -453,7 +458,6 @@ Infra:
           binary: prek
           arguments: [ --version ]
           pattern: "^prek {version}$"
-      # The declared GitHub credential command (make.github_credential_command).
       - name: gh
         version: latest
         version_probe:
@@ -474,6 +478,17 @@ Infra:
           binary: bd
           arguments: [ version ]
           pattern: "^bd version {version} "
+      # Command and output economy layer the agents run (agents ADR-0016;
+      # FLEXT ADR-025 amendment 2026-12-12). Releases are `v`-tagged.
+      - name: rtk
+        selector: github:rtk-ai/rtk
+        version: latest
+        version_prefix: v
+        form: table
+        version_probe:
+          binary: rtk
+          arguments: [ --version ]
+          pattern: "^rtk {version}$"
       # Pins layered over the tools table by the override files.
       tool_version_pins: {}
       # False keeps Python resolution and installation on precompiled builds:
@@ -530,9 +545,10 @@ Infra:
         # bd is a project tool (toolchain.tools above), because the projected
         # .beads hooks run it under the project's Mise scope; gc stays a host
         # tool that no project .mise.toml declares.
-        # The city owns the endpoint; a repository declares only that it
-        # inherits one. Both values are rendered into .beads/config.yaml as
-        # gc.endpoint_origin / gc.endpoint_status.
+        # For an opted-in Gas City repository the city owns the endpoint and
+        # the repository declares only that it inherits one. Both values are
+        # rendered into .beads/config.yaml as gc.endpoint_origin /
+        # gc.endpoint_status only when `repository.gascity_enabled` is true.
         endpoint_origin: inherited_city
         endpoint_status: verified
         # Issue types every governed ledger must know, unioned with each
@@ -558,9 +574,13 @@ Infra:
         - startup-health-episode
         - op
         # Ledger scalars rendered into .beads/config.yaml. Change them here.
-        # Per-repo override of Gas City participation is workspace.yaml
-        # `gascity_enabled` (flips dolt.auto-start and omits gc.*). Never edit
-        # the projection `.beads/config.yaml`.
+        # Gas City participation is opt-in only: a repository that uses Gas
+        # City declares `repository.gascity_enabled: true` in its own
+        # config/codegen.yaml, which adds the gc.* endpoint mirror,
+        # dolt.auto-start: false, dolt.mode and the nested event-flush switch.
+        # Without that declaration the projection carries only the bd keys and
+        # no Gas City endpoint is presumed. Never edit the projection
+        # `.beads/config.yaml`.
         dolt_mode: server
         export_auto: false
         backup_enabled: false
@@ -630,7 +650,8 @@ Infra:
     # Nothing here catalogs organizations, and nothing resolves a provider by
     # matching a Git origin against configured rows.
     branch_policy:
-      # Pushes to these branches trigger the generated CI workflow. The renderer
+      # Pull requests into these branches trigger the generated CI workflow;
+      # their pushes run no CI (operator, 2026-12-06). The renderer
       # adds the repository's own integration branch to this list; it never
       # hardcodes a fleet branch name.
       ci_trigger_branches:
@@ -638,6 +659,11 @@ Infra:
       # The one versioned line this fleet integrates on (SSOT — no fallback
       # probe list; the model probes exactly this line against live Git).
       integration_branch: "0.12.0-dev"
+      # The generated CI runs on this schedule on the default branch and is the
+      # only writer of the shared tool cache: pull requests restore it, and the
+      # integration push runs no CI (operator, 2026-12-06). A lock change stays
+      # cold for pull requests until the next scheduled or dispatched run.
+      tool_cache_refresh_cron: "17 3 * * *"
       # WIP preservation namespaces: a push whose every remote ref falls inside
       # one runs no gate matrix at pre-push (rendered into validate-git-hook.sh).
       preservation_ref_namespaces:
@@ -729,6 +755,8 @@ Infra:
       # Whole-composition prerequisites precede every other check gate.
       # A partial inventory or any diagnostic prevents subsequent phases.
       check_prerequisite_gates: [ lint, pyrefly ]
+      # A request: the execution_budget bounds it by CPU and by the memory one
+      # whole-program type checker reserves.
       check_prerequisite_pyrefly_workers: 4
       # The public lints verb: read-only Ruff format check, Ruff lint and Pyrefly.
       lints_gates: [ format, lint, pyrefly ]
@@ -736,35 +764,40 @@ Infra:
       # Each scan batch persists its cache fragments on completion, so a run
       # killed by its budget keeps its finished batches for the next run.
       scan_batch_files: 64
-      # Host admission and run limits of every public verb (ADR-032): on the
-      # shared host a verb refuses to start while the 5-minute load average
-      # exceeds max_load5, and each recipe runs in a cgroup scope bounded by
-      # memory_limit_gb and max_processes CPUs. overrides declares an explicit
-      # exception per public verb. Every verb runs at idle CPU and IO weight,
-      # so agents use light processes instead of waiting for the load.
+      # Host admission and run limits of every public verb (ADR-032): no verb
+      # refuses on load. Heavy routes wait in the per-host FIFO gate queue
+      # (Infra.gate_admission, bounded by Infra.execution_budget), whose width
+      # follows the ADR-0044 host pressure snapshot that ai-hub's host budget
+      # owner writes; the verb exports it when the file exists and the queue
+      # resolves the same pressure_file under the state home otherwise (a
+      # missing snapshot logs one WARNING and admits). max_processes sizes each
+      # recipe's Python worker pools and is bounded by
+      # execution_budget.max_parallel. overrides declares an explicit exception
+      # per public verb.
+      # Operator order 2026-12-08: no recipe is ever wrapped in
+      # `systemd-run --user`; doing it is a grave offense, so there is no
+      # cgroup scope, no MemoryMax and no CPUQuota here.
       admission:
         # Operator 2026-11-19 (flext-lgbai): every real checkout keeps the
-        # load gate; only the test fabric renders fixture projects with false.
+        # wait; only the test fabric renders fixture projects with false.
         host_load_gate: true
-        max_load5: 20
-        memory_limit_gb: 5
         max_processes: 2
-        # Operator 2026-11-22: load above the limit is never a reason to stop;
-        # only the heavy full forms are refused there. Every other verb always
-        # starts and runs under the idle-priority run limits.
-        gated_verbs: [check-full, tests-full, mod-full]
-        refusal_guidance:
-        - Do not wait for the load to drop; run the lighter form now, it runs at idle priority.
-        - Prefer make tests (incremental Testmon) over make tests-full; run tests-full only occasionally.
-        - Prefer a narrow make mod RULES=<rule ids> over a full make mod, and make check over the on-demand make check-full.
-        - Use at most 2 workers and never run heavy verbs in parallel across lanes.
-        - A verb exception is a declared make.admission.overrides entry in the config SSOT, never a local edit or an environment bypass.
+        # Operator 2026-12-10: the queue waits on pressure, nothing refuses.
+        pressure_file: ai-hub/host-pressure.json
+        # ADR-032 amendment 2026-12-11 item 3: the generated commit hook passes
+        # variable=value to each of its rows, so its commit-stage check and
+        # tests admit in the interactive class; every other caller is batch.
+        hook_admission:
+          variable: FLEXT_GATE_ADMISSION_CLASS
+          value: interactive
       common_arguments: [ HELP, OPTIONS ]
       examples_timeout_seconds: 120
       # Setup clones absent gitlinks submodule_jobs at a time and gives each
-      # wave of concurrent clones submodule_timeout_seconds.
+      # wave of concurrent clones submodule_timeout_seconds. Operator order
+      # 2026-12-05 (host load fix, flext-43pl9): no run exceeds parallelism 4
+      # and each recipe holds 2 CPUs, so clones run 2 at a time.
       submodule_timeout_seconds: 120
-      submodule_jobs: 8
+      submodule_jobs: 2
       # Ruff is the formatting and autofix rule. Every ruff invocation uses
       # --preview (tracker memory
       # operator-ruling-2026-10-09-authority-confirmation-0122, item 1).
@@ -814,24 +847,9 @@ Infra:
         reports_directory: .reports/tests
         config_receipts_directory: .testmondata-config
         config_insensitive_executables: [ git ]
-      # Isolated environment that runs `make upg`'s one residual flext-infra
-      # step (the Mise platform-gap repair). Native uv syncs it from the
-      # project's own frozen lock, the dependency group that pins flext-infra,
-      # without installing the project itself, so the step never imports the
-      # project's source. It lives under the project's .flext area, never in
-      # <RUNTIME_ROOT>/.venv and never in a Mise base interpreter.
-      executor_environment:
-        directory: .flext/executor
-        dependency_group: dev
       ruff_cache:
         external_storage_directory: flext/infra/ruff
       # Public verbs execute their declared operation without mode selectors.
-      # The local GitHub credential (memory github-credential-declared-sources,
-      # operator 2026-10-01): the caller's exported token, else this command
-      # when it is installed, else anonymous. Each source is selected once
-      # before any effect; a selected command that fails or prints nothing
-      # stops the network verbs, never degrading to anonymous. CI never runs it.
-      github_credential_command: [ gh, auth, token ]
       native_environment_unset:
       - MISE_PYTHON_UV_VENV_AUTO
       - UV_PROJECT
@@ -842,13 +860,20 @@ Infra:
       - UV_PYTHON_DOWNLOADS
       - UV_NO_CONFIG
       - UV_NO_SOURCES
+      - UV_NO_SOURCES_PACKAGE
+      - UV_NO_DEV
+      - UV_NO_GROUP
+      - UV_NO_DEFAULT_GROUPS
+      - UV_NO_EDITABLE
+      - UV_NO_INSTALL_PROJECT
+      - UV_NO_INSTALL_WORKSPACE
+      - UV_NO_INSTALL_LOCAL
       - UV_FROZEN
       - UV_LOCKED
       - VIRTUAL_ENV
       - PYTHONHOME
       - PYTHONPATH
       - PYTHONDONTWRITEBYTECODE
-      setup_timeout_seconds: 118
       # The check route wall-time bound is not declared here: the Makefile
       # render spec derives it from the largest declared budget of the check
       # gates (gate registry), plus the runner's forced-termination grace.
@@ -902,7 +927,21 @@ Infra:
       workflow:
       # Setup provisions before check locally, in CI and in the commit hook.
       # The hook checks in its read-only commit context (ADR-038 decision 7).
-      - { identity: setup, verb: setup, contexts: [ local, ci, pre_commit ] }
+      # ADR-038 decision 7 (amended 2026-12-05): the hook runs setup only when the
+      # commit changes any setup input (locks, toolchain, setup recipes); CI always runs it.
+      - identity: setup
+        verb: setup
+        contexts: [ local, ci, pre_commit ]
+        pre_commit_files:
+        - '(^|/)uv\.lock$'
+        - '(^|/)mise\.lock$'
+        - '(^|/)pyproject\.toml$'
+        - '(^|/)\.mise\.toml$'
+        - '^\.gitmodules$'
+        - '(^|/)Makefile$'
+        - '(^|/)custom\.mk$'
+        - '(^|/)src/flext_infra/config/codegen\.yaml$'
+        - '(^|/)src/flext_infra/templates/project/base/(Makefile\.j2|tool_bootstrap_recipe\.j2|submodule_setup_recipe\.j2)$'
       # Initial behavioral admission requires global source evidence, not full check.
       - { identity: check-primary, verb: check, phase: primary, contexts: [ local, ci, pre_commit, pre_push ] }
       # Operator decision 2026-11-22 (supersedes the 2026-11-12 ruling): CI runs
@@ -982,7 +1021,7 @@ Infra:
       common_verb_group: development
       verbs:
       - name: setup
-        description: Install the declared frozen locks, synchronize the physical environment and configure local integrations; FLEXT=<path> reinstalls the FLEXT distributions that workspace provides as editable (local only).
+        description: Install from the frozen locks, synchronize the physical environment and configure local integrations. For editable FLEXT distributions, set FLEXT to the workspace that provides them. This option is local only.
         arguments: [ FLEXT, RECREATE ]
       - name: upg
         description: Resolve declared dependency and tool updates and publish their resolution metadata and locks.
@@ -997,11 +1036,12 @@ Infra:
       - name: lints
         description: Read-only fast format, lint and type check of this repository (Ruff format check, Ruff lint and Pyrefly) without convergence, generation or tests.
       - name: tests
-        description: Run native incremental tests through the persistent Testmon selection.
+        description: Run the native incremental Testmon selection. Set TESTS to space-separated paths or pytest node IDs under the test root to run exactly those tests, including slow cases, with the same test and suite time limits.
+        arguments: [ TESTS ]
       - name: tests-full
         description: Run the complete selected inventory once and record it in Testmon.
       - name: tests-harness
-        description: Run only the harness gate tests, through the persistent Testmon selection, under the harness that provides their inputs; MARKER=<harness gate marker> narrows the run to one.
+        description: Run only harness gate tests with the harness that provides their inputs. Keep the persistent Testmon selection. Set MARKER to restrict the run to one harness gate.
         arguments: [ MARKER ]
       - name: help
         description: Discover the declared public interface without effects.
@@ -1107,7 +1147,6 @@ Infra:
     - { name: package-lock.json, is_dir: false, vscode_exclude: false, watch_exclude: false, gitignore: false, resolver_owned: true }
     - { name: venv, source_scan_ignore: true, analysis_exclude: true }
     # Gitignore-only entries; they feed no other projection.
-    - { name: .flext-sync.lock, is_dir: false, vscode_exclude: false, watch_exclude: false }
     - { name: .sync.lock, is_dir: false, vscode_exclude: false, watch_exclude: false }
     # pytest-testmon's native checkout-root database and its SQLite WAL/SHM
     # siblings: local state, never tracked.
@@ -1221,6 +1260,8 @@ Infra:
       # Layer composition appends pairs; the final occurrence replaces the whole value.
       # Environment tokens resolve against the opened workspace or standalone checkout.
       runtime_environment_token: '${runtimeEnvironment}'
+      # These consumers resolve raw paths and do not expand VS Code variables.
+      relative_runtime_keys: [ pyrefly.lspPath ]
       settings:
       - [ python-envs.workspaceSearchPaths, [ ./.venv ] ]
       - [ terminal.integrated.env.linux, { PATH: '${runtimeEnvironment}/bin:${env:PATH}', VIRTUAL_ENV: '${runtimeEnvironment}' } ]
@@ -1538,10 +1579,10 @@ Infra:
         # re-sync; declared here so every projected project keeps it.
         - editables>=0.6
         - pymdown-extensions
-        # 1.5.0 is not yet qualified against the FLEXT generic type aliases
-        # (nested RootModel bases, inherited model_validate_json): flext-5dbxq.7
-        # owns the adaptation. Keep the last green checker until then.
-        - pyrefly>=1.2.0,<1.5
+        # Qualify the resolved checker against FLEXT generic type aliases
+        # (nested RootModel bases, inherited model_validate_json); flext-5dbxq.7
+        # owns any required adaptation before integration.
+        - pyrefly>=1.5.0,<1.6
         - pytest>=9.1.1
         - hypothesis
         - pytest-asyncio
@@ -1550,7 +1591,6 @@ Infra:
         - pytest-markdown-docs
         - pytest-randomly>=4.1.0
         - pytest-reportlog
-        - pytest-testmon>=2.2.0
         - pytest-timeout
         - pytest-xdist
         - platformdirs>=4.12.0
@@ -2219,6 +2259,12 @@ Infra:
         # clean-machine images validating bootstrap and make verbs everywhere.
         .github/workflows/ci-matrix.yml:
           source: base/.github/workflows/ci-matrix.yml.j2
+          requires_artifacts:
+          - tests/fixtures/ci/docker/ubuntu.Dockerfile
+          - tests/fixtures/ci/docker/debian.Dockerfile
+          - tests/fixtures/ci/docker/fedora.Dockerfile
+          - tests/fixtures/ci/docker/alpine.Dockerfile
+          - tests/fixtures/ci/docker/arch.Dockerfile
           # The manual dispatch matrix is projected to EVERY
           # repository (root and members alike); dispatch-only, never bound
           # to the integration line.
@@ -2408,6 +2454,7 @@ Infra:
             policy: full
         Makefile:
           source: base/Makefile.j2
+          requires_artifacts: [ .mise.toml, .envrc ]
           # The generic conform engine is the single Makefile owner for every
           # profile; every profile renders the same local verb bodies. A
           # project never owns a verb: customisation lives exclusively in
@@ -2427,12 +2474,12 @@ Infra:
           # policy: no ignore_errors, unapproved Ruff ignore or relaxed strictness.
           enforce: [ ENFORCE-020 ]
           # CUSTOM vs MANAGED (humans read comments; this block is the owner):
-          #   conflict_sections = MANAGED tables (template wins on make check)
+          #   conflict_sections = MANAGED TOML paths (owner wins on make check)
           #   preserve_project_keys = CUSTOM [project] keys (live wins on merge)
           #   [project] keys the template writes that are not in preserve_project_keys
           #     (requires-python) are MANAGED; live dependencies stay CUSTOM and
           #     the profile rows are seeded beside them
-          #   [tool.*] absent from conflict_sections (bandit, …) is CUSTOM
+          #   tool paths outside conflict_sections (bandit, …) are CUSTOM
           ownership:
             owner: codegen
             policy: merge
@@ -2440,13 +2487,17 @@ Infra:
             - build-system
             - dependency-groups
             - tool.pytest.ini_options
-            - tool.uv
             - tool.uv.environments
             - tool.uv.link-mode
             - tool.uv.package
             - tool.uv.constraint-dependencies
             - tool.uv.override-dependencies
+            - tool.uv.exclude-dependencies
+            - tool.uv.exclude-newer
+            - tool.uv.exclude-newer-package
+            - tool.uv.required-version
             - tool.uv.workspace.members
+            - tool.uv.workspace.exclude
             # Build targets and uv cache keys derive entirely from the packaging
             # declarations (ensure_packaging + template): a retired entry such as
             # a force-included package copy must leave on the next gen instead of

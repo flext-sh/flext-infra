@@ -19,7 +19,7 @@ from pathlib import Path
 
 from packaging.utils import NormalizedName, canonicalize_name
 
-from flext_infra import c, config, m, p, r, u
+from flext_infra import c, codegen, config, m, p, r, u
 from flext_infra.workspace import (
     FlextInfraBindingService,
     FlextInfraWorkspaceDetector,
@@ -177,7 +177,8 @@ class FlextInfraWorkspaceFlextEditable:
         never discovers project configuration (``--no-config``): any
         ``[tool.uv] override-dependencies``, including the FLEXT workspace's
         own, would replace these explicit editable requests with the
-        overridden git source. The binding is path-based
+        overridden git source. The explicit link mode still follows the consumer's
+        configured policy. The binding is path-based
         (``c.Infra.FLEXT_EDITABLE_BUILD_SETTING``) so static resolvers see the
         source, never an import-hook finder only the interpreter follows.
 
@@ -186,12 +187,24 @@ class FlextInfraWorkspaceFlextEditable:
             otherwise.
 
         """
-        installed = u.Cli.run_live(
+        inputs = u.Infra.load_codegen_inputs(runtime_root)
+        if inputs.failure:
+            return r[bool].from_failure(inputs)
+        workspace = FlextInfraWorkspaceDetector.load_workspace_spec(
+            runtime_root, inputs=inputs.value
+        )
+        if workspace.failure:
+            return r[bool].from_failure(workspace)
+        installed = u.Cli.run(
             (
                 str(uv),
                 "pip",
                 "install",
                 "--no-config",
+                "--link-mode",
+                codegen.FlextInfraCodegenConform.Generate.link_mode(
+                    workspace.value.repository, inputs.value.spec.toolchain
+                ),
                 "--reinstall",
                 "--refresh",
                 "--python",
@@ -205,8 +218,11 @@ class FlextInfraWorkspaceFlextEditable:
                     for argument in ("--editable", str(source))
                 ),
             ),
-            cwd=runtime_root,
-            timeout=c.Infra.TIMEOUT_LONG,
+            m.Cli.RunRequest(
+                output=c.Cli.ProcessOutputMode.INHERIT,
+                cwd=runtime_root,
+                timeout=c.Infra.TIMEOUT_LONG,
+            ),
         )
         if installed.failure:
             return r[bool].from_failure(installed)
@@ -250,10 +266,13 @@ class FlextInfraWorkspaceFlextEditable:
             bound = cls._bind_editables(runtime_root, sources, python=python, uv=uv)
             if bound.failure:
                 return bound
-        checked = u.Cli.run_live(
+        checked = u.Cli.run(
             (str(uv), "pip", "check", "--python", python),
-            cwd=runtime_root,
-            timeout=c.Infra.TIMEOUT_LONG,
+            m.Cli.RunRequest(
+                output=c.Cli.ProcessOutputMode.INHERIT,
+                cwd=runtime_root,
+                timeout=c.Infra.TIMEOUT_LONG,
+            ),
         )
         if checked.failure:
             return r[bool].from_failure(checked)

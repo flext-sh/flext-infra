@@ -338,17 +338,21 @@ class FlextInfraConstantsDocs:
         "validate",
     })
     DOCS_CONFIG_FILENAME: ClassVar[str] = "docs_config.json"
-    # Structured docs reports: the only report files the audit and validate
-    # phases publish, and the only ones generated CI dumps and uploads.
+    # Structured docs reports: the report files the docs phases publish,
+    # and the only ones generated CI dumps and uploads.
     DOCS_AUDIT_SUMMARY_FILENAME: ClassVar[str] = "audit-summary.json"
     DOCS_AUDIT_REPORT_FILENAME: ClassVar[str] = "audit-report.md"
     DOCS_VALIDATE_SUMMARY_FILENAME: ClassVar[str] = "validate-summary.json"
     DOCS_VALIDATE_REPORT_FILENAME: ClassVar[str] = "validate-report.md"
+    DOCS_BUILD_SUMMARY_FILENAME: ClassVar[str] = "build-summary.json"
+    DOCS_BUILD_REPORT_FILENAME: ClassVar[str] = "build-report.md"
     DOCS_STRUCTURED_REPORT_FILENAMES: ClassVar[tuple[str, ...]] = (
         DOCS_AUDIT_SUMMARY_FILENAME,
         DOCS_AUDIT_REPORT_FILENAME,
         DOCS_VALIDATE_SUMMARY_FILENAME,
         DOCS_VALIDATE_REPORT_FILENAME,
+        DOCS_BUILD_SUMMARY_FILENAME,
+        DOCS_BUILD_REPORT_FILENAME,
     )
     DOCS_INSECURE_WEB_SCHEME: ClassVar[str] = "http"
     DOCS_SECURE_WEB_SCHEME: ClassVar[str] = "https"
@@ -367,6 +371,9 @@ class FlextInfraConstantsDocs:
         "from the workspace root. -->"
     )
     "First line of a member guide projected from the workspace source."
+    DOCS_PROJECTION_DIGEST_PREFIX: ClassVar[str] = "<!-- Projection digest: sha256:"
+    "Third line of a member guide: the digest of its bytes without this line."
+    DOCS_PROJECTION_DIGEST_SUFFIX: ClassVar[str] = "; a hand edit fails make check. -->"
     PYTHON_FENCE_RUFF_EXTEND_IGNORE: ClassVar[Sequence[str]] = (
         # A documentation example's lines are its content: an import-only block
         # shows the API to use or avoid, a repeated name contrasts good and bad.

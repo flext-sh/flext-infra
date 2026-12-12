@@ -31,10 +31,11 @@ def _run_make_help(
 
     """
     process = tm.ok(
-        u.Cli.run_raw(
+        u.Cli.run(
             [c.Infra.MAKE, "--no-print-directory", "help", *extra_args],
-            cwd=project_root,
-            options=m.Cli.ProcessOptions(
+            m.Cli.RunRequest(
+                check=False,
+                cwd=project_root,
                 remove_env_keys=c.Infra.ORCHESTRATOR_REMOVE_ENV_KEYS,
             ),
         ),
@@ -218,10 +219,11 @@ class TestsFlextInfraCodegenMakeVerbs:
 
         hostile_env = {"MAKEFLAGS": "FORBIDDEN_VAR=hostile"}
         process = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [c.Infra.MAKE, "--no-print-directory", "help"],
-                cwd=project_root,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=project_root,
                     env=hostile_env,
                     remove_env_keys=tuple(
                         key
@@ -310,22 +312,17 @@ class TestsFlextInfraCodegenMakeVerbs:
 
         tm.that(
             makefile,
-            has=(
-                "upg: _builtin_require_workspace _builtin_require_github_credential "
-                "_upg_toolchain"
-            ),
+            has="upg: _builtin_require_workspace _upg_toolchain",
+            lacks="_builtin_require_github_credential",
         )
         # A fresh checkout is trusted before anything resolves a Mise-managed
-        # executable; the credential command runs only in the reread Makefile.
+        # executable.
         tm.that(makefile, has="setup: _setup_trust")
         tm.that(makefile, has="_setup_trust: _builtin_require_workspace\n")
         tm.that(makefile, has="_setup_provision: _bootstrap_setup_tools\n")
         tm.that(
             makefile,
-            has=(
-                "_bootstrap_setup_tools: _builtin_require_workspace "
-                "_builtin_require_github_credential\n"
-            ),
+            has=("_bootstrap_setup_tools: _builtin_require_workspace\n"),
         )
         tm.that(makefile, has="ifneq ($(MAKECMDGOALS),help)")
         tm.that(makefile, has="_builtin-check: _builtin_check_all")

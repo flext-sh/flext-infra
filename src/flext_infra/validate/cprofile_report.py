@@ -11,6 +11,7 @@ import os
 import pstats
 import re
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Literal, Self, override
 
@@ -48,8 +49,11 @@ class FlextInfraCProfileReport(s[bool]):
     ] = None
 
     @classmethod
-    def report_capture(cls, profile: Path) -> None:
-        """Emit the configured bounded report for one immutable native capture.
+    def prepare_capture(cls, profile: Path) -> Callable[[], None]:
+        """Admit an immutable capture and return its bounded report publication.
+
+        Returns:
+            The report publication using the admitted capture and settings.
 
         Raises:
             ValueError: If the capture has no authenticated repository owner.
@@ -61,21 +65,33 @@ class FlextInfraCProfileReport(s[bool]):
             raise ValueError(msg)
         output = profile.with_suffix(".summary.txt")
         policy = config.Infra.tooling.tools.pytest
-        cls(
+        report = cls(
             repository_root=root,
             profile=profile,
             output=output,
             sort=policy.profile_sort,
             limit=policy.profile_limit,
-        ).execute().unwrap()
-        sys.stderr.write(output.read_text(encoding="utf-8"))
+        )
+
+        def publish() -> None:
+            report.execute().unwrap()
+            sys.stderr.write(output.read_text(encoding="utf-8"))
+
+        return publish
 
     @m.model_validator(mode="after")
     def _validate_report_paths(self) -> Self:
-        """Confine report paths to their repository or authenticated Git owner.
+        """Admit report paths after native model validation.
 
         Returns:
             The resulting ``Self``.
+
+        """
+        self._admit_report_paths()
+        return self
+
+    def _admit_report_paths(self) -> None:
+        """Confine report paths to their repository or authenticated Git owner.
 
         Raises:
             ValueError: If cProfile path must stay under.
@@ -101,7 +117,6 @@ class FlextInfraCProfileReport(s[bool]):
             except ValueError as exc:
                 msg = f"cProfile input must stay under {profile_root}: {self.profile}"
                 raise ValueError(msg) from exc
-        return self
 
     def _run_profiles(self) -> tuple[Path, ...]:
         """Validate run identity and artifact digests without consulting latest.
@@ -369,10 +384,11 @@ class FlextInfraCProfileReport(s[bool]):
             The resulting ``p.Result[bool]``.
 
         """
-        if not self.profile.is_file():
-            return r[bool].fail(f"cProfile artifact does not exist: {self.profile}")
-        stream = io.StringIO()
         try:
+            self._admit_report_paths()
+            if not self.profile.is_file():
+                return r[bool].fail(f"cProfile artifact does not exist: {self.profile}")
+            stream = io.StringIO()
             self._render_profiles(stream)
             self.output.parent.mkdir(parents=True, exist_ok=True)
         except (OSError, ValueError) as failure:

@@ -95,7 +95,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
             A header edit retaining the payload body and its lexical references.
 
         """
-        wrapper = MetadataWrapper(cst.parse_module(source))
+        wrapper = MetadataWrapper(cst.parse_module(source), unsafe_skip_copy=True)
         declaration = next(
             node
             for node, span in wrapper.resolve(PositionProvider).items()

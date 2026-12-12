@@ -86,17 +86,20 @@ class TestsFlextInfraCodegenArtifactSsot:
     def test_configuration_load_never_starts_the_graph_engine() -> None:
         """A fresh process validates the whole configuration without NetworkX."""
         loaded = tm.ok(
-            u.Cli.capture([
-                sys.executable,
-                "-I",
-                "-c",
-                (
-                    "import sys\n"
-                    "from flext_infra import config\n"
-                    "config.Infra.codegen.templates.entries\n"
-                    "print('networkx' in sys.modules)"
-                ),
-            ])
+            u.Cli.run(
+                [
+                    sys.executable,
+                    "-I",
+                    "-c",
+                    (
+                        "import sys\n"
+                        "from flext_infra import config\n"
+                        "config.Infra.codegen.templates.entries\n"
+                        "print('networkx' in sys.modules)"
+                    ),
+                ],
+                m.Cli.RunRequest(),
+            ).map(lambda output: output.stdout.strip())
         )
         tm.that(loaded, eq="False")
 
@@ -181,19 +184,11 @@ class TestsFlextInfraCodegenArtifactSsot:
     def test_ignore_artifacts_are_exact_projection(
         codegen: p.Infra.CodegenConfigSpec,
     ) -> None:
-        """Preserve configured order, then ignore the executor's state directory.
-
-        Setup keeps the executor environment and its publication and lifecycle
-        locks in one runtime state directory; none of it is source.
-        """
-        state = codegen.make.executor_environment.directory.parent.as_posix()
-        expected = (
-            *(
-                f"{artifact.name}/" if artifact.is_dir else artifact.name
-                for artifact in codegen.artifacts
-                if artifact.gitignore and not artifact.generated_source
-            ),
-            f"/{state}/",
+        """Project the configured gitignored artifacts in their declared order."""
+        expected = tuple(
+            f"{artifact.name}/" if artifact.is_dir else artifact.name
+            for artifact in codegen.artifacts
+            if artifact.gitignore and not artifact.generated_source
         )
         tm.that(codegen.gitignore_artifact_patterns, eq=expected)
         tm.that(len(expected), eq=len(set(expected)))

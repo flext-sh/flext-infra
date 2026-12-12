@@ -233,7 +233,10 @@ class FlextInfraApplyRenames:
             )
         if params.text_globs:
             text_states, text_scanned = FlextInfraCodemodRenameSources.inventory(
-                snapshot.members, params, python_sources=False
+                snapshot.members,
+                params,
+                python_sources=False,
+                exclusions=exclusions,
             )
             states.update(
                 (path, state.model_copy(update={"content": overrides[path]}))

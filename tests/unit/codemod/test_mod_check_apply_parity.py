@@ -92,18 +92,18 @@ class TestsFlextInfraModCheckApplyParity:
         return root, source
 
     @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("mode", ["--check", "--apply"])
+    @c.Tests.MARK.parametrize("options", [("--check",), ()])
     def test_invalid_rule_fixture_stops_every_mode_before_the_scan(
         self,
         mod_workspace: Path,
         capsys: t.Tests.CaptureFixture[str],
-        mode: str,
+        options: tuple[str, ...],
     ) -> None:
         """Inspection fails on a rule whose fixture fails, exactly like apply."""
         self._declare_catalog(mod_workspace, invalid_fixture=True)
         sample = mod_workspace / "sample.py"
         before = sample.read_bytes()
-        exit_code, console = self._run(mod_workspace, capsys, mode)
+        exit_code, console = self._run(mod_workspace, capsys, *options)
         tm.that(exit_code, ne=0, msg=console)
         tm.that(console, has="mod: validate ast-grep rule fixtures")
         tm.that(console, lacks="mod: ast-grep scan providers")
@@ -127,20 +127,21 @@ class TestsFlextInfraModCheckApplyParity:
         tm.that(source.read_bytes(), eq=original)
 
     @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("mode", ["--check", "--apply"])
+    @c.Tests.MARK.parametrize("options", [("--check",), ()])
     def test_rule_selection_does_not_plan_module_naming(
         self,
         tmp_path: Path,
         capsys: t.Tests.CaptureFixture[str],
-        mode: str,
+        options: tuple[str, ...],
     ) -> None:
         """One selected rule runs alone: the unselected naming campaign stays out."""
         root, source = self._split_module_workspace(tmp_path)
         self._declare_catalog(root, invalid_fixture=False)
         original = source.read_bytes()
-        exit_code, console = self._run(root, capsys, mode, "--rule-ids", self._RULE_ID)
+        exit_code, console = self._run(
+            root, capsys, *options, "--rule-ids", self._RULE_ID
+        )
+        tm.that(exit_code, eq=0, msg=console)
         tm.that(console, lacks="mod: rename module", msg=console)
         tm.that(console, lacks="pending module rename(s)")
         tm.that(source.read_bytes(), eq=original)
-        if mode == "--check":
-            tm.that(exit_code, eq=0, msg=console)

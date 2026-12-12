@@ -49,7 +49,7 @@ class FlextInfraCli(FlextInfraCliDispatchService):
         return FlextInfraPytestClock.profile_command(
             lambda: FlextInfraCli().main(cli_args),
             output,
-            after_profile=validate.FlextInfraCProfileReport.report_capture,
+            prepare_profile=validate.FlextInfraCProfileReport.prepare_capture,
         )
 
 

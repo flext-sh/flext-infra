@@ -20,16 +20,16 @@
   Generators, Typing :: Typed
 - Project class: `infra`
 - Keywords: `automation`, `codegen`, `flext`, `infrastructure`, `tooling`
-- Main facades: `FlextInfra`, `FlextInfraCli`, `FlextInfraConfig`,
-  `FlextInfraConstants`, `FlextInfraFlextInfraConfig`, `FlextInfraFlextInfraConform`,
-  `FlextInfraFlextInfraCprofile`, `FlextInfraFlextInfraPreview` (+13 more)
-- Alias exports: `c`, `d`, `e`, `h`, `m`, `p`, `r`, `s`, `t`, `u`, `x`
-- Public symbol exports: `FlextInfra`, `FlextInfraCli`, `FlextInfraConfig`,
-  `FlextInfraConstants`, `FlextInfraFlextInfraConfig`, `FlextInfraFlextInfraConform`,
-  `FlextInfraFlextInfraCprofile`, `FlextInfraFlextInfraPreview`,
-  `FlextInfraFlextInfraPytest`, `FlextInfraGitService` (+14 more)
+- Main facades: `FlextInfraConfig`, `FlextInfraSettings`, `FlextInfra`,
+  `FlextInfraServiceBase`, `FlextInfraProjectSelectionServiceBase`, `FlextInfraCli`,
+  `FlextInfraFlextInfraConfig`, `FlextInfraFlextInfraConform` (+13 more)
+- Alias exports: `s`, `c`, `m`, `p`, `t`, `u`, `d`, `e`, `h`, `r`, `x`
+- Public symbol exports: `FlextInfraConfig`, `config`, `FlextInfraSettings`, `settings`,
+  `FlextInfra`, `infra`, `FlextInfraServiceBase`,
+  `FlextInfraProjectSelectionServiceBase`, `FlextInfraCli`, `FlextInfraFlextInfraConfig`
+  (+14 more)
 - Exported module shortcuts: *none*
-- Generated module pages: `20`
+- Generated module pages: `22`
 
 ## Next Pages
 

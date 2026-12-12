@@ -223,6 +223,11 @@ class FlextInfraProtocolsGit(
             """Whether the worktree is locked."""
             ...
 
+        @property
+        def prunable(self) -> t.NonEmptyStr | None:
+            """Git reason for a stale registration; absent when healthy."""
+            ...
+
     @runtime_checkable
     class GitWorktreeListReport(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
@@ -504,12 +509,22 @@ class FlextInfraProtocolsGit(
 
         @property
         def regenerable_bytecode(self) -> int:
-            """Bytecode removed beside its tracked source."""
+            """Bytecode removed beside its Python source."""
             ...
 
         @property
         def regenerable_cache(self) -> int:
             """Files removed under an authenticated cache tag."""
+            ...
+
+        @property
+        def regenerable_declared(self) -> int:
+            """Ignored files covered by the project declaration."""
+            ...
+
+        @property
+        def retained_elsewhere(self) -> int:
+            """Ignored copies and links retained outside the lane."""
             ...
 
         @property

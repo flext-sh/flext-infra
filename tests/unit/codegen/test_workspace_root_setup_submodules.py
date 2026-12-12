@@ -11,8 +11,6 @@ import shlex
 import shutil
 from pathlib import Path
 
-import pytest
-
 from flext_infra import config
 from tests import c, m, p, tm, u
 
@@ -24,7 +22,11 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
 
     @staticmethod
     def _git_stdout(repository: Path, *args: str) -> str:
-        process = tm.ok(u.Cli.run_raw([c.Infra.GIT, *args], cwd=repository))
+        process = tm.ok(
+            u.Cli.run(
+                [c.Infra.GIT, *args], m.Cli.RunRequest(check=False, cwd=repository)
+            )
+        )
         tm.ok(u.Cli.process_succeeded(process.outcome))
         return process.stdout.strip()
 
@@ -35,17 +37,25 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
         )
 
     @staticmethod
-    def _run_setup(workspace: Path, env: dict[str, str]) -> p.Cli.CommandOutput:
+    def _run_make(
+        workspace: Path,
+        env: dict[str, str],
+        *args: str,
+    ) -> p.Cli.CommandOutput:
+        native_make = tm.not_none(shutil.which(c.Infra.MAKE, path=os.defpath))
         return tm.ok(
-            u.Cli.run_raw(
-                ["make", "_builtin_setup_submodules"],
-                cwd=workspace,
-                options=m.Cli.ProcessOptions(env=env),
+            u.Cli.run(
+                [native_make, *args],
+                m.Cli.RunRequest(check=False, cwd=workspace, env=env),
             ),
         )
 
-    @staticmethod
-    def _render_repository_root_makefile(tmp_path: Path) -> str:
+    @classmethod
+    def _run_setup(cls, workspace: Path, env: dict[str, str]) -> p.Cli.CommandOutput:
+        return cls._run_make(workspace, env, "_builtin_setup_submodules")
+
+    @classmethod
+    def _render_repository_root_makefile(cls, tmp_path: Path) -> str:
         root_repository = u.Tests.repository_ref("flext")
         member = u.Tests.repository_ref(
             "flext-core",
@@ -57,15 +67,15 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
             project=u.Tests.project_spec("flext"),
             subprojects=(member,),
         )
-        rendered: str = u.Tests.conform_makefile_text(
-            tmp_path / "render-root",
-            workspace,
-        )
+        render_root = tmp_path / "render-root"
+        render_root.mkdir()
+        cls._write_member_package(render_root / member.path)
+        u.Tests.initialize_git_repo(render_root)
+        rendered: str = u.Tests.conform_makefile_text(render_root, workspace)
         return rendered
 
     @staticmethod
-    def _create_member_origin(tmp_path: Path) -> Path:
-        member = tmp_path / "member-source"
+    def _write_member_package(member: Path) -> None:
         member.mkdir()
         (member / c.PYPROJECT_FILENAME).write_text(
             "[project]\nname = 'flext-core'\nversion = '0.1.0'\n"
@@ -80,28 +90,37 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
             "from __future__ import annotations\n\n__all__: list[str] = []\n",
             encoding="utf-8",
         )
+
+    @classmethod
+    def _create_member_origin(cls, tmp_path: Path) -> Path:
+        member = tmp_path / "member-source"
+        cls._write_member_package(member)
         u.Tests.initialize_git_repo(member)
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "checkout", "-b", "0.12.0-dev"],
-                cwd=member,
-            ),
+                m.Cli.RunRequest(cwd=member),
+            ).map(lambda _: True),
         )
-        tm.ok(u.Cli.run_checked([c.Infra.GIT, "checkout", "main"], cwd=member))
+        tm.ok(
+            u.Cli.run(
+                [c.Infra.GIT, "checkout", "main"], m.Cli.RunRequest(cwd=member)
+            ).map(lambda _: True)
+        )
         remote_root = tmp_path / "member-remote"
         remote_root.mkdir()
         origin = u.Tests.configure_local_origin(member, remote_root)
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "push", "-u", c.Infra.GIT_ORIGIN, "0.12.0-dev"],
-                cwd=member,
-            ),
+                m.Cli.RunRequest(cwd=member),
+            ).map(lambda _: True),
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "symbolic-ref", "HEAD", "refs/heads/0.12.0-dev"],
-                cwd=origin,
-            ),
+                m.Cli.RunRequest(cwd=origin),
+            ).map(lambda _: True),
         )
         return origin
 
@@ -118,7 +137,7 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
         u.Tests.copy_tracked_mise_seeds(source)
         u.Tests.initialize_git_repo(source)
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     "git",
                     "-c",
@@ -131,41 +150,48 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
                     member_origin.as_uri(),
                     "flext-core",
                 ],
-                cwd=source,
-            ),
+                m.Cli.RunRequest(cwd=source),
+            ).map(lambda _: True),
         )
         u.Tests.commit_git_changes(source, "Declare workspace project")
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "checkout", "-b", "0.12.0-dev"],
-                cwd=source,
-            ),
+                m.Cli.RunRequest(cwd=source),
+            ).map(lambda _: True),
         )
-        tm.ok(u.Cli.run_checked([c.Infra.GIT, "checkout", "main"], cwd=source))
+        tm.ok(
+            u.Cli.run(
+                [c.Infra.GIT, "checkout", "main"], m.Cli.RunRequest(cwd=source)
+            ).map(lambda _: True)
+        )
         remote_root = tmp_path / "workspace-remote"
         remote_root.mkdir()
         workspace_origin = u.Tests.configure_local_origin(source, remote_root)
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "push", "-u", c.Infra.GIT_ORIGIN, "0.12.0-dev"],
-                cwd=source,
-            ),
+                m.Cli.RunRequest(cwd=source),
+            ).map(lambda _: True),
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "symbolic-ref", "HEAD", "refs/heads/0.12.0-dev"],
-                cwd=workspace_origin,
-            ),
+                m.Cli.RunRequest(cwd=workspace_origin),
+            ).map(lambda _: True),
         )
         checkout = tmp_path / "workspace-checkout"
         tm.ok(
-            u.Cli.run_checked([
-                "git",
-                "clone",
-                "-q",
-                str(workspace_origin),
-                str(checkout),
-            ]),
+            u.Cli.run(
+                [
+                    "git",
+                    "clone",
+                    "-q",
+                    str(workspace_origin),
+                    str(checkout),
+                ],
+                m.Cli.RunRequest(),
+            ).map(lambda _: True),
         )
         return checkout
 
@@ -173,26 +199,18 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
         self,
         tmp_path: Path,
     ) -> None:
-        """Outside CI, setup initializes the gitlinks before the first uv call.
-
-        In CI the checkout action already materialized the gitlinks, so the
-        environment recipe gains the submodule prerequisite only when the
-        config-owned CI switch is off.
-        """
+        """Native setup initializes gitlinks before recursive environment setup."""
         rendered = self._render_repository_root_makefile(tmp_path)
-        ci = config.Infra.codegen.make.ci
 
+        tm.that(rendered, has="_setup_native_prepare: _builtin_setup_submodules")
+        tm.that(rendered, has='$(UV) sync --frozen --project "$(RUNTIME_ROOT)"')
+        tm.that(rendered, lacks="submodule update --init --recursive")
+        jobs = config.Infra.codegen.make.submodule_jobs
         tm.that(
             rendered,
-            has=(
-                "_builtin_setup_environment: "
-                f"$(if $(filter "
-                f"{ci.value},$({ci.variable})),,_builtin_setup_submodules)"
-            ),
+            has=f'submodule update --init --checkout --depth 1 --jobs "{jobs}"',
         )
-        # uv syncs the runtime root's project (UV_PROJECT := RUNTIME_ROOT).
-        tm.that(rendered, has='$(UV) sync --project "$(UV_PROJECT)"')
-        tm.that(rendered, lacks="submodule update --init --recursive")
+        tm.that(rendered, lacks="systemd-run")
 
     def test_setup_discovers_an_absent_member_despite_stale_generated_membership(
         self,
@@ -204,16 +222,11 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
         env = os.environ.copy()
         env["GIT_ALLOW_PROTOCOL"] = "file"
 
-        process = tm.ok(
-            u.Cli.run_raw(
-                [
-                    "make",
-                    "_builtin_setup_submodules",
-                    "WORKSPACE_SUBPROJECTS=",
-                ],
-                cwd=workspace,
-                options=m.Cli.ProcessOptions(env=env),
-            ),
+        process = self._run_make(
+            workspace,
+            env,
+            "_builtin_setup_submodules",
+            "WORKSPACE_SUBPROJECTS=",
         )
 
         tm.ok(u.Cli.process_succeeded(process.outcome))
@@ -227,6 +240,39 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
             eq=(Path("flext-core"),),
         )
 
+    def test_setup_treats_governed_paths_as_literals(self, tmp_path: Path) -> None:
+        """A managed path must not select an excluded sibling through Git globbing."""
+        workspace = self._create_uninitialized_workspace(
+            tmp_path, self._render_repository_root_makefile(tmp_path)
+        )
+        literal = "flext-cor[e]"
+        revision = self._git_stdout(workspace, "rev-parse", "HEAD:flext-core")
+        manifest = c.Infra.GITMODULES
+        url = self._git_stdout(
+            workspace, "config", "-f", manifest, "submodule.flext-core.url"
+        )
+        for key, value in (
+            ("submodule.flext-core.flext-managed", "false"),
+            ("submodule.literal.path", literal),
+            ("submodule.literal.url", url),
+        ):
+            self._git_stdout(workspace, "config", "-f", manifest, key, value)
+        self._git_stdout(workspace, "add", manifest)
+        self._git_stdout(
+            workspace,
+            "update-index",
+            "--add",
+            "--cacheinfo",
+            f"160000,{revision},{literal}",
+        )
+        process = self._run_setup(
+            workspace, {**os.environ, "GIT_ALLOW_PROTOCOL": "file"}
+        )
+
+        tm.that(u.Cli.process_succeeded(process.outcome), eq=True, msg=process.stderr)
+        tm.ok((workspace / literal / c.PYPROJECT_FILENAME).is_file())
+        tm.fail((workspace / "flext-core" / c.GIT_DIR_NAME).exists())
+
     def test_setup_rejects_malformed_management_before_provisioning(
         self,
         tmp_path: Path,
@@ -235,7 +281,7 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
         rendered = self._render_repository_root_makefile(tmp_path)
         workspace = self._create_uninitialized_workspace(tmp_path, rendered)
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     c.Infra.GIT,
                     "config",
@@ -244,8 +290,8 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
                     "submodule.flext-core.flext-managed",
                     "invalid-boolean",
                 ],
-                cwd=workspace,
-            ),
+                m.Cli.RunRequest(cwd=workspace),
+            ).map(lambda _: True),
         )
         env = os.environ.copy()
         env["GIT_ALLOW_PROTOCOL"] = "file"
@@ -254,6 +300,31 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
 
         tm.fail(u.Cli.process_succeeded(process.outcome))
         tm.ok(bool(process.stderr))
+        tm.fail((workspace / "flext-core" / c.GIT_DIR_NAME).exists())
+
+    def test_setup_rejects_repeated_management_before_initializing(
+        self, tmp_path: Path
+    ) -> None:
+        """Conflicting flags must never silently exclude an absent checkout."""
+        workspace = self._create_uninitialized_workspace(
+            tmp_path, self._render_repository_root_makefile(tmp_path)
+        )
+        for value in ("false", "true"):
+            self._git_stdout(
+                workspace,
+                "config",
+                "-f",
+                c.Infra.GITMODULES,
+                "--add",
+                "submodule.flext-core.flext-managed",
+                value,
+            )
+
+        env = {**os.environ, "GIT_ALLOW_PROTOCOL": "file"}
+        process = self._run_setup(workspace, env)
+
+        tm.that(process.outcome.raw_return_code, eq=2)
+        tm.that(process.stderr, has="submodule.flext-core.flext-managed")
         tm.fail((workspace / "flext-core" / c.GIT_DIR_NAME).exists())
 
     def test_make_setup_initializes_once_then_leaves_present_checkout_untouched(
@@ -268,15 +339,11 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
 
         process = self._run_setup(workspace, env)
 
-        # The fixture bootstraps through submodules; the invariant we care about
-        # is that the submodule is initialized before environment provisioning.
-        if process.outcome.raw_return_code != 0:
-            start = rendered.index("_builtin_setup_environment:")
-            excerpt = rendered[
-                start : rendered.index("# End SECTION: setup environment", start)
-            ]
-            pytest.fail(f"{process.stdout}{process.stderr}\n{excerpt}")
-        tm.ok(u.Cli.process_succeeded(process.outcome))
+        tm.that(
+            u.Cli.process_succeeded(process.outcome),
+            eq=True,
+            msg=process.stdout + process.stderr,
+        )
         tm.ok((workspace / "flext-core" / c.PYPROJECT_FILENAME).is_file())
         child = workspace / "flext-core"
         state = self._git_state(child)
@@ -286,7 +353,11 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
         second = self._run_setup(workspace, env)
         tm.ok(u.Cli.process_succeeded(second.outcome))
         tm.that(self._git_state(child), eq=state)
-        tm.ok(u.Cli.run_checked([c.Infra.GIT, "switch", "-c", "conflict"], cwd=child))
+        tm.ok(
+            u.Cli.run(
+                [c.Infra.GIT, "switch", "-c", "conflict"], m.Cli.RunRequest(cwd=child)
+            ).map(lambda _: True)
+        )
         process = self._run_setup(workspace, env)
 
         # An initialized checkout on its own named change lane is never
@@ -321,7 +392,7 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
         workspace = self._create_uninitialized_workspace(tmp_path, rendered)
         missing_origin = tmp_path / "missing-member-origin"
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     c.Infra.GIT,
                     "config",
@@ -330,8 +401,8 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
                     "submodule.flext-core.url",
                     str(missing_origin),
                 ],
-                cwd=workspace,
-            ),
+                m.Cli.RunRequest(cwd=workspace),
+            ).map(lambda _: True),
         )
         credential = "test-submodule-credential-never-log"
         env = {**os.environ, "GIT_ALLOW_PROTOCOL": "file", "GITHUB_TOKEN": credential}
@@ -347,17 +418,7 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
         self,
         tmp_path: Path,
     ) -> None:
-        """Setup provisions governed gitlinks, then the environment, lock-free.
-
-        The workspace projections derive from the member checkouts, so a
-        member-less CI checkout renders a different workspace and breaks the
-        gen fixed point (flext-gdm8w). The fixture commits no uv.lock: setup
-        still provisions the environment from the manifests
-        (operator-ruling-2026-10-09-setup-resilient) and never derives a lock;
-        only `make upg` writes uv.lock. The fixture manifest declares no
-        flext-infra, so the later lifecycle stages cannot run here; the full
-        lockless setup is proven by the make-environment suite.
-        """
+        """Native setup provisions the gitlink before frozen sync checks the lock."""
         rendered = self._render_repository_root_makefile(tmp_path)
         tm.that(rendered, has="MAKE_PROFILE := workspace")
         workspace = self._create_uninitialized_workspace(tmp_path, rendered)
@@ -366,28 +427,23 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
             for key, value in os.environ.items()
             if key not in {"SETUP_PYTHON", "CI"}
         }
-        env["GIT_ALLOW_PROTOCOL"] = "file"
+        env.update({"GIT_ALLOW_PROTOCOL": "file", "UV_OFFLINE": "true"})
 
-        process = tm.ok(
-            u.Cli.run_raw(
-                ["make", "--no-print-directory", "_builtin_setup_environment"],
-                cwd=workspace,
-                options=m.Cli.ProcessOptions(env=env),
-            ),
+        process = self._run_make(
+            workspace,
+            env,
+            "--no-print-directory",
+            "_setup_native_prepare",
         )
 
+        output = process.stdout + process.stderr
+        tm.that(process.outcome.raw_return_code, eq=2, msg=output)
+        tm.that(output, has=["Unable to find lockfile", "uv.lock", "--frozen"])
         tm.ok((workspace / "flext-core" / c.PYPROJECT_FILENAME).is_file())
         gitlink = self._git_stdout(workspace, "rev-parse", "HEAD:flext-core")
         tm.that(self._git_state(workspace / "flext-core"), eq=("", gitlink))
-        output = process.stdout + process.stderr
-        tm.that(output, has=["+ flext==", "+ flext-core=="], msg=output)
-        tm.that(output, has="No module named flext_infra", msg=output)
-        tm.that(output, lacks=["uv.lock", "WARN"])
         tm.fail((workspace / "uv.lock").exists())
-        tm.that(
-            (u.Infra.runtime_environment_dir(workspace) / "pyvenv.cfg").is_file(),
-            eq=True,
-        )
+        tm.fail((u.Infra.runtime_environment_dir(workspace) / "pyvenv.cfg").is_file())
 
     def test_unexpected_git_probe_failure_preserves_cause(self, tmp_path: Path) -> None:
         """A failing submodule status probe propagates its own cause and code."""

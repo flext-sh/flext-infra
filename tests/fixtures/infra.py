@@ -10,13 +10,17 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Iterator
+from contextlib import chdir
 from importlib.metadata import version
 from pathlib import Path
 
 import pytest
 
-from flext_infra import config, settings, workspace
-from tests import c, infra, p, t, tm, u
+from flext_infra import FlextInfraSettings, config, settings, workspace
+from flext_infra.codegen import FlextInfraCodegenConform
+from flext_infra.codemod.loop import FlextInfraCodemodLoopPhaseImportNormalization
+from flext_infra.deps import FlextInfraPyprojectModernizer
+from tests import c, infra, m, p, t, tm, u
 
 _PROJECT_ROOT = tm.not_none(u.Infra.project_root(Path(__file__)))
 
@@ -35,6 +39,105 @@ def semantic_cutover_runtime(tmp_path_factory: pytest.TempPathFactory) -> None:
         pass
 
 
+@pytest.fixture(scope="session")
+def codemod_rule_plan_runtime(tmp_path_factory: pytest.TempPathFactory) -> None:
+    """Compose one codemod rule plan per worker, at session setup.
+
+    The first composition probes the target interpreter (~1.4 s cold) and
+    parses the governed rule catalog (~0.5 s); both are memoized per process
+    and a warm composition costs ~0.1 s. Session setup belongs to the suite
+    deadline, so no ordinary item budget pays that one-time cost
+    (docs/guides/testing.md, execution budgets).
+    """
+    root, _package = u.Tests.create_lazy_init_workspace(
+        tmp_path_factory.mktemp("rule-plan-runtime")
+    )
+    tm.ok(u.Infra.codemod_compose_rule_plan(root, {root: None}, catalogs={}))
+
+
+@pytest.fixture(scope="session")
+def import_normalization_runtime(tmp_path_factory: pytest.TempPathFactory) -> None:
+    """Normalize one lazy-package checkout per worker, at session setup.
+
+    The first normalization loads the graph engine behind import-cycle
+    detection (networkx, ~0.3 s cold), resolves the deferred lazy members and
+    builds the deferred models it reads; all are memoized per process and a
+    warm normalization costs ~0.6 s. Session setup belongs to the suite
+    deadline, so no ordinary item budget pays that one-time cost
+    (docs/guides/testing.md, execution budgets).
+    """
+    root, package = u.Tests.create_lazy_init_workspace(
+        tmp_path_factory.mktemp("import-normalization-runtime")
+    )
+    u.Tests.initialize_git_repo(root)
+    _ = FlextInfraCodemodLoopPhaseImportNormalization.apply_files(
+        root, (package / "__init__.py",)
+    )
+
+
+@pytest.fixture(scope="session")
+def codegen_render_runtime(tmp_path_factory: pytest.TempPathFactory) -> None:
+    """Render one Git project's codegen projections per worker, at session setup.
+
+    The first codegen-input load imports the Rope project-kind probe, builds
+    the deferred codegen models and proves the Git binary (~1.5 s cold); the
+    first VS Code render and template compile add ~0.7 s. All are memoized
+    per process and a warm load and render cost ~0.3 s. Session setup belongs
+    to the suite deadline, so no ordinary item budget pays that one-time cost
+    (docs/guides/testing.md, execution budgets).
+    """
+    project = u.Tests.mk_project(
+        tmp_path_factory.mktemp("codegen-render-runtime"),
+        "codegen-render-runtime",
+        pyproject='[project]\nname = "codegen-render-runtime"\nversion = "0.1.0"\n',
+        with_src=True,
+    )
+    u.Tests.initialize_git_repo(project)
+    inputs = tm.ok(u.Infra.load_codegen_inputs(project))
+    tm.ok(
+        u.Cli.template_render(
+            u.Infra.codegen_templates_root(inputs.spec)
+            / "base"
+            / f"{c.Infra.MISE_TOML_FILENAME}.j2",
+            inputs.spec.toolchain,
+        )
+    )
+    tm.ok(FlextInfraCodegenConform.Generate.render_vscode_settings(project))
+
+
+@pytest.fixture(scope="session")
+def pyproject_conform_runtime(tmp_path_factory: pytest.TempPathFactory) -> None:
+    """Conform one Git project's pyproject per worker, at session setup.
+
+    The first ``conform_source`` call loads the codegen inputs, the tooling
+    context and the pyproject phase pipeline (~2.3 s cold); all are memoized
+    per process and a warm conform costs ~0.25 s. Session setup belongs to the
+    suite deadline, so no ordinary item budget pays that one-time cost
+    (docs/guides/testing.md, execution budgets).
+    """
+    project = u.Tests.mk_project(
+        tmp_path_factory.mktemp("pyproject-conform-runtime"),
+        "pyproject-conform-runtime",
+        pyproject='[project]\nname = "pyproject-conform-runtime"\nversion = "0.1.0"\n',
+        with_src=True,
+    )
+    u.Tests.initialize_git_repo(project)
+    u.Tests.copy_tracked_mise_seeds(project)
+    pyproject = project / c.PYPROJECT_FILENAME
+    tm.ok(
+        FlextInfraPyprojectModernizer(
+            repository_root=project,
+            skip_comments=True,
+            skip_check=True,
+        ).conform_source(
+            pyproject.read_text(encoding=c.DEFAULT_ENCODING),
+            path=pyproject,
+            topology=m.Infra.PyprojectDeclaredTopology(),
+            codegen=tm.ok(u.Infra.load_codegen_inputs(project)).spec,
+        )
+    )
+
+
 @pytest.fixture
 def native_cprofile(tmp_path: Path) -> Path:
     """Create real pstats outside any profiler owned by the pytest worker.
@@ -48,17 +151,14 @@ def native_cprofile(tmp_path: Path) -> Path:
     workload = tmp_path / "profile_workload.py"
     workload.write_text("sum(range(3))\n", encoding=c.DEFAULT_ENCODING)
     tm.ok(
-        u.Cli.run_checked(
-            (
-                sys.executable,
-                "-m",
-                "cProfile",
-                "-o",
-                str(profile),
-                str(workload),
-            ),
-            cwd=tmp_path,
-        )
+        u.Cli.run((
+            sys.executable,
+            "-m",
+            "cProfile",
+            "-o",
+            str(profile),
+            str(workload),
+        ), m.Cli.RunRequest(cwd=tmp_path)).map(lambda _: True)
     )
     return profile
 
@@ -92,6 +192,25 @@ def native_consumer(tmp_path: Path) -> p.Tests.NativeConsumer:
         )
 
     return consume
+
+
+@pytest.fixture
+def lazy_init_directory_workspace(
+    governed_project: Path,
+    *,
+    authored: bool,
+) -> tuple[Path, Path]:
+    """Prepare the physical repository before its directory-scanning call.
+
+    Returns:
+        The authored or generation-eligible repository and source package.
+
+    """
+    return (
+        (governed_project, governed_project / "src" / "pkg")
+        if authored
+        else u.Tests.create_lazy_init_workspace(governed_project)
+    )
 
 
 @pytest.fixture
@@ -212,10 +331,44 @@ def runner_ci_context_cleared() -> Iterator[None]:
         Control inside the scoped environment.
 
     """
+    # Make also detects the runner independently of the approval token.
+    policy = config.Infra.codegen.make.ci
     with u.Tests.env_vars_context(
-        vars_to_clear=(config.Infra.codegen.make.ci.variable,),
+        vars_to_clear=(policy.variable, policy.remote_variable),
     ):
         yield
+
+
+@pytest.fixture(scope="session")
+def suite_git_config_isolated(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> Iterator[Path]:
+    """Keep the host's global and system Git configuration out of every test.
+
+    Git reads ``~/.gitconfig`` and the system file for every command a test or
+    the code under test runs. A host that signs commits (``commit.gpgsign``,
+    ``gpg.ssh.program``), rewrites URLs or sets other defaults would otherwise
+    change fixture behavior, so the suite reads empty session-owned global and
+    system files instead; an explicit ``--system`` read still works. A
+    scenario that exercises global configuration still points
+    ``GIT_CONFIG_GLOBAL`` at its own fixture file.
+    The verb's own process-scoped ``GIT_CONFIG_COUNT`` policy (the uv cache's
+    file transport) is not host configuration and stays inherited.
+
+    Yields:
+        The session's empty global Git configuration file.
+
+    """
+    directory = tmp_path_factory.mktemp("git-config")
+    global_config = directory / "global.gitconfig"
+    system_config = directory / "system.gitconfig"
+    for path in (global_config, system_config):
+        path.write_text("", encoding=c.DEFAULT_ENCODING)
+    with u.Tests.env_vars_context({
+        "GIT_CONFIG_GLOBAL": str(global_config),
+        "GIT_CONFIG_SYSTEM": str(system_config),
+    }):
+        yield global_config
 
 
 @pytest.fixture(scope="session")
@@ -261,6 +414,32 @@ def profiling_enabled() -> Iterator[None]:
         env_vars={str(alias): c.ParserBooleanToken.TRUE},
     ):
         yield
+
+
+@pytest.fixture
+def profile_cli_project(tmp_path: Path) -> Iterator[Path]:
+    """Provide a real CLI project and restore its profiling settings.
+
+    Yields:
+        The project root used as the CLI working directory.
+
+    """
+    root, _ = u.Tests.create_lazy_init_workspace(tmp_path)
+    previous = FlextInfraSettings.fetch_global().Infra
+    try:
+        with chdir(root):
+            yield root
+    finally:
+        FlextInfraSettings.update_global(
+            Infra={
+                "profile": previous.profile,
+                "profile_output": (
+                    None
+                    if previous.profile_output is None
+                    else str(previous.profile_output)
+                ),
+            }
+        )
 
 
 @pytest.fixture
@@ -455,6 +634,18 @@ def policy_violation_project(
     return project_root
 
 
+@pytest.fixture
+def repository_campaign_workspace(tmp_path: Path) -> Path:
+    """Prepare the real Git workspace before repository campaign operations.
+
+    Returns:
+        The workspace whose sources the campaign calls change and verify.
+
+    """
+    root, _package = u.Tests.create_lazy_init_workspace(tmp_path)
+    return root
+
+
 @pytest.fixture(scope="session")
 def mod_workspace_artifact(
     session_runtime: p.Tests.SessionRuntime,
@@ -582,21 +773,20 @@ def mod_workspace(
     workspace = installed_dependency_path.parent / template.name
     u.Tests.reflink_copy_tree(template, workspace)
     tm.ok(
-        u.Cli.run_checked(
-            (
-                u.Tests.managed_uv(),
-                "pip",
-                "install",
-                "--no-config",
-                "--python",
-                sys.executable,
-                "--no-deps",
-                "--target",
-                str(installed_dependency_path),
-                str(wheel),
-            ),
-            cwd=workspace,
-        ),
+        u.Cli.run((
+            u.Tests.managed_uv(),
+            "pip",
+            "install",
+            "--no-config",
+            "--link-mode",
+            config.Infra.codegen.toolchain.uv_link_mode,
+            "--python",
+            sys.executable,
+            "--no-deps",
+            "--target",
+            str(installed_dependency_path),
+            str(wheel),
+        ), m.Cli.RunRequest(cwd=workspace)).map(lambda _: True),
     )
     u.Tests.initialize_git_repo(workspace)
     tm.ok(
@@ -606,19 +796,18 @@ def mod_workspace(
         )
     )
     tm.ok(
-        u.Cli.run_checked(
-            (
-                u.Tests.managed_uv(),
-                "pip",
-                "install",
-                "--offline",
-                "--no-deps",
-                "--python",
-                str(u.Infra.runtime_environment_dir(workspace)),
-                f"{c.Infra.PYREFLY}=={version(c.Infra.PYREFLY)}",
-            ),
-            cwd=workspace,
-        )
+        u.Cli.run((
+            u.Tests.managed_uv(),
+            "pip",
+            "install",
+            "--offline",
+            "--no-deps",
+            "--link-mode",
+            config.Infra.codegen.toolchain.uv_link_mode,
+            "--python",
+            str(u.Infra.runtime_environment_dir(workspace)),
+            f"{c.Infra.PYREFLY}=={version(c.Infra.PYREFLY)}",
+        ), m.Cli.RunRequest(cwd=workspace)).map(lambda _: True)
     )
     return workspace
 

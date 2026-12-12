@@ -27,6 +27,7 @@ class TestsFlextInfraLazyInitFamilyAggregator:
     """A multi-name aggregator module never wins family/alias ownership."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("part_name", ["FlextScope", "FlextScopePart03"])
     def test_private_split_preserves_public_wrapper(
         tmp_path: Path, part_name: str
@@ -62,6 +63,7 @@ class TestsFlextInfraLazyInitFamilyAggregator:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_aggregator_sidecar_never_shadows_real_constants_owner(
         tmp_path: Path,
     ) -> None:

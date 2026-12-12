@@ -15,6 +15,7 @@ class TestsFlextInfraOwnMethodMro:
     """Preserve lexical identity while making subclass behavior observable."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_subclass_override_and_shadowed_binding_are_preserved(
         tmp_path: Path,
     ) -> None:
@@ -64,6 +65,7 @@ class TestsFlextInfraOwnMethodMro:
         tm.that(second.encode(c.DEFAULT_ENCODING), eq=module.read_bytes())
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_native_dispatch_preserves_signature_annotations_and_nested_receiver(
         tmp_path: Path,
     ) -> None:

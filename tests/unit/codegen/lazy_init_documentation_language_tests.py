@@ -136,25 +136,11 @@ class TestsFlextInfraLazyInitDocumentationLanguage:
         tmp_path: Path, invalid: str
     ) -> None:
         """Malformed YAML and unsupported locales cannot publish initializers."""
-        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
-        (package / "service.py").write_text(
-            "class Published: pass\n__all__ = ['Published']\n",
-            encoding=c.DEFAULT_ENCODING,
+        root, package, declaration = (
+            u.Tests.LazyInit.documentation_language_declaration(tmp_path, language="fr")
         )
-        declaration = root / "config" / c.Infra.CODEGEN_CONFIG_FILENAME
-        declaration.parent.mkdir(exist_ok=True)
-        project = u.Tests.project_spec(root.name).model_dump(mode="json")
-        project["documentation_language"] = "fr"
-        declaration.write_text(
-            "[invalid"
-            if invalid == "yaml"
-            else tm.ok(
-                u.Cli.json_dumps({
-                    "Infra": {"codegen": {"repository": {"project": project}}}
-                })
-            ),
-            encoding=c.DEFAULT_ENCODING,
-        )
+        if invalid == "yaml":
+            declaration.write_text("[invalid", encoding=c.DEFAULT_ENCODING)
         before = (package / c.Infra.INIT_PY).read_bytes()
         service = u.Tests.create_lazy_init_service(root)
         if invalid == "yaml":
@@ -170,22 +156,8 @@ class TestsFlextInfraLazyInitDocumentationLanguage:
         tmp_path: Path, *, changed: bool
     ) -> None:
         """Reject a destination edited after planning; otherwise reach a fixed point."""
-        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
-        (package / "service.py").write_text(
-            "class Published: pass\n__all__ = ['Published']\n",
-            encoding=c.DEFAULT_ENCODING,
-        )
-        declaration = root / "config" / c.Infra.CODEGEN_CONFIG_FILENAME
-        declaration.parent.mkdir(exist_ok=True)
-        project = u.Tests.project_spec(root.name).model_dump(mode="json")
-        project["documentation_language"] = "pt-BR"
-        declaration.write_text(
-            tm.ok(
-                u.Cli.json_dumps({
-                    "Infra": {"codegen": {"repository": {"project": project}}}
-                })
-            ),
-            encoding=c.DEFAULT_ENCODING,
+        root, package, _ = u.Tests.LazyInit.documentation_language_declaration(
+            tmp_path, language="pt-BR"
         )
         target = package / c.Infra.INIT_PY
         plans = tm.ok(u.Tests.create_lazy_init_service(root).plan_files())

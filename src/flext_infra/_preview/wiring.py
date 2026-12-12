@@ -42,17 +42,17 @@ class FlextInfraPreviewWiring:
             The resulting ``p.Result[p.Infra.WorkspaceReport]``.
 
         """
-        return refactor.FlextInfraRefactorCensus(
-            workspace_factory=self.rope_workspace,
-            repository_root=request.repository_root,
-            selected_projects=request.projects,
-            apply_changes=request.apply,
-            check_only=request.check_only,
-            dry_run=request.dry_run_mode,
-            output_format=request.output_format,
-            options=request,
-            source_preview=self.source_preview(request.repository_root),
-        ).execute()
+        return refactor.FlextInfraRefactorCensus.model_validate({
+            "workspace_factory": self.rope_workspace,
+            "repository_root": request.repository_root,
+            "selected_projects": request.projects,
+            "apply_changes": request.apply,
+            "check_only": request.check_only,
+            "dry_run": request.dry_run_mode,
+            "output_format": request.output_format,
+            "options": request,
+            "source_preview": self.source_preview(request.repository_root),
+        }).execute()
 
     def accessor_migrate(
         self,

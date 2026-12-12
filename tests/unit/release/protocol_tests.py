@@ -49,7 +49,7 @@ def _release_lane_workspace(
     bare_origin = u.Tests.configure_local_origin(workspace, local_origin)
     provider = u.Tests.provider()
     tm.ok(
-        u.Cli.run_checked(
+        u.Cli.run(
             [
                 c.Infra.GIT,
                 "remote",
@@ -57,8 +57,8 @@ def _release_lane_workspace(
                 "origin",
                 f"{provider.base_url}/release-fixture.git",
             ],
-            cwd=workspace,
-        ),
+            m.Cli.RunRequest(cwd=workspace),
+        ).map(lambda _: True),
     )
     u.Tests.git_bootstrap(
         workspace,
@@ -70,7 +70,7 @@ def _release_lane_workspace(
         ),
     )
     tm.ok(
-        u.Cli.run_checked(
+        u.Cli.run(
             [
                 c.Infra.GIT,
                 "remote",
@@ -83,8 +83,8 @@ def _release_lane_workspace(
                 # The bare path is the canonical return of configure_local_origin.
                 bare_origin.as_posix(),
             ],
-            cwd=workspace,
-        ),
+            m.Cli.RunRequest(cwd=workspace),
+        ).map(lambda _: True),
     )
     u.Tests.checkout_integration(workspace)
     return workspace
@@ -131,7 +131,11 @@ def _apply_release_version(workspace: Path, integration: str) -> None:
         ),
         eq=0,
     )
-    tm.ok(u.Cli.run_checked([c.Infra.GIT, "switch", integration], cwd=workspace))
+    tm.ok(
+        u.Cli.run(
+            [c.Infra.GIT, "switch", integration], m.Cli.RunRequest(cwd=workspace)
+        ).map(lambda _: True)
+    )
 
 
 # These scenarios drive real release phases over Git repositories; their
@@ -301,7 +305,11 @@ class TestsFlextInfraReleaseProtocol:
     @staticmethod
     def _tag(repo: Path, tag: str) -> None:
         """Mark HEAD as an already-released version."""
-        tm.ok(u.Cli.run_checked([c.Infra.GIT, "tag", "-a", tag, "-m", tag], cwd=repo))
+        tm.ok(
+            u.Cli.run(
+                [c.Infra.GIT, "tag", "-a", tag, "-m", tag], m.Cli.RunRequest(cwd=repo)
+            ).map(lambda _: True)
+        )
 
     @classmethod
     def _released_workspace(cls, tmp_path: Path) -> Path:
@@ -320,10 +328,10 @@ class TestsFlextInfraReleaseProtocol:
     def _commit_merge_subject(workspace: Path, subject: str) -> None:
         """Record one empty commit whose subject a merge left on the lane."""
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "commit", "--allow-empty", "-m", subject],
-                cwd=workspace,
-            ),
+                m.Cli.RunRequest(cwd=workspace),
+            ).map(lambda _: True),
         )
 
     def _planned_release(self, workspace: Path) -> p.Infra.ReleasePlan:
@@ -488,10 +496,10 @@ class TestsFlextInfraReleaseProtocol:
             relative_path=member.relative_to(workspace).as_posix(),
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "submodule", "absorbgitdirs"],
-                cwd=workspace,
-            ),
+                m.Cli.RunRequest(cwd=workspace),
+            ).map(lambda _: True),
         )
         u.Tests.checkout_integration(member)
         self._tag(member, "v3.7.8")
@@ -546,10 +554,10 @@ class TestsFlextInfraReleaseProtocol:
         """A release on an unrelated branch cannot select this lane's baseline."""
         workspace = self._released_workspace(tmp_path)
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "switch", "-c", "unrelated-release"],
-                cwd=workspace,
-            ),
+                m.Cli.RunRequest(cwd=workspace),
+            ).map(lambda _: True),
         )
         self._commit_merge_subject(workspace, "chore(release): v9.0.0")
         self._tag(workspace, "v9.0.0")
@@ -576,10 +584,10 @@ class TestsFlextInfraReleaseProtocol:
         self._tag(workspace, "v0.1.0rc2")
         self._commit_merge_subject(workspace, "Merge pull request #4 from legacy/lane")
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "fetch", c.Infra.GIT_ORIGIN],
-                cwd=workspace,
-            ),
+                m.Cli.RunRequest(cwd=workspace),
+            ).map(lambda _: True),
         )
 
         plan = self._planned_release(workspace)
@@ -600,18 +608,18 @@ class TestsFlextInfraReleaseProtocol:
         self._commit_merge_subject(workspace, "Merge pull request #3 from legacy/lane")
         tm.ok(u.Infra.replace_project_version(workspace, "0.2.0"))
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "commit", "-am", "chore: baseline 0.2.0"],
-                cwd=workspace,
-            ),
+                m.Cli.RunRequest(cwd=workspace),
+            ).map(lambda _: True),
         )
         # The fixture's origin is the repository itself: refresh the remote
         # ref so the integration base carries the declared version.
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "fetch", c.Infra.GIT_ORIGIN],
-                cwd=workspace,
-            ),
+                m.Cli.RunRequest(cwd=workspace),
+            ).map(lambda _: True),
         )
 
         plan = self._planned_release(workspace)
@@ -690,10 +698,10 @@ class TestsFlextInfraReleaseProtocol:
         workspace = self._released_workspace(tmp_path)
         tm.ok(u.Infra.replace_project_version(workspace, "0.1.1"))
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "commit", "-am", "chore: bump"],
-                cwd=workspace,
-            ),
+                m.Cli.RunRequest(cwd=workspace),
+            ).map(lambda _: True),
         )
 
         tm.that(u.Tests.run_release_main(workspace, "--phase", "plan"), ne=0)
@@ -703,7 +711,11 @@ class TestsFlextInfraReleaseProtocol:
         workspace = self._released_workspace(tmp_path)
         tm.ok(u.Infra.replace_project_version(workspace, "0.1.1"))
         subject = c.Infra.RELEASE_COMMIT_SUBJECT.format(version="0.1.1")
-        tm.ok(u.Cli.run_checked([c.Infra.GIT, "commit", "-am", subject], cwd=workspace))
+        tm.ok(
+            u.Cli.run(
+                [c.Infra.GIT, "commit", "-am", subject], m.Cli.RunRequest(cwd=workspace)
+            ).map(lambda _: True)
+        )
 
         plan = self._planned_release(workspace)
         tm.that(plan.next, eq="0.1.1")
@@ -740,12 +752,16 @@ class TestsFlextInfraReleaseProtocol:
                 },
             ),
         )
-        tm.ok(u.Cli.run_checked([c.Infra.GIT, "add", "config"], cwd=workspace))
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
+                [c.Infra.GIT, "add", "config"], m.Cli.RunRequest(cwd=workspace)
+            ).map(lambda _: True)
+        )
+        tm.ok(
+            u.Cli.run(
                 [c.Infra.GIT, "commit", "-m", "chore: declare integration"],
-                cwd=workspace,
-            ),
+                m.Cli.RunRequest(cwd=workspace),
+            ).map(lambda _: True),
         )
         published = u.Tests.git_capture(
             workspace,
@@ -755,20 +771,24 @@ class TestsFlextInfraReleaseProtocol:
         )
         for reference in published.split():
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     [c.Infra.GIT, "update-ref", "-d", reference],
-                    cwd=workspace,
-                ),
+                    m.Cli.RunRequest(cwd=workspace),
+                ).map(lambda _: True),
             )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "update-ref", f"refs/remotes/origin/{declared}", "HEAD"],
-                cwd=workspace,
-            ),
+                m.Cli.RunRequest(cwd=workspace),
+            ).map(lambda _: True),
         )
         tm.ok(u.Infra.replace_project_version(workspace, "0.1.1"))
         subject = c.Infra.RELEASE_COMMIT_SUBJECT.format(version="0.1.1")
-        tm.ok(u.Cli.run_checked([c.Infra.GIT, "commit", "-am", subject], cwd=workspace))
+        tm.ok(
+            u.Cli.run(
+                [c.Infra.GIT, "commit", "-am", subject], m.Cli.RunRequest(cwd=workspace)
+            ).map(lambda _: True)
+        )
 
         plan = self._planned_release(workspace)
 
@@ -791,10 +811,10 @@ class TestsFlextInfraReleaseProtocol:
             f"{c.Infra.RELEASE_COMMIT_SUBJECT.format(version='0.1.1')} (#8)"
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "commit", "-am", merged_subject],
-                cwd=workspace,
-            ),
+                m.Cli.RunRequest(cwd=workspace),
+            ).map(lambda _: True),
         )
         self._commit_merge_subject(workspace, "Merge abc123 into def456")
 
@@ -847,17 +867,17 @@ class TestsFlextInfraReleaseProtocol:
                 )
                 tm.ok((workspace / "docs" / "CHANGELOG.md").is_file())
                 head = tm.ok(
-                    u.Cli.capture(
+                    u.Cli.run(
                         [c.Infra.GIT, "log", "-1", "--format=%s"],
-                        cwd=workspace,
-                    ),
+                        m.Cli.RunRequest(cwd=workspace),
+                    ).map(lambda output: output.stdout.strip()),
                 ).strip()
                 tm.that(head, eq=c.Infra.RELEASE_COMMIT_SUBJECT.format(version="0.1.0"))
                 # The docs projections render the version; the release commit
                 # carries them regenerated, so the lane is a `gen check` fixed point.
                 # Resolution stays owned by make upg, not the version operation.
                 committed = tm.ok(
-                    u.Cli.capture(
+                    u.Cli.run(
                         [
                             c.Infra.GIT,
                             "show",
@@ -865,8 +885,8 @@ class TestsFlextInfraReleaseProtocol:
                             "--format=",
                             c.Infra.GIT_HEAD,
                         ],
-                        cwd=workspace,
-                    ),
+                        m.Cli.RunRequest(cwd=workspace),
+                    ).map(lambda output: output.stdout.strip()),
                 )
                 tm.that(committed, has=[c.PYPROJECT_FILENAME, "docs/index.md"])
                 for lock, before in locks:
@@ -885,22 +905,22 @@ class TestsFlextInfraReleaseProtocol:
                 )
                 tm.that(
                     tm.ok(
-                        u.Cli.capture(
+                        u.Cli.run(
                             [c.Infra.GIT, "branch", "--show-current"],
-                            cwd=workspace,
-                        ),
+                            m.Cli.RunRequest(cwd=workspace),
+                        ).map(lambda output: output.stdout.strip()),
                     ).strip(),
                     eq=c.Infra.RELEASE_BRANCH,
                 )
                 remote_ref = tm.ok(
-                    u.Cli.capture(
+                    u.Cli.run(
                         [
                             c.Infra.GIT,
                             "rev-parse",
                             f"refs/heads/{c.Infra.RELEASE_BRANCH}",
                         ],
-                        cwd=tmp_path / "remote" / "origin.git",
-                    ),
+                        m.Cli.RunRequest(cwd=tmp_path / "remote" / "origin.git"),
+                    ).map(lambda output: output.stdout.strip()),
                 ).strip()
                 tm.that(len(remote_ref), eq=40)
                 recorded = gh_log.read_text(encoding="utf-8")
@@ -936,22 +956,22 @@ class TestsFlextInfraReleaseProtocol:
 
                 tm.that(result, eq=0)
                 lane_commits = tm.ok(
-                    u.Cli.capture(
+                    u.Cli.run(
                         [
                             c.Infra.GIT,
                             "rev-list",
                             "--count",
                             f"{integration}..{c.Infra.RELEASE_BRANCH}",
                         ],
-                        cwd=workspace,
-                    ),
+                        m.Cli.RunRequest(cwd=workspace),
+                    ).map(lambda output: output.stdout.strip()),
                 ).strip()
                 tm.that(lane_commits, eq=c.ParserBooleanToken.ONE)
                 head = tm.ok(
-                    u.Cli.capture(
+                    u.Cli.run(
                         [c.Infra.GIT, "log", "-1", "--format=%s"],
-                        cwd=workspace,
-                    ),
+                        m.Cli.RunRequest(cwd=workspace),
+                    ).map(lambda output: output.stdout.strip()),
                 ).strip()
                 tm.that(head, eq=c.Infra.RELEASE_COMMIT_SUBJECT.format(version="0.1.0"))
 
@@ -1053,10 +1073,10 @@ class TestsFlextInfraReleaseProtocol:
             )
             tm.that(
                 tm.ok(
-                    u.Cli.capture(
+                    u.Cli.run(
                         [c.Infra.GIT, "branch", "--list", c.Infra.RELEASE_BRANCH],
-                        cwd=workspace,
-                    ),
+                        m.Cli.RunRequest(cwd=workspace),
+                    ).map(lambda output: output.stdout.strip()),
                 ).strip(),
                 eq="",
             )
@@ -1085,13 +1105,13 @@ class TestsFlextInfraReleaseProtocol:
                     f"{c.Infra.RELEASE_COMMIT_SUBJECT.format(version='0.1.0')} (#1)"
                 )
                 tm.ok(
-                    u.Cli.run_checked(
+                    u.Cli.run(
                         [c.Infra.GIT, "switch", integration],
-                        cwd=workspace,
-                    ),
+                        m.Cli.RunRequest(cwd=workspace),
+                    ).map(lambda _: True),
                 )
                 tm.ok(
-                    u.Cli.run_checked(
+                    u.Cli.run(
                         [
                             c.Infra.GIT,
                             "merge",
@@ -1100,8 +1120,8 @@ class TestsFlextInfraReleaseProtocol:
                             subject,
                             c.Infra.RELEASE_BRANCH,
                         ],
-                        cwd=workspace,
-                    ),
+                        m.Cli.RunRequest(cwd=workspace),
+                    ).map(lambda _: True),
                 )
                 first = u.Tests.run_release_main(workspace, "--phase", "tag", "--apply")
                 second = u.Tests.run_release_main(
@@ -1115,10 +1135,10 @@ class TestsFlextInfraReleaseProtocol:
                 for repository in (workspace, tmp_path / "remote" / "origin.git"):
                     tm.that(
                         tm.ok(
-                            u.Cli.capture(
+                            u.Cli.run(
                                 [c.Infra.GIT, "tag", "-l", "v0.1.0"],
-                                cwd=repository,
-                            ),
+                                m.Cli.RunRequest(cwd=repository),
+                            ).map(lambda output: output.stdout.strip()),
                         ).strip(),
                         eq="v0.1.0",
                     )

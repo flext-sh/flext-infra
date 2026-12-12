@@ -16,7 +16,7 @@ from pathlib import Path
 from flext_cli import u
 from flext_core import FlextStrictYamlConfigSource
 
-from flext_infra import FlextInfraConfig, c, m, p, r, t
+from flext_infra import FlextInfraConfig, c, config, m, p, r, t
 from flext_infra._utilities import FlextInfraUtilitiesNativeTooling
 from flext_infra._utilities._project import FlextInfraUtilitiesProjectDiscoveryShape
 
@@ -80,6 +80,21 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         if loaded.failure:
             return result_type.from_failure(loaded)
         spec, kind = loaded.value
+        ceiling = config.Infra.execution_budget.max_parallel
+        admission = spec.make.admission
+        workers = {
+            "max_processes": admission.max_processes,
+            **{
+                f"overrides.{verb}.max_processes": limits.max_processes
+                for verb, limits in admission.verb_limits.items()
+            },
+        }
+        for key, count in workers.items():
+            if count > ceiling:
+                return result_type.fail(
+                    f"make.admission {key} {count} exceeds execution_budget "
+                    f"max_parallel {ceiling}"
+                )
         return result_type.ok(
             m.Infra.CodegenInputs.model_validate({
                 "spec": (spec),
@@ -628,7 +643,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
             # ADR-032: a tracked project layer never disables or bypasses the
             # host load gate; only the packaged SSOT and an untracked local
             # layer declare it (operator decision 2026-11-19, flext-lgbai).
-            for gate_key in ("host_load_gate", "gated_verbs"):
+            for gate_key in ("host_load_gate",):
                 gate_path = ("Infra", "codegen", "make", "admission", gate_key)
                 if (
                     len(sources) > 1
@@ -939,10 +954,10 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         if resolution.failure:
             return r[p.Infra.ProjectManagedArtifactsSnapshot].from_failure(resolution)
         return r[p.Infra.ProjectManagedArtifactsSnapshot].ok(
-            m.Infra.ProjectManagedArtifactsSnapshot(
-                sources=source_snapshot.value,
-                resolution=resolution.value,
-            ),
+            m.Infra.ProjectManagedArtifactsSnapshot.model_validate({
+                "sources": source_snapshot.value,
+                "resolution": resolution.value,
+            }),
         )
 
     @classmethod
@@ -1010,10 +1025,10 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         if resolution.failure:
             return r[p.Infra.ProjectManagedArtifactsSnapshot].from_failure(resolution)
         return r[p.Infra.ProjectManagedArtifactsSnapshot].ok(
-            m.Infra.ProjectManagedArtifactsSnapshot(
-                sources=(),
-                resolution=resolution.value,
-            ),
+            m.Infra.ProjectManagedArtifactsSnapshot.model_validate({
+                "sources": (),
+                "resolution": resolution.value,
+            }),
         )
 
     @classmethod
@@ -1179,11 +1194,13 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
             if failure is not None:
                 return r[p.Infra.ProjectManagedArtifactsResolution].fail(failure)
         artifacts = m.Infra.ProjectManagedArtifactsConfig(
-            Mise=m.Infra.ProjectMiseConfig(tools=dict(sorted(mise_tools.items()))),
-            Gitignore=m.Infra.ProjectGitignoreConfig(
-                patterns=tuple(gitignore_patterns),
-                preserved_blocks=tuple(gitignore_blocks),
-            ),
+            Mise=m.Infra.ProjectMiseConfig.model_validate({
+                "tools": dict(sorted(mise_tools.items()))
+            }),
+            Gitignore=m.Infra.ProjectGitignoreConfig.model_validate({
+                "patterns": tuple(gitignore_patterns),
+                "preserved_blocks": tuple(gitignore_blocks),
+            }),
         )
         return r[p.Infra.ProjectManagedArtifactsResolution].ok(
             m.Infra.ProjectManagedArtifactsResolution(

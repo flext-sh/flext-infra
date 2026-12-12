@@ -260,7 +260,9 @@ class TestsFlextInfraScriptDispatchMakefile:
         tm.ok(c.Infra.VERB_CHECK in public_verbs)
         tm.fail(bool(retired & public_verbs))
         tm.that(rendered, has="_builtin-check: _builtin_check_all")
-        tm.that(rendered, has="$(SELF_MAKE) _builtin_converge_all")
+        check_all_body = rendered.split("_builtin_check_all:", 1)[1].split("\n\n", 1)[0]
+        tm.that(check_all_body, lacks=c.Infra.MAKE_TARGET_CONVERGE_ALL)
+        tm.that(rendered, has=f"{c.Infra.MAKE_TARGET_CONVERGE_ALL}:")
         for retired_verb in retired:
             tm.that(rendered, lacks=f"_builtin-{retired_verb}:")
         for phase in ("gen", "fix", "fmt"):

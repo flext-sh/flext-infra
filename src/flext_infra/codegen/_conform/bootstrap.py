@@ -228,11 +228,13 @@ class FlextInfraCodegenConformBootstrap(s[p.Infra.CodegenResult]):
                 c.Infra.CodegenConformSurface.MAKEFILE
                 | c.Infra.CodegenConformSurface.DOCS_CONFIG
             ):
-                # The Makefile's bootstrap runs the generated lock publisher, so
-                # a recovered Makefile without it could never finish make upg.
+                # Bootstrap admission includes every declared artifact dependency
+                # needed by the recovered Makefile's native lifecycle.
                 contract = m.Infra.CodegenConformSurfaceContract(
                     destinations=(
-                        c.Infra.MAKEFILE_BOOTSTRAP_DESTINATIONS
+                        codegen.templates.artifact_closure(
+                            c.Infra.MAKEFILE_BOOTSTRAP_DESTINATIONS
+                        )
                         if surface is c.Infra.CodegenConformSurface.MAKEFILE
                         else frozenset({
                             (

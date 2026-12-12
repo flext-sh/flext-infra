@@ -773,6 +773,8 @@ class FlextInfraConstantsRefactor:
         "_tests.py",
     })
     "Pytest module suffixes exempt from production loose-object structure checks."
+    NAMESPACE_PYTEST_CONFTEST_MODULE: ClassVar[str] = "conftest.py"
+    "Pytest plugin module whose public names are hooks and fixtures."
 
     ACCESSOR_WARNING_PREFIXES: ClassVar[frozenset[str]] = frozenset({
         "get_",

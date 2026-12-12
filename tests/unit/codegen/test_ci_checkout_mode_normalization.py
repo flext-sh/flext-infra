@@ -7,10 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from flext_infra import config
-from tests import tm, u
-from tests.unit.codegen.test_ci_integration_branch_triggers import (
-    TestsFlextInfraCiIntegrationBranchTriggers,
-)
+from tests import c, tm, u
 
 
 class TestsFlextInfraCiCheckoutModeNormalization:
@@ -19,11 +16,13 @@ class TestsFlextInfraCiCheckoutModeNormalization:
     @staticmethod
     def test_ci_job_normalizes_checkout_modes_before_gates() -> None:
         """Test ci job normalizes checkout modes before gates."""
-        steps = u.CodegenTestSupport.Ci.ci_job_steps(
-            TestsFlextInfraCiIntegrationBranchTriggers.render_ci(
-                repository_branch="0.12.0-dev",
-            ),
+        spec = u.Tests.Ci.workflow_spec(
+            dist="mcb",
+            make_profile=c.Infra.MakeProfile.STANDALONE,
+            repository_branch="0.12.0-dev",
+            ci_trigger_branches=u.Tests.Ci.ci_trigger_branches("0.12.0-dev"),
         )
+        steps = u.Tests.Ci.ci_job_steps(u.Tests.render_ci_workflow(spec))
         commands: list[str] = []
         for step in steps:
             script = step.get("run")

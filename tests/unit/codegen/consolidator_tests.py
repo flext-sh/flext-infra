@@ -115,10 +115,11 @@ class TestsFlextInfraCodegenConsolidator:
         )
         (package_dir / "module.py").write_text("VALUE = 1\n", encoding="utf-8")
         u.Tests.provision_checkout(repository_root)
-        result = u.Tests.consolidate_codegen(
+        result = FlextInfraCodegenConsolidator(
             repository_root=repository_root,
             dry_run=True,
-        )
+            project_name=None,
+        ).execute()
 
         tm.ok(result)
         tm.that(result.value, has="Found")
@@ -183,10 +184,11 @@ class TestsFlextInfraCodegenConsolidator:
             repository_root / "flext-demo" / "src" / "flext_demo" / "consumer.py"
         )
 
-        result = u.Tests.consolidate_codegen(
+        result = FlextInfraCodegenConsolidator(
             repository_root=repository_root,
             dry_run=False,
-        )
+            project_name=None,
+        ).execute()
 
         tm.ok(result)
         tm.that(result.value, has="Applied 1 replacements")

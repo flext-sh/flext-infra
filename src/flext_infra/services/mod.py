@@ -354,10 +354,12 @@ class FlextInfraModHandlers:
         if first.failure:
             return r[t.Cli.ResultValue].from_failure(first)
         progress.emit_rename(first.value)
-        residual = runner.run(
-            FlextInfraModHandlers._campaign_input(root, declared, apply=False),
-            catalogue_inputs=catalogue_inputs,
-        )
+        residual = first
+        if apply:
+            residual = runner.run(
+                FlextInfraModHandlers._campaign_input(root, declared, apply=False),
+                catalogue_inputs=catalogue_inputs,
+            )
         if residual.failure:
             return r[t.Cli.ResultValue].from_failure(residual)
         if residual.value.occurrences:
@@ -378,14 +380,16 @@ class FlextInfraModHandlers:
             The configured native owner bound to the elected project.
 
         """
-        callbacks: dict[str, p.Infra.ModRuleOwnerRunner] = {
-            "import-normalization": FlextInfraCodemodLoopPhaseImportNormalization(),
-            "facade-components": FlextInfraCodemodLoopPhaseFacadeComponents(),
-            "namespace-relocations": FlextInfraCodemodLoopPhaseNamespaceRelocation(),
-            "duplicate-apply": FlextInfraCodemodLoopPhaseDuplicateApply(),
-            "accessor-rename": FlextInfraCodemodLoopPhaseAccessorRename(rope_project),
+        callbacks: dict[str, Callable[[], p.Infra.ModRuleOwnerRunner]] = {
+            "import-normalization": FlextInfraCodemodLoopPhaseImportNormalization,
+            "facade-components": FlextInfraCodemodLoopPhaseFacadeComponents,
+            "namespace-relocations": FlextInfraCodemodLoopPhaseNamespaceRelocation,
+            "duplicate-apply": FlextInfraCodemodLoopPhaseDuplicateApply,
+            "accessor-rename": partial(
+                FlextInfraCodemodLoopPhaseAccessorRename, rope_project
+            ),
         }
-        return callbacks[name]
+        return callbacks[name]()
 
     @staticmethod
     def _converge_selected(
@@ -779,7 +783,7 @@ class FlextInfraModHandlers:
             return r[t.Infra.ModOperation].from_failure(text_rules)
         inputs.extend(text_inputs)
         ast_rules = u.Infra.codemod_compose_rule_plan(
-            root, {root: None}, rule_ids=(selector,)
+            root, {root: None}, rule_ids=(selector,), catalogs={}
         )
         if ast_rules.failure and ast_rules.error_code != c.ErrorCode.NOT_FOUND:
             return r[t.Infra.ModOperation].from_failure(ast_rules)

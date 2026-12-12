@@ -9,7 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import flext_infra
-from flext_infra import codegen
+from flext_infra import codegen, t
 from tests import FlextInfra, FlextInfraCli, c, infra, m, settings, tm, u
 
 
@@ -159,3 +159,25 @@ class TestsFlextInfraPublicApi:
             ),
         )
         tm.fail(root.exists())
+
+    @staticmethod
+    def test_workspace_json_output_rejects_invalid_unicode() -> None:
+        """The published route formatter preserves JSON failures as exceptions."""
+        route = next(
+            route
+            for route in FlextInfraCli.route_table_for(c.Infra.CLI_GROUP_WORKSPACE)
+            if route.name == "signing-identity"
+        )
+        formatter = tm.not_none(route.success_formatter)
+        tm.that(
+            tm.ok(u.Cli.json_loads(formatter({"message": "ready"}))),
+            eq={"message": "ready"},
+        )
+        payload: dict[str, t.JsonValue] = {"message": "\ud800"}
+        normalized = u.normalize_to_json_value(payload)
+        failure = u.Cli.json_dumps(normalized)
+        tm.fail(failure)
+        cause = tm.not_none(failure.exception)
+        with u.Tests.raises(type(cause)) as raised:
+            formatter(payload)
+        tm.that(raised.value.args, eq=cause.args)

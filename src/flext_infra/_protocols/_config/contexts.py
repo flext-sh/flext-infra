@@ -205,16 +205,6 @@ class FlextInfraProtocolsConfigContexts:
             ...
 
         @property
-        def executor_installs_project(self) -> bool:
-            """Structural member projected from the owning model.
-
-            The project belongs to the infrastructure distribution's runtime
-            closure, so the upgrade executor installs the project's locked non-
-            editable build instead of excluding it.
-            """
-            ...
-
-        @property
         def runtime_supplies_infra(self) -> bool:
             """Structural member projected from the owning model.
 
@@ -527,6 +517,11 @@ class FlextInfraProtocolsConfigContexts:
         @property
         def packaged_data_excludes(self) -> Sequence[str]:
             """Validated files excluded from packaged data roots."""
+            ...
+
+        @property
+        def packaged_data_sources(self) -> Sequence[str]:
+            """Directory prefixes remapping packaged data into the package."""
             ...
 
         @property

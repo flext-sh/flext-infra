@@ -38,7 +38,7 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
         root = rendered_project.absolute()
         with u.Infra.codemod_workspace_snapshot(root) as snapshot:
             rendered = u.Infra.codemod_native_generated(
-                snapshot, root, config.Infra.codegen.ast_grep
+                snapshot, root, config.Infra.codegen.ast_grep, catalogs={}
             )
         tm.that(len(rendered.utilities), gt=0)
         for retired in config.Infra.codegen.retired_projections:
@@ -58,7 +58,7 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
         for root in (source, renamed):
             with u.Infra.codemod_workspace_snapshot(root) as snapshot:
                 u.Infra.codemod_native_generated(
-                    snapshot, root, config.Infra.codegen.ast_grep
+                    snapshot, root, config.Infra.codegen.ast_grep, catalogs={}
                 )
                 keys.extend(digest for _, digest in snapshot.codemod_renderings)
         tm.that(len(keys), eq=2)
@@ -124,11 +124,13 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
                 rule.id for rule in plan.rules if rule.partition_of is not None
             )
             selected = u.Infra.codemod_native_generated(
-                snapshot, root, spec, rule_ids=(generated_rule_id,)
+                snapshot, root, spec, rule_ids=(generated_rule_id,), catalogs={}
             )
-            default = u.Infra.codemod_native_generated(snapshot, root, spec)
+            default = u.Infra.codemod_native_generated(
+                snapshot, root, spec, catalogs={}
+            )
             explicit_none = u.Infra.codemod_native_generated(
-                snapshot, root, spec, rule_ids=None
+                snapshot, root, spec, rule_ids=None, catalogs={}
             )
 
         tm.that(
@@ -416,7 +418,7 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
     def test_workflow_ci_policy_matrix_default_dispatch_only(
         rendered_project: Path,
     ) -> None:
-        """Blocking CI covers integration; matrix defaults to dispatch-only."""
+        """Blocking CI runs only on pull_request; matrix defaults to dispatch-only."""
         workflows = rendered_project / ".github" / "workflows"
         blocking = u.Cli.yaml_load_mapping(workflows / "ci.yml")
         triggers = u.Cli.JSON_MAPPING_ADAPTER.validate_python(blocking["on"])
@@ -426,10 +428,10 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
                 u.Tests.provider_branch(),
             ))
         )
-        for event in ("push", "pull_request"):
-            trigger = u.Cli.JSON_MAPPING_ADAPTER.validate_python(triggers[event])
-            branches = u.Cli.JSON_LIST_ADAPTER.validate_python(trigger["branches"])
-            tm.that(tuple(branches), eq=expected)
+        tm.that(triggers, lacks="push")
+        trigger = u.Cli.JSON_MAPPING_ADAPTER.validate_python(triggers["pull_request"])
+        branches = u.Cli.JSON_LIST_ADAPTER.validate_python(trigger["branches"])
+        tm.that(tuple(branches), eq=expected)
         pull_request = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
             triggers["pull_request"]
         )

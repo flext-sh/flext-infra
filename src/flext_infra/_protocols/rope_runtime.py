@@ -800,6 +800,34 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
         ) -> FlextInfraProtocolsRopeRuntime.RopeAstNode | None: ...
 
     @runtime_checkable
+    class RopeKindAwareMatch(RopeContractMatch, Protocol):
+        """Contract match whose runtime adapter proves its native node kind."""
+
+        def get_kind(self) -> t.NonEmptyStr:
+            """Native node kind of the match, resolved by the runtime adapter.
+
+            The kind is the matched native node's class name, never parsed from
+            source text.
+            """
+            ...
+
+    @runtime_checkable
+    class RopeExpressionMatch(Protocol):
+        """Native expression match exposing its matched syntax node."""
+
+        @property
+        def ast(self) -> FlextInfraProtocolsRopeRuntime.RopeAstNode: ...
+
+    @runtime_checkable
+    class RopeStatementMatch(Protocol):
+        """Native statement match exposing its matched syntax nodes."""
+
+        @property
+        def ast_list(
+            self,
+        ) -> Sequence[FlextInfraProtocolsRopeRuntime.RopeAstNode]: ...
+
+    @runtime_checkable
     class RopeSimilarFinder(Protocol):
         """One native Rope matcher for identity-bound matches and source regions."""
 

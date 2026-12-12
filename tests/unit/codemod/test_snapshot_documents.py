@@ -25,6 +25,7 @@ class TestsFlextInfraSnapshotDocuments:
             ("|+", "\n", "second_case\n\n"),
         ],
     )
+    @c.Tests.MARK.slow
     def test_all_documents_and_repeated_ids_contribute_snapshot_cases(
         tmp_path: Path,
         empty_stream: str | None,

@@ -87,12 +87,12 @@ class TestsFlextInfraExtractDuplicate:
         outcome = tm.ok(
             u.Cli.run(
                 [sys.executable, "-c", probe],
-                cwd=root,
-                options=m.Cli.ProcessOptions(env=env),
+                m.Cli.RunRequest(cwd=root, env=env),
             ),
         )
         return outcome.stdout.strip()
 
+    @c.Tests.MARK.slow
     def test_safe_block_is_extracted_without_changing_behavior(
         self,
         tmp_path: Path,

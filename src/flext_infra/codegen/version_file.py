@@ -1,4 +1,4 @@
-"""Auto-generate ``__version__.py`` files from the project-metadata SSOT.
+"""Auto-generate ``version.py`` files from the project-metadata SSOT.
 
 Each generated file inherits ``FlextVersion`` from flext-core, with the
 project name baked in from ``u.Infra.read_project_metadata_result()`` at generation
@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 
 
 class FlextInfraCodegenVersionFile(FlextInfraCodegenExecution[bool]):
-    """Generate ``__version__.py`` for every workspace project.
+    """Generate ``version.py`` for every workspace project.
 
     Projects whose derived version class name equals ``FlextVersion``
     (the base class defined in flext-core) are skipped — that file is
@@ -40,7 +40,7 @@ class FlextInfraCodegenVersionFile(FlextInfraCodegenExecution[bool]):
 
     @override
     def execute(self) -> p.Result[bool]:
-        """Generate __version__.py for each discovered project.
+        """Generate version.py for each discovered project.
 
         Returns:
             The resulting ``p.Result[bool]``.
@@ -72,7 +72,7 @@ class FlextInfraCodegenVersionFile(FlextInfraCodegenExecution[bool]):
         return r[bool].ok(value=True)
 
     def _sync_project(self, project: Path, template_path: Path) -> p.Result[str]:
-        """Render one project's ``__version__.py`` and name the outcome.
+        """Render one project's ``version.py`` and name the outcome.
 
         Returns:
             The resulting ``p.Result[str]``.
@@ -92,7 +92,7 @@ class FlextInfraCodegenVersionFile(FlextInfraCodegenExecution[bool]):
             return r[str].from_failure(rendered)
         return self._publish_version(
             project,
-            src_pkg / "__version__.py",
+            src_pkg / f"{c.Infra.VERSION_MODULE}.py",
             rendered.value,
         )
 

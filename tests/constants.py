@@ -199,7 +199,7 @@ class TestsFlextInfraConstants(FlextInfraConstants):
 
         CODEGEN_NAMESPACE_FILES: ClassVar[frozenset[str]] = frozenset({
             "__init__.py",
-            "__version__.py",
+            "version.py",
             "py.typed",
         })
 

@@ -290,18 +290,18 @@ class FlextInfraPytestDiagExtractor(
             The resulting ``m.Infra.PytestDiagnostics``.
 
         """
-        return m.Infra.PytestDiagnostics(
-            failed_count=len(diag.failed_cases),
-            error_count=len(diag.error_cases),
-            warning_count=len(diag.warning_lines),
-            skipped_count=len(diag.skip_cases),
-            connectivity_skip_cases=tuple(diag.connectivity_skip_cases),
-            collection_failed_count=len(diag.collection_failed_cases),
-            collection_skipped_count=len(diag.collection_skip_cases),
-            collection_failed_cases=tuple(diag.collection_failed_cases),
-            collection_skip_cases=tuple(diag.collection_skip_cases),
-            reported_node_ids=tuple(sorted(diag.reported_phases)),
-            phase_outcomes=tuple(
+        return m.Infra.PytestDiagnostics.model_validate({
+            "failed_count": len(diag.failed_cases),
+            "error_count": len(diag.error_cases),
+            "warning_count": len(diag.warning_lines),
+            "skipped_count": len(diag.skip_cases),
+            "connectivity_skip_cases": tuple(diag.connectivity_skip_cases),
+            "collection_failed_count": len(diag.collection_failed_cases),
+            "collection_skipped_count": len(diag.collection_skip_cases),
+            "collection_failed_cases": tuple(diag.collection_failed_cases),
+            "collection_skip_cases": tuple(diag.collection_skip_cases),
+            "reported_node_ids": tuple(sorted(diag.reported_phases)),
+            "phase_outcomes": tuple(
                 m.Infra.PytestPhaseOutcome.model_validate({
                     "node_id": node_id,
                     "phase": phase,
@@ -310,14 +310,14 @@ class FlextInfraPytestDiagExtractor(
                 for node_id, phases in sorted(diag.reported_phases.items())
                 for phase, outcome in phases.items()
             ),
-            markdown_attempts=tuple(diag.markdown_attempts),
-            markdown_items=tuple(diag.markdown_items),
-            failed_cases=diag.failed_cases,
-            error_traces=diag.error_traces,
-            warning_lines=diag.warning_lines,
-            skip_cases=diag.skip_cases,
-            slow_entries=diag.slow_entries,
-        )
+            "markdown_attempts": tuple(diag.markdown_attempts),
+            "markdown_items": tuple(diag.markdown_items),
+            "failed_cases": diag.failed_cases,
+            "error_traces": diag.error_traces,
+            "warning_lines": diag.warning_lines,
+            "skip_cases": diag.skip_cases,
+            "slow_entries": diag.slow_entries,
+        })
 
     @override
     def execute(self) -> p.Result[bool]:

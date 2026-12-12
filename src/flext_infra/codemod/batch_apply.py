@@ -544,15 +544,20 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
                 finding, or the syntax cascade repeats a source state.
 
         """
-        residue = sorted({
-            entry.rule_id
+        leftovers = tuple(
+            entry
             for entry in after_ast.entries
             if entry.actionable and entry.rule_id in native_ids
-        })
+        )
+        residue = sorted({entry.rule_id for entry in leftovers})
         if residue:
+            detail = "\n".join(
+                f"{entry.rule_id} {entry.file}: {entry.text.splitlines()[0][:100]}"
+                for entry in leftovers[:20]
+            )
             msg = (
                 "native cascade left actionable findings of native rules: "
-                f"{', '.join(residue)}"
+                f"{', '.join(residue)}\n{detail}"
             )
             raise RuntimeError(msg)
         state = tuple(
@@ -1192,6 +1197,30 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
             sources.pop(path, None)
         return sources
 
+    @staticmethod
+    def _governed_sources(
+        root: Path, sources: Mapping[Path, str]
+    ) -> MutableMapping[Path, str]:
+        """Keep only the governed source inventory the scan targets elect.
+
+        The candidate carries every staged Python file, but the semantic
+        cutover and its phase callbacks edit only the governed inventory:
+        scenario data and ignored artifacts are not edit targets, and their
+        presence makes a closed Rope observation reject the plan.
+
+        Returns:
+            The sources whose resolved path is a governed scan target.
+
+        """
+        governed = {
+            (root / target).resolve() for target in u.Infra.ast_grep_scan_targets(root)
+        }
+        return {
+            path: source
+            for path, source in sources.items()
+            if path.resolve() in governed
+        }
+
     def _phase_seed(
         self, root: Path, rope_workspace: p.Infra.RopeWorkspaceDsl
     ) -> p.Result[p.Infra.SemanticSourcePlan]:
@@ -1410,19 +1439,7 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
         if semantic_preflight.failure:
             return outcome.from_failure(semantic_preflight)
         original = u.Infra.candidate_python_sources(syntax, seed.candidate.inputs)
-        working = self._planning_sources(syntax)
-        # Why: the candidate carries every staged Python file, but the
-        # semantic cutover edits only the governed source inventory. Scenario
-        # data and ignored artifacts are not edit targets, and their presence
-        # makes a closed Rope observation reject the plan.
-        governed = {
-            (root / target).resolve() for target in u.Infra.ast_grep_scan_targets(root)
-        }
-        working = {
-            path: source
-            for path, source in working.items()
-            if path.resolve() in governed
-        }
+        working = self._governed_sources(root, self._planning_sources(syntax))
         graph.bind_candidate(
             declared_files=FlextInfraCodemodSemanticApply.planning_file_plans(
                 root, syntax, working
@@ -1796,7 +1813,11 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
         """
         for callback in self.phase_callbacks if callbacks is None else callbacks:
             self.progress.emit(f"mod: plan phase {callback.name}")
-            sources = self._planning_sources(candidate.candidate)
+            # One population owns the exclusion: a callback sees exactly the
+            # governed inventory the cutover itself plans over.
+            sources = self._governed_sources(
+                root, self._planning_sources(candidate.candidate)
+            )
             preflight = self._preview_ast_candidate(
                 root,
                 {},

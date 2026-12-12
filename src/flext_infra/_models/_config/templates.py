@@ -42,6 +42,15 @@ class FlextInfraModelsConfigTemplates:
                 ),
             ),
         ] = None
+        relative_runtime_keys: Annotated[
+            tuple[t.NonEmptyStr, ...],
+            m.Field(
+                description=(
+                    "Settings whose runtime token binds to a raw relative path "
+                    "without VS Code variable interpolation"
+                ),
+            ),
+        ] = ()
         map_union_settings: Annotated[
             Mapping[str, t.JsonMapping],
             m.Field(description="VS Code objects union-merged over project settings"),
@@ -82,6 +91,7 @@ class FlextInfraModelsConfigTemplates:
             """
             keys = (
                 *(key for key, _value in self.settings),
+                *self.relative_runtime_keys,
                 *self.map_union_settings,
                 *self.stripped_keys,
                 *self.stripped_map_keys,

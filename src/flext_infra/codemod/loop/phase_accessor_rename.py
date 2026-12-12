@@ -39,10 +39,9 @@ class FlextInfraCodemodLoopPhaseAccessorRename(
             The resulting ``p.Result[bool]`` — ``True`` marks changed sources.
 
         """
-        sources = {
-            path: path.read_text(encoding=c.DEFAULT_ENCODING)
-            for path in FlextInfraCodemodSemanticApply.source_inventory(root, preflight)
-        }
+        sources = FlextInfraCodemodSemanticApply.source_inventory(
+            root, preflight, source_project=rope_workspace.rope_project
+        )
         planned = self.plan(root, preflight, rope_workspace, sources=sources)
         if planned.failure:
             return r[bool].from_failure(planned)
@@ -54,40 +53,44 @@ class FlextInfraCodemodLoopPhaseAccessorRename(
         rope_workspace: p.Infra.RopeWorkspaceDsl,
         sources: Mapping[Path, str],
     ) -> tuple[p.Infra.SemanticMigrationEdit, ...]:
-        """Plan origin-owned accessors on a separate immutable working view.
+        """Plan origin-owned accessors within the authenticated working view.
 
         Returns:
             The planned migration edits.
 
         """
-        snapshot = u.Infra.snapshot_project(rope_workspace.rope_project, sources)
-        resolver = FlextInfraRefactorAccessorOrigin(snapshot)
-        edits: list[p.Infra.SemanticMigrationEdit] = []
-        for py_file, source in sources.items():
-            if not py_file.is_relative_to(root) or py_file.suffix not in {
-                c.Infra.EXT_PYTHON,
-                c.Infra.EXT_PYTHON_STUB,
-            }:
-                continue
-            updated_source, rewrite_changes = self._apply_automated_rewrites(
-                snapshot,
-                py_file,
-                source,
-                resolver=resolver,
-            )
-            if not any(change.automated for change in rewrite_changes):
-                continue
-            edits.append(
-                m.Infra.SemanticMigrationEdit(
-                    file_path=py_file,
-                    original_source=source,
-                    updated_source=updated_source,
-                    changes=tuple(
-                        change.reason for change in rewrite_changes if change.automated
+        with u.Infra.workspace_planned_source_view(
+            rope_workspace.rope_project, sources
+        ) as snapshot:
+            resolver = FlextInfraRefactorAccessorOrigin(snapshot)
+            edits: list[p.Infra.SemanticMigrationEdit] = []
+            for py_file, source in sources.items():
+                if not py_file.is_relative_to(root) or py_file.suffix not in {
+                    c.Infra.EXT_PYTHON,
+                    c.Infra.EXT_PYTHON_STUB,
+                }:
+                    continue
+                updated_source, rewrite_changes = self._apply_automated_rewrites(
+                    snapshot,
+                    py_file,
+                    source,
+                    resolver=resolver,
+                )
+                if not any(change.automated for change in rewrite_changes):
+                    continue
+                edits.append(
+                    m.Infra.SemanticMigrationEdit(
+                        file_path=py_file,
+                        original_source=source,
+                        updated_source=updated_source,
+                        changes=tuple(
+                            change.reason
+                            for change in rewrite_changes
+                            if change.automated
+                        ),
                     ),
-                ),
-            )
-        return tuple(edits)
+                )
+            return tuple(edits)
 
     def plan(
         self,

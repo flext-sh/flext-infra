@@ -9,7 +9,6 @@ SPDX-License-Identifier: MIT.
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 from flext_infra import config
@@ -51,7 +50,7 @@ class TestsFlextInfraPytestWorkerCeiling:
     def test_fraction_resolves_from_the_process_cpu_count() -> None:
         """A 1/4 ceiling resolves to max(1, cpus//4) of the process count."""
         ceiling = m.Infra.PytestWorkerCeiling.model_validate({"cpu_fraction": "1/4"})
-        cpus = os.process_cpu_count()
+        cpus = u.Infra.process_cpus()
         expected = max(1, cpus // 4)
         resolved = FlextInfraPytestRunner.resolve_worker_ceiling(ceiling, cpus)
         tm.that(resolved, eq=expected)
@@ -70,7 +69,7 @@ class TestsFlextInfraPytestWorkerCeiling:
         ceiling = m.Infra.PytestWorkerCeiling.model_validate({"workers": 3})
         resolved = FlextInfraPytestRunner.resolve_worker_ceiling(
             ceiling,
-            os.process_cpu_count(),
+            u.Infra.process_cpus(),
         )
         tm.that(resolved, eq=3)
 
@@ -79,7 +78,7 @@ class TestsFlextInfraPytestWorkerCeiling:
         """The fleet-wide default (int) resolves unchanged."""
         resolved = FlextInfraPytestRunner.resolve_worker_ceiling(
             2,
-            os.process_cpu_count(),
+            u.Infra.process_cpus(),
         )
         tm.that(resolved, eq=2)
 
@@ -115,7 +114,7 @@ class TestsFlextInfraPytestWorkerCeiling:
             policy.parallel_workers
             if declared_name is None
             else policy.parallel_worker_overrides[declared_name],
-            os.process_cpu_count(),
+            u.Infra.process_cpus(),
         )
         capacity = u.Infra.machine_worker_capacity(policy.parallel_worker_memory_gb)
         budget = runner.parallel_worker_budget(policy)

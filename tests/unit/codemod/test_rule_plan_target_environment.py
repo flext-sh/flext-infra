@@ -16,6 +16,7 @@ class TestsFlextInfraRulePlanTargetEnvironment:
     """Drive the public rule plan against target repositories."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_unprovisioned_target_fails_loud_with_its_environment(
         tmp_path: Path,
     ) -> None:
@@ -27,20 +28,28 @@ class TestsFlextInfraRulePlanTargetEnvironment:
             'dependencies = ["pulumi-oci"]\n',
             encoding="utf-8",
         )
-        tm.ok(u.Cli.capture(["git", "init", "--quiet", str(project)]))
+        tm.ok(
+            u.Cli.run(["git", "init", "--quiet", str(project)], m.Cli.RunRequest()).map(
+                lambda output: output.stdout.strip()
+            )
+        )
         probe = (
             "from pathlib import Path\n"
             "from flext_infra import u\n"
             "root = Path.cwd()\n"
-            "result = u.Infra.codemod_compose_rule_plan(root, {root: None})\n"
+            "result = u.Infra.codemod_compose_rule_plan(\n"
+            "    root, {root: None}, catalogs={}\n"
+            ")\n"
             "assert result.failure\n"
             "print(result.error)\n"
         )
         observed = tm.ok(
             u.Cli.run(
                 (sys.executable, "-c", probe),
-                cwd=project,
-                options=m.Cli.ProcessOptions(env={"RUNTIME_ROOT": str(project)}),
+                m.Cli.RunRequest(
+                    cwd=project,
+                    env={"RUNTIME_ROOT": str(project)},
+                ),
             )
         )
         tm.that(observed.stdout, has="target repository environment is not provisioned")
@@ -54,4 +63,6 @@ class TestsFlextInfraRulePlanTargetEnvironment:
             observation.prefix.resolve(),
             eq=u.Infra.runtime_environment_dir(root).resolve(),
         )
-        tm.ok(u.Infra.codemod_compose_rule_plan(root, {root.resolve(): None}))
+        tm.ok(
+            u.Infra.codemod_compose_rule_plan(root, {root.resolve(): None}, catalogs={})
+        )

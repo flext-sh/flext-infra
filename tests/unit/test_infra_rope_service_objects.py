@@ -644,6 +644,7 @@ class TestsFlextInfraInfraRopeServiceObjects:
             tm.that(rebuilt_index, has="second")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_workspace_objects_raise_on_unparseable_module(
         tmp_path: Path,
     ) -> None:

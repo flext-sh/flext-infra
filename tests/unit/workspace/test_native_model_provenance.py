@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from flext_infra.workspace import FlextInfraWorkspaceNativeReference
 from tests import m, tm, u
 
 
@@ -44,3 +45,32 @@ class TestsFlextInfraNativeModelProvenance:
                 "paths": (),
                 "evidence": [{}],
             })
+
+    @staticmethod
+    def test_frozen_authored_source_uses_native_compiler_evidence() -> None:
+        """A real frozen supplier authenticates without a filesystem receipt."""
+        observed = tm.ok(
+            FlextInfraWorkspaceNativeReference.capture((
+                m.Infra.SourceClassReference(
+                    target="abc", attributes=("abstractmethod",)
+                ),
+            ))
+        )
+        codes = tuple(
+            m.Infra.NativeCodeEvidence.model_validate_json(binding.code)
+            for binding in observed.bindings
+            if binding.supplier == "abc" and binding.code is not None
+        )
+        tm.that(codes, empty=False)
+        tm.that(
+            all(code.filename == "<frozen abc>" for code in codes),
+            truth=True,
+        )
+        tm.that(
+            tm.ok(
+                FlextInfraWorkspaceNativeReference.authored_sources_current(
+                    observed, ()
+                )
+            ),
+            truth=True,
+        )

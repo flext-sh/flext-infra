@@ -13,7 +13,7 @@ from pathlib import Path
 
 from flext_infra import config, u
 from flext_infra.workspace import FlextInfraWorkspaceDetector
-from tests import c, p, t, tm
+from tests import c, m, p, t, tm
 
 
 class TestsFlextInfraUtilitiesWorkspaceEnv:
@@ -26,6 +26,32 @@ class TestsFlextInfraUtilitiesWorkspaceEnv:
             os.environ[name] = original
         else:
             os.environ.pop(name, None)
+
+    @staticmethod
+    def mise_trusted_configs(repository: Path, home: Path) -> t.StrTuple:
+        """Return the Mise configs a checkout's native runtime election reads.
+
+        The repository's own config plus every ancestor config up to and
+        including the first ancestor holding a ``pyproject.toml`` (the scope
+        rule of the native resolution). HOME, its ancestors and ``/`` are never
+        trusted.
+
+        Returns:
+            The config paths to trust, nearest first.
+
+        """
+        chain: list[Path] = [repository]
+        for parent in repository.parents:
+            chain.append(parent)
+            if (parent / c.PYPROJECT_FILENAME).is_file():
+                break
+        return tuple(
+            str(directory / c.Infra.MISE_TOML_FILENAME)
+            for directory in chain
+            if directory != home
+            and directory not in home.parents
+            and (directory / c.Infra.MISE_TOML_FILENAME).is_file()
+        )
 
     @staticmethod
     def repository_profile(root: Path) -> c.Infra.MakeProfile:
@@ -91,7 +117,11 @@ class TestsFlextInfraUtilitiesWorkspaceEnv:
         """
         with tempfile.TemporaryDirectory() as raw_root:
             probe_root = Path(raw_root)
-            tm.ok(u.Cli.run_checked(["git", "init", "-q", str(probe_root)]))
+            tm.ok(
+                u.Cli.run(
+                    ["git", "init", "-q", str(probe_root)], m.Cli.RunRequest()
+                ).map(lambda _: True)
+            )
             (probe_root / c.Infra.GITIGNORE).write_text(rendered, encoding="utf-8")
             target = probe_root / relative_path
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -99,9 +129,9 @@ class TestsFlextInfraUtilitiesWorkspaceEnv:
             # `git check-ignore` exits 0 when the path IS ignored, so a
             # failed run is the success case for a tracked artifact.
             probe: p.Cli.CommandOutput = tm.ok(
-                u.Cli.run_raw(
+                u.Cli.run(
                     ["git", "check-ignore", "-q", relative_path],
-                    cwd=probe_root,
+                    m.Cli.RunRequest(check=False, cwd=probe_root),
                 ),
             )
         code = probe.outcome.raw_return_code

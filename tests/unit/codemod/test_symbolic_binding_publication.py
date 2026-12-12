@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 from flext_infra.codemod import FlextInfraModGateEngine, FlextInfraModReplacements
-from tests import c, tm, u
+from tests import c, m, tm, u
 
 # Shared fixture line: the owned-constant read every receiver scenario asserts on.
 _OWNED_CI_LINE = (
@@ -94,7 +94,10 @@ class TestsFlextInfraSymbolicBindingPublication:
         consumer.write_text(before, encoding="utf-8")
         u.Tests.git_bootstrap(root, ("add", "tests"))
         baseline = tm.ok(
-            u.Cli.run((sys.executable, "-m", "tests.unit.codegen.consumer"), cwd=root)
+            u.Cli.run(
+                (sys.executable, "-m", "tests.unit.codegen.consumer"),
+                m.Cli.RunRequest(cwd=root),
+            )
         )
         report = tm.ok(FlextInfraModGateEngine.scan(root, fix=False))
         findings = tuple(
@@ -117,7 +120,10 @@ class TestsFlextInfraSymbolicBindingPublication:
         )
         tm.that(consumer.read_text(encoding="utf-8"), eq=before)
         after = tm.ok(
-            u.Cli.run((sys.executable, "-m", "tests.unit.codegen.consumer"), cwd=root)
+            u.Cli.run(
+                (sys.executable, "-m", "tests.unit.codegen.consumer"),
+                m.Cli.RunRequest(cwd=root),
+            )
         )
         tm.that(after.stdout, eq=baseline.stdout)
 
@@ -159,7 +165,10 @@ class TestsFlextInfraSymbolicBindingPublication:
         consumer.write_text(source, encoding="utf-8")
         u.Tests.git_bootstrap(root, ("add", "tests"))
         baseline = tm.ok(
-            u.Cli.run((sys.executable, "-m", "tests.unit.codegen.consumer"), cwd=root)
+            u.Cli.run(
+                (sys.executable, "-m", "tests.unit.codegen.consumer"),
+                m.Cli.RunRequest(cwd=root),
+            )
         )
         report = tm.ok(FlextInfraModGateEngine.scan(root, fix=False))
         findings = tuple(
@@ -182,7 +191,10 @@ class TestsFlextInfraSymbolicBindingPublication:
         )
         tm.that(consumer.read_text(encoding="utf-8"), eq=source)
         after = tm.ok(
-            u.Cli.run((sys.executable, "-m", "tests.unit.codegen.consumer"), cwd=root)
+            u.Cli.run(
+                (sys.executable, "-m", "tests.unit.codegen.consumer"),
+                m.Cli.RunRequest(cwd=root),
+            )
         )
         tm.that(after.stdout, eq=baseline.stdout)
 
@@ -235,7 +247,9 @@ class TestsFlextInfraSymbolicBindingPublication:
             " 'different': value.different,\n"
             "}, sort_keys=True))\n"
         )
-        baseline = tm.ok(u.Cli.run((sys.executable, "-c", probe), cwd=root))
+        baseline = tm.ok(
+            u.Cli.run((sys.executable, "-c", probe), m.Cli.RunRequest(cwd=root))
+        )
         report = tm.ok(FlextInfraModGateEngine.scan(root, fix=False))
         symbolic = tuple(
             entry
@@ -265,6 +279,8 @@ class TestsFlextInfraSymbolicBindingPublication:
                 root, FlextInfraModGateEngine.recounted(symbolic)
             )
         )
-        runtime = tm.ok(u.Cli.run((sys.executable, "-c", probe), cwd=root))
+        runtime = tm.ok(
+            u.Cli.run((sys.executable, "-c", probe), m.Cli.RunRequest(cwd=root))
+        )
         tm.that(runtime.stdout, eq=baseline.stdout)
         tm.that(import_only.read_text(encoding="utf-8"), eq="import tests.utilities\n")

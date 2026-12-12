@@ -11,7 +11,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from flext_infra import config
-from tests import c, p, tm, u
+from tests import c, m, p, tm, u
 
 # The run-scoped template resolves a real toolchain through Make upg before any
 # item starts; each scenario provisions its own physical environment frozen
@@ -38,7 +38,11 @@ class TestsFlextInfraCodegenSetupSubmodules:
 
     @staticmethod
     def _git(root: Path, *arguments: str) -> str:
-        return tm.ok(u.Cli.capture(["git", *arguments], cwd=root)).strip()
+        return tm.ok(
+            u.Cli.run(["git", *arguments], m.Cli.RunRequest(cwd=root)).map(
+                lambda output: output.stdout.strip()
+            )
+        ).strip()
 
     @classmethod
     def _commit_repository(cls, root: Path, branch: str, marker: str) -> None:
@@ -311,11 +315,48 @@ class TestsFlextInfraCodegenSetupSubmodules:
         tmp_path: Path,
         generated_project_template: Path,
     ) -> None:
-        """Test setup is repeatable without gitmodules."""
+        """Repeated setup restores a removed distribution without changing the lock."""
         project = tmp_path / "project"
         self._generated_project(project, generated_project_template)
         self._assert_setup(project)
+        lock = project / c.Infra.UV_LOCK_FILENAME
+        before = lock.read_bytes()
         self._assert_setup(project)
+        tm.that(lock.read_bytes(), eq=before)
+        distribution = tm.ok(
+            u.Infra.read_project_metadata_state(project)
+        ).metadata.project.name
+        python = str(u.Infra.runtime_python(project))
+        tm.ok(
+            u.Cli.run(
+                [
+                    u.Tests.managed_uv(),
+                    "pip",
+                    "uninstall",
+                    "--python",
+                    python,
+                    distribution,
+                ],
+                m.Cli.RunRequest(cwd=project),
+            ),
+        )
+        # uv may return success for an already absent distribution. Require the
+        # installed runtime to confirm the transition before testing repair.
+        probe = (
+            "import importlib.metadata as metadata, sys\n"
+            "try:\n    metadata.distribution(sys.argv[1])\n"
+            "except metadata.PackageNotFoundError:\n    sys.exit(0)\n"
+            "sys.exit('distribution still installed')"
+        )
+        absent = tm.ok(
+            u.Cli.run(
+                [python, "-I", "-c", probe, distribution],
+                m.Cli.RunRequest(cwd=project),
+            ),
+        )
+        tm.that(u.Cli.process_succeeded(absent.outcome), eq=True, msg=absent.stderr)
+        self._assert_setup(project)
+        tm.that(lock.read_bytes(), eq=before)
 
     def test_ci_setup_runs_declared_post_setup_dependencies(
         self,

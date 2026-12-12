@@ -74,6 +74,7 @@ class TestsFlextInfraPromotedCommandStem:
         )
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_unrelated_scripts_contribute_no_promoted_commands(
         cls,
         tmp_path: Path,
@@ -87,6 +88,7 @@ class TestsFlextInfraPromotedCommandStem:
         tm.that(source.read_bytes(), eq=original)
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_each_command_file_declares_its_public_what(
         cls,
         tmp_path: Path,
@@ -106,6 +108,7 @@ class TestsFlextInfraPromotedCommandStem:
             ("reconcile_oci_usage.sh", SHELL_WHAT, SHELL_WHAT),
         ],
     )
+    @c.Tests.MARK.slow
     def test_command_file_with_another_stem_fails_loud(
         cls,
         tmp_path: Path,

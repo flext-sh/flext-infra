@@ -61,6 +61,13 @@ class FlextInfraProtocolsConfigRoot:
             ...
 
         @property
+        def execution_budget(
+            self,
+        ) -> FlextInfraProtocolsConfigStatic.ExecutionBudgetSpec:
+            """CPU, memory and parallelism every run fits."""
+            ...
+
+        @property
         def gate_admission(self) -> FlextInfraProtocolsConfigStatic.GateAdmissionSpec:
             """Host-wide FIFO admission for heavy gates."""
             ...

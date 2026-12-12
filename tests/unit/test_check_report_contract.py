@@ -208,6 +208,7 @@ class TestsFlextInfraCheckReportContract:
         tm.that(len(findings), eq=execution.finding_count)
         tm.that(project_result.total_findings, eq=len(findings))
         for issue, finding in zip(execution.issues, findings, strict=True):
+            tm.that((output.out + output.err).count(issue.formatted), eq=1)
             tm.that(finding.rule_id, eq=issue.code or "pyrefly")
             tm.that(finding.message, eq=issue.message)
             tm.that(

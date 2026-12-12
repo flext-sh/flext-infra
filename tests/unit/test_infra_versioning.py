@@ -131,6 +131,7 @@ class TestsFlextInfraInfraVersioning:
         tm.fail(result)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("content", "expected", "error"),
         [

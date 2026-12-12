@@ -43,6 +43,17 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
     RUNTIME_INTEGRITY: ClassVar[str] = "runtime-integrity"
     # Runtime-integrity component proving uv.lock matches its manifest.
     LOCK_FRESHNESS: ClassVar[str] = "lock-freshness"
+    # Runtime-integrity component proving the installed .venv matches uv.lock.
+    ENVIRONMENT_SYNC: ClassVar[str] = "environment-sync"
+    # Native ``uv sync --check`` exit for an outdated environment; a missing
+    # lock or other uv error exits differently and keeps the native message.
+    ENVIRONMENT_STALE_EXIT_CODE: ClassVar[int] = 1
+    # Repair named when a runtime-integrity component reports its known defect.
+    RUNTIME_INTEGRITY_REMEDIES: ClassVar[Mapping[str, str]] = MappingProxyType({
+        ENVIRONMENT_SYNC: (
+            "installed environment does not match uv.lock; run `make setup`."
+        ),
+    })
     ENFORCEMENT_CATALOG: ClassVar[str] = "enforcement-catalog"
     PYDANTIC_CENSUS: ClassVar[str] = "pydantic-census"
 
@@ -640,13 +651,20 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
         "python": ("py", "pyi"),
         "yaml": ("yaml", "yml"),
         "django": ("j2",),
+        "markdown": ("md",),
     })
     (
         "Declared scan languages and their extensions: the jscpd include set. "
-        "Python sources, declared YAML trees and Jinja projections parsed in "
-        "place; every other language (Dockerfiles, shell, JSON) is outside "
-        "the gate by declaration, never by an ignore list."
+        "Python sources, declared YAML trees, Jinja projections and Markdown "
+        "documentation parsed in place; every other language (Dockerfiles, "
+        "shell, JSON) is outside the gate by declaration, never by an ignore "
+        "list."
     )
+    # Lint-Rule Change Freeze record (FLEXT ADR-028 Decision 16, amended
+    # 2026-12-12): operator authorization of 2026-12-12 for key
+    # JSCPD_FORMAT_EXTENSIONS; old value (python, yaml, j2); new value
+    # (python, yaml, j2, markdown); reason: make the duplication gate catch
+    # duplicated documentation. The scan scope keys are unchanged.
     # NOTE: JSCPD_IGNORE_PATTERNS was removed: the duplication gate derives
     # its ignore list from the declared sgconfig fixture topology, the
     # generated-surface and snapshot declarations, the artifact

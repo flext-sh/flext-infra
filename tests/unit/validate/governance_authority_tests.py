@@ -9,7 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from flext_infra import config
-from tests import c, tm, u
+from tests import c, m, tm, u
 
 
 class TestsFlextInfraGovernanceAuthority:
@@ -20,10 +20,10 @@ class TestsFlextInfraGovernanceAuthority:
     def _common_dir(self) -> Path:
         return Path(
             tm.ok(
-                u.Cli.capture(
+                u.Cli.run(
                     ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
-                    cwd=self.ROOT,
-                ),
+                    m.Cli.RunRequest(cwd=self.ROOT),
+                ).map(lambda output: output.stdout.strip()),
             ),
         )
 
@@ -41,10 +41,10 @@ class TestsFlextInfraGovernanceAuthority:
         resolve_root = super_modules[0].parent.parent if super_modules else self.ROOT
         return Path(
             tm.ok(
-                u.Cli.capture(
+                u.Cli.run(
                     ["git", "rev-parse", "--path-format=absolute", "--show-toplevel"],
-                    cwd=resolve_root,
-                ),
+                    m.Cli.RunRequest(cwd=resolve_root),
+                ).map(lambda output: output.stdout.strip()),
             ),
         )
 

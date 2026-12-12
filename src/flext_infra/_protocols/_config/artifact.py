@@ -497,6 +497,11 @@ class FlextInfraProtocolsConfigArtifact:
             ...
 
         @property
+        def fresh_import_max_modules(self) -> int:
+            """Module budget of one package import in the fresh-import probe."""
+            ...
+
+        @property
         def lint_snapshot_workers(self) -> int:
             """Concurrent protected-edit lint snapshot threads."""
             ...

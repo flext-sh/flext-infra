@@ -17,11 +17,9 @@ if TYPE_CHECKING:
     )
 
 
-__all__: tuple[str, ...] = ("FlextInfraTransformersSemanticPublication",)
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextInfraTransformersSemanticPublication": ".publication",
+}
+__all__ = ("FlextInfraTransformersSemanticPublication",)
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {"FlextInfraTransformersSemanticPublication": ".publication"},
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

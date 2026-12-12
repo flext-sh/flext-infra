@@ -10,7 +10,12 @@ from ast import ClassDef, Import, ImportFrom
 from collections.abc import Callable, Mapping, MutableMapping, Sequence
 from pathlib import Path
 
-from flext_infra._protocols import FlextInfraProtocolsRopeRuntime
+from flext_cli import t
+
+from flext_infra._protocols import (
+    FlextInfraProtocolsRefactorAstGrep,
+    FlextInfraProtocolsRopeRuntime,
+)
 from flext_infra._typings import FlextInfraTypesRopeNative
 
 
@@ -57,6 +62,11 @@ class FlextInfraTypesRope(FlextInfraTypesRopeNative):
     type CodemodImportWalkNode = (
         tuple[Path, tuple[tuple[str, RopeResource], ...]] | None
     )
+    type CodemodCatalogRead = tuple[
+        Sequence[FlextInfraProtocolsRefactorAstGrep.CodemodRule],
+        Mapping[Path, Sequence[t.JsonMapping]],
+    ]
+    type CodemodCatalogLedger = MutableMapping[tuple[str, Path], CodemodCatalogRead]
     type CodemodImportWalkMemo = tuple[
         RopeImportLookup, MutableMapping[str, CodemodImportWalkNode]
     ]

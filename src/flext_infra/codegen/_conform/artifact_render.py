@@ -304,13 +304,22 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
             return r[str].from_failure(state)
         if state.value.content is None:
             return u.Infra.overlay_preserved(rendered, None)
-        return (
-            u.Infra
-            .recover_live_pyproject_text(
-                state.value.content.decode(c.DEFAULT_ENCODING),
-            )
-            .flat_map(u.Infra.pyproject_regeneration_source)
-            .flat_map(lambda live_text: u.Infra.overlay_preserved(rendered, live_text))
+        live = u.Infra.recover_live_pyproject_text(
+            state.value.content.decode(c.DEFAULT_ENCODING),
+        )
+        if live.failure:
+            return live
+        document = u.Cli.toml_read_document(live_path, source=live.value)
+        if (
+            document.failure
+            or u.validate_value(
+                u.Cli.JSON_MAPPING_ADAPTER,
+                document.value.unwrap(),
+            ).failure
+        ):
+            live = u.Infra.pyproject_regeneration_source(live.value)
+        return live.flat_map(
+            lambda live_text: u.Infra.overlay_preserved(rendered, live_text),
         )
 
     @classmethod
@@ -720,15 +729,16 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
             # Why: conform itself projects managed tests/fixtures/ci/docker files
             # into every profile, so the tests directory always exists and
             # sonar.tests never names an absent directory.
+            members = (
+                tuple(item.path.as_posix() for item in workspace.subprojects)
+                if target.make_profile is c.Infra.MakeProfile.WORKSPACE
+                else ()
+            )
             return r[p.BaseModel].ok(
                 m.Infra.SonarcloudRenderSpec.model_validate({
                     "sonarcloud": (codegen.sonarcloud),
                     "tests_dir": (c.Infra.DIR_TESTS),
-                    "workspace_subprojects": (
-                        tuple(item.path.as_posix() for item in workspace.subprojects)
-                        if target.make_profile is c.Infra.MakeProfile.WORKSPACE
-                        else ()
-                    ),
+                    "workspace_subprojects": members,
                 }),
             )
         if destination == (
@@ -931,9 +941,6 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
         excluded = self.direct_sources(render_inputs)
         if excluded.failure:
             return r[p.BaseModel].from_failure(excluded)
-        superproject = self._ci_superproject(repository_root, branch)
-        if superproject is not None and superproject.failure:
-            return r[p.BaseModel].from_failure(superproject)
         return r[p.BaseModel].ok(
             m.Infra.GithubWorkflowRenderSpec.model_validate({
                 "publishes_release": (target.repository.publishes_release),
@@ -962,6 +969,9 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
                             branch,
                         )),
                     )
+                ),
+                "tool_cache_refresh_cron": (
+                    codegen.branch_policy.tool_cache_refresh_cron
                 ),
                 "python_version": (codegen.toolchain.python_version),
                 "github_actions": (codegen.github_actions),
@@ -1003,60 +1013,7 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
                 "system_packages": (tuple(codegen.ci_system_packages.get(dist, ()))),
                 "packages_read": (dist in codegen.ci_package_registry_read),
                 "docs_site_publish": (dist not in codegen.docs_site_unpublished),
-                "superproject": (None if superproject is None else superproject.value),
             }),
-        )
-
-    @staticmethod
-    def _ci_superproject(
-        repository_root: Path,
-        branch: str,
-    ) -> p.Result[p.Infra.CiSuperprojectCheckoutSpec] | None:
-        """Elect the containing workspace an attached member's CI checks out.
-
-        The native runtime owner decides membership: a repository elected by
-        a containing workspace tracks no lock of its own, so its CI installs
-        the workspace root lock. The member renders on its workspace's
-        integration line, so ``branch`` is the workspace ref as well.
-
-        Returns:
-            The checkout contract or the first failure for an attached member;
-            ``None`` for a workspace root or standalone repository, which
-            elects itself.
-
-        """
-        result_type = r[p.Infra.CiSuperprojectCheckoutSpec]
-        root = repository_root.resolve()
-        runtime = u.Infra.runtime_owner_root(root)
-        if runtime.failure:
-            return result_type.from_failure(runtime)
-        workspace_root = runtime.value.resolve()
-        if workspace_root == root:
-            return None
-        origin = u.Infra.git_remote_url(
-            m.Infra.GitRemoteUrlRequest(repo_root=workspace_root),
-        )
-        if origin.failure:
-            return result_type.from_failure(origin)
-        manifest = u.Infra.load_workspace_manifest(workspace_root)
-        if manifest.failure:
-            return result_type.from_failure(manifest)
-        relative = root.relative_to(workspace_root).as_posix()
-        declared = next(iter(manifest.value), None)
-        members = () if declared is None else declared.members
-        submodules = tuple(
-            dict.fromkeys((
-                *(member.path.as_posix() for member in members),
-                relative,
-            )),
-        )
-        return result_type.create_from_callable(
-            lambda: m.Infra.CiSuperprojectCheckoutSpec(
-                repository=u.Infra.git_remote_identity(origin.value.text),
-                ref=branch,
-                path=relative,
-                submodules=submodules,
-            ),
         )
 
     def _makefile_group_context(
@@ -1186,12 +1143,6 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
                     *codegen.toolchain.mise_install_keys,
                     *project_mise_tools,
                 )),
-                "executor_installs_project": (
-                    u.Infra.dep_name(target.repository.distribution)
-                    in u.Infra.installed_runtime_closure(
-                        codegen.infra_repository.distribution,
-                    )
-                ),
                 "runtime_supplies_infra": (
                     u.Infra.dep_name(codegen.infra_repository.distribution)
                     in {

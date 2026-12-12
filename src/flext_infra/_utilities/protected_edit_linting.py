@@ -23,6 +23,7 @@ from flext_cli import FlextCliSettings, u
 
 from flext_infra import c, codegen, config, gates, m, p, r, t
 from flext_infra._utilities import (
+    FlextInfraUtilitiesBase,
     FlextInfraUtilitiesDiscovery,
     FlextInfraUtilitiesLintRecipes,
     FlextInfraUtilitiesProcess,
@@ -327,8 +328,8 @@ class FlextInfraUtilitiesProtectedEditLinting:
                 else original.content.decode(c.DEFAULT_ENCODING)
             )
         normalized: dict[Path, str] = {}
-        with concurrent.futures.ThreadPoolExecutor(
-            max_workers=config.Infra.codegen.lint_snapshot_workers
+        with FlextInfraUtilitiesBase.bounded_pool(
+            config.Infra.codegen.lint_snapshot_workers, items=len(pending)
         ) as pool:
             futures = {
                 pool.submit(
@@ -849,19 +850,19 @@ class FlextInfraUtilitiesProtectedEditLinting:
         for path in paths:
             grouped.setdefault(cls._command_cwd(path, path.parent), []).append(path)
         for project, members in grouped.items():
-            executed = u.Cli.run_checked(
+            executed = u.Cli.run(
                 (
                     *cls._workspace_tool_command(c.Infra.RUFF),
                     *arguments,
                     *(str(path) for path in members),
                 ),
-                cwd=project,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    cwd=project,
                     env=cls._ruff_environment(),
                     remove_env_keys=cls._COMMAND_ENV_REMOVE_KEYS,
+                    timeout=cls._gate_deadline(),
                 ),
-                timeout=cls._gate_deadline(),
-            )
+            ).map(lambda _: True)
             if executed.failure:
                 return r[bool].from_failure(executed)
         return r[bool].ok(value=True)
@@ -891,7 +892,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
             f"{'staged' if settings else 'none'} project={command_cwd} path={path}"
         ).unwrap()
         environment = cls._ruff_environment()
-        executed = u.Cli.run_raw(
+        executed = u.Cli.run(
             (
                 *cls._workspace_tool_command(c.Infra.RUFF),
                 *arguments,
@@ -900,13 +901,14 @@ class FlextInfraUtilitiesProtectedEditLinting:
                 str(path),
                 "-",
             ),
-            cwd=command_cwd,
-            options=m.Cli.ProcessOptions(
+            m.Cli.RunRequest(
+                check=False,
+                cwd=command_cwd,
                 env=environment,
                 remove_env_keys=cls._COMMAND_ENV_REMOVE_KEYS,
                 input_data=source,
+                timeout=cls._gate_deadline(),
             ),
-            timeout=cls._gate_deadline(),
         )
         if executed.failure:
             return r[str].from_failure(executed)
@@ -1429,8 +1431,10 @@ class FlextInfraUtilitiesProtectedEditLinting:
         py_file: Path,
         workspace: Path,
         selected_tools: t.StrSequencePairTuple,
+        *,
+        remaining: int | None = None,
     ) -> t.Infra.LintSnapshot[p.Infra.LintGateResult]:
-        """Execute selected lint tools.
+        """Execute selected lint tools, bounded by the width left to this snapshot.
 
         Returns:
             The resulting ``t.Infra.LintSnapshot``.
@@ -1449,10 +1453,10 @@ class FlextInfraUtilitiesProtectedEditLinting:
         # budget cut the gate short and reported the cut as lint errors,
         # reverting valid edits.
         timeout_budget = cls._gate_deadline() + 10
-        pool = concurrent.futures.ThreadPoolExecutor(
-            max_workers=max(
-                1, min(config.Infra.codegen.lint_snapshot_workers, len(selected_tools))
-            ),
+        pool = FlextInfraUtilitiesBase.bounded_pool(
+            config.Infra.codegen.lint_snapshot_workers,
+            items=len(selected_tools),
+            remaining=remaining,
         )
         futures_by_tool = {
             pool.submit(
@@ -1540,15 +1544,16 @@ class FlextInfraUtilitiesProtectedEditLinting:
         environment = dict(cls._command_env())
         if tool_name == c.Infra.RUFF:
             environment = dict(cls._ruff_environment())
-        run_result = u.Cli.run_raw(
+        run_result = u.Cli.run(
             cmd,
-            cwd=command_cwd,
-            options=m.Cli.ProcessOptions(
+            m.Cli.RunRequest(
+                check=False,
+                cwd=command_cwd,
                 env=environment,
                 remove_env_keys=cls._COMMAND_ENV_REMOVE_KEYS,
                 input_data=source,
+                timeout=cls._gate_deadline(),
             ),
-            timeout=cls._gate_deadline(),
         )
         return cls.lint_gate_result(tool_name, run_result)
 
@@ -1711,8 +1716,12 @@ class FlextInfraUtilitiesProtectedEditLinting:
         *,
         gates: Sequence[str] | None = None,
         source: str | None = None,
+        remaining: int | None = None,
     ) -> t.Infra.LintSnapshot[p.Infra.LintGateResult]:
         """Run selected tools, or uncached Ruff on candidate source at *py_file*.
+
+        ``remaining`` is the width the calling pool left to this snapshot (its
+        ``share``); omitted, the gates may use the whole execution budget.
 
         Candidate stdin retains the destination's filename and configuration;
         it never materializes the proposed bytes on the live filesystem.
@@ -1742,6 +1751,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
             py_file=py_file,
             workspace=workspace,
             selected_tools=selected_tools,
+            remaining=remaining,
         )
 
     @classmethod
@@ -1768,13 +1778,20 @@ class FlextInfraUtilitiesProtectedEditLinting:
         snapshots_by_path: MutableMapping[
             Path, t.Infra.LintSnapshot[p.Infra.LintGateResult]
         ] = {}
-        with concurrent.futures.ThreadPoolExecutor(
-            max_workers=max(
-                1, min(config.Infra.codegen.lint_snapshot_workers, len(ordered_paths))
-            ),
+        share = FlextInfraUtilitiesBase.bounded_pool_share(
+            config.Infra.codegen.lint_snapshot_workers, items=len(ordered_paths)
+        )
+        with FlextInfraUtilitiesBase.bounded_pool(
+            config.Infra.codegen.lint_snapshot_workers, items=len(ordered_paths)
         ) as pool:
             futures_by_path = {
-                pool.submit(cls.lint_snapshot, path, workspace, gates=gates): path
+                pool.submit(
+                    cls.lint_snapshot,
+                    path,
+                    workspace,
+                    gates=gates,
+                    remaining=share,
+                ): path
                 for path in ordered_paths
             }
             for future in concurrent.futures.as_completed(futures_by_path):

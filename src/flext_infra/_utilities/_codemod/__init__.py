@@ -43,7 +43,20 @@ if TYPE_CHECKING:
     )
 
 
-__all__: tuple[str, ...] = (
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextInfraUtilitiesCodemodBindingChain": ".binding_chain",
+    "FlextInfraUtilitiesCodemodImportLawRules": ".import_law_rules",
+    "FlextInfraUtilitiesCodemodNative": ".native_utilities",
+    "FlextInfraUtilitiesCodemodNativeCascade": ".native_cascade",
+    "FlextInfraUtilitiesCodemodNativePackage": ".native_package_utilities",
+    "FlextInfraUtilitiesCodemodProject": ".project",
+    "FlextInfraUtilitiesCodemodProjectFacts": ".project_facts",
+    "FlextInfraUtilitiesCodemodRules": ".rules",
+    "FlextInfraUtilitiesCodemodRulesDistributions": ".rules_distributions",
+    "FlextInfraUtilitiesCodemodScopes": ".scopes",
+    "FlextInfraUtilitiesCodemodTypeSetRules": ".type_set_rules",
+}
+__all__ = (
     "FlextInfraUtilitiesCodemodBindingChain",
     "FlextInfraUtilitiesCodemodImportLawRules",
     "FlextInfraUtilitiesCodemodNative",
@@ -57,34 +70,4 @@ __all__: tuple[str, ...] = (
     "FlextInfraUtilitiesCodemodTypeSetRules",
 )
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "FlextInfraUtilitiesCodemodBindingChain": ".binding_chain",
-        "FlextInfraUtilitiesCodemodImportLawRules": ".import_law_rules",
-        "FlextInfraUtilitiesCodemodNative": ".native_utilities",
-        "FlextInfraUtilitiesCodemodNativeCascade": ".native_cascade",
-        "FlextInfraUtilitiesCodemodNativePackage": ".native_package_utilities",
-        "FlextInfraUtilitiesCodemodProject": ".project",
-        "FlextInfraUtilitiesCodemodProjectFacts": ".project_facts",
-        "FlextInfraUtilitiesCodemodRules": ".rules",
-        "FlextInfraUtilitiesCodemodRulesDistributions": ".rules_distributions",
-        "FlextInfraUtilitiesCodemodScopes": ".scopes",
-        "FlextInfraUtilitiesCodemodTypeSetRules": ".type_set_rules",
-    },
-    public_exports=__all__,
-    deferred_members=(
-        "FlextInfraUtilitiesCodemodBindingChain",
-        "FlextInfraUtilitiesCodemodImportLawRules",
-        "FlextInfraUtilitiesCodemodNative",
-        "FlextInfraUtilitiesCodemodNativeCascade",
-        "FlextInfraUtilitiesCodemodNativePackage",
-        "FlextInfraUtilitiesCodemodProject",
-        "FlextInfraUtilitiesCodemodProjectFacts",
-        "FlextInfraUtilitiesCodemodRules",
-        "FlextInfraUtilitiesCodemodRulesDistributions",
-        "FlextInfraUtilitiesCodemodScopes",
-        "FlextInfraUtilitiesCodemodTypeSetRules",
-    ),
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

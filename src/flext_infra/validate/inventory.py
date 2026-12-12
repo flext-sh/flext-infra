@@ -106,7 +106,11 @@ class FlextInfraInventoryService(s[bool]):
 
     @staticmethod
     def _write_json_report(path: Path, payload: t.JsonMapping) -> p.Result[str]:
-        """Write a single JSON report and return its path.
+        """Write a single JSON inventory report and return its path.
+
+        Inventory reports are rewritten by every run and never read back
+        after a crash, so they are scratch for durability (atomic replace,
+        no ``fsync``), like the check and docs reports.
 
         Returns:
             The resulting ``p.Result[str]``.
@@ -115,7 +119,10 @@ class FlextInfraInventoryService(s[bool]):
         return u.Cli.json_write(
             path,
             payload,
-            m.Cli.JsonWriteOptions(sort_keys=True),
+            m.Cli.JsonWriteOptions(
+                sort_keys=True,
+                durability=c.Cli.WriteDurability.SCRATCH,
+            ),
         ).map(lambda _written: str(path))
 
     def _write_inventory_reports(

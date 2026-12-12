@@ -23,6 +23,7 @@ class TestsFlextInfraConstantsCodegenQualityGate:
     """CLI dispatch, argument parsing, and verdict classification."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_dispatch_returns_int(tmp_path: Path) -> None:
         """main() dispatches constants-quality-gate command to handler."""
         u.Tests.initialize_git_repo(tmp_path)
@@ -81,6 +82,7 @@ class TestsFlextInfraConstantsCodegenQualityGate:
         tm.ok(not FlextInfraGatesCodegenQuality.successful_verdict("FAIL"))
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_real_workspace_run_returns_report(tmp_path: Path) -> None:
         """Quality gate runs on real empty workspace without errors."""
         u.Tests.initialize_git_repo(tmp_path)

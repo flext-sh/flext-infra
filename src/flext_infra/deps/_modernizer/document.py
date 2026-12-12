@@ -133,6 +133,10 @@ class FlextInfraPyprojectModernizerDocument(
             source = before.content.decode(c.DEFAULT_ENCODING)
         recovered = u.Infra.recover_live_pyproject_text(source)
         if recovered.failure:
+            if recovered.error_code == c.ErrorCode.VALIDATION_ERROR:
+                recovered = recovered.map_error(
+                    lambda error: f"invalid TOML: {path}: {error}",
+                )
             return result_type.from_failure(recovered)
         document = u.Cli.toml_parse_text(recovered.value)
         if document is None:
@@ -473,7 +477,7 @@ class FlextInfraPyprojectModernizerDocument(
                     f"original TOML document is unavailable: {path}"
                 )
             doc = state.document
-            u.Infra.sync_document_values(doc, state.payload)
+            u.Cli.toml_sync_document_values(doc, state.payload)
         else:
             canonical = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
                 u.Cli.json_sort_keys(dict(state.payload)),

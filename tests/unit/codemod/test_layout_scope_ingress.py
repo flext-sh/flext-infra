@@ -8,13 +8,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import c, tm, u
+from tests import c, m, tm, u
 
 
 class TestsFlextInfraLayoutScopeIngress:
     """Exercise layout admission with native filesystem and repository snapshots."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_empty_source_directory_is_an_absent_layout(tmp_path: Path) -> None:
         """The empty ``src`` a deleted package leaves is no source tree at all."""
         tm.ok(
@@ -36,6 +37,7 @@ class TestsFlextInfraLayoutScopeIngress:
 
     @staticmethod
     @c.Tests.MARK.parametrize("source_directory", [False, True])
+    @c.Tests.MARK.slow
     def test_nonpackage_root_preserves_scope_admission(
         tmp_path: Path, *, source_directory: bool
     ) -> None:
@@ -102,14 +104,17 @@ class TestsFlextInfraLayoutScopeIngress:
                     },
                 )
             )
-            outcome = u.Cli.capture([
-                c.Infra.SG,
-                "scan",
-                "-c",
-                str(catalog / "sgconfig.yml"),
-                "--json=compact",
-                str(source),
-            ])
+            outcome = u.Cli.run(
+                [
+                    c.Infra.SG,
+                    "scan",
+                    "-c",
+                    str(catalog / "sgconfig.yml"),
+                    "--json=compact",
+                    str(source),
+                ],
+                m.Cli.RunRequest(),
+            ).map(lambda output: output.stdout.strip())
             if identity in utilities:
                 tm.that(tm.ok(outcome), eq="[]")
             else:

@@ -8,14 +8,17 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import pytest
+
 from flext_infra import FlextInfraSettings, codemod, infra, services
-from tests import c, m, p, r, t, tm, u
+from tests import FlextInfraConfig, c, m, p, r, t, tm, u
 
 if TYPE_CHECKING:
     from collections.abc import Generator
     from pathlib import Path
 
 
+@c.Tests.MARK.usefixtures("codemod_rule_plan_runtime")
 class TestsFlextInfraModSelectionPreflight:
     """Unknown authored rule IDs fail at once; catalog IDs are accepted."""
 
@@ -29,6 +32,7 @@ class TestsFlextInfraModSelectionPreflight:
         )
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_unknown_rule_id_fails_before_any_run(cls, tmp_path: Path) -> None:
         """A rule ID no governed catalog declares is refused by name."""
         root = cls._project(tmp_path)
@@ -49,7 +53,9 @@ class TestsFlextInfraModSelectionPreflight:
 
         """
         root = TestsFlextInfraModSelectionPreflight._project(tmp_path)
-        authored = tm.ok(u.Infra.codemod_compose_rule_plan(root, {root: None}))
+        authored = tm.ok(
+            u.Infra.codemod_compose_rule_plan(root, {root: None}, catalogs={})
+        )
         return root, authored.rules[0].id
 
     @staticmethod
@@ -63,6 +69,38 @@ class TestsFlextInfraModSelectionPreflight:
         )
 
         tm.ok(result)
+
+    @staticmethod
+    def test_stale_health_ledger_never_refuses_a_write_mod(
+        authored_selection: tuple[Path, str],
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+    ) -> None:
+        """Mod precedes the check, so a failed or stale check never refuses it."""
+        root, rule_id = authored_selection
+        converge = FlextInfraConfig.fetch_global().Infra.codegen.make.ci
+        for exempt in (
+            converge.variable,
+            converge.remote_variable,
+            c.Infra.GATE_REPEAT_HOOK_STAGE_ENV,
+            converge.converge_variable,
+        ):
+            monkeypatch.delenv(exempt, raising=False)
+        monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+        (root / c.Infra.MAKEFILE_FILENAME).write_text(
+            f"check:\n\t{converge.converge_variable}=1 $(SELF_MAKE) gen\n",
+            encoding="utf-8",
+        )
+        u.Infra.gate_health_record(root, "check", success=False)
+
+        def stop(*_args: object, **_kwargs: object) -> None:
+            raise StopIteration
+
+        monkeypatch.setattr(u.Infra, "gate_repeat_refuse", stop)
+        with pytest.raises(StopIteration):
+            services.FlextInfraRefactorRoutes.execute_mod(
+                m.Infra.ModCommand(repository_root=root, rule_ids=(rule_id,))
+            )
 
     @u.Tests.fixture
     @staticmethod
@@ -89,7 +127,7 @@ class TestsFlextInfraModSelectionPreflight:
         try:
             generated = f"renderer{c.Infra.CODEMOD_GENERATED_ID_SEPARATOR}fixture"
             authored = u.Infra.codemod_compose_rule_plan(
-                root, {root: None}, rule_ids=(generated,)
+                root, {root: None}, rule_ids=(generated,), catalogs={}
             )
             tm.fail(authored)
             tm.that(authored.error_code, eq=c.ErrorCode.NOT_FOUND)
@@ -100,6 +138,7 @@ class TestsFlextInfraModSelectionPreflight:
             )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_generated_id_is_deferred_when_authored_catalogue_has_no_match(
         generated_rule_checkout: tuple[Path, str],
     ) -> None:
@@ -150,6 +189,7 @@ class TestsFlextInfraModSelectionPreflight:
         tm.that(inspected, eq=[valid])
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_prepared_text_write_requires_the_same_request(cls, tmp_path: Path) -> None:
         """A prepared write cannot run with another mode, root or project selection."""
         root = cls._project(tmp_path)

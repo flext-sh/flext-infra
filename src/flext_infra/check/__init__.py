@@ -19,7 +19,14 @@ if TYPE_CHECKING:
     from flext_infra.check.workspace_check_union import FlextInfraWorkspaceCheckUnion
 
 
-__all__: tuple[str, ...] = (
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextInfraCheckWorkspace": ".workspace",
+    "FlextInfraGateRegistry": ".gate_registry",
+    "FlextInfraWorkspaceCheckGates": ".workspace_check_gates",
+    "FlextInfraWorkspaceCheckUnion": ".workspace_check_union",
+    "FlextInfraWorkspaceChecker": ".workspace_check",
+}
+__all__ = (
     "FlextInfraCheckWorkspace",
     "FlextInfraGateRegistry",
     "FlextInfraWorkspaceCheckGates",
@@ -27,15 +34,4 @@ __all__: tuple[str, ...] = (
     "FlextInfraWorkspaceChecker",
 )
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "FlextInfraCheckWorkspace": ".workspace",
-        "FlextInfraGateRegistry": ".gate_registry",
-        "FlextInfraWorkspaceCheckGates": ".workspace_check_gates",
-        "FlextInfraWorkspaceCheckUnion": ".workspace_check_union",
-        "FlextInfraWorkspaceChecker": ".workspace_check",
-    },
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

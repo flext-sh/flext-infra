@@ -12,9 +12,6 @@ from pathlib import Path
 
 from flext_infra import config
 from tests import c, e, m, t, tm, u
-from tests.unit.codegen.test_ci_integration_branch_triggers import (
-    TestsFlextInfraCiIntegrationBranchTriggers,
-)
 
 
 class TestsFlextInfraCodegenMakeCheckPartition:
@@ -313,11 +310,13 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
         operator-reserved complete checker phase (operator 2026-12-01).
         """
         make = config.Infra.codegen.make
-        steps = u.CodegenTestSupport.Ci.ci_job_steps(
-            TestsFlextInfraCiIntegrationBranchTriggers.render_ci(
-                repository_branch="0.12.0-dev",
-            ),
+        spec = u.Tests.Ci.workflow_spec(
+            dist="mcb",
+            make_profile=c.Infra.MakeProfile.STANDALONE,
+            repository_branch="0.12.0-dev",
+            ci_trigger_branches=u.Tests.Ci.ci_trigger_branches("0.12.0-dev"),
         )
+        steps = u.Tests.Ci.ci_job_steps(u.Tests.render_ci_workflow(spec))
         commands = [str(step.get("run", "")) for step in steps]
         # Each approval is located by its unique step id, then checked by command.
         identifiers = [str(step.get("id", "")) for step in steps]
@@ -343,6 +342,35 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
         tm.that(
             tuple(step.verb for step in make.workflow if "pre_commit" in step.contexts),
             eq=(c.Infra.VERB_SETUP, c.Infra.VERB_CHECK, c.Infra.VERB_TEST),
+        )
+
+    @staticmethod
+    @c.Tests.MARK.slow
+    def test_workspace_check_passes_the_commit_token_to_the_recipe(
+        tmp_path: Path,
+    ) -> None:
+        """The Make-only hook context reaches the native checker process."""
+        root, _ = u.Tests.render_make_environment(
+            tmp_path, c.Infra.MakeProfile.STANDALONE
+        )
+        ci = config.Infra.codegen.make.ci
+        rendered = (root / "Makefile").read_text(encoding="utf-8")
+        recipe = rendered.split("\n_builtin_check_all:", 1)[1].splitlines()[1]
+        tm.that(
+            recipe,
+            has=(
+                f"$(if $(filter {ci.pre_commit_value},$({ci.variable})),"
+                f"{ci.variable}={ci.pre_commit_value} )"
+            ),
+        )
+        # The commit hook and CI validate the invoked repository itself only;
+        # a local run keeps the global workspace admission (operator 2026-11-15).
+        tm.that(
+            recipe,
+            has=(
+                f"$(if $(filter {ci.value} {ci.pre_commit_value},"
+                f"$({ci.variable})), --scope self)"
+            ),
         )
 
     @staticmethod
@@ -471,20 +499,13 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
         )
         payload["workflow"] = [*rows]
         active = m.Infra.MakeSpec.model_validate(payload)
-        spec = u.CodegenTestSupport.Ci.workflow_spec(
+        spec = u.Tests.Ci.workflow_spec(
             dist="workflow-consumer",
             make_profile=profile,
             repository_branch="integration/workflow-consumer",
             ci_trigger_branches=(),
         ).model_copy(update={"make": active})
-        steps = u.CodegenTestSupport.Ci.ci_job_steps(
-            tm.ok(
-                u.Cli.template_render(
-                    TestsFlextInfraCiIntegrationBranchTriggers.ci_template,
-                    spec,
-                )
-            )
-        )
+        steps = u.Tests.Ci.ci_job_steps(u.Tests.render_ci_workflow(spec))
         tm.that(
             tuple(
                 step["run"]
@@ -615,7 +636,7 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
         )
         payload["workflow"] = rows
         make = m.Infra.MakeSpec.model_validate(payload)
-        spec = u.CodegenTestSupport.Ci.workflow_spec(
+        spec = u.Tests.Ci.workflow_spec(
             dist="workflow-consumer",
             make_profile=profile,
             repository_branch="integration/workflow-consumer",
@@ -623,14 +644,7 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
         ).model_copy(update={"make": make})
         steps = {
             str(step.get("id", "")): str(step.get("if", ""))
-            for step in u.CodegenTestSupport.Ci.ci_job_steps(
-                tm.ok(
-                    u.Cli.template_render(
-                        TestsFlextInfraCiIntegrationBranchTriggers.ci_template,
-                        spec,
-                    )
-                )
-            )
+            for step in u.Tests.Ci.ci_job_steps(u.Tests.render_ci_workflow(spec))
         }
         required = [row for row in make.workflow if "ci" in row.contexts]
         tm.that([row for row in required if row.requires], empty=False)
@@ -664,10 +678,11 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
         else:
             environment = {}
         process = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [c.Infra.MAKE, "--no-print-directory", "check"],
-                cwd=root,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=root,
                     env=environment,
                     remove_env_keys=(
                         *c.Tests.MAKE_ISOLATION_ENV_KEYS,

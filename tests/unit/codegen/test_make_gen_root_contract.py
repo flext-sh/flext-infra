@@ -6,7 +6,6 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import shutil
 from pathlib import Path
 
 from flext_infra import config, m
@@ -25,6 +24,8 @@ class TestsFlextInfraMakeGenRootContract:
         verbs = {verb.name: verb for verb in config.Infra.codegen.make.verbs}
         for name in ("tests", "tests-full"):
             tm.that(verbs[name].arguments, lacks="FILE")
+        tm.that(verbs["tests"].arguments, has="TESTS")
+        tm.that(verbs["tests-full"].arguments, lacks="TESTS")
 
     @staticmethod
     @c.Tests.MARK.slow
@@ -46,6 +47,10 @@ class TestsFlextInfraMakeGenRootContract:
                 recipe,
                 has='--repository-root "$(PROJECT_ROOT)" --scope "self"',
             )
+        selected = rendered.split("_builtin_tests_all:", 1)[1].split("\n\n", 1)[0]
+        tm.that(selected, has="$(foreach entry,$(TESTS), --tests '$(entry)')")
+        full = rendered.split("_builtin_tests_full_all:", 1)[1].split("\n\n", 1)[0]
+        tm.that(full, lacks="--tests")
 
     @staticmethod
     @c.Tests.MARK.slow
@@ -54,9 +59,8 @@ class TestsFlextInfraMakeGenRootContract:
     ) -> None:
         """A member checkout that is its own runtime has no flext-infra supplier.
 
-        The credential command is available on PATH, but the cold checkout's
-        home has no acquisition Mise. Refusal precedes both credential and
-        tool discovery and leaves the runtime and executor absent.
+        The cold checkout has no acquisition Mise. Refusal precedes tool
+        discovery and leaves the runtime absent.
         """
         shape = u.Tests.MakeEnvironmentShape()
         root, _ = u.Tests.render_make_environment(
@@ -66,9 +70,6 @@ class TestsFlextInfraMakeGenRootContract:
         )
         home = tmp_path / "cold-home"
         home.mkdir()
-        tm.not_none(
-            shutil.which(config.Infra.codegen.make.github_credential_command[0])
-        )
         for verb in (c.Infra.VERB_SETUP, "upg"):
             process = tm.ok(
                 u.Tests.run_isolated_make(
@@ -87,10 +88,6 @@ class TestsFlextInfraMakeGenRootContract:
             )
         tm.that(tuple(home.iterdir()), eq=())
         tm.that(u.Infra.runtime_environment_dir(root).exists(), eq=False)
-        tm.that(
-            (root / config.Infra.codegen.make.executor_environment.directory).exists(),
-            eq=False,
-        )
 
     @staticmethod
     @c.Tests.MARK.slow
@@ -109,10 +106,7 @@ class TestsFlextInfraMakeGenRootContract:
         tm.that(rendered, has="_setup_provision: _bootstrap_setup_tools\n")
         tm.that(
             rendered,
-            has=(
-                "_bootstrap_setup_tools: _builtin_require_workspace "
-                "_builtin_require_github_credential\n"
-            ),
+            has=("_bootstrap_setup_tools: _builtin_require_workspace\n"),
         )
 
     @staticmethod

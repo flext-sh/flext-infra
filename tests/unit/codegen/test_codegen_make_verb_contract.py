@@ -42,9 +42,9 @@ class TestsFlextInfraCodegenMakeVerbContract:
             [*(verb.name for verb in verbs), "OPTIONS=Y"],
         ):
             output = tm.ok(
-                u.Cli.run_raw(
+                u.Cli.run(
                     ["make", "--no-print-directory", "-C", str(root), *goals],
-                    options=m.Cli.ProcessOptions(remove_env_keys=("MAKEFLAGS",)),
+                    m.Cli.RunRequest(check=False, remove_env_keys=("MAKEFLAGS",)),
                 ),
             )
             tm.that(
@@ -74,6 +74,25 @@ class TestsFlextInfraCodegenMakeVerbContract:
                 },
                 eq=before,
             )
+
+    @staticmethod
+    def test_help_reads_the_unhooked_catalog_once(infra_git_repo: Path) -> None:
+        """Plain help should never re-evaluate the project in a second Make."""
+        root = infra_git_repo
+        TestsFlextInfraCodegenMakeVerbContract._scaffold(root)
+        tm.ok(
+            u.Cli.atomic_write_text_file(
+                root / c.Infra.CUSTOM_MAKE_FILENAME,
+                "$(info catalog-read)\n",
+            ),
+        )
+        output = tm.ok(u.Tests.run_isolated_make(["help"], cwd=root))
+        tm.that(
+            u.Cli.process_succeeded(output.outcome),
+            eq=True,
+            msg=output.stdout + output.stderr,
+        )
+        tm.that(output.stdout.splitlines().count("catalog-read"), eq=1)
 
     @staticmethod
     def _scaffold(root: Path) -> None:
@@ -114,9 +133,9 @@ class TestsFlextInfraCodegenMakeVerbContract:
         root = infra_git_repo
         TestsFlextInfraCodegenMakeVerbContract._scaffold(root)
         before = sorted(path.relative_to(root) for path in root.rglob("*"))
-        outcome = u.Cli.run_raw(
+        outcome = u.Cli.run(
             ["make", "-C", str(root), verb, selector],
-            options=m.Cli.ProcessOptions(remove_env_keys=("MAKEFLAGS",)),
+            m.Cli.RunRequest(check=False, remove_env_keys=("MAKEFLAGS",)),
         )
         output = tm.ok(outcome)
         tm.that(

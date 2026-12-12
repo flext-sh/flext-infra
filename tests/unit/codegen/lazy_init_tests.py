@@ -160,14 +160,13 @@ class TestsFlextInfraCodegenLazyInit:
         @classmethod
         @c.Tests.MARK.parametrize("authored", (True, False))
         def test_nested_vendor_dir_is_scanned(
-            cls, tmp_path: Path, *, authored: bool
+            cls,
+            lazy_init_directory_workspace: tuple[Path, Path],
+            *,
+            authored: bool,
         ) -> None:
             """Keep nested vendored packages in discovery with their write policy."""
-            repository, package = (
-                (tmp_path, tmp_path / "src" / "pkg")
-                if authored
-                else u.Tests.create_lazy_init_workspace(tmp_path)
-            )
+            repository, package = lazy_init_directory_workspace
             src_init = cls._package_initializer(
                 package, _VALID_INIT if authored else ""
             )
@@ -193,13 +192,14 @@ class TestsFlextInfraCodegenLazyInit:
 
         @classmethod
         @c.Tests.MARK.parametrize("authored", (True, False))
-        def test_venv_dir_excluded(cls, tmp_path: Path, *, authored: bool) -> None:
+        def test_venv_dir_excluded(
+            cls,
+            lazy_init_directory_workspace: tuple[Path, Path],
+            *,
+            authored: bool,
+        ) -> None:
             """Exclude physical virtual-environment packages from both inventories."""
-            repository, package = (
-                (tmp_path, tmp_path / "src" / "pkg")
-                if authored
-                else u.Tests.create_lazy_init_workspace(tmp_path)
-            )
+            repository, package = lazy_init_directory_workspace
             src_init = cls._package_initializer(
                 package, _VALID_INIT if authored else ""
             )
@@ -208,17 +208,9 @@ class TestsFlextInfraCodegenLazyInit:
                 _VALID_TESTS_INIT if authored else "",
             )
             original = (src_init.read_bytes(), excluded_init.read_bytes())
-            with u.Infra.facade_source_project(repository) as (source_project, sources):
-                planned = {
-                    plan.path
-                    for plan in tm.ok(
-                        FlextInfraCodegenLazyInit(
-                            repository_root=repository
-                        ).plan_files(source_project=source_project)
-                    )
-                }
-                tm.ok(src_init in sources)
-                tm.that(sources, lacks=excluded_init)
+            sources, planned = u.Tests.LazyInit.scan(repository)
+            tm.ok(src_init in sources)
+            tm.that(sources, lacks=excluded_init)
             tm.that(src_init in planned, eq=not authored)
             tm.that(planned, lacks=excluded_init)
             tm.that((src_init.read_bytes(), excluded_init.read_bytes()), eq=original)
@@ -228,17 +220,13 @@ class TestsFlextInfraCodegenLazyInit:
         @c.Tests.MARK.parametrize("environment", ("venv", "runtime"))
         def test_nested_site_packages_dir_excluded(
             cls,
-            tmp_path: Path,
+            lazy_init_directory_workspace: tuple[Path, Path],
             environment: str,
             *,
             authored: bool,
         ) -> None:
             """Exclude site-packages even without a virtual-environment parent."""
-            repository, package = (
-                (tmp_path, tmp_path / "src" / "pkg")
-                if authored
-                else u.Tests.create_lazy_init_workspace(tmp_path)
-            )
+            repository, package = lazy_init_directory_workspace
             src_init = cls._package_initializer(
                 package, _VALID_INIT if authored else ""
             )
@@ -253,17 +241,9 @@ class TestsFlextInfraCodegenLazyInit:
                 _VALID_TESTS_INIT if authored else "",
             )
             original = (src_init.read_bytes(), excluded_init.read_bytes())
-            with u.Infra.facade_source_project(repository) as (source_project, sources):
-                planned = {
-                    plan.path
-                    for plan in tm.ok(
-                        FlextInfraCodegenLazyInit(
-                            repository_root=repository
-                        ).plan_files(source_project=source_project)
-                    )
-                }
-                tm.ok(src_init in sources)
-                tm.that(sources, lacks=excluded_init)
+            sources, planned = u.Tests.LazyInit.scan(repository)
+            tm.ok(src_init in sources)
+            tm.that(sources, lacks=excluded_init)
             tm.that(src_init in planned, eq=not authored)
             tm.that(planned, lacks=excluded_init)
             tm.that((src_init.read_bytes(), excluded_init.read_bytes()), eq=original)

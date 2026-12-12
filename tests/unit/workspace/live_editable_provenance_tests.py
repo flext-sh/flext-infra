@@ -10,7 +10,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from flext_infra import FlextInfraCli
+from flext_infra import FlextInfraCli, config
 from flext_infra.workspace import FlextInfraBindingService
 from tests import c, m, p, t, tm, u
 from tests.unit.codegen.test_make_bootstrap_publication import (
@@ -54,20 +54,25 @@ class TestsLiveEditableProvenance:
         )
         uv = u.Tests.managed_uv()
         tm.ok(
-            u.Cli.run_checked(
-                (uv, "sync", "--all-packages"),
-                cwd=workspace,
-                options=m.Cli.ProcessOptions(
-                    remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
+            u.Cli.run(
+                (
+                    uv,
+                    "sync",
+                    "--all-packages",
+                    "--link-mode",
+                    config.Infra.codegen.toolchain.uv_link_mode,
                 ),
-            ),
+                m.Cli.RunRequest(
+                    cwd=workspace, remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS
+                ),
+            ).map(lambda _: True),
         )
         return workspace, members
 
     @staticmethod
     def _verify(root: Path) -> p.Cli.CommandOutput:
         outcome = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-m",
@@ -77,8 +82,9 @@ class TestsLiveEditableProvenance:
                     "--repository-root",
                     str(root),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=root,
                     env={c.Infra.ENV_VAR_GITHUB_ACTIONS: ""},
                     remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                 ),
@@ -92,7 +98,7 @@ class TestsLiveEditableProvenance:
     def _import(root: Path, member: Path, expected: str) -> None:
         package = f"{u.Infra.project_package_name(member)}.live_probe"
         observation = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     str(u.Infra.runtime_python(root)),
                     "-I",
@@ -105,8 +111,9 @@ class TestsLiveEditableProvenance:
                     ),
                     package,
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=root,
                     remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                 ),
             ),
@@ -226,7 +233,7 @@ class TestsLiveEditableProvenance:
         module.unlink()
         tm.that(self._select(root), eq=0)
         observation = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     str(u.Infra.runtime_python(root)),
                     "-I",
@@ -239,8 +246,9 @@ class TestsLiveEditableProvenance:
                     ),
                     f"{package}.live_probe",
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=root,
                     remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                 ),
             )
@@ -349,27 +357,29 @@ class TestsLiveEditableProvenance:
         else:
             foreign = tmp_path / "foreign-member"
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     (c.Infra.GIT, "clone", str(member), str(foreign)),
-                    cwd=root,
-                ),
+                    m.Cli.RunRequest(cwd=root),
+                ).map(lambda _: True),
             )
             uv = u.Tests.managed_uv()
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     (
                         uv,
                         "pip",
                         "install",
                         "--no-deps",
+                        "--link-mode",
+                        config.Infra.codegen.toolchain.uv_link_mode,
                         "--reinstall",
                         "--python",
                         str(u.Infra.runtime_python(root)),
                         "--editable",
                         str(foreign),
                     ),
-                    cwd=root,
-                ),
+                    m.Cli.RunRequest(cwd=root),
+                ).map(lambda _: True),
             )
         result = self._verify(root)
         tm.ok(result.outcome.raw_return_code != 0)

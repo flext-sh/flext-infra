@@ -12,7 +12,7 @@ import json
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from tests import c, p, tm, u
+from tests import c, m, p, tm, u
 
 
 class TestsFlextInfraCodemodGeneratedBoundaryRules:
@@ -34,6 +34,7 @@ class TestsFlextInfraCodemodGeneratedBoundaryRules:
 
     @staticmethod
     @c.Tests.MARK.parametrize("selector_length", [1023, 1024, 1025, 4096])
+    @c.Tests.MARK.slow
     def test_generated_scope_manifest_preserves_long_selector_keys(
         tmp_path: Path, selector_length: int
     ) -> None:
@@ -108,15 +109,23 @@ class TestsFlextInfraCodemodGeneratedBoundaryRules:
                 {"ruleDirs": ["rules"], "utilDirs": ["utils"]},
             )
         )
-        output = u.Cli.capture([
-            c.Infra.SG,
-            "scan",
-            "-c",
-            str(catalog / "sgconfig.yml"),
-            "--info",
-            "--json=compact",
-            str(repository),
-        ]).unwrap()
+        output = (
+            u.Cli
+            .run(
+                [
+                    c.Infra.SG,
+                    "scan",
+                    "-c",
+                    str(catalog / "sgconfig.yml"),
+                    "--info",
+                    "--json=compact",
+                    str(repository),
+                ],
+                m.Cli.RunRequest(),
+            )
+            .map(lambda output: output.stdout.strip())
+            .unwrap()
+        )
         return sorted(
             f"{Path(finding['file']).name}:{finding['ruleId'].partition('--')[0]}"
             for finding in json.loads(output)
@@ -137,6 +146,10 @@ class TestsFlextInfraCodemodGeneratedBoundaryRules:
             ("layer-zero/module_guarded_models", MODULE),
         ],
     )
+    # Why (suite budget): every case runs a native ast-grep scan over a
+    # repository; a loaded host measured 1.05 s against the 2 s ordinary
+    # budget.
+    @c.Tests.MARK.slow
     def test_own_namespace_import_fails_only_in_layer_zero(
         fixture_tree: p.Tests.FixtureTree, tmp_path: Path, case: str, shape: str
     ) -> None:

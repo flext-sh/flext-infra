@@ -17,33 +17,6 @@ class TestsFlextInfraGitFacetWorktreeStatus:
     """Exercise status, ancestry, and worktree removal on real repositories."""
 
     @staticmethod
-    def _add_submodule(repository: Path, source: Path, name: str) -> None:
-        """Add and commit ``source`` as a file-protocol submodule named ``name``."""
-        _ = u.Tests.git_run(
-            repository,
-            "-c",
-            "protocol.file.allow=always",
-            "submodule",
-            "add",
-            str(source),
-            name,
-        )
-        _ = u.Tests.git_run(repository, "commit", "-am", name)
-
-    @staticmethod
-    def _update_submodules(lane: Path) -> None:
-        """Initialize every declared submodule inside the lane checkout."""
-        _ = u.Tests.git_run(
-            lane,
-            "-c",
-            "protocol.file.allow=always",
-            "submodule",
-            c.MergeStrategy.UPDATE,
-            "--init",
-            "--recursive",
-        )
-
-    @staticmethod
     def test_repository_head_and_status_and_service(real_git_repo: Path) -> None:
         """Head, porcelain status, and FlextInfraGitService share one typed path."""
         head = u.Infra.git_repository_head(
@@ -71,10 +44,14 @@ class TestsFlextInfraGitFacetWorktreeStatus:
         """cwd-bound execute must allow git init --bare outside a worktree."""
         bare_root = tmp_path / "bare"
         bare_root.mkdir()
-        init_result = u.Cli.run_checked([c.Infra.GIT, "init", "--bare"], cwd=bare_root)
+        init_result = u.Cli.run(
+            [c.Infra.GIT, "init", "--bare"], m.Cli.RunRequest(cwd=bare_root)
+        ).map(lambda _: True)
         tm.that(init_result.success, truth=True)
         tm.that((bare_root / "HEAD").is_file(), truth=True)
-        captured = u.Cli.capture([c.Infra.GIT, "rev-parse", "--git-dir"], cwd=bare_root)
+        captured = u.Cli.run(
+            [c.Infra.GIT, "rev-parse", "--git-dir"], m.Cli.RunRequest(cwd=bare_root)
+        ).map(lambda output: output.stdout.strip())
         tm.that(captured.success, truth=True)
         tm.that(captured.value.strip() in {".", str(bare_root.resolve())}, truth=True)
 
@@ -134,19 +111,27 @@ class TestsFlextInfraGitFacetWorktreeStatus:
         first = container / "first"
         second = container / "second"
         container.mkdir()
-        tm.ok(u.Cli.run_checked([c.Infra.GIT, "branch", "first"], cwd=repository))
-        tm.ok(u.Cli.run_checked([c.Infra.GIT, "branch", "second"], cwd=repository))
         tm.ok(
-            u.Cli.run_checked(
-                [c.Infra.GIT, "worktree", "add", str(first), "first"],
-                cwd=repository,
-            ),
+            u.Cli.run(
+                [c.Infra.GIT, "branch", "first"], m.Cli.RunRequest(cwd=repository)
+            ).map(lambda _: True)
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
+                [c.Infra.GIT, "branch", "second"], m.Cli.RunRequest(cwd=repository)
+            ).map(lambda _: True)
+        )
+        tm.ok(
+            u.Cli.run(
+                [c.Infra.GIT, "worktree", "add", str(first), "first"],
+                m.Cli.RunRequest(cwd=repository),
+            ).map(lambda _: True),
+        )
+        tm.ok(
+            u.Cli.run(
                 [c.Infra.GIT, "worktree", "add", str(second), "second"],
-                cwd=repository,
-            ),
+                m.Cli.RunRequest(cwd=repository),
+            ).map(lambda _: True),
         )
         clean = tm.ok(
             u.Infra.git_status(m.Infra.GitStatusRequest(repo_root=repository)),
@@ -171,10 +156,10 @@ class TestsFlextInfraGitFacetWorktreeStatus:
         tm.that(tracked.dirty, eq=True)
         (repository / "README.md").write_text("# Test Repository\n", encoding="utf-8")
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "worktree", "remove", str(second)],
-                cwd=repository,
-            ),
+                m.Cli.RunRequest(cwd=repository),
+            ).map(lambda _: True),
         )
         second.mkdir(parents=True)
         (second / "stale.txt").write_text("stale", encoding="utf-8")
@@ -205,31 +190,27 @@ class TestsFlextInfraGitFacetWorktreeStatus:
         tm.ok(refreshed)
         tm.ok(refreshed.value)
 
+    @staticmethod
     @c.Tests.MARK.parametrize("private_commit", [False, True])
     def test_remove_clean_worktree_retires_a_clean_superproject_lane(
-        self,
-        tmp_path: Path,
+        git_submodule_lane: tuple[Path, Path],
         *,
         private_commit: bool,
     ) -> None:
         """A proven-clean lane with submodules retires; the primary is untouched."""
-        repository = u.Tests.git_repository(tmp_path)
-        source = u.Tests.git_repository(tmp_path, "member-source")
-        self._add_submodule(repository, source, "member")
-        lane = u.Tests.git_linked_lane(tmp_path, repository, "fixture-lane")
-        self._update_submodules(lane)
+        repository, lane = git_submodule_lane
         gitmodules = (repository / ".gitmodules").read_text(encoding="utf-8")
         gitlink = tm.ok(
-            u.Cli.capture(
+            u.Cli.run(
                 (c.Infra.GIT, "ls-files", "--stage", "member"),
-                cwd=repository,
-            ),
+                m.Cli.RunRequest(cwd=repository),
+            ).map(lambda output: output.stdout.strip()),
         )
         configured = tm.ok(
-            u.Cli.capture(
+            u.Cli.run(
                 (c.Infra.GIT, "config", "--get", "submodule.member.url"),
-                cwd=repository,
-            ),
+                m.Cli.RunRequest(cwd=repository),
+            ).map(lambda output: output.stdout.strip()),
         )
 
         if private_commit:
@@ -257,40 +238,31 @@ class TestsFlextInfraGitFacetWorktreeStatus:
         )
         tm.that(
             tm.ok(
-                u.Cli.capture(
-                    (c.Infra.GIT, "ls-files", "--stage", "member"), cwd=repository
-                )
+                u.Cli.run(
+                    (c.Infra.GIT, "ls-files", "--stage", "member"),
+                    m.Cli.RunRequest(cwd=repository),
+                ).map(lambda output: output.stdout.strip())
             ),
             eq=gitlink,
         )
         tm.that(
             tm.ok(
-                u.Cli.capture(
+                u.Cli.run(
                     (c.Infra.GIT, "config", "--get", "submodule.member.url"),
-                    cwd=repository,
-                )
+                    m.Cli.RunRequest(cwd=repository),
+                ).map(lambda output: output.stdout.strip())
             ),
             eq=configured,
         )
 
+    @staticmethod
     @c.Tests.MARK.parametrize("ignored", [False, True])
     def test_remove_clean_worktree_refuses_dirty_nested_submodule(
-        self,
-        tmp_path: Path,
+        git_nested_submodule_lane: tuple[Path, Path],
         *,
         ignored: bool,
     ) -> None:
-        repository = u.Tests.git_repository(tmp_path)
-        nested_source = u.Tests.git_repository(tmp_path, "nested-source")
-        member_source = u.Tests.git_repository(tmp_path, "member-source")
-        if ignored:
-            (nested_source / ".gitignore").write_text("dirty.txt\n", encoding="utf-8")
-            u.Tests.git_run(nested_source, "add", ".gitignore")
-            u.Tests.git_run(nested_source, "commit", "-m", "Ignore fixture notes")
-        self._add_submodule(member_source, nested_source, "nested")
-        self._add_submodule(repository, member_source, "member")
-        lane = u.Tests.git_linked_lane(tmp_path, repository, "dirty-lane")
-        self._update_submodules(lane)
+        repository, lane = git_nested_submodule_lane
         (lane / "member" / "nested" / "dirty.txt").write_text(
             "dirty\n",
             encoding="utf-8",
@@ -414,18 +386,20 @@ class TestsFlextInfraGitFacetWorktreeStatus:
             u.Infra.git_repository_head(m.Infra.GitRepoRequest(repo_root=repository)),
         ).oid
         tm.ok(
-            u.Cli.run_checked(
-                [c.Infra.GIT, "switch", "-c", "topic"],
-                cwd=repository,
-            ),
+            u.Cli.run(
+                [c.Infra.GIT, "switch", "-c", "topic"], m.Cli.RunRequest(cwd=repository)
+            ).map(lambda _: True),
         )
         (repository / "topic.txt").write_text("topic\n", encoding="utf-8")
-        tm.ok(u.Cli.run_checked([c.Infra.GIT, "add", "topic.txt"], cwd=repository))
         tm.ok(
-            u.Cli.run_checked(
-                [c.Infra.GIT, "commit", "-m", "topic"],
-                cwd=repository,
-            ),
+            u.Cli.run(
+                [c.Infra.GIT, "add", "topic.txt"], m.Cli.RunRequest(cwd=repository)
+            ).map(lambda _: True)
+        )
+        tm.ok(
+            u.Cli.run(
+                [c.Infra.GIT, "commit", "-m", "topic"], m.Cli.RunRequest(cwd=repository)
+            ).map(lambda _: True),
         )
         topic = tm.ok(
             u.Infra.git_repository_head(m.Infra.GitRepoRequest(repo_root=repository)),
@@ -497,10 +471,10 @@ class TestsFlextInfraGitFacetWorktreeStatus:
 
         tm.that(shared.read_text(encoding="utf-8"), eq="incoming\n")
         parents = tm.ok(
-            u.Cli.capture(
+            u.Cli.run(
                 (c.Infra.GIT, "rev-list", "--parents", "-n", "1", "HEAD"),
-                cwd=repository,
-            ),
+                m.Cli.RunRequest(cwd=repository),
+            ).map(lambda output: output.stdout.strip()),
         ).split()
         tm.that(len(parents), eq=3)
         tm.that(parents[1], eq=local)
@@ -532,15 +506,17 @@ class TestsFlextInfraGitFacetWorktreeStatus:
         tm.fail(tm.ok(u.Infra.git_has_staged_changes(request)).value)
 
         tm.ok(
-            u.Cli.run_checked([c.Infra.GIT, "add", "staged.txt"], cwd=repository),
+            u.Cli.run(
+                [c.Infra.GIT, "add", "staged.txt"], m.Cli.RunRequest(cwd=repository)
+            ).map(lambda _: True),
         )
         tm.ok(tm.ok(u.Infra.git_has_staged_changes(request)).value)
 
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "commit", "-m", "staged"],
-                cwd=repository,
-            ),
+                m.Cli.RunRequest(cwd=repository),
+            ).map(lambda _: True),
         )
         tm.fail(tm.ok(u.Infra.git_has_staged_changes(request)).value)
 
@@ -551,16 +527,15 @@ class TestsFlextInfraGitFacetWorktreeStatus:
         retired = repository / "retired.txt"
         retired.write_text("retired\n", encoding="utf-8")
         tm.ok(
-            u.Cli.run_checked(
-                [c.Infra.GIT, "add", "retired.txt"],
-                cwd=repository,
-            ),
+            u.Cli.run(
+                [c.Infra.GIT, "add", "retired.txt"], m.Cli.RunRequest(cwd=repository)
+            ).map(lambda _: True),
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "commit", "-m", "retired"],
-                cwd=repository,
-            ),
+                m.Cli.RunRequest(cwd=repository),
+            ).map(lambda _: True),
         )
         retired.unlink()
         tm.ok(
@@ -646,7 +621,7 @@ class TestsFlextInfraGitWorktreeRetirementReceipt:
         *,
         blocking: bool,
     ) -> None:
-        """Every ignored path is counted per class, or every blocker is listed."""
+        """Every ignored path is counted; small blocker lists identify all paths."""
         repository = u.Tests.git_repository(tmp_path)
         (repository / ".gitignore").write_text(
             "__pycache__/\ntool-cache/\n*.local\n", encoding="utf-8"
@@ -686,6 +661,207 @@ class TestsFlextInfraGitWorktreeRetirementReceipt:
             eq=f"{lane}: 4 ignored = 2 bytecode + 2 cache-tag removed + 0 preserved",
         )
         tm.that(lane.exists(), truth=False)
+
+    @staticmethod
+    def test_remove_clean_worktree_bounds_the_ignored_preservation_diagnostic(
+        tmp_path: Path,
+    ) -> None:
+        """Keep all unclassified files while returning a short blocker sample."""
+        repository = u.Tests.git_repository(tmp_path)
+        (repository / ".git" / "info" / "exclude").write_text(
+            "*.local\n",
+            encoding="utf-8",
+        )
+        lane = u.Tests.git_linked_lane(tmp_path, repository, "ignored-lane")
+        paths = tuple(lane / f"{index:02}.local" for index in range(12))
+        for path in paths:
+            path.write_text("operator data\n", encoding="utf-8")
+
+        result = u.Infra.git_remove_clean_worktree(repository, lane)
+
+        tm.fail(result, has="12 of 12 ignored files require preservation")
+        diagnostic = tm.not_none(result.error)
+        tm.that(diagnostic, has=str(paths[0]))
+        tm.that(diagnostic, has="4 more")
+        tm.that(str(paths[-1]) in diagnostic, eq=False)
+        tm.that(
+            [path.read_text(encoding="utf-8") for path in paths],
+            eq=["operator data\n"] * len(paths),
+        )
+
+    @staticmethod
+    def test_retirement_classifies_the_intact_checkout_before_any_removal(
+        tmp_path: Path,
+    ) -> None:
+        """A refusal leaves copies, bytecode, reports, and unknown data in place."""
+        repository = u.Tests.git_repository(tmp_path)
+        (repository / ".git" / "info" / "exclude").write_text(
+            "env/\n.reports/\n",
+            encoding="utf-8",
+        )
+        lane = u.Tests.git_linked_lane(tmp_path, repository, "runtime-lane")
+        relative_source = Path("env/module.py")
+        for checkout in (repository, lane):
+            source = checkout / relative_source
+            source.parent.mkdir()
+            source.write_bytes(b"VALUE = 1\n")
+        bytecode = Path(cache_from_source(str(lane / relative_source)))
+        bytecode.parent.mkdir()
+        bytecode.write_bytes(b"bytecode")
+        report = lane / ".reports" / "evidence.json"
+        report.parent.mkdir()
+        report.write_bytes(b"receipt")
+        unknown = lane / "env" / "operator.dat"
+        unknown.write_bytes(b"unknown")
+        artifacts = (lane / relative_source, bytecode, report, unknown)
+        before = tuple(path.read_bytes() for path in artifacts)
+
+        refused = u.Infra.git_remove_clean_worktree(
+            repository,
+            lane,
+            accept_retained_ignored=True,
+        )
+
+        tm.fail(refused, has="2 of 4 ignored files require preservation")
+        tm.that(tuple(path.read_bytes() for path in artifacts), eq=before)
+        backup = tmp_path / "preserved"
+        backup.mkdir()
+        report.rename(backup / report.name)
+        unknown.rename(backup / unknown.name)
+
+        (receipt,) = tm.ok(
+            u.Infra.git_remove_clean_worktree(
+                repository,
+                lane,
+                accept_retained_ignored=True,
+            )
+        )
+
+        tm.that(receipt.regenerable_bytecode, eq=1)
+        tm.that(receipt.retained_elsewhere, eq=1)
+        tm.that((repository / relative_source).read_bytes(), eq=before[0])
+        tm.that((backup / report.name).read_bytes(), eq=b"receipt")
+        tm.that((backup / unknown.name).read_bytes(), eq=b"unknown")
+        tm.that(lane.exists(), eq=False)
+
+    @staticmethod
+    def test_declared_retirement_keeps_independent_repos_and_unknown_files(
+        tmp_path: Path,
+    ) -> None:
+        """Only the declared file can retire, after both blockers are preserved."""
+        repository = u.Tests.git_repository(tmp_path)
+        (repository / ".git" / "info" / "exclude").write_text(
+            ".reports/\n*.local\n", encoding="utf-8"
+        )
+        lane = u.Tests.git_linked_lane(tmp_path, repository, "declared-lane")
+        report = lane / ".reports" / "derived.json"
+        nested = report.parent / "independent"
+        nested.mkdir(parents=True)
+        u.Tests.git_run(nested, "init")
+        owned = nested / "actor.txt"
+        owned.write_bytes(b"staged")
+        u.Tests.git_run(nested, "add", owned.name)
+        index = (nested / ".git" / "index").read_bytes()
+        owned.write_bytes(b"working")
+        report.write_bytes(b"derived")
+        other = lane / "private.local"
+        other.write_bytes(b"undeclared")
+
+        def declared(relative: str) -> bool:
+            return relative.startswith(".reports/")
+
+        refused = u.Infra.git_remove_clean_worktree(
+            repository, lane, declared_ignored=declared
+        )
+
+        tm.fail(refused, has="2 of 3 ignored files require preservation")
+        tm.that(report.read_bytes(), eq=b"derived")
+        tm.that(owned.read_bytes(), eq=b"working")
+        tm.that((nested / ".git" / "index").read_bytes(), eq=index)
+        tm.that(other.read_bytes(), eq=b"undeclared")
+
+        preserved = nested.rename(tmp_path / "preserved-repository")
+        retained = other.rename(tmp_path / other.name)
+        (receipt,) = tm.ok(
+            u.Infra.git_remove_clean_worktree(
+                repository, lane, declared_ignored=declared
+            )
+        )
+
+        tm.that(receipt.ignored, eq=1)
+        tm.that(receipt.regenerable_declared, eq=1)
+        tm.that((preserved / owned.name).read_bytes(), eq=b"working")
+        tm.that((preserved / ".git" / "index").read_bytes(), eq=index)
+        tm.that(retained.read_bytes(), eq=b"undeclared")
+        tm.that(lane.exists(), eq=False)
+
+    @staticmethod
+    def test_retirement_retains_live_external_report_symlink_targets(
+        tmp_path: Path,
+    ) -> None:
+        """Only opted-in report links with surviving targets can retire."""
+        repository = u.Tests.git_repository(tmp_path)
+        (repository / ".git" / "info" / "exclude").write_text(
+            ".reports\n", encoding="utf-8"
+        )
+        lane = u.Tests.git_linked_lane(tmp_path, repository, "report-links")
+        external = tmp_path / "retained.json"
+        external.write_bytes(b"retained")
+        root_link = lane / ".reports"
+        root_link.symlink_to(external)
+        nested_link = lane / ".hypothesis" / ".reports"
+        nested_link.parent.mkdir()
+        nested_link.symlink_to(Path("../../retained.json"))
+
+        regular = lane / "cache" / ".reports" / "evidence.json"
+        regular.parent.mkdir(parents=True)
+        regular.write_bytes(b"evidence")
+        peer = repository / regular.relative_to(lane)
+        peer.parent.mkdir(parents=True)
+        peer.write_bytes(b"evidence")
+        internal = regular.with_name("internal.json")
+        internal.symlink_to(regular)
+        broken = regular.with_name("broken.json")
+        broken.symlink_to(tmp_path / "missing.json")
+
+        tm.fail(
+            u.Infra.git_remove_clean_worktree(repository, lane),
+            has="5 of 5 ignored files require preservation",
+        )
+
+        def declared(relative: str) -> bool:
+            return relative in {
+                internal.relative_to(lane).as_posix(),
+                broken.relative_to(lane).as_posix(),
+            }
+
+        refused = u.Infra.git_remove_clean_worktree(
+            repository,
+            lane,
+            accept_retained_ignored=True,
+            declared_ignored=declared,
+        )
+        tm.fail(refused, has="3 of 5 ignored files require preservation")
+        for blocker in (regular, internal, broken):
+            tm.that(str(blocker) in (refused.error or ""), truth=True)
+        tm.that(regular.read_bytes(), eq=b"evidence")
+        tm.that(internal.readlink(), eq=regular)
+        tm.that(broken.readlink(), eq=tmp_path / "missing.json")
+        tm.that(root_link.read_bytes(), eq=b"retained")
+        tm.that(nested_link.read_bytes(), eq=b"retained")
+
+        regular.rename(tmp_path / regular.name)
+        internal.unlink()
+        broken.unlink()
+        (receipt,) = tm.ok(
+            u.Infra.git_remove_clean_worktree(
+                repository, lane, accept_retained_ignored=True
+            )
+        )
+        tm.that(receipt.ignored, eq=2)
+        tm.that(receipt.retained_elsewhere, eq=2)
+        tm.that(lane.exists(), eq=False)
+        tm.that(external.read_bytes(), eq=b"retained")
 
     @staticmethod
     def test_retirement_receipt_refuses_an_unbalanced_account(tmp_path: Path) -> None:

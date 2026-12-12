@@ -11,8 +11,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from flext_infra import config
-from tests import c, m, tm, u
+from tests import c, config, m, tm, u
 
 
 class TestsFlextInfraToolchainMake:
@@ -27,6 +26,78 @@ class TestsFlextInfraToolchainMake:
             u.Tests.conform_makefile_text(project, workspace),
             encoding=c.DEFAULT_ENCODING,
         )
+
+    @u.Tests.fixture
+    @staticmethod
+    def bootstrap_failure_project(tmp_path: Path) -> tuple[Path, Path]:
+        """Render the real project before its bootstrap executable is damaged.
+
+        Returns:
+            The project root and its admitted native Mise executable.
+
+        """
+        native = tm.ok(
+            u.Infra.managed_mise_self(tm.not_none(u.Infra.project_root(Path(__file__))))
+        )
+        pinned = tm.ok(
+            u.Cli.run([str(native), "--version"], m.Cli.RunRequest()).map(
+                lambda output: output.stdout.strip()
+            )
+        ).split()[0]
+        project = tmp_path / "project"
+        directory = project / c.CONFIG_DIR_NAME
+        directory.mkdir(parents=True)
+        tm.ok(
+            u.Cli.yaml_dump(
+                directory / c.Infra.CODEGEN_CONFIG_FILENAME,
+                {"Infra": {"codegen": {"toolchain": {"mise_version": pinned}}}},
+            ),
+        )
+        TestsFlextInfraToolchainMake._render_project(project)
+        return project, native
+
+    @staticmethod
+    def test_setup_preserves_a_present_bootstrap_failure(
+        tmp_path: Path,
+        bootstrap_failure_project: tuple[Path, Path],
+    ) -> None:
+        """A damaged executable stops setup before acquisition can replace its error."""
+        project, native = bootstrap_failure_project
+        toolchain = tm.ok(u.Infra.load_codegen_policy(project)).toolchain
+        storage = tmp_path / "mise-data"
+        bootstrap = storage / (
+            toolchain.mise_bootstrap_binary + (".exe" if os.name == "nt" else "")
+        )
+        bootstrap.parent.mkdir(parents=True)
+        with native.open("rb") as stream:
+            damaged = stream.read(8)
+        bootstrap.write_bytes(damaged)
+        bootstrap.chmod(0o755)
+        observed = tm.ok(
+            u.Cli.run(
+                ["/bin/sh", "-c", '"$1" --version', "sh", str(bootstrap)],
+                m.Cli.RunRequest(check=False, cwd=project),
+            ),
+        )
+        tm.fail(u.Cli.process_succeeded(observed.outcome))
+
+        setup = tm.ok(
+            u.Tests.run_isolated_make(
+                ["--no-print-directory", "setup"],
+                cwd=project,
+                env={
+                    c.Infra.MISE_BOOTSTRAP_STORAGE_ROOT_VARIABLE: str(storage),
+                    "https_proxy": "http://127.0.0.1:9",
+                    "HTTPS_PROXY": "http://127.0.0.1:9",
+                },
+            ),
+        )
+
+        tm.fail(u.Cli.process_succeeded(setup.outcome))
+        tm.that(setup.stderr, has=f"Error {observed.outcome.raw_return_code}")
+        tm.that(setup.stderr, lacks="curl:")
+        tm.that(bootstrap.read_bytes(), eq=damaged)
+        tm.that(tuple(bootstrap.parent.iterdir()), eq=(bootstrap,))
 
     @staticmethod
     @c.Tests.MARK.slow
@@ -51,10 +122,11 @@ class TestsFlextInfraToolchainMake:
         if database_inspection:
             environment.update({"CI": "true", "GITHUB_ACTIONS": "true"})
         process = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [str(native_make), *flags, "help", f"MAKE_COMMAND={c.Infra.MAKE}"],
-                cwd=project,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=project,
                     env=environment,
                     remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                 ),
@@ -97,10 +169,11 @@ class TestsFlextInfraToolchainMake:
             data_home = home / toolchain.mise_bootstrap.posix_data_home
             environment["XDG_DATA_HOME"] = ""
         process = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [c.Infra.MAKE, "-pn", "help"],
-                cwd=project,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=project,
                     env=environment,
                     remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                 ),
@@ -149,10 +222,11 @@ class TestsFlextInfraToolchainMake:
         TestsFlextInfraToolchainMake._render_project(project)
         ci = config.Infra.codegen.make.ci
         process = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [c.Infra.MAKE, "-pn", "help"],
-                cwd=project,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=project,
                     env={
                         ci.variable: "caller-value",
                         "GITHUB_ACTIONS": "",
@@ -182,10 +256,11 @@ class TestsFlextInfraToolchainMake:
         TestsFlextInfraToolchainMake._render_project(project)
         ci = config.Infra.codegen.make.ci
         process = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [c.Infra.MAKE, "-pn", "help"],
-                cwd=project,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=project,
                     env={
                         ci.variable: "caller-value",
                         "GITHUB_ACTIONS": "",
@@ -206,3 +281,47 @@ class TestsFlextInfraToolchainMake:
         tm.that(process.stdout, has="CHECK_PHASE = complete\n")
         tm.that(process.stdout, lacks=f"{ci.variable} := ")
         tm.that(process.stdout, lacks="CHECK_PHASE := primary\n")
+
+    @staticmethod
+    @c.Tests.MARK.slow
+    def test_hosted_docs_and_release_metadata_defer_bytecode(tmp_path: Path) -> None:
+        """Match runner, workflow and job before deferring compilation."""
+        project = tmp_path / "project"
+        TestsFlextInfraToolchainMake._render_project(project)
+        for runner, workflow, job, compile_now in (
+            ("github-hosted", "release-plan", "release-plan", False),
+            ("github-hosted", "release", "version", False),
+            ("github-hosted", "docs", "docs-quality", False),
+            ("github-hosted", "docs", "ci", True),
+            ("github-hosted", "ci", "docs-quality", True),
+            ("self-hosted", "docs", "docs-quality", True),
+            ("github-hosted", "release", "publish", True),
+            ("github-hosted", "ci", "ci", True),
+            ("github-hosted", "ci", "version", True),
+            ("self-hosted", "release", "version", True),
+        ):
+            output = tm.ok(
+                u.Cli.run(
+                    [c.Infra.MAKE, "-pn", "help"],
+                    m.Cli.RunRequest(
+                        cwd=project,
+                        env={
+                            "GITHUB_ACTIONS": "true",
+                            "RUNNER_ENVIRONMENT": runner,
+                            "GITHUB_JOB": job,
+                            "GITHUB_REPOSITORY": "example/project",
+                            "GITHUB_WORKFLOW_REF": (
+                                f"example/project/.github/workflows/{workflow}.yml@refs/heads/dev"
+                            ),
+                        },
+                        remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
+                    ),
+                )
+            )
+            args = next(
+                line.split()
+                for line in output.stdout.splitlines()
+                if line.startswith("SETUP_SYNC_ARGS := ")
+            )
+            tm.that("--compile-bytecode" in args, eq=compile_now)
+            tm.that(args, has=["--all-groups", "--all-extras", "--no-editable"])

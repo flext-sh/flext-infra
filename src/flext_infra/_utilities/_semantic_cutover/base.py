@@ -325,7 +325,9 @@ class FlextInfraUtilitiesSemanticCutoverBase(
                 )
             ),
             c.Infra.SemanticCutoverPhase.TEST_ASSERT_TO_MATCHER: lambda: (
-                cls._plan_test_assertions(root, sources, selected)
+                cls._plan_test_assertions(
+                    root, sources, selected, project=rope_workspace.rope_project
+                )
             ),
             c.Infra.SemanticCutoverPhase.FACADE_BASE: lambda: cls._plan_facade_bases(
                 rope_workspace, sources, selected

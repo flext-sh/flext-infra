@@ -35,7 +35,16 @@ if TYPE_CHECKING:
     )
 
 
-__all__: tuple[str, ...] = (
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextInfraUtilitiesPyprojectConform": ".conform",
+    "FlextInfraUtilitiesPyprojectConformBase": ".base",
+    "FlextInfraUtilitiesPyprojectDocument": ".document",
+    "FlextInfraUtilitiesPyprojectOverlay": ".overlay",
+    "FlextInfraUtilitiesPyprojectRequirements": ".requirements",
+    "FlextInfraUtilitiesPyprojectTomlPhases": ".toml_phases",
+    "FlextInfraUtilitiesPyprojectUvSources": ".uv_sources",
+}
+__all__ = (
     "FlextInfraUtilitiesPyprojectConform",
     "FlextInfraUtilitiesPyprojectConformBase",
     "FlextInfraUtilitiesPyprojectDocument",
@@ -45,26 +54,4 @@ __all__: tuple[str, ...] = (
     "FlextInfraUtilitiesPyprojectUvSources",
 )
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "FlextInfraUtilitiesPyprojectConform": ".conform",
-        "FlextInfraUtilitiesPyprojectConformBase": ".base",
-        "FlextInfraUtilitiesPyprojectDocument": ".document",
-        "FlextInfraUtilitiesPyprojectOverlay": ".overlay",
-        "FlextInfraUtilitiesPyprojectRequirements": ".requirements",
-        "FlextInfraUtilitiesPyprojectTomlPhases": ".toml_phases",
-        "FlextInfraUtilitiesPyprojectUvSources": ".uv_sources",
-    },
-    public_exports=__all__,
-    deferred_members=(
-        "FlextInfraUtilitiesPyprojectConform",
-        "FlextInfraUtilitiesPyprojectConformBase",
-        "FlextInfraUtilitiesPyprojectDocument",
-        "FlextInfraUtilitiesPyprojectOverlay",
-        "FlextInfraUtilitiesPyprojectRequirements",
-        "FlextInfraUtilitiesPyprojectTomlPhases",
-        "FlextInfraUtilitiesPyprojectUvSources",
-    ),
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

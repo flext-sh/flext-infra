@@ -153,12 +153,12 @@ class TestsFlextInfraMisePinBootstrap:
             )
         (tmp_path / ".mise.toml").write_text(mise_config, encoding="utf-8")
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 ["mise", "trust", str(tmp_path / ".mise.toml")],
-                options=m.Cli.ProcessOptions(
-                    env=TestsFlextInfraMisePinBootstrap.environment(tmp_path),
+                m.Cli.RunRequest(
+                    env=TestsFlextInfraMisePinBootstrap.environment(tmp_path)
                 ),
-            ),
+            ).map(lambda _: True),
         )
 
     @u.Tests.fixture()
@@ -210,7 +210,9 @@ class TestsFlextInfraMisePinBootstrap:
             tm.that(
                 report.candidate_sha,
                 eq=tm.ok(
-                    u.Cli.capture(["git", "rev-parse", "HEAD"], cwd=tmp_path)
+                    u.Cli.run(
+                        ["git", "rev-parse", "HEAD"], m.Cli.RunRequest(cwd=tmp_path)
+                    ).map(lambda output: output.stdout.strip())
                 ).strip(),
             )
             tm.that(report.candidate_read_exit_code, eq=0)
@@ -350,17 +352,16 @@ class TestsFlextInfraMisePinBootstrap:
         mise = bootstrap / "mise"
         shutil.copy2(tm.not_none(shutil.which("mise")), mise)
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     str(mise),
                     "install",
                     config.Infra.codegen.toolchain.mise_selector,
                 ],
-                cwd=tmp_path,
-                options=m.Cli.ProcessOptions(
-                    env={**self.environment(tmp_path), "MISE_LOCKED": "1"},
+                m.Cli.RunRequest(
+                    cwd=tmp_path, env={**self.environment(tmp_path), "MISE_LOCKED": "1"}
                 ),
-            ),
+            ).map(lambda _: True),
         )
         return tmp_path
 
@@ -410,10 +411,10 @@ class TestsFlextInfraMisePinBootstrap:
         acquired = bootstrap.with_name("mise-acquired")
         bootstrap.rename(acquired)
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [str(acquired), "trust", "--untrust", str(tmp_path / ".mise.toml")],
-                options=m.Cli.ProcessOptions(env=environment),
-            ),
+                m.Cli.RunRequest(env=environment),
+            ).map(lambda _: True),
         )
         bootstrap.write_text(
             '#!/bin/sh\nfor argument in "$@"; do\n'
@@ -434,10 +435,9 @@ class TestsFlextInfraMisePinBootstrap:
         )
         reader = (tmp_path / "runtime-mise-path.txt").read_text().strip()
         shown = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [reader, "trust", "--show"],
-                cwd=tmp_path,
-                options=m.Cli.ProcessOptions(env=environment),
+                m.Cli.RunRequest(check=False, cwd=tmp_path, env=environment),
             ),
         )
         tm.that(shown.stdout, has=": trusted")
@@ -504,9 +504,9 @@ class TestsFlextInfraMisePinBootstrap:
         bin_dir.mkdir(parents=True)
         (bin_dir / "mise").symlink_to(host_mise)
         installed = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [str(host_mise), "--version"],
-                options=m.Cli.ProcessOptions(env=self.environment(tmp_path)),
+                m.Cli.RunRequest(check=False, env=self.environment(tmp_path)),
             ),
         ).stdout.split()[0]
         toolchain = config.Infra.codegen.toolchain.model_copy(
@@ -810,12 +810,12 @@ class TestsFlextInfraMisePinBootstrap:
         )
         (tmp_path / "Makefile").write_text(recipe, encoding="utf-8")
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 ["mise", "trust", str(tmp_path / c.Infra.MISE_TOML_FILENAME)],
-                options=m.Cli.ProcessOptions(
-                    env=TestsFlextInfraMisePinBootstrap.environment(tmp_path),
+                m.Cli.RunRequest(
+                    env=TestsFlextInfraMisePinBootstrap.environment(tmp_path)
                 ),
-            ),
+            ).map(lambda _: True),
         )
 
     @c.Tests.MARK.slow
@@ -908,11 +908,9 @@ class TestsFlextInfraMisePinBootstrap:
         outside = tmp_path / "outside"
         outside.mkdir()
         version = tm.ok(
-            u.Cli.capture(
-                [str(mise), "--version"],
-                cwd=outside,
-                options=m.Cli.ProcessOptions(env=environment),
-            ),
+            u.Cli.run(
+                [str(mise), "--version"], m.Cli.RunRequest(cwd=outside, env=environment)
+            ).map(lambda output: output.stdout.strip()),
         )
         tm.that(
             version.split()[0],
@@ -957,11 +955,10 @@ class TestsFlextInfraMisePinBootstrap:
         other = tmp_path / "other-release"
         other.mkdir()
         available = tm.ok(
-            u.Cli.capture(
+            u.Cli.run(
                 ["mise", "ls-remote", selector, pin.partition(".")[0]],
-                cwd=current,
-                options=m.Cli.ProcessOptions(env=environment),
-            ),
+                m.Cli.RunRequest(cwd=current, env=environment),
+            ).map(lambda output: output.stdout.strip()),
         )
         older = str(
             max(
@@ -973,26 +970,23 @@ class TestsFlextInfraMisePinBootstrap:
             ),
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 ["mise", "install", f"{selector}@{older}"],
-                cwd=other,
-                options=m.Cli.ProcessOptions(env=environment),
-            ),
+                m.Cli.RunRequest(cwd=other, env=environment),
+            ).map(lambda _: True),
         )
         replacement = tm.ok(
-            u.Cli.capture(
+            u.Cli.run(
                 ["mise", "where", f"{selector}@{older}"],
-                cwd=other,
-                options=m.Cli.ProcessOptions(env=environment),
-            ),
+                m.Cli.RunRequest(cwd=other, env=environment),
+            ).map(lambda output: output.stdout.strip()),
         ).strip()
         shutil.copyfile(Path(replacement, "bin", "mise"), current_executable)
         observed = tm.ok(
-            u.Cli.capture(
+            u.Cli.run(
                 [str(current_executable), "--version"],
-                cwd=current,
-                options=m.Cli.ProcessOptions(env=environment),
-            ),
+                m.Cli.RunRequest(cwd=current, env=environment),
+            ).map(lambda output: output.stdout.strip()),
         )
         tm.that(observed.split()[0], eq=older)
         return current, current_executable, current_bytes, pin
@@ -1055,111 +1049,12 @@ class TestsFlextInfraMisePinBootstrap:
             parsed = urlsplit(url)
             mirror = tmp_path / parsed.netloc / parsed.path.lstrip("/")
             resolved = tm.ok(
-                u.Cli.capture(
+                u.Cli.run(
                     ["git", "rev-parse", f"refs/heads/{revision}"],
-                    cwd=mirror,
-                ),
+                    m.Cli.RunRequest(cwd=mirror),
+                ).map(lambda output: output.stdout.strip()),
             ).strip()
             tm.that(resolved, eq=commit)
-
-    @staticmethod
-    def test_recursive_entries_keep_anonymous_until_the_next_public_operation(
-        tmp_path: Path,
-    ) -> None:
-        """Real Mise exposes gh after election; only a new public entry selects it."""
-        project_root, _ = u.Tests.render_make_environment(
-            tmp_path,
-            c.Infra.MakeProfile.STANDALONE,
-            shape=u.Tests.MakeEnvironmentShape(package=False),
-        )
-        tm.ok(u.Tests.create_python_environment(project_root))
-        gh_config = tmp_path / "gh-config"
-        gh_config.mkdir()
-        command = config.Infra.codegen.make.github_credential_command
-        gh = tm.ok(u.Infra.managed_mise_binary(command[0], project_root))
-        failure = tm.ok(
-            u.Cli.run_raw(
-                [str(gh), *command[1:]],
-                cwd=project_root,
-                options=m.Cli.ProcessOptions(
-                    env={
-                        "GH_CONFIG_DIR": str(gh_config),
-                        "DBUS_SESSION_BUS_ADDRESS": "disabled:",
-                    },
-                    remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
-                ),
-            ),
-        )
-        tm.fail(u.Cli.process_succeeded(failure.outcome))
-        tm.ok(bool(failure.stderr.strip()))
-        system_tools = u.Tests.system_path_without_mise(tmp_path)
-        provider = system_tools / command[0]
-        if provider.is_symlink():
-            provider.unlink()
-        tm.that(shutil.which(command[0], path=str(system_tools)), eq=None)
-        (project_root / "custom.mk").write_text(
-            "_custom-status:\n"
-            f'\t@command -v {command[0]} > "$(PROJECT_ROOT)/activated-provider"\n'
-            '\t@printf "%s\\n" "$$PATH" > "$(PROJECT_ROOT)/activated-path"\n'
-            "\t+@$(SELF_MAKE) _credential_child\n"
-            "_credential_child:\n"
-            "\t@printf 'anonymous-operation-complete\\n'\n",
-            encoding="utf-8",
-        )
-        environment = {
-            c.Infra.ENV_VAR_GITHUB_ACTIONS: "",
-            config.Infra.codegen.make.ci.variable: "",
-            "GH_CONFIG_DIR": str(gh_config),
-            "PATH": str(system_tools),
-        }
-        process = tm.ok(
-            u.Tests.run_isolated_make(
-                ["--no-print-directory", "status"],
-                cwd=project_root,
-                env=environment,
-            ),
-        )
-        tm.that(
-            u.Cli.process_succeeded(process.outcome),
-            eq=True,
-            msg=process.stdout + process.stderr,
-        )
-        tm.that(process.stdout, has="anonymous-operation-complete")
-        tm.that(process.stderr, lacks=failure.stderr.strip())
-        provider_path = Path(
-            (project_root / "activated-provider").read_text(encoding="utf-8").strip(),
-        )
-        tm.that(provider_path.resolve(), eq=gh.resolve())
-        locks = {
-            path: path.read_bytes()
-            for path in (
-                project_root / c.Infra.MISE_LOCK_FILENAME,
-                project_root / "uv.lock",
-            )
-            if path.exists()
-        }
-        restarted = tm.ok(
-            u.Tests.run_isolated_make(
-                ["--no-print-directory", "upg"],
-                cwd=project_root,
-                env={
-                    **environment,
-                    "PATH": (project_root / "activated-path")
-                    .read_text(encoding="utf-8")
-                    .strip(),
-                    "GITHUB_CREDENTIAL_SOURCE": "anonymous",
-                    "GITHUB_CREDENTIAL_STATUS": "0",
-                },
-            ),
-        )
-        tm.fail(u.Cli.process_succeeded(restarted.outcome))
-        tm.that(restarted.stderr, has=failure.stderr.strip())
-        tm.that(
-            restarted.stderr,
-            has=f"Error {failure.outcome.raw_return_code}",
-        )
-        for path, content in locks.items():
-            tm.that(path.read_bytes(), eq=content)
 
 
 class TestsFlextInfraMiseAcquisitionPublication:

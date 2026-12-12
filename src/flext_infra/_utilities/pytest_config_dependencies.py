@@ -10,9 +10,11 @@ of the whole inventory:
   that test (the ``open`` audit event);
 - a typed config leaf (``root.namespace.file.section``) read from the project
   package's ``config`` singleton is a dependency on that leaf's receipt, a
-  one-line digest of its value that the controller refreshes before Testmon
-  compares fingerprints, so an edit that leaves the value unchanged (a
-  comment) selects nothing;
+  one-line digest of its value that the controller refreshes at session
+  start. Testmon already compared fingerprints in its own configure, before
+  any receipt could be refreshed, so it compares twice: the recorder discards
+  that first decision and Testmon decides again on the fresh receipts; an
+  edit that leaves the value unchanged (a comment) selects nothing;
 - a child process outside the declared config-insensitive programs reads
   config Testmon cannot observe, so its test depends on every config file.
 
@@ -40,11 +42,14 @@ from importlib.util import find_spec
 from pathlib import Path
 
 from flext_core import FlextConfig
+from testmon.pytest_testmon import TestmonSelect
+from testmon.testmon_core import TestmonData
 
 from flext_infra import FlextInfraConfig, c, p, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
     FlextInfraUtilitiesPytest,
+    FlextInfraUtilitiesPytestCollection,
 )
 
 
@@ -59,6 +64,11 @@ class FlextInfraUtilitiesPytestConfigDependencies:
         conftests included) and before collection imports any test module, so
         a conftest that configures settings before the package is imported
         keeps that order.
+
+        Raises:
+            TypeError: If ``config.testmon_data`` is present but is not
+                Testmon's data.
+
         """
         receipts = config.getoption(c.Infra.PYTEST_CONFIG_RECEIPTS_OPTION)
         if receipts is None:
@@ -75,6 +85,15 @@ class FlextInfraUtilitiesPytestConfigDependencies:
         recorder.bind()
         config.pluginmanager.register(recorder)
         config.add_cleanup(recorder.unbind)
+        testmon_data = getattr(config, "testmon_data", None)
+        if recorder.controller and testmon_data is not None:
+            if not isinstance(testmon_data, TestmonData):
+                msg = (
+                    "config.testmon_data must be Testmon's data, not "
+                    f"{type(testmon_data).__qualname__}"
+                )
+                raise TypeError(msg)
+            recorder.refresh_selection(config, testmon_data)
 
     class ConfigDependencyRecorder:
         """Record config reads per test and name them in Testmon's batches."""
@@ -151,6 +170,41 @@ class FlextInfraUtilitiesPytestConfigDependencies:
             sys.addaudithook(self.audit)
             self.armed = True
 
+        def refresh_selection(
+            self,
+            config: t.Infra.Pytest.Config,
+            testmon_data: TestmonData,
+        ) -> None:
+            """Let Testmon's selection see this session's receipt refresh.
+
+            Testmon decides stability, and its selecting plugin copies that
+            decision, in its own ``pytest_configure``: before the session
+            start that binds this recorder (the package config can only be
+            imported after every conftest has configured). That decision
+            compared the previous run's receipts. The leaf receipts now hold
+            the current values: forget the receipt files Testmon already
+            read, let it decide again and replace the plugin's copy. Testmon
+            registers its selecting plugin whenever it holds data; its absence
+            is checked and raises.
+
+            Raises:
+                RuntimeError: If Testmon holds data but registered no selecting
+                    plugin.
+
+            """
+            prefix = self.relative(self.receipts) + os.sep
+            cache = testmon_data.source_tree.cache
+            for name in tuple(cache):
+                if name.startswith(prefix):
+                    del cache[name]
+            testmon_data.determine_stable()
+            name = FlextInfraUtilitiesPytestCollection.testmon_select_plugin
+            if config.pluginmanager.get_plugin(name) is None:
+                msg = f"Testmon holds data but registered no {name} plugin"
+                raise RuntimeError(msg)
+            config.pluginmanager.unregister(name=name)
+            config.pluginmanager.register(TestmonSelect(config, testmon_data), name)
+
         def unbind(self) -> None:
             """Stop observing; the process-wide audit hook stays inert."""
             self.armed = False
@@ -176,6 +230,10 @@ class FlextInfraUtilitiesPytestConfigDependencies:
             Reads resolve through the singleton node's own path. Another
             instance of an observed model (a reloaded or test-built config)
             records the union of that model's leaves.
+
+            The model-field owner propagates ``TypeError`` when a config
+            node's class lacks model metadata.
+
             """
             depth = c.Infra.PYTEST_CONFIG_RECEIPT_DEPTH
             leaves: dict[tuple[str, ...], str] = {}
@@ -187,7 +245,7 @@ class FlextInfraUtilitiesPytestConfigDependencies:
                 nodes.append((path, node, owned))
                 if not isinstance(node, p.BaseModel):
                     continue
-                for name in type(node).model_fields:
+                for name in self._model_fields(node):
                     key = (*path, name)
                     value = node.__dict__[name]
                     if isinstance(value, p.BaseModel) and len(key) < depth:
@@ -245,6 +303,9 @@ class FlextInfraUtilitiesPytestConfigDependencies:
         def canonical(cls, value: t.Infra.ConfigLeafValue) -> t.JsonValue:
             """Return a hash-seed independent JSON form of one leaf value.
 
+            The model-field owner propagates ``TypeError`` when a model
+            value's class lacks model metadata.
+
             Returns:
                 The value with models as mappings, sets sorted and other
                 scalars as their text.
@@ -254,7 +315,7 @@ class FlextInfraUtilitiesPytestConfigDependencies:
                 case p.BaseModel():
                     return {
                         name: cls.canonical(value.__dict__[name])
-                        for name in type(value).model_fields
+                        for name in cls._model_fields(value)
                     }
                 case Mapping():
                     return {key: cls.canonical(item) for key, item in value.items()}
@@ -269,6 +330,27 @@ class FlextInfraUtilitiesPytestConfigDependencies:
                     return value
                 case _:
                     return str(value)
+
+        @staticmethod
+        def _model_fields(value: p.BaseModel) -> Mapping[str, p.ModelField]:
+            """Return the native class field mapping used by config receipts.
+
+            Returns:
+                The model class's original field mapping.
+
+            Raises:
+                TypeError: The class lacks model field metadata.
+
+            """
+            model_type = type(value)
+            fields = getattr(model_type, "model_fields", None)
+            if not isinstance(fields, Mapping):
+                msg = (
+                    f"{model_type.__qualname__} must expose model_fields "
+                    "class metadata for config receipts"
+                )
+                raise TypeError(msg)
+            return fields
 
         def install(
             self,

@@ -281,12 +281,26 @@ class TestsFlextInfraPyprojectConformTopologySources(
         )
         tm.that(repeated, eq=rendered)
 
-    def test_root_members_resolve_through_the_native_workspace(self) -> None:
+    @c.Tests.MARK.parametrize(
+        ("member_source", "conflicting"),
+        [
+            ("workspace = true", False),
+            ('path = "foreign-member", editable = true', True),
+        ],
+        ids=("preserve", "conflict"),
+    )
+    def test_root_members_resolve_through_the_native_workspace(
+        self,
+        member_source: str,
+        *,
+        conflicting: bool,
+    ) -> None:
         """Members leave the uv workspace and compose as editable overrides.
 
         ADR-030: every member is excluded from the native workspace, bound as
         an editable path source and overridden at the root, so each member
-        locks its own ``uv.lock``. A legacy workspace source migrates.
+        locks its own ``uv.lock``. A declared member's legacy source migrates;
+        unknown sources remain declared and conflicting member sources fail.
         """
         workspace_line = u.Tests.integration().branch
         flext_member = self._member_ref("flext-core", "flext-core")
@@ -306,20 +320,28 @@ class TestsFlextInfraPyprojectConformTopologySources(
             'dependencies = ["acme-charts", "flext-core", '
             f'"{infra_requirement}"]\n'
             '\n[dependency-groups]\nworkspace = ["flext-core"]\n'
-            "\n[tool.uv.sources]\nflext-core = { workspace = true }\n"
+            f"\n[tool.uv.sources]\nflext-core = {{ {member_source} }}\n"
             "workspace = { workspace = true }\n"
+            "unlisted-workspace = { workspace = true }\n"
+            'vendor-client = { path = "vendor/client", editable = true }\n'
+            'former-member = { path = "former-member", editable = true }\n'
             '\n[tool.uv.workspace]\nmembers = ["flext-core"]\n'
         )
         options = self._conform_options(workspace)
-        rendered = tm.ok(
-            u.Infra.pyproject_conform(
-                source,
-                workspace=workspace,
-                required_dev_dependencies=(),
-                uv_resolution=self._toolchain_resolution(),
-                options=options,
-            ),
+        result = u.Infra.pyproject_conform(
+            source,
+            workspace=workspace,
+            required_dev_dependencies=(),
+            uv_resolution=self._toolchain_resolution(),
+            options=options,
         )
+        if conflicting:
+            tm.fail(
+                result,
+                has="declared workspace member has a conflicting native source",
+            )
+            return
+        rendered = tm.ok(result)
         tm.that(
             set(u.Tests.toml_strings_at(rendered, "project", "dependencies")),
             eq={
@@ -333,8 +355,11 @@ class TestsFlextInfraPyprojectConformTopologySources(
         tm.that(
             {name: u.Tests.toml_mapping(entry) for name, entry in sources.items()},
             eq={
-                ref.distribution: {"path": ref.path.as_posix(), "editable": True}
-                for ref in workspace.subprojects
+                **u.Tests.toml_table_at(source, "tool", "uv", "sources"),
+                **{
+                    ref.distribution: {"path": ref.path.as_posix(), "editable": True}
+                    for ref in workspace.subprojects
+                },
             },
         )
         tm.that(
@@ -364,7 +389,7 @@ class TestsFlextInfraPyprojectConformTopologySources(
                 options=options,
             ),
         )
-        tm.that(second, eq=rendered)
+        tm.that(second, eq=rendered, msg=f"first={rendered!r}\nsecond={second!r}")
 
     def test_internal_candidates_exclude_the_reciprocal_self_requirement(
         self,

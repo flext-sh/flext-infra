@@ -394,8 +394,7 @@ class FlextInfraCodegenVscode:
 
         """
         environment = (
-            "${workspaceFolder}/"
-            + u.Infra
+            u.Infra
             .runtime_environment_dir(repository_root)
             .relative_to(repository_root.resolve(), walk_up=True)
             .as_posix()
@@ -407,7 +406,13 @@ class FlextInfraCodegenVscode:
             normalized = u.normalize_to_json_value(value)
             if token is not None:
                 normalized = cls._bind_environment_value(
-                    normalized, token=token, environment=environment
+                    normalized,
+                    token=token,
+                    environment=(
+                        environment
+                        if key in spec.relative_runtime_keys
+                        else "${workspaceFolder}/" + environment
+                    ),
                 )
             if key not in settings or settings[key] != normalized:
                 settings[key] = normalized

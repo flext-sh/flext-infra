@@ -257,6 +257,43 @@ class FlextInfraTransformersSemanticPublication:
         )
 
     @staticmethod
+    def _planned_projection(
+        workspace: Path,
+        roots: tuple[Path, ...],
+        scoped: tuple[p.Infra.CodegenFilePlan, ...],
+        scope_roots: Sequence[Path],
+    ) -> p.Result[tuple[p.Infra.CodegenFilePlan, ...]]:
+        """Plan one workspace's lazy-init projection over its declared candidates.
+
+        A candidate the native parser rejects surfaces as a failed Result, so no
+        syntactically invalid source is ever published.
+
+        Returns:
+            The projection plans, or the planning failure.
+
+        """
+        try:
+            with (
+                u.Infra.open_project(workspace, project_roots=roots) as live,
+                closing(
+                    u.Infra.planned_project(
+                        live,
+                        election=u.Infra.native_election(live),
+                        declared_files=scoped,
+                    )
+                ) as source_project,
+            ):
+                return FlextInfraCodegenLazyInit(
+                    repository_root=workspace,
+                    project_scope_roots=tuple(scope_roots),
+                ).plan_files(source_project=source_project)
+        except u.Infra.rope_syntax_errors() as exc:
+            return r[tuple[p.Infra.CodegenFilePlan, ...]].fail(
+                f"lazy-init projection rejected by the parser: {exc!s}",
+                exception=exc,
+            )
+
+    @staticmethod
     def _with_projections(
         plans: Sequence[p.Infra.CodegenFilePlan],
         repository_root: Path,
@@ -305,20 +342,9 @@ class FlextInfraTransformersSemanticPublication:
                     *(plan.project.resolve() for plan in scoped),
                 ))
             )
-            with (
-                u.Infra.open_project(workspace, project_roots=roots) as live,
-                closing(
-                    u.Infra.planned_project(
-                        live,
-                        election=u.Infra.native_election(live),
-                        declared_files=scoped,
-                    )
-                ) as source_project,
-            ):
-                generated = FlextInfraCodegenLazyInit(
-                    repository_root=workspace,
-                    project_scope_roots=tuple(scope_roots),
-                ).plan_files(source_project=source_project)
+            generated = FlextInfraTransformersSemanticPublication._planned_projection(
+                workspace, roots, scoped, scope_roots
+            )
             if generated.failure:
                 return result_type.from_failure(generated)
             prior, staged = combined, generated.value

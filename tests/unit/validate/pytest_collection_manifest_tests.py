@@ -68,8 +68,8 @@ class TestsFlextInfraPytestCollectionManifest:
                     ),
                     *options,
                 ],
-                cwd=project,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    cwd=project,
                     env={"PYTEST_DISABLE_PLUGIN_AUTOLOAD": c.ParserBooleanToken.ONE},
                     remove_env_keys=("PYTEST_ADDOPTS",),
                 ),
@@ -169,7 +169,7 @@ class TestsFlextInfraPytestCollectionManifest:
         )
         runner = u.Tests.PytestRunner.runner_for(
             cached_runner_project,
-            target_file=source.relative_to(cached_runner_project),
+            target_selection=(str(source.relative_to(cached_runner_project)),),
         )
         tm.ok(runner.execute().unwrap() != 0)
         latest = (
@@ -194,7 +194,7 @@ class TestsFlextInfraPytestCollectionManifest:
         source.write_text("```python\nassert 1 == 1\n```\n", encoding="utf-8")
         warm = u.Tests.PytestRunner.runner_for(
             cached_runner_project,
-            target_file=source.relative_to(cached_runner_project),
+            target_selection=(str(source.relative_to(cached_runner_project)),),
         )
         tm.that(warm.execute().unwrap(), eq=0)
         latest = (

@@ -55,3 +55,55 @@ class TestsFlextInfraPydanticCensus:
         )
         tm.that(census.literals[0].values, eq=("a", "b"))
         tm.that(census.parity, eq=())
+
+    @staticmethod
+    def test_census_reports_every_model_rebuild_call(
+        tmp_path: Path,
+    ) -> None:
+        """A rebuild call is a row; a string or comment naming it is not."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        path = package / "sample.py"
+        source = (
+            "from flext_infra import m\n"
+            "\n"
+            "class Sample(m.BaseModel):\n"
+            "    flag: bool = False\n"
+            "\n"
+            "Sample.model_rebuild()\n"
+            'note = "Sample.model_rebuild()"\n'
+        )
+        path.write_text(source, encoding=c.DEFAULT_ENCODING)
+        with FlextInfraRopeWorkspace.open_workspace(root) as workspace:
+            census = u.Infra.pydantic_census(
+                workspace,
+                sources={path: source},
+            )
+        tm.that(len(census.rebuilds), eq=1)
+        tm.that(census.rebuilds[0].line, eq=6)
+        tm.that(census.rebuilds[0].file_path, eq=path)
+
+    @staticmethod
+    def test_census_classifies_described_and_bare_fields(
+        tmp_path: Path,
+    ) -> None:
+        """Field metadata carrying a description is distinguished from a bare field."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        path = package / "sample.py"
+        source = (
+            "from flext_infra import m\n"
+            "\n"
+            "class Sample(m.BaseModel):\n"
+            '    described: int = m.Field(0, description="Counted")\n'
+            "    bare: str = ''\n"
+        )
+        path.write_text(source, encoding=c.DEFAULT_ENCODING)
+        with FlextInfraRopeWorkspace.open_workspace(root) as workspace:
+            census = u.Infra.pydantic_census(
+                workspace,
+                sources={path: source},
+            )
+        by_name = {row.name: row for row in census.fields}
+        tm.that(by_name["described"].described, eq=True)
+        tm.that(by_name["described"].owner, eq="Sample")
+        tm.that(by_name["bare"].described, eq=False)
+        tm.that(by_name["bare"].annotation, eq="str")
