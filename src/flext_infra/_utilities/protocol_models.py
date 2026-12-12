@@ -873,6 +873,8 @@ class FlextInfraUtilitiesModelsProtocol:
                     ]
                 ],
             ] = {}
+            # Invocation-local: a native class's elected identity resolves once.
+            self.source_class_identities: dict[str, tuple[str, str]] = {}
             self.source_model_facade_model_routes: dict[str, str] = {}
             self.source_model_frozen: dict[str, bool] = {}
             self.source_model_root_annotations: dict[str, ast.expr] = {}
@@ -1066,16 +1068,21 @@ class FlextInfraUtilitiesModelsProtocol:
 
             """
             identity = FlextInfraUtilitiesRopeRuntime.native_object_identity(value)
+            remembered = self.source_class_identities.get(identity)
+            if remembered is not None:
+                return remembered
             _module, separator, declaration = identity.partition("::")
             if not separator or not declaration:
                 message = "source class has no native declaration identity"
                 raise ValueError(message)
-            return (
+            elected = (
                 FlextInfraUtilitiesProjectDiscovery.module_name_for_provider(
                     value.get_module(), source_project=self.project
                 ),
                 declaration,
             )
+            self.source_class_identities[identity] = elected
+            return elected
 
         def source_model_declarations(self) -> tuple[tuple[str, str, Path], ...]:
             """Pair native models with existing contracts or planned projections.
