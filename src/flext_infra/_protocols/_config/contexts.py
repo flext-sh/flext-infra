@@ -520,6 +520,11 @@ class FlextInfraProtocolsConfigContexts:
             ...
 
         @property
+        def packaged_data_sources(self) -> Sequence[str]:
+            """Directory prefixes remapping packaged data into the package."""
+            ...
+
+        @property
         def class_stem(self) -> t.NonEmptyStr:
             """Public facade class stem."""
             ...

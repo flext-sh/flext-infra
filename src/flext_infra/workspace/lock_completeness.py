@@ -29,6 +29,12 @@ class FlextInfraWorkspaceLockCompleteness:
     def verify_lock(repository_root: Path) -> p.Result[int]:
         """Check the lock without resolution, installation or lock mutation.
 
+        A stale lock (native ``uv lock --check`` exit 1) fails naming
+        ``make upg``, the only verb that changes requirements and locks; any
+        other native failure keeps its original classification. The check keeps
+        network access: a lock uv must re-resolve needs metadata a cold cache
+        lacks, which offline would misreport as stale.
+
         Returns:
             Zero after native validation, or its original execution failure.
 
@@ -56,15 +62,32 @@ class FlextInfraWorkspaceLockCompleteness:
                 "--no-python-downloads",
             ),
             m.Cli.RunRequest(
+                check=False,
                 cwd=selected.runtime_root,
                 env={"MISE_AUTO_INSTALL": c.ParserBooleanToken.ZERO},
                 remove_env_keys=config.Infra.codegen.make.native_environment_unset,
                 timeout=c.Infra.TIMEOUT_LONG,
             ),
-        ).map(lambda _: True)
+        )
         if checked.failure:
             return r[int].from_failure(checked)
-        return r[int].ok(0)
+        native = checked.value
+        outcome = native.outcome
+        diagnostic = native.stderr.strip() or native.stdout.strip()
+        if (
+            outcome.raw_return_code == c.Infra.ENVIRONMENT_STALE_EXIT_CODE
+            and not outcome.timed_out
+            and outcome.forwarded_signal is None
+        ):
+            return r[int].fail(
+                f"{c.Infra.LOCK_STALE_REMEDY} {selected.lock_path}: {diagnostic}"
+            )
+        return (
+            u.Infra
+            .process_exit_result(outcome)
+            .map(lambda _: 0)
+            .map_error(lambda error: f"{error}: {diagnostic}")
+        )
 
 
 __all__: tuple[str, ...] = ("FlextInfraWorkspaceLockCompleteness",)

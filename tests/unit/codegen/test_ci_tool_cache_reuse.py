@@ -48,6 +48,7 @@ class TestsFlextInfraCiToolCacheReuse:
                 *config.Infra.codegen.make.clean.cache_dirs,
                 "~/.cache/uv/*",
                 "!~/.cache/uv/git-v*",
+                "~/.cache/uv/git-v*/db",
                 "~/.local/share/mise/*",
                 "!~/.local/share/mise/shims",
             ],

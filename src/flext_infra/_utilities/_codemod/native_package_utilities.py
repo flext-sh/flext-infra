@@ -497,6 +497,14 @@ class FlextInfraUtilitiesCodemodNativePackage:
         those family files are carved out of the package's document, and the
         family documents bind them from the upstream.
 
+        A facade letter is a tests-tier letter (``test-utilities-tier-facade``,
+        ``rewire-pytest-*-to-tests-*``): a test module binds it from its own
+        tier only, whose facade extends the production one with ``Tests``.
+        Every document binding a facade letter from a package outside the tier
+        therefore ignores the tier tree, also while the tier declares no such
+        letter yet; a fallback would bind ``c.Tests`` to a facade without
+        ``Tests`` and oscillate with the tier law that removes it.
+
         Returns:
             The generated header documents keyed by id.
 
@@ -504,6 +512,11 @@ class FlextInfraUtilitiesCodemodNativePackage:
         directories = facts.directories
         groups: dict[tuple[str, str | None, t.StrTuple, t.StrTuple], set[str]] = {}
         resolvable = cls.codemod_header_resolvable_names(facts)
+        tier_letters = frozenset(
+            letter
+            for letter in config.Infra.tooling.lazy_init.import_layer_order
+            if len(letter) == 1
+        )
         for name, packages in cls._codemod_declaring_packages(facts).items():
             # A module inside a declaring package always resolves the name to
             # the deepest declaring package containing it, even when the
@@ -529,6 +542,8 @@ class FlextInfraUtilitiesCodemodNativePackage:
                         )
                     )
                 )
+                if name in tier_letters and c.Infra.DIR_TESTS not in home.parts:
+                    nested = tuple(sorted({*nested, c.Infra.DIR_TESTS}))
                 scope = None if package == root else home.as_posix()
                 carved = carve.get((package, name), ())
                 groups.setdefault((package, scope, nested, carved), set()).add(name)

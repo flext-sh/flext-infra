@@ -45,9 +45,16 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
     LOCK_FRESHNESS: ClassVar[str] = "lock-freshness"
     # Runtime-integrity component proving the installed .venv matches uv.lock.
     ENVIRONMENT_SYNC: ClassVar[str] = "environment-sync"
-    # Native ``uv sync --check`` exit for an outdated environment; a missing
-    # lock or other uv error exits differently and keeps the native message.
+    # Native ``uv sync --check`` and ``uv lock --check`` exit for an outdated
+    # environment or lock; any other uv error keeps its own native message.
     ENVIRONMENT_STALE_EXIT_CODE: ClassVar[int] = 1
+    LOCK_STALE_REMEDY: ClassVar[str] = (
+        "uv.lock does not match the declared requirements; only `make upg`"
+        " changes requirements and locks, run `make upg`."
+    )
+    UPG_REPAIR_GATE_IDS: ClassVar[tuple[str, ...]] = (DEPS,)
+    """Repairs that change resolution metadata: only ``make upg`` applies them,
+    in the same pass that locks, so ``make check`` never drifts a lock."""
     # Repair named when a runtime-integrity component reports its known defect.
     RUNTIME_INTEGRITY_REMEDIES: ClassVar[Mapping[str, str]] = MappingProxyType({
         ENVIRONMENT_SYNC: (
@@ -269,7 +276,8 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
         for gate, tool in tools.items()
         if tool[2]
     )
-    """Independent repair policy; formatting remains owned by Make fmt."""
+    """Independent repair policy; formatting remains owned by Make fmt and
+    resolution metadata by Make upg (``UPG_REPAIR_GATE_IDS``)."""
     CANONICAL_FILE_GATE_IDS: ClassVar[tuple[str, ...]] = tuple(
         gate
         for tools in GATE_TOOLS_BY_KIND.values()
@@ -398,13 +406,15 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
         """Gate inventory a Make verb asks the checker to resolve at runtime.
 
         ``check`` resolves the CI or local partition from the declared CI
-        token, ``fix`` the repair-capable gates and ``fmt`` the formatter
-        gates, so no generated projection enumerates a gate id.
+        token, ``fix`` the repair-capable gates, ``fmt`` the formatter gates
+        and ``upg`` the resolution-metadata repairs, so no generated projection
+        enumerates a gate id.
         """
 
         CHECK = "check"
         FIX = "fix"
         FMT = "fmt"
+        UPG = "upg"
 
     @unique
     class EnforcementEngine(StrEnum):
@@ -651,13 +661,20 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
         "python": ("py", "pyi"),
         "yaml": ("yaml", "yml"),
         "django": ("j2",),
+        "markdown": ("md",),
     })
     (
         "Declared scan languages and their extensions: the jscpd include set. "
-        "Python sources, declared YAML trees and Jinja projections parsed in "
-        "place; every other language (Dockerfiles, shell, JSON) is outside "
-        "the gate by declaration, never by an ignore list."
+        "Python sources, declared YAML trees, Jinja projections and Markdown "
+        "documentation parsed in place; every other language (Dockerfiles, "
+        "shell, JSON) is outside the gate by declaration, never by an ignore "
+        "list."
     )
+    # Lint-Rule Change Freeze record (FLEXT ADR-028 Decision 16, amended
+    # 2026-12-12): operator authorization of 2026-12-12 for key
+    # JSCPD_FORMAT_EXTENSIONS; old value (python, yaml, j2); new value
+    # (python, yaml, j2, markdown); reason: make the duplication gate catch
+    # duplicated documentation. The scan scope keys are unchanged.
     # NOTE: JSCPD_IGNORE_PATTERNS was removed: the duplication gate derives
     # its ignore list from the declared sgconfig fixture topology, the
     # generated-surface and snapshot declarations, the artifact
