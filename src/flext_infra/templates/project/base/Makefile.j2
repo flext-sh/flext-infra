@@ -1,6 +1,6 @@
 {% from "submodule_setup_recipe.j2" import governed_checkouts, submodule_setup_recipe -%}
 {% from "tool_bootstrap_recipe.j2" import tool_bootstrap_recipe, uv_lock_resolution, direnv_allow_governed, mise_declared_reader, toml_projection_preflight, mise_lock_changed, mise_lock_publish -%}
-{% from "runtime_context_recipe.j2" import physical_file_reader, git_root_reader, bootstrap_root_reader, runtime_root_reader -%}
+{% from "runtime_context_recipe.j2" import physical_file_reader, git_local_env_names, git_root_reader, bootstrap_root_reader, runtime_root_reader -%}
 {% set direnv_tool = toolchain.tools | selectattr("name", "equalto", "direnv") | first -%}
 {% set uv_tool = toolchain.tools | selectattr("name", "equalto", "uv") | first %}
 {# ---- Shared command bases --------------------------------------------------
@@ -249,11 +249,15 @@ override export TESTS := $(value TESTS)
 # Source: authenticated physical Git boundary and governed native UV membership.
 # Discovery clears repository selectors inherited from recursive Make before
 # electing a new boundary. Git credential configuration remains unchanged.
-override GIT_DISCOVERY_ROOT := $(shell {{ git_root_reader('"$(MAKEFILE_ROOT)"', true) }})
+override GIT_LOCAL_ENV_KEYS := $(shell {{ git_local_env_names() }})
+ifneq ($(.SHELLSTATUS),0)
+$(error Cannot read Git repository-local environment variable names)
+endif
+override GIT_DISCOVERY_ROOT := $(shell {{ git_root_reader('"$(MAKEFILE_ROOT)"', '$(GIT_LOCAL_ENV_KEYS)', true) }})
 ifneq ($(.SHELLSTATUS),0)
 $(error Cannot authenticate the physical Git boundary for $(MAKEFILE_ROOT))
 endif
-override BOOTSTRAP_ROOT := $(shell {{ bootstrap_root_reader('"$(MAKEFILE_ROOT)"', '"$(GIT_DISCOVERY_ROOT)"', true) }})
+override BOOTSTRAP_ROOT := $(shell {{ bootstrap_root_reader('"$(MAKEFILE_ROOT)"', '"$(GIT_DISCOVERY_ROOT)"', '$(GIT_LOCAL_ENV_KEYS)', true) }})
 ifneq ($(.SHELLSTATUS),0)
 $(error Cannot resolve the physical bootstrap scope for $(MAKEFILE_ROOT))
 endif
@@ -276,7 +280,7 @@ override REPOSITORY_ROOT := $(BOOTSTRAP_ROOT)
 else ifneq ($(BOOTSTRAP_ROOT),$(PROJECT_ROOT))
 override REPOSITORY_ROOT := $(BOOTSTRAP_ROOT)
 else
-override REPOSITORY_ROOT := $(shell {{ runtime_root_reader('"$(MAKEFILE_ROOT)"', '"$(BOOTSTRAP_ROOT)"', uv_tool, make.native_environment_unset, mise_config_filename, true, reader_mise='"$(BOOTSTRAP_MISE)"') }})
+override REPOSITORY_ROOT := $(shell {{ runtime_root_reader('"$(MAKEFILE_ROOT)"', '"$(BOOTSTRAP_ROOT)"', '$(GIT_LOCAL_ENV_KEYS)', uv_tool, make.native_environment_unset, mise_config_filename, true, reader_mise='"$(BOOTSTRAP_MISE)"') }})
 ifneq ($(.SHELLSTATUS),0)
 $(error Cannot resolve the physical workspace for $(MAKEFILE_ROOT))
 endif

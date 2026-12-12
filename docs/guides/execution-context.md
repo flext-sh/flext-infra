@@ -451,8 +451,9 @@ Within one Make evaluation or direnv activation, the shared readers authenticate
 the physical project and its Git root once. The bootstrap reader receives that
 Git root; the runtime reader receives the bootstrap root already elected from
 the original submodule declaration. These are distinct inputs, not aliases for
-one assumed repository root. Each reader still removes inherited Git selectors
-in its own subshell while retaining credential configuration. Outside an
+one assumed repository root. Git lists its repository-local variable names
+once per evaluation. Each reader uses those names to remove inherited Git
+selectors in its own subshell while retaining credential configuration. Outside an
 authenticated source composition, native UV elects the workspace and must satisfy
 both Git-scope and project containment.
 Make transports the roots through its override variables; direnv assigns them
