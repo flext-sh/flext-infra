@@ -123,6 +123,10 @@ class FlextInfraConstantsCensus:
     "Native node kind of an annotated assignment."
     PARITY_ASSIGN_KIND: ClassVar[str] = "Assign"
     "Native node kind of a plain assignment."
+    PARITY_FIELD_NAME: ClassVar[str] = "Field"
+    "Field constructor whose metadata carries the field description."
+    PARITY_DESCRIPTION_NAME: ClassVar[str] = "description"
+    "Keyword that declares a field description."
     "Native node kind of one literal value element."
 
     CENSUS_ALIAS_SELECTORS: ClassVar[frozenset[str]] = frozenset({
