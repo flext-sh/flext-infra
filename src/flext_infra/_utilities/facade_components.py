@@ -960,6 +960,7 @@ class FlextInfraUtilitiesFacadeComponents:
                         ): (path, text)
                     },
                 ),
+                rendered=cls._facade_is_projected(project, path),
             )
             if ordered.success and recomposed:
                 ordered = cls._facade_consumer_orders(project, (path, text), rendered)
@@ -1062,8 +1063,9 @@ class FlextInfraUtilitiesFacadeComponents:
         module = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
             project.get_pymodule(runtime.file_resource_at(project, path))
         )
+        rendered = cls._facade_is_projected(project, path)
         resolved = cls._facade_namespace_owner(
-            project, path, directory, module, owner_name=owner_name
+            project, (path, directory), module, owner_name=owner_name, rendered=rendered
         )
         if resolved.failure:
             return r[
@@ -1082,6 +1084,7 @@ class FlextInfraUtilitiesFacadeComponents:
             module,
             namespace,
             path,
+            rendered=rendered,
             declared_names=frozenset(
                 provider.get_name()
                 for _path, provider in cls._facade_protocol_bootstrap_declarations(
@@ -1171,6 +1174,7 @@ class FlextInfraUtilitiesFacadeComponents:
                 if owner_name is not None
                 else (),
             ),
+            rendered=rendered,
         ).flat_map(
             lambda retained: cls._facade_member_collisions(
                 project, retained[0], namespace
@@ -1279,11 +1283,11 @@ class FlextInfraUtilitiesFacadeComponents:
     def _facade_namespace_owner(
         cls,
         project: p.Infra.RopeProject,
-        path: Path,
-        directory: Path,
+        location: tuple[Path, Path],
         module: p.Infra.RopeSourceModule,
         *,
         owner_name: str | None,
+        rendered: bool,
     ) -> p.Result[
         tuple[
             p.Infra.RopeSourceClass,
@@ -1303,6 +1307,7 @@ class FlextInfraUtilitiesFacadeComponents:
             The owner, namespace, family declarations and their member resolver.
 
         """
+        path, directory = location
         published = FlextInfraUtilitiesRopeAnalysisImportState.published_facade_owner(
             project,
             FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(project, path),
@@ -1313,7 +1318,6 @@ class FlextInfraUtilitiesFacadeComponents:
             else (published[1] if published is not None else None)
         )
         if name is None or name not in module.get_attributes():
-            message = f"Facade has no native published class: {path}"
             return r[
                 tuple[
                     p.Infra.RopeSourceClass,
@@ -1321,10 +1325,9 @@ class FlextInfraUtilitiesFacadeComponents:
                     tuple[tuple[Path, p.Infra.RopeSourceClass], ...],
                     t.Infra.RopeSourceMemberResolverFactory,
                 ]
-            ].fail(message)
+            ].fail(f"Facade has no native published class: {path}")
         owner = module.get_attributes()[name].get_object()
         if not FlextInfraUtilitiesRopeRuntimeTypes.py_class(owner):
-            message = f"Facade publication is not a source class: {path}:{name}"
             return r[
                 tuple[
                     p.Infra.RopeSourceClass,
@@ -1332,7 +1335,7 @@ class FlextInfraUtilitiesFacadeComponents:
                     tuple[tuple[Path, p.Infra.RopeSourceClass], ...],
                     t.Infra.RopeSourceMemberResolverFactory,
                 ]
-            ].fail(message)
+            ].fail(f"Facade publication is not a source class: {path}:{name}")
         result_type = r[
             tuple[
                 p.Infra.RopeSourceClass,
@@ -1367,6 +1370,7 @@ class FlextInfraUtilitiesFacadeComponents:
             project,
             (path, directory, module, owner),
             resolver_factory,
+            rendered=rendered,
         )
         if proven.failure:
             return result_type.from_failure(proven)
@@ -1374,24 +1378,20 @@ class FlextInfraUtilitiesFacadeComponents:
             owner, directory, resolver_factory=resolver_factory, project=project
         )
         if len(namespaces) > 1:
-            message = f"Competing inherited facade namespaces: {path}"
-            return result_type.fail(message)
+            return result_type.fail(f"Competing inherited facade namespaces: {path}")
         domain = FlextInfraUtilitiesFacadeNamespace.facade_domain_name(path)
         nested = (
             owner.get_attributes()[domain].get_object()
             if domain is not None and domain in owner.get_scope().get_defined_names()
             else None
         )
-        elected = (
+        return result_type.ok((
+            owner,
             namespaces[0]
             if namespaces
             else nested
             if FlextInfraUtilitiesRopeRuntimeTypes.py_class(nested)
-            else owner
-        )
-        return result_type.ok((
-            owner,
-            elected,
+            else owner,
             declarations,
             resolver_factory,
         ))
@@ -1464,12 +1464,33 @@ class FlextInfraUtilitiesFacadeComponents:
             )
         )
 
+    @staticmethod
+    def _facade_is_projected(project: p.Infra.RopeProject, path: Path) -> bool:
+        """Identify the facade projections this source view owns.
+
+        Returns:
+            Whether the facade is generated or first scaffolded in this plan.
+
+        """
+        # A generated facade's own base list is the previous projection, which
+        # this run re-derives from the family declarations: a base it no longer
+        # resolves awaits that re-render instead of blocking it. A facade the
+        # generator scaffolds in this run is the same kind of projection.
+        return project.source_text(path).startswith(c.Infra.AUTOGEN_MARKER) or any(
+            plan.path == path
+            and plan.before.content is None
+            and plan.desired_content is not None
+            for plan in project.source_plans
+        )
+
     @classmethod
     def _facade_class_bases(
         cls,
         project: p.Infra.RopeProject,
         facade: tuple[Path, Path, p.Infra.RopeSourceModule, p.Infra.RopeSourceClass],
         resolver_factory: t.Infra.RopeSourceMemberResolverFactory,
+        *,
+        rendered: bool,
     ) -> p.Result[tuple[t.StrTuple, ...]]:
         """Prove every facade class base before any source is rendered.
 
@@ -1498,16 +1519,7 @@ class FlextInfraUtilitiesFacadeComponents:
             else frozenset[Path](),
             Path(project.root.real_path).resolve(),
         )
-        # A generated facade's own base list is the previous projection, which
-        # this run re-derives from the family declarations: a base it no longer
-        # resolves awaits that re-render instead of blocking it. A facade the
-        # generator scaffolds in this run is the same kind of projection.
-        rendered = project.source_text(path).startswith(c.Infra.AUTOGEN_MARKER) or any(
-            plan.path == path
-            and plan.before.content is None
-            and plan.desired_content is not None
-            for plan in project.source_plans
-        )
+
         proven: list[tuple[p.Infra.SourceClassReference]] = []
         # A class nested in a deferred holder is reached through the holder's
         # stale bases, so it awaits the same re-render.
@@ -1782,6 +1794,7 @@ class FlextInfraUtilitiesFacadeComponents:
         namespace: p.Infra.RopeSourceClass,
         path: Path,
         *,
+        rendered: bool,
         declared_names: frozenset[str],
     ) -> p.Result[
         tuple[
@@ -1801,7 +1814,6 @@ class FlextInfraUtilitiesFacadeComponents:
         source = module.source_code
         # A generated facade's base list is the previous projection; a base it
         # no longer resolves is re-derived from the family providers.
-        rendered = source.startswith(c.Infra.AUTOGEN_MARKER)
         bases: list[tuple[str, p.Infra.RopePyObject]] = []
         for (start, end), binding in layout.base_bindings:
             if binding is None:
@@ -2201,6 +2213,8 @@ class FlextInfraUtilitiesFacadeComponents:
         module: p.Infra.RopeSourceModule,
         admitted: Sequence[tuple[Path, p.Infra.RopeSourceClass]],
         framing: tuple[Sequence[tuple[str, p.Infra.RopePyObject]], tuple[str, ...]],
+        *,
+        rendered: bool,
     ) -> p.Result[tuple[list[tuple[str, p.Infra.RopePyObject]], tuple[str, ...]]]:
         """Retain uncovered bases and append each maximal admitted provider.
 
@@ -2251,9 +2265,9 @@ class FlextInfraUtilitiesFacadeComponents:
             occupied = module.get_scope().get_names().get(binding)
             # A generated facade's own imports are the previous projection the
             # render replaces; only a non-import binding is an occupation there.
-            stale_import = module.source_code.startswith(
-                c.Infra.AUTOGEN_MARKER
-            ) and FlextInfraUtilitiesRopeRuntimeTypes.imported_name(occupied)
+            stale_import = (
+                rendered and FlextInfraUtilitiesRopeRuntimeTypes.imported_name(occupied)
+            )
             if (
                 occupied is not None
                 and not stale_import

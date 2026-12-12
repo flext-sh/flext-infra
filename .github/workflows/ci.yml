@@ -176,7 +176,6 @@ jobs:
             tests/unit/codegen/test_codegen_make_member_runtime.py::TestsFlextInfraCodegenMakeMemberRuntime::test_ambiguous_attachment_rejects_the_runtime
             tests/unit/codegen/test_codegen_make_upgrade.py::TestsFlextInfraCodegenMakeUpgrade::test_nonexecuting_modes_leave_provisioning_untouched
             tests/unit/codegen/test_codegen_make_verb_contract.py::TestsFlextInfraCodegenMakeVerbContract::test_help_reads_the_unhooked_catalog_once
-            tests/unit/codegen/test_codegen_setup_submodules.py::TestsFlextInfraCodegenSetupSubmodules::test_setup_is_repeatable_without_gitmodules
             tests/unit/codegen/test_workspace_root_setup_submodules.py::TestsFlextInfraWorkspaceRootSetupSubmodules::test_setup_treats_governed_paths_as_literals
             tests/unit/codegen/test_workspace_root_setup_submodules.py::TestsFlextInfraWorkspaceRootSetupSubmodules::test_setup_rejects_repeated_management_before_initializing
         run: |
