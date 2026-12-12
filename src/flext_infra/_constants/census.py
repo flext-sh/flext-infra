@@ -109,6 +109,10 @@ class FlextInfraConstantsCensus:
     "Native node kind of a call expression."
     PYDANTIC_MODEL_REBUILD_NAME: ClassVar[str] = "model_rebuild"
     "The rebuild call a strict fleet never makes; the schema owner defers instead."
+    CENSUS_CLI_STARTUP_SECONDS_CEILING: ClassVar[float] = 6.0
+    "Measured 2026-12-11: 5.757s startup; a ratchet that only decreases."
+    CENSUS_ALIAS_REPOSITORY_SECONDS_CEILING: ClassVar[float] = 110.0
+    "Measured 2026-12-11: 79-102s on 35 modules; red above it, only decreases."
     PARITY_MISSING_MEMBER: ClassVar[str] = "missing"
     "A protocol member the canonical render declares and the disk file lacks."
     PARITY_EXTRA_MEMBER: ClassVar[str] = "extra"
