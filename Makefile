@@ -370,15 +370,8 @@ ifeq ($(APPROVAL_CONTEXT),Y)
 ifneq ($(filter setup check tests check-full,$(CUSTOM_DECLARED_TARGETS)),)
 $(error Approval stages cannot be replaced by custom targets)
 endif
-
 ifneq ($(filter _custom-setup,$(CUSTOM_DECLARED_TARGETS)),)
-override CUSTOM_WRAPPER_REFERENCE_COUNT := $(shell awk -v reference="_builtin-setup" 'index($$0, reference) { count++ } END { print count + 0 }' "$(CUSTOM_MAKEFILE)")
-ifneq ($(.SHELLSTATUS),0)
-$(error Failed to inspect custom approval reference in $(CUSTOM_MAKEFILE))
-endif
-ifeq ($(CUSTOM_WRAPPER_REFERENCE_COUNT),0)
-$(error Approval stage _custom-setup must chain _builtin-setup (wrapper parity; replacements are forbidden))
-endif
+$(error Approval stage _custom-setup is never dispatched: setup has no replaceable handler; declare pre-setup or post-setup instead)
 endif
 
 ifneq ($(filter _custom-check,$(CUSTOM_DECLARED_TARGETS)),)
