@@ -943,6 +943,7 @@ Infra:
         - __pycache__
         - .pytest_cache
         - .ruff_cache
+        - .rumdl_cache
         - .pyrefly_cache
         - .benchmarks
         - .hypothesis
@@ -1062,6 +1063,7 @@ Infra:
     - { name: .reports, source_scan_ignore: true, analysis_exclude: true }
     - { name: .ropeproject }
     - { name: .ruff_cache, source_scan_ignore: true, analysis_exclude: true }
+    - { name: .rumdl_cache, source_scan_ignore: true, analysis_exclude: true }
     - { name: .scope }
     - { name: .serena }
     - { name: .sisyphus }
