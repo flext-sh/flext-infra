@@ -3556,6 +3556,14 @@ Python metadata. An explicitly unmanaged member remains outside the operation.
 Hook publication preserves foreign bytes and changes only setup's marked
 sections. The validator runs before foreign integrations and a failed validator
 stops the hook. Linked worktrees resolve the invoking checkout at execution time.
+Worktrees of one repository share its hooks directory, so the section names no
+prek executable: it records the pinned Mise reader, and at hook time
+`mise -C <invoking checkout> which prek` selects the prek that checkout's own
+`mise.lock` pins. Setup in one lane therefore never switches another lane's
+runner. Two different prek releases still share prek's native store under one
+`PREK_HOME`; prek 0.5 takes `.lock` exclusively while prek 0.6 holds it shared
+for a whole run, so a lane pinned to the older release waits for every newer
+run. Each lane converges by merging the integration tip and its `make upg` pin.
 The pre-push section restores Git's reference input for the following owners.
 The native Prek installer cannot replace this policy directly: its legacy hook
 runs before its managed gates, whereas the FLEXT validator must run first.
@@ -3629,6 +3637,15 @@ runtime commands consume the installed toolchain. This setting does not
 authenticate a same-named binary on `PATH`, so exact executable selection still
 uses `mise which`. The pinned release documents this setting in
 [its native configuration](https://github.com/jdx/mise/blob/v2026.12.1/settings.toml).
+
+Native probes (`mise --version`, `mise which`, `uv workspace dir` and the
+`mise-proof` queries) run through `u.Infra.native_probe`: the child status alone
+decides success, as in `u.Cli.run` (ADR-001). A successful child that writes to
+stderr, such as uv's deprecation notice for an environment variable the host
+exports, is reported once at WARNING with the command and that text. A non-zero,
+timed-out or interrupted child fails with its stderr, or its stdout when stderr
+is empty. A diagnostic that FLEXT can prevent is silenced at its origin, as
+`MISE_DISABLE_UPDATE_WARNING` does for the identity probe.
 
 The Makefile template declares acquisition, staging cleanup, network admission
 and locked tool installation once with `override define`. Each existing recipe

@@ -230,7 +230,8 @@ class FlextInfraConstantsCodegenProject(FlextInfraConstantsConfig):
 
     ``mise --version`` prints a daily "newer mise available" notice on stderr;
     mise moves only through ``mise.lock`` under the supply-chain cooldown, so
-    the notice is not actionable and the strict probes would fail on it.
+    the notice is not actionable and is silenced at its origin instead of
+    being reported as a WARNING by every identity probe.
     Documented mise setting since 2026.9.5 (tracker memory
     operator-ruling-2026-10-09-mise-update-notice-probes).
     """
