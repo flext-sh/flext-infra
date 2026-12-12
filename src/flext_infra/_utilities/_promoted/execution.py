@@ -91,14 +91,19 @@ class FlextInfraUtilitiesPromotedExecution(FlextInfraUtilitiesPromotedInvocation
             if bash is None:
                 cls.promoted_fail(message.BASH_MISSING)
             argv = (bash, str(command.path))
-        result = u.Cli.run_raw(
+        result = u.Cli.run(
             argv,
-            cwd=project_root,
-            options=m.Cli.ProcessOptions(
-                env=env,
-                remove_env_keys=(c.Infra.ORCHESTRATOR_ENV_PYTHONPATH,),
+            m.Cli.RunRequest(
+                check=False,
+                cwd=project_root,
+                **dict(
+                    m.Cli.ProcessOptions(
+                        env=env,
+                        remove_env_keys=(c.Infra.ORCHESTRATOR_ENV_PYTHONPATH,),
+                    )
+                ),
+                output=c.Cli.ProcessOutputMode.INHERIT,
             ),
-            capture=False,
         )
         if result.failure:
             # The process error is literal text, never a message template.

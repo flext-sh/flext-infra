@@ -217,8 +217,9 @@ class TestsFlextInfraCensusExtermination:
             "def doubled(value):\n"
             "    return formatter(value, value)\n"
         )
-        _aliases, _duplicates, shortest = FlextInfraRefactorCensus.extermination_rows(
-            sources={path: source},
+        with TestsFlextInfraCensusExtermination._rows(
+            tmp_path,
+            {path: source},
             objects=(
                 TestsFlextInfraCensusExtermination._object(
                     path, "clone", kind="function"
@@ -227,15 +228,14 @@ class TestsFlextInfraCensusExtermination:
                     path, "doubled", kind="function"
                 ),
             ),
-            duplicates=(),
             census_kinds=frozenset({"helper"}),
-        )
-        by_target = {row.target: row for row in shortest}
-        tm.that(by_target["clone"].kind, eq="single-statement")
-        tm.that(by_target["clone"].canonical_form, eq="factory(value, 1)")
-        tm.that(by_target["clone"].cure, eq="inline-helper")
-        # A parameter evaluated more than once cannot be inlined safely.
-        tm.that("doubled" in by_target, eq=False)
+        ) as (_aliases, _duplicates, shortest):
+            by_target = {row.target: row for row in shortest}
+            tm.that(by_target["clone"].kind, eq="single-statement")
+            tm.that(by_target["clone"].canonical_form, eq="factory(value, 1)")
+            tm.that(by_target["clone"].cure, eq="inline-helper")
+            # A parameter evaluated more than once cannot be inlined safely.
+            tm.that("doubled" in by_target, eq=False)
 
     @staticmethod
     def test_canonical_rebinds_shells_and_entrypoints_are_lawful(

@@ -89,7 +89,7 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
         tm.ok(u.Tests.materialize_lazy_init(u.Tests.create_lazy_init_service(root)))
         tm.ok(tm.not_none(u.Infra.render_utility_facade(package)), eq=rendered)
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -103,8 +103,13 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
                         "print(ServiceRuntime.create('service-value'))"
                     ),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=root,
+                    **dict(
+                        m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)})
+                    ),
+                ),
             ),
         )
         tm.that(u.Cli.process_succeeded(result.outcome), eq=True, msg=result.stderr)
@@ -266,7 +271,7 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
             f"{'7' if relation == 'isolated' else repr('7')}\n"
         )
         output = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -281,8 +286,11 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
                     )
                     + "print('scoped')\n",
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(first.parent)}),
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=root,
+                    **dict(m.Cli.ProcessOptions(env={"PYTHONPATH": str(first.parent)})),
+                ),
             )
         )
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
@@ -338,7 +346,7 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
             self._write(path, source)
         self._converged_projection(root, sources, relocated=False)
         output = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -348,8 +356,13 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
                         f"consume() == 'facade'"
                     ),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=root,
+                    **dict(
+                        m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)})
+                    ),
+                ),
             )
         )
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
@@ -477,7 +490,7 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
         tm.ok(u.Tests.materialize_lazy_init(u.Tests.create_lazy_init_service(root)))
         tm.ok(tm.not_none(u.Infra.render_utility_facade(package)), eq=rendered)
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -492,8 +505,13 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
                         "else:\n    tm.reject('invalid payload accepted')\n"
                     ),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=root,
+                    **dict(
+                        m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)})
+                    ),
+                ),
             )
         )
         tm.that(u.Cli.process_succeeded(result.outcome), eq=True, msg=result.stderr)
@@ -558,7 +576,7 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
         tm.ok(u.Tests.materialize_lazy_init(u.Tests.create_lazy_init_service(root)))
         tm.ok(tm.not_none(u.Infra.render_utility_facade(package)), eq=rendered)
         output = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -569,8 +587,13 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
                         "print('nested')"
                     ),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=root,
+                    **dict(
+                        m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)})
+                    ),
+                ),
             )
         )
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
@@ -644,7 +667,7 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
         tm.ok(u.Tests.materialize_lazy_init(u.Tests.create_lazy_init_service(root)))
         tm.ok(tm.not_none(u.Infra.render_utility_facade(package)), eq=rendered)
         output = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -659,8 +682,13 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
                         "assert u.Domain.local_shadow() == 'local'\n"
                     ),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=root,
+                    **dict(
+                        m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)})
+                    ),
+                ),
             )
         )
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)

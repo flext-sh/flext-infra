@@ -18,7 +18,6 @@ valid:
 - |
   from flext_cli import u
   outcome = u.Cli.run_raw(command, options=m.Cli.ProcessOptions())
-invalid:
 - |
   from flext_cli import u
   outcome = u.Cli.run_raw(command, cwd=root, options=m.Cli.ProcessOptions(**launch))
@@ -28,6 +27,19 @@ invalid:
 - |
   from flext_cli import u
   outcome = u.Cli.run_checked(command, options=m.Cli.ProcessOptions(*launch))
+- |
+  from flext_cli import u
+  outcome = u.Cli.run_checked(command, options=launch_options)
+- |
+  from flext_cli import u
+  outcome = u.Cli.run(command, options=launch_options)
+- |
+  from flext_cli import u
+  outcome = u.Cli.run_checked(command, cwd=root, capture=False)
+- |
+  from flext_cli import u
+  outcome = u.Cli.run(command, capture=False)
+invalid:
 - |
   from flext_cli import u
   outcome = u.Cli.run_raw(command, root)
@@ -42,12 +54,6 @@ invalid:
   outcome = u.Cli.run_raw(command, **launch)
 - |
   from flext_cli import u
-  outcome = u.Cli.run_checked(command, cwd=root, capture=False)
-- |
-  from flext_cli import u
-  outcome = u.Cli.run_checked(command, options=launch_options)
-- |
-  from flext_cli import u
   outcome = u.Cli.run_raw(
       command,
       # kept: a comment inside the call has no argument to move with
@@ -56,3 +62,6 @@ invalid:
 - |
   import flext_cli
   outcome = flext_cli.u.Cli.run_raw(command, cwd=root)
+- |
+  from flext_cli import u
+  outcome = u.Cli.run(command, cwd=root, request=request)

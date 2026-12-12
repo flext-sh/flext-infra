@@ -10,7 +10,7 @@ from collections.abc import Mapping, MutableMapping, Sequence
 from pathlib import Path
 from typing import override
 
-from flext_infra import c, p, r, s, t, u
+from flext_infra import c, m, p, r, s, t, u
 from flext_infra.workspace import FlextInfraWorkspaceDetector
 
 
@@ -59,11 +59,14 @@ class FlextInfraLockIntegrityVerifier(s[bool]):
             plans.append((root, selected.value))
         for root, mise in plans:
             for operation in ("--upgrade", "--check"):
-                completed = runner.run_live(
+                completed = runner.run(
                     (str(mise), "-C", str(root), "lock", operation),
-                    cwd=root,
-                    timeout=c.Infra.TIMEOUT_LONG,
-                    options=options,
+                    m.Cli.RunRequest.model_validate({
+                        **dict(options),
+                        "cwd": root,
+                        "timeout": c.Infra.TIMEOUT_LONG,
+                        "output": c.Cli.ProcessOutputMode.INHERIT,
+                    }),
                 )
                 if completed.failure:
                     return r[bool].from_failure(completed)

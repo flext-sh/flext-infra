@@ -95,13 +95,22 @@ class FlextInfraUtilitiesPyprojectTomlPhases:
         if config_path is not None:
             command.extend(("--config", str(config_path)))
         # Generated content must not pass through normalized text model fields.
-        result = u.Cli.run_bytes(
+        result = u.Cli.run(
             command,
-            cwd=execution_root,
-            options=m.Cli.ProcessOptions(
+            m.Cli.RunRequest(
+                cwd=execution_root,
+                timeout=process_timeout_seconds,
+                check=False,
+                output=c.Cli.ProcessOutputMode.BYTES,
                 input_data=source.encode(c.DEFAULT_ENCODING),
             ),
-            timeout=process_timeout_seconds,
+        ).map(
+            lambda output: m.Cli.CommandBytesOutput.model_validate({
+                "stdout": output.stdout_bytes,
+                "stderr": output.stderr_bytes,
+                "outcome": output.outcome,
+                "duration": output.duration,
+            }),
         )
         if result.failure:
             return r[str].from_failure(result)

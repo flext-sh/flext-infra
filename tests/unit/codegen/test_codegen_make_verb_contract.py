@@ -42,9 +42,12 @@ class TestsFlextInfraCodegenMakeVerbContract:
             [*(verb.name for verb in verbs), "OPTIONS=Y"],
         ):
             output = tm.ok(
-                u.Cli.run_raw(
+                u.Cli.run(
                     ["make", "--no-print-directory", "-C", str(root), *goals],
-                    options=m.Cli.ProcessOptions(remove_env_keys=("MAKEFLAGS",)),
+                    m.Cli.RunRequest(
+                        check=False,
+                        **dict(m.Cli.ProcessOptions(remove_env_keys=("MAKEFLAGS",))),
+                    ),
                 ),
             )
             tm.that(
@@ -114,9 +117,12 @@ class TestsFlextInfraCodegenMakeVerbContract:
         root = infra_git_repo
         TestsFlextInfraCodegenMakeVerbContract._scaffold(root)
         before = sorted(path.relative_to(root) for path in root.rglob("*"))
-        outcome = u.Cli.run_raw(
+        outcome = u.Cli.run(
             ["make", "-C", str(root), verb, selector],
-            options=m.Cli.ProcessOptions(remove_env_keys=("MAKEFLAGS",)),
+            m.Cli.RunRequest(
+                check=False,
+                **dict(m.Cli.ProcessOptions(remove_env_keys=("MAKEFLAGS",))),
+            ),
         )
         output = tm.ok(outcome)
         tm.that(

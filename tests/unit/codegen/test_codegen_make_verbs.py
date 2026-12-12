@@ -31,11 +31,16 @@ def _run_make_help(
 
     """
     process = tm.ok(
-        u.Cli.run_raw(
+        u.Cli.run(
             [c.Infra.MAKE, "--no-print-directory", "help", *extra_args],
-            cwd=project_root,
-            options=m.Cli.ProcessOptions(
-                remove_env_keys=c.Infra.ORCHESTRATOR_REMOVE_ENV_KEYS,
+            m.Cli.RunRequest(
+                check=False,
+                cwd=project_root,
+                **dict(
+                    m.Cli.ProcessOptions(
+                        remove_env_keys=c.Infra.ORCHESTRATOR_REMOVE_ENV_KEYS,
+                    )
+                ),
             ),
         ),
     )
@@ -218,15 +223,20 @@ class TestsFlextInfraCodegenMakeVerbs:
 
         hostile_env = {"MAKEFLAGS": "FORBIDDEN_VAR=hostile"}
         process = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [c.Infra.MAKE, "--no-print-directory", "help"],
-                cwd=project_root,
-                options=m.Cli.ProcessOptions(
-                    env=hostile_env,
-                    remove_env_keys=tuple(
-                        key
-                        for key in c.Infra.ORCHESTRATOR_REMOVE_ENV_KEYS
-                        if key not in hostile_env
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=project_root,
+                    **dict(
+                        m.Cli.ProcessOptions(
+                            env=hostile_env,
+                            remove_env_keys=tuple(
+                                key
+                                for key in c.Infra.ORCHESTRATOR_REMOVE_ENV_KEYS
+                                if key not in hostile_env
+                            ),
+                        )
                     ),
                 ),
             ),

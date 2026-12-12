@@ -68,10 +68,18 @@ class TestsFlextInfraPytestCollectionManifest:
                     ),
                     *options,
                 ],
-                cwd=project,
-                options=m.Cli.ProcessOptions(
-                    env={"PYTEST_DISABLE_PLUGIN_AUTOLOAD": c.ParserBooleanToken.ONE},
-                    remove_env_keys=("PYTEST_ADDOPTS",),
+                m.Cli.RunRequest(
+                    cwd=project,
+                    **dict(
+                        m.Cli.ProcessOptions(
+                            env={
+                                "PYTEST_DISABLE_PLUGIN_AUTOLOAD": (
+                                    c.ParserBooleanToken.ONE
+                                )
+                            },
+                            remove_env_keys=("PYTEST_ADDOPTS",),
+                        )
+                    ),
                 ),
             ),
         )

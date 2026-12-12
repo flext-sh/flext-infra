@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from tests import c, t, tm, u
+from tests import c, m, t, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -38,14 +38,17 @@ class TestsFlextInfraRuleCatalogScope:
             plan, project.parent / "native-stage"
         )
         tm.ok(
-            u.Cli.capture([
-                c.Infra.SG,
-                "scan",
-                "-c",
-                str(staged.config),
-                "--update-all",
-                str(project / "src"),
-            ])
+            u.Cli.run(
+                [
+                    c.Infra.SG,
+                    "scan",
+                    "-c",
+                    str(staged.config),
+                    "--update-all",
+                    str(project / "src"),
+                ],
+                m.Cli.RunRequest(),
+            ).map(lambda output: output.stdout.strip())
         )
 
     @staticmethod

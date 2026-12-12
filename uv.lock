@@ -31,7 +31,7 @@ overrides = [
     { name = "flext-cli", git = "https://github.com/flext-sh/flext-cli.git?rev=0.12.0-dev" },
     { name = "flext-core", git = "https://github.com/flext-sh/flext-core.git?rev=0.12.0-dev" },
     { name = "flext-tests", git = "https://github.com/flext-sh/flext-tests.git?rev=0.12.0-dev" },
-    { name = "rope", git = "https://github.com/marlon-costa-dc/rope.git?rev=29730e558b185e4db44216ba43f0270547906e8b" },
+    { name = "rope", git = "https://github.com/marlon-costa-dc/rope.git?rev=7c20328d2f065688c4a85aa1e318ffd45416b54d" },
 ]
 excludes = [
     { package = { name = "flext-cli" }, dependencies = ["flext-infra"] },
@@ -395,7 +395,7 @@ wheels = [
 [[package]]
 name = "flext-cli"
 version = "0.12.1"
-source = { git = "https://github.com/flext-sh/flext-cli.git?rev=0.12.0-dev#e6512dfdf09fa14ca626aa279f6a2b411e387a9e" }
+source = { git = "https://github.com/flext-sh/flext-cli.git?rev=0.12.0-dev#3d3a47d384a734b5efc86d196b8365dc90aa6b8a" }
 dependencies = [
     { name = "click" },
     { name = "defusedxml" },
@@ -406,6 +406,7 @@ dependencies = [
     { name = "markdown-it-py" },
     { name = "networkx" },
     { name = "openpyxl" },
+    { name = "pydantic-settings" },
     { name = "python-docx" },
     { name = "python-pptx" },
     { name = "ruamel-yaml" },
@@ -417,7 +418,7 @@ dependencies = [
 [[package]]
 name = "flext-core"
 version = "0.12.1"
-source = { git = "https://github.com/flext-sh/flext-core.git?rev=0.12.0-dev#734355782062a85ba1fc0becca22cc96c2a6274f" }
+source = { git = "https://github.com/flext-sh/flext-core.git?rev=0.12.0-dev#7c52986f0e5c8fbb6eab72832c6945f5447188c4" }
 dependencies = [
     { name = "annotated-types" },
     { name = "packaging" },
@@ -534,7 +535,7 @@ requires-dist = [
     { name = "pytest", specifier = ">=9.1.1" },
     { name = "pytest-markdown-docs", specifier = ">=0.9.2" },
     { name = "pytest-testmon", specifier = ">=2.4.1,<2.5" },
-    { name = "rope", git = "https://github.com/marlon-costa-dc/rope.git?rev=29730e558b185e4db44216ba43f0270547906e8b" },
+    { name = "rope", git = "https://github.com/marlon-costa-dc/rope.git?rev=7c20328d2f065688c4a85aa1e318ffd45416b54d" },
     { name = "typing-extensions", specifier = ">=4.16.0" },
 ]
 
@@ -1717,8 +1718,8 @@ wheels = [
 
 [[package]]
 name = "rope"
-version = "1.15.2+dc.11"
-source = { git = "https://github.com/marlon-costa-dc/rope.git?rev=29730e558b185e4db44216ba43f0270547906e8b#29730e558b185e4db44216ba43f0270547906e8b" }
+version = "1.15.2+dc.13"
+source = { git = "https://github.com/marlon-costa-dc/rope.git?rev=7c20328d2f065688c4a85aa1e318ffd45416b54d#7c20328d2f065688c4a85aa1e318ffd45416b54d" }
 dependencies = [
     { name = "pytoolconfig", extra = ["global"] },
 ]

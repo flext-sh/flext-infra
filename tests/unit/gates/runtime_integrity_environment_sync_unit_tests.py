@@ -6,7 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 from typing import ClassVar, override
 
@@ -32,16 +32,11 @@ class _FakeRunner(infra_u.Cli):
 
     @classmethod
     @override
-    def run_raw(
+    def run(
         cls,
         cmd: Sequence[str],
-        cwd: t.Cli.TextPath | None = None,
-        timeout: int | None = None,
-        *,
-        options: p.Cli.ProcessOptions | None = None,
-        capture: bool = True,
-        env: Mapping[str, str] | None = None,
-        remove_env_keys: Sequence[str] | None = None,
+        request: p.Cli.RunRequest | None = None,
+        **legacy: t.Cli.CliValue | p.Cli.ProcessOptions | Path | None,
     ) -> p.Result[p.Cli.CommandOutput]:
         return r[p.Cli.CommandOutput].ok(
             m.Cli.CommandOutput(outcome=cls.outcome, stderr=_NATIVE)

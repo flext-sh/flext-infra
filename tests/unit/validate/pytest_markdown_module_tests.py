@@ -92,7 +92,7 @@ class TestsFlextInfraMarkdownModule:
             encoding="utf-8",
         )
         output = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-m",
@@ -108,11 +108,20 @@ class TestsFlextInfraMarkdownModule:
                     "-p",
                     "flext_infra._pytest.collection",
                 ),
-                cwd=tmp_path,
-                timeout=config.Infra.tooling.tools.pytest.slow_timeout_seconds,
-                options=m.Cli.ProcessOptions(
-                    env={"PYTEST_DISABLE_PLUGIN_AUTOLOAD": c.ParserBooleanToken.ONE},
-                    remove_env_keys=("PYTEST_ADDOPTS",),
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=tmp_path,
+                    timeout=config.Infra.tooling.tools.pytest.slow_timeout_seconds,
+                    **dict(
+                        m.Cli.ProcessOptions(
+                            env={
+                                "PYTEST_DISABLE_PLUGIN_AUTOLOAD": (
+                                    c.ParserBooleanToken.ONE
+                                )
+                            },
+                            remove_env_keys=("PYTEST_ADDOPTS",),
+                        )
+                    ),
                 ),
             ),
         )

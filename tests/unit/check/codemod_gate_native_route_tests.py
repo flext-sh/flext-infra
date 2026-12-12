@@ -114,31 +114,32 @@ class TestsFlextInfraCodemodGateNativeRoute:
 
             @classmethod
             @override
-            def run_to_file(
+            def run(
                 cls,
                 cmd: Sequence[str],
-                output_file: t.Cli.TextPath,
-                cwd: t.Cli.TextPath | None = None,
-                timeout: int | None = None,
-                *,
-                options: p.Cli.ProcessOptions | None = None,
-            ) -> p.Result[p.Cli.ProcessOutcome]:
-                tm.ok(
-                    infra_u.Cli.run_to_file(
-                        cmd, output_file, cwd, timeout, options=options
-                    )
-                )
-                records = Path(output_file).read_text(encoding="utf-8").splitlines()
+                request: p.Cli.RunRequest | None = None,
+                **legacy: t.Cli.CliValue | p.Cli.ProcessOptions | Path | None,
+            ) -> p.Result[p.Cli.CommandOutput]:
+                tm.ok(super().run(cmd, request, **legacy))
+                output_file = Path(tm.not_none(tm.not_none(request).output_file))
+                records = output_file.read_text(encoding="utf-8").splitlines()
                 cls.kept = len(records) - 1 if cls.cut else len(records)
                 if cls.cut:
-                    Path(output_file).write_text(
+                    output_file.write_text(
                         "".join(f"{record}\n" for record in records[:-1])
                         + records[-1][: len(records[-1]) // 2],
                         encoding="utf-8",
                     )
-                return r[p.Cli.ProcessOutcome].ok(
-                    m.Cli.ProcessOutcome(
-                        raw_return_code=-2, timed_out=True, forwarded_signal=None
+                return r[p.Cli.CommandOutput].ok(
+                    m.Cli.CommandOutput(
+                        stdout="",
+                        stderr="",
+                        duration=0.0,
+                        outcome=m.Cli.ProcessOutcome(
+                            raw_return_code=-2,
+                            timed_out=True,
+                            forwarded_signal=None,
+                        ),
                     )
                 )
 
