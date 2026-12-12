@@ -60,6 +60,7 @@ class TestsFlextInfraPromotedCommandHeader:
 
     @classmethod
     @c.Tests.MARK.parametrize("width", [WIDTH, 40, 200])
+    @c.Tests.MARK.slow
     def test_rendered_header_round_trips_within_width(
         cls,
         fixture_tree: p.Tests.FixtureTree,
@@ -84,6 +85,7 @@ class TestsFlextInfraPromotedCommandHeader:
             tm.that(loaded.what, eq=path.stem)
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_rendered_header_clears_comment_and_width_findings(
         cls, fixture_tree: p.Tests.FixtureTree, tmp_path: Path
     ) -> None:
@@ -139,6 +141,7 @@ class TestsFlextInfraPromotedCommandHeader:
         ],
         ids=["no-command-table", "invalid-toml", "two-script-blocks"],
     )
+    @c.Tests.MARK.slow
     def test_script_block_defects_keep_their_error_class(
         tmp_path: Path,
         header: str,

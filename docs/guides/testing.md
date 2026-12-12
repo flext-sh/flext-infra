@@ -5,13 +5,14 @@
 
 > Project profile: `flext-infra`
 
-<!-- Revision 2026-11-28.2; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-11-29.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
 - [Test design](#test-design)
 - [Pydantic and type checking](#pydantic-and-type-checking)
 - [Canonical execution](#canonical-execution)
+  - [Declared selection (TESTS)](#declared-selection-tests)
 - [Generated documentation](#generated-documentation)
 - [Execution budgets and the shared runner](#execution-budgets-and-the-shared-runner)
 - [Related guides](#related-guides)
@@ -46,6 +47,10 @@ environment. Do not assume another city's activation or connection settings.
   do not introduce a competing `d`/`de` helper facade or compatibility shim.
 - Put shared setup in the unified `conftest.py` and typed fixtures under
   `tests/fixtures/`.
+- For tests of generated Make recipes, the test fabric declares
+  `make.admission.host_load_gate: false` in the fixture's untracked
+  `config/codegen.local.yaml`. For tests of host load refusal, keep admission
+  enabled and exercise the refusal. Both cases retain the CPU and memory limits.
 - Generated project bootstrap calls the shared `install_local_packages` owner
   directly at collection time. A per-project class that only forwards that call
   adds no behavior and duplicates the same implementation across the fleet.
@@ -95,10 +100,33 @@ make tests
 `make tests` discovers the complete applicable inventory and executes native
 incremental Testmon selection once, retaining the project's persistent database.
 It does not add a full rerun. The generated Make boundary fixes the population
-to the typed project/workspace declarations; caller variables cannot replace it
-with a file or narrower directory. The runner accounts for collection, selection,
+to the typed project/workspace declarations; caller variables cannot replace it.
+The runner accounts for collection, selection,
 execution and declared exclusions through its existing typed receipts. Never
 clear or replace the database, or invoke the underlying runner directly.
+
+### Declared selection (`TESTS`)
+
+A slice proves its own tests through Make with the one narrowing the boundary
+admits:
+
+```bash
+make tests TESTS="tests/unit/foo/test_bar.py tests/unit/baz/test_q.py::TestsQ::test_one"
+```
+
+`TESTS` is a whitespace-separated list that crosses the shell boundary as
+environment data: it is never parsed or globbed as shell, and each entry becomes
+one literal `--tests` argument of the typed `flext-infra workspace tests`
+option, which narrows the run to the owning repository. Each entry is a path inside the
+project's declared test root (`make.testmon_cache.target_directory`), optionally
+followed by a pytest node id after `::`. The boundary validates every entry once
+and fails loudly on an absolute or non-normalized path, a path outside the test
+root, a missing path, a symlink, or a node id on a directory. The run executes
+exactly the declared items: slow-marked tests are included and no marker
+deselection applies. The per-test budgets (`ordinary-timeout-seconds`,
+`slow-timeout-seconds`), the run deadline and host admission come from the same
+`tooling.yaml` policy as the unselected run. Without `TESTS`, `make tests` and
+`make tests-full` keep their Testmon semantics unchanged.
 
 The supported Testmon environment combines installed toolchain provenance, the
 elected pytest policy and the marker scope. Separating marker scopes preserves
@@ -146,8 +174,19 @@ refuse a marker instead of ignoring it. A project whose harness provisions its i
 fixtures declares that provisioning in its `custom.mk` `_custom-tests-harness`
 hook, which ends in `_builtin-tests-harness`.
 
-CI and the generated pre-commit hook run the rows ADR-029 declares. No
-compatibility aliases or file selectors belong to any of these operations.
+CI approval runs setup, the primary check, and `make tests` in the fast
+`GLOBAL_INCREMENTAL` mode. The `fast_ci` rule of the
+[pytest runner command](https://github.com/flext-sh/flext-infra/blob/0.12.0-dev/src/flext_infra/validate/_pytest_runner/command.py)
+owns that mode, and the
+[CI workflow](https://github.com/flext-sh/flext-infra/blob/0.12.0-dev/.github/workflows/ci.yml)
+runs its approval steps.
+That mode deselects `slow` and the configured external-gate markers, including
+Docker and remote services. Local `make tests` and `make tests-full` retain
+applicable `slow` items; harness gates keep their separate execution scope.
+The generated pre-commit hook runs the rows declared for its own context.
+No compatibility aliases or file selectors belong to these operations.
+Only `make tests` accepts the `TESTS` selector; `tests-full` and `tests-harness`
+refuse it.
 
 The complete suite retains its declared services, network access and authentication
 requirements. Connectivity prerequisite skips follow root `AGENTS.md`; they never
@@ -246,7 +285,8 @@ own; a repository whose measured harness needs more declares it in its own
 session setup, fixture teardown and plugin bookkeeping belong to the suite deadline; an
 item budget never pays for them. A test that starts a child process is a
 process-boundary test and carries the `slow` marker instead of straining the ordinary
-budget.
+budget. This classification also excludes the case from fast CI; its passing receipt
+must come from a mode that actually selects it.
 
 At the suite deadline the runner sends SIGINT, then SIGTERM and SIGKILL at
 fractions of `termination-grace-seconds`. That reserve is what lets each worker
@@ -259,7 +299,8 @@ leaf in the `config_receipts_directory` that `codegen.yaml` declares beside the
 Testmon database. Editing a YAML value then reselects only that value's consumers;
 without receipts every test depends on every config file and each run reselects
 the whole suite. A fresh checkout starts with an empty database, so its first
-runs select everything; each run stores the results its workers flushed, and the
+runs select every applicable item in the elected marker scope; each run stores the
+results its workers flushed, and the
 selection shrinks until a run fits the suite budget. Slow tests delay that warm-up
 directly, which is why a test over the ordinary budget is fixed or marked `slow`,
 never left to consume the suite clock.

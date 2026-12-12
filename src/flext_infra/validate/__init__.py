@@ -32,7 +32,25 @@ if TYPE_CHECKING:
     from flext_infra.validate.testmon_db import FlextInfraTestmonDbInspector
 
 
-__all__: tuple[str, ...] = (
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextInfraCProfileReport": ".cprofile_report",
+    "FlextInfraInventoryService": ".inventory",
+    "FlextInfraLocDeltaValidator": ".loc_delta",
+    "FlextInfraManualCommandValidator": ".manual_command",
+    "FlextInfraNamespaceValidator": ".namespace_validator",
+    "FlextInfraPytestDiagExtractor": ".pytest_diag",
+    "FlextInfraPytestRunner": ".pytest_runner",
+    "FlextInfraSkillValidator": ".skill_validator",
+    "FlextInfraStubSupplyChain": ".stub_chain",
+    "FlextInfraTestmonDbInspector": ".testmon_db",
+    "FlextInfraTextPatternScanner": ".scanner",
+    "FlextInfraValidateFreshImport": ".fresh_import",
+    "FlextInfraValidateLazyMapFreshness": ".lazy_map_freshness",
+    "FlextInfraValidatePytest": ".pytest",
+    "FlextInfraValidateSkill": ".skill",
+    "FlextInfraValidateTestImportDag": ".test_import_dag",
+}
+__all__ = (
     "FlextInfraCProfileReport",
     "FlextInfraInventoryService",
     "FlextInfraLocDeltaValidator",
@@ -51,26 +69,4 @@ __all__: tuple[str, ...] = (
     "FlextInfraValidateTestImportDag",
 )
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "FlextInfraCProfileReport": ".cprofile_report",
-        "FlextInfraInventoryService": ".inventory",
-        "FlextInfraLocDeltaValidator": ".loc_delta",
-        "FlextInfraManualCommandValidator": ".manual_command",
-        "FlextInfraNamespaceValidator": ".namespace_validator",
-        "FlextInfraPytestDiagExtractor": ".pytest_diag",
-        "FlextInfraPytestRunner": ".pytest_runner",
-        "FlextInfraSkillValidator": ".skill_validator",
-        "FlextInfraStubSupplyChain": ".stub_chain",
-        "FlextInfraTestmonDbInspector": ".testmon_db",
-        "FlextInfraTextPatternScanner": ".scanner",
-        "FlextInfraValidateFreshImport": ".fresh_import",
-        "FlextInfraValidateLazyMapFreshness": ".lazy_map_freshness",
-        "FlextInfraValidatePytest": ".pytest",
-        "FlextInfraValidateSkill": ".skill",
-        "FlextInfraValidateTestImportDag": ".test_import_dag",
-    },
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

@@ -43,7 +43,11 @@ class FlextInfraUtilitiesNativeTooling(FlextInfraUtilitiesBase):
                 *pyrefly.env_dirs,
                 *pyrefly.workspace_include_child_env_dirs,
                 *pyrefly.project_shared_search_paths,
-                *(entry.root for entry in pyrefly.diagnostic_path_exceptions),
+                *(
+                    entry.root
+                    for entry in pyrefly.diagnostic_path_exceptions
+                    if not entry.is_file_name_glob
+                ),
             )
         )
         root = repository_root.resolve()
@@ -109,7 +113,11 @@ class FlextInfraUtilitiesNativeTooling(FlextInfraUtilitiesBase):
             raise ValueError(msg)
         resolved: list[tuple[str, Mapping[str, str]]] = []
         for entry in entries:
-            if project_root is not None and not (project_root / entry.root).exists():
+            if (
+                project_root is not None
+                and not entry.is_file_name_glob
+                and not (project_root / entry.root).exists()
+            ):
                 msg = (
                     f"diagnostic exception root {entry.root!r} does not exist "
                     f"in {project_root}"

@@ -16,17 +16,10 @@ if TYPE_CHECKING:
     from flext_infra.docs._auditor.report import FlextInfraDocsAuditorReport
 
 
-__all__: tuple[str, ...] = (
-    "FlextInfraDocsAuditorChecks",
-    "FlextInfraDocsAuditorReport",
-)
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextInfraDocsAuditorChecks": ".checks",
+    "FlextInfraDocsAuditorReport": ".report",
+}
+__all__ = ("FlextInfraDocsAuditorChecks", "FlextInfraDocsAuditorReport")
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "FlextInfraDocsAuditorChecks": ".checks",
-        "FlextInfraDocsAuditorReport": ".report",
-    },
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

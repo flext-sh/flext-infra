@@ -220,14 +220,14 @@ class FlextInfraUtilitiesPrivateImportFacades:
             public_names = FlextInfraUtilitiesRopeAnalysis.public_export_names_source(
                 source_module,
             )
-            lazy_exports, lazy_name = (
-                FlextInfraUtilitiesRopeAnalysis.lazy_public_exports_source(source)
+            lazy_exports = FlextInfraUtilitiesRopeAnalysis.lazy_export_names_source(
+                source
             )
             collector = FlextInfraUtilitiesPrivateImportFacades._ExportBindingCollector(
                 bindings,
                 package=package,
                 module=module,
-                lazy=(lazy_exports, lazy_name),
+                lazy=lazy_exports,
             )
             collector.collect(tree.body)
             if not any(part.startswith("_") for part in module.split(".")):
@@ -247,13 +247,13 @@ class FlextInfraUtilitiesPrivateImportFacades:
             *,
             package: str,
             module: str,
-            lazy: tuple[Sequence[str], str],
+            lazy: Sequence[str],
             scope: str | None = None,
         ) -> None:
             self.bindings = bindings
             self.package = package
             self.module = module
-            self.lazy_exports, self.lazy_name = lazy
+            self.lazy_exports = lazy
             self.scope = scope or module
 
         def collect(self, statements: Sequence[t.Infra.AstStatement]) -> None:
@@ -299,7 +299,7 @@ class FlextInfraUtilitiesPrivateImportFacades:
                     self.bindings,
                     package=self.package,
                     module=self.module,
-                    lazy=(self.lazy_exports, self.lazy_name),
+                    lazy=self.lazy_exports,
                     scope=identity,
                 ).collect(node.body)
 
@@ -340,7 +340,7 @@ class FlextInfraUtilitiesPrivateImportFacades:
                 isinstance(node.test, FlextInfraUtilitiesRopeAnalysis.Tree.Name)
                 and node.test.id == "TYPE_CHECKING"
             )
-            if not type_only or self.lazy_exports or self.lazy_name:
+            if not type_only or self.lazy_exports:
                 self.collect(node.body)
             self.collect(node.orelse)
 

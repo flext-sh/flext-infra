@@ -376,6 +376,7 @@ class TestsFlextInfraPytestDiag:
                 interrupted=False,
             )
 
+    @c.Tests.MARK.slow
     def test_execute_writes_selected_output_files(self, tmp_path: Path) -> None:
         """Test execute writes selected output files."""
         junit = tmp_path / "junit.xml"

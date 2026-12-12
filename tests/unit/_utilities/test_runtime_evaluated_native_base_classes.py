@@ -17,6 +17,7 @@ class TestsFlextInfraRuntimeEvaluatedNativeBaseClasses:
 
     @staticmethod
     @c.Tests.MARK.parametrize("propagated", [False, True])
+    @c.Tests.MARK.slow
     def test_sibling_declaration_requires_a_propagated_native_import(
         tmp_path: Path, *, propagated: bool
     ) -> None:

@@ -27,6 +27,8 @@ class FlextInfraConstantsCodegenLazy:
     "Header opening every generator projection (ADR-037: make check regenerates)."
     LAZY_IMPORTS: ClassVar[str] = "_LAZY_IMPORTS"
     "Mapping name every generated initializer publishes its lazy exports through."
+    LAZY_IMPORTS_ANNOTATION: ClassVar[str] = "dict[str, str | tuple[str, str]]"
+    "Annotation of the generated literal, so an empty initializer is still typed."
     GENERATED_EXPORT_SIDECAR_RE: ClassVar[t.RegexPattern] = re.compile(
         r"^(?:_exports(?:_lazy(?:_part_[0-9]+)?)?|_lazy_exports)\.py$",
     )
@@ -40,11 +42,21 @@ class FlextInfraConstantsCodegenLazy:
         "_root_typing_parts",
     })
     "Closed set of retired root registry module and package names."
-    LAZY_BOOTSTRAP_HELPERS: ClassVar[tuple[str, ...]] = (
+    LAZY_BOOTSTRAP_HELPERS: ClassVar[tuple[str, ...]] = ("install_lazy_exports",)
+    "The one SDK helper bound and published by the bootstrap root."
+    LAZY_REMOVED_NAMES: ClassVar[frozenset[str]] = frozenset({
+        "FlextLazyInstance",
+        "FlextLazyMember",
         "build_lazy_import_map",
-        "install_lazy_exports",
-    )
-    "Existing SDK helpers eagerly bound and published by the bootstrap root."
+        "defer_lazy_bases",
+        "defer_lazy_instances",
+        "deferred_instances",
+        "deferred_members",
+        "merge_lazy_imports",
+        "public_exports",
+        "resolve_lazy_members",
+    })
+    "Lazy-machinery names the runtime removed; no initializer may publish them."
     LAZY_EXPORT_MAPPING_ARGUMENT_INDEX: ClassVar[int] = 2
     "Positional index of the export mapping in an ``install_lazy_exports`` call."
     TEST_ONLY_SOURCE_MODULE_RE: ClassVar[t.RegexPattern] = re.compile(
@@ -147,14 +159,6 @@ class FlextInfraConstantsCodegenLazy:
     "Package name whose modules are governed fixture publication owners."
     LAZY_INIT_CONSTANTS_MARKER: ClassVar[str] = "Constants"
     "Class-name marker of the facade class whose bases declare facade parents."
-    LAZY_INIT_STANDIN_FIELD_DECORATORS: ClassVar[frozenset[str]] = frozenset({
-        "field_validator",
-        "model_validator",
-        "computed_field",
-    })
-    "Pydantic decorators whose effect a stand-in of a facade part would lose."
-    LAZY_INIT_STANDIN_CLASS_ANNOTATION: ClassVar[str] = "ClassVar"
-    "Annotation head that keeps a class attribute out of a model's fields."
 
     @unique
     class LazyInitScore(IntEnum):

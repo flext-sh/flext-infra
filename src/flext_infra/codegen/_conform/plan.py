@@ -614,6 +614,7 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
             if probe.value.value or (project_root / c.GIT_DIR_NAME).exists():
                 identity = u.Infra.git_identity(
                     m.Infra.GitRepoRequest(repo_root=project_root),
+                    include_topology=False,
                 )
                 if identity.failure:
                     return r[p.Infra.CodegenPlanningReport].from_failure(identity)

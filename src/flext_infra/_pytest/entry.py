@@ -30,10 +30,7 @@ class FlextInfraPytestEntry:
         ``coverage`` selects coverage alone; the default remains the local
         incremental operation. The ``slow`` operation runs the incremental
         phase over the slow marker
-        only, as its own process with an aggregate operation deadline. The
-        ``file`` runs and records the complete declared target once within
-        the shared deadline, including slow items. ``file-slow`` retains its
-        incremental operation. Both require Make to export the single-file target.
+        only, as its own process with an aggregate operation deadline.
         ``full-slow`` runs and records the full slow phase under that budget.
         The declared operation elects database participation before the runner
         reads any environment-based database location.
@@ -51,34 +48,26 @@ class FlextInfraPytestEntry:
             return cls._run_profile()
 
         match mode:
-            case "full" | "full-slow" | "file":
+            case "full" | "full-slow":
                 execution_mode = c.Infra.PytestExecutionMode.FULL
             case "coverage":
                 execution_mode = c.Infra.PytestExecutionMode.COVERAGE
             case "global":
                 execution_mode = c.Infra.PytestExecutionMode.GLOBAL_INCREMENTAL
-            case "" | "slow" | "file-slow":
+            case "" | "slow":
                 execution_mode = c.Infra.PytestExecutionMode.INCREMENTAL
             case _:
                 msg = f"unsupported pytest operation: {mode}"
                 raise ValueError(msg)
-        slow_phase = mode in {"slow", "full-slow", "file-slow"}
+        slow_phase = mode in {"slow", "full-slow"}
         runner = FlextInfraPytestRunner.from_environment(
             started_at_monotonic=FlextInfraPytestClock.started_at_monotonic,
             profile_enabled=settings.Infra.profile,
             slow_phase=slow_phase,
             execution_mode=execution_mode,
         )
-        if mode in {"file", "file-slow"} and runner.target_file is None:
-            msg = (
-                f"pytest operation {mode} requires the Make boundary to export "
-                "the single-file target variable"
-            )
-            raise ValueError(msg)
         if mode == "coverage":
             status = runner.execute_coverage().unwrap()
-        elif mode == "file":
-            status = runner.execute_file().unwrap()
         elif mode in {"full", "full-slow"}:
             status = runner.execute_full().unwrap()
         else:

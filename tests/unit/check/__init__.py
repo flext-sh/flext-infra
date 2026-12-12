@@ -18,17 +18,10 @@ if TYPE_CHECKING:
     from tests.unit.check.test_mutation_leases import TestsFlextInfraMutationLeases
 
 
-__all__: tuple[str, ...] = (
-    "TestsFlextInfraCodemodGateNativeRoute",
-    "TestsFlextInfraMutationLeases",
-)
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "TestsFlextInfraCodemodGateNativeRoute": ".codemod_gate_native_route_tests",
+    "TestsFlextInfraMutationLeases": ".test_mutation_leases",
+}
+__all__ = ("TestsFlextInfraCodemodGateNativeRoute", "TestsFlextInfraMutationLeases")
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "TestsFlextInfraCodemodGateNativeRoute": ".codemod_gate_native_route_tests",
-        "TestsFlextInfraMutationLeases": ".test_mutation_leases",
-    },
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

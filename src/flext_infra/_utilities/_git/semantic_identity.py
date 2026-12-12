@@ -17,7 +17,7 @@ from git import (
     Repo,
 )
 
-from flext_infra import c, m, p, r
+from flext_infra import c, m, p, r, settings
 from flext_infra._utilities._git import (
     FlextInfraUtilitiesGitRemote,
     FlextInfraUtilitiesGitRepo,
@@ -33,6 +33,7 @@ class FlextInfraUtilitiesGitSemanticIdentity(FlextInfraUtilitiesGitRepo):
         request: p.Infra.GitRepoRequest,
         *,
         include_status: bool = True,
+        include_topology: bool = True,
     ) -> p.Result[p.Infra.GitIdentityReport]:
         """Return consolidated Git identity for one repository path.
 
@@ -42,6 +43,11 @@ class FlextInfraUtilitiesGitSemanticIdentity(FlextInfraUtilitiesGitRepo):
         working-tree scan is never executed; the report then carries no
         porcelain and is not dirty by that unread scan. Every consumer that
         judges the working tree keeps the default and its exact evidence.
+        A consumer that reads only root, HEAD and dirty elects
+        ``include_topology=False``: primary-worktree resolution, remotes,
+        superproject and gitlink scans never run, and the report then carries
+        ``primary_root`` equal to ``repo_root``, no branch, no remotes and no
+        submodule facts.
 
         Returns:
             Consolidated Git identity for one repository path.
@@ -50,14 +56,17 @@ class FlextInfraUtilitiesGitSemanticIdentity(FlextInfraUtilitiesGitRepo):
         opened = cls._open_repo(request.repo_root)
         if opened.failure:
             return r[p.Infra.GitIdentityReport].from_failure(opened)
+        primary_root = None
+        if include_topology:
+            primary = cls._git_primary_worktree_root_path(request.repo_root)
+            if primary.failure:
+                return r[p.Infra.GitIdentityReport].from_failure(primary)
+            primary_root = primary.value
         try:
             with opened.value as repo:
-                primary = cls._git_primary_worktree_root_path(request.repo_root)
-                if primary.failure:
-                    return r[p.Infra.GitIdentityReport].from_failure(primary)
                 report = cls._collect_identity_facts(
                     repo,
-                    primary_root=primary.value,
+                    primary_root=primary_root,
                     requested_path=request.repo_root,
                     include_status=include_status,
                 )
@@ -130,7 +139,11 @@ class FlextInfraUtilitiesGitSemanticIdentity(FlextInfraUtilitiesGitRepo):
         """
         if repo.head.is_valid():
             return False
-        branch_ref = repo.git.symbolic_ref("--quiet", "HEAD")
+        branch_ref = repo.git.symbolic_ref(
+            "--quiet",
+            "HEAD",
+            kill_after_timeout=settings.Infra.git_command_timeout_seconds,
+        )
         if not isinstance(branch_ref, str):
             msg = "symbolic-ref returned a non-text reference"
             raise TypeError(msg)
@@ -139,6 +152,7 @@ class FlextInfraUtilitiesGitSemanticIdentity(FlextInfraUtilitiesGitRepo):
             branch_ref,
             with_extended_output=True,
             with_exceptions=False,
+            kill_after_timeout=settings.Infra.git_command_timeout_seconds,
         )
         if status == c.Infra.GIT_REF_MISSING_EXIT_CODE:
             return branch_ref.startswith(c.Infra.GIT_REFS_HEADS)
@@ -330,7 +344,10 @@ class FlextInfraUtilitiesGitSemanticIdentity(FlextInfraUtilitiesGitRepo):
             The superproject root, and whether Git attaches this working tree.
 
         """
-        raw_super = repo.git.rev_parse("--show-superproject-working-tree").strip()
+        raw_super = repo.git.rev_parse(
+            "--show-superproject-working-tree",
+            kill_after_timeout=settings.Infra.git_command_timeout_seconds,
+        ).strip()
         if raw_super:
             return Path(raw_super).resolve(), True
         if primary_root == working_tree:
@@ -339,6 +356,7 @@ class FlextInfraUtilitiesGitSemanticIdentity(FlextInfraUtilitiesGitRepo):
         try:
             raw_super = primary_repo.git.rev_parse(
                 "--show-superproject-working-tree",
+                kill_after_timeout=settings.Infra.git_command_timeout_seconds,
             ).strip()
         finally:
             # The secondary handle is only opened for this one probe; every
@@ -354,7 +372,10 @@ class FlextInfraUtilitiesGitSemanticIdentity(FlextInfraUtilitiesGitRepo):
             The resulting ``bool``.
 
         """
-        staged_entries = repo.git.ls_files("--stage")
+        staged_entries = repo.git.ls_files(
+            "--stage",
+            kill_after_timeout=settings.Infra.git_command_timeout_seconds,
+        )
         return any(
             line.startswith(f"{c.Infra.GIT_GITLINK_MODE_TEXT} ")
             for line in staged_entries.splitlines()
@@ -365,7 +386,7 @@ class FlextInfraUtilitiesGitSemanticIdentity(FlextInfraUtilitiesGitRepo):
         cls,
         repo: Repo,
         *,
-        primary_root: Path,
+        primary_root: Path | None,
         requested_path: Path | None = None,
         include_status: bool = True,
     ) -> p.Infra.GitIdentityReport:
@@ -373,7 +394,8 @@ class FlextInfraUtilitiesGitSemanticIdentity(FlextInfraUtilitiesGitRepo):
 
         The working-tree scan is the dominant cost of this call and only its
         dirty verdict consumers read. ``include_status=False`` skips it for the
-        topology-only readers and reports no porcelain.
+        topology-only readers and reports no porcelain. ``primary_root=None``
+        is the topology-free read: root, HEAD and dirty only.
 
         Returns:
             The resulting ``m.Infra.GitIdentityReport``.
@@ -388,7 +410,23 @@ class FlextInfraUtilitiesGitSemanticIdentity(FlextInfraUtilitiesGitRepo):
             with repo.git.custom_environment(
                 GIT_OPTIONAL_LOCKS=c.ParserBooleanToken.ZERO
             ):
-                porcelain = repo.git.status("--porcelain", "--untracked-files=all")
+                porcelain = repo.git.status(
+                    "--porcelain",
+                    "--untracked-files=all",
+                    kill_after_timeout=settings.Infra.git_command_timeout_seconds,
+                )
+        if primary_root is None:
+            return m.Infra.GitIdentityReport(
+                repo_root=working_tree,
+                primary_root=working_tree,
+                head_oid=head_oid,
+                porcelain=porcelain,
+                dirty=bool(porcelain.strip()),
+                git_dir=git_dir,
+                common_dir=common_dir,
+                requested_path=requested_path,
+                is_worktree=git_dir != common_dir,
+            )
         branch = None if repo.head.is_detached else repo.active_branch.name
         origin_remote, upstream_remote = cls._redacted_remotes(repo)
         superproject, is_attached_submodule = cls._superproject_root(
