@@ -311,7 +311,6 @@ class TestsFacadeGenericPublication:
     def test_generic_publication_keeps_native_static_types(
         cls,
         tmp_path: Path,
-        native_consumer: p.Tests.NativeConsumer,
     ) -> None:
         """Preserve concrete result types, constructors and native type parameters."""
         root, package, facade = cls._workspace(tmp_path)
@@ -350,7 +349,8 @@ class TestsFacadeGenericPublication:
                 "assert_type(read_value(result), int)\n",
             )
         )
-        native_consumer(
+        u.Tests.run_lazy_init_probe(
+            "import sys\n"
             f"sys.path.insert(0, {str(package.parent)!r})\n"
             f"from {package.name}.protocols import Protocols\n"
             f"from {package.name}._protocols.result import ProtocolsResult\n"
@@ -374,6 +374,7 @@ class TestsFacadeGenericPublication:
             "assert items.values == (1, 'a')\n"
             "assert callback(1) == '1'\n",
             cwd=root,
+            runtime_root=root,
         )
         negative = package / "consumer_bad.py"
         tm.ok(
@@ -400,13 +401,8 @@ class TestsFacadeGenericPublication:
             eq=((negative, "bad-return"),),
             msg=rejected.raw_output,
         )
-        tm.that(cls._rendered(package, facade), eq=rendered)
-        tm.that(
-            cls._rendered(
-                package, package / "protocols.py", family=c.Infra.FacadeFamily.P
-            ),
-            eq=protocols,
-        )
+        tm.ok(u.Cli.files_read_text(facade), eq=rendered)
+        tm.ok(u.Cli.files_read_text(package / "protocols.py"), eq=protocols)
 
     @classmethod
     @c.Tests.MARK.parametrize("additional_generics", [False, True])
