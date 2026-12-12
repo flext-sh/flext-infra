@@ -261,7 +261,7 @@ class UtilityFacadeOwnerPublication:
             )
         tm.that(repeated, eq=rendered)
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -284,8 +284,9 @@ class UtilityFacadeOwnerPublication:
                     + "assert type(payload.item) is base\n"
                     + "assert payload.model_dump() == {'item': {'value': 9}}\n",
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest(
+                    check=False, cwd=root, env={"PYTHONPATH": str(package.parent)}
+                ),
             )
         )
         tm.that(u.Cli.process_succeeded(result.outcome), eq=True, msg=result.stderr)
@@ -348,7 +349,7 @@ class UtilityFacadeOwnerPublication:
             eq=rendered,
         )
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -370,8 +371,9 @@ class UtilityFacadeOwnerPublication:
                         "assert not hasattr(facade.Sample, 'SampleFacadeContracts')\n"
                     ),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest(
+                    check=False, cwd=root, env={"PYTHONPATH": str(package.parent)}
+                ),
             )
         )
         tm.that(u.Cli.process_succeeded(result.outcome), eq=True, msg=result.stderr)
@@ -681,7 +683,7 @@ class UtilityFacadeOwnerPublication:
             tm.not_none(u.Infra.render_utility_facade(package, family="p")), eq=rendered
         )
         output = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -700,8 +702,9 @@ class UtilityFacadeOwnerPublication:
                         "    assert getattr(p.Sample, name) is getattr(owner, name)\n"
                     ),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest(
+                    check=False, cwd=root, env={"PYTHONPATH": str(package.parent)}
+                ),
             ),
         )
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
@@ -870,15 +873,14 @@ class UtilityFacadeOwnerPublication:
             + str(package.parent),
         }
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (sys.executable, "-c", script),
-                cwd=root,
-                options=m.Cli.ProcessOptions(env=environment),
+                m.Cli.RunRequest(check=False, cwd=root, env=environment),
             )
         )
         tm.that(u.Cli.process_succeeded(result.outcome), eq=True, msg=result.stderr)
         consumer = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -895,8 +897,7 @@ class UtilityFacadeOwnerPublication:
                         "print(repr(tuple(item.__name__ for item in u.__mro__)))\n"
                     ),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(env=environment),
+                m.Cli.RunRequest(check=False, cwd=root, env=environment),
             )
         )
         tm.that(
@@ -916,7 +917,7 @@ class UtilityFacadeOwnerPublication:
         )
         tm.ok(result.stdout.endswith(consumer.stdout))
         checked = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     c.Infra.RUFF,
                     c.Infra.CHECK,
@@ -928,7 +929,7 @@ class UtilityFacadeOwnerPublication:
                     str(facade),
                     str(package / c.Infra.INIT_PY),
                 ),
-                cwd=root,
+                m.Cli.RunRequest(check=False, cwd=root),
             )
         )
         tm.that(
@@ -944,7 +945,7 @@ class UtilityFacadeOwnerPublication:
             f"owner: type[{owner}] = {owner}\n",
         )
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-m",
@@ -956,8 +957,7 @@ class UtilityFacadeOwnerPublication:
                     sys.executable,
                     str(consumer_path),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(env=environment),
+                m.Cli.RunRequest(check=False, cwd=root, env=environment),
             ),
         )
         tm.that(

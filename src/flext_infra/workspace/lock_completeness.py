@@ -40,7 +40,7 @@ class FlextInfraWorkspaceLockCompleteness:
         executable = u.Infra.managed_mise_binary(c.Infra.UV, selected.runtime_root)
         if executable.failure:
             return r[int].from_failure(executable)
-        checked = u.Cli.run_checked(
+        checked = u.Cli.run(
             (
                 str(executable.value),
                 "lock",
@@ -55,13 +55,13 @@ class FlextInfraWorkspaceLockCompleteness:
                 ),
                 "--no-python-downloads",
             ),
-            cwd=selected.runtime_root,
-            options=m.Cli.ProcessOptions(
+            m.Cli.RunRequest(
+                cwd=selected.runtime_root,
                 env={"MISE_AUTO_INSTALL": c.ParserBooleanToken.ZERO},
                 remove_env_keys=config.Infra.codegen.make.native_environment_unset,
+                timeout=c.Infra.TIMEOUT_LONG,
             ),
-            timeout=c.Infra.TIMEOUT_LONG,
-        )
+        ).map(lambda _: True)
         if checked.failure:
             return r[int].from_failure(checked)
         return r[int].ok(0)

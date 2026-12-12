@@ -443,7 +443,7 @@ class TestsFlextInfraCodegenCandidateBootstrap:
 
         """
         observed = tm.ok(
-            u.Cli.capture(
+            u.Cli.run(
                 [
                     sys.executable,
                     "-c",
@@ -455,11 +455,10 @@ class TestsFlextInfraCodegenCandidateBootstrap:
                     package_name,
                     exported,
                 ],
-                cwd=checkout,
-                options=m.Cli.ProcessOptions(
-                    env={"PYTHONPATH": str(checkout / "src")},
+                m.Cli.RunRequest(
+                    cwd=checkout, env={"PYTHONPATH": str(checkout / "src")}
                 ),
-            ),
+            ).map(lambda output: output.stdout.strip()),
         )
         return observed.strip()
 
