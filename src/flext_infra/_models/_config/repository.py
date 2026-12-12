@@ -560,11 +560,12 @@ class FlextInfraModelsConfigRepository:
             m.Field(
                 description=(
                     "Whether the repository consumes the Gas City runtime "
-                    "contract; gates the gc tool projection and the inherited "
-                    "Dolt endpoint keys at render time."
+                    "contract, opt-in (ADR-025 §2); gates the gc tool "
+                    "projection and the inherited Dolt endpoint keys at "
+                    "render time."
                 ),
             ),
-        ] = True
+        ] = False
         external_dependency_paths: Annotated[
             tuple[Path, ...],
             m.Field(description="Observed external or fork Git submodule paths"),

@@ -210,8 +210,13 @@ class FlextInfraModelsConfigWorkspace:
         ] = True
         gascity_enabled: Annotated[
             bool,
-            m.Field(description="Repository consumes the Gas City runtime contract"),
-        ] = True
+            m.Field(
+                description=(
+                    "Repository consumes the Gas City runtime contract; opt-in "
+                    "through the overlay (ADR-025 §2)"
+                ),
+            ),
+        ] = False
         ci_enabled: Annotated[
             bool,
             m.Field(description="Repository projects its canonical CI surface"),
@@ -575,11 +580,12 @@ class FlextInfraModelsConfigWorkspace:
                 description=(
                     "Whether the repository consumes the Gas City runtime "
                     "contract (city-owned Dolt server, gc tool projection, "
-                    "inherited endpoint keys). False renders the standalone "
-                    "shape: repository-local Dolt server owned by Beads."
+                    "inherited endpoint keys); opt-in (ADR-025 §2). False "
+                    "renders the standalone shape: repository-local Dolt "
+                    "server owned by Beads."
                 ),
             ),
-        ] = True
+        ] = False
 
     class WorkspaceExclusionSpec(FlextInfraModelsConfigContract.ConfigContract):
         """One explicitly excluded workspace-relative path."""
@@ -851,11 +857,12 @@ class FlextInfraModelsConfigWorkspace:
             m.Field(
                 description=(
                     "Gas City runtime-contract participation resolved from the "
-                    "matched repository policy overlay; True when the checkout "
-                    "declares no manifest or no overlay."
+                    "matched repository policy overlay; opt-in (ADR-025 §2), "
+                    "so False when the checkout declares no manifest or no "
+                    "overlay."
                 ),
             ),
-        ] = True
+        ] = False
         repository: Annotated[
             FlextInfraModelsConfigContexts.RepositoryRef,
             m.Field(description="Local repository Git contract"),

@@ -127,7 +127,10 @@ class TestsFlextInfraCodegenBeadsProjection:
 
     @staticmethod
     def _standalone_governed_plan(root: Path) -> p.Infra.CodegenPlan:
-        """Plan a standalone fixture with city participation disabled.
+        """Plan a fixture that declares no Gas City overlay.
+
+        Gas City participation is opt-in (ADR-025 §2), so a checkout without
+        the ``gascity_enabled: true`` overlay renders the standalone shape.
 
         Returns:
             The governed codegen plan for the standalone project.
@@ -140,12 +143,6 @@ class TestsFlextInfraCodegenBeadsProjection:
                 workspace="fixture-workspace",
                 database="project_database",
                 issue_prefix="project-prefix",
-            ),
-        )
-        tm.ok(
-            u.Cli.yaml_dump(
-                root / "config" / c.Infra.CODEGEN_CONFIG_FILENAME,
-                {"Infra": {"codegen": {"repository": {"gascity_enabled": False}}}},
             ),
         )
         return u.Tests.governed_project_plan(root)
@@ -260,6 +257,12 @@ class TestsFlextInfraCodegenBeadsProjection:
             database="project_database",
             issue_prefix="project-prefix",
         )
+        tm.ok(
+            u.Cli.yaml_dump(
+                root / "config" / c.Infra.CODEGEN_CONFIG_FILENAME,
+                {"Infra": {"codegen": {"repository": {"gascity_enabled": True}}}},
+            ),
+        )
 
         plan = u.Tests.governed_project_plan(root)
         rendered_config = u.Tests.planned_text(plan, c.Infra.BEADS_CONFIG_RELPATH)
@@ -283,13 +286,13 @@ class TestsFlextInfraCodegenBeadsProjection:
             eq={"disable-event-flush": beads.dolt_disable_event_flush},
         )
         tm.fail("dolt.disable-event-flush" in parsed)
-        # A checkout with no workspace manifest declares city participation by
-        # fleet default (True): the endpoint keys mirror the inherited city and
-        # `types.custom` stays generator-owned.
+        # A checkout opting into Gas City through its overlay (ADR-025 §2)
+        # mirrors the inherited city endpoint keys; `types.custom` stays
+        # generator-owned.
         tm.that(rendered_config, has="gc.endpoint_origin:")
         tm.that(rendered_config, has="gc.endpoint_status:")
         tm.that(rendered_config, has="types.custom:")
-        tm.that(rendered_config, has="dolt.auto-start:")
+        tm.that(rendered_config, has="dolt.auto-start: false")
         if rendered_metadata is None:
             pytest.fail("local identity must produce the declarative Beads marker")
         metadata = u.Tests.json_payload(rendered_metadata)
@@ -312,7 +315,7 @@ class TestsFlextInfraCodegenBeadsProjection:
         self,
         tmp_path: Path,
     ) -> None:
-        """A disabled city never moves runtime ownership into generated config."""
+        """No Gas City overlay renders the standalone ledger (opt-in, ADR-025 §2)."""
         plan = self._standalone_governed_plan(tmp_path / "project")
         rendered_config = u.Tests.planned_text(plan, c.Infra.BEADS_CONFIG_RELPATH)
         rendered_mise = u.Tests.planned_text(plan, ".mise.toml")

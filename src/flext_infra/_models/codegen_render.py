@@ -151,11 +151,12 @@ class FlextInfraModelsCodegenRender(FlextInfraModelsCodegenLazyInit):
             bool,
             m.Field(
                 description=(
-                    "Gas City runtime-contract participation; gates the Dolt "
-                    "server mode the generated Beads policy script asserts."
+                    "Gas City runtime-contract participation, opt-in "
+                    "(ADR-025 §2); gates the Dolt server mode the generated "
+                    "Beads policy script asserts."
                 ),
             ),
-        ] = True
+        ] = False
         repository_branch: Annotated[
             t.NonEmptyStr,
             m.Field(description="Repository integration branch"),
