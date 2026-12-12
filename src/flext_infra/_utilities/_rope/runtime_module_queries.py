@@ -7,7 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping, MutableSequence, Sequence
 from pathlib import Path
 
 from flext_cli import u
@@ -508,6 +508,35 @@ class FlextInfraUtilitiesRopeRuntimeModuleQueries(FlextInfraUtilitiesRopeRuntime
             msg = "Rope snapshot does not satisfy its project contract"
             raise TypeError(msg)
         return snapshot
+
+    @classmethod
+    def runtime_find_occurrences(
+        cls,
+        rope_project: t.Infra.RopeProject,
+        resource: t.Infra.RopeResource,
+        offset: int,
+        *,
+        resources: Sequence[t.Infra.RopeResource] | None,
+        in_hierarchy: bool,
+    ) -> Sequence[t.Infra.RopeLocation]:
+        finder = cls.runtime_callable("rope.contrib.findit", "find_occurrences")
+        raw_locations = finder(
+            rope_project,
+            resource,
+            offset,
+            resources=resources,
+            in_hierarchy=in_hierarchy,
+        )
+        if not isinstance(raw_locations, p.Infra.RopeRuntimeSequence):
+            msg = "rope find_occurrences returned non-sequence locations"
+            raise TypeError(msg)
+        locations: MutableSequence[t.Infra.RopeLocation] = []
+        for location in raw_locations:
+            if not isinstance(location, p.Infra.RopeLocation):
+                msg = "rope find_occurrences returned an invalid location"
+                raise TypeError(msg)
+            locations.append(location)
+        return tuple(locations)
 
 
 __all__: list[str] = ["FlextInfraUtilitiesRopeRuntimeModuleQueries"]
