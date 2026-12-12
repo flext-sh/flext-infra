@@ -10,7 +10,7 @@ from importlib.resources import files
 from importlib.resources.abc import Traversable
 from os import PathLike
 from pathlib import Path
-from typing import override
+from typing import TYPE_CHECKING, override
 
 from flext_cli import FlextCliConfig
 
@@ -146,7 +146,28 @@ class FlextInfraConfig(FlextCliConfig):
         )
 
 
-# The public singleton keeps its type through circular facade analysis.
-config: FlextInfraConfig = FlextInfraConfig.fetch_global()
-"""Pre-instantiated frozen config singleton — ``from flext_infra import config``."""
+if TYPE_CHECKING:
+    # The public singleton keeps its type through circular facade analysis.
+    config: FlextInfraConfig
+    """The frozen config singleton, resolved on first access."""
+
+
+def __getattr__(name: str) -> FlextInfraConfig:
+    """Resolve the published config singleton on first access.
+
+    Nothing is instantiated at import: this module owns the lazy entry and
+    calls ``fetch_global`` when the name is read (ADR-016 singleton axiom).
+
+    Returns:
+        The frozen config singleton.
+
+    Raises:
+        AttributeError: For any other name.
+
+    """
+    if name == "config":
+        return FlextInfraConfig.fetch_global()
+    raise AttributeError(name)
+
+
 __all__: list[str] = ["FlextInfraConfig", "config"]
