@@ -131,7 +131,7 @@ path = {{ hatch_build_hook_path | tojson }}
 {% for package in root_packages if package != package_name %}
 {{ ("src/" ~ package) | tojson }} = {{ package | tojson }}
 {% endfor %}
-{% for data_path in packaged_data_paths %}
+{% for data_path in packaged_data_sources %}
 {{ data_path | tojson }} = {{ (package_name ~ "/" ~ data_path) | tojson }}
 {% endfor %}
 {% for namespace in repository_namespace_packages %}

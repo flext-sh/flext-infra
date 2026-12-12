@@ -689,6 +689,11 @@ class FlextInfraCodegenConformContextRender(FlextInfraCodegenConformPyprojectPol
                         package=repository.package,
                     )
                 ),
+                "packaged_data_sources": (
+                    FlextInfraEnsurePackagingPhase.data_source_prefixes(
+                        packaged_data_paths
+                    )
+                ),
                 "packaged_data_excludes": (
                     (FlextInfraEnsurePackagingPhase.resolve_data_excludes)(
                         repository_root,
