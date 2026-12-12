@@ -445,14 +445,17 @@ class TestsFlextInfraCodegenPackagedDataWheel:
         tm.that(self._conform_self(infra_git_repo), eq=0)
         package_name = u.Tests.project_spec(FIXTURE_DISTRIBUTION).package_name
         # A declared data file is selected by its exact path and remapped into
-        # the package, never forced at the package location nor widened to its
-        # whole directory.
+        # the package through its directory (Hatch ``sources`` keys are
+        # directory prefixes), never forced at the package location nor widened
+        # to its whole directory.
+        directory = Path(catalog).parent.as_posix()
+        wheel = self._wheel_target(infra_git_repo)
         tm.that(
-            u.Tests.toml_mapping(self._wheel_target(infra_git_repo)["sources"]).get(
-                catalog,
-            ),
-            eq=f"{package_name}/{catalog}",
+            u.Tests.toml_mapping(wheel["sources"]).get(directory),
+            eq=f"{package_name}/{directory}",
         )
+        tm.ok(catalog in u.Tests.toml_list(wheel["only-include"]))
+        tm.fail(directory in u.Tests.toml_list(wheel["only-include"]))
         tm.fail(catalog in self._wheel_force_include(infra_git_repo))
         tm.ok(catalog in self._sdist_include(infra_git_repo))
         tm.fail(catalog in self._sdist_force_include(infra_git_repo))
@@ -552,37 +555,14 @@ class TestsFlextInfraCodegenPackagedDataWheel:
         """Direct wheel, sdist and rebuilt wheel carry the same selected bytes."""
         catalog = "config/deployment.yaml"
         asset = "infra/ansible/site.yml"
+        ignored = "infra/state.json"
+        # One conform renders the complete declaration: the selected data and
+        # the exclude inside a selected directory are declared together.
         self._prepare_project(
             infra_git_repo,
             package_config=False,
             packaged_data_paths=(catalog, "infra"),
-        )
-        tm.ok(u.Cli.atomic_write_text_file(infra_git_repo / catalog, "profiles: {}\n"))
-        tm.ok(
-            u.Cli.atomic_write_text_file(infra_git_repo / asset, "---\n- hosts: all\n"),
-        )
-        tm.that(self._conform_self(infra_git_repo), eq=0)
-        ignored = "infra/state.json"
-        declaration = tm.ok(
-            u.Infra.load_repository_declaration_inputs(infra_git_repo),
-        ).spec
-        project = tm.not_none(declaration.project).model_copy(
-            update={"packaged_data_excludes": (ignored,)},
-        )
-        updated = declaration.model_copy(update={"project": project})
-        tm.ok(
-            u.Cli.yaml_dump(
-                infra_git_repo / c.CONFIG_DIR_NAME / c.Infra.CODEGEN_CONFIG_FILENAME,
-                {
-                    "Infra": {
-                        "codegen": {
-                            "repository": updated.model_dump(
-                                mode="json", exclude_unset=True
-                            )
-                        }
-                    }
-                },
-            ),
+            packaged_data_excludes=(ignored,),
         )
         tm.ok(u.Cli.atomic_write_text_file(infra_git_repo / catalog, "profiles: {}\n"))
         tm.ok(
@@ -702,11 +682,11 @@ class TestsFlextInfraCodegenPackagedDataWheel:
         tm.fail((root / declared_file).exists())
         tm.ok(TestsFlextInfraConformSupport.conform_in_workspace(request, workspace))
         tm.ok((root / declared_file).is_file())
+        u.Tests.trust_mise_declaration(root)
+        directory = Path(declared_file).parent.as_posix()
         tm.that(
-            u.Tests.toml_mapping(self._wheel_target(root)["sources"]).get(
-                declared_file,
-            ),
-            eq=f"{project.package_name}/{declared_file}",
+            u.Tests.toml_mapping(self._wheel_target(root)["sources"]).get(directory),
+            eq=f"{project.package_name}/{directory}",
         )
         wheel_dir = tmp_path / "scaffold-artifacts"
         tm.ok(

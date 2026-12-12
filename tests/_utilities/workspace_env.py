@@ -20,6 +20,23 @@ class TestsFlextInfraUtilitiesWorkspaceEnv:
     """Workspace profile, ignore, and process-environment helpers."""
 
     @staticmethod
+    def trust_mise_declaration(root: Path) -> None:
+        """Trust the Mise declaration a fixture repository carries at ``root``.
+
+        A scaffold renders its own declaration; Mise refuses to parse it for
+        any tool resolved through it until it is trusted, as in a real clone.
+        """
+        reader = tm.ok(
+            u.Infra.managed_mise_self(tm.not_none(u.Infra.project_root(Path(__file__))))
+        )
+        tm.ok(
+            u.Cli.run(
+                (str(reader), "trust", str(root / c.Infra.MISE_TOML_FILENAME)),
+                m.Cli.RunRequest(cwd=root),
+            ).map(lambda _: True)
+        )
+
+    @staticmethod
     def restore_env(name: str, original: str | None) -> None:
         """Restore one environment variable to its original value or remove it."""
         if original:
