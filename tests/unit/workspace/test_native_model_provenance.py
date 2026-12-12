@@ -50,14 +50,13 @@ class TestsFlextInfraNativeModelProvenance:
     def test_frozen_authored_source_uses_native_compiler_evidence() -> None:
         """A real frozen supplier authenticates without a filesystem receipt."""
         observed = tm.ok(
-            FlextInfraWorkspaceNativeReference.run(
+            FlextInfraWorkspaceNativeReference.capture(
                 (
                     m.Infra.SourceClassReference(
                         target="abc", attributes=("abstractmethod",)
                     ),
                 ),
-                m.Cli.RunRequest(),
-            ).map(lambda out: out.stdout.strip())
+            )
         )
         codes = tuple(
             m.Infra.NativeCodeEvidence.model_validate_json(binding.code)

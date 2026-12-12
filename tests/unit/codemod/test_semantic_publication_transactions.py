@@ -35,9 +35,7 @@ class TestsFlextInfraSemanticPublicationTransactions:
         tm.that(threading.excepthook is threading.__excepthook__, truth=True)
         selections = tm.ok(reference.producer_selections(threading.Thread.__init__, ()))
         before = tm.ok(
-            reference.run(selections, m.Cli.RunRequest()).map(
-                lambda out: out.stdout.strip()
-            )
+            reference.capture(selections)
         )
         tm.ok(
             any(
@@ -53,9 +51,7 @@ class TestsFlextInfraSemanticPublicationTransactions:
             reference.compare(
                 before,
                 tm.ok(
-                    reference.run(selections, m.Cli.RunRequest()).map(
-                        lambda out: out.stdout.strip()
-                    )
+                    reference.capture(selections)
                 ),
             )
         )
