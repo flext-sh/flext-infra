@@ -196,8 +196,6 @@ class FlextInfraCodegenMiseToolchainProof(FlextInfraCodegenExecution[bool]):
         )
         if run.failure:
             return r[bool].from_failure(run)
-        if run.value.stderr.strip():
-            return r[bool].fail(run.value.stderr)
         output = f"{run.value.stdout}\n{run.value.stderr}"
         pattern = probe.pattern.replace(
             c.Infra.MISE_VERSION_PLACEHOLDER,
@@ -299,23 +297,20 @@ class FlextInfraCodegenMiseToolchainProof(FlextInfraCodegenExecution[bool]):
             The resulting ``p.Result[str]``.
 
         """
-        run = u.Cli.run(
+        run = u.Infra.native_probe(
             (str(mise_binary), "-C", str(self.repository_root), *arguments),
             m.Cli.RunRequest(
                 check=False, cwd=self.repository_root, timeout=c.Infra.TIMEOUT_SHORT
             ),
         )
         if run.failure:
-            return r[str].from_failure(run)
-        line = run.value.stdout.strip()
-        if (
-            not u.Cli.process_succeeded(run.value.outcome)
-            or run.value.stderr.strip()
-            or not line
-        ):
             return r[str].fail(
-                f"mise {' '.join(arguments)} failed: "
-                f"{(run.value.stderr or run.value.stdout).strip()}",
+                f"mise {' '.join(arguments)} failed: {(run.error or '').strip()}",
+            )
+        line = run.value.stdout.strip()
+        if not line:
+            return r[str].fail(
+                f"mise {' '.join(arguments)} failed: {run.value.stderr.strip()}",
             )
         return r[str].ok(line)
 

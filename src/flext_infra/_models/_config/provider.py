@@ -78,9 +78,20 @@ class FlextInfraModelsConfigProvider:
             m.Field(
                 min_length=1,
                 description=(
-                    "Branches whose pushes trigger the generated CI workflow. "
+                    "Base branches whose pull requests trigger the generated CI "
+                    "workflow; their pushes run no CI. "
                     "Config owns this list: the renderer adds only the repository's "
                     "own integration branch, so no fleet name is hardcoded in code."
+                ),
+            ),
+        ]
+        tool_cache_refresh_cron: Annotated[
+            t.NonEmptyStr,
+            m.Field(
+                description=(
+                    "POSIX cron schedule of the generated CI run on the default "
+                    "branch, the single writer of the shared tool cache; pull "
+                    "requests only restore it."
                 ),
             ),
         ]

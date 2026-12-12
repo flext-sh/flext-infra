@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from flext_infra import codegen, config, workspace
-from tests import c, p, t, tm, u
+from tests import c, m, p, t, tm, u
 
 pytestmark = c.Tests.MARK.slow
 
@@ -269,27 +269,31 @@ class TestsFlextInfraCodegenBeadsProjection:
             pytest.fail("local identity must produce the declarative Beads config")
         # `issue_prefix` is the key bd itself resolves (`bd config get
         # issue_prefix`); a hyphen-only prefix reads as unset, so bd appended its
-        # own key on first write. A Gas City rig also carries gc's canonical
-        # mirror keys: gc rewrites a managed rig's config into exactly that key
-        # set on every adopt and start, so a projection in any other form left
-        # every governed checkout dirty after each gc pass.
+        # own key on first write.
         beads = config.Infra.codegen.toolchain.beads
         parsed = tm.ok(u.Cli.yaml_parse(rendered_config))
         tm.that(parsed["issue_prefix"], eq="project-prefix")
-        tm.that(parsed["issue-prefix"], eq="project-prefix")
-        tm.that(parsed["dolt.mode"], eq=beads.dolt_mode)
-        tm.that(
-            parsed["dolt"],
-            eq={"disable-event-flush": beads.dolt_disable_event_flush},
-        )
-        tm.fail("dolt.disable-event-flush" in parsed)
-        # A checkout with no workspace manifest declares city participation by
-        # fleet default (True): the endpoint keys mirror the inherited city and
-        # `types.custom` stays generator-owned.
-        tm.that(rendered_config, has="gc.endpoint_origin:")
-        tm.that(rendered_config, has="gc.endpoint_status:")
+        tm.that(parsed["export.auto"], eq=beads.export_auto)
+        tm.that(parsed["backup.enabled"], eq=beads.backup_enabled)
         tm.that(rendered_config, has="types.custom:")
-        tm.that(rendered_config, has="dolt.auto-start:")
+        # Gas City is opt-in only (operator order 2026-12-12): a repository
+        # that declares no participation resolves the model default, and the
+        # projection presumes no city endpoint; bd owns its local Dolt server.
+        tm.that(
+            m.Infra.RepositoryDeltaSpec.model_fields["gascity_enabled"].default,
+            eq=False,
+        )
+        declared = tm.ok(u.Infra.load_codegen_inputs(root)).spec.repository
+        tm.fail(declared.gascity_enabled)
+        for city_key in (
+            "issue-prefix",
+            "dolt.auto-start",
+            "gc.endpoint_origin",
+            "gc.endpoint_status",
+            "dolt.mode",
+            "dolt",
+        ):
+            tm.fail(city_key in parsed, msg=city_key)
         if rendered_metadata is None:
             pytest.fail("local identity must produce the declarative Beads marker")
         metadata = u.Tests.json_payload(rendered_metadata)
@@ -307,6 +311,51 @@ class TestsFlextInfraCodegenBeadsProjection:
         # gc writes this marker as a sorted-key JSON object; the projection uses
         # the same order so gc's first write after adoption is byte-identical.
         tm.that(list(metadata), eq=sorted(metadata))
+
+    def test_gascity_opt_in_renders_city_endpoint_mirror(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """Only an explicit opt-in renders the Gas City endpoint mirror.
+
+        gc rewrites a managed rig's config into exactly this key set on every
+        adopt and start, so an opted-in projection carries the same keys and a
+        gc pass changes nothing.
+        """
+        root = self._project(
+            tmp_path / "project",
+            database="project_database",
+            issue_prefix="project-prefix",
+        )
+        tm.ok(
+            u.Cli.yaml_dump(
+                root / "config" / c.Infra.CODEGEN_CONFIG_FILENAME,
+                {"Infra": {"codegen": {"repository": {"gascity_enabled": True}}}},
+            ),
+        )
+        inputs = tm.ok(u.Infra.load_codegen_inputs(root))
+        tm.ok(inputs.spec.repository.gascity_enabled)
+        beads = inputs.spec.toolchain.beads
+
+        rendered_config = u.Tests.planned_text(
+            u.Tests.governed_project_plan(root),
+            c.Infra.BEADS_CONFIG_RELPATH,
+        )
+
+        if rendered_config is None:
+            pytest.fail("an opted-in identity must produce the Beads config")
+        parsed = tm.ok(u.Cli.yaml_parse(rendered_config))
+        tm.that(parsed["issue_prefix"], eq="project-prefix")
+        tm.that(parsed["issue-prefix"], eq="project-prefix")
+        tm.that(parsed["dolt.auto-start"], eq=False)
+        tm.that(parsed["gc.endpoint_origin"], eq=beads.endpoint_origin)
+        tm.that(parsed["gc.endpoint_status"], eq=beads.endpoint_status)
+        tm.that(parsed["dolt.mode"], eq=beads.dolt_mode)
+        tm.that(
+            parsed["dolt"],
+            eq={"disable-event-flush": beads.dolt_disable_event_flush},
+        )
+        tm.fail("dolt.disable-event-flush" in parsed)
 
     def test_gascity_disabled_renders_standalone_beads_config(
         self,
