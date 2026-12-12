@@ -3605,6 +3605,15 @@ authenticate a same-named binary on `PATH`, so exact executable selection still
 uses `mise which`. The pinned release documents this setting in
 [its native configuration](https://github.com/jdx/mise/blob/v2026.12.1/settings.toml).
 
+Native probes (`mise --version`, `mise which`, `uv workspace dir` and the
+`mise-proof` queries) run through `u.Infra.native_probe`: the child status alone
+decides success, as in `u.Cli.run` (ADR-001). A successful child that writes to
+stderr, such as uv's deprecation notice for an environment variable the host
+exports, is reported once at WARNING with the command and that text. A non-zero,
+timed-out or interrupted child fails with its stderr, or its stdout when stderr
+is empty. A diagnostic that FLEXT can prevent is silenced at its origin, as
+`MISE_DISABLE_UPDATE_WARNING` does for the identity probe.
+
 The Makefile template declares acquisition, staging cleanup, network admission
 and locked tool installation once with `override define`. Each existing recipe
 expands those operations inside its own shell, preserving its exit status,
