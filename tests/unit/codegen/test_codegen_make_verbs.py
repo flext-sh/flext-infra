@@ -319,6 +319,10 @@ class TestsFlextInfraCodegenMakeVerbs:
         # executable.
         tm.that(makefile, has="setup: _setup_trust")
         tm.that(makefile, has="_setup_trust: _builtin_require_workspace\n")
+        # An activated verb provisions a never-set-up checkout before direnv.
+        tm.that(
+            makefile, has="_builtin_require_provisioned: _builtin_require_workspace\n"
+        )
         tm.that(makefile, has="_setup_provision: _bootstrap_setup_tools\n")
         tm.that(
             makefile,

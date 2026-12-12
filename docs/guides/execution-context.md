@@ -2234,6 +2234,12 @@ The `make setup` contract includes approving the `.envrc` with `direnv allow`.
 Every generated `direnv` invocation, in Make and in `.envrc` publication, runs the
 executable the project's locked Mise toolchain resolves (`mise which direnv`), never
 a `direnv` found on the caller's `PATH`.
+An activated verb in a checkout that was never provisioned (its physical
+interpreter is absent, so its `.envrc` was never authorized) runs that checkout's
+own `make setup` before entering `direnv`. A fresh worktree's first verb, or its
+commit hook whose setup row ADR-038 decision 7 admits only for changed setup
+inputs, therefore never stops on a blocked `.envrc`; a provisioned checkout skips
+the step at once and CI provisions before its verbs.
 Make verbs declare their activation requirement in `make.verbs`; activation is
 required by default before handlers and hooks. Activated verbs with custom hooks
 share the public runner after environment validation. Verbs without activation
