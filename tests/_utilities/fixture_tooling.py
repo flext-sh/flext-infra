@@ -645,9 +645,42 @@ class TestsFlextInfraUtilitiesToolingFixture:
         )
 
     @staticmethod
-    def make_read_only(path: Path) -> None:
-        """Make one fixture path read-only."""
-        path.chmod(0o444)
+    def write_beyond_path_max(root: Path, file_name: str, content: bytes) -> Path:
+        """Write one file in a directory no path-based call can list.
+
+        The directory lies beyond ``PATH_MAX``, so listing it by path fails
+        with ``ENAMETOOLONG`` for every user, root included; permission bits
+        would not stop root. The tree is built with ``dir_fd``-relative calls
+        and stays inside ``root``.
+
+        Returns:
+            The lexical path of the unlistable directory.
+
+        """
+        segment = "d" * 200
+        depth = os.pathconf(root, "PC_PATH_MAX") // (len(segment) + 1) + 1
+        descriptor = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            for _ in range(depth):
+                os.mkdir(segment, dir_fd=descriptor)
+                child = os.open(
+                    segment, os.O_RDONLY | os.O_DIRECTORY, dir_fd=descriptor
+                )
+                os.close(descriptor)
+                descriptor = child
+            written = os.open(
+                file_name,
+                os.O_WRONLY | os.O_CREAT | os.O_EXCL,
+                0o644,
+                dir_fd=descriptor,
+            )
+            try:
+                os.write(written, content)
+            finally:
+                os.close(written)
+        finally:
+            os.close(descriptor)
+        return root.joinpath(*(segment,) * depth)
 
     @staticmethod
     def copy_tracked_mise_seeds(root: Path, *, source_root: Path | None = None) -> None:
