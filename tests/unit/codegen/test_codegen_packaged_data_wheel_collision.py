@@ -73,12 +73,7 @@ class TestsFlextInfraCodegenPackagedDataWheel:
             u.Cli.run(
                 ["uv", "sync", "--project", str(resolver), "--frozen", "--offline"],
                 m.Cli.RunRequest(
-                    cwd=root,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={"UV_PROJECT_ENVIRONMENT": str(environment)},
-                        )
-                    ),
+                    cwd=root, env={"UV_PROJECT_ENVIRONMENT": str(environment)}
                 ),
             ).map(lambda _: True),
         )

@@ -104,9 +104,7 @@ class FlextInfraUtilitiesDocsFix:
             fixed = u.Cli.run(
                 (*common, *config.Infra.codegen.make.ruff.lint_fix),
                 m.Cli.RunRequest(
-                    check=False,
-                    cwd=scope.path,
-                    **dict(m.Cli.ProcessOptions(input_data=fence.code.encode())),
+                    check=False, cwd=scope.path, input_data=fence.code.encode()
                 ),
             ).unwrap()
             if fixed.outcome.raw_return_code not in c.Infra.RUFF_COMPLETED_EXIT_CODES:
@@ -115,9 +113,7 @@ class FlextInfraUtilitiesDocsFix:
             verified = u.Cli.run(
                 (*common, *config.Infra.codegen.make.ruff.lint_check),
                 m.Cli.RunRequest(
-                    check=False,
-                    cwd=scope.path,
-                    **dict(m.Cli.ProcessOptions(input_data=fixed.stdout.encode())),
+                    check=False, cwd=scope.path, input_data=fixed.stdout.encode()
                 ),
             ).unwrap()
             if (

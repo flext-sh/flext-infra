@@ -456,12 +456,7 @@ class TestsFlextInfraCodegenCandidateBootstrap:
                     exported,
                 ],
                 m.Cli.RunRequest(
-                    cwd=checkout,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={"PYTHONPATH": str(checkout / "src")},
-                        )
-                    ),
+                    cwd=checkout, env={"PYTHONPATH": str(checkout / "src")}
                 ),
             ).map(lambda output: output.stdout.strip()),
         )

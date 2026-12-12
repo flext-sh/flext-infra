@@ -119,12 +119,8 @@ class TestsFlextInfraSonarcloudSettingsSync:
                 ],
                 m.Cli.RunRequest(
                     check=False,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={"COLUMNS": "200", **(env or {})},
-                            remove_env_keys=() if env else ("SONAR_TOKEN",),
-                        )
-                    ),
+                    env={"COLUMNS": "200", **(env or {})},
+                    remove_env_keys=() if env else ("SONAR_TOKEN",),
                 ),
             ),
         )

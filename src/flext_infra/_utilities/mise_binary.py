@@ -315,9 +315,7 @@ class FlextInfraUtilitiesMiseBinary:
                 check=False,
                 cwd=owner_root,
                 timeout=c.Infra.TIMEOUT_SHORT,
-                **dict(
-                    m.Cli.ProcessOptions(env=c.Infra.MISE_IDENTITY_PROBE_ENVIRONMENT)
-                ),
+                env=c.Infra.MISE_IDENTITY_PROBE_ENVIRONMENT,
             ),
         )
         if identity.failure:
@@ -340,24 +338,21 @@ class FlextInfraUtilitiesMiseBinary:
         *,
         options: p.Cli.ProcessOptions | None = None,
     ) -> p.Result[Path]:
+        launch = (
+            m.Cli.ProcessOptions.model_validate(options, from_attributes=True)
+            if options is not None
+            else m.Cli.ProcessOptions(
+                env={c.Infra.MISE_CEILING_PATHS: str(owner_root.parent)},
+            )
+        )
         located = u.Cli.run(
             (str(reader), "-C", str(owner_root), "which", name),
-            m.Cli.RunRequest.model_validate(
-                (
-                    options
-                    if options is not None
-                    else m.Cli.ProcessOptions(
-                        env={c.Infra.MISE_CEILING_PATHS: str(owner_root.parent)},
-                    )
-                ),
-                from_attributes=True,
-            ).model_copy(
-                update={
-                    "check": False,
-                    "cwd": owner_root,
-                    "timeout": c.Infra.TIMEOUT_SHORT,
-                }
-            ),
+            m.Cli.RunRequest.model_validate({
+                **dict(launch),
+                "cwd": owner_root,
+                "timeout": c.Infra.TIMEOUT_SHORT,
+                "check": False,
+            }),
         )
         if located.failure:
             return r[Path].from_failure(located)

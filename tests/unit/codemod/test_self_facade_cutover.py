@@ -235,15 +235,11 @@ class TestsFlextInfraSelfFacadeCutover:
                 ),
                 m.Cli.RunRequest(
                     cwd=root,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={
-                                c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(
-                                    root / c.Infra.DEFAULT_SRC_DIR
-                                )
-                            }
+                    env={
+                        c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(
+                            root / c.Infra.DEFAULT_SRC_DIR
                         )
-                    ),
+                    },
                 ),
             )
         )
@@ -321,16 +317,12 @@ class TestsFlextInfraSelfFacadeCutover:
                 ],
                 m.Cli.RunRequest(
                     cwd=root,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={
-                                c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: os.pathsep.join((
-                                    str(root / c.Infra.DEFAULT_SRC_DIR),
-                                    str(root),
-                                ))
-                            }
-                        )
-                    ),
+                    env={
+                        c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: os.pathsep.join((
+                            str(root / c.Infra.DEFAULT_SRC_DIR),
+                            str(root),
+                        ))
+                    },
                 ),
             )
         )
@@ -469,16 +461,12 @@ class TestsFlextInfraSelfFacadeCutover:
                 ),
                 m.Cli.RunRequest(
                     cwd=root,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={
-                                c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: os.pathsep.join((
-                                    str(root / "src"),
-                                    str(root),
-                                ))
-                            }
-                        )
-                    ),
+                    env={
+                        c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: os.pathsep.join((
+                            str(root / "src"),
+                            str(root),
+                        ))
+                    },
                 ),
             )
         )
@@ -549,11 +537,7 @@ class TestsFlextInfraSelfFacadeCutover:
                 ),
                 m.Cli.RunRequest(
                     cwd=root,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(root / "src")}
-                        )
-                    ),
+                    env={c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(root / "src")},
                 ),
             )
         )
@@ -615,11 +599,7 @@ class TestsFlextInfraSelfFacadeCutover:
                 ),
                 m.Cli.RunRequest(
                     cwd=root,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(root / "src")}
-                        )
-                    ),
+                    env={c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(root / "src")},
                 ),
             )
         )
@@ -722,15 +702,11 @@ class TestsFlextInfraSelfFacadeCutover:
                 ],
                 m.Cli.RunRequest(
                     cwd=root,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={
-                                c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(
-                                    root / c.Infra.DEFAULT_SRC_DIR,
-                                ),
-                            },
-                        )
-                    ),
+                    env={
+                        c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(
+                            root / c.Infra.DEFAULT_SRC_DIR,
+                        ),
+                    },
                 ),
             ),
         )

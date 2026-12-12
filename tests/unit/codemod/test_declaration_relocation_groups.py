@@ -146,11 +146,7 @@ class TestsFlextInfraDeclarationRelocationGroups:
                 ),
                 m.Cli.RunRequest(
                     cwd=root,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={"PYTHONPATH": str(package.parent) + ":" + str(root)}
-                        )
-                    ),
+                    env={"PYTHONPATH": str(package.parent) + ":" + str(root)},
                 ),
             )
         )
@@ -215,15 +211,11 @@ class TestsFlextInfraDeclarationRelocationGroups:
                 ),
                 m.Cli.RunRequest(
                     cwd=candidate_root,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={
-                                "PYTHONPATH": str(
-                                    candidate_root / package.parent.relative_to(root)
-                                ),
-                            },
-                        )
-                    ),
+                    env={
+                        "PYTHONPATH": str(
+                            candidate_root / package.parent.relative_to(root)
+                        ),
+                    },
                 ),
             )
             if result.failure:
@@ -272,11 +264,7 @@ class TestsFlextInfraDeclarationRelocationGroups:
                     ),
                     m.Cli.RunRequest(
                         cwd=root,
-                        **dict(
-                            m.Cli.ProcessOptions(
-                                env={"PYTHONPATH": str(package.parent)}
-                            )
-                        ),
+                        env={"PYTHONPATH": str(package.parent)},
                     ),
                 )
             )
@@ -565,11 +553,7 @@ class TestsFlextInfraDeclarationRelocationGroups:
                 ),
                 m.Cli.RunRequest(
                     cwd=root,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={"PYTHONPATH": str(target.parent.parent.parent)}
-                        )
-                    ),
+                    env={"PYTHONPATH": str(target.parent.parent.parent)},
                 ),
             ),
         )
@@ -659,11 +643,7 @@ class TestsFlextInfraDeclarationRelocationGroups:
                 ),
                 m.Cli.RunRequest(
                     cwd=root,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={"PYTHONPATH": str(target.parent.parent.parent)},
-                        )
-                    ),
+                    env={"PYTHONPATH": str(target.parent.parent.parent)},
                 ),
             ),
         )

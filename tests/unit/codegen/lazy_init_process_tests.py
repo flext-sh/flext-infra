@@ -45,7 +45,7 @@ class TestsFlextInfraLazyInitProcessing:
         tm.that(result, eq=0)
         tm.that(content, contains='"m": ".models"')
         tm.that(content, contains="install_lazy_exports(")
-        tm.that(content, contains='__all__ = ("m",)')
+        tm.that(content, contains='__all__ = ("FlextTestsModels", "m")')
         compile(content, "__init__.py", "exec")
 
     @staticmethod

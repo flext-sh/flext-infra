@@ -683,14 +683,10 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
                 m.Cli.RunRequest(
                     check=False,
                     cwd=root,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env=environment,
-                            remove_env_keys=(
-                                *c.Tests.MAKE_ISOLATION_ENV_KEYS,
-                                *((policy.ci.variable,) if context == "all" else ()),
-                            ),
-                        )
+                    env=environment,
+                    remove_env_keys=(
+                        *c.Tests.MAKE_ISOLATION_ENV_KEYS,
+                        *((policy.ci.variable,) if context == "all" else ()),
                     ),
                 ),
             ),

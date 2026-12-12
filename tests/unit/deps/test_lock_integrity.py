@@ -87,10 +87,19 @@ class TestsFlextInfraDepsLockIntegrity:
                 cls,
                 cmd: Sequence[str],
                 request: p.Cli.RunRequest | None = None,
-                **legacy: t.Cli.CliValue | p.Cli.ProcessOptions | Path | None,
             ) -> p.Result[p.Cli.CommandOutput]:
-                declared = tm.not_none(request)
-                calls.append((tuple(cmd), declared.cwd, declared.timeout, declared))
+                calls.append((
+                    tuple(cmd),
+                    request.cwd if request is not None else None,
+                    request.timeout if request is not None else None,
+                    (
+                        m.Cli.ProcessOptions.model_validate(
+                            request, from_attributes=True
+                        )
+                        if request is not None
+                        else None
+                    ),
+                ))
                 return native_failure
 
         return NativeFailureRunner(), calls, native_failure, reader
@@ -122,18 +131,22 @@ class TestsFlextInfraDepsLockIntegrity:
         )
         tm.that(tm.fail(result), eq=tm.fail(failure))
         tm.that(result.error_data, eq=failure.error_data)
-        tm.that(len(calls), eq=1)
-        command, cwd, timeout, request = calls[0]
-        expected = u.Infra.managed_mise_process_options(root)
-        tm.that(command, eq=(str(reader), "-C", str(root), "lock", "--upgrade"))
-        tm.that(cwd, eq=root)
-        tm.that(timeout, eq=c.Infra.TIMEOUT_LONG)
-        declared = m.Cli.RunRequest.model_validate(
-            tm.not_none(request), from_attributes=True
+        tm.that(
+            calls,
+            eq=[
+                (
+                    (str(reader), "-C", str(root), "lock", "--upgrade"),
+                    root,
+                    c.Infra.TIMEOUT_LONG,
+                    m.Cli.RunRequest.model_validate({
+                        **dict(u.Infra.managed_mise_process_options(root)),
+                        "cwd": root,
+                        "timeout": c.Infra.TIMEOUT_LONG,
+                        "output": c.Cli.ProcessOutputMode.INHERIT,
+                    }),
+                )
+            ],
         )
-        tm.that(declared.env, eq=expected.env)
-        tm.that(declared.remove_env_keys, eq=expected.remove_env_keys)
-        tm.that(declared.output, eq=c.Cli.ProcessOutputMode.INHERIT)
         tm.that({path: path.read_bytes() for path in locks}, eq=before)
 
     @staticmethod
@@ -239,12 +252,15 @@ class TestsFlextInfraDepsLockIntegrity:
         observed = tm.ok(
             u.Cli.run(
                 (str(reader), "-C", str(member), "config", "ls", "--json"),
-                m.Cli.RunRequest(
-                    check=False,
-                    cwd=member,
-                    timeout=c.Infra.TIMEOUT_SHORT,
-                    env=tm.not_none(calls[0][3]).env,
-                    remove_env_keys=tm.not_none(calls[0][3]).remove_env_keys,
+                m.Cli.RunRequest.model_validate(
+                    tm.not_none(calls[0][3]), from_attributes=True
+                ).model_copy(
+                    update={
+                        "cwd": member,
+                        "timeout": c.Infra.TIMEOUT_SHORT,
+                        "check": False,
+                        "output": c.Cli.ProcessOutputMode.TEXT,
+                    }
                 ),
             ),
         )

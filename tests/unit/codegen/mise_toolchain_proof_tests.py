@@ -173,19 +173,13 @@ class TestsFlextInfraMiseToolchainProof:
                     check=False,
                     cwd=root,
                     timeout=c.Infra.TIMEOUT_DEFAULT,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={
-                                "MISE_LOCKED": c.ParserBooleanToken.ONE,
-                                c.Infra.MISE_CEILING_PATHS: str(root.parent),
-                                "MISE_CONFIG_DIR": str(tmp_path),
-                                "MISE_SYSTEM_CONFIG_DIR": str(tmp_path),
-                                "MISE_GLOBAL_CONFIG_FILE": str(
-                                    tmp_path / "config.toml"
-                                ),
-                            }
-                        )
-                    ),
+                    env={
+                        "MISE_LOCKED": c.ParserBooleanToken.ONE,
+                        c.Infra.MISE_CEILING_PATHS: str(root.parent),
+                        "MISE_CONFIG_DIR": str(tmp_path),
+                        "MISE_SYSTEM_CONFIG_DIR": str(tmp_path),
+                        "MISE_GLOBAL_CONFIG_FILE": str(tmp_path / "config.toml"),
+                    },
                 ),
             ),
         )

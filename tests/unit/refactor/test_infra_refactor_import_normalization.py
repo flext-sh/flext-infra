@@ -156,9 +156,7 @@ class TestsFlextInfraRefactorImportNormalization(
                 ),
                 m.Cli.RunRequest(
                     cwd=project,
-                    **dict(
-                        m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)})
-                    ),
+                    env={"PYTHONPATH": str(package.parent)},
                 ),
             )
         )
@@ -256,9 +254,7 @@ class TestsFlextInfraRefactorImportNormalization(
                 ),
                 m.Cli.RunRequest(
                     cwd=project,
-                    **dict(
-                        m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)})
-                    ),
+                    env={"PYTHONPATH": str(package.parent)},
                 ),
             )
         )
@@ -433,11 +429,7 @@ class TestsFlextInfraRefactorImportNormalization(
                 ),
                 m.Cli.RunRequest(
                     cwd=project,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={"PYTHONPATH": str(package.parent)},
-                        )
-                    ),
+                    env={"PYTHONPATH": str(package.parent)},
                 ),
             ),
         )
@@ -479,9 +471,7 @@ class TestsFlextInfraRefactorImportNormalization(
                 ),
                 m.Cli.RunRequest(
                     cwd=project,
-                    **dict(
-                        m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)})
-                    ),
+                    env={"PYTHONPATH": str(package.parent)},
                 ),
             ),
         )
@@ -530,9 +520,7 @@ class TestsFlextInfraRefactorImportNormalization(
                 ),
                 m.Cli.RunRequest(
                     cwd=project,
-                    **dict(
-                        m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)})
-                    ),
+                    env={"PYTHONPATH": str(package.parent)},
                 ),
             ),
         )
@@ -579,9 +567,7 @@ class TestsFlextInfraRefactorImportNormalization(
                 ),
                 m.Cli.RunRequest(
                     cwd=project,
-                    **dict(
-                        m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)})
-                    ),
+                    env={"PYTHONPATH": str(package.parent)},
                 ),
             ),
         )
@@ -623,9 +609,7 @@ class TestsFlextInfraRefactorImportNormalization(
                 ),
                 m.Cli.RunRequest(
                     cwd=project,
-                    **dict(
-                        m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)})
-                    ),
+                    env={"PYTHONPATH": str(package.parent)},
                 ),
             ),
         )

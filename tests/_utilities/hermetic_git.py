@@ -106,19 +106,12 @@ class TestsFlextInfraUtilitiesHermeticGit:
             m.Cli.RunRequest(
                 check=False,
                 cwd=root,
-                **dict(
-                    m.Cli.ProcessOptions(
-                        env={
-                            **(git_environment or {}),
-                            "GIT_ALLOW_PROTOCOL": "file",
-                            "UV_NO_GITHUB_FAST_PATH": c.ParserBooleanToken.ONE,
-                        },
-                        remove_env_keys=(
-                            *c.Tests.MAKE_ISOLATION_ENV_KEYS,
-                            "UV_OFFLINE",
-                        ),
-                    )
-                ),
+                env={
+                    **(git_environment or {}),
+                    "GIT_ALLOW_PROTOCOL": "file",
+                    "UV_NO_GITHUB_FAST_PATH": c.ParserBooleanToken.ONE,
+                },
+                remove_env_keys=(*c.Tests.MAKE_ISOLATION_ENV_KEYS, "UV_OFFLINE"),
             ),
         )
 
@@ -159,6 +152,7 @@ class TestsFlextInfraUtilitiesHermeticGit:
 
         """
         url, _branch, sha = source
+        launch = m.Cli.ProcessOptions.model_validate(options, from_attributes=True)
         tm.ok(
             u.Cli.run(
                 [
@@ -168,17 +162,19 @@ class TestsFlextInfraUtilitiesHermeticGit:
                     url,
                     str(repository),
                 ],
-                m.Cli.RunRequest.model_validate(
-                    options, from_attributes=True
-                ).model_copy(update={"cwd": repository.parent}),
+                m.Cli.RunRequest.model_validate({
+                    **dict(launch),
+                    "cwd": repository.parent,
+                }),
             ).map(lambda _: True),
         )
         tm.ok(
             u.Cli.run(
                 [c.Infra.GIT, "checkout", "--detach", sha],
-                m.Cli.RunRequest.model_validate(
-                    options, from_attributes=True
-                ).model_copy(update={"cwd": repository}),
+                m.Cli.RunRequest.model_validate({
+                    **dict(launch),
+                    "cwd": repository,
+                }),
             ).map(lambda _: True),
         )
         return tm.ok(u.Infra.git_identity(m.Infra.GitRepoRequest(repo_root=repository)))
@@ -472,13 +468,7 @@ class TestsFlextInfraUtilitiesHermeticGit:
                     m.Cli.RunRequest(
                         check=False,
                         cwd=database,
-                        **dict(
-                            m.Cli.ProcessOptions(
-                                input_data="".join(
-                                    f"{sha}^{{commit}}\n" for sha in pending
-                                ),
-                            )
-                        ),
+                        input_data="".join(f"{sha}^{{commit}}\n" for sha in pending),
                     ),
                 ),
             )

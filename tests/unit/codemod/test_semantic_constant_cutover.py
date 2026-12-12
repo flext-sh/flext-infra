@@ -305,13 +305,7 @@ class TestsFlextInfraSemanticConstantCutover:
                 m.Cli.RunRequest(
                     check=False,
                     cwd=root,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={
-                                c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(package.parent)
-                            }
-                        )
-                    ),
+                    env={c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(package.parent)},
                 ),
             )
         )

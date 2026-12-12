@@ -263,10 +263,10 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
         native = u.Cli.run(
             command,
             m.Cli.RunRequest(
-                cwd=root,
                 check=False,
                 output=c.Cli.ProcessOutputMode.FILE,
                 output_file=report_root / "execution.log",
+                cwd=root,
                 # A profiled capture profiles the captured check command itself.
                 live=True,
                 env=(
@@ -998,7 +998,8 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
         run = u.Cli.run(
             ("git", *arguments),
             m.Cli.RunRequest(
-                cwd=root, timeout=settings.Infra.git_command_timeout_seconds
+                cwd=root,
+                timeout=settings.Infra.git_command_timeout_seconds,
             ),
         )
         return r[str].from_failure(run) if run.failure else r[str].ok(run.value.stdout)

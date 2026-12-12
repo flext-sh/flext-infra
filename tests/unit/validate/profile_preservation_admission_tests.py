@@ -93,11 +93,7 @@ class TestsFlextInfraProfilePreservationAdmission:
                 m.Cli.RunRequest(
                     check=False,
                     cwd=tmp_path,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={c.Infra.PYTEST_PROFILE_CHILD_ROOT_ENV: str(root)}
-                        )
-                    ),
+                    env={c.Infra.PYTEST_PROFILE_CHILD_ROOT_ENV: str(root)},
                 ),
             )
         )

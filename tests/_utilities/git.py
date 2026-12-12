@@ -63,11 +63,7 @@ class TestsFlextInfraUtilitiesGit:
         arguments = (
             ("switch", branch) if local_exists else ("switch", "--create", branch)
         )
-        tm.ok(
-            u.Cli.run([c.Infra.GIT, *arguments], m.Cli.RunRequest(cwd=repo_root)).map(
-                lambda _: True
-            )
-        )
+        tm.ok(u.Cli.run([c.Infra.GIT, *arguments], m.Cli.RunRequest(cwd=repo_root)))
         return branch
 
     @staticmethod
@@ -225,12 +221,8 @@ class TestsFlextInfraUtilitiesGit:
                 [c.Infra.GIT, *command],
                 m.Cli.RunRequest(
                     cwd=repo_root,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env=overrides,
-                            remove_env_keys=TestsFlextInfraUtilitiesGit.isolated_git_keys(),
-                        )
-                    ),
+                    env=overrides,
+                    remove_env_keys=TestsFlextInfraUtilitiesGit.isolated_git_keys(),
                 ),
             ).map(lambda _: True),
         )

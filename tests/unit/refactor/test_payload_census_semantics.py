@@ -157,10 +157,7 @@ class TestsFlextInfraPayloadCensusSemantics:
                             "assert left().model_dump() == right().model_dump()"
                         ),
                     ),
-                    m.Cli.RunRequest(
-                        cwd=root,
-                        **dict(m.Cli.ProcessOptions(env={"PYTHONPATH": str(root)})),
-                    ),
+                    m.Cli.RunRequest(cwd=root, env={"PYTHONPATH": str(root)}),
                 ),
             )
             tm.ok(u.Cli.process_succeeded(observed.outcome))

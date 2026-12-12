@@ -98,23 +98,13 @@ invalid:
       cwd=root,
   )
 - |
-  from flext_cli import m, u
-  outcome = u.Cli.run(command, cwd=root)
-- |
-  from flext_cli import m, u
-  outcome = u.Cli.run(command, timeout=30)
-- |
-  from flext_cli import m, u
-  outcome = u.Cli.run(command, options=m.Cli.ProcessOptions(env=environment), cwd=root)
-- |
-  from flext_cli import m, u
-  outcome = u.Cli.run(command, cwd=root, timeout=30, options=m.Cli.ProcessOptions())
-- |
-  from flext_cli import m, u
-  outcome = u.Cli.run_checked(command, options=launch_options)
-- |
-  from flext_cli import m, u
-  outcome = u.Cli.run_raw(command, cwd=root, options=m.Cli.ProcessOptions(**launch))
-- |
-  from flext_cli import m, u
-  outcome = u.Cli.run(command, options=launch_options)
+  from flext_cli import u
+  # a trailing comma after the last launch field must not become `...,, ...`
+  outcome = u.Cli.run_bytes(
+      command,
+      cwd=root,
+      options=m.Cli.ProcessOptions(
+          input_data=payload,
+      ),
+      timeout=30,
+  )

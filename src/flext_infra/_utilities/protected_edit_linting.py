@@ -858,12 +858,8 @@ class FlextInfraUtilitiesProtectedEditLinting:
                 ),
                 m.Cli.RunRequest(
                     cwd=project,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env=cls._ruff_environment(),
-                            remove_env_keys=cls._COMMAND_ENV_REMOVE_KEYS,
-                        )
-                    ),
+                    env=cls._ruff_environment(),
+                    remove_env_keys=cls._COMMAND_ENV_REMOVE_KEYS,
                     timeout=cls._gate_deadline(),
                 ),
             ).map(lambda _: True)
@@ -908,13 +904,9 @@ class FlextInfraUtilitiesProtectedEditLinting:
             m.Cli.RunRequest(
                 check=False,
                 cwd=command_cwd,
-                **dict(
-                    m.Cli.ProcessOptions(
-                        env=environment,
-                        remove_env_keys=cls._COMMAND_ENV_REMOVE_KEYS,
-                        input_data=source,
-                    )
-                ),
+                env=environment,
+                remove_env_keys=cls._COMMAND_ENV_REMOVE_KEYS,
+                input_data=source,
                 timeout=cls._gate_deadline(),
             ),
         )
@@ -1557,13 +1549,9 @@ class FlextInfraUtilitiesProtectedEditLinting:
             m.Cli.RunRequest(
                 check=False,
                 cwd=command_cwd,
-                **dict(
-                    m.Cli.ProcessOptions(
-                        env=environment,
-                        remove_env_keys=cls._COMMAND_ENV_REMOVE_KEYS,
-                        input_data=source,
-                    )
-                ),
+                env=environment,
+                remove_env_keys=cls._COMMAND_ENV_REMOVE_KEYS,
+                input_data=source,
                 timeout=cls._gate_deadline(),
             ),
         )

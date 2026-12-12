@@ -73,9 +73,7 @@ class TestsFlextInfraAttributeReadProofs:
                 m.Cli.RunRequest(
                     cwd=root,
                     timeout=c.Infra.TIMEOUT_SHORT,
-                    **dict(
-                        m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)})
-                    ),
+                    env={"PYTHONPATH": str(package.parent)},
                 ),
             )
         )

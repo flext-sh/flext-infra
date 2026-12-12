@@ -73,7 +73,7 @@ class TestsFlextInfraConstantDeclarations:
                     cwd=root,
                     env={"PYTHONPATH": str(package.parent)},
                 ),
-            )
+            ).map(lambda output: output.stdout.strip()),
         )
 
     @staticmethod

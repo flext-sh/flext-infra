@@ -666,23 +666,18 @@ class TestsFlextInfraPytestFullInventory:
                 m.Cli.RunRequest(
                     check=False,
                     cwd=project,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={
-                                c.Infra.PYTEST_ENV_REPOSITORY_ROOT: str(project),
-                                c.Infra.PYTEST_ENV_TARGET: str(runner.target),
-                                c.Infra.PYTEST_ENV_TARGET_SELECTION: "",
-                                c.Infra.PYTEST_ENV_REPORTS: str(runner.reports),
-                                "FLEXT_INFRA_PROFILE": c.ParserBooleanToken.TRUE,
-                            },
-                            deadline=m.Cli.ProcessDeadline(
-                                expires_at_monotonic=(
-                                    runner.started_at_monotonic
-                                    + policy.run_timeout_seconds
-                                ),
-                                termination_grace_seconds=policy.termination_grace_seconds,
-                            ),
-                        )
+                    env={
+                        c.Infra.PYTEST_ENV_REPOSITORY_ROOT: str(project),
+                        c.Infra.PYTEST_ENV_TARGET: str(runner.target),
+                        c.Infra.PYTEST_ENV_TARGET_SELECTION: "",
+                        c.Infra.PYTEST_ENV_REPORTS: str(runner.reports),
+                        "FLEXT_INFRA_PROFILE": c.ParserBooleanToken.TRUE,
+                    },
+                    deadline=m.Cli.ProcessDeadline(
+                        expires_at_monotonic=(
+                            runner.started_at_monotonic + policy.run_timeout_seconds
+                        ),
+                        termination_grace_seconds=policy.termination_grace_seconds,
                     ),
                 ),
             ),

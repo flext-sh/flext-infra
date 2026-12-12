@@ -727,9 +727,7 @@ class TestsFlextInfraCodegenConform:
             [sys.executable, "-m", package_name, "ping"],
             m.Cli.RunRequest(
                 cwd=root,
-                **dict(
-                    m.Cli.ProcessOptions(env={**os.environ, "PYTHONPATH": pythonpath})
-                ),
+                env={**os.environ, "PYTHONPATH": pythonpath},
                 timeout=c.Infra.TIMEOUT_DEFAULT,
             ),
         ).map(lambda output: output.stdout.strip())

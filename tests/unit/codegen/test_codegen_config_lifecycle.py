@@ -346,9 +346,7 @@ print(
             u.Cli.run(
                 [str(u.Infra.runtime_python(root)), "-c", script],
                 m.Cli.RunRequest(
-                    check=False,
-                    cwd=root,
-                    **dict(m.Cli.ProcessOptions(remove_env_keys=(c.ENV_FILE_ENV_VAR,))),
+                    check=False, cwd=root, remove_env_keys=(c.ENV_FILE_ENV_VAR,)
                 ),
             ),
         )

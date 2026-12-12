@@ -30,7 +30,6 @@ class TestsFlextInfraSmellsGate:
             cls,
             cmd: Sequence[str],
             request: p.Cli.RunRequest | None = None,
-            **legacy: t.Cli.CliValue | p.Cli.ProcessOptions | Path | None,
         ) -> p.Result[p.Cli.CommandOutput]:
             """Retain the scanner streams and the supervisor's real signal status.
 
@@ -52,7 +51,6 @@ class TestsFlextInfraSmellsGate:
                     *cmd,
                 ),
                 request,
-                **legacy,
             )
 
     @u.Tests.fixture
@@ -84,8 +82,9 @@ class TestsFlextInfraSmellsGate:
         """
         output = tm.ok(
             u.Cli.run(
-                [c.Infra.QLTY_BINARY, "config", "show"], m.Cli.RunRequest(cwd=root)
-            )
+                [c.Infra.QLTY_BINARY, "config", "show"],
+                m.Cli.RunRequest(cwd=root),
+            ),
         )
         path = root / "effective-qlty.yaml"
         path.write_text(output.stdout, encoding=c.DEFAULT_ENCODING)

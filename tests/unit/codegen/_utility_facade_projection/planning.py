@@ -248,18 +248,12 @@ class UtilityFacadePlanning(UtilityFacadePublication):
                 m.Cli.RunRequest(
                     check=False,
                     cwd=candidate,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={
-                                "PYTHONPATH": os.pathsep.join(
-                                    str(
-                                        candidate / layout.src_dir.relative_to(tmp_path)
-                                    )
-                                    for layout in layouts
-                                ),
-                            },
-                        )
-                    ),
+                    env={
+                        "PYTHONPATH": os.pathsep.join(
+                            str(candidate / layout.src_dir.relative_to(tmp_path))
+                            for layout in layouts
+                        ),
+                    },
                 ),
             ),
         )
@@ -293,14 +287,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
                     "-c",
                     "from flext_sample.constants import c\nprint(c.Sample.value)\n",
                 ),
-                m.Cli.RunRequest(
-                    check=False,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={"PYTHONPATH": str(package.parent)},
-                        )
-                    ),
-                ),
+                m.Cli.RunRequest(check=False, env={"PYTHONPATH": str(package.parent)}),
             ),
         )
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
@@ -424,11 +411,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
                     ),
                 ),
                 m.Cli.RunRequest(
-                    check=False,
-                    cwd=root,
-                    **dict(
-                        m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)})
-                    ),
+                    check=False, cwd=root, env={"PYTHONPATH": str(package.parent)}
                 ),
             ),
         )
@@ -526,15 +509,11 @@ class UtilityFacadePlanning(UtilityFacadePublication):
                 m.Cli.RunRequest(
                     check=False,
                     cwd=package.parent.parent,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={
-                                "PYTHONPATH": os.pathsep.join(
-                                    (str(package.parent), str(foreign.parent)),
-                                ),
-                            },
-                        )
-                    ),
+                    env={
+                        "PYTHONPATH": os.pathsep.join(
+                            (str(package.parent), str(foreign.parent)),
+                        ),
+                    },
                 ),
             ),
         )
@@ -571,14 +550,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
         output = tm.ok(
             u.Cli.run(
                 (sys.executable, "-c", "import flext_sample.consumer"),
-                m.Cli.RunRequest(
-                    check=False,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={"PYTHONPATH": str(package.parent)},
-                        )
-                    ),
-                ),
+                m.Cli.RunRequest(check=False, env={"PYTHONPATH": str(package.parent)}),
             ),
         )
         tm.fail(u.Cli.process_succeeded(output.outcome))
@@ -643,11 +615,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
                     "from flext_sample import u\nprint(u.Sample.read())\n",
                 ),
                 m.Cli.RunRequest(
-                    check=False,
-                    cwd=root,
-                    **dict(
-                        m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)})
-                    ),
+                    check=False, cwd=root, env={"PYTHONPATH": str(package.parent)}
                 ),
             )
         )
@@ -1113,14 +1081,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
                         "print(t.Sample.Name.__value__.__name__)\n"
                     ),
                 ),
-                m.Cli.RunRequest(
-                    check=False,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={"PYTHONPATH": str(package.parent)},
-                        )
-                    ),
-                ),
+                m.Cli.RunRequest(check=False, env={"PYTHONPATH": str(package.parent)}),
             ),
         )
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)

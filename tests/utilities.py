@@ -338,7 +338,7 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
                         c.ParserBooleanToken.TRUE,
                     ],
                     m.Cli.RunRequest(cwd=project_root),
-                ),
+                ).map(lambda _: True),
             )
             tm.ok(
                 u.Cli.run(
@@ -349,7 +349,7 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
                         baseline,
                     ],
                     m.Cli.RunRequest(cwd=project_root),
-                ),
+                ).map(lambda _: True),
             )
             repository_root = project_root
             workspace = u.Tests.workspace_spec(
@@ -464,7 +464,7 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
                     u.Cli.run(
                         ["direnv", "allow", str(project_root)],
                         m.Cli.RunRequest(cwd=project_root),
-                    ),
+                    ).map(lambda _: True),
                 )
             return project_root, repository_root
 
@@ -504,7 +504,7 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
                         c.ParserBooleanToken.TRUE,
                     ],
                     m.Cli.RunRequest(cwd=root),
-                ),
+                ).map(lambda _: True),
             )
             tm.that((root / ".venv").exists(), truth=False)
             return root

@@ -51,12 +51,12 @@ class TestsFlextInfraMiseToolchainRepair:
         generated = tm.ok(
             u.Cli.run(
                 (str(reader), "-C", str(tmp_path), "lock"),
-                m.Cli.RunRequest(
-                    check=False,
-                    cwd=tmp_path,
-                    timeout=c.Infra.TIMEOUT_LONG,
+                m.Cli.RunRequest.model_validate({
                     **dict(options),
-                ),
+                    "cwd": tmp_path,
+                    "timeout": c.Infra.TIMEOUT_LONG,
+                    "check": False,
+                }),
             ),
         )
         tm.that(
@@ -105,15 +105,11 @@ class TestsFlextInfraMiseToolchainRepair:
                     check=False,
                     cwd=tmp_path,
                     timeout=c.Infra.TIMEOUT_LONG,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={
-                                **tm.not_none(options.env),
-                                "MISE_OVERRIDE_CONFIG_FILENAMES": str(foreign),
-                                "MISE_SYSTEM_CONFIG_FILE": str(foreign),
-                            },
-                        )
-                    ),
+                    env={
+                        **tm.not_none(options.env),
+                        "MISE_OVERRIDE_CONFIG_FILENAMES": str(foreign),
+                        "MISE_SYSTEM_CONFIG_FILE": str(foreign),
+                    },
                 ),
             ),
         )
@@ -139,12 +135,12 @@ class TestsFlextInfraMiseToolchainRepair:
         verified = tm.ok(
             u.Cli.run(
                 (str(reader), "-C", str(tmp_path), "lock", "--check"),
-                m.Cli.RunRequest(
-                    check=False,
-                    cwd=tmp_path,
-                    timeout=c.Infra.TIMEOUT_LONG,
+                m.Cli.RunRequest.model_validate({
                     **dict(options),
-                ),
+                    "cwd": tmp_path,
+                    "timeout": c.Infra.TIMEOUT_LONG,
+                    "check": False,
+                }),
             ),
         )
         tm.that(
@@ -206,7 +202,7 @@ class TestsFlextInfraMiseToolchainRepair:
                     check=False,
                     cwd=root,
                     timeout=c.Infra.TIMEOUT_SHORT,
-                    **dict(m.Cli.ProcessOptions(env={name: c.Infra.UV})),
+                    env={name: c.Infra.UV},
                 ),
             ),
         )
@@ -250,12 +246,8 @@ class TestsFlextInfraMiseToolchainRepair:
                     check=False,
                     cwd=root,
                     timeout=c.Infra.TIMEOUT_SHORT,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={name: unknown} if selected else {},
-                            remove_env_keys=() if selected else (name,),
-                        )
-                    ),
+                    env={name: unknown} if selected else {},
+                    remove_env_keys=() if selected else (name,),
                 ),
             ),
         )

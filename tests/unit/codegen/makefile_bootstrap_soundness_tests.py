@@ -301,7 +301,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
             tm.ok(
                 u.Cli.run(
                     ["mise", "trust", str(project / c.Infra.MISE_TOML_FILENAME)],
-                    m.Cli.RunRequest(**dict(m.Cli.ProcessOptions(env=native_env))),
+                    m.Cli.RunRequest(env=native_env),
                 ).map(lambda _: True),
             )
         lock_paths = tuple(
@@ -415,12 +415,8 @@ class TestsFlextInfraMakefileBootstrapSoundness:
                 m.Cli.RunRequest(
                     check=False,
                     cwd=caller,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env=context_env,
-                            remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
-                        )
-                    ),
+                    env=context_env,
+                    remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                 ),
             ),
         )
@@ -475,9 +471,14 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         created = tm.ok(
             u.Cli.run(
                 [str(binary), "venv", "--python", sys.executable, str(environment)],
-                m.Cli.RunRequest.model_validate(
-                    native_options, from_attributes=True
-                ).model_copy(update={"check": False, "cwd": environment.parent}),
+                m.Cli.RunRequest.model_validate({
+                    **dict(
+                        m.Cli.ProcessOptions.model_validate(
+                            native_options, from_attributes=True
+                        )
+                    ),
+                    "cwd": environment.parent,
+                }),
             ),
         )
         tm.that(
@@ -522,12 +523,8 @@ class TestsFlextInfraMakefileBootstrapSoundness:
                 m.Cli.RunRequest(
                     check=False,
                     cwd=cwd,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env=env,
-                            remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
-                        )
-                    ),
+                    env=env,
+                    remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                 ),
             ),
         )
@@ -686,7 +683,10 @@ class TestsFlextInfraMakefileBootstrapSoundness:
             tm.ok(
                 u.Cli.run(
                     [str(binary), "workspace", "dir", "--project", str(project)],
-                    m.Cli.RunRequest(cwd=project, **dict(native_options)),
+                    m.Cli.RunRequest.model_validate({
+                        **dict(native_options),
+                        "cwd": project,
+                    }),
                 ).map(lambda output: output.stdout.strip()),
             ).strip(),
         ).resolve()
@@ -695,7 +695,10 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         provisioned = tm.ok(
             u.Cli.run(
                 [str(binary), "venv", "--python", sys.executable, str(environment)],
-                m.Cli.RunRequest(check=False, cwd=project, **dict(native_options)),
+                m.Cli.RunRequest.model_validate({
+                    **dict(native_options),
+                    "cwd": project,
+                }),
             ),
         )
         tm.that(
@@ -793,11 +796,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
                 m.Cli.RunRequest(
                     check=False,
                     cwd=boundary,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
-                        )
-                    ),
+                    remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                 ),
             ),
         )
@@ -893,7 +892,10 @@ class TestsFlextInfraMakefileBootstrapSoundness:
             tm.ok(
                 u.Cli.run(
                     [str(binary), "workspace", "dir", "--project", str(member)],
-                    m.Cli.RunRequest(cwd=member, **dict(native_options)),
+                    m.Cli.RunRequest.model_validate({
+                        **dict(native_options),
+                        "cwd": member,
+                    }),
                 ).map(lambda output: output.stdout.strip()),
             ).strip(),
         ).resolve()
@@ -908,7 +910,10 @@ class TestsFlextInfraMakefileBootstrapSoundness:
                     sys.executable,
                     str(environment),
                 ],
-                m.Cli.RunRequest(check=False, cwd=root, **dict(native_options)),
+                m.Cli.RunRequest.model_validate({
+                    **dict(native_options),
+                    "cwd": root,
+                }),
             ),
         )
         tm.that(

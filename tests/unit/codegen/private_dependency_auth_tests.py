@@ -214,15 +214,11 @@ class TestsFlextInfraCodegenPrivateDependencyAuth:
                 m.Cli.RunRequest(
                     check=False,
                     cwd=root,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={
-                                **environment,
-                                "GITHUB_ENV": str(github_env),
-                                "GITHUB_REPOSITORY_OWNER": cls._OWNER,
-                            },
-                        )
-                    ),
+                    env={
+                        **environment,
+                        "GITHUB_ENV": str(github_env),
+                        "GITHUB_REPOSITORY_OWNER": cls._OWNER,
+                    },
                 ),
             ),
         )
@@ -248,9 +244,7 @@ class TestsFlextInfraCodegenPrivateDependencyAuth:
         return tm.ok(
             u.Cli.run(
                 (c.Infra.GIT, "config", "--get-urlmatch", "http.extraheader", url),
-                m.Cli.RunRequest(
-                    check=False, cwd=root, **dict(m.Cli.ProcessOptions(env=environment))
-                ),
+                m.Cli.RunRequest(check=False, cwd=root, env=environment),
             ),
         )
 

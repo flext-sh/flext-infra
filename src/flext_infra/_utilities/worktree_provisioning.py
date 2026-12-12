@@ -135,11 +135,7 @@ class FlextInfraWorktreeProvisioning:
             m.Cli.RunRequest(
                 output=c.Cli.ProcessOutputMode.INHERIT,
                 cwd=lane,
-                **dict(
-                    m.Cli.ProcessOptions(
-                        remove_env_keys=c.Infra.ORCHESTRATOR_REMOVE_ENV_KEYS,
-                    )
-                ),
+                remove_env_keys=c.Infra.ORCHESTRATOR_REMOVE_ENV_KEYS,
             ),
         )
         if setup.failure:

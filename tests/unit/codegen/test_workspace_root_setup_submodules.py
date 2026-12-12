@@ -46,9 +46,7 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
         return tm.ok(
             u.Cli.run(
                 [native_make, *args],
-                m.Cli.RunRequest(
-                    check=False, cwd=workspace, **dict(m.Cli.ProcessOptions(env=env))
-                ),
+                m.Cli.RunRequest(check=False, cwd=workspace, env=env),
             ),
         )
 

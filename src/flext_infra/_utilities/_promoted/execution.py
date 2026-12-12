@@ -94,14 +94,10 @@ class FlextInfraUtilitiesPromotedExecution(FlextInfraUtilitiesPromotedInvocation
         result = u.Cli.run(
             argv,
             m.Cli.RunRequest(
-                check=False,
                 cwd=project_root,
-                **dict(
-                    m.Cli.ProcessOptions(
-                        env=env,
-                        remove_env_keys=(c.Infra.ORCHESTRATOR_ENV_PYTHONPATH,),
-                    )
-                ),
+                env=env,
+                remove_env_keys=(c.Infra.ORCHESTRATOR_ENV_PYTHONPATH,),
+                check=False,
                 output=c.Cli.ProcessOutputMode.INHERIT,
             ),
         )

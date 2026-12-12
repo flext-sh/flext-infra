@@ -158,15 +158,11 @@ class TestsFlextInfraBindingInstall:
                 m.Cli.RunRequest(
                     check=False,
                     cwd=context,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={"PYTHONPATH": str(checkout / c.Infra.DEFAULT_SRC_DIR)},
-                            remove_env_keys=(
-                                "VIRTUAL_ENV",
-                                "UV_PROJECT",
-                                "UV_PROJECT_ENVIRONMENT",
-                            ),
-                        )
+                    env={"PYTHONPATH": str(checkout / c.Infra.DEFAULT_SRC_DIR)},
+                    remove_env_keys=(
+                        "VIRTUAL_ENV",
+                        "UV_PROJECT",
+                        "UV_PROJECT_ENVIRONMENT",
                     ),
                 ),
             ),

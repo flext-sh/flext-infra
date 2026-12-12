@@ -57,12 +57,8 @@ class FlextInfraWorkspaceLockCompleteness:
             ),
             m.Cli.RunRequest(
                 cwd=selected.runtime_root,
-                **dict(
-                    m.Cli.ProcessOptions(
-                        env={"MISE_AUTO_INSTALL": c.ParserBooleanToken.ZERO},
-                        remove_env_keys=config.Infra.codegen.make.native_environment_unset,
-                    )
-                ),
+                env={"MISE_AUTO_INSTALL": c.ParserBooleanToken.ZERO},
+                remove_env_keys=config.Infra.codegen.make.native_environment_unset,
                 timeout=c.Infra.TIMEOUT_LONG,
             ),
         ).map(lambda _: True)

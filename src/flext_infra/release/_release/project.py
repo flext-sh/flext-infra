@@ -237,19 +237,15 @@ class FlextInfraReleaseReleaseProject(FlextInfraReleaseReleaseMetadata):
             m.Cli.RunRequest(
                 check=False,
                 timeout=c.Infra.TIMEOUT_LONG,
-                **dict(
-                    m.Cli.ProcessOptions(
-                        env={
-                            c.Infra.SOURCE_DATE_EPOCH: str(source_date_epoch),
-                            c.Infra.UV_HTTP_CONNECT_TIMEOUT: (
-                                c.Infra.UV_RELEASE_HTTP_CONNECT_TIMEOUT
-                            ),
-                            c.Infra.UV_HTTP_TIMEOUT: c.Infra.UV_RELEASE_HTTP_TIMEOUT,
-                            c.Infra.UV_HTTP_RETRIES: c.Infra.UV_RELEASE_HTTP_RETRIES,
-                        },
-                        remove_env_keys=c.Infra.UV_RELEASE_POLICY_ENV_KEYS,
-                    )
-                ),
+                env={
+                    c.Infra.SOURCE_DATE_EPOCH: str(source_date_epoch),
+                    c.Infra.UV_HTTP_CONNECT_TIMEOUT: (
+                        c.Infra.UV_RELEASE_HTTP_CONNECT_TIMEOUT
+                    ),
+                    c.Infra.UV_HTTP_TIMEOUT: c.Infra.UV_RELEASE_HTTP_TIMEOUT,
+                    c.Infra.UV_HTTP_RETRIES: c.Infra.UV_RELEASE_HTTP_RETRIES,
+                },
+                remove_env_keys=c.Infra.UV_RELEASE_POLICY_ENV_KEYS,
             ),
         )
 

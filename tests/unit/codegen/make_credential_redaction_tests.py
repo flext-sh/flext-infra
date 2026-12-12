@@ -47,9 +47,7 @@ class TestsFlextInfraMakeCredentialRedaction:
                     f"url.{credential_url}.insteadOf",
                     "https://github.com/",
                 ),
-                m.Cli.RunRequest(
-                    check=False, cwd=root, **dict(m.Cli.ProcessOptions(env=environment))
-                ),
+                m.Cli.RunRequest(check=False, cwd=root, env=environment),
             ),
         )
         tm.ok(u.Cli.process_succeeded(configured.outcome))

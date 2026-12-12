@@ -131,10 +131,7 @@ class TestsFlextInfraCodegenMakeContracts:
         )
         outcome = u.Cli.run(
             ["make", "-C", str(root), "help"],
-            m.Cli.RunRequest(
-                check=False,
-                **dict(m.Cli.ProcessOptions(remove_env_keys=("MAKEFLAGS",))),
-            ),
+            m.Cli.RunRequest(check=False, remove_env_keys=("MAKEFLAGS",)),
         )
         output = tm.ok(outcome)
         tm.that(output.stderr, eq="")

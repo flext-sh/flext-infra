@@ -555,15 +555,11 @@ class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
                 m.Cli.RunRequest(
                     check=False,
                     cwd=tmp_path,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={
-                                "GIT_CONFIG_GLOBAL": str(isolated),
-                                "GIT_CONFIG_SYSTEM": str(isolated),
-                            },
-                            remove_env_keys=u.Tests.isolated_git_keys(),
-                        )
-                    ),
+                    env={
+                        "GIT_CONFIG_GLOBAL": str(isolated),
+                        "GIT_CONFIG_SYSTEM": str(isolated),
+                    },
+                    remove_env_keys=u.Tests.isolated_git_keys(),
                 ),
             ),
         )

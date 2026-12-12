@@ -49,11 +49,11 @@ class TestsFlextInfraPytestConfigReceipts:
         )
         if publication == "lazy":
             (package / c.Infra.INIT_PY).write_text(
-                "from flext_core import install_lazy_exports\n\n"
-                "lazy_imports = {'config': '.owner_config'}\n"
-                "install_lazy_exports(\n"
-                "    __name__, globals(), lazy_imports, deferred_members=('config',)\n"
-                ")\n",
+                "from flext_core.lazy import install_lazy_exports\n\n"
+                "_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = "
+                "{'config': '.owner_config'}\n"
+                "__all__ = ('config',)\n\n"
+                "install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)\n",
                 encoding=c.DEFAULT_ENCODING,
             )
         pytester.syspathinsert(source)

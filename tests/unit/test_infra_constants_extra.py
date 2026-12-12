@@ -56,9 +56,7 @@ class TestsFlextInfraConstantsInfraExtra:
                     ),
                 ),
                 m.Cli.RunRequest(
-                    check=False,
-                    cwd=tmp_path,
-                    **dict(m.Cli.ProcessOptions(env={"PYTHONPATH": str(tmp_path)})),
+                    check=False, cwd=tmp_path, env={"PYTHONPATH": str(tmp_path)}
                 ),
             )
         )
@@ -136,11 +134,7 @@ class TestsFlextInfraConstantsInfraExtra:
                     ),
                 ),
                 m.Cli.RunRequest(
-                    check=False,
-                    cwd=root,
-                    **dict(
-                        m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)})
-                    ),
+                    check=False, cwd=root, env={"PYTHONPATH": str(package.parent)}
                 ),
             )
         )

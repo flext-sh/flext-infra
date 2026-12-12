@@ -254,7 +254,15 @@ class TestsFlextInfraWorkspaceCheckCli:
         historical.write_text("Unowned history.\n", encoding="utf-8")
         if parallel:
             with u.Infra.bounded_pool(2, items=2) as pool:
-                futures = [pool.submit(u.Cli.run, command) for _ in range(2)]
+                futures = [
+                    pool.submit(
+                        lambda: u.Cli.run(
+                            command,
+                            m.Cli.RunRequest(check=False),
+                        ),
+                    )
+                    for _ in range(2)
+                ]
                 outputs = [tm.ok(future.result()) for future in futures]
         else:
             outputs = [

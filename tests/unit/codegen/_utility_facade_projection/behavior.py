@@ -104,11 +104,7 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
                     ),
                 ),
                 m.Cli.RunRequest(
-                    check=False,
-                    cwd=root,
-                    **dict(
-                        m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)})
-                    ),
+                    check=False, cwd=root, env={"PYTHONPATH": str(package.parent)}
                 ),
             ),
         )
@@ -287,9 +283,7 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
                     + "print('scoped')\n",
                 ),
                 m.Cli.RunRequest(
-                    check=False,
-                    cwd=root,
-                    **dict(m.Cli.ProcessOptions(env={"PYTHONPATH": str(first.parent)})),
+                    check=False, cwd=root, env={"PYTHONPATH": str(first.parent)}
                 ),
             )
         )
@@ -357,11 +351,7 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
                     ),
                 ),
                 m.Cli.RunRequest(
-                    check=False,
-                    cwd=root,
-                    **dict(
-                        m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)})
-                    ),
+                    check=False, cwd=root, env={"PYTHONPATH": str(package.parent)}
                 ),
             )
         )
@@ -506,11 +496,7 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
                     ),
                 ),
                 m.Cli.RunRequest(
-                    check=False,
-                    cwd=root,
-                    **dict(
-                        m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)})
-                    ),
+                    check=False, cwd=root, env={"PYTHONPATH": str(package.parent)}
                 ),
             )
         )
@@ -588,11 +574,7 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
                     ),
                 ),
                 m.Cli.RunRequest(
-                    check=False,
-                    cwd=root,
-                    **dict(
-                        m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)})
-                    ),
+                    check=False, cwd=root, env={"PYTHONPATH": str(package.parent)}
                 ),
             )
         )
@@ -683,11 +665,7 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
                     ),
                 ),
                 m.Cli.RunRequest(
-                    check=False,
-                    cwd=root,
-                    **dict(
-                        m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)})
-                    ),
+                    check=False, cwd=root, env={"PYTHONPATH": str(package.parent)}
                 ),
             )
         )

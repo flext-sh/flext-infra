@@ -364,9 +364,7 @@ class TestsFlextInfraCodegenMain:
             # the message, not the terminal the suite happens to run in.
             result = u.Cli.run(
                 [sys.executable, "-m", "flext_infra", "codegen", "unknown-command"],
-                m.Cli.RunRequest(
-                    check=False, **dict(m.Cli.ProcessOptions(env={"COLUMNS": "200"}))
-                ),
+                m.Cli.RunRequest(check=False, env={"COLUMNS": "200"}),
             )
 
             tm.ok(result)
