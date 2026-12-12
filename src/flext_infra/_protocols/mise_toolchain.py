@@ -364,6 +364,16 @@ class FlextInfraProtocolsMiseToolchain:
             """
             ...
 
+        @property
+        def credential_environment(self) -> t.NonEmptyStr | None:
+            """Structural member projected from the owning model.
+
+            The one secret environment variable a secret-bound tool needs (ADR-025
+            amendment 2026-12-12): setup installs and the proof checks the tool only
+            while it is non-empty; otherwise the tool is reported NOT EXECUTED.
+            """
+            ...
+
     @runtime_checkable
     class MiseToolchainProofOptions(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
@@ -750,6 +760,11 @@ class FlextInfraProtocolsMiseToolchain:
         @property
         def mise_platform_tools(self) -> Mapping[str, tuple[str, ...]]:
             """Map the scoped native tool keys to eligible operating systems."""
+            ...
+
+        @property
+        def mise_credential_tools(self) -> Mapping[str, str]:
+            """Map each secret-bound tool key to its one credential variable."""
             ...
 
     @runtime_checkable
