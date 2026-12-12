@@ -474,12 +474,16 @@ class FlextInfraProtocolsGates:
 
         @property
         def tree_sha(self) -> str | None:
-            """Observed start commit tree."""
+            """Worktree tree the gates read at start."""
             ...
 
         @property
         def dirty(self) -> bool | None:
-            """Observed start WIP state."""
+            """Structural member projected from the owning model.
+
+            True when any submodule worktree has local changes at start; an
+            uninitialised submodule has no worktree and is clean.
+            """
             ...
 
         @property
@@ -494,12 +498,16 @@ class FlextInfraProtocolsGates:
 
         @property
         def after_tree_sha(self) -> str | None:
-            """Observed end commit tree."""
+            """Worktree tree observed after the run."""
             ...
 
         @property
         def after_dirty(self) -> bool | None:
-            """Observed end WIP state."""
+            """Structural member projected from the owning model.
+
+            True when any submodule worktree has local changes after the run; an
+            uninitialised submodule has no worktree and is clean.
+            """
             ...
 
     @runtime_checkable
@@ -567,12 +575,16 @@ class FlextInfraProtocolsGates:
 
         @property
         def tree_sha(self) -> str | None:
-            """Observed committed tree."""
+            """Worktree tree the gates read."""
             ...
 
         @property
         def dirty(self) -> bool | None:
-            """Observed tracked and untracked WIP."""
+            """Structural member projected from the owning model.
+
+            True when any submodule worktree has local changes at start; an
+            uninitialised submodule has no worktree and is clean.
+            """
             ...
 
         @property
@@ -871,6 +883,15 @@ class FlextInfraProtocolsGates:
             """Revision whose tree must be attested."""
             ...
 
+        @property
+        def required_inventory(self) -> Sequence[str]:
+            """Structural member projected from the owning model.
+
+            Checker gates each proof must have requested; a narrower proof counts as
+            absent.
+            """
+            ...
+
     @runtime_checkable
     class GateTreeAttestationReport(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
@@ -885,6 +906,37 @@ class FlextInfraProtocolsGates:
             self,
         ) -> Sequence[FlextInfraProtocolsGates.GateAttestationReport]:
             """One verified proof per required gate."""
+            ...
+
+    @runtime_checkable
+    class GateTreeProofVerdict(FlextCliProtocols.BaseModel, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def state(self) -> c.Infra.GateTreeProofState:
+            """Proof verdict."""
+            ...
+
+        @property
+        def tree_sha(self) -> t.NonEmptyStr:
+            """Examined Git tree."""
+            ...
+
+        @property
+        def attestations(
+            self,
+        ) -> Sequence[FlextInfraProtocolsGates.GateAttestationReport]:
+            """Verified proofs, one per proven gate."""
+            ...
+
+        @property
+        def missing(self) -> Sequence[str]:
+            """Gates without a valid proof."""
+            ...
+
+        @property
+        def reasons(self) -> Sequence[str]:
+            """Why each present proof was refused."""
             ...
 
     @runtime_checkable

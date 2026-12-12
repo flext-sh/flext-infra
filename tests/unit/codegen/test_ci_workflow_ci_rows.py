@@ -207,8 +207,8 @@ class TestsFlextInfraCiWorkflowCiRows:
         "profile", [c.Infra.MakeProfile.STANDALONE, c.Infra.MakeProfile.WORKSPACE]
     )
     @c.Tests.MARK.slow
-    def test_docs_runs_the_primary_check_once(profile: c.Infra.MakeProfile) -> None:
-        """The docs workflow runs one unconditional primary check."""
+    def test_docs_runs_no_check(profile: c.Infra.MakeProfile) -> None:
+        """The docs workflow never re-runs the check that ci.yml owns."""
         root, spec = TestsFlextInfraCiWorkflowCiRows._spec(profile)
         rendered = TestsFlextInfraCiWorkflowCiRows._render(
             root, TestsFlextInfraCiWorkflowCiRows._DOCS_TEMPLATE, spec
@@ -236,15 +236,7 @@ class TestsFlextInfraCiWorkflowCiRows:
             if str(step.get("run", "")).split()[:2]
             in (["make", c.Infra.VERB_CHECK], ["make", c.Infra.VERB_CHECK_FULL])
         ]
-        tm.that(len(check_steps), eq=1)
-        declared = next(
-            step
-            for step in spec.make.workflow
-            if step.verb == c.Infra.VERB_CHECK
-            and step.phase == c.Infra.CheckPhase.PRIMARY
-        )
-        tm.that(check_steps[0]["run"], eq=declared.make_command)
-        tm.that(check_steps[0].get("if"), eq=None)
+        tm.that(check_steps, empty=True)
 
     @staticmethod
     @c.Tests.MARK.parametrize("verb", [c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL])

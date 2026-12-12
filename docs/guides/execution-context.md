@@ -5145,6 +5145,31 @@ admission belong to the attestation signer named by ADR-037, which reads these
 receipts; the existing `workspace` attestation routes move there. Verifying a setup
 proof never provisions a fresh runner.
 
+One gate run per tree (flext-qx22j). The `workspace check` and `workspace tests`
+routes, behind `make check` and `make tests`, first verify the tree under test with
+the `verify-tree-attestation` owner when the CI token is `Y` (CI) or `C` (commit hook).
+The tree is the worktree tree the capture binds. A proven tree skips the run and prints
+`<gate>: tree <tree> already proven by <tag>`. The owner classifies the tree as
+`proven`, `absent` or `refused` (`git_tree_proof_verdict`). Absent proof, or no declared
+`gpg.ssh.allowedSignersFile`, means the gate really runs. A `check` proof is bound to
+its gate inventory: it counts only when the checker gates it requested include every
+gate the current token and phase would run (`required_inventory`); a narrower proof
+is absent and the gate runs. A proof that exists but is refused (untrusted signer,
+dirty or non-clean original, toolchain drift) fails the gate; nothing reruns as a
+fallback. A passed run outside CI (local or commit hook) signs the original receipt
+that binds the tree now under test and the phase that ran, through the
+`create-gate-attestation` owner, with `user.email` as the signer principal, when
+signing trust is declared. A file-selected `tests` run proves no tree and neither
+skips nor publishes. The docs workflow runs no check; `ci.yml` owns it.
+
+Remaining dependency: no owner publishes an allowed-signers file to CI. The only
+trust file today is the host-local `~/.local/state/ai-hub/git/allowed_signers` named by
+the host's `gpg.ssh.allowedSignersFile`; no repository or fleet file, and no `ci.yml`
+step, supplies it to a runner. Until the ai-hub signer/verifier (ADR-037/038,
+`flext-7a8hs`) publishes one, CI declares no trust and runs its gates for real; no key
+is invented here. Once published, `ci.yml` needs a step setting
+`gpg.ssh.allowedSignersFile` to it and a checkout that fetches tags.
+
 Capture receives the selected repository's full `CodegenInputs` through the canonical
 layer loader. Its policy and report directory come from that typed target specification.
 The context binds the effective specification, ordered input filename/content digests,

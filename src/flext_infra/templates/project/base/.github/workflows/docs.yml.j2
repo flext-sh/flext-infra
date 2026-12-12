@@ -33,7 +33,7 @@ jobs:
       group: {% raw %}${{ github.workflow }}-${{ github.ref }}{% endraw %}
       cancel-in-progress: true
     # packages: read only for distributions declared in codegen
-    # ci_package_registry_read: make check resolves their GitHub Packages.
+    # ci_package_registry_read: make setup and make build resolve their GitHub Packages.
     permissions:
       contents: read
 {%- if packages_read %}
@@ -64,17 +64,7 @@ jobs:
       - name: Build site
         run: make build
 
-      # One check per run, on the tree the site was built from. The primary
-      # phase is the only checker phase CI runs; the complete phase is the
-      # operator-reserved on-demand local form and is never a CI step
-      # (operator 2026-12-01).
-{%- for step in make.workflow if step.verb == "check" and step.phase == "primary" %}
-{%- if loop.first %}
-      - name: {{ step.make_command }} (blocking)
-        run: {{ step.make_command }}
-{%- endif %}
-{%- endfor %}
-
+      # No check here: ci.yml owns the one check per tree (operator 2026-12-11).
 {%- if docs_site_publish %}
 
       # The site artifact exists only to feed deploy on main; an integration
@@ -111,12 +101,10 @@ jobs:
         uses: {{ github_actions["upload-artifact"].repository }}@{{ github_actions["upload-artifact"].version }}
         with:
           name: docs-reports
-          # Structured docs and check reports only — omit raw log trees that may carry
+          # Structured docs reports only — omit raw log trees that may carry
           # env-derived secrets from lifecycle commands.
           path: |{% for prefix in (".reports/**", "apps/*/.reports/**") %}{% for name in docs_report_filenames %}
             {{ report_root }}{{ prefix }}/{{ name }}{% endfor %}{% endfor %}
-            {{ report_root }}{{ make.gate_receipts_directory }}/**/check/**/*.sarif
-            {{ report_root }}{{ make.gate_receipts_directory }}/**/check/**/*.md
           if-no-files-found: error
           # The allowlisted reports live under hidden .reports directories.
           # upload-artifact excludes hidden paths unless this is explicit.

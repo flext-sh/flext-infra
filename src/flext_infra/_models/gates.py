@@ -841,6 +841,13 @@ class FlextInfraModelsGates(FlextInfraModelsDuplication):
             t.NonEmptyStr,
             m.Field(description="Revision whose tree must be attested"),
         ] = "HEAD"
+        required_inventory: Annotated[
+            Sequence[str],
+            m.Field(
+                description="Checker gates each proof must have requested; "
+                "a narrower proof counts as absent"
+            ),
+        ] = ()
 
         @m.model_validator(mode="after")
         def _validate_expected_gates(self) -> Self:
@@ -857,6 +864,24 @@ class FlextInfraModelsGates(FlextInfraModelsDuplication):
             Sequence[FlextInfraModelsGates.GateAttestationReport],
             m.Field(min_length=1, description="One verified proof per required gate"),
         ]
+
+    class GateTreeProofVerdict(m.ContractModel):
+        """Typed outcome of looking for signed proofs of one exact tree."""
+
+        state: Annotated[
+            c.Infra.GateTreeProofState, m.Field(description="Proof verdict")
+        ]
+        tree_sha: Annotated[t.NonEmptyStr, m.Field(description="Examined Git tree")]
+        attestations: Annotated[
+            Sequence[FlextInfraModelsGates.GateAttestationReport],
+            m.Field(description="Verified proofs, one per proven gate"),
+        ] = ()
+        missing: Annotated[
+            Sequence[str], m.Field(description="Gates without a valid proof")
+        ] = ()
+        reasons: Annotated[
+            Sequence[str], m.Field(description="Why each present proof was refused")
+        ] = ()
 
     class GateCandidateIdentity(m.ContractModel):
         """Exact Git candidate identity for admission decisions."""

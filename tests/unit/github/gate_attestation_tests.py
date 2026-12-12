@@ -15,11 +15,13 @@ from shlex import quote
 
 from flext_infra import FlextInfraSettings, config
 from flext_infra.check import FlextInfraGateRegistry
+from flext_infra.services import FlextInfraWorkspaceRoutes
 from flext_infra.workspace import (
     FlextInfraWorkspaceDetector,
     FlextInfraWorkspaceEnvironmentProvenance,
 )
-from tests import c, m, p, tm, u
+from tests import c, m, p, t, tm, u
+from tests._utilities import TestsFlextInfraUtilitiesProjectFixture
 
 pytestmark = c.Tests.MARK.slow
 
@@ -1128,6 +1130,370 @@ class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
         )
 
         tm.fail(self._verify(tmp_path, allowed, request.receipt, c.Infra.VERB_CHECK))
+
+
+class TestsFlextInfraGithubGateProofReuse(FlextInfraGitAttestationFixtures):
+    """CI and commit-hook checks consult the signed proof of their tree first."""
+
+    @staticmethod
+    def _prepared(
+        tmp_path: Path,
+        signed_repository_factory: Callable[[Path], Path],
+        *,
+        gates: str,
+    ) -> Path:
+        """Commit a clean fixture whose check requests ``gates`` and declare trust.
+
+        Returns:
+            The allowed-signers file that trusts the attesting key.
+
+        """
+        allowed = signed_repository_factory(tmp_path)
+        TestsFlextInfraUtilitiesProjectFixture.write_project_beads_config(
+            tmp_path, "fixture"
+        )
+        makefile = tmp_path / "Makefile"
+        makefile.write_text(
+            makefile.read_text(encoding="utf-8").replace(
+                f"--gates {c.Infra.LINT}\n", f"--gates {gates}\n"
+            ),
+            encoding="utf-8",
+        )
+        (tmp_path / c.Infra.DEFAULT_SRC_DIR / "consumer.py").write_text(
+            "VALUE = 1\n", encoding="utf-8"
+        )
+        u.Tests.git_bootstrap(tmp_path, ("add", "-A"))
+        tm.ok(
+            u.Infra.git_commit(
+                m.Infra.GitCommitRequest(repo_root=tmp_path, message="test: clean"),
+            ),
+        )
+        for key, value in (
+            ("user.email", "attester@example.test"),
+            ("gpg.ssh.allowedSignersFile", str(allowed)),
+        ):
+            u.Tests.git_bootstrap(tmp_path, ("config", key, value))
+        return allowed
+
+    def _attested_check(
+        self,
+        tmp_path: Path,
+        signed_repository_factory: Callable[[Path], Path],
+        *,
+        gates: str = f"{c.Infra.LINT},pyrefly",
+    ) -> Path:
+        """Attest the real check of the fixture tree and declare its trust.
+
+        Returns:
+            The allowed-signers file that trusts the attesting key.
+
+        """
+        allowed = self._prepared(tmp_path, signed_repository_factory, gates=gates)
+        tm.ok(
+            u.Infra.git_create_gate_attestation(
+                self._request(tmp_path), self._context(tmp_path)
+            )
+        )
+        return allowed
+
+    def _verdict(
+        self, root: Path, allowed: Path, *inventory: str
+    ) -> p.Infra.GateTreeProofVerdict:
+        return tm.ok(
+            u.Infra.git_tree_proof_verdict(
+                m.Infra.GateTreeAttestationVerifyRequest(
+                    workspace=str(root),
+                    allowed_signers=str(allowed),
+                    expected_gates=(c.Infra.VERB_CHECK,),
+                    required_inventory=inventory,
+                ),
+                self._context(root),
+            )
+        )
+
+    def test_a_tree_without_tags_is_absent(
+        self,
+        tmp_path: Path,
+        signed_repository_factory: Callable[[Path], Path],
+    ) -> None:
+        """No signed proof is an absent verdict, never a refusal."""
+        allowed = self._prepared(tmp_path, signed_repository_factory, gates="lint")
+
+        verdict = self._verdict(tmp_path, allowed, "lint")
+
+        tm.that(verdict.state, eq=c.Infra.GateTreeProofState.ABSENT)
+        tm.that(list(verdict.missing), eq=[c.Infra.VERB_CHECK])
+
+    def test_a_proof_that_requested_fewer_gates_is_absent(
+        self,
+        tmp_path: Path,
+        signed_repository_factory: Callable[[Path], Path],
+    ) -> None:
+        """A narrower hook proof never lets a wider CI gate set skip its run."""
+        allowed = self._attested_check(
+            tmp_path, signed_repository_factory, gates="lint"
+        )
+
+        covered = self._verdict(tmp_path, allowed, "lint")
+        wider = self._verdict(tmp_path, allowed, "lint", "pyrefly")
+
+        tm.that(covered.state, eq=c.Infra.GateTreeProofState.PROVEN)
+        tm.that(wider.state, eq=c.Infra.GateTreeProofState.ABSENT)
+
+    def test_a_local_run_publishes_the_proof_of_its_tree(
+        self,
+        tmp_path: Path,
+        signed_repository_factory: Callable[[Path], Path],
+        monkeypatch: t.Tests.MonkeyPatch,
+    ) -> None:
+        """A passed local run signs the receipt that binds the tree it ran on."""
+        monkeypatch.delenv("CI", raising=False)
+        allowed = self._prepared(tmp_path, signed_repository_factory, gates="lint")
+        inputs = tm.ok(u.Infra.load_codegen_inputs(tmp_path))
+        receipt = self._request(tmp_path).receipt
+        phase = m.Infra.GateCommandEvidence.model_validate_json(
+            receipt.read_bytes()
+        ).intent.phase
+
+        published = FlextInfraWorkspaceRoutes.publish_gate_proof(
+            tmp_path, inputs, c.Infra.VERB_CHECK, phase
+        )
+
+        tm.that(tm.ok(published), eq=True)
+        tm.that(
+            self._verdict(tmp_path, allowed, "lint").state,
+            eq=c.Infra.GateTreeProofState.PROVEN,
+        )
+
+    def test_a_foreign_old_schema_receipt_does_not_block_publishing(
+        self,
+        tmp_path: Path,
+        signed_repository_factory: Callable[[Path], Path],
+        monkeypatch: t.Tests.MonkeyPatch,
+    ) -> None:
+        """An old-schema receipt of another tree never fails this tree's proof."""
+        monkeypatch.delenv("CI", raising=False)
+        allowed = self._prepared(tmp_path, signed_repository_factory, gates="lint")
+        inputs = tm.ok(u.Infra.load_codegen_inputs(tmp_path))
+        receipt = self._request(tmp_path).receipt
+        phase = m.Infra.GateCommandEvidence.model_validate_json(
+            receipt.read_bytes()
+        ).intent.phase
+        stale = (
+            tmp_path
+            / inputs.spec.make.gate_receipts_directory
+            / "19990101T000000.000000Z-1"
+            / c.Infra.GATE_ORIGINAL_RECEIPT_FILENAME
+        )
+        stale.parent.mkdir(parents=True)
+        stale.write_text(
+            f'{{"gate": "{c.Infra.VERB_CHECK}", "tree_sha": "{"0" * 40}"}}\n',
+            encoding="utf-8",
+        )
+
+        published = FlextInfraWorkspaceRoutes.publish_gate_proof(
+            tmp_path, inputs, c.Infra.VERB_CHECK, phase
+        )
+
+        tm.that(tm.ok(published), eq=True)
+        tm.that(
+            self._verdict(tmp_path, allowed, "lint").state,
+            eq=c.Infra.GateTreeProofState.PROVEN,
+        )
+
+    def test_a_foreign_non_json_receipt_does_not_block_publishing(
+        self,
+        tmp_path: Path,
+        signed_repository_factory: Callable[[Path], Path],
+        monkeypatch: t.Tests.MonkeyPatch,
+    ) -> None:
+        """A receipt that is not JSON cannot bind this tree and is skipped."""
+        monkeypatch.delenv("CI", raising=False)
+        allowed = self._prepared(tmp_path, signed_repository_factory, gates="lint")
+        inputs = tm.ok(u.Infra.load_codegen_inputs(tmp_path))
+        receipt = self._request(tmp_path).receipt
+        phase = m.Infra.GateCommandEvidence.model_validate_json(
+            receipt.read_bytes()
+        ).intent.phase
+        junk = receipt.parent.parent / "29990101T000000.000000Z-1"
+        junk.mkdir()
+        (junk / c.Infra.GATE_ORIGINAL_RECEIPT_FILENAME).write_text(
+            "not json", encoding="utf-8"
+        )
+
+        published = FlextInfraWorkspaceRoutes.publish_gate_proof(
+            tmp_path, inputs, c.Infra.VERB_CHECK, phase
+        )
+
+        tm.that(tm.ok(published), eq=True)
+        tm.that(
+            self._verdict(tmp_path, allowed, "lint").state,
+            eq=c.Infra.GateTreeProofState.PROVEN,
+        )
+
+    def test_unreadable_receipts_are_listed_when_none_binds(
+        self,
+        tmp_path: Path,
+        signed_repository_factory: Callable[[Path], Path],
+        monkeypatch: t.Tests.MonkeyPatch,
+    ) -> None:
+        """A skipped receipt stays visible in the no-binding failure."""
+        monkeypatch.delenv("CI", raising=False)
+        self._prepared(tmp_path, signed_repository_factory, gates="lint")
+        inputs = tm.ok(u.Infra.load_codegen_inputs(tmp_path))
+        junk = (
+            tmp_path
+            / inputs.spec.make.gate_receipts_directory
+            / "19990101T000000.000000Z-1"
+        )
+        junk.mkdir(parents=True)
+        bad = junk / c.Infra.GATE_ORIGINAL_RECEIPT_FILENAME
+        bad.write_text("not json", encoding="utf-8")
+
+        published = FlextInfraWorkspaceRoutes.publish_gate_proof(
+            tmp_path, inputs, c.Infra.VERB_CHECK
+        )
+
+        tm.that(published.failure, eq=True)
+        tm.that(str(published.error), contains=str(bad))
+
+    def test_an_invalid_receipt_of_this_tree_fails_naming_its_path(
+        self,
+        tmp_path: Path,
+        signed_repository_factory: Callable[[Path], Path],
+        monkeypatch: t.Tests.MonkeyPatch,
+    ) -> None:
+        """A receipt binding this tree that fails validation is a named failure."""
+        monkeypatch.delenv("CI", raising=False)
+        self._prepared(tmp_path, signed_repository_factory, gates="lint")
+        inputs = tm.ok(u.Infra.load_codegen_inputs(tmp_path))
+        receipt = self._request(tmp_path).receipt
+        tree = m.Infra.GateCommandEvidence.model_validate_json(
+            receipt.read_bytes()
+        ).tree_sha
+        broken = receipt.parent.parent / "29990101T000000.000000Z-1"
+        broken.mkdir()
+        invalid = broken / c.Infra.GATE_ORIGINAL_RECEIPT_FILENAME
+        invalid.write_text(
+            f'{{"gate": "{c.Infra.VERB_CHECK}", "tree_sha": "{tree}"}}\n',
+            encoding="utf-8",
+        )
+
+        published = FlextInfraWorkspaceRoutes.publish_gate_proof(
+            tmp_path, inputs, c.Infra.VERB_CHECK
+        )
+
+        tm.that(published.failure, eq=True)
+        tm.that(str(published.error), contains=str(invalid))
+        tm.that(str(published.error), contains="validation error")
+
+    def test_without_allowed_signers_the_gate_runs_for_real(
+        self,
+        tmp_path: Path,
+        signed_repository_factory: Callable[[Path], Path],
+        monkeypatch: t.Tests.MonkeyPatch,
+    ) -> None:
+        """Undeclared trust neither skips a gate nor publishes a proof."""
+        self._prepared(tmp_path, signed_repository_factory, gates="lint")
+        u.Tests.git_bootstrap(
+            tmp_path, ("config", "--unset", "gpg.ssh.allowedSignersFile")
+        )
+        # The host's own global trust file must not leak into the repository.
+        empty = tmp_path.parent / "empty.gitconfig"
+        empty.write_text("", encoding="utf-8")
+        monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(empty))
+        monkeypatch.setenv("GIT_CONFIG_SYSTEM", str(empty))
+        inputs = tm.ok(u.Infra.load_codegen_inputs(tmp_path))
+        monkeypatch.setenv("CI", inputs.spec.make.ci.pre_commit_value)
+
+        proven = FlextInfraWorkspaceRoutes.gate_proven(
+            tmp_path, inputs, c.Infra.VERB_CHECK, ("lint",)
+        )
+        published = FlextInfraWorkspaceRoutes.publish_gate_proof(
+            tmp_path, inputs, c.Infra.VERB_CHECK
+        )
+
+        tm.that(tm.ok(proven), eq=False)
+        tm.that(tm.ok(published), eq=False)
+
+    @staticmethod
+    def _hook_gates(monkeypatch: t.Tests.MonkeyPatch) -> str:
+        """Name the gates a commit-hook check selects, as the route does.
+
+        Returns:
+            The comma-joined gate inventory of the hook token.
+
+        """
+        make = config.Infra.codegen.make
+        with monkeypatch.context() as scoped:
+            scoped.setenv(make.ci.variable, make.ci.pre_commit_value)
+            return ",".join(
+                u.Infra.selected_check_gates(make, c.Infra.CheckGateSet.CHECK)
+            )
+
+    @staticmethod
+    def _hook_check(root: Path) -> p.Result[p.Cli.CommandOutput]:
+        return u.Cli.run_raw(
+            [
+                sys.executable,
+                "-m",
+                "flext_infra",
+                c.Infra.CLI_GROUP_WORKSPACE,
+                c.Infra.VERB_CHECK,
+                "--repository-root",
+                str(root),
+            ],
+            cwd=root,
+            options=m.Cli.ProcessOptions(env={"CI": "C"}),
+        )
+
+    def test_hook_check_skips_a_proven_tree_and_names_its_tag(
+        self,
+        tmp_path: Path,
+        signed_repository_factory: Callable[[Path], Path],
+        monkeypatch: t.Tests.MonkeyPatch,
+    ) -> None:
+        """A tree with a signed check proof is not checked again."""
+        self._attested_check(
+            tmp_path,
+            signed_repository_factory,
+            gates=self._hook_gates(monkeypatch),
+        )
+        executions = (tmp_path / "invocations.txt").read_text(encoding="utf-8")
+
+        output = tm.ok(self._hook_check(tmp_path))
+
+        tm.that(
+            f"{output.stdout}{output.stderr}", has="already proven by attest/gates/"
+        )
+        tm.that(u.Cli.process_succeeded(output.outcome), eq=True)
+        tm.that(
+            (tmp_path / "invocations.txt").read_text(encoding="utf-8"),
+            eq=executions,
+        )
+
+    def test_hook_check_fails_when_the_present_proof_is_refused(
+        self,
+        tmp_path: Path,
+        signed_repository_factory: Callable[[Path], Path],
+        monkeypatch: t.Tests.MonkeyPatch,
+    ) -> None:
+        """A proof whose signer is no longer trusted turns the gate red."""
+        allowed = self._attested_check(
+            tmp_path,
+            signed_repository_factory,
+            gates=self._hook_gates(monkeypatch),
+        )
+        key = allowed.parent / "signing_key.pub"
+        allowed.write_text(
+            f"other@example.test {key.read_text(encoding='utf-8')}",
+            encoding="utf-8",
+        )
+
+        output = tm.ok(self._hook_check(tmp_path))
+
+        tm.that(f"{output.stdout}{output.stderr}", has="refused")
+        tm.that(u.Cli.process_succeeded(output.outcome), eq=False)
 
 
 class TestsFlextInfraGithubGateEvidenceValidation(FlextInfraGitAttestationFixtures):

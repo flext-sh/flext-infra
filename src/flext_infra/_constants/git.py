@@ -46,6 +46,14 @@ class FlextInfraConstantsGit:
         V3 = "https://flext.sh/attestations/gates/v3"
 
     @unique
+    class GateTreeProofState(StrEnum):
+        """Verdict of the signed proofs found for one exact tree."""
+
+        PROVEN = "proven"
+        ABSENT = "absent"
+        REFUSED = "refused"
+
+    @unique
     class GateEvidenceReportKind(StrEnum):
         """Canonical producer report contracts admitted by the signed owner."""
 
