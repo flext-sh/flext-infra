@@ -435,6 +435,18 @@ class FlextInfraModelsMiseToolchain:
                 ),
             ),
         ]
+        credential_environment: Annotated[
+            t.NonEmptyStr | None,
+            m.Field(
+                pattern=r"^[A-Z_][A-Z0-9_]*$",
+                description=(
+                    "The one secret environment variable a secret-bound tool "
+                    "needs (ADR-025 amendment 2026-12-12): setup installs and "
+                    "the proof checks the tool only while it is non-empty; "
+                    "otherwise the tool is reported NOT EXECUTED"
+                ),
+            ),
+        ] = None
 
     class MiseToolchainProofOptions(m.FrozenModel):
         """Validated immutable inputs for one native toolchain proof."""
@@ -918,6 +930,21 @@ class FlextInfraModelsMiseToolchain:
                 if entry.os
             }
 
+        @m.computed_field
+        @property
+        def mise_credential_tools(self) -> Mapping[str, str]:
+            """Map each secret-bound tool key to its one credential variable.
+
+            Returns:
+                The filtered projection of the declared tool entries.
+
+            """
+            return {
+                entry.selector or entry.name: entry.credential_environment
+                for entry in self.tools
+                if entry.credential_environment is not None
+            }
+
         @m.model_validator(mode="after")
         def _validate_version_selectors(self) -> Self:
             """Reject build-identity selectors mise/aube cannot resolve.
@@ -996,6 +1023,7 @@ class FlextInfraModelsMiseToolchain:
                 )
                 raise ValueError(msg)
             self._validate_native_platforms()
+            self._validate_credential_tools()
             invalid_probes = sorted(
                 entry.name
                 for entry in self.tools
@@ -1031,6 +1059,36 @@ class FlextInfraModelsMiseToolchain:
                 )
                 raise ValueError(msg)
             return self
+
+        def _validate_credential_tools(self) -> None:
+            credential_tools = self.mise_credential_tools
+            unbound_dependents = sorted(
+                f"{entry.name}:{dependency}"
+                for entry in self.tools
+                for dependency in entry.depends
+                if dependency in credential_tools
+                and entry.credential_environment != credential_tools[dependency]
+            )
+            if unbound_dependents:
+                msg = (
+                    "a tool that depends on a secret-bound tool must declare the "
+                    "same credential_environment: " + ", ".join(unbound_dependents)
+                )
+                raise ValueError(msg)
+            isolation = self.native_isolation
+            if isolation is not None and any(
+                provider.tool in credential_tools
+                for provider in (
+                    isolation.launcher,
+                    isolation.compiler,
+                    isolation.extractor,
+                    isolation.seccomp_header,
+                    isolation.seccomp_syscalls,
+                    isolation.seccomp_archive,
+                )
+            ):
+                msg = "native isolation providers must not be secret-bound tools"
+                raise ValueError(msg)
 
         def _validate_native_platforms(self) -> None:
             platform_tools = self.mise_platform_tools

@@ -545,9 +545,10 @@ Infra:
         # bd is a project tool (toolchain.tools above), because the projected
         # .beads hooks run it under the project's Mise scope; gc stays a host
         # tool that no project .mise.toml declares.
-        # The city owns the endpoint; a repository declares only that it
-        # inherits one. Both values are rendered into .beads/config.yaml as
-        # gc.endpoint_origin / gc.endpoint_status.
+        # For an opted-in Gas City repository the city owns the endpoint and
+        # the repository declares only that it inherits one. Both values are
+        # rendered into .beads/config.yaml as gc.endpoint_origin /
+        # gc.endpoint_status only when `repository.gascity_enabled` is true.
         endpoint_origin: inherited_city
         endpoint_status: verified
         # Issue types every governed ledger must know, unioned with each
@@ -573,9 +574,13 @@ Infra:
         - startup-health-episode
         - op
         # Ledger scalars rendered into .beads/config.yaml. Change them here.
-        # Per-repo override of Gas City participation is workspace.yaml
-        # `gascity_enabled` (flips dolt.auto-start and omits gc.*). Never edit
-        # the projection `.beads/config.yaml`.
+        # Gas City participation is opt-in only: a repository that uses Gas
+        # City declares `repository.gascity_enabled: true` in its own
+        # config/codegen.yaml, which adds the gc.* endpoint mirror,
+        # dolt.auto-start: false, dolt.mode and the nested event-flush switch.
+        # Without that declaration the projection carries only the bd keys and
+        # no Gas City endpoint is presumed. Never edit the projection
+        # `.beads/config.yaml`.
         dolt_mode: server
         export_auto: false
         backup_enabled: false

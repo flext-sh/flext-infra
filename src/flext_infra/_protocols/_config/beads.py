@@ -84,9 +84,9 @@ class FlextInfraProtocolsConfigBeads:
         def gascity_enabled(self) -> bool:
             """Structural member projected from the owning model.
 
-            Gas City runtime-contract participation; False drops the gc endpoint
-            keys and makes Beads own a repository-local Dolt server (dolt.auto-
-            start: true).
+            Explicit Gas City runtime-contract participation (opt-in, default off);
+            False renders no gc endpoint keys and leaves the Dolt server lifecycle
+            to the bd client's own defaults.
             """
             ...
 

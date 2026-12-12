@@ -2781,8 +2781,16 @@ regenerating unrelated project files.
 When Beads tracking is configured, `config/beads.yaml` owns the repository's ledger
 identity and declared wrapper for ownership reads. The generated `.beads/metadata.json`
 and `.beads/config.yaml` carry that identity and the catalog's storage contract.
-For a Gas City participant, the projection declares an inherited city endpoint,
-keeps `dolt.mode: server` and disables repository auto-start. Gas City owns the
+Gas City participation is opt-in only (operator order 2026-12-12): it is never a
+default, a prerequisite of setup, check, tests or CI, or a tool that setup
+installs or detects. A repository that uses Gas City declares
+`repository.gascity_enabled: true` in its own `config/codegen.yaml`. Without that
+declaration the projection carries only the bd keys (`issue_prefix`,
+`export.auto`, `backup.enabled`, `types.custom`), `.beads/metadata.json` records
+the storage mode, and bd owns its repository-local Dolt server with its own
+defaults. For an opted-in Gas City participant, the projection also declares an
+inherited city endpoint (`gc.endpoint_origin`, `gc.endpoint_status`), keeps
+`dolt.mode: server` and disables repository auto-start. Gas City then owns the
 endpoint mirror and server lifecycle; the client uses native discovery. The
 declared identity and endpoint mirror do not prove a live connection.
 
@@ -3141,6 +3149,16 @@ Python interpreter in the derived `RUNTIME_VENV`, never
 with the interpreter hosting the tool. Without a declaration, the owner derives the
 checkout's Git root; a declaration without an interpreter fails.
 
+Each probe grades only the code under test. Its prelude imports the standard
+library and the third-party validators but no FLEXT package; every probed package
+(or entry point) is imported first, and its import-weight budget
+(`fresh_import_max_modules`) and ADR-018 no-pre-discovery snapshot (no declared
+export bound before its first access) are taken at that point. Only then do the
+check owners load — their `from flext_core import c, p, r, t, u` resolves Core's
+letters, which binds names on `flext_core` — followed by the origin gate and the
+export resolution. A package whose own import binds a declared export still fails;
+the check's own Core import never counts against `flext_core`.
+
 Fresh-import admission reports each declared probe's start and outcome without
 changing probe coverage, isolation, ordering or timeout. When native profiling is
 enabled, each probe executes its unchanged source through the existing parent-free
@@ -3181,7 +3199,11 @@ that ownership and never resolve the primary checkout or the Git common director
 The generator derives `venvPath` from the topology: `"."` for an environment owner
 and the derived relative path for an attached member. A generated `venvPath` that
 resolves through the primary checkout is a defect, never an accepted fallback
-(tracked by `flext-itpd1.13.11` and `flext-do3lv.8`).
+(tracked by `flext-itpd1.13.11` and `flext-do3lv.8`). Test fixtures that provision
+a scaffolded repository elect their FLEXT dependency sources from the same runtime
+owner: a linked member worktree installs its locked dependencies, never the
+sibling members of its primary checkout's superproject, whose revisions and
+configuration belong to that rig rather than to the code under test.
 
 Editable imports and packaged configuration share one delivery path: both resolve
 from the editable source tree, so a configuration edit is live without `make setup`.
@@ -3645,6 +3667,25 @@ order, it stops at the first defect:
 4. the tool's declared `version_probe` reports the locked version.
 
 The proof has no fallback, retry, or warning-only mode.
+
+**Secret-bound tools (amendment 2026-12-12, FLEXT ADR-025 amendment item 2).** A
+`toolchain.tools` entry whose tool cannot run without a secret declares the one
+variable it needs in `credential_environment` (an environment-variable name; a
+malformed name fails the configuration load). The entry stays in the generated
+`.mise.toml` and in `mise.lock` like any other tool, and `toolchain.mise_credential_tools`
+projects its key and variable. The generated `mise install` adds the key to its
+explicit list only while that variable is non-empty in the process environment;
+otherwise it prints `toolchain: <key> NOT EXECUTED: <VARIABLE> is empty` and
+continues. `mise-proof` and the heavy-gate toolchain preflight check the same
+rule (`u.Infra.mise_dormant_credentials`): a dormant tool is logged
+`mise_toolchain_not_executed` with verdict `NOT EXECUTED`, is never reported as
+proven, and blocks nothing. Explicitly selecting the tool (`mise-repair`) makes the
+variable required and refuses before any effect when it is empty. A tool that
+depends on a secret-bound tool must declare the same variable, and a native-isolation
+provider is never secret-bound. Installation reads only that variable: it never
+depends on, detects or installs Gas City. Lock resolution through `make upg` is
+unchanged and still resolves every declared tool.
+
 Executable resolution selects the declared tool explicitly. A binary bundled by
 another tool, such as UV inside a Python installation, cannot replace the declared
 producer. The proof also checks the executable the Make consumer actually invokes.
