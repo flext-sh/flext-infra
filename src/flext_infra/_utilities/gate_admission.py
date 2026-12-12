@@ -90,9 +90,13 @@ class FlextInfraUtilitiesGateAdmission:
         declared ``make.admission.pressure_file`` under the state home;
         ``FLEXT_GATE_ADMISSION_PRESSURE_FILE`` only overrides that path.
         A hot host admits
-        nobody, even with no holder, until the wait expires. An expired or
-        missing snapshot never blocks (operator decision 2026-12-10): it logs
-        one WARNING per snapshot (path and mtime, recorded in ``root``).
+        nobody, even with no holder, until the wait expires, except a run of
+        the projected pre-commit hook (``PREK_HOOK_STAGE=pre-commit``), which
+        ``_await_admission`` admits without this check (operator decision
+        2026-12-12); capacity, holders and workspace conflicts still apply.
+        An expired or missing snapshot never blocks (operator decision
+        2026-12-10): it logs one WARNING per snapshot (path and mtime,
+        recorded in ``root``).
 
         Returns:
             The reason the host is hot, or ``None``.
@@ -721,7 +725,12 @@ class FlextInfraUtilitiesGateAdmission:
                 mine = cls._read(ticket)
                 kind = cls.gate_admission_ticket_class(mine.gate)
                 holders, waiting = cls._class_queue(live, kind)
-                hot = cls.gate_admission_hot(root)
+                hot = (
+                    None
+                    if u.Cli.process_env().get(c.Infra.GATE_REPEAT_HOOK_STAGE_ENV)
+                    == c.Infra.SETUP_PRE_COMMIT_STAGE
+                    else cls.gate_admission_hot(root)
+                )
                 # Workspace conflicts read every holder, whatever its class.
                 blocked = next(
                     (
