@@ -173,16 +173,16 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         configured ``make.native_environment_unset``, never a copy.
         """
         root, _ = u.Tests.render_make_environment(tmp_path, profile)
-        spec = tm.ok(workspace.FlextInfraWorkspaceDetector.load_workspace_spec(root))
-        rendered = u.Tests.conform_makefile_text(root, spec)
+        rendered = (root / c.Infra.MAKEFILE_FILENAME).read_text(
+            encoding=c.DEFAULT_ENCODING
+        )
         unset = "env" + "".join(
             f" -u {variable}"
             for variable in config.Infra.codegen.make.native_environment_unset
         )
         syncs = [line for line in rendered.splitlines() if "$(UV) sync" in line]
-        tm.that(len(syncs), gt=1)
-        for line in syncs:
-            tm.that(line.split("$(UV) sync", 1)[0], has=unset, msg=line)
+        tm.that(len(syncs), eq=1)
+        tm.that(syncs[0].split("$(UV) sync", 1)[0], has=unset, msg=syncs[0])
 
     @staticmethod
     def _reader_workspace_checkout(

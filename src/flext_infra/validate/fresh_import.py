@@ -186,7 +186,9 @@ class FlextInfraValidateFreshImport(s[bool]):
                         code=(
                             FlextInfraValidateFreshImport._probe_prelude()
                             + f"EntryPoint(name={name!r}, "
-                            f"value={value!r}, group={group!r}).load()\n" + origin_code
+                            f"value={value!r}, group={group!r}).load()\n"
+                            + FlextInfraValidateFreshImport._probe_owners()
+                            + origin_code
                         ),
                     ),
                 )
@@ -232,38 +234,16 @@ class FlextInfraValidateFreshImport(s[bool]):
                 return r[p.Infra.FreshImportProbe].fail(
                     f"missing public export contract for {layout.package_name}",
                 )
-            body = "".join(
-                c.Infra.FRESH_IMPORT_EXPORT_IMPORT_CODE.format(
-                    package=plan.context.current_pkg,
-                    max_modules=config.Infra.codegen.fresh_import_max_modules,
-                )
-                + origin_code
-                + c.Infra.FRESH_IMPORT_EXPORT_RESOLVE_CODE.format(
-                    exports=tuple(plan.exports),
-                    prefix=c.Infra.PKG_ROOT,
-                    removed=c.Infra.LAZY_REMOVED_NAMES,
-                )
-                for plan in owned
+            targets = tuple(
+                (plan.context.current_pkg, tuple(plan.exports)) for plan in owned
             )
         else:
-            body = (
-                c.Infra.FRESH_IMPORT_EXPORT_IMPORT_CODE.format(
-                    package=layout.package_name,
-                    max_modules=config.Infra.codegen.fresh_import_max_modules,
-                )
-                + origin_code
-                + c.Infra.FRESH_IMPORT_EXPORT_RESOLVE_CODE.format(
-                    exports=(),
-                    prefix=c.Infra.PKG_ROOT,
-                    removed=c.Infra.LAZY_REMOVED_NAMES,
-                )
-            )
+            targets = ((layout.package_name, ()),)
         return r[p.Infra.FreshImportProbe].ok(
             m.Infra.FreshImportProbe(
                 subject=layout.package_name,
-                code=(
-                    FlextInfraValidateFreshImport._probe_prelude() + body + origin_code
-                ),
+                code=FlextInfraValidateFreshImport._export_code(targets, origin_code)
+                + origin_code,
             ),
         )
 
@@ -287,16 +267,8 @@ class FlextInfraValidateFreshImport(s[bool]):
             probes.append(
                 m.Infra.FreshImportProbe(
                     subject=package,
-                    code=FlextInfraValidateFreshImport._probe_prelude()
-                    + c.Infra.FRESH_IMPORT_EXPORT_IMPORT_CODE.format(
-                        package=package,
-                        max_modules=config.Infra.codegen.fresh_import_max_modules,
-                    )
-                    + origin_code
-                    + c.Infra.FRESH_IMPORT_EXPORT_RESOLVE_CODE.format(
-                        exports=(),
-                        prefix=c.Infra.PKG_ROOT,
-                        removed=c.Infra.LAZY_REMOVED_NAMES,
+                    code=FlextInfraValidateFreshImport._export_code(
+                        ((package, ()),), origin_code
                     ),
                 ),
             )
@@ -382,14 +354,57 @@ class FlextInfraValidateFreshImport(s[bool]):
         )
 
     @staticmethod
-    def _probe_prelude() -> str:
-        """Project the installed check owners into the consumer's stdin probe.
+    def _export_code(
+        targets: Sequence[tuple[str, Sequence[str]]],
+        origin_code: str,
+    ) -> str:
+        """Render one export probe that snapshots every target before the owners.
 
-        Only canonical packaged source is transferred. The child needs the
-        runtime APIs of Core, never an installation of the Infra tool.
+        Every probed package is imported and its eager-binding snapshot taken
+        while no FLEXT package is loaded by the probe itself. Only then do the
+        check owners load (their ``flext_core`` import resolves letters that
+        bind names on ``flext_core``), followed by the origin gate and each
+        target's name resolution, so the snapshot grades the package's own
+        import and never the check's.
 
         Returns:
-            The self-contained imports and unchanged validation definitions.
+            The complete probe source for the targets.
+
+        """
+        imports = "".join(
+            c.Infra.FRESH_IMPORT_EXPORT_IMPORT_CODE.format(
+                package=package,
+                max_modules=config.Infra.codegen.fresh_import_max_modules,
+            )
+            for package, _ in targets
+        )
+        resolutions = "".join(
+            c.Infra.FRESH_IMPORT_EXPORT_RESOLVE_CODE.format(
+                package=package,
+                exports=tuple(exports),
+                prefix=c.Infra.PKG_ROOT,
+                removed=c.Infra.LAZY_REMOVED_NAMES,
+            )
+            for package, exports in targets
+        )
+        return (
+            FlextInfraValidateFreshImport._probe_prelude()
+            + imports
+            + FlextInfraValidateFreshImport._probe_owners()
+            + origin_code
+            + resolutions
+        )
+
+    @staticmethod
+    def _probe_prelude() -> str:
+        """Render the probe's imports that load no FLEXT package.
+
+        The probed package (or entry point) loads right after this prelude,
+        before any check owner, so nothing but the probed code itself can bind
+        its exports or warm its imports.
+
+        Returns:
+            The standard-library and third-party imports of the probe.
 
         """
         return (
@@ -406,6 +421,22 @@ class FlextInfraValidateFreshImport(s[bool]):
             "from pydantic.warnings import UnsupportedFieldAttributeWarning\n"
             "from typing import cast\n"
             "from typing_extensions import TypeForm\n"
+        )
+
+    @staticmethod
+    def _probe_owners() -> str:
+        """Project the installed check owners into the consumer's stdin probe.
+
+        Only canonical packaged source is transferred. The child needs the
+        runtime APIs of Core, never an installation of the Infra tool. The
+        owners load after the probed code, because resolving Core's letters
+        binds names on ``flext_core``.
+
+        Returns:
+            The Core import and the unchanged validation definitions.
+
+        """
+        return (
             "from flext_core import c, p, r, t, u\n"
             + getsource(FlextInfraWorkspaceEnvironmentProvenanceModuleSource)
             + "\nclass FlextInfraValidateFreshImport:\n"

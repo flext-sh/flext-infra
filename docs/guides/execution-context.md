@@ -3141,6 +3141,16 @@ Python interpreter in the derived `RUNTIME_VENV`, never
 with the interpreter hosting the tool. Without a declaration, the owner derives the
 checkout's Git root; a declaration without an interpreter fails.
 
+Each probe grades only the code under test. Its prelude imports the standard
+library and the third-party validators but no FLEXT package; every probed package
+(or entry point) is imported first, and its import-weight budget
+(`fresh_import_max_modules`) and ADR-018 no-pre-discovery snapshot (no declared
+export bound before its first access) are taken at that point. Only then do the
+check owners load — their `from flext_core import c, p, r, t, u` resolves Core's
+letters, which binds names on `flext_core` — followed by the origin gate and the
+export resolution. A package whose own import binds a declared export still fails;
+the check's own Core import never counts against `flext_core`.
+
 Fresh-import admission reports each declared probe's start and outcome without
 changing probe coverage, isolation, ordering or timeout. When native profiling is
 enabled, each probe executes its unchanged source through the existing parent-free
