@@ -71,6 +71,10 @@ class TestsFlextInfraFacadeBaseCutover:
             ),
         ],
     )
+    # Why (suite budget): each case opens Rope workspaces and replans the edits
+    # twice; a loaded host measured 2.22 s in the call phase against the 2 s
+    # ordinary budget.
+    @c.Tests.MARK.slow
     def test_rebound_letter_base_extends_the_declared_class(
         self,
         tmp_path: Path,

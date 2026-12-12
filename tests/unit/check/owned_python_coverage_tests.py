@@ -8,11 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from flext_infra.gates import (
-    FlextInfraGates,
-    FlextInfraGatesPyrefly,
-    FlextInfraGatesRuffLint,
-)
+from flext_infra import gates
 from tests import c, m, tm, u
 
 if TYPE_CHECKING:
@@ -30,14 +26,14 @@ class TestsFlextInfraOwnedPythonCoverage:
     @c.Tests.MARK.parametrize(
         "gate_class",
         [
-            FlextInfraGatesRuffLint,
-            FlextInfraGatesPyrefly,
+            gates.FlextInfraGatesRuffLint,
+            gates.FlextInfraGatesPyrefly,
         ],
     )
     def test_nonstandard_python_targets_report_real_findings(
         real_python_package: Path,
         relative_path: str,
-        gate_class: type[FlextInfraGates],
+        gate_class: type[gates.FlextInfraGates],
     ) -> None:
         """A clean conventional root cannot hide a defect in another owned target."""
         project = real_python_package

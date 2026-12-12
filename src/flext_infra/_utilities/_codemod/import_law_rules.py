@@ -515,7 +515,9 @@ class FlextInfraUtilitiesCodemodImportLawRules:
                 *(
                     alias.asname or alias.name.split(".")[0]
                     for alias in (
-                        node.names if isinstance(node, c.Infra.AST_IMPORT_TYPES) else ()
+                        node.names
+                        if isinstance(node, ast.Import | ast.ImportFrom)
+                        else ()
                     )
                 ),
                 *((node.name,) if isinstance(node, ast.ClassDef) else ()),

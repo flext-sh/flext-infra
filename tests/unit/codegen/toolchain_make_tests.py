@@ -76,10 +76,7 @@ class TestsFlextInfraToolchainMake:
         observed = tm.ok(
             u.Cli.run(
                 ["/bin/sh", "-c", '"$1" --version', "sh", str(bootstrap)],
-                m.Cli.RunRequest(
-                    check=False,
-                    cwd=project,
-                ),
+                m.Cli.RunRequest(check=False, cwd=project),
             ),
         )
         tm.fail(u.Cli.process_succeeded(observed.outcome))
@@ -284,3 +281,47 @@ class TestsFlextInfraToolchainMake:
         tm.that(process.stdout, has="CHECK_PHASE = complete\n")
         tm.that(process.stdout, lacks=f"{ci.variable} := ")
         tm.that(process.stdout, lacks="CHECK_PHASE := primary\n")
+
+    @staticmethod
+    @c.Tests.MARK.slow
+    def test_hosted_docs_and_release_metadata_defer_bytecode(tmp_path: Path) -> None:
+        """Match runner, workflow and job before deferring compilation."""
+        project = tmp_path / "project"
+        TestsFlextInfraToolchainMake._render_project(project)
+        for runner, workflow, job, compile_now in (
+            ("github-hosted", "release-plan", "release-plan", False),
+            ("github-hosted", "release", "version", False),
+            ("github-hosted", "docs", "docs-quality", False),
+            ("github-hosted", "docs", "ci", True),
+            ("github-hosted", "ci", "docs-quality", True),
+            ("self-hosted", "docs", "docs-quality", True),
+            ("github-hosted", "release", "publish", True),
+            ("github-hosted", "ci", "ci", True),
+            ("github-hosted", "ci", "version", True),
+            ("self-hosted", "release", "version", True),
+        ):
+            output = tm.ok(
+                u.Cli.run(
+                    [c.Infra.MAKE, "-pn", "help"],
+                    m.Cli.RunRequest(
+                        cwd=project,
+                        env={
+                            "GITHUB_ACTIONS": "true",
+                            "RUNNER_ENVIRONMENT": runner,
+                            "GITHUB_JOB": job,
+                            "GITHUB_REPOSITORY": "example/project",
+                            "GITHUB_WORKFLOW_REF": (
+                                f"example/project/.github/workflows/{workflow}.yml@refs/heads/dev"
+                            ),
+                        },
+                        remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
+                    ),
+                )
+            )
+            args = next(
+                line.split()
+                for line in output.stdout.splitlines()
+                if line.startswith("SETUP_SYNC_ARGS := ")
+            )
+            tm.that("--compile-bytecode" in args, eq=compile_now)
+            tm.that(args, has=["--all-groups", "--all-extras", "--no-editable"])

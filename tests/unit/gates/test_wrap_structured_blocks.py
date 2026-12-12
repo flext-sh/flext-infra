@@ -9,7 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Final
 
-from flext_infra.gates import FlextInfraGatesRuffLint
+from flext_infra import gates
 from tests import c, config, tm, u
 
 
@@ -61,7 +61,7 @@ class TestsFlextInfraWrapStructuredBlocks:
                 ),
             },
         )
-        gate = FlextInfraGatesRuffLint(tmp_path)
+        gate = gates.FlextInfraGatesRuffLint(tmp_path)
         execution = gate.fix(project, context)
         tm.fail(execution.result.passed)
         tm.that(source.read_text(encoding=c.DEFAULT_ENCODING), eq=content)

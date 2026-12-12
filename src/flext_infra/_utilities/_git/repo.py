@@ -27,7 +27,7 @@ from git import (
 )
 
 from flext_infra import c, m, p, r, settings
-from flext_infra._utilities._git import FlextInfraUtilitiesGitWorktreeIO
+from flext_infra._utilities._git.worktree_io import FlextInfraUtilitiesGitWorktreeIO
 
 
 class FlextInfraUtilitiesGitRepo:
@@ -547,7 +547,9 @@ class FlextInfraUtilitiesGitRepo:
             primary = r[Path].ok(common_dir.parent)
         else:
             primary = cls._primary_from_registry(repo, common_dir, repository_path)
-        return primary.flat_map(cls._validated_primary_root)
+        if primary.failure:
+            return primary
+        return cls._validated_primary_root(primary.value)
 
 
 __all__: list[str] = ["FlextInfraUtilitiesGitRepo"]

@@ -1,7 +1,7 @@
 # Execution context
 
 <!--
-Revision 2026-12-09.4; supersedes 2026-12-09.3.
+Revision 2026-12-12.1 supersedes 2026-12-09.4.
 Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 -->
 
@@ -505,7 +505,7 @@ toolchain nor a corrupt lock stops it:
 
 6. Mise convergence completes in `_upg_toolchain` before Python; no generated
    recipe invokes `deps repair-mise-platforms`.
-   Bytecode follows uv's native default: Python compiles it on first import.
+   The setup recipe below owns bytecode policy for the resulting environment.
 
 7. A project verb removes no host-wide cache or tool version. The uv cache
    and the Mise installs are shared by every project on the host:
@@ -535,10 +535,24 @@ adopted copy default; other checkouts still require native projection adoption.
 Migration of existing environments remains an open prerequisite for claiming their inode
 isolation. The environment-provisioning owner still needs to define and qualify
 that migration path.
-No run stages, copies or exchanges a second environment. Bytecode follows uv's
-native default (compiled by Python on first import). The editable binding, its
-environment-owned receipt and the real
-Python/console validation follow the sync. No sync targets a directory without its
+No run stages, copies or exchanges a second environment. The editable binding,
+its environment-owned receipt and the real Python/console validation follow the
+sync. Setup normally passes [`--compile-bytecode`](https://docs.astral.sh/uv/reference/cli/#uv-sync--compile-bytecode)
+so tests with deadlines avoid compiling dependencies on first import. GitHub-hosted
+Actions jobs defer compilation to the modules they actually import only when
+the repository, workflow path and job match one of these pairs.
+
+| Workflow in the current repository   | Job            |
+| ------------------------------------ | -------------- |
+| `.github/workflows/docs.yml`         | `docs-quality` |
+| `.github/workflows/release-plan.yml` | `release-plan` |
+| `.github/workflows/release.yml`      | `version`      |
+
+Local runs, self-hosted runners, test jobs and publication still precompile.
+The dependency selection and lock remain the same in all three exceptions.
+Measure setup and the following commands together to account for first imports.
+
+No sync targets a directory without its
 native environment marker or a Mise base interpreter. This contract supersedes the
 staged environment and atomic exchange. Native ``--refresh`` retains its
 interpreter-cache contract. Full native setup, interruption and cross-platform
@@ -756,8 +770,8 @@ pull requests do not trigger another workflow automatically. Publication continu
 to require explicit tag dispatch and successful candidate CI.
 
 Automatic `version-ci` inherits `workflow_run` and attempts the configured
-exact-key cache restore. The current save policy admits only branch pushes and
-explicit dispatch, so this run does not save a cache. A version stamp can change
+exact-key cache restore. Only a successful direct CI push to the integration or
+default branch can publish a cache. A version stamp can change
 the cache key through `pyproject.toml` while leaving the locks unchanged. A
 subsequent branch push may install cold and save the new entry. This affects
 cache reuse; the required checks and test coverage remain unchanged.
@@ -5045,19 +5059,41 @@ or complete run captures the elected runtime version before its first phase
 and verifies that version at each launch.
 Projects without this election keep the ordinary checkout database.
 
-Toolchain caches hold one immutable entry per lock state: the key is the OS,
-Python runtime and content hash of `uv.lock`, `mise.lock`, `pyproject.toml` and
-`.mise.toml`, and only that exact key restores, so a lock change installs cold and
-never carries superseded installs forward. Save consumes the restore action's
-primary key, runs only on a miss, and remains eligible after a completed failure.
-Only branch pushes and explicit dispatch publish; every pull request restores only,
-because a PR-scoped entry is visible to no other ref and would duplicate the same
-lock state once per PR against the repository cache quota. The native cache
-action's effective access mode still governs whether upload occurs. A successful
-save step alone proves no entry was stored: acceptance requires the actual saved
-key or cache record, including when a reserve collision was reported. The
-dispatch-only matrix groups runs by workflow, event and ref without accessing a PR
-number.
+The toolchain cache key combines the OS, Python runtime and content hash of
+`uv.lock`, `mise.lock`, `pyproject.toml` and `.mise.toml`. Only an exact match
+restores. On a miss, the successful direct CI push on the integration or default
+branch can save the primary key returned by restore. Pull requests, dispatches,
+reusable invocations, Docs and Release only restore. This avoids competing uploads
+and PR-scoped copies of the same tools. The dispatch-only matrix groups runs by
+workflow, event and ref without accessing a PR number.
+
+The shared `_fragments/toolchain_cache_paths.j2` manifest selects the immediate
+children of the uv and Mise directories before excluding `git-v*` and `shims`.
+The [Actions cache resolver](https://github.com/actions/cache/blob/55cc8345863c7cc4c66a329aec7e433d2d1c52a9/dist/save-only/index.js#L43322)
+disables implicit descendants. Its [archive step](https://github.com/actions/cache/blob/55cc8345863c7cc4c66a329aec7e433d2d1c52a9/dist/save-only/index.js#L94082)
+passes the matched paths to tar. A matched parent would recursively archive even
+an excluded child. Keep Mise installations and let setup regenerate runner-local
+shims. Preserve uv wheels, their extracted contents and relative links. Git
+history and working trees can dominate the archive for pinned Git dependencies.
+This filter changes the archive only. It never deletes files from a live cache.
+
+Check project post-steps before adopting the template. On Git-heavy projects
+verify [uv cache pruning](https://docs.astral.sh/uv/concepts/cache/) against a
+cold environment. `uv cache prune --ci` removes downloaded wheels and can discard
+extracted Git builds needed for offline reuse when clones are excluded. Measure
+with the locked uv version and the actual dependencies. A disposable runner
+can leave the cache intact or use ordinary `uv cache prune` for stale entries.
+Keep shared host caches outside project cleanup. Cache layout is an implementation
+detail of uv. Recheck the archive on a uv upgrade.
+
+Regenerate all workflows from the same producer revision with
+`flext-infra codegen conform --root . --what workflows --mode apply` and repeat
+with `--mode check`. [GitHub versions caches by path and compression](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching).
+Expect one cold install after changing paths. Verify the saved key and byte count
+in the writer log, then check an exact restore in a fresh job. Compare total
+restore and setup time, network fetches, dependency versions and test inventory.
+A successful save step can still report a reservation collision. If a warm run
+regresses, revert the manifest and regenerate writer and readers together.
 
 For a non-cancelled job, CI uploads the existing structured reports after at least
 one post-setup approval row has succeeded or failed. Its allowlist includes

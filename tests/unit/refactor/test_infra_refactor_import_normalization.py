@@ -9,7 +9,7 @@ from __future__ import annotations
 import sys
 from typing import TYPE_CHECKING
 
-from flext_infra.transformers import FlextInfraTransformersSemantic
+from flext_infra import transformers
 from tests import c, m, tm, u
 from tests.unit.refactor.import_normalization_support import (
     TestsFlextInfraRefactorImportNormalizationSupport,
@@ -155,7 +155,8 @@ class TestsFlextInfraRefactorImportNormalization(
                     ),
                 ),
                 m.Cli.RunRequest(
-                    check=False, cwd=project, env={"PYTHONPATH": str(package.parent)}
+                    cwd=project,
+                    env={"PYTHONPATH": str(package.parent)},
                 ),
             )
         )
@@ -252,7 +253,8 @@ class TestsFlextInfraRefactorImportNormalization(
                     ),
                 ),
                 m.Cli.RunRequest(
-                    check=False, cwd=project, env={"PYTHONPATH": str(package.parent)}
+                    cwd=project,
+                    env={"PYTHONPATH": str(package.parent)},
                 ),
             )
         )
@@ -406,7 +408,7 @@ class TestsFlextInfraRefactorImportNormalization(
         )
         module.write_text(normalized, encoding="utf-8")
         tm.ok(
-            FlextInfraTransformersSemantic.publish_semantic_file_plans(
+            transformers.FlextInfraTransformersSemantic.publish_semantic_file_plans(
                 (),
                 repository_root=project,
                 options=m.Infra.SemanticPublicationOptions(projection_roots=(project,)),
@@ -426,7 +428,6 @@ class TestsFlextInfraRefactorImportNormalization(
                     ),
                 ),
                 m.Cli.RunRequest(
-                    check=False,
                     cwd=project,
                     env={"PYTHONPATH": str(package.parent)},
                 ),
@@ -469,7 +470,8 @@ class TestsFlextInfraRefactorImportNormalization(
                     ),
                 ),
                 m.Cli.RunRequest(
-                    check=False, cwd=project, env={"PYTHONPATH": str(package.parent)}
+                    cwd=project,
+                    env={"PYTHONPATH": str(package.parent)},
                 ),
             ),
         )
@@ -517,7 +519,8 @@ class TestsFlextInfraRefactorImportNormalization(
                     ),
                 ),
                 m.Cli.RunRequest(
-                    check=False, cwd=project, env={"PYTHONPATH": str(package.parent)}
+                    cwd=project,
+                    env={"PYTHONPATH": str(package.parent)},
                 ),
             ),
         )
@@ -563,7 +566,8 @@ class TestsFlextInfraRefactorImportNormalization(
                     ),
                 ),
                 m.Cli.RunRequest(
-                    check=False, cwd=project, env={"PYTHONPATH": str(package.parent)}
+                    cwd=project,
+                    env={"PYTHONPATH": str(package.parent)},
                 ),
             ),
         )
@@ -604,7 +608,8 @@ class TestsFlextInfraRefactorImportNormalization(
                     ),
                 ),
                 m.Cli.RunRequest(
-                    check=False, cwd=project, env={"PYTHONPATH": str(package.parent)}
+                    cwd=project,
+                    env={"PYTHONPATH": str(package.parent)},
                 ),
             ),
         )

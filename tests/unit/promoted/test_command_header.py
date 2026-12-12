@@ -9,7 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Final
 
-from flext_infra.gates import FlextInfraGatesRuffLint
+from flext_infra import gates
 from tests import c, config, p, tm, u
 
 
@@ -115,7 +115,7 @@ class TestsFlextInfraPromotedCommandHeader:
                 ),
             },
         )
-        gate = FlextInfraGatesRuffLint(tmp_path)
+        gate = gates.FlextInfraGatesRuffLint(tmp_path)
         legacy = gate.check(project, context)
         tm.fail(legacy.result.passed)
         tm.that(

@@ -17,8 +17,7 @@ from pathlib import Path
 
 from flext_cli import config as cli_config
 
-from flext_infra import c, config, m, p, r, t, u
-from flext_infra.codegen import FlextInfraCodegenMiseToolchainProof
+from flext_infra import c, codegen, config, m, p, r, t, u
 
 _PRIVATE_EXECUTABLE_MODE = 0o500
 
@@ -82,7 +81,7 @@ class FlextInfraNativeSetup:
             for item in toolchain.tools
             if (item.selector or item.name) == provider.tool
         )
-        proof = FlextInfraCodegenMiseToolchainProof
+        proof = codegen.FlextInfraCodegenMiseToolchainProof
         version, _ = proof.lock_identity(
             entry,
             lock,
@@ -126,10 +125,12 @@ class FlextInfraNativeSetup:
         result = u.Cli.run(
             argv,
             m.Cli.RunRequest.model_validate({
-                **options.model_dump(),
-                "check": False,
+                **dict(
+                    m.Cli.ProcessOptions.model_validate(options, from_attributes=True)
+                ),
                 "cwd": cwd,
                 "timeout": c.Infra.TIMEOUT_SHORT,
+                "check": False,
             }),
         ).unwrap()
         if (
@@ -156,13 +157,9 @@ class FlextInfraNativeSetup:
                     check=False,
                     output=c.Cli.ProcessOutputMode.BYTES,
                     cwd=cwd,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            pass_fds=pass_fds,
-                            env={"HOME": str(cwd), "TMPDIR": str(cwd)},
-                            inherit_environment=False,
-                        )
-                    ),
+                    pass_fds=pass_fds,
+                    env={"HOME": str(cwd), "TMPDIR": str(cwd)},
+                    inherit_environment=False,
                     timeout=c.Infra.TIMEOUT_DEFAULT,
                 ),
             )
@@ -319,7 +316,7 @@ class FlextInfraNativeSetup:
     def _elected_inputs(
         cls,
         repository_root: Path,
-    ) -> p.Infra.NativeSetupInputs:
+    ) -> m.Infra.NativeSetupInputs:
         if sys.platform != "linux":
             msg = "the elected native process setup requires Linux"
             raise ValueError(msg)
@@ -389,7 +386,7 @@ class FlextInfraNativeSetup:
     def _materialize_sdk(
         cls,
         private: Path,
-        inputs: p.Infra.NativeSetupInputs,
+        inputs: m.Infra.NativeSetupInputs,
     ) -> Path:
         archive = private / "sdk-archive"
         shutil.copyfile(inputs.compiler_archive.path, archive)
@@ -432,7 +429,7 @@ class FlextInfraNativeSetup:
     def _build(
         cls,
         scratch: Path,
-        inputs: p.Infra.NativeSetupInputs,
+        inputs: m.Infra.NativeSetupInputs,
         compiler: Path,
     ) -> p.Cli.ProcessOutcome:
         policy_source, probe_source = (receipt.path for receipt in inputs.sources)
@@ -584,8 +581,8 @@ class FlextInfraNativeSetup:
     def fixture_tools(
         root: Path,
     ) -> tuple[
-        p.Cli.ProcessNativeToolQualification,
-        p.Cli.ProcessNativeToolQualification,
+        m.Cli.ProcessNativeToolQualification,
+        m.Cli.ProcessNativeToolQualification,
     ]:
         """Read the original current setup qualifications for the fixture policy.
 
@@ -655,8 +652,8 @@ class FlextInfraNativeSetup:
 
     @staticmethod
     def _fixture_tool(
-        evidence: p.Cli.ProcessNativeToolEvidence, issuer: p.Cli.AtomicFileState
-    ) -> p.Cli.ProcessNativeToolQualification:
+        evidence: m.Cli.ProcessNativeToolEvidence, issuer: p.Cli.AtomicFileState
+    ) -> m.Cli.ProcessNativeToolQualification:
         artifact = u.Cli.atomic_read_binary_file_state(
             evidence.artifact_receipt.path, required=True
         ).unwrap()
@@ -679,7 +676,7 @@ class FlextInfraNativeSetup:
     def _read_pending(
         root: Path,
         pending: Path,
-    ) -> tuple[p.Infra.WorkspaceOperationReport, p.Cli.AtomicFileState]:
+    ) -> tuple[m.Infra.WorkspaceOperationReport, p.Cli.AtomicFileState]:
         destination = root / c.Infra.WORKSPACE_BOOTSTRAP_REPORT_RELATIVE_PATH
         if (
             pending.parent != destination.parent

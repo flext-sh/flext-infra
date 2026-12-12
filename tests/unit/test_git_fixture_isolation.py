@@ -120,12 +120,7 @@ class TestsFlextInfraGitFixtureIsolation:
             u.Cli.run(
                 ["git", "rev-parse", "--show-toplevel"],
                 m.Cli.RunRequest(
-                    cwd=target,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            remove_env_keys=c.Tests.GIT_LOCAL_ENV_KEYS,
-                        )
-                    ),
+                    cwd=target, remove_env_keys=c.Tests.GIT_LOCAL_ENV_KEYS
                 ),
             ).map(lambda output: output.stdout.strip()),
         )

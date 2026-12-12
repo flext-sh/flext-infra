@@ -109,7 +109,6 @@ class TestsFlextInfraClassNestingSuiteScope:
                     str(path),
                 ),
                 m.Cli.RunRequest(
-                    check=False,
                     cwd=root,
                     env=u.Cli.process_env(
                         overrides={

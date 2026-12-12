@@ -1362,9 +1362,10 @@ class FlextInfraModelsConfigArtifact(
     class ArtifactRenderRoute(m.StrictModel):
         """One artifact render dispatch: entry, destination and its context."""
 
-        entry: FlextInfraModelsConfigTemplates.TemplateEntrySpec = m.Field(
-            frozen=True, description="Catalog entry being rendered"
-        )
+        entry: Annotated[
+            FlextInfraModelsConfigTemplates.TemplateEntrySpec,
+            m.Field(frozen=True, description="Catalog entry being rendered"),
+        ]
         destination: Annotated[
             str, m.Field(description="Repository-relative destination path")
         ]

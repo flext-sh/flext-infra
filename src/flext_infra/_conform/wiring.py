@@ -10,15 +10,11 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from flext_infra import c, m, r
+from flext_infra import c, codegen, docs, gates, m, r, validate
 from flext_infra._utilities import (
     FlextInfraUtilitiesProtectedEditLinting,
     FlextInfraUtilitiesRepository,
 )
-from flext_infra.codegen import FlextInfraStagedPackage
-from flext_infra.docs import FlextInfraDocGenerator
-from flext_infra.gates import FlextInfraGatesMarkdownFormat
-from flext_infra.validate import FlextInfraValidateFreshImport
 
 if TYPE_CHECKING:
     from flext_infra import p
@@ -40,7 +36,7 @@ class FlextInfraConformWiring:
             The resulting ``p.Infra.DocsArtifactPlanner``.
 
         """
-        return FlextInfraDocGenerator(
+        return docs.FlextInfraDocGenerator(
             repository_root=repository_root,
             selected_projects=projects,
             include_root=include_root,
@@ -54,7 +50,7 @@ class FlextInfraConformWiring:
             The resulting ``p.Infra.MarkdownFormatGate``.
 
         """
-        return FlextInfraGatesMarkdownFormat(repository_root)
+        return gates.FlextInfraGatesMarkdownFormat(repository_root)
 
     def codegen_conform_collaborators(self) -> p.Infra.CodegenConformPorts:
         """Bind planning and guarded publication at the public composition root.
@@ -66,7 +62,7 @@ class FlextInfraConformWiring:
         return m.Infra.CodegenConformPorts(
             docs_planner=self.docs_artifact_planner,
             file_publisher=FlextInfraUtilitiesProtectedEditLinting,
-            source_preview=FlextInfraStagedPackage(),
+            source_preview=codegen.FlextInfraStagedPackage(),
             candidate_validator=self.validate_codegen_candidate,
             component_planner=self.facade_component_planner,
         )
@@ -101,7 +97,7 @@ class FlextInfraConformWiring:
             Acceptance or the original candidate runtime failure.
 
         """
-        workspace = FlextInfraStagedPackage.workspace_root(root)
+        workspace = codegen.FlextInfraStagedPackage.workspace_root(root)
         if workspace.failure:
             return r[bool].from_failure(workspace)
         runtime = FlextInfraUtilitiesRepository.invocation_runtime_root(root)
@@ -112,7 +108,7 @@ class FlextInfraConformWiring:
         repositories = tuple(
             candidate / project.relative_to(workspace.value) for project in projects
         )
-        imported = FlextInfraValidateFreshImport(
+        imported = validate.FlextInfraValidateFreshImport(
             repository_root=repository,
             runtime_root=runtime_root,
         ).build_report(repository_roots=repositories)

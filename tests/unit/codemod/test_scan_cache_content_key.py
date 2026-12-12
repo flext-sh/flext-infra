@@ -11,9 +11,10 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from pathlib import Path
 
+    import pytest
 
 from flext_infra.codemod import FlextInfraModGateEngine
-from tests import c, t, tm, u
+from tests import c, tm, u
 
 pytestmark = c.Tests.MARK.slow
 
@@ -106,7 +107,7 @@ class TestsFlextInfraCodemodScanCacheContentKey:
 
     @classmethod
     def test_unchanged_rescan_hits_and_one_change_rescans_one_source(
-        cls, duplicate_project: Path, capsys: t.Tests.CaptureFixture[str]
+        cls, duplicate_project: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         """An unchanged rescan is served whole; one edit rescans one source."""
         root, consumer, selection = cls._project(duplicate_project)

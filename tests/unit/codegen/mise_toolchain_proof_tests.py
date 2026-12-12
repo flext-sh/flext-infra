@@ -130,11 +130,7 @@ class TestsFlextInfraMiseToolchainProof:
                     "where",
                     entry.selector or entry.name,
                 ),
-                m.Cli.RunRequest(
-                    check=False,
-                    cwd=root,
-                    timeout=c.Infra.TIMEOUT_SHORT,
-                ),
+                m.Cli.RunRequest(check=False, cwd=root, timeout=c.Infra.TIMEOUT_SHORT),
             )
         )
         tm.ok(u.Cli.process_succeeded(installation.outcome))

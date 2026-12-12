@@ -691,7 +691,6 @@ class TestsFlextInfraSemanticPhaseContract:
                     ),
                 ],
                 m.Cli.RunRequest(
-                    check=False,
                     cwd=root,
                     env={
                         c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(

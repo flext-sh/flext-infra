@@ -116,10 +116,7 @@ class TestsFlextInfraSelfFacadeCutover:
                         str(package.parent),
                         str(root),
                     ),
-                    m.Cli.RunRequest(
-                        check=False,
-                        cwd=root,
-                    ),
+                    m.Cli.RunRequest(cwd=root),
                 )
             )
             tm.that(evidence.stdout.strip(), eq="forwarded composition accepted")
@@ -237,7 +234,6 @@ class TestsFlextInfraSelfFacadeCutover:
                     ),
                 ),
                 m.Cli.RunRequest(
-                    check=False,
                     cwd=root,
                     env={
                         c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(
@@ -320,7 +316,6 @@ class TestsFlextInfraSelfFacadeCutover:
                     ),
                 ],
                 m.Cli.RunRequest(
-                    check=False,
                     cwd=root,
                     env={
                         c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: os.pathsep.join((
@@ -465,7 +460,6 @@ class TestsFlextInfraSelfFacadeCutover:
                     ),
                 ),
                 m.Cli.RunRequest(
-                    check=False,
                     cwd=root,
                     env={
                         c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: os.pathsep.join((
@@ -542,7 +536,6 @@ class TestsFlextInfraSelfFacadeCutover:
                     ),
                 ),
                 m.Cli.RunRequest(
-                    check=False,
                     cwd=root,
                     env={c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(root / "src")},
                 ),
@@ -605,7 +598,6 @@ class TestsFlextInfraSelfFacadeCutover:
                     ),
                 ),
                 m.Cli.RunRequest(
-                    check=False,
                     cwd=root,
                     env={c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(root / "src")},
                 ),
@@ -709,7 +701,6 @@ class TestsFlextInfraSelfFacadeCutover:
                     ),
                 ],
                 m.Cli.RunRequest(
-                    check=False,
                     cwd=root,
                     env={
                         c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(

@@ -13,6 +13,8 @@ from urllib.parse import unquote, urlparse
 from urllib.request import url2pathname
 
 from flext_infra import FlextInfraUtilities, c, m, p, r, t, u
+from flext_infra._utilities import FlextInfraUtilitiesDiscovery
+from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectDocument
 
 
 class FlextInfraWorkspaceEnvironmentProvenanceEditable(
@@ -203,7 +205,7 @@ class FlextInfraWorkspaceEnvironmentProvenanceEditable(
         """
         result = r[tuple[tuple[str, Path | None], ...]]
         package_name = u.Infra.project_package_name(expected_root)
-        payload = u.Infra.pyproject_payload(
+        payload = FlextInfraUtilitiesPyprojectDocument.pyproject_payload(
             expected_root / c.PYPROJECT_FILENAME,
         )
         wheel: t.JsonMapping = payload
@@ -337,7 +339,7 @@ class FlextInfraWorkspaceEnvironmentProvenanceEditable(
             for name, target in packages
             if (
                 (
-                    package := u.Infra.declared_package_dir(
+                    package := FlextInfraUtilitiesDiscovery.declared_package_dir(
                         name,
                         search_paths=(str(actual_source),),
                     )

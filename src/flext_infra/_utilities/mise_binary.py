@@ -116,10 +116,12 @@ class FlextInfraUtilitiesMiseBinary:
             owner_root,
             selector,
         )
-        return requested.map(bool)
+        if requested.failure:
+            return r[bool].from_failure(requested)
+        return r[bool].ok(bool(requested.value))
 
     @staticmethod
-    def managed_mise_process_options(runtime_root: Path) -> p.Cli.ProcessOptions:
+    def managed_mise_process_options(runtime_root: Path) -> m.Cli.ProcessOptions:
         """Bind native discovery to the admitted runtime, as generated Make does.
 
         Project manifests keep project scope. The optional global and system
@@ -336,8 +338,8 @@ class FlextInfraUtilitiesMiseBinary:
         *,
         options: p.Cli.ProcessOptions | None = None,
     ) -> p.Result[Path]:
-        selected = (
-            options
+        launch = (
+            m.Cli.ProcessOptions.model_validate(options, from_attributes=True)
             if options is not None
             else m.Cli.ProcessOptions(
                 env={c.Infra.MISE_CEILING_PATHS: str(owner_root.parent)},
@@ -346,10 +348,10 @@ class FlextInfraUtilitiesMiseBinary:
         located = u.Cli.run(
             (str(reader), "-C", str(owner_root), "which", name),
             m.Cli.RunRequest.model_validate({
-                **selected.model_dump(),
-                "check": False,
+                **dict(launch),
                 "cwd": owner_root,
                 "timeout": c.Infra.TIMEOUT_SHORT,
+                "check": False,
             }),
         )
         if located.failure:
@@ -497,9 +499,7 @@ class FlextInfraUtilitiesMiseBinary:
             return None
         pinned = entry.get("version")
         specifiers = entry.get("specifiers", ())
-        if not isinstance(pinned, str) or not isinstance(
-            specifiers, c.SEQUENCE_PAIR_TYPES
-        ):
+        if not isinstance(pinned, str) or not isinstance(specifiers, (list, tuple)):
             return None
         return pinned, specifiers
 

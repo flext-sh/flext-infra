@@ -406,7 +406,6 @@ class TestsFlextInfraApplyRenames:
             u.Cli.run(
                 (str(python), "-B", "-c", code),
                 m.Cli.RunRequest(
-                    check=False,
                     cwd=root,
                     env=u.Cli.process_env(
                         overrides={
@@ -432,7 +431,6 @@ class TestsFlextInfraApplyRenames:
                         "from tests.test_receiver import VALUE; assert VALUE == 17",
                     ),
                     m.Cli.RunRequest(
-                        check=False,
                         cwd=project,
                         env=u.Cli.process_env(
                             overrides={
@@ -518,9 +516,7 @@ class TestsFlextInfraApplyRenames:
         for plan in plans:
             tm.that(plan.file_path.read_text(), eq=plan.original_source)
             plan.file_path.write_text(plan.updated_source, encoding="utf-8")
-        output = tm.ok(
-            u.Cli.run((sys.executable, str(consumer)), m.Cli.RunRequest(check=False))
-        )
+        output = tm.ok(u.Cli.run((sys.executable, str(consumer))))
         tm.that(output.stdout, eq="True True False\n")
         original_method = next(
             node
@@ -726,9 +722,7 @@ class TestsFlextInfraApplyRenames:
             encoding="utf-8",
         )
         tm.ok(FlextInfraApplyRenames.run(self._request(mod_workspace, apply=True)))
-        output = tm.ok(
-            u.Cli.run((sys.executable, str(consumer)), m.Cli.RunRequest(check=False))
-        )
+        output = tm.ok(u.Cli.run((sys.executable, str(consumer))))
         tm.that(output.stdout.strip(), eq="campaign_token")
         namespace = tm.ok(
             u.Cli.run(
@@ -740,10 +734,7 @@ class TestsFlextInfraApplyRenames:
                         "print(consumer.read.__doc__)"
                     ),
                 ),
-                m.Cli.RunRequest(
-                    check=False,
-                    cwd=mod_workspace,
-                ),
+                m.Cli.RunRequest(cwd=mod_workspace),
             ),
         )
         tm.that(
@@ -795,9 +786,7 @@ class TestsFlextInfraApplyRenames:
             msg=(mod_workspace / "definer.py").read_text(encoding="utf-8"),
         )
         tm.that(report.occurrences, eq=0)
-        output = tm.ok(
-            u.Cli.run((sys.executable, str(consumer)), m.Cli.RunRequest(check=False))
-        )
+        output = tm.ok(u.Cli.run((sys.executable, str(consumer))))
         tm.that(output.stdout, eq="READY SOURCE 7\n")
         again = tm.ok(FlextInfraApplyRenames.run(request))
         tm.that(again.files_changed, eq=0)
@@ -833,9 +822,7 @@ class TestsFlextInfraApplyRenames:
         )
         first = tm.ok(FlextInfraApplyRenames.run(request))
         tm.that(first.files_changed, eq=1)
-        output = tm.ok(
-            u.Cli.run((sys.executable, str(consumer)), m.Cli.RunRequest(check=False))
-        )
+        output = tm.ok(u.Cli.run((sys.executable, str(consumer))))
         tm.that(output.stdout, eq="37 37 11 19\n")
         second = tm.ok(FlextInfraApplyRenames.run(request))
         tm.that(second.files_changed, eq=0)
@@ -887,9 +874,7 @@ class TestsFlextInfraApplyRenames:
         )
         tm.that(report.files_changed, eq=1)
         tm.that(report.occurrences, eq=0)
-        output = tm.ok(
-            u.Cli.run((sys.executable, str(consumer)), m.Cli.RunRequest(check=False))
-        )
+        output = tm.ok(u.Cli.run((sys.executable, str(consumer))))
         tm.that(output.stdout, eq="True True bd\n")
         again = tm.ok(FlextInfraApplyRenames.run(request))
         tm.that(again.files_changed, eq=0)
@@ -1003,10 +988,7 @@ class TestsFlextInfraApplyRenames:
             output = tm.ok(
                 u.Cli.run(
                     (sys.executable, "-m", f"{directory.name}.consumer"),
-                    m.Cli.RunRequest(
-                        check=False,
-                        cwd=directory / "src",
-                    ),
+                    m.Cli.RunRequest(cwd=directory / "src"),
                 ),
             )
             tm.that(output.stdout, eq=f"{c.PYPROJECT_FILENAME}\n")

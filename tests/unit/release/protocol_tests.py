@@ -184,7 +184,6 @@ class TestsFlextInfraReleaseProtocol:
     class TestsMaintenanceFinalization:
         """Explicit maintenance decisions do not reinterpret historical subjects."""
 
-        @staticmethod
         @c.Tests.MARK.parametrize(
             ("scenario", "outcome"),
             [
@@ -207,6 +206,7 @@ class TestsFlextInfraReleaseProtocol:
                 (("7.4.7rc2", "v7.4.6", "legacy merge subject"), ("7.4.7", True)),
             ],
         )
+        @staticmethod
         def test_explicit_patch_finalization_preserves_opaque_history(
             tmp_path: Path,
             scenario: tuple[str, str, str],
@@ -245,8 +245,8 @@ class TestsFlextInfraReleaseProtocol:
             tm.that(u.Tests.git_capture(workspace, "log", "--format=%H:%s"), eq=before)
             tm.ok(u.Infra.current_workspace_version(workspace), eq=current)
 
-        @staticmethod
         @c.Tests.MARK.parametrize("tag", ["", "v7.4.6", "v7.4.5"])
+        @staticmethod
         def test_finalization_without_line_is_rejected_in_every_branch(
             tmp_path: Path,
             capsys: t.Tests.CaptureFixture[str],

@@ -21,7 +21,7 @@ class TestsFlextInfraBatchGateSourceDrift:
         state: p.Cli.AtomicFileState | None,
         *,
         actionable: bool,
-    ) -> p.Infra.ModOccurrence:
+    ) -> m.Infra.ModOccurrence:
         start = b'value = "before"'.index(b"before")
         offsets: t.JsonDict = {"start": start, "end": start + len(b"before")}
         return m.Infra.ModOccurrence.model_validate({
@@ -72,6 +72,9 @@ class TestsFlextInfraBatchGateSourceDrift:
             eq=c.Infra.ModScanFindingClass.DEFERRED_SOURCE_DRIFT,
         )
 
+    # Why (suite budget): the case publishes through the real batch gate;
+    # a loaded host measured 1.15 s against the 2 s ordinary budget.
+    @c.Tests.MARK.slow
     def test_publish_applies_actionable_and_ignores_deferred(
         self,
         tmp_path: Path,

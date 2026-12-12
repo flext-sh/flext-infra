@@ -28,7 +28,7 @@ class FlextInfraUtilitiesPydanticCensus:
         workspace: p.Infra.RopeWorkspaceDsl,
         sources: Mapping[Path, str],
         duplicates: Sequence[p.Infra.DuplicateGroup] = (),
-    ) -> p.Infra.PydanticCensus:
+    ) -> m.Infra.PydanticCensus:
         """Build the Pydantic census from the authenticated source inventory.
 
         Returns:
@@ -90,6 +90,21 @@ class FlextInfraUtilitiesPydanticCensus:
                     line,
                 ) in FlextInfraUtilitiesRopePydantic.literals(workspace, path)
             ),
+            fields=tuple(
+                m.Infra.PydanticFieldCensus(
+                    package=cls._package(path),
+                    owner=owner,
+                    name=name,
+                    annotation=annotation,
+                    described=described,
+                    file_path=path,
+                    generated=cls._generated(sources[path]),
+                )
+                for path in sorted(sources)
+                for owner, name, annotation, described in (
+                    FlextInfraUtilitiesRopePydantic.field_facts(workspace, path)
+                )
+            ),
             rebuilds=tuple(
                 m.Infra.PydanticRebuildCensus(
                     package=cls._package(path),
@@ -126,7 +141,7 @@ class FlextInfraUtilitiesPydanticCensus:
     def _parity(
         cls,
         workspace: p.Infra.RopeWorkspaceDsl,
-    ) -> tuple[p.Infra.PydanticParityCensus, ...]:
+    ) -> tuple[m.Infra.PydanticParityCensus, ...]:
         """Compare shipped protocol projections with their canonical render.
 
         Returns:
@@ -137,7 +152,7 @@ class FlextInfraUtilitiesPydanticCensus:
 
         """
         root = workspace.repository_root
-        rows: list[p.Infra.PydanticParityCensus] = []
+        rows: list[m.Infra.PydanticParityCensus] = []
         packages = FlextInfraUtilitiesModelsProtocol.protocol_model_package_names(
             root, workspace.rope_project
         )
@@ -186,7 +201,7 @@ class FlextInfraUtilitiesPydanticCensus:
         path: Path,
         expected: str,
         workspace: p.Infra.RopeWorkspaceDsl,
-    ) -> tuple[p.Infra.PydanticParityCensus, ...]:
+    ) -> tuple[m.Infra.PydanticParityCensus, ...]:
         """Return one parity row per member divergence, exact and typed.
 
         Returns:
@@ -205,9 +220,9 @@ class FlextInfraUtilitiesPydanticCensus:
         render = FlextInfraUtilitiesRopePydantic.member_map(
             FlextInfraUtilitiesRopePydantic.module_from_text(expected, str(path)),
         )
-        rows: list[p.Infra.PydanticParityCensus] = []
+        rows: list[m.Infra.PydanticParityCensus] = []
 
-        def row(kind: str, detail: str) -> p.Infra.PydanticParityCensus:
+        def row(kind: str, detail: str) -> m.Infra.PydanticParityCensus:
             return m.Infra.PydanticParityCensus(
                 package=package,
                 kind=kind,

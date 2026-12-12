@@ -161,7 +161,8 @@ class TestsFlextInfraRopeRuntimePymodule:
             u.Cli.run(
                 (sys.executable, "-c", f"import {package.name}.consumer"),
                 m.Cli.RunRequest(
-                    check=False, cwd=root, env={"PYTHONPATH": str(package.parent)}
+                    cwd=root,
+                    env={"PYTHONPATH": str(package.parent)},
                 ),
             )
         )
@@ -217,7 +218,8 @@ class TestsFlextInfraRopeRuntimePymodule:
                         ),
                     ),
                     m.Cli.RunRequest(
-                        check=False, cwd=root, env={"PYTHONPATH": str(package.parent)}
+                        cwd=root,
+                        env={"PYTHONPATH": str(package.parent)},
                     ),
                 )
             )

@@ -17,9 +17,7 @@ from functools import cache
 from pathlib import Path
 from tempfile import TemporaryDirectory, mkdtemp
 
-from flext_infra import r, u
-from flext_infra.validate import FlextInfraPytestRunner
-from flext_infra.workspace import FlextInfraWorkspaceDetector
+from flext_infra import r, u, validate, workspace
 from tests import c, config, m, p, t, tm
 from tests._utilities import (
     TestsFlextInfraUtilitiesGit,
@@ -41,7 +39,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
             profile_collection: bool = False,
             slow_phase: bool = False,
             target_selection: tuple[str, ...] = (),
-        ) -> FlextInfraPytestRunner:
+        ) -> validate.FlextInfraPytestRunner:
             """Bind a runner to its config-owned persistent cache and reports.
 
             Returns:
@@ -52,7 +50,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
             testmon_db = cached_runner_project / cache.database_filename
             tooling = u.Infra.load_tooling_inputs(cached_runner_project).unwrap()
             policy = tooling.document.tools.pytest
-            return FlextInfraPytestRunner.model_validate({
+            return validate.FlextInfraPytestRunner.model_validate({
                 "repository_root": cached_runner_project,
                 "tooling": tooling.document,
                 "ci_context": ci_context,
@@ -78,7 +76,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
         def declared_project_runner(
             project_root: Path,
             name: str,
-        ) -> FlextInfraPytestRunner:
+        ) -> validate.FlextInfraPytestRunner:
             """Declare the fixture identity before constructing its runner.
 
             Returns:
@@ -135,7 +133,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
             policy = config.Infra.tooling.tools.pytest
             log = output.with_suffix(".log")
             outcome = tm.ok(
-                u.Cli.run_to_file(
+                u.Cli.run(
                     (
                         sys.executable,
                         "-m",
@@ -143,9 +141,11 @@ class TestsFlextInfraUtilitiesToolingFixture:
                         "profile",
                         str(output),
                     ),
-                    log,
-                    cwd=runner.repository_root,
-                    options=m.Cli.ProcessOptions(
+                    m.Cli.RunRequest(
+                        check=False,
+                        output=c.Cli.ProcessOutputMode.FILE,
+                        output_file=log,
+                        cwd=runner.repository_root,
                         env=u.Cli.process_env(
                             overrides={
                                 c.Infra.PYTEST_ENV_REPOSITORY_ROOT: str(
@@ -165,7 +165,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
                             termination_grace_seconds=policy.termination_grace_seconds,
                         ),
                     ),
-                ),
+                ).map(lambda process: process.outcome),
             )
             if not u.Cli.process_succeeded(outcome):
                 raise RuntimeError(log.read_text(encoding=c.DEFAULT_ENCODING))
@@ -257,7 +257,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
             u.Infra.git_repository_root(m.Infra.GitRepoRequest(repo_root=primary))
         ).repository_root
         specification = tm.ok(
-            FlextInfraWorkspaceDetector.load_workspace_spec(source_root),
+            workspace.FlextInfraWorkspaceDetector.load_workspace_spec(source_root),
         )
         return {
             repository.distribution: (
@@ -777,7 +777,6 @@ class TestsFlextInfraUtilitiesToolingFixture:
             return u.Cli.run(
                 [c.Infra.MAKE, *args],
                 m.Cli.RunRequest(
-                    check=False,
                     cwd=cwd,
                     env={
                         "GH_CONFIG_DIR": gh_config,
@@ -794,6 +793,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
                         if (env is None or key not in env)
                         and (private_env is None or key not in private_env)
                     ),
+                    check=False,
                     output=(
                         c.Cli.ProcessOutputMode.TEXT
                         if capture

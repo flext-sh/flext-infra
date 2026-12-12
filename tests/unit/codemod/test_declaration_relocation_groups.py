@@ -145,7 +145,6 @@ class TestsFlextInfraDeclarationRelocationGroups:
                     ),
                 ),
                 m.Cli.RunRequest(
-                    check=False,
                     cwd=root,
                     env={"PYTHONPATH": str(package.parent) + ":" + str(root)},
                 ),
@@ -211,7 +210,6 @@ class TestsFlextInfraDeclarationRelocationGroups:
                     ),
                 ),
                 m.Cli.RunRequest(
-                    check=False,
                     cwd=candidate_root,
                     env={
                         "PYTHONPATH": str(
@@ -265,7 +263,8 @@ class TestsFlextInfraDeclarationRelocationGroups:
                         ),
                     ),
                     m.Cli.RunRequest(
-                        check=False, cwd=root, env={"PYTHONPATH": str(package.parent)}
+                        cwd=root,
+                        env={"PYTHONPATH": str(package.parent)},
                     ),
                 )
             )
@@ -553,7 +552,6 @@ class TestsFlextInfraDeclarationRelocationGroups:
                     ),
                 ),
                 m.Cli.RunRequest(
-                    check=False,
                     cwd=root,
                     env={"PYTHONPATH": str(target.parent.parent.parent)},
                 ),
@@ -644,7 +642,6 @@ class TestsFlextInfraDeclarationRelocationGroups:
                     ),
                 ),
                 m.Cli.RunRequest(
-                    check=False,
                     cwd=root,
                     env={"PYTHONPATH": str(target.parent.parent.parent)},
                 ),

@@ -74,12 +74,12 @@ class FlextInfraModelsDeps(
             populate_by_name=True,
         )
         uv_package: bool | None = m.Field(
-            default=None,
+            None,
             validation_alias=m.AliasPath("tool", "uv", "package"),
             description="Explicit native UV package participation declaration",
         )
         build_backend: t.NonEmptyStr | None = m.Field(
-            default=None,
+            None,
             validation_alias=m.AliasPath("build-system", "build-backend"),
             description="Declared native Python build backend",
         )
@@ -268,16 +268,11 @@ class FlextInfraModelsDeps(
         """
 
         output_format: str = m.Field(
-            default="text",
-            alias="format",
-            description="Output format for dependency report",
+            "text", alias="format", description="Output format for dependency report"
         )
         output: Annotated[
             str | None,
-            m.Field(
-                default=None,
-                description="Optional output report path",
-            ),
+            m.Field(None, description="Optional output report path"),
         ] = None
         quiet: bool = m.Field(default=False, description="Reduce command output")
         no_fail: bool = m.Field(
@@ -335,7 +330,7 @@ class FlextInfraModelsDeps(
 
         pyproject_path: Annotated[Path, m.Field(description="Resolved pyproject path")]
         before: m.Cli.AtomicFileState | None = m.Field(
-            default=None,
+            None,
             exclude=True,
             description="Original physical read; absent for pure source rendering",
         )
@@ -350,9 +345,9 @@ class FlextInfraModelsDeps(
         payload: Annotated[
             t.MutableJsonMapping,
             m.Field(description="Validated plain TOML payload"),
-        ] = m.Field(default_factory=dict)
+        ] = m.Field(default_factory=dict[str, t.JsonValue])
         document: t.Port[t.Cli.TomlDocument] | None = m.Field(
-            default=None,
+            None,
             exclude=True,
             description=(
                 "Original parsed TOML tree retaining authored layout and comments"
@@ -528,19 +523,19 @@ class FlextInfraModelsDeps(
         dep001: Annotated[
             MutableSequence[Mapping[str, t.Primitives | None]],
             m.Field(description="DEP001 issues"),
-        ] = m.Field(default_factory=list)
+        ] = m.Field(default_factory=list[Mapping[str, t.Primitives | None]])
         dep002: Annotated[
             MutableSequence[Mapping[str, t.Primitives | None]],
             m.Field(description="DEP002 issues"),
-        ] = m.Field(default_factory=list)
+        ] = m.Field(default_factory=list[Mapping[str, t.Primitives | None]])
         dep003: Annotated[
             MutableSequence[Mapping[str, t.Primitives | None]],
             m.Field(description="DEP003 issues"),
-        ] = m.Field(default_factory=list)
+        ] = m.Field(default_factory=list[Mapping[str, t.Primitives | None]])
         dep004: Annotated[
             MutableSequence[Mapping[str, t.Primitives | None]],
             m.Field(description="DEP004 issues"),
-        ] = m.Field(default_factory=list)
+        ] = m.Field(default_factory=list[Mapping[str, t.Primitives | None]])
 
     class DeptryReport(m.ArbitraryTypesModel):
         """Deptry analysis report with categorized issue modules."""
@@ -562,10 +557,7 @@ class FlextInfraModelsDeps(
         ] = m.Field(default_factory=tuple)
         raw_count: Annotated[
             t.NonNegativeInt,
-            m.Field(
-                default=0,
-                description="Raw issue count",
-            ),
+            m.Field(0, description="Raw issue count"),
         ] = 0
 
     class ProjectDependencyReport(
@@ -589,7 +581,7 @@ class FlextInfraModelsDeps(
             FlextInfraModelsDeps.ProjectDependencyReport,
         ] = m.Field(description="Per-project reports")
         pip_check: FlextInfraModelsDeps.PipCheckReport | None = m.Field(
-            default=None,
+            None,
             description="Pip check report",
             validate_default=True,
         )

@@ -140,10 +140,7 @@ class TestsFlextInfraLazyInitTransforms:
                         "{flext_demo.__version_info__}')"
                     ),
                 ],
-                m.Cli.RunRequest(
-                    check=False,
-                    cwd=source_root,
-                ),
+                m.Cli.RunRequest(check=False, cwd=source_root),
             ),
         )
         tm.ok(u.Cli.process_succeeded(imported.outcome))

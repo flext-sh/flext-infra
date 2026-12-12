@@ -11,8 +11,7 @@ import sys
 from pathlib import Path
 from time import monotonic
 
-from flext_infra import FlextInfraCli, config
-from flext_infra.validate import FlextInfraCProfileReport
+from flext_infra import FlextInfraCli, config, validate
 from tests import c, m, t, tm, u
 
 pytestmark = c.Tests.MARK.slow
@@ -164,7 +163,7 @@ class TestsFlextInfraCProfileReport:
                 encoding=c.DEFAULT_ENCODING,
             )
         output = directory / "profile.txt"
-        result = FlextInfraCProfileReport(
+        result = validate.FlextInfraCProfileReport(
             repository_root=tmp_path,
             profile=profile,
             output=output,
@@ -229,10 +228,7 @@ class TestsFlextInfraCProfileReport:
         process = tm.ok(
             u.Cli.run(
                 (sys.executable, "-c", f"raise SystemExit({exit_code})"),
-                m.Cli.RunRequest(
-                    check=False,
-                    cwd=tmp_path,
-                ),
+                m.Cli.RunRequest(check=False, cwd=tmp_path),
             )
         )
         (directory / f"{stage}-outcome.json").write_text(
@@ -243,10 +239,7 @@ class TestsFlextInfraCProfileReport:
             selected = tm.ok(
                 u.Cli.run(
                     (sys.executable, "-c", "raise SystemExit(0)"),
-                    m.Cli.RunRequest(
-                        check=False,
-                        cwd=tmp_path,
-                    ),
+                    m.Cli.RunRequest(check=False, cwd=tmp_path),
                 )
             )
             (directory / "selection-outcome.json").write_text(
@@ -254,7 +247,7 @@ class TestsFlextInfraCProfileReport:
                 encoding=c.DEFAULT_ENCODING,
             )
         output = directory / "profile.txt"
-        result = FlextInfraCProfileReport(
+        result = validate.FlextInfraCProfileReport(
             repository_root=tmp_path,
             profile=profile,
             output=output,
@@ -311,7 +304,7 @@ class TestsFlextInfraCProfileReport:
             ).map(lambda _: True),
         )
         tm.ok(
-            FlextInfraCProfileReport(
+            validate.FlextInfraCProfileReport(
                 repository_root=root,
                 profile=profile,
                 output=output,
@@ -466,7 +459,7 @@ class TestsFlextInfraCProfileReport:
             ),
         )
 
-        result = FlextInfraCProfileReport(
+        result = validate.FlextInfraCProfileReport(
             repository_root=repository_root,
             profile=profile_path,
             output=output_path,
@@ -502,7 +495,7 @@ class TestsFlextInfraCProfileReport:
         policy = config.Infra.tooling.tools.pytest
 
         with u.Tests.raises(ValueError, match="cProfile path must stay under"):
-            FlextInfraCProfileReport(
+            validate.FlextInfraCProfileReport(
                 repository_root=tmp_path,
                 profile=tmp_path / "outside.pstats",
                 output=tmp_path / "outside.txt",

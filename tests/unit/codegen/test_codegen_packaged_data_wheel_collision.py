@@ -73,12 +73,7 @@ class TestsFlextInfraCodegenPackagedDataWheel:
             u.Cli.run(
                 ["uv", "sync", "--project", str(resolver), "--frozen", "--offline"],
                 m.Cli.RunRequest(
-                    cwd=root,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={"UV_PROJECT_ENVIRONMENT": str(environment)},
-                        )
-                    ),
+                    cwd=root, env={"UV_PROJECT_ENVIRONMENT": str(environment)}
                 ),
             ).map(lambda _: True),
         )
@@ -753,10 +748,7 @@ class TestsFlextInfraCodegenPackagedDataWheel:
                         f"print(payload == Path({str(manifest)!r}).read_bytes())\n"
                     ),
                 ],
-                m.Cli.RunRequest(
-                    check=False,
-                    cwd=consumer_root,
-                ),
+                m.Cli.RunRequest(check=False, cwd=consumer_root),
             ),
         )
         tm.that(u.Cli.process_succeeded(consumer.outcome), eq=True, msg=consumer.stderr)

@@ -11,7 +11,6 @@ import time
 from pathlib import Path
 
 from flext_infra.codegen import FlextInfraStagedPackage
-from tests import tm
 
 
 def _preview(parent: Path, name: str, age_seconds: int) -> Path:
@@ -34,6 +33,6 @@ def test_stale_candidate_trees_are_removed_and_a_live_one_is_kept(
 
     FlextInfraStagedPackage.sweep_stale_previews(tmp_path)
 
-    tm.that(stale.exists(), truth=False)
-    tm.that(live.exists(), truth=True)
-    tm.that(unrelated.exists(), truth=True)
+    assert not stale.exists()
+    assert live.exists()
+    assert unrelated.exists()

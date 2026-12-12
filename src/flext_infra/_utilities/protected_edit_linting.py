@@ -21,7 +21,7 @@ from typing import ClassVar
 
 from flext_cli import FlextCliSettings, u
 
-from flext_infra import c, config, gates, m, p, r, t
+from flext_infra import c, codegen, config, gates, m, p, r, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesBase,
     FlextInfraUtilitiesDiscovery,
@@ -39,7 +39,6 @@ from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeRuntime,
     FlextInfraUtilitiesRopeRuntimeModules,
 )
-from flext_infra.codegen import FlextInfraStagedPackage
 
 
 class FlextInfraUtilitiesProtectedEditLinting:
@@ -862,12 +861,8 @@ class FlextInfraUtilitiesProtectedEditLinting:
                 ),
                 m.Cli.RunRequest(
                     cwd=project,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env=cls._ruff_environment(),
-                            remove_env_keys=cls._COMMAND_ENV_REMOVE_KEYS,
-                        )
-                    ),
+                    env=cls._ruff_environment(),
+                    remove_env_keys=cls._COMMAND_ENV_REMOVE_KEYS,
                     timeout=cls._gate_deadline(),
                 ),
             ).map(lambda _: True)
@@ -945,8 +940,10 @@ class FlextInfraUtilitiesProtectedEditLinting:
             Prepared updates keyed by live destination, or the first failure.
 
         """
-        return FlextInfraStagedPackage.plan_sources(repository_root, updates).flat_map(
-            lambda plan: FlextInfraStagedPackage.prepare_sources(
+        return codegen.FlextInfraStagedPackage.plan_sources(
+            repository_root, updates
+        ).flat_map(
+            lambda plan: codegen.FlextInfraStagedPackage.prepare_sources(
                 plan, cls._repair_staged_sources
             )
         )
@@ -1784,6 +1781,9 @@ class FlextInfraUtilitiesProtectedEditLinting:
         snapshots_by_path: MutableMapping[
             Path, t.Infra.LintSnapshot[p.Infra.LintGateResult]
         ] = {}
+        share = FlextInfraUtilitiesBase.bounded_pool_share(
+            config.Infra.codegen.lint_snapshot_workers, items=len(ordered_paths)
+        )
         with FlextInfraUtilitiesBase.bounded_pool(
             config.Infra.codegen.lint_snapshot_workers, items=len(ordered_paths)
         ) as pool:
@@ -1793,7 +1793,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
                     path,
                     workspace,
                     gates=gates,
-                    remaining=pool.share,
+                    remaining=share,
                 ): path
                 for path in ordered_paths
             }

@@ -79,10 +79,7 @@ class FlextInfraGitAttestationFixtures:
         tm.ok(
             u.Cli.run(
                 ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key_path)],
-                m.Cli.RunRequest(
-                    check=False,
-                    cwd=root,
-                ),
+                m.Cli.RunRequest(check=False, cwd=root),
             ),
         )
         u.Tests.git_bootstrap(root, ("config", "user.signingkey", str(key_path)))
@@ -649,10 +646,7 @@ class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
                     "--show-scope",
                     c.Infra.GIT_SIGNING_CONFIGURATION_KEYS[0],
                 ),
-                m.Cli.RunRequest(
-                    check=False,
-                    cwd=tmp_path,
-                ),
+                m.Cli.RunRequest(check=False, cwd=tmp_path),
             )
         )
         process = m.Cli.ProcessOutcome.model_validate(
@@ -832,7 +826,7 @@ class FlextInfraGitAttestationLane(FlextInfraGitAttestationFixtures):
         self,
         root: Path,
         load_inputs: Callable[[Path], p.Result[p.Infra.CodegenInputs]],
-    ) -> tuple[Path, p.Infra.GateCommandEvidence]:
+    ) -> tuple[Path, m.Infra.GateCommandEvidence]:
         captured = tm.ok(
             u.Infra.git_capture_gate(
                 m.Infra.GateCaptureRequest(repository_root=root, gates=c.Infra.LINT),
@@ -1003,10 +997,7 @@ class TestsFlextInfraGithubTagAttestation(FlextInfraGitAttestationLane):
         tm.ok(
             u.Cli.run(
                 ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(foreign)],
-                m.Cli.RunRequest(
-                    check=False,
-                    cwd=tmp_path,
-                ),
+                m.Cli.RunRequest(check=False, cwd=tmp_path),
             ),
         )
         allowed.write_text(

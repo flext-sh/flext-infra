@@ -11,9 +11,9 @@ import tempfile
 from collections.abc import MutableMapping
 from pathlib import Path
 
-from flext_infra import config, m, u
+from flext_infra import config, u
 from flext_infra.workspace import FlextInfraWorkspaceDetector
-from tests import c, p, t, tm
+from tests import c, m, p, t, tm
 
 
 class TestsFlextInfraUtilitiesWorkspaceEnv:
@@ -131,10 +131,7 @@ class TestsFlextInfraUtilitiesWorkspaceEnv:
             probe: p.Cli.CommandOutput = tm.ok(
                 u.Cli.run(
                     ["git", "check-ignore", "-q", relative_path],
-                    m.Cli.RunRequest(
-                        check=False,
-                        cwd=probe_root,
-                    ),
+                    m.Cli.RunRequest(check=False, cwd=probe_root),
                 ),
             )
         code = probe.outcome.raw_return_code

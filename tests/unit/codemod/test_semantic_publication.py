@@ -9,9 +9,7 @@ from __future__ import annotations
 import stat
 from pathlib import Path
 
-from flext_infra import infra
-from flext_infra.codemod import FlextInfraCodemodSemanticApply, FlextInfraModGateEngine
-from flext_infra.services import FlextInfraCliModProgress
+from flext_infra import codemod, infra, services
 from tests import c, m, p, tm, u
 
 pytestmark = c.Tests.MARK.slow
@@ -49,9 +47,11 @@ class TestsFlextInfraSemanticPublication:
         consumer_private = receiver_package / "_consumer.py"
         consumer_private.write_text("", encoding=c.DEFAULT_ENCODING)
         seed = tm.ok(
-            FlextInfraCodemodSemanticApply.build_source_plan(root, (receiver,))
+            codemod.FlextInfraCodemodSemanticApply.build_source_plan(root, (receiver,))
         )
-        planned = tm.ok(FlextInfraCodemodSemanticApply.plan_module_names(root, seed))
+        planned = tm.ok(
+            codemod.FlextInfraCodemodSemanticApply.plan_module_names(root, seed)
+        )
         updates = planned.candidate.updates
         tm.that(updates[source], eq=None)
         tm.that(updates[facade / "module.py"], eq=source.read_text())
@@ -64,6 +64,32 @@ class TestsFlextInfraSemanticPublication:
         tm.that(consumer.read_text(), eq=original)
         tm.ok(source.is_file())
         tm.ok(not (facade / "module.py").exists())
+
+    @staticmethod
+    def test_source_campaign_captures_scenario_data_in_its_closed_observation(
+        tmp_path: Path,
+    ) -> None:
+        """A scenario-data module in the planning view is captured before it is read."""
+        root, _package = u.Tests.create_lazy_init_workspace(tmp_path)
+        u.Tests.provision_checkout(root)
+        u.Tests.provision_runtime_environment(root)
+        scenario = root / "tests" / "fixtures" / "scenario" / "expected.py"
+        tm.ok(u.Cli.ensure_dir(scenario.parent))
+        tm.ok(
+            u.Cli.atomic_write_text_file(
+                scenario,
+                '"""Scenario data."""\nVALUE = 1\n',
+            ),
+        )
+        with u.Infra.codemod_workspace_snapshot(root) as snapshot:
+            seed = tm.ok(
+                codemod.FlextInfraCodemodSemanticApply.build_source_plan(
+                    root,
+                    snapshot=snapshot,
+                )
+            )
+        captured = {state.path for state in seed.candidate.inputs}
+        tm.that(scenario.resolve() in captured, eq=True)
 
     @staticmethod
     @c.Tests.MARK.parametrize(
@@ -125,7 +151,7 @@ class TestsFlextInfraSemanticPublication:
         with infra.rope_workspace(root) as workspace:
             if destination_kind == "data-only":
                 planned = tm.ok(
-                    FlextInfraCodemodSemanticApply.build_rename_plan(
+                    codemod.FlextInfraCodemodSemanticApply.build_rename_plan(
                         root, workspace, selections
                     )
                 )
@@ -147,7 +173,7 @@ class TestsFlextInfraSemanticPublication:
                 )
             else:
                 with u.Tests.raises(ValueError, match=r"occupied|Python identifier"):
-                    FlextInfraCodemodSemanticApply.build_rename_plan(
+                    codemod.FlextInfraCodemodSemanticApply.build_rename_plan(
                         root, workspace, selections
                     )
         for path, content in originals.items():
@@ -174,9 +200,9 @@ class TestsFlextInfraSemanticPublication:
         else:
             destination.mkdir()
             (destination / "__init__.py").write_text("", encoding=c.DEFAULT_ENCODING)
-        seed = tm.ok(FlextInfraCodemodSemanticApply.build_source_plan(root))
+        seed = tm.ok(codemod.FlextInfraCodemodSemanticApply.build_source_plan(root))
         with u.Tests.raises(ValueError, match=r"conflict|occupied"):
-            FlextInfraCodemodSemanticApply.plan_module_names(root, seed)
+            codemod.FlextInfraCodemodSemanticApply.plan_module_names(root, seed)
         tm.that(source.read_text(), eq=original)
         tm.ok(destination.exists())
 
@@ -192,9 +218,9 @@ class TestsFlextInfraSemanticPublication:
         source = package / name
         original = "VALUE = 1\n"
         source.write_text(original, encoding=c.DEFAULT_ENCODING)
-        seed = tm.ok(FlextInfraCodemodSemanticApply.build_source_plan(root))
+        seed = tm.ok(codemod.FlextInfraCodemodSemanticApply.build_source_plan(root))
         with u.Tests.raises(ValueError, match="no valid public identifier"):
-            FlextInfraCodemodSemanticApply.plan_module_names(root, seed)
+            codemod.FlextInfraCodemodSemanticApply.plan_module_names(root, seed)
         tm.that(source.read_text(), eq=original)
 
     @staticmethod
@@ -258,7 +284,7 @@ class TestsFlextInfraSemanticPublication:
             consumer_roots.append(receiver)
         with infra.rope_workspace(root) as workspace:
             artifact = tm.ok(
-                FlextInfraCodemodSemanticApply.build_rename_plan(
+                codemod.FlextInfraCodemodSemanticApply.build_rename_plan(
                     root,
                     workspace,
                     m.Infra.SemanticRenameSelections(
@@ -307,7 +333,7 @@ class TestsFlextInfraSemanticPublication:
     @staticmethod
     def _scenario_cross_root_mod(tmp_path: Path, kind: str) -> None:
         """The normal public mod action consumes one coordinated native candidate."""
-        mod_progress = FlextInfraCliModProgress()
+        mod_progress = services.FlextInfraCliModProgress()
         artifact, driver = TestsFlextInfraSemanticPublication._rename_artifact(
             tmp_path,
             kind=kind,
@@ -327,10 +353,10 @@ class TestsFlextInfraSemanticPublication:
         )
         with infra.rope_workspace(root) as workspace:
             rebuilt = tm.ok(
-                FlextInfraCodemodSemanticApply.build_rename_plan(
+                codemod.FlextInfraCodemodSemanticApply.build_rename_plan(
                     root,
                     workspace,
-                    FlextInfraCodemodSemanticApply.rename_selections(artifact),
+                    codemod.FlextInfraCodemodSemanticApply.rename_selections(artifact),
                     source_plan=artifact,
                 )
             )
@@ -394,7 +420,7 @@ class TestsFlextInfraSemanticPublication:
     @staticmethod
     def _scenario_payload_drift(tmp_path: Path) -> None:
         """A persisted edit plan that differs from the native plan is refused."""
-        mod_progress = FlextInfraCliModProgress()
+        mod_progress = services.FlextInfraCliModProgress()
         artifact, driver = TestsFlextInfraSemanticPublication._rename_artifact(
             tmp_path, kind="class"
         )
@@ -451,7 +477,7 @@ class TestsFlextInfraSemanticPublication:
     @staticmethod
     def _scenario_source_campaign(tmp_path: Path, *, needs_ast: bool) -> None:
         """The public pipeline accepts real automatic work and its no-op repeat."""
-        mod_progress = FlextInfraCliModProgress()
+        mod_progress = services.FlextInfraCliModProgress()
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         u.Tests.provision_checkout(root)
         u.Tests.provision_runtime_environment(root)
@@ -476,7 +502,7 @@ class TestsFlextInfraSemanticPublication:
             f"value: int = {1 if needs_ast else 2}\n",
             encoding=c.DEFAULT_ENCODING,
         )
-        before = tm.ok(FlextInfraModGateEngine.scan(root, fix=False))
+        before = tm.ok(codemod.FlextInfraModGateEngine.scan(root, fix=False))
         tm.that(bool(before.actionable), eq=needs_ast)
         request = m.Infra.ModCommand(repository_root=root)
         tm.ok(infra.mod(request, mod_progress))
@@ -487,7 +513,9 @@ class TestsFlextInfraSemanticPublication:
             ),
             eq=["2"],
         )
-        tm.that(tm.ok(FlextInfraModGateEngine.scan(root, fix=False)).findings, eq=0)
+        tm.that(
+            tm.ok(codemod.FlextInfraModGateEngine.scan(root, fix=False)).findings, eq=0
+        )
         published = tm.ok(u.Cli.atomic_read_binary_file_state(source, required=True))
         tm.ok(infra.mod(request, mod_progress))
         tm.ok(u.Cli.atomic_verify_binary_file_states((published,)))
@@ -535,7 +563,7 @@ class TestsFlextInfraSemanticPublication:
             for path in (origin, target)
         }
         composed = tm.ok(
-            FlextInfraCodemodSemanticApply.compose_candidate(
+            codemod.FlextInfraCodemodSemanticApply.compose_candidate(
                 artifact,
                 (
                     m.Infra.CodegenFilePlan(
@@ -563,7 +591,9 @@ class TestsFlextInfraSemanticPublication:
         observed = tuple(
             tm.ok(u.Cli.atomic_read_binary_file_state(path)) for path in originals
         )
-        published = FlextInfraCodemodSemanticApply.publish_candidate(root, composed)
+        published = codemod.FlextInfraCodemodSemanticApply.publish_candidate(
+            root, composed
+        )
         if drift == "none":
             tm.ok(published)
             tm.fail(origin.exists())
@@ -587,7 +617,7 @@ class TestsFlextInfraSemanticPublication:
     @staticmethod
     def _scenario_nesting(tmp_path: Path) -> None:
         """Rule authority selects the owner while external read scope stays bounded."""
-        mod_progress = FlextInfraCliModProgress()
+        mod_progress = services.FlextInfraCliModProgress()
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         receiver, receiver_package = u.Tests.create_lazy_init_workspace(
             tmp_path,
@@ -663,7 +693,7 @@ class TestsFlextInfraSemanticPublication:
     @staticmethod
     def _scenario_invalid_campaign(tmp_path: Path, failure: str) -> None:
         """Missing scope, occupied native name and stale epochs stay unpublished."""
-        mod_progress = FlextInfraCliModProgress()
+        mod_progress = services.FlextInfraCliModProgress()
         artifact, driver = TestsFlextInfraSemanticPublication._rename_artifact(
             tmp_path,
             kind="class",
@@ -730,7 +760,7 @@ class TestsFlextInfraSemanticPublication:
         with infra.rope_workspace(root) as workspace:
             tm.that(
                 tm.ok(
-                    FlextInfraCodemodSemanticApply.consume_rename_plan(
+                    codemod.FlextInfraCodemodSemanticApply.consume_rename_plan(
                         request, workspace
                     )
                 ),
@@ -751,7 +781,9 @@ class TestsFlextInfraSemanticPublication:
                     ),
                 )
             tm.fail(
-                FlextInfraCodemodSemanticApply.consume_rename_plan(request, workspace)
+                codemod.FlextInfraCodemodSemanticApply.consume_rename_plan(
+                    request, workspace
+                )
             )
         for path, content in published.items():
             tm.that(path.read_bytes() if path.exists() else None, eq=content)
@@ -801,7 +833,7 @@ class TestsFlextInfraSemanticPublication:
         )
         with infra.rope_workspace(producer) as workspace:
             artifact = tm.ok(
-                FlextInfraCodemodSemanticApply.build_rename_plan(
+                codemod.FlextInfraCodemodSemanticApply.build_rename_plan(
                     producer,
                     workspace,
                     m.Infra.SemanticRenameSelections(
@@ -828,7 +860,7 @@ class TestsFlextInfraSemanticPublication:
             changed = consumer.read_bytes() + b"# independent source epoch\n"
             consumer.write_bytes(changed)
             tm.fail(
-                FlextInfraCodemodSemanticApply.consume_rename_plan(
+                codemod.FlextInfraCodemodSemanticApply.consume_rename_plan(
                     m.Infra.ModCommand(repository_root=producer, rename_plan=driver),
                     workspace,
                 )

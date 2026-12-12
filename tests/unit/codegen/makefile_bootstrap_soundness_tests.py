@@ -13,8 +13,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from shlex import quote
 
-from flext_infra import config
-from flext_infra.workspace import FlextInfraWorkspaceDetector
+from flext_infra import config, workspace
 from tests import c, m, p, tm, u
 from tests.unit.codegen import test_mise_pin_bootstrap
 
@@ -82,7 +81,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         """Public help parses both branches without truncating provisioning."""
         root, _ = u.Tests.render_make_environment(tmp_path, profile)
         inputs = tm.ok(u.Infra.load_codegen_inputs(root))
-        spec = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
+        spec = tm.ok(workspace.FlextInfraWorkspaceDetector.load_workspace_spec(root))
         rendered = u.Tests.conform_makefile_text(root, spec)
         tm.ok(u.Cli.atomic_write_text_file(root / c.Infra.MAKEFILE_FILENAME, rendered))
         (root / c.Infra.CUSTOM_MAKE_FILENAME).write_text(
@@ -174,7 +173,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         configured ``make.native_environment_unset``, never a copy.
         """
         root, _ = u.Tests.render_make_environment(tmp_path, profile)
-        spec = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
+        spec = tm.ok(workspace.FlextInfraWorkspaceDetector.load_workspace_spec(root))
         rendered = u.Tests.conform_makefile_text(root, spec)
         unset = "env" + "".join(
             f" -u {variable}"
@@ -302,7 +301,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
             tm.ok(
                 u.Cli.run(
                     ["mise", "trust", str(project / c.Infra.MISE_TOML_FILENAME)],
-                    m.Cli.RunRequest(**dict(m.Cli.ProcessOptions(env=native_env))),
+                    m.Cli.RunRequest(env=native_env),
                 ).map(lambda _: True),
             )
         lock_paths = tuple(
@@ -357,11 +356,11 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         tool_home = Path(native_env["MISE_INSTALLS_DIR"])
         tm.fail((tool_home / c.Infra.UV).exists())
 
-    @staticmethod
     @c.Tests.MARK.parametrize(
         "entry",
         ["spaced", "symlink", "outside-spaced", "outside-symlink"],
     )
+    @staticmethod
     def test_public_make_paths_keep_the_physical_runtime_owner(
         tmp_path: Path,
         entry: str,
@@ -473,8 +472,11 @@ class TestsFlextInfraMakefileBootstrapSoundness:
             u.Cli.run(
                 [str(binary), "venv", "--python", sys.executable, str(environment)],
                 m.Cli.RunRequest.model_validate({
-                    **native_options.model_dump(),
-                    "check": False,
+                    **dict(
+                        m.Cli.ProcessOptions.model_validate(
+                            native_options, from_attributes=True
+                        )
+                    ),
                     "cwd": environment.parent,
                 }),
             ),
@@ -681,7 +683,10 @@ class TestsFlextInfraMakefileBootstrapSoundness:
             tm.ok(
                 u.Cli.run(
                     [str(binary), "workspace", "dir", "--project", str(project)],
-                    m.Cli.RunRequest(cwd=project, **dict(native_options)),
+                    m.Cli.RunRequest.model_validate({
+                        **dict(native_options),
+                        "cwd": project,
+                    }),
                 ).map(lambda output: output.stdout.strip()),
             ).strip(),
         ).resolve()
@@ -690,11 +695,10 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         provisioned = tm.ok(
             u.Cli.run(
                 [str(binary), "venv", "--python", sys.executable, str(environment)],
-                m.Cli.RunRequest(
-                    check=False,
-                    cwd=project,
-                    options=native_options,
-                ),
+                m.Cli.RunRequest.model_validate({
+                    **dict(native_options),
+                    "cwd": project,
+                }),
             ),
         )
         tm.that(
@@ -721,7 +725,9 @@ class TestsFlextInfraMakefileBootstrapSoundness:
             process.stdout,
             has=f"independent-environment={environment.resolve()}\n",
         )
-        context = tm.ok(FlextInfraWorkspaceDetector.resolution_context(project))
+        context = tm.ok(
+            workspace.FlextInfraWorkspaceDetector.resolution_context(project)
+        )
         tm.that(context.runtime_root, eq=project.resolve())
         tm.that(context.environment_path, eq=environment.resolve())
         for path in (
@@ -800,14 +806,14 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         tm.ok(process.outcome.raw_return_code != 0)
         tm.that(process.stderr, has=native_error.stderr.strip())
         tm.that(process.stdout, lacks="nested-help-executed")
-        context = FlextInfraWorkspaceDetector.resolution_context(project)
+        context = workspace.FlextInfraWorkspaceDetector.resolution_context(project)
         tm.ok(context.failure)
         tm.ok(marker.is_symlink())
         tm.fail(marker.exists())
         tm.fail((project / c.Infra.ENVIRONMENT_DIRECTORY).exists())
 
-    @staticmethod
     @c.Tests.MARK.parametrize("associated_clone", [False, True])
+    @staticmethod
     def _native_owner_workspace_checkout(
         tmp_path: Path,
         *,
@@ -886,7 +892,10 @@ class TestsFlextInfraMakefileBootstrapSoundness:
             tm.ok(
                 u.Cli.run(
                     [str(binary), "workspace", "dir", "--project", str(member)],
-                    m.Cli.RunRequest(cwd=member, **dict(native_options)),
+                    m.Cli.RunRequest.model_validate({
+                        **dict(native_options),
+                        "cwd": member,
+                    }),
                 ).map(lambda output: output.stdout.strip()),
             ).strip(),
         ).resolve()
@@ -901,11 +910,10 @@ class TestsFlextInfraMakefileBootstrapSoundness:
                     sys.executable,
                     str(environment),
                 ],
-                m.Cli.RunRequest(
-                    check=False,
-                    cwd=root,
-                    options=native_options,
-                ),
+                m.Cli.RunRequest.model_validate({
+                    **dict(native_options),
+                    "cwd": root,
+                }),
             ),
         )
         tm.that(
@@ -1042,8 +1050,8 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         tm.that(project_locks, eq={project / c.Infra.MISE_LOCK_FILENAME})
         tm.that(tuple(path.read_bytes() for path in paths), eq=before)
 
-    @staticmethod
     @c.Tests.MARK.parametrize("scenario", ["relative-link", "link-cycle"])
+    @staticmethod
     def test_public_make_authenticates_file_aliases_without_replacing_the_invoker(
         tmp_path: Path,
         scenario: str,
@@ -1098,10 +1106,10 @@ class TestsFlextInfraMakefileBootstrapSoundness:
             eq=Path(entry.name) if scenario == "link-cycle" else binary,
         )
 
-    @staticmethod
     @c.Tests.MARK.parametrize("verb", ["setup", "upg"])
     @c.Tests.MARK.parametrize("profile", list(c.Infra.MakeProfile))
     @c.Tests.MARK.parametrize("broken", [False, True])
+    @staticmethod
     def test_borrowed_environment_blocks_bootstrap_before_effects(
         tmp_path: Path,
         verb: str,

@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraCli, config
-from flext_infra.codegen import FlextInfraCodegenConform
+from flext_infra import FlextInfraCli, codegen, config
 from tests import c, tm, u
 
 if TYPE_CHECKING:
@@ -37,7 +36,7 @@ class TestsFlextInfraWorkflowDocumentContract:
         )
 
         surface = c.Infra.CodegenConformSurface.WORKFLOWS
-        contract = FlextInfraCodegenConform.Generate.surface_contract(
+        contract = codegen.FlextInfraCodegenConform.Generate.surface_contract(
             surface,
             codegen=config.Infra.codegen,
         )

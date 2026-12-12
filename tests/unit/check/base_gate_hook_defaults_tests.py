@@ -15,8 +15,7 @@ import sys
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, ClassVar, override
 
-from flext_infra import config
-from flext_infra.gates import FlextInfraGates, FlextInfraGatesPyrefly
+from flext_infra import config, gates
 from tests import c, m, p, tm, u
 
 if TYPE_CHECKING:
@@ -32,7 +31,7 @@ class TestsFlextInfraGateHookDefaults:
     _MARKER_VALUE = "from-override"
     _REPORT_NAME = "probe.json"
 
-    class _Probe(FlextInfraGates):
+    class _Probe(gates.FlextInfraGates):
         """Run one environment probe without replacing the five hook defaults."""
 
         gate_id: ClassVar[str] = "probe"
@@ -76,7 +75,7 @@ class TestsFlextInfraGateHookDefaults:
         check_report_filename: ClassVar[str] = "probe.json"
         check_timeout: ClassVar[int] = 1
         check_remove_env_keys: ClassVar[Sequence[str]] = (
-            *FlextInfraGates.check_remove_env_keys,
+            *gates.FlextInfraGates.check_remove_env_keys,
             "FLEXT_GATE_PROBE_KEPT",
         )
 
@@ -124,7 +123,7 @@ class TestsFlextInfraGateHookDefaults:
                 f"print({self.gate_id!r} + '-FAILED'); raise SystemExit(2)",
             )
 
-    class _MissingParser(FlextInfraGates):
+    class _MissingParser(gates.FlextInfraGates):
         """Exercise the instance parsing hook without implementing it."""
 
         gate_id: ClassVar[str] = "missing-parser"
@@ -297,7 +296,7 @@ class TestsFlextInfraGateHookDefaults:
 
     def _check_with_replaced_reports(
         self,
-        gate_class: type[FlextInfraGates],
+        gate_class: type[gates.FlextInfraGates],
         tmp_path: Path,
     ) -> tuple[p.Infra.GateExecution, Path, Path]:
         """Run one gate over a project holding a stale and a kept report.
@@ -466,13 +465,13 @@ class TestsFlextInfraGateHookDefaults:
     def test_production_gates_keep_their_declared_defaults() -> None:
         """Pyrefly keeps the environment removals it declared."""
         tm.that(
-            tuple(FlextInfraGatesPyrefly.check_remove_env_keys),
+            tuple(gates.FlextInfraGatesPyrefly.check_remove_env_keys),
             eq=(
-                *tuple(FlextInfraGates.check_remove_env_keys),
+                *tuple(gates.FlextInfraGates.check_remove_env_keys),
                 c.Infra.ORCHESTRATOR_ENV_PYTHONPATH,
             ),
         )
         tm.that(
-            FlextInfraGatesPyrefly.check_report_filename,
+            gates.FlextInfraGatesPyrefly.check_report_filename,
             eq="pyrefly.json",
         )

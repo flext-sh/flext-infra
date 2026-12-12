@@ -9,19 +9,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
-from flext_infra import c, config, infra, m, p, r, t, u
-from flext_infra.check import FlextInfraGateRegistry
-from flext_infra.docs import FlextInfraDocAuditor, FlextInfraDocValidator
-from flext_infra.workspace import (
-    FlextInfraNativeSetup,
-    FlextInfraWorkspaceDetector,
-    FlextInfraWorkspaceEnvironmentProvenance,
-    FlextInfraWorkspaceFleetGaps,
-    FlextInfraWorkspaceFlextEditable,
-    FlextInfraWorkspaceLockCompleteness,
-    FlextInfraWorkspacePropagation,
-    FlextInfraWorkspaceSetupIntegration,
-)
+from flext_infra import c, check, config, docs, infra, m, p, r, t, u, workspace
 
 
 class FlextInfraWorkspaceRoutes:
@@ -37,7 +25,7 @@ class FlextInfraWorkspaceRoutes:
             The observation count or the original setup failure.
 
         """
-        return FlextInfraNativeSetup.qualify_pending(
+        return workspace.FlextInfraNativeSetup.qualify_pending(
             params.repository_root,
             params.pending_report,
         )
@@ -52,7 +40,7 @@ class FlextInfraWorkspaceRoutes:
             The eligible count or the original provenance failure.
 
         """
-        selected = FlextInfraWorkspaceEnvironmentProvenance.editable_members(
+        selected = workspace.FlextInfraWorkspaceEnvironmentProvenance.editable_members(
             params.repository_root,
         )
         if selected.failure:
@@ -167,7 +155,7 @@ class FlextInfraWorkspaceRoutes:
 
     @staticmethod
     def _detect_workspace(
-        params: FlextInfraWorkspaceDetector,
+        params: workspace.FlextInfraWorkspaceDetector,
     ) -> p.Result[str]:
         """Expose the detected profile's wire value through the CLI transport.
 
@@ -175,7 +163,7 @@ class FlextInfraWorkspaceRoutes:
             The profile string or the unchanged detection failure.
 
         """
-        return FlextInfraWorkspaceDetector.execute_command(params).map(
+        return workspace.FlextInfraWorkspaceDetector.execute_command(params).map(
             lambda profile: profile.value,
         )
 
@@ -235,7 +223,9 @@ class FlextInfraWorkspaceRoutes:
             return r[bool].from_failure(loaded)
         inputs = loaded.value
         make = inputs.spec.make
-        spec = FlextInfraWorkspaceDetector.load_workspace_spec(root, inputs=inputs)
+        spec = workspace.FlextInfraWorkspaceDetector.load_workspace_spec(
+            root, inputs=inputs
+        )
         if spec.failure:
             return r[bool].from_failure(spec)
         members = spec.value.subprojects
@@ -262,7 +252,7 @@ class FlextInfraWorkspaceRoutes:
             None
             if complete
             else u.Infra.gate_admission_check_budget(
-                FlextInfraGateRegistry(
+                check.FlextInfraGateRegistry(
                     project_gates=make.project_check_gates
                 ).check_budget_seconds(
                     make.check_gates_default,
@@ -366,7 +356,7 @@ class FlextInfraWorkspaceRoutes:
         )
         if conformed.failure:
             return r[bool].from_failure(conformed)
-        for service in (FlextInfraDocValidator, FlextInfraDocAuditor):
+        for service in (docs.FlextInfraDocValidator, docs.FlextInfraDocAuditor):
             documented = service(
                 repository_root=root,
                 output_dir=make.docs.reports_dir,
@@ -398,12 +388,12 @@ class FlextInfraWorkspaceRoutes:
         )
 
         def runtime_identity(gates: Sequence[str]) -> p.Result[str]:
-            return FlextInfraGateRegistry(
+            return check.FlextInfraGateRegistry(
                 project_gates=inputs.spec.make.project_check_gates
             ).runtime_identity(
                 gates,
                 installed_identity=(
-                    FlextInfraWorkspaceEnvironmentProvenance.installed_toolchain_identity()
+                    workspace.FlextInfraWorkspaceEnvironmentProvenance.installed_toolchain_identity()
                 ),
             )
 
@@ -491,8 +481,8 @@ class FlextInfraWorkspaceRoutes:
                     "open PRs, unmerged branches, violation counts, standards "
                     "presence) and publish the receipt"
                 ),
-                model_cls=FlextInfraWorkspaceFleetGaps,
-                handler=FlextInfraWorkspaceFleetGaps.execute_command,
+                model_cls=workspace.FlextInfraWorkspaceFleetGaps,
+                handler=workspace.FlextInfraWorkspaceFleetGaps.execute_command,
                 success_formatter=cls._payload_json_formatter,
             ),
             *u.Infra.result_routes((
@@ -500,14 +490,14 @@ class FlextInfraWorkspaceRoutes:
                     "authorize-environments",
                     "Authorize existing direnv projections in governed local checkouts",
                     m.Infra.WorkspaceRequest,
-                    FlextInfraWorkspaceSetupIntegration.authorize_environments,
+                    workspace.FlextInfraWorkspaceSetupIntegration.authorize_environments,
                     None,
                 ),
                 (
                     "install-hooks",
                     "Install or retire setup's managed local Git hook sections",
                     m.Infra.WorkspaceRequest,
-                    FlextInfraWorkspaceSetupIntegration.install_hooks,
+                    workspace.FlextInfraWorkspaceSetupIntegration.install_hooks,
                     None,
                 ),
                 (
@@ -573,34 +563,34 @@ class FlextInfraWorkspaceRoutes:
                         "--flext-root remove the receipt"
                     ),
                     m.Infra.FlextEditableRequest,
-                    FlextInfraWorkspaceFlextEditable.execute_request,
+                    workspace.FlextInfraWorkspaceFlextEditable.execute_request,
                     None,
                 ),
                 (
                     "verify-environment",
                     "Verify live workspace editable provenance",
                     m.Infra.WorkspaceRequest,
-                    FlextInfraWorkspaceEnvironmentProvenance.execute_request,
+                    workspace.FlextInfraWorkspaceEnvironmentProvenance.execute_request,
                     "workspace editable provenance verified",
                 ),
                 (
                     "verify-lock",
                     "Verify the committed uv.lock carries every referenced package",
                     m.Infra.WorkspaceRequest,
-                    FlextInfraWorkspaceLockCompleteness.execute_request,
+                    workspace.FlextInfraWorkspaceLockCompleteness.execute_request,
                     "lock completeness verified",
                 ),
                 (
                     "detect",
                     "Detect workspace or standalone mode",
-                    FlextInfraWorkspaceDetector,
+                    workspace.FlextInfraWorkspaceDetector,
                     cls._detect_workspace,
                     None,
                 ),
                 (
                     "propagate",
                     "Publish this workspace's flext-infra to every member",
-                    FlextInfraWorkspacePropagation,
+                    workspace.FlextInfraWorkspacePropagation,
                     infra.workspace_propagate,
                     None,
                 ),

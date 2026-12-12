@@ -298,9 +298,7 @@ class FlextInfraCodegenMiseToolchainProof(FlextInfraCodegenExecution[bool]):
         run = u.Cli.run(
             (str(mise_binary), "-C", str(self.repository_root), *arguments),
             m.Cli.RunRequest(
-                check=False,
-                cwd=self.repository_root,
-                timeout=c.Infra.TIMEOUT_SHORT,
+                check=False, cwd=self.repository_root, timeout=c.Infra.TIMEOUT_SHORT
             ),
         )
         if run.failure:

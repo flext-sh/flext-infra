@@ -223,10 +223,7 @@ class TestsFlextInfraProjectGitignorePatterns:
         observed = tm.ok(
             u.Cli.run(
                 (c.Infra.GIT, "check-ignore", "--no-index", relative.as_posix()),
-                m.Cli.RunRequest(
-                    check=False,
-                    cwd=root,
-                ),
+                m.Cli.RunRequest(cwd=root),
             ),
         )
         tm.that(observed.stdout.strip(), eq=relative.as_posix())

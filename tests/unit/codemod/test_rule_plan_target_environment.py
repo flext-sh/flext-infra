@@ -47,7 +47,8 @@ class TestsFlextInfraRulePlanTargetEnvironment:
             u.Cli.run(
                 (sys.executable, "-c", probe),
                 m.Cli.RunRequest(
-                    check=False, cwd=project, env={"RUNTIME_ROOT": str(project)}
+                    cwd=project,
+                    env={"RUNTIME_ROOT": str(project)},
                 ),
             )
         )

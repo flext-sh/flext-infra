@@ -63,12 +63,7 @@ class TestsLiveEditableProvenance:
                     config.Infra.codegen.toolchain.uv_link_mode,
                 ),
                 m.Cli.RunRequest(
-                    cwd=workspace,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
-                        )
-                    ),
+                    cwd=workspace, remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS
                 ),
             ).map(lambda _: True),
         )

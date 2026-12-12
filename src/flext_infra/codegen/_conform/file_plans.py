@@ -514,11 +514,14 @@ class FlextInfraCodegenConformFilePlans(FlextInfraCodegenConformBootstrap):
             return r[Sequence[p.Infra.CodegenFilePlan]].from_failure(collected)
         extra_destinations, evidence_by_path = collected.value
         destinations.extend(extra_destinations)
-        return cls._retired_destination_plans(
+        retired = cls._retired_destination_plans(
             root,
             destinations,
             evidence_by_path,
         )
+        if retired.failure:
+            return r[Sequence[p.Infra.CodegenFilePlan]].from_failure(retired)
+        return r[Sequence[p.Infra.CodegenFilePlan]].ok(retired.value)
 
     @classmethod
     def _retired_destination_plans(

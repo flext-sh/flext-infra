@@ -154,7 +154,9 @@ class FlextInfraCodegenConsolidator(s[str]):
         """
         discovered = u.Infra.projects(self.repository_root)
         if discovered.failure:
-            return r[Sequence[p.Infra.ProjectInfo]].from_failure(discovered)
+            return r[Sequence[p.Infra.ProjectInfo]].fail(
+                discovered.error or "project discovery failed",
+            )
         selected = tuple(
             project
             for project in discovered.unwrap()

@@ -8,7 +8,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import c, m, p, t, tm, u
+import pytest
+
+from tests import c, m, p, tm, u
 
 pytestmark = c.Tests.MARK.slow
 
@@ -373,7 +375,7 @@ class TestsFlextInfraGitSweepSemantics:
     @classmethod
     @c.Tests.MARK.parametrize("category", ["LANG", "LC_CTYPE"])
     def test_commit_hook_runs_under_the_caller_locale(
-        cls, tmp_path: Path, monkeypatch: t.Tests.MonkeyPatch, category: str
+        cls, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, category: str
     ) -> None:
         """The pre-commit hook sees the caller's locale, not GitPython's C."""
         for name in ("LC_ALL", "LANG", "LC_CTYPE", "LANGUAGE"):

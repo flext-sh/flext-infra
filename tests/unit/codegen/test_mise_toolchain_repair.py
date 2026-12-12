@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 from flext_infra import config, settings
-from tests import c, m, p, tm, u
+from tests import c, m, tm, u
 
 pytestmark = c.Tests.MARK.slow
 
@@ -22,7 +22,7 @@ class TestsFlextInfraMiseToolchainRepair:
     @staticmethod
     def legacy_mise_workspace(
         tmp_path: Path,
-    ) -> tuple[Path, Path, int, p.Cli.ProcessOptions]:
+    ) -> tuple[Path, Path, int, m.Cli.ProcessOptions]:
         """Publish a real legacy lock before measuring the repair operation.
 
         Returns:
@@ -51,12 +51,12 @@ class TestsFlextInfraMiseToolchainRepair:
         generated = tm.ok(
             u.Cli.run(
                 (str(reader), "-C", str(tmp_path), "lock"),
-                m.Cli.RunRequest(
-                    check=False,
-                    cwd=tmp_path,
-                    timeout=c.Infra.TIMEOUT_LONG,
-                    options=options,
-                ),
+                m.Cli.RunRequest.model_validate({
+                    **dict(options),
+                    "cwd": tmp_path,
+                    "timeout": c.Infra.TIMEOUT_LONG,
+                    "check": False,
+                }),
             ),
         )
         tm.that(
@@ -72,7 +72,7 @@ class TestsFlextInfraMiseToolchainRepair:
 
     @staticmethod
     def test_platform_repair_migrates_a_native_legacy_lock(
-        legacy_mise_workspace: tuple[Path, Path, int, p.Cli.ProcessOptions],
+        legacy_mise_workspace: tuple[Path, Path, int, m.Cli.ProcessOptions],
     ) -> None:
         """The public repair must migrate all platforms without moving tool pins."""
         tmp_path, reader, legacy_version, options = legacy_mise_workspace
@@ -135,12 +135,12 @@ class TestsFlextInfraMiseToolchainRepair:
         verified = tm.ok(
             u.Cli.run(
                 (str(reader), "-C", str(tmp_path), "lock", "--check"),
-                m.Cli.RunRequest(
-                    check=False,
-                    cwd=tmp_path,
-                    timeout=c.Infra.TIMEOUT_LONG,
-                    options=options,
-                ),
+                m.Cli.RunRequest.model_validate({
+                    **dict(options),
+                    "cwd": tmp_path,
+                    "timeout": c.Infra.TIMEOUT_LONG,
+                    "check": False,
+                }),
             ),
         )
         tm.that(
@@ -170,9 +170,7 @@ class TestsFlextInfraMiseToolchainRepair:
                         entry.selector or entry.name,
                     ),
                     m.Cli.RunRequest(
-                        check=False,
-                        cwd=root,
-                        timeout=c.Infra.TIMEOUT_SHORT,
+                        check=False, cwd=root, timeout=c.Infra.TIMEOUT_SHORT
                     ),
                 ),
             )

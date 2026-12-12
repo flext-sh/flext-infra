@@ -186,10 +186,7 @@ class TestsFlextInfraSingleClassExportRuntime:
                         "print(hasattr(exports, 'ForeignDeclaration'))\n"
                     ),
                 ],
-                m.Cli.RunRequest(
-                    check=False,
-                    cwd=root,
-                ),
+                m.Cli.RunRequest(check=False, cwd=root),
             ),
         )
         tm.that(

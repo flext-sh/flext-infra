@@ -15,6 +15,7 @@ from pathlib import Path, PurePosixPath
 from flext_cli import u
 from packaging.utils import canonicalize_name
 
+import flext_infra
 from flext_infra import FlextInfraConfig, c, config, m, p, r, settings, t
 from flext_infra._utilities._codemod import (
     FlextInfraUtilitiesCodemodRulesDistributions,
@@ -593,8 +594,8 @@ class FlextInfraUtilitiesCodemodRules(
         )
         if not bundle.is_file():
             return
-        binary = u.Infra.codemod_tool_binary(c.Infra.SG)
-        command = u.Infra.ast_grep_scan_command(
+        binary = flext_infra.u.Infra.codemod_tool_binary(c.Infra.SG)
+        command = flext_infra.u.Infra.ast_grep_scan_command(
             bundle, rule_ids=rule_ids, targets=(".",)
         )
         config_path = bundle.parent.parent
@@ -1440,7 +1441,11 @@ class FlextInfraUtilitiesCodemodRules(
                 c.Infra.CODEMOD_RULE_RELOCATION_KEY,
             ),
         })
-        return payload.map(m.Infra.CodemodRule.model_validate_json)
+        if payload.failure:
+            return r[p.Infra.CodemodRule].from_failure(payload)
+        return r[p.Infra.CodemodRule].ok(
+            m.Infra.CodemodRule.model_validate_json(payload.value),
+        )
 
     @classmethod
     def _parse_rules(

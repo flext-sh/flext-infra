@@ -49,13 +49,13 @@ class FlextInfraModelsBase:
             m.BeforeValidator(lambda value: value.strip().lower()),
         ] = "text"
         project_filter: str | None = m.Field(
-            default=None, description="Project filter (comma-separated)", exclude=True
+            None, description="Project filter (comma-separated)", exclude=True
         )
         report_path: Path | None = m.Field(
-            default=None, description="Report output path", exclude=True
+            None, description="Report output path", exclude=True
         )
         output_dir: Path | None = m.Field(
-            default=None, description="Output directory", exclude=True
+            None, description="Output directory", exclude=True
         )
 
         @m.field_validator("repository_root", mode="before")

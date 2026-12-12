@@ -35,7 +35,7 @@ class TestsFlextInfraSuiteMiseStateIsolation:
         tm.ok(
             u.Cli.run(
                 [c.Infra.MISE, "trust", str(config)],
-                m.Cli.RunRequest(**dict(m.Cli.ProcessOptions(env=dict(os.environ)))),
+                m.Cli.RunRequest(env=dict(os.environ)),
             ).map(lambda _: True)
         )
 

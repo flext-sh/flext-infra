@@ -83,10 +83,7 @@ class TestsFlextInfraMiseAcquisitionFailure:
         native = tm.ok(
             u.Cli.run(
                 ["sh", "-c", 'exec "$1" --version', "sh", executable.as_posix()],
-                m.Cli.RunRequest(
-                    check=False,
-                    cwd=project,
-                ),
+                m.Cli.RunRequest(check=False, cwd=project),
             ),
         )
         tm.that(

@@ -24,4 +24,4 @@ class TestsFlextInfraServiceBase[TDomainResult: p.Base = p.Base](
 
 s = TestsFlextInfraServiceBase
 
-__all__: list[str] = ["TestsFlextInfraServiceBase"]
+__all__: list[str] = ["TestsFlextInfraServiceBase", "s"]

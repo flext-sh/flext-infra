@@ -92,9 +92,7 @@ class FlextInfraValidateSkillRuleRunner:
         result_wrapper = u.Cli.run(
             cmd,
             m.Cli.RunRequest(
-                check=False,
-                cwd=project_path,
-                timeout=c.Infra.TIMEOUT_DEFAULT,
+                check=False, cwd=project_path, timeout=c.Infra.TIMEOUT_DEFAULT
             ),
         )
         if result_wrapper.failure:
@@ -214,9 +212,7 @@ class FlextInfraValidateSkillRuleRunner:
         result_wrapper = u.Cli.run(
             cmd,
             m.Cli.RunRequest(
-                check=False,
-                cwd=project_path,
-                timeout=c.Infra.TIMEOUT_DEFAULT,
+                check=False, cwd=project_path, timeout=c.Infra.TIMEOUT_DEFAULT
             ),
         )
         if result_wrapper.failure:

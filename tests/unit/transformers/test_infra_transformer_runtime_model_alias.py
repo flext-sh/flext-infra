@@ -114,10 +114,7 @@ class TestsFlextInfraRuntimeModelAlias:
             "print(row.skills[0], row.rows[0])\n"
         )
         outcome = tm.ok(
-            u.Cli.run(
-                [sys.executable, "-c", probe],
-                m.Cli.RunRequest(check=False, cwd=tmp_path),
-            )
+            u.Cli.run([sys.executable, "-c", probe], m.Cli.RunRequest(cwd=tmp_path))
         )
         tm.that(outcome.stdout.strip(), eq="skill row")
 
@@ -224,10 +221,7 @@ class TestsFlextInfraRuntimeModelAlias:
             "print(isinstance(Consumer(), Reader))\n"
         )
         outcome = tm.ok(
-            u.Cli.run(
-                [sys.executable, "-c", probe],
-                m.Cli.RunRequest(check=False, cwd=tmp_path),
-            )
+            u.Cli.run([sys.executable, "-c", probe], m.Cli.RunRequest(cwd=tmp_path))
         )
         tm.that(outcome.stdout.strip(), eq="True")
 
@@ -252,10 +246,7 @@ class TestsFlextInfraRuntimeModelAlias:
             "with Resource() as value: print(value)\n"
         )
         outcome = tm.ok(
-            u.Cli.run(
-                [sys.executable, "-c", probe],
-                m.Cli.RunRequest(check=False, cwd=tmp_path),
-            )
+            u.Cli.run([sys.executable, "-c", probe], m.Cli.RunRequest(cwd=tmp_path))
         )
         tm.that(outcome.stdout.strip(), eq="value")
 
@@ -283,9 +274,6 @@ class TestsFlextInfraRuntimeModelAlias:
         (tmp_path / "lexical_header.py").write_text(updated, encoding="utf-8")
         probe = "from lexical_header import Consumer\nprint(Consumer()('value'))\n"
         outcome = tm.ok(
-            u.Cli.run(
-                [sys.executable, "-c", probe],
-                m.Cli.RunRequest(check=False, cwd=tmp_path),
-            )
+            u.Cli.run([sys.executable, "-c", probe], m.Cli.RunRequest(cwd=tmp_path))
         )
         tm.that(outcome.stdout.strip(), eq="value")

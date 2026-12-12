@@ -6,15 +6,20 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from flext_infra import FlextInfraCli
-from tests import t, tm
+from tests import tm
+
+if TYPE_CHECKING:
+    import pytest
 
 
 class TestsFlextInfraCheckMain:
     """Tests for ``FlextInfraCheckMain``."""
 
     @staticmethod
-    def test_check_main_executes_real_cli(capsys: t.Tests.CaptureFixture[str]) -> None:
+    def test_check_main_executes_real_cli(capsys: pytest.CaptureFixture[str]) -> None:
         """Test check main executes real cli."""
         exit_code = FlextInfraCli.infra_main(["check", "run", "--help"])
         captured = capsys.readouterr()

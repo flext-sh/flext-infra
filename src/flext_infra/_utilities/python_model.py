@@ -288,7 +288,9 @@ class FlextInfraUtilitiesPythonModel:
         for child in ast.iter_child_nodes(node):
             if isinstance(child, ast.stmt):
                 yield child, node
-                if not isinstance(child, c.Infra.AST_DEFINITION_TYPES):
+                if not isinstance(
+                    child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+                ):
                     yield from cls._python_model_statements(child)
             elif isinstance(child, (ast.excepthandler, ast.match_case)):
                 yield from cls._python_model_statements(child)
@@ -312,7 +314,7 @@ class FlextInfraUtilitiesPythonModel:
         def bind(target: ast.expr) -> None:
             if isinstance(target, ast.Name):
                 names.append(target.id)
-            elif isinstance(target, c.Infra.AST_SEQUENCE_DISPLAY_TYPES):
+            elif isinstance(target, (ast.Tuple, ast.List)):
                 for element in target.elts:
                     bind(element)
             elif isinstance(target, ast.Starred):
@@ -333,7 +335,7 @@ class FlextInfraUtilitiesPythonModel:
         bound: set[str] = set()
         exports: list[str | None] | None = None
         for statement, parent in cls._python_model_statements(node):
-            if isinstance(statement, c.Infra.AST_ASSIGNMENT_TYPES):
+            if isinstance(statement, (ast.Assign, ast.AnnAssign)):
                 for target_name in cls._python_model_assigned(statement):
                     if target_name in bound and isinstance(
                         parent, (ast.If, ast.ExceptHandler)
@@ -342,7 +344,9 @@ class FlextInfraUtilitiesPythonModel:
                     bound.add(target_name)
                     if target_name == "__all__":
                         exports = cls._python_model_all(statement.value)
-            elif isinstance(statement, c.Infra.AST_DEFINITION_TYPES):
+            elif isinstance(
+                statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+            ):
                 bound.add(statement.name)
         return cls._python_model_literal(exports)
 
@@ -449,7 +453,7 @@ class FlextInfraUtilitiesPythonModel:
         """
         if isinstance(value, ast.Constant):
             return [value.value if isinstance(value.value, str) else None]
-        if isinstance(value, c.Infra.AST_NAME_REFERENCE_TYPES):
+        if isinstance(value, (ast.Name, ast.Attribute)):
             return [None]
         if isinstance(value, ast.Starred):
             return cls._python_model_entries(value.value)

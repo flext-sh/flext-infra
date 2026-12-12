@@ -35,7 +35,6 @@ class FlextInfraUtilitiesWorkspaceInventory:
         executed = u.Cli.run(
             command,
             m.Cli.RunRequest(
-                check=False,
                 cwd=root,
                 remove_env_keys=c.Infra.ORCHESTRATOR_REMOVE_ENV_KEYS,
             ),

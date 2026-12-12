@@ -98,10 +98,7 @@ class TestsFlextInfraModernizerPyrefly:
                     "-m",
                     "fixture",
                 ],
-                m.Cli.RunRequest(
-                    check=False,
-                    cwd=child_origin,
-                ),
+                m.Cli.RunRequest(check=False, cwd=child_origin),
             ),
         )
         workspace = tmp_path / "workspace"
@@ -118,20 +115,14 @@ class TestsFlextInfraModernizerPyrefly:
                     str(child_origin),
                     "attached",
                 ],
-                m.Cli.RunRequest(
-                    check=False,
-                    cwd=workspace,
-                ),
+                m.Cli.RunRequest(check=False, cwd=workspace),
             ),
         )
         linked = tmp_path / "linked"
         tm.ok(
             u.Cli.run(
                 ["git", "worktree", "add", "--detach", str(linked)],
-                m.Cli.RunRequest(
-                    check=False,
-                    cwd=child_origin,
-                ),
+                m.Cli.RunRequest(check=False, cwd=child_origin),
             ),
         )
         for project_dir in (workspace / "attached", linked):

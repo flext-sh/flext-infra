@@ -67,9 +67,7 @@ class TestsFlextInfraMiseLockPublish:
             tm.ok(
                 u.Cli.run(
                     [mise, "trust", str(directory / c.Infra.MISE_TOML_FILENAME)],
-                    m.Cli.RunRequest(
-                        **dict(m.Cli.ProcessOptions(env=self.environment(root)))
-                    ),
+                    m.Cli.RunRequest(env=self.environment(root)),
                 ).map(lambda _: True),
             )
         template_root = u.Infra.codegen_templates_root(config.Infra.codegen)

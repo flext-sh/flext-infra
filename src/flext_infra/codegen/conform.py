@@ -25,7 +25,7 @@ class FlextInfraCodegenConform:
     def _admission_preflight(
         cls,
         execution_context: p.Infra.CodegenExecutionContext | None,
-        admitted: p.Infra.CodegenConformRequest,
+        admitted: m.Infra.CodegenConformRequest,
     ) -> p.Result[p.Infra.CodegenResult] | None:
         """Run facade and configuration admissions before publication.
 
@@ -88,7 +88,7 @@ class FlextInfraCodegenConform:
     @classmethod
     def _execute_admitted(
         cls,
-        admitted: p.Infra.CodegenConformRequest,
+        admitted: m.Infra.CodegenConformRequest,
         executor: FlextInfraCodegenConformExecute,
     ) -> p.Result[p.Infra.CodegenResult]:
         if admitted.mode is c.Infra.CodegenConformMode.CHECK:

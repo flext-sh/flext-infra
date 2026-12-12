@@ -30,12 +30,7 @@ class TestsFlextInfraCProfileCli:
                 u.Cli.run(
                     (sys.executable, "-m", "flext_infra", "--help"),
                     m.Cli.RunRequest(
-                        cwd=tmp_path,
-                        **dict(
-                            m.Cli.ProcessOptions(
-                                env={"FLEXT_INFRA_PROFILE_OUTPUT": str(output)}
-                            )
-                        ),
+                        cwd=tmp_path, env={"FLEXT_INFRA_PROFILE_OUTPUT": str(output)}
                     ),
                 ).map(lambda _: True)
             )
@@ -120,10 +115,7 @@ class TestsFlextInfraCProfileCli:
         reference = tm.ok(
             u.Cli.run(
                 (sys.executable, "-c", consumer, "flext_infra", "--help"),
-                m.Cli.RunRequest(
-                    check=False,
-                    cwd=tmp_path,
-                ),
+                m.Cli.RunRequest(check=False, cwd=tmp_path),
             )
         )
         profiled = tm.ok(

@@ -11,6 +11,8 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+import pytest
+
 from flext_infra import config, infra
 from flext_infra.codegen import FlextInfraCodegenConform
 from flext_infra.workspace import FlextInfraWorkspaceDetector
@@ -87,7 +89,7 @@ def _declared_candidate_campaign(
     return source, candidate
 
 
-@u.Tests.fixture
+@pytest.fixture
 def pyproject_candidate_campaign(tmp_path: Path) -> tuple[Path, Path]:
     """Render the provider and target for the pyproject recovery scenarios.
 
@@ -100,7 +102,7 @@ def pyproject_candidate_campaign(tmp_path: Path) -> tuple[Path, Path]:
     )
 
 
-@u.Tests.fixture
+@pytest.fixture
 def docs_candidate_campaign(tmp_path: Path) -> tuple[Path, Path]:
     """Render the provider and target for docs configuration recovery.
 
@@ -113,7 +115,7 @@ def docs_candidate_campaign(tmp_path: Path) -> tuple[Path, Path]:
     )
 
 
-@u.Tests.fixture
+@pytest.fixture
 def candidate_campaign(tmp_path: Path) -> tuple[Path, Path, Path]:
     """Render the source and both target checkouts before exercising recovery.
 
@@ -454,12 +456,7 @@ class TestsFlextInfraCodegenCandidateBootstrap:
                     exported,
                 ],
                 m.Cli.RunRequest(
-                    cwd=checkout,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={"PYTHONPATH": str(checkout / "src")},
-                        )
-                    ),
+                    cwd=checkout, env={"PYTHONPATH": str(checkout / "src")}
                 ),
             ).map(lambda output: output.stdout.strip()),
         )

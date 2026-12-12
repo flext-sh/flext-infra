@@ -66,7 +66,6 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
                     "from scripts.run import stage; assert stage('script') == 'script'",
                 ),
                 m.Cli.RunRequest(
-                    check=False,
                     cwd=project,
                     env={
                         "PYTHONPATH": pathsep.join((str(project), str(package.parent)))
@@ -189,7 +188,6 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
                     ),
                 ),
                 m.Cli.RunRequest(
-                    check=False,
                     cwd=project,
                     env={"PYTHONPATH": f"{project}:{package.parent}"},
                 ),
@@ -276,7 +274,8 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
                     ),
                 ),
                 m.Cli.RunRequest(
-                    check=False, cwd=project, env={"PYTHONPATH": str(package.parent)}
+                    cwd=project,
+                    env={"PYTHONPATH": str(package.parent)},
                 ),
             ),
         )
@@ -547,7 +546,9 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
                     ),
                 ),
                 m.Cli.RunRequest(
-                    check=False, cwd=project, env={"PYTHONPATH": str(package.parent)}
+                    check=False,
+                    cwd=project,
+                    env={"PYTHONPATH": str(package.parent)},
                 ),
             )
         )
@@ -686,7 +687,9 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
                     ),
                 ),
                 m.Cli.RunRequest(
-                    check=False, cwd=project, env={"PYTHONPATH": str(package.parent)}
+                    check=False,
+                    cwd=project,
+                    env={"PYTHONPATH": str(package.parent)},
                 ),
             )
         )

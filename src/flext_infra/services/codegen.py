@@ -12,6 +12,7 @@ from flext_cli import FlextCli
 
 from flext_infra import (
     c,
+    codegen,
     config,
     e,
     h,
@@ -23,7 +24,6 @@ from flext_infra import (
     u,
     workspace as workspace_services,
 )
-from flext_infra.codegen import FlextInfraCodegenConform
 
 
 class FlextInfraCodegenHandlers:
@@ -143,7 +143,7 @@ class FlextInfraCodegenHandlers:
                     exc,
                     result_type=r[p.Infra.CodegenResult],
                 )
-            return FlextInfraCodegenConform.Generate.execute_request(
+            return codegen.FlextInfraCodegenConform.Generate.execute_request(
                 request,
                 execution_context=self,
                 repository_root=workspace_root,
@@ -162,7 +162,7 @@ class FlextInfraCodegenHandlers:
             The delegated observation or repair Result, including reported failures.
 
         """
-        return FlextInfraCodegenConform.execute_request(
+        return codegen.FlextInfraCodegenConform.execute_request(
             request,
             execution_context=self,
         )

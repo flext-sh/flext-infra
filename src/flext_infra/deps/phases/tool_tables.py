@@ -14,8 +14,17 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
-from flext_infra import c, m, p, t, u
-from flext_infra.workspace import FlextInfraWorkspaceDetector
+from flext_infra import c, m, p, t, u, workspace
+from flext_infra._utilities import (
+    FlextInfraUtilitiesNativeTooling,
+    FlextInfraUtilitiesProjectDiscovery,
+)
+from flext_infra._utilities._docs import FlextInfraUtilitiesDocsScopeProjects
+from flext_infra._utilities._pyproject import (
+    FlextInfraUtilitiesPyprojectConform,
+    FlextInfraUtilitiesPyprojectTomlPhases,
+)
+from flext_infra._utilities._rope import FlextInfraUtilitiesRopeSource
 
 
 class FlextInfraToolTablesPhase:
@@ -84,7 +93,7 @@ class FlextInfraToolTablesPhase:
             if len(parts) > 1 and parts[0].isidentifier()
         }
         return sorted({
-            *u.Infra.discover_first_party_namespaces(
+            *FlextInfraUtilitiesRopeSource.discover_first_party_namespaces(
                 path, source_project=source_project
             ),
             *planned_packages,
@@ -125,18 +134,18 @@ class FlextInfraToolTablesPhase:
         if source_project is not None:
             return sorted({
                 namespace.replace("-", "_")
-                for project in (u.Infra.discover_project_roots)(
-                    project_dir, source_project=source_project
-                )
+                for project in (
+                    FlextInfraUtilitiesProjectDiscovery.discover_project_roots
+                )(project_dir, source_project=source_project)
                 if project != project_dir
                 for namespace in (
-                    u.Infra.project_package_name(
+                    FlextInfraUtilitiesPyprojectConform.project_package_name(
                         project, source_project=source_project
                     ),
                 )
                 if namespace and namespace.replace("-", "_").isidentifier()
             })
-        observed = FlextInfraWorkspaceDetector.load_workspace_spec(
+        observed = workspace.FlextInfraWorkspaceDetector.load_workspace_spec(
             project_dir,
             allow_unprovisioned_members=True,
         )
@@ -144,7 +153,7 @@ class FlextInfraToolTablesPhase:
             raise ValueError(observed.error)
         if observed.value.repository.role != c.Infra.MakeProfile.WORKSPACE:
             return ()
-        discovered = u.Infra.discover_projects(project_dir)
+        discovered = FlextInfraUtilitiesDocsScopeProjects.discover_projects(project_dir)
         if discovered.failure:
             # A real discovery error (malformed pyproject, IO) must never
             # silently generate root Ruff settings with an empty child-package
@@ -186,7 +195,9 @@ class FlextInfraToolTablesPhase:
 
         """
         policy = self._tool_config.tools.pytest
-        payload = u.Infra.native_tool_configuration(self._tool_config, c.Infra.PYTEST)
+        payload = FlextInfraUtilitiesNativeTooling.native_tool_configuration(
+            self._tool_config, c.Infra.PYTEST
+        )
         options = u.Cli.toml_mapping_ensure_table(payload, c.Infra.INI_OPTIONS)
         options[c.Infra.FLEXT_SLOW_TIMEOUT_SECONDS] = str(policy.slow_timeout_seconds)
         options[c.Infra.MARKERS] = list(policy.standard_markers)
@@ -198,7 +209,7 @@ class FlextInfraToolTablesPhase:
         # defaults and any elected project-specific norecursedirs policy.
         options["addopts"] = list(
             dict.fromkeys((
-                *u.Infra.native_tool_strings(
+                *FlextInfraUtilitiesNativeTooling.native_tool_strings(
                     self._tool_config, "pytest.ini_options", "addopts"
                 ),
                 *(
@@ -221,9 +232,11 @@ class FlextInfraToolTablesPhase:
             The complete Vulture table with only participating roots.
 
         """
-        payload = u.Infra.native_tool_configuration(self._tool_config, "vulture")
+        payload = FlextInfraUtilitiesNativeTooling.native_tool_configuration(
+            self._tool_config, "vulture"
+        )
         excluded = self.excluded_roots(path)
-        paths = u.Infra.native_tool_strings(
+        paths = FlextInfraUtilitiesNativeTooling.native_tool_strings(
             self._tool_config,
             "vulture",
             "paths",
@@ -240,7 +253,9 @@ class FlextInfraToolTablesPhase:
             The complete Deptry table with first-party classification.
 
         """
-        payload = u.Infra.native_tool_configuration(self._tool_config, c.Infra.DEPTRY)
+        payload = FlextInfraUtilitiesNativeTooling.native_tool_configuration(
+            self._tool_config, c.Infra.DEPTRY
+        )
         payload[c.Infra.KNOWN_FIRST_PARTY_UNDERSCORE] = list(
             self.deptry_first_party_namespaces(
                 path=path,
@@ -266,7 +281,11 @@ class FlextInfraToolTablesPhase:
         """
         return frozenset(
             Path(path).parts[0]
-            for path in (u.Infra.repository_nonparticipant_paths(project_dir.resolve()))
+            for path in (
+                FlextInfraUtilitiesProjectDiscovery.repository_nonparticipant_paths(
+                    project_dir.resolve()
+                )
+            )
         )
 
     def _phases(
@@ -295,7 +314,9 @@ class FlextInfraToolTablesPhase:
             )
         )
         native_roots = {
-            root: u.Infra.native_tool_configuration(self._tool_config, root)
+            root: FlextInfraUtilitiesNativeTooling.native_tool_configuration(
+                self._tool_config, root
+            )
             for root in sorted({table.partition(".")[0] for table in tables})
         }
         native_phases: list[p.Infra.PhaseConfig] = []
@@ -329,7 +350,7 @@ class FlextInfraToolTablesPhase:
             The resulting ``Sequence[str]``.
 
         """
-        return u.Infra.apply_toml_phases(
+        return FlextInfraUtilitiesPyprojectTomlPhases.apply_toml_phases(
             payload,
             *self._phases(
                 path=path.parent,

@@ -1089,7 +1089,7 @@ class FlextInfraUtilitiesRopeSourceBindingCollector:
 
         """
         for statement in reversed(statements):
-            if not isinstance(statement, c.Infra.AST_ASSIGNMENT_TYPES):
+            if not isinstance(statement, ast.Assign | ast.AnnAssign):
                 continue
             targets = (
                 statement.targets

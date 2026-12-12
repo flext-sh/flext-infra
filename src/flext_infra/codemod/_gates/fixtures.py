@@ -313,7 +313,9 @@ class FlextInfraModGateFixtures(FlextInfraModGateRunner):
         ))
         sensitive = u.Infra.codemod_binding_sensitive(bodies)
         for rule in sorted(source_rules):
-            documents = u.Cli.yaml_load_documents(rule).unwrap()
+            documents = u.Cli.yaml_parse_documents(
+                u.Cli.files_read_text(rule).unwrap()
+            ).unwrap()
             temp_rule = temp_root / rule.relative_to(config_root)
             rendered: list[t.JsonMapping] = []
             for document in documents:
@@ -337,7 +339,9 @@ class FlextInfraModGateFixtures(FlextInfraModGateRunner):
         """Replace each staged multi-document utility file with one file per id."""
         for directory in util_dirs:
             for utility in sorted(directory.rglob(f"*{c.Infra.CODEMOD_RULE_SUFFIX}")):
-                documents = u.Cli.yaml_load_documents(utility).unwrap()
+                documents = u.Cli.yaml_parse_documents(
+                    u.Cli.files_read_text(utility).unwrap()
+                ).unwrap()
                 if len(documents) <= 1:
                     continue
                 temp_utility = temp_root / utility.relative_to(config_root)
@@ -366,7 +370,9 @@ class FlextInfraModGateFixtures(FlextInfraModGateRunner):
             if not directory.is_dir():
                 continue
             for utility in sorted(directory.rglob(f"*{c.Infra.CODEMOD_RULE_SUFFIX}")):
-                for document in u.Cli.yaml_load_documents(utility).unwrap():
+                for document in u.Cli.yaml_parse_documents(
+                    u.Cli.files_read_text(utility).unwrap()
+                ).unwrap():
                     body = document.get("rule")
                     if isinstance(body, Mapping):
                         bodies[str(document["id"])] = body

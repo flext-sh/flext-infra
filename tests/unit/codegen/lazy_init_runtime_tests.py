@@ -105,7 +105,8 @@ class TestsFlextInfraLazyInitRuntime:
                 tm.fail(bool(node.orelse))
                 tm.that(
                     all(
-                        isinstance(item, c.Infra.AST_IMPORT_TYPES) for item in node.body
+                        isinstance(item, (ast.Import, ast.ImportFrom))
+                        for item in node.body
                     ),
                     eq=True,
                 )
@@ -247,10 +248,7 @@ class TestsFlextInfraLazyInitRuntime:
                         "assert Exported.marker is True\n"
                     ),
                 ),
-                m.Cli.RunRequest(
-                    check=False,
-                    cwd=package.parent,
-                ),
+                m.Cli.RunRequest(check=False, cwd=package.parent),
             )
         )
         tm.that(u.Cli.process_succeeded(result.outcome), eq=True, msg=result.stderr)

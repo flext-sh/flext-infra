@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import config, infra
-from flext_infra.validate import FlextInfraPytestRunner
+from flext_infra import config, infra, validate
 from tests import c, t, tm, u
 
 
@@ -54,7 +53,7 @@ class TestsFlextInfraPytestRunnerDatabase:
         redirected = tmp_path / "redirected-home"
         monkeypatch.setenv("HOME", str(redirected))
         monkeypatch.setenv("XDG_CACHE_HOME", str(redirected / "cache"))
-        runner = FlextInfraPytestRunner.from_project_context(
+        runner = validate.FlextInfraPytestRunner.from_project_context(
             context,
             started_at_monotonic=1.0,
             execution_mode=mode,
@@ -65,7 +64,7 @@ class TestsFlextInfraPytestRunnerDatabase:
         monkeypatch.setenv(c.Infra.PYTEST_ENV_TARGET, str(cache.target_directory))
         monkeypatch.setenv(c.Infra.PYTEST_ENV_REPORTS, str(cache.reports_directory))
         monkeypatch.delenv(c.Infra.PYTEST_ENV_TARGET_SELECTION, raising=False)
-        from_make = FlextInfraPytestRunner.from_environment(
+        from_make = validate.FlextInfraPytestRunner.from_environment(
             started_at_monotonic=1.0,
             execution_mode=mode,
         )

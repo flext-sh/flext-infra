@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import os
 import re
-import secrets
 import sys
 from collections.abc import Mapping
 from pathlib import Path
@@ -215,7 +214,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
                 cwd=status_checkout,
                 env={
                     **credentials,
-                    "GITHUB_API_TOKEN": secrets.token_urlsafe(),
+                    "GITHUB_API_TOKEN": "fixture-unselected",
                 },
             ),
         )
@@ -810,12 +809,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
             u.Cli.run(
                 [c.Infra.MISE, "trust", str(manifest)],
                 m.Cli.RunRequest(
-                    cwd=tmp_path,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env={"XDG_STATE_HOME": str(external), **environment},
-                        )
-                    ),
+                    cwd=tmp_path, env={"XDG_STATE_HOME": str(external), **environment}
                 ),
             ).map(lambda _: True),
         )

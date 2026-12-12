@@ -371,14 +371,17 @@ def infra_safe_command_output(
         The resulting ``str``.
 
     """
-    echo_result = infra_subprocess.capture(
+    echo_result = infra_subprocess.run(
         ["echo", "infra-ok"],
-        cwd=infra_test_workspace,
+        m.Cli.RunRequest(cwd=infra_test_workspace),
     )
     tm.ok(echo_result)
-    pwd_result = infra_subprocess.capture(["pwd"], cwd=infra_test_workspace)
+    pwd_result = infra_subprocess.run(
+        ["pwd"],
+        m.Cli.RunRequest(cwd=infra_test_workspace),
+    )
     tm.ok(pwd_result)
-    return f"{echo_result.value.strip()}|{pwd_result.value.strip()}"
+    return f"{echo_result.value.stdout.strip()}|{pwd_result.value.stdout.strip()}"
 
 
 def pytest_configure(config: pytest.Config) -> None:

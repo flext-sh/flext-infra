@@ -80,9 +80,7 @@ class FlextInfraDepsDetectionRunners:
                 str(venv_bin.parent),
             ],
             m.Cli.RunRequest(
-                check=False,
-                cwd=repository_root,
-                timeout=c.Infra.TIMEOUT_SHORT,
+                check=False, cwd=repository_root, timeout=c.Infra.TIMEOUT_SHORT
             ),
         )
         if result.failure:

@@ -208,10 +208,7 @@ class TestsFlextInfraRealGateRunners:
                         "from fix_imports.report import render; print(render())"
                     ),
                 ],
-                m.Cli.RunRequest(
-                    check=False,
-                    cwd=project_dir,
-                ),
+                m.Cli.RunRequest(check=False, cwd=project_dir),
             ),
         )
 

@@ -9,7 +9,9 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from tests import c, config, m, tm, u
+import pytest
+
+from tests import config, m, tm, u
 
 
 class TestsFlextInfraCodegenHookFilePatterns:
@@ -20,7 +22,7 @@ class TestsFlextInfraCodegenHookFilePatterns:
         / "src/flext_infra/templates/project/base/.pre-commit-config.yaml.j2"
     )
 
-    @c.Tests.MARK.parametrize(
+    @pytest.mark.parametrize(
         ("patterns", "matching_paths", "non_matching_paths"),
         [
             (

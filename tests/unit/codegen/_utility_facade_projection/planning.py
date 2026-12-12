@@ -287,10 +287,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
                     "-c",
                     "from flext_sample.constants import c\nprint(c.Sample.value)\n",
                 ),
-                m.Cli.RunRequest(
-                    check=False,
-                    env={"PYTHONPATH": str(package.parent)},
-                ),
+                m.Cli.RunRequest(check=False, env={"PYTHONPATH": str(package.parent)}),
             ),
         )
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
@@ -553,10 +550,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
         output = tm.ok(
             u.Cli.run(
                 (sys.executable, "-c", "import flext_sample.consumer"),
-                m.Cli.RunRequest(
-                    check=False,
-                    env={"PYTHONPATH": str(package.parent)},
-                ),
+                m.Cli.RunRequest(check=False, env={"PYTHONPATH": str(package.parent)}),
             ),
         )
         tm.fail(u.Cli.process_succeeded(output.outcome))
@@ -1087,10 +1081,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
                         "print(t.Sample.Name.__value__.__name__)\n"
                     ),
                 ),
-                m.Cli.RunRequest(
-                    check=False,
-                    env={"PYTHONPATH": str(package.parent)},
-                ),
+                m.Cli.RunRequest(check=False, env={"PYTHONPATH": str(package.parent)}),
             ),
         )
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)

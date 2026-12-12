@@ -929,10 +929,7 @@ class UtilityFacadeOwnerPublication:
                     str(facade),
                     str(package / c.Infra.INIT_PY),
                 ),
-                m.Cli.RunRequest(
-                    check=False,
-                    cwd=root,
-                ),
+                m.Cli.RunRequest(check=False, cwd=root),
             )
         )
         tm.that(

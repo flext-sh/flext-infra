@@ -7,7 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import signal
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 from typing import override
 
@@ -26,16 +26,10 @@ class TestsFlextInfraSmellsGate:
 
         @classmethod
         @override
-        def run_raw(
+        def run(
             cls,
             cmd: Sequence[str],
-            cwd: t.Cli.TextPath | None = None,
-            timeout: int | None = None,
-            *,
-            options: p.Cli.ProcessOptions | None = None,
-            capture: bool = True,
-            env: Mapping[str, str] | None = None,
-            remove_env_keys: Sequence[str] | None = None,
+            request: p.Cli.RunRequest | None = None,
         ) -> p.Result[p.Cli.CommandOutput]:
             """Retain the scanner streams and the supervisor's real signal status.
 
@@ -43,7 +37,7 @@ class TestsFlextInfraSmellsGate:
                 The unmodified native process result.
 
             """
-            return super().run_raw(
+            return super().run(
                 (
                     "sh",
                     "-c",
@@ -56,12 +50,7 @@ class TestsFlextInfraSmellsGate:
                     c.Infra.QLTY_BINARY,
                     *cmd,
                 ),
-                cwd=cwd,
-                timeout=timeout,
-                options=options,
-                capture=capture,
-                env=env,
-                remove_env_keys=remove_env_keys,
+                request,
             )
 
     @u.Tests.fixture
@@ -94,8 +83,8 @@ class TestsFlextInfraSmellsGate:
         output = tm.ok(
             u.Cli.run(
                 [c.Infra.QLTY_BINARY, "config", "show"],
-                m.Cli.RunRequest(check=False, cwd=root),
-            )
+                m.Cli.RunRequest(cwd=root),
+            ),
         )
         path = root / "effective-qlty.yaml"
         path.write_text(output.stdout, encoding=c.DEFAULT_ENCODING)

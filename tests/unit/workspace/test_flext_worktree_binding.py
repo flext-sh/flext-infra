@@ -10,7 +10,7 @@ import sys
 import sysconfig
 from pathlib import Path
 
-from flext_infra.workspace import FlextInfraBindingService
+from flext_infra import workspace
 from tests import c, tm, u
 
 pytestmark = c.Tests.MARK.slow
@@ -71,7 +71,7 @@ class TestsFlextInfraWorktreeBinding:
     def test_binding_rejects_foreign_interpreter(self, tmp_path: Path) -> None:
         """A valid supplier cannot redirect installation to the running agent."""
         consumer = self._consumer(tmp_path)
-        result = FlextInfraBindingService.consumer_marker_environment(
+        result = workspace.FlextInfraBindingService.consumer_marker_environment(
             consumer_root=consumer,
             python=Path(sys.executable),
         )
@@ -85,7 +85,7 @@ class TestsFlextInfraWorktreeBinding:
         """Marker selection uses full consumer interpreter facts."""
         consumer = self._consumer(tmp_path)
         facts = tm.ok(
-            FlextInfraBindingService.consumer_marker_environment(
+            workspace.FlextInfraBindingService.consumer_marker_environment(
                 consumer_root=consumer,
                 python=self._python(consumer),
             ),
@@ -113,7 +113,7 @@ class TestsFlextInfraWorktreeBinding:
         environment = u.Infra.runtime_environment_dir(consumer)
 
         observed = tm.ok(
-            FlextInfraBindingService.consumer_package_environment(
+            workspace.FlextInfraBindingService.consumer_package_environment(
                 consumer_root=consumer,
                 python=self._python(consumer),
                 packages=(),

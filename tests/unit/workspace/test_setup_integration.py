@@ -176,9 +176,7 @@ class TestsFlextInfraSetupIntegration:
 
         for _ in range(2):
             process = self._run(root, "install-hooks")
-            tm.that(
-                u.Cli.process_succeeded(process.outcome), eq=True, msg=process.stderr
-            )
+            tm.that(process.outcome.raw_return_code, eq=0, msg=process.stderr)
         content = hook.read_bytes()
         tm.that(content.count(c.Infra.SETUP_HOOK_BEGIN), eq=1)
         tm.ok(content.endswith(foreign))
@@ -188,7 +186,7 @@ class TestsFlextInfraSetupIntegration:
         executed = tm.ok(
             u.Cli.run((str(hook),), m.Cli.RunRequest(check=False, cwd=root))
         )
-        tm.that(u.Cli.process_succeeded(executed.outcome), eq=True, msg=executed.stderr)
+        tm.that(executed.outcome.raw_return_code, eq=0, msg=executed.stderr)
         tm.that(executed.stdout, has=str(root))
         tm.that((root / "foreign-hook-ran").read_text(), eq="foreign\n")
 
@@ -292,11 +290,7 @@ class TestsFlextInfraSetupIntegration:
             if foreign:
                 hook.write_bytes(c.Infra.SETUP_HOOK_SHEBANG + foreign)
             installed = self._run(root, "install-hooks")
-            tm.that(
-                u.Cli.process_succeeded(installed.outcome),
-                eq=True,
-                msg=installed.stderr,
-            )
+            tm.that(installed.outcome.raw_return_code, eq=0, msg=installed.stderr)
             process = tm.ok(
                 u.Cli.process_start(
                     (str(hook),),
@@ -391,7 +385,7 @@ class TestsFlextInfraSetupIntegration:
             log_level=c.LogLevel.INFO,
         )
 
-        tm.that(u.Cli.process_succeeded(process.outcome), eq=True, msg=process.stderr)
+        tm.that(process.outcome.raw_return_code, eq=0, msg=process.stderr)
         tm.that(
             (process.stdout + process.stderr).count("hooks skipped (no validator)"),
             eq=1,
@@ -475,9 +469,7 @@ class TestsFlextInfraSetupIntegration:
             b"git rev-parse --show-toplevel > invoked-worktree\n"
         )
         installed = self._run(root, "install-hooks")
-        tm.that(
-            u.Cli.process_succeeded(installed.outcome), eq=True, msg=installed.stderr
-        )
+        tm.that(installed.outcome.raw_return_code, eq=0, msg=installed.stderr)
         refs = "refs/heads/main 111 refs/heads/preserve/checkpoint 222\n"
 
         process = tm.ok(
@@ -487,7 +479,7 @@ class TestsFlextInfraSetupIntegration:
             )
         )
 
-        tm.that(u.Cli.process_succeeded(process.outcome), eq=True, msg=process.stderr)
+        tm.that(process.outcome.raw_return_code, eq=0, msg=process.stderr)
         tm.that((sibling / "received-hook-stdin").read_text(), eq=refs)
         tm.that((sibling / "invoked-worktree").read_text().strip(), eq=str(sibling))
         tm.fail((root / "received-hook-stdin").exists())
@@ -516,7 +508,7 @@ class TestsFlextInfraSetupIntegration:
             "false",
         )
         process = self._run(root, "install-hooks")
-        tm.that(u.Cli.process_succeeded(process.outcome), eq=True, msg=process.stderr)
+        tm.that(process.outcome.raw_return_code, eq=0, msg=process.stderr)
         tm.ok(hook.is_file())
         tm.fail((root / "absent").exists())
 
@@ -533,7 +525,7 @@ class TestsFlextInfraSetupIntegration:
                 encoding=c.DEFAULT_ENCODING,
             )
         process = self._run(root, "authorize-environments")
-        tm.that(u.Cli.process_succeeded(process.outcome), eq=True, msg=process.stderr)
+        tm.that(process.outcome.raw_return_code, eq=0, msg=process.stderr)
         tm.that(tm.ok(u.Infra.governed_checkout_roots(root)), eq=(root, member))
         direnv = tm.ok(u.Infra.managed_mise_binary("direnv", root))
         for checkout in (root, member):
@@ -559,10 +551,7 @@ class TestsFlextInfraSetupIntegration:
                     "printenv",
                     "FLEXT_SETUP_INTEGRATION",
                 ),
-                m.Cli.RunRequest(
-                    check=False,
-                    cwd=excluded,
-                ),
+                m.Cli.RunRequest(check=False, cwd=excluded),
             )
         )
         tm.that(refused.outcome.raw_return_code, ne=0)
@@ -588,9 +577,7 @@ class TestsFlextInfraSetupIntegration:
         self._validator(root)
         for command in ("install-hooks", "authorize-environments"):
             process = self._run(root, command, remote=True)
-            tm.that(
-                u.Cli.process_succeeded(process.outcome), eq=True, msg=process.stderr
-            )
+            tm.that(process.outcome.raw_return_code, eq=0, msg=process.stderr)
         tm.fail((root / ".git" / "hooks" / "pre-commit").exists())
 
     @staticmethod

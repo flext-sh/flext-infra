@@ -169,14 +169,21 @@ class TestsFlextInfraCodegenFixerCycleProof:
         tm.that(len(edits), eq=1)
         tm.that(path.read_text(encoding="utf-8"), eq=original)
         path.write_text(edits[0].updated_source, encoding="utf-8")
-        command = (
-            sys.executable,
-            "-I",
-            "-c",
-            "import sys; sys.path.insert(0, sys.argv[1]); import bind_pkg.consumer",
-            str(project / "src"),
+        output = tm.ok(
+            u.Cli.run(
+                (
+                    sys.executable,
+                    "-I",
+                    "-c",
+                    (
+                        "import sys; sys.path.insert(0, sys.argv[1]); import "
+                        "bind_pkg.consumer"
+                    ),
+                    str(project / "src"),
+                ),
+                m.Cli.RunRequest(check=False),
+            )
         )
-        output = tm.ok(u.Cli.run(command, m.Cli.RunRequest(check=False)))
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
 
     @staticmethod

@@ -58,10 +58,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenanceDeclarations:
                         "print(json.dumps([sysconfig.get_path('purelib')]))"
                     ),
                 ],
-                m.Cli.RunRequest(
-                    check=False,
-                    cwd=root,
-                ),
+                m.Cli.RunRequest(check=False, cwd=root),
             )
         )
         tm.that(

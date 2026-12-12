@@ -206,7 +206,9 @@ class FlextInfraCodegenVscode:
             empty_settings: t.JsonMapping = {}
             return r[t.JsonMapping].ok(empty_settings)
         read_result = u.Cli.files_read_text(settings_path)
-        return read_result.flat_map(cls.parse_vscode_settings)
+        if read_result.failure:
+            return r[t.JsonMapping].from_failure(read_result)
+        return cls.parse_vscode_settings(read_result.value)
 
     @classmethod
     def parse_vscode_settings(cls, content: str) -> p.Result[t.JsonMapping]:

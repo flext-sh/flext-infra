@@ -55,10 +55,7 @@ class FlextInfraModelsRelease:
         """Selected native GitHub asset metadata, before publication effects."""
 
         name: Annotated[t.NonEmptyStr, m.Field(description="Native asset filename")]
-        digest: str | None = m.Field(
-            default=None,
-            description="Native digest, if available",
-        )
+        digest: str | None = m.Field(None, description="Native digest, if available")
         state: Annotated[t.NonEmptyStr, m.Field(description="Native upload state")]
 
     class GithubReleaseAssets(m.StrictBoundaryModel):
@@ -202,13 +199,13 @@ class FlextInfraModelsRelease:
             m.Field(description="Validated wheel and sdist artifacts"),
         ] = ()
         commit_oid: t.Infra.ReleaseCommitOid | None = m.Field(
-            default=None, description="Source commit object ID"
+            None, description="Source commit object ID"
         )
         source_date_epoch: t.NonNegativeInt | None = m.Field(
-            default=None, description="Source commit Unix epoch"
+            None, description="Source commit Unix epoch"
         )
         source_license_sha256: t.Infra.ReleaseArtifactSha256 | None = m.Field(
-            default=None, description="Committed source LICENSE SHA-256"
+            None, description="Committed source LICENSE SHA-256"
         )
 
         @m.model_validator(mode="after")
@@ -247,10 +244,10 @@ class FlextInfraModelsRelease:
             m.Field(description="Bump derived from merged PRs"),
         ]
         previous_tag: t.NonEmptyStr | None = m.Field(
-            default=None, description="Latest release tag, if any"
+            None, description="Latest release tag, if any"
         )
         merges: tuple[str, ...] = m.Field(
-            default=(), description="Merged PR subjects since previous_tag"
+            (), description="Merged PR subjects since previous_tag"
         )
         declared: bool = m.Field(
             default=False,

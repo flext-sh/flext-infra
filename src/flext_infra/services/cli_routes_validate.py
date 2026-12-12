@@ -6,24 +6,8 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from flext_infra import c, infra, m, p, u
-from flext_infra.docs import (
-    FlextInfraDocAuditor,
-    FlextInfraDocBuilder,
-    FlextInfraDocCollector,
-    FlextInfraDocFixer,
-    FlextInfraDocFormatter,
-    FlextInfraDocGenerator,
-    FlextInfraDocServer,
-    FlextInfraDocValidator,
-)
-from flext_infra.maintenance import (
-    FlextInfraMaintenanceClean,
-    FlextInfraMaintenancePythonVersion,
-    FlextInfraMaintenanceSonarcloud,
-    FlextInfraMaintenanceSonarcloudIssues,
-)
-from flext_infra.services import FlextInfraValidationCommandRoutes
+from flext_infra import c, docs, infra, m, maintenance, p, services, u
+from flext_infra.docs import FlextInfraDocAuditor
 
 
 class FlextInfraValidationRoutes:
@@ -41,7 +25,7 @@ class FlextInfraValidationRoutes:
 
         """
         if group == c.Infra.CLI_GROUP_VALIDATE:
-            return FlextInfraValidationCommandRoutes.validate_command_routes
+            return services.FlextInfraValidationCommandRoutes.validate_command_routes
         if group == c.Infra.CLI_GROUP_DOCS:
             return (
                 m.Cli.ResultCommandRoute(
@@ -51,7 +35,7 @@ class FlextInfraValidationRoutes:
                         "and publish authenticated projections"
                     ),
                     model_cls=m.Infra.DocsCollectRequest,
-                    handler=FlextInfraDocCollector.collect,
+                    handler=docs.FlextInfraDocCollector.collect,
                     success_message="Configured plan sources collected and published",
                 ),
                 m.Cli.ResultCommandRoute(
@@ -59,7 +43,7 @@ class FlextInfraValidationRoutes:
                     help_text="Generate project docs through the publication "
                     "transaction",
                     model_cls=m.Infra.DocsGenerateRequest,
-                    handler=FlextInfraDocGenerator.execute_request,
+                    handler=docs.FlextInfraDocGenerator.execute_request,
                     success_formatter=lambda reports: (
                         u.Cli.json_dumps(u.normalize_to_json_value(reports)).value
                     ),
@@ -71,7 +55,7 @@ class FlextInfraValidationRoutes:
                         "Format documentation through the canonical markdown-format "
                         "gate"
                     ),
-                    model_cls=FlextInfraDocFormatter,
+                    model_cls=docs.FlextInfraDocFormatter,
                     handler=infra.docs_format,
                     success_message="Format completed successfully",
                 ),
@@ -93,25 +77,25 @@ class FlextInfraValidationRoutes:
                         (
                             "fix",
                             "Fix documentation issues",
-                            FlextInfraDocFixer,
+                            docs.FlextInfraDocFixer,
                             "Fix completed successfully",
                         ),
                         (
                             "build",
                             "Build MkDocs sites",
-                            FlextInfraDocBuilder,
+                            docs.FlextInfraDocBuilder,
                             "Build completed successfully",
                         ),
                         (
                             "serve",
                             "Serve one MkDocs site in dev mode (blocking preview)",
-                            FlextInfraDocServer,
+                            docs.FlextInfraDocServer,
                             "Serve completed successfully",
                         ),
                         (
                             "validate",
                             "Validate documentation",
-                            FlextInfraDocValidator,
+                            docs.FlextInfraDocValidator,
                             "Validate completed successfully",
                         ),
                     )
@@ -122,8 +106,10 @@ class FlextInfraValidationRoutes:
                 m.Cli.ResultCommandRoute(
                     name=c.Infra.VERB_RUN,
                     help_text="Enforce Python version constraints",
-                    model_cls=FlextInfraMaintenancePythonVersion,
-                    handler=(FlextInfraMaintenancePythonVersion.execute_command),
+                    model_cls=maintenance.FlextInfraMaintenancePythonVersion,
+                    handler=(
+                        maintenance.FlextInfraMaintenancePythonVersion.execute_command
+                    ),
                     success_message="Maintenance completed",
                 ),
                 m.Cli.ResultCommandRoute(
@@ -131,8 +117,8 @@ class FlextInfraValidationRoutes:
                     help_text=(
                         "Report or remove declared disposables owned by this repository"
                     ),
-                    model_cls=FlextInfraMaintenanceClean,
-                    handler=FlextInfraMaintenanceClean.execute_command,
+                    model_cls=maintenance.FlextInfraMaintenanceClean,
+                    handler=maintenance.FlextInfraMaintenanceClean.execute_command,
                     success_message="Clean completed",
                 ),
                 m.Cli.ResultCommandRoute(
@@ -141,8 +127,8 @@ class FlextInfraValidationRoutes:
                         "Write the SSOT SonarCloud issue exclusions to the server-side "
                         "project settings (requires SONAR_TOKEN)"
                     ),
-                    model_cls=FlextInfraMaintenanceSonarcloud,
-                    handler=FlextInfraMaintenanceSonarcloud.execute_command,
+                    model_cls=maintenance.FlextInfraMaintenanceSonarcloud,
+                    handler=maintenance.FlextInfraMaintenanceSonarcloud.execute_command,
                     success_message="SonarCloud issue exclusions match the SSOT",
                 ),
                 m.Cli.ResultCommandRoute(
@@ -151,8 +137,10 @@ class FlextInfraValidationRoutes:
                         "Read unresolved new-code SonarCloud issues (requires "
                         "SONAR_TOKEN)"
                     ),
-                    model_cls=FlextInfraMaintenanceSonarcloudIssues,
-                    handler=(FlextInfraMaintenanceSonarcloudIssues.execute_command),
+                    model_cls=maintenance.FlextInfraMaintenanceSonarcloudIssues,
+                    handler=(
+                        maintenance.FlextInfraMaintenanceSonarcloudIssues.execute_command
+                    ),
                     success_message="SonarCloud issue search completed",
                 ),
             )

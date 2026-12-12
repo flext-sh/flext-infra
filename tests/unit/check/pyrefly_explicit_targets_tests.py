@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from flext_infra import config
-from flext_infra.gates import FlextInfraGatesPyrefly
+from flext_infra import config, gates
 from tests import c, m, tm, u
 
 if TYPE_CHECKING:
@@ -63,7 +62,7 @@ class TestsFlextInfraPyreflyExplicitTargets:
             u.Infra.pyrefly_target_args(project, targets, selected_files=()),
             eq=(*targets, c.Infra.PYREFLY_PROJECT_EXCLUDES_FLAG, "**/excluded/**"),
         )
-        gate = FlextInfraGatesPyrefly(project)
+        gate = gates.FlextInfraGatesPyrefly(project)
         valid = gate.check_files((selected,), project, context)
         tm.that(valid.result.passed, eq=True, msg=str(valid.issues))
         selected.write_text('value: int = "incorrect"\n', encoding="utf-8")
@@ -124,7 +123,7 @@ class TestsFlextInfraPyreflyExplicitTargets:
             runtime_root=suite_runtime_root,
             reports_dir=reports,
         )
-        gate = FlextInfraGatesPyrefly(project)
+        gate = gates.FlextInfraGatesPyrefly(project)
 
         excluded = gate.check(project, context)
 

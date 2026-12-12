@@ -8,8 +8,13 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from flext_infra import FlextInfraCli
-from tests import t, tm
+from tests import tm
+
+if TYPE_CHECKING:
+    import pytest
 
 
 class TestsFlextInfraFixPyreflyConfig:
@@ -17,7 +22,7 @@ class TestsFlextInfraFixPyreflyConfig:
 
     @staticmethod
     def test_fix_pyrefly_config_main_executes_real_cli_help(
-        capsys: t.Tests.CaptureFixture[str],
+        capsys: pytest.CaptureFixture[str],
     ) -> None:
         """Test fix pyrefly config main executes real cli help."""
         exit_code = FlextInfraCli.infra_main([

@@ -6,9 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from typing import ClassVar
-
-from flext_cli import m, t
+from flext_cli import m
 
 
 class FlextInfraModelsMiseToolchainBase:
@@ -18,8 +16,10 @@ class FlextInfraModelsMiseToolchainBase:
         """Immutable closed records with schema coercion and verbatim text."""
 
         # Rendered payloads are byte contracts; preserve their final newline.
-        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(
-            strict=False, frozen=True, str_strip_whitespace=False
+        model_config = m.ConfigDict(
+            strict=False,
+            frozen=True,
+            str_strip_whitespace=False,
         )
 
 

@@ -34,12 +34,7 @@ class TestsFlextInfraCodemodBatchApplyValidation:
         def emit(self, message: str) -> None:
             """Validate before either consumer text rewrites or the census run."""
             if message == "mod: apply declared consumer text cutovers":
-                tm.ok(
-                    u.Cli.run(
-                        (sys.executable, str(self.sample)),
-                        m.Cli.RunRequest(check=False),
-                    )
-                )
+                tm.ok(u.Cli.run((sys.executable, str(self.sample))))
                 self.validated = True
 
         @staticmethod

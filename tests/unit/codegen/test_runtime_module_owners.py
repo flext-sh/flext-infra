@@ -218,10 +218,7 @@ for singleton in (config, settings):
                         names["settings"],
                         *order,
                     ],
-                    m.Cli.RunRequest(
-                        check=False,
-                        cwd=root,
-                    ),
+                    m.Cli.RunRequest(check=False, cwd=root),
                 )
             )
             tm.that(

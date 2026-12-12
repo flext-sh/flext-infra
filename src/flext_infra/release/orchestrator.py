@@ -222,7 +222,7 @@ class FlextInfraReleaseOrchestrator(
             if existing.value.strip() != oid:
                 return r[bool].fail(f"release tag {ctx.tag} already points elsewhere")
         else:
-            created = u.Cli.run_checked(
+            created = u.Cli.run(
                 # Tag the release commit's own oid: when HEAD moved past it
                 # (hot lane), the tag must still mark the released state.
                 [
@@ -234,8 +234,8 @@ class FlextInfraReleaseOrchestrator(
                     f"release: {ctx.tag}",
                     oid,
                 ],
-                cwd=root,
-            )
+                m.Cli.RunRequest(cwd=root),
+            ).map(lambda _: True)
             if created.failure:
                 return created
         return u.Cli.run(

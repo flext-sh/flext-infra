@@ -90,10 +90,7 @@ class TestsFlextInfraPrivateImportCutoverRewrites(
                     str(package.parent),
                     str(consumer_path),
                 ],
-                m.Cli.RunRequest(
-                    check=False,
-                    cwd=tmp_path,
-                ),
+                m.Cli.RunRequest(check=False, cwd=tmp_path),
             ),
         )
         tm.ok(u.Cli.process_succeeded(executed.outcome))
@@ -530,10 +527,7 @@ class TestsFlextInfraPrivateImportCutoverRewrites(
                     str(package.parent),
                     str(consumer_path),
                 ],
-                m.Cli.RunRequest(
-                    check=False,
-                    cwd=tmp_path,
-                ),
+                m.Cli.RunRequest(check=False, cwd=tmp_path),
             ),
         )
         tm.ok(u.Cli.process_succeeded(executed.outcome))

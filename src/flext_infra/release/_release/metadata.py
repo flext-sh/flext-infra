@@ -89,11 +89,14 @@ class FlextInfraReleaseReleaseMetadata(FlextInfraReleaseReleaseSource):
             if parsed_group.failure:
                 return result_type.from_failure(parsed_group)
             return result_type.ok(parsed_group.value.root)
-        return u.validate_value(
+        strings = u.validate_value(
             t.Infra.STR_SEQ_ADAPTER,
             u.Cli.toml_unwrap_item(raw),
             strict=True,
         )
+        if strings.failure:
+            return result_type.from_failure(strings)
+        return result_type.ok(strings.value)
 
     @classmethod
     def _release_pyproject(
@@ -249,7 +252,10 @@ class FlextInfraReleaseReleaseMetadata(FlextInfraReleaseReleaseSource):
         )
         if policy.failure:
             return r[Sequence[str]].from_failure(policy)
-        return cls._bounded_sources(includes.value, sources.value)
+        bounded = cls._bounded_sources(includes.value, sources.value)
+        if bounded.failure:
+            return r[Sequence[str]].from_failure(bounded)
+        return r[Sequence[str]].ok(bounded.value)
 
     @staticmethod
     def _archive_targets(

@@ -152,6 +152,7 @@ class TestsFlextInfraUtilitiesHermeticGit:
 
         """
         url, _branch, sha = source
+        launch = m.Cli.ProcessOptions.model_validate(options, from_attributes=True)
         tm.ok(
             u.Cli.run(
                 [
@@ -161,13 +162,19 @@ class TestsFlextInfraUtilitiesHermeticGit:
                     url,
                     str(repository),
                 ],
-                m.Cli.RunRequest(cwd=repository.parent, **dict(options)),
+                m.Cli.RunRequest.model_validate({
+                    **dict(launch),
+                    "cwd": repository.parent,
+                }),
             ).map(lambda _: True),
         )
         tm.ok(
             u.Cli.run(
                 [c.Infra.GIT, "checkout", "--detach", sha],
-                m.Cli.RunRequest(cwd=repository, **dict(options)),
+                m.Cli.RunRequest.model_validate({
+                    **dict(launch),
+                    "cwd": repository,
+                }),
             ).map(lambda _: True),
         )
         return tm.ok(u.Infra.git_identity(m.Infra.GitRepoRequest(repo_root=repository)))

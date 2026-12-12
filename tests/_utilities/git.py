@@ -63,11 +63,7 @@ class TestsFlextInfraUtilitiesGit:
         arguments = (
             ("switch", branch) if local_exists else ("switch", "--create", branch)
         )
-        tm.ok(
-            u.Cli.run([c.Infra.GIT, *arguments], m.Cli.RunRequest(cwd=repo_root)).map(
-                lambda _: True
-            )
-        )
+        tm.ok(u.Cli.run([c.Infra.GIT, *arguments], m.Cli.RunRequest(cwd=repo_root)))
         return branch
 
     @staticmethod
@@ -77,18 +73,37 @@ class TestsFlextInfraUtilitiesGit:
         current = tm.ok(
             u.Infra.git_current_branch(m.Infra.GitRepoRequest(repo_root=repo_root)),
         ).text
-        run = u.Cli.run_checked
-        tm.ok(run([c.Infra.GIT, "switch", "--create", branch], cwd=repo_root))
+        tm.ok(
+            u.Cli.run(
+                [c.Infra.GIT, "switch", "--create", branch],
+                m.Cli.RunRequest(cwd=repo_root),
+            ),
+        )
         change = repo_root / "CHANGES.md"
         with change.open("a", encoding="utf-8") as handle:
             handle.write(f"{subject}\n")
-        tm.ok(run([c.Infra.GIT, "add", "CHANGES.md"], cwd=repo_root))
-        tm.ok(run([c.Infra.GIT, "commit", "-m", f"work: {subject}"], cwd=repo_root))
-        tm.ok(run([c.Infra.GIT, "switch", current], cwd=repo_root))
         tm.ok(
-            run(
+            u.Cli.run(
+                [c.Infra.GIT, "add", "CHANGES.md"],
+                m.Cli.RunRequest(cwd=repo_root),
+            ),
+        )
+        tm.ok(
+            u.Cli.run(
+                [c.Infra.GIT, "commit", "-m", f"work: {subject}"],
+                m.Cli.RunRequest(cwd=repo_root),
+            ),
+        )
+        tm.ok(
+            u.Cli.run(
+                [c.Infra.GIT, "switch", current],
+                m.Cli.RunRequest(cwd=repo_root),
+            ),
+        )
+        tm.ok(
+            u.Cli.run(
                 [c.Infra.GIT, "merge", "--no-ff", "-m", subject, branch],
-                cwd=repo_root,
+                m.Cli.RunRequest(cwd=repo_root),
             ),
         )
 
@@ -206,12 +221,8 @@ class TestsFlextInfraUtilitiesGit:
                 [c.Infra.GIT, *command],
                 m.Cli.RunRequest(
                     cwd=repo_root,
-                    **dict(
-                        m.Cli.ProcessOptions(
-                            env=overrides,
-                            remove_env_keys=TestsFlextInfraUtilitiesGit.isolated_git_keys(),
-                        )
-                    ),
+                    env=overrides,
+                    remove_env_keys=TestsFlextInfraUtilitiesGit.isolated_git_keys(),
                 ),
             ).map(lambda _: True),
         )

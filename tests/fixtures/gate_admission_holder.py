@@ -21,10 +21,7 @@ from collections.abc import Sequence
 from enum import StrEnum, unique
 from pathlib import Path
 
-from flext_infra import FlextInfraConfig, config
-from tests import m
-from tests import u
-
+from flext_infra import FlextInfraConfig, config, m, u
 
 
 class TestsFlextInfraGateAdmissionHolder:

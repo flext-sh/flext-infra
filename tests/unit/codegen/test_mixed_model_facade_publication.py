@@ -240,10 +240,7 @@ def test_models_infra_inherited_members_keep_native_static_types(
                 "--report-output",
                 str(report),
             ),
-            m.Cli.RunRequest(
-                check=False,
-                cwd=root,
-            ),
+            m.Cli.RunRequest(check=False, cwd=root),
         )
     )
     u.Cli.emit_raw(checked.stdout)

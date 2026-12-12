@@ -10,9 +10,8 @@ from collections.abc import Generator, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 
-from flext_infra import c, config, m, p, r, t, u
+from flext_infra import c, config, deps, m, p, r, t, u
 from flext_infra.codegen._conform import FlextInfraCodegenConformContextRender
-from flext_infra.deps import FlextInfraPyprojectModernizer
 from flext_infra.deps.phases import FlextInfraToolTablesPhase
 
 
@@ -133,11 +132,11 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
 
     @staticmethod
     def planned_source_tooling(
-        render_inputs: p.Infra.CodegenRenderInputs,
+        render_inputs: m.Infra.CodegenRenderInputs,
         planned: Sequence[p.Infra.CodegenFilePlan],
         *,
         source_project: p.Infra.RopeProject | None = None,
-    ) -> p.Infra.ToolingRuntimeContext:
+    ) -> m.Infra.ToolingRuntimeContext:
         """Derive tooling from the Python sources the transaction will publish.
 
         Returns:
@@ -182,7 +181,7 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
         if first_party == isort.get(c.Infra.KNOWN_FIRST_PARTY_HYPHEN):
             return tooling
         isort[c.Infra.KNOWN_FIRST_PARTY_HYPHEN] = first_party
-        return (FlextInfraPyprojectModernizer.tooling_context_from_payload)(
+        return (deps.FlextInfraPyprojectModernizer.tooling_context_from_payload)(
             payload,
             project_kind=tooling.project_kind,
             tool_config=tool_config,
@@ -213,7 +212,9 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
         document = u.Cli.toml_read_document(
             render_inputs.target.root / c.PYPROJECT_FILENAME,
         )
-        return document.flat_map(u.Infra.direct_source_names)
+        if document.failure:
+            return r[tuple[str, ...]].from_failure(document)
+        return u.Infra.direct_source_names(document.value)
 
     @classmethod
     def compose_project_artifact(
@@ -1025,17 +1026,23 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
 
         """
         if destination == c.Infra.MAKEFILE_FILENAME:
-            return self._makefile_render_spec(
+            makefile = self._makefile_render_spec(
                 render_inputs.target,
                 render_inputs.workspace,
                 render_inputs.codegen,
                 tuple(render_inputs.managed_artifacts.resolution.artifacts.Mise.tools),
             )
+            if makefile.failure:
+                return r[p.BaseModel].from_failure(makefile)
+            return r[p.BaseModel].ok(makefile.value)
         if destination == c.Infra.CUSTOM_MAKE_FILENAME:
             # Existing repositories project custom routes from the same typed
             # Make contract as Makefile; they do not require scaffold-only
             # project metadata.
-            return self.make_render_context(render_inputs)
+            make_context = self.make_render_context(render_inputs)
+            if make_context.failure:
+                return r[p.BaseModel].from_failure(make_context)
+            return r[p.BaseModel].ok(make_context.value)
         return None
 
     def _project_or_pass_context(

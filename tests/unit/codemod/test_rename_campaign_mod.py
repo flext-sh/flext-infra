@@ -10,8 +10,7 @@ import sys
 from pathlib import Path
 from typing import override
 
-from flext_infra import FlextInfraCli, infra
-from flext_infra.services import FlextInfraCliModProgress, FlextInfraModHandlers
+from flext_infra import FlextInfraCli, infra, services
 from tests import c, m, p, t, tm, u
 
 
@@ -62,7 +61,7 @@ class TestsFlextInfraRenameCampaignMod:
             dry_run_mode=dry_run,
         )
         tm.fail(
-            infra.mod(request, FlextInfraCliModProgress()),
+            infra.mod(request, services.FlextInfraCliModProgress()),
             has="retains 1 occurrence(s)",
         )
         tm.ok(u.Cli.atomic_verify_binary_file_states((original,)))
@@ -124,10 +123,7 @@ class TestsFlextInfraRenameCampaignMod:
                         "print(ModWorkspaceSample.PAYLOAD)"
                     ),
                 ),
-                m.Cli.RunRequest(
-                    check=False,
-                    cwd=mod_workspace,
-                ),
+                m.Cli.RunRequest(cwd=mod_workspace),
             ),
         )
         tm.that(consumer.stdout, eq="campaign_token\n")
@@ -144,7 +140,7 @@ class TestsFlextInfraRenameCampaignMod:
         failure = RuntimeError("rename progress output is unavailable")
         reports: list[p.Infra.ApplyRenamesReport] = []
 
-        class UnavailableProgress(FlextInfraCliModProgress):
+        class UnavailableProgress(services.FlextInfraCliModProgress):
             """Reject output after the native campaign produces its report."""
 
             @staticmethod
@@ -159,7 +155,7 @@ class TestsFlextInfraRenameCampaignMod:
             dry_run_mode=True,
         )
         with u.Tests.raises(RuntimeError) as caught:
-            FlextInfraModHandlers.mod(infra, request, UnavailableProgress())
+            services.FlextInfraModHandlers.mod(infra, request, UnavailableProgress())
 
         tm.ok(caught.value is failure)
         (report,) = reports
@@ -246,10 +242,7 @@ class TestsFlextInfraRenameCampaignMod:
                         "print(ModWorkspaceSample.values())"
                     ),
                 ),
-                m.Cli.RunRequest(
-                    check=False,
-                    cwd=mod_workspace,
-                ),
+                m.Cli.RunRequest(cwd=mod_workspace),
             ),
         )
         tm.that(consumer.stdout, eq="('configured', 'service')\n")
@@ -429,7 +422,7 @@ class TestsFlextInfraRenameCampaignMod:
         tm.fail(
             infra.prepare_mod(
                 m.Infra.ModCommand(repository_root=mod_workspace, rule_id=selector),
-                FlextInfraCliModProgress(),
+                services.FlextInfraCliModProgress(),
             ),
             has=expected,
         )
@@ -502,7 +495,7 @@ class TestsFlextInfraRenameCampaignMod:
                     encoding=c.DEFAULT_ENCODING,
                 )
         request = m.Infra.ModCommand(repository_root=mod_workspace, rule_id=selector)
-        progress = FlextInfraCliModProgress()
+        progress = services.FlextInfraCliModProgress()
         prepared = tm.ok(infra.prepare_mod(request, progress))
         target.write_text(
             target.read_text(encoding=c.DEFAULT_ENCODING) + suffix,

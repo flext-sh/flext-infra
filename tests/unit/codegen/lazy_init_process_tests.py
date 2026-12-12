@@ -139,10 +139,7 @@ class TestsFlextInfraLazyInitProcessing:
                 "--check",
                 *(str(path) for path in generated_paths),
             ],
-            m.Cli.RunRequest(
-                check=False,
-                cwd=repository_root,
-            ),
+            m.Cli.RunRequest(check=False, cwd=repository_root),
         ).unwrap()
         u.Cli.run(
             [
@@ -151,10 +148,7 @@ class TestsFlextInfraLazyInitProcessing:
                 "--no-fix",
                 *(str(path) for path in generated_paths),
             ],
-            m.Cli.RunRequest(
-                check=False,
-                cwd=repository_root,
-            ),
+            m.Cli.RunRequest(check=False, cwd=repository_root),
         ).unwrap()
         check_result = u.Tests.run_lazy_init(repository_root, check_only=True)
         after = tuple(path.read_bytes() for path in generated_paths)

@@ -101,11 +101,7 @@ class FlextInfraUtilitiesPyprojectTomlPhases:
                 check=False,
                 output=c.Cli.ProcessOutputMode.BYTES,
                 cwd=execution_root,
-                **dict(
-                    m.Cli.ProcessOptions(
-                        input_data=source.encode(c.DEFAULT_ENCODING),
-                    )
-                ),
+                input_data=source.encode(c.DEFAULT_ENCODING),
                 timeout=process_timeout_seconds,
             ),
         ).map(
@@ -207,9 +203,9 @@ class FlextInfraUtilitiesPyprojectTomlPhases:
     @staticmethod
     def _apply_toml_operation(
         table: t.MutableJsonMapping,
-        operation: p.Infra.DepsToml.SetOp
-        | p.Infra.DepsToml.ListOp
-        | p.Infra.DepsToml.RemoveOp,
+        operation: m.Infra.DepsToml.SetOp
+        | m.Infra.DepsToml.ListOp
+        | m.Infra.DepsToml.RemoveOp,
     ) -> Sequence[tuple[Sequence[str], str]]:
         """Apply one operation; return its ``(relative key path, outcome)`` change.
 

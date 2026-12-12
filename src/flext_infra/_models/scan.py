@@ -236,7 +236,7 @@ class FlextInfraModelsScan:
         repositories: Annotated[
             MutableMapping[Path, str],
             m.Field(description="One ownership election per file"),
-        ] = m.Field(default_factory=dict)
+        ] = m.Field(default_factory=dict[Path, str])
         runner: Annotated[
             t.Port[p.Cli.CommandRunner] | None,
             m.Field(

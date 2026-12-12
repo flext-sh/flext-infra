@@ -96,7 +96,7 @@ class TestsFlextInfraSymbolicBindingPublication:
         baseline = tm.ok(
             u.Cli.run(
                 (sys.executable, "-m", "tests.unit.codegen.consumer"),
-                m.Cli.RunRequest(check=False, cwd=root),
+                m.Cli.RunRequest(cwd=root),
             )
         )
         report = tm.ok(FlextInfraModGateEngine.scan(root, fix=False))
@@ -122,7 +122,7 @@ class TestsFlextInfraSymbolicBindingPublication:
         after = tm.ok(
             u.Cli.run(
                 (sys.executable, "-m", "tests.unit.codegen.consumer"),
-                m.Cli.RunRequest(check=False, cwd=root),
+                m.Cli.RunRequest(cwd=root),
             )
         )
         tm.that(after.stdout, eq=baseline.stdout)
@@ -167,7 +167,7 @@ class TestsFlextInfraSymbolicBindingPublication:
         baseline = tm.ok(
             u.Cli.run(
                 (sys.executable, "-m", "tests.unit.codegen.consumer"),
-                m.Cli.RunRequest(check=False, cwd=root),
+                m.Cli.RunRequest(cwd=root),
             )
         )
         report = tm.ok(FlextInfraModGateEngine.scan(root, fix=False))
@@ -193,7 +193,7 @@ class TestsFlextInfraSymbolicBindingPublication:
         after = tm.ok(
             u.Cli.run(
                 (sys.executable, "-m", "tests.unit.codegen.consumer"),
-                m.Cli.RunRequest(check=False, cwd=root),
+                m.Cli.RunRequest(cwd=root),
             )
         )
         tm.that(after.stdout, eq=baseline.stdout)
@@ -248,9 +248,7 @@ class TestsFlextInfraSymbolicBindingPublication:
             "}, sort_keys=True))\n"
         )
         baseline = tm.ok(
-            u.Cli.run(
-                (sys.executable, "-c", probe), m.Cli.RunRequest(check=False, cwd=root)
-            )
+            u.Cli.run((sys.executable, "-c", probe), m.Cli.RunRequest(cwd=root))
         )
         report = tm.ok(FlextInfraModGateEngine.scan(root, fix=False))
         symbolic = tuple(
@@ -282,9 +280,7 @@ class TestsFlextInfraSymbolicBindingPublication:
             )
         )
         runtime = tm.ok(
-            u.Cli.run(
-                (sys.executable, "-c", probe), m.Cli.RunRequest(check=False, cwd=root)
-            )
+            u.Cli.run((sys.executable, "-c", probe), m.Cli.RunRequest(cwd=root))
         )
         tm.that(runtime.stdout, eq=baseline.stdout)
         tm.that(import_only.read_text(encoding="utf-8"), eq="import tests.utilities\n")
