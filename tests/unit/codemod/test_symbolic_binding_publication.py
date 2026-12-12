@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 from flext_infra.codemod import FlextInfraModGateEngine, FlextInfraModReplacements
-from tests import c, tm, u
+from tests import c, m, tm, u
 
 # Shared fixture line: the owned-constant read every receiver scenario asserts on.
 _OWNED_CI_LINE = (
