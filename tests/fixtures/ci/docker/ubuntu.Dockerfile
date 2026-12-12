@@ -22,16 +22,16 @@ RUN apt-get update \
 
 # === SECTION: native mise bootstrap (managed) ===
 # Source: template (clean-machine native mise provisioning)
-# mise self-manages: the host installer only provides one mise binary, and
-# `make setup` provisions the pinned github:jdx/mise release plus every tool
-# from the committed mise.lock as the same unprivileged runtime user.
-ARG RUNNER_USER=runner
-ENV HOME=/home/${RUNNER_USER}
+# The image ships no mise: `make setup` acquires the pinned bootstrap release
+# itself (the generated Makefile's official-installer acquisition, downloaded
+# to a file over TLS 1.2+), then provisions the pinned github:jdx/mise release
+# plus every tool from the committed mise.lock, all as the unprivileged
+# runner user that owns its data directory.
+ENV HOME=/home/runner
 ENV XDG_DATA_HOME=${HOME}/.local/share \
     XDG_CACHE_HOME=${HOME}/.cache \
     XDG_STATE_HOME=${HOME}/.local/state
-RUN curl -fsSL https://mise.run | sh
-ENV PATH="${XDG_DATA_HOME}/mise/shims:${HOME}/.local/bin:${PATH}"
+ENV PATH="${XDG_DATA_HOME}/mise/shims:${PATH}"
 WORKDIR /workspace
 RUN --mount=type=bind,source=.,target=/source,ro \
     cp -R /source/. /workspace/ \

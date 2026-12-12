@@ -311,7 +311,15 @@ ifeq ($(APPROVAL_CONTEXT),{{ make.ci.value }})
 ifneq ($(filter {{ make.approval_wrapper_verbs | join(" ") }},$(CUSTOM_DECLARED_TARGETS)),)
 $(error Approval stages cannot be replaced by custom targets)
 endif
+{#- setup and upg provision through their own recipes, which run only the
+    pre-/post- hooks and render no _builtin- handler (see verb_rules): a
+    _custom- handler for them could neither chain a builtin nor ever run. -#}
 {% for verb in make.approval_wrapper_verbs %}
+{% if verb in ("setup", "upg") -%}
+ifneq ($(filter _custom-{{ verb }},$(CUSTOM_DECLARED_TARGETS)),)
+$(error Approval stage _custom-{{ verb }} is never dispatched: {{ verb }} has no replaceable handler; declare pre-{{ verb }} or post-{{ verb }} instead)
+endif
+{% else -%}
 ifneq ($(filter _custom-{{ verb }},$(CUSTOM_DECLARED_TARGETS)),)
 override CUSTOM_WRAPPER_REFERENCE_COUNT := {{ custom_reference_count("_builtin-" ~ verb) }}
 ifneq ($(.SHELLSTATUS),0)
@@ -321,6 +329,7 @@ ifeq ($(CUSTOM_WRAPPER_REFERENCE_COUNT),0)
 $(error Approval stage _custom-{{ verb }} must chain _builtin-{{ verb }} (wrapper parity; replacements are forbidden))
 endif
 endif
+{% endif -%}
 {% endfor %}
 endif
 endif
