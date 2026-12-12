@@ -1,4 +1,10 @@
-"""Typed, frozen config singleton for flext-infra (ADR-005/U18).
+"""Lazy public entry for the flext-infra config root (ADR-005/ADR-016/ADR-018).
+
+Importing this module builds nothing. ``FlextInfraConfig`` and ``config`` are
+lazy entries: the settings class resolves from :mod:`flext_infra._config_document`
+on first read through the shared lazy owner, and the config root calls
+``fetch_global()`` on first attribute access, the one declared singleton axiom
+(ADR-016 item 6, ADR-018).
 
 Copyright (c) 2025 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -6,147 +12,78 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from importlib.resources import files
-from importlib.resources.abc import Traversable
-from os import PathLike
-from pathlib import Path
-from typing import override
+from typing import TYPE_CHECKING
 
-from flext_cli import FlextCliConfig
+from flext_core.lazy import lazy
 
-from flext_infra._models._config import FlextInfraModelsConfig
+if TYPE_CHECKING:
+    from flext_infra._config_document import FlextInfraConfig
+
+    config: FlextInfraConfig
+
+_CONFIG_DOCUMENT_MODULE: str = "flext_infra._config_document"
 
 
-class FlextInfraConfig(FlextCliConfig):
-    """Declarative flext-infra config loaded and validated once."""
+def _settings_class() -> type[FlextInfraConfig]:
+    """Resolve the declaring settings class through the lazy owner.
 
-    # Direct config.Infra is the only codegen information surface; no accessor
-    # method.
-    Infra: FlextInfraModelsConfig.Infra
+    Returns:
+        The ``FlextInfraConfig`` class declared by the config document module.
 
-    @classmethod
-    def ssot_config_dir(cls) -> Path:
-        """Resolve defaults from the installed namespace's owned package data.
+    """
+    document = lazy.load(_CONFIG_DOCUMENT_MODULE)
+    declared: type[FlextInfraConfig] = document.FlextInfraConfig
+    return declared
 
-        The resource validator raises ``TypeError`` for non-filesystem packages.
 
-        Returns:
-            The resulting ``Path``.
+class FlextInfraConfigEntry:
+    """Entry that forwards reads to the validated configuration root."""
 
-        """
-        package = files(cls.__module__.partition(".")[0])
-        return cls._filesystem_package_path(package) / cls.CONFIG_DIR_NAME
-
-    @staticmethod
-    def _filesystem_package_path(package: Traversable | PathLike[str]) -> Path:
-        """Validate the native filesystem capability of a package resource.
-
-        Importlib exposes Traversable resources for physical and ZIP packages.
-        Config loading requires PathLike; resources without that capability are
-        rejected without extraction.
+    def __getattr__(self, name: str) -> object:
+        """Resolve one attribute on the published config root.
 
         Args:
-            package: The imported package resource, including filesystem paths.
+            name: Attribute requested on the config entry.
 
         Returns:
-            The package's native filesystem path.
-
-        Raises:
-            TypeError: If the package does not expose the native path protocol.
+            The corresponding attribute of the validated configuration.
 
         """
-        if not isinstance(package, PathLike):
-            msg = "packaged config source requires a filesystem package"
-            raise TypeError(msg)
-        return Path(package)
+        return getattr(_settings_class().fetch_global(), name)
 
-    @classmethod
-    @override
-    def config_files(cls) -> list[Path]:
-        """Compose the inherited CLI elections under the infra namespace files.
-
-        The inherited ``Cli`` and ``ProcessIsolation`` obligations are published
-        by the flext-cli packaged ``cli.yaml`` and ``process.yaml``; the infra
-        files stay authoritative for the namespaces they own.
+    def __dir__(self) -> list[str]:
+        """List the published configuration's attribute names.
 
         Returns:
-            The resulting ``list[Path]``.
+            The validated configuration's attributes.
 
         """
-        own = cls._yaml_files_in(cls.ssot_config_dir())
-        return [path for path in FlextCliConfig.config_files() if path not in own] + own
-
-    @classmethod
-    def config_sources_for_repository(
-        cls,
-        repository_root: Path,
-        *,
-        filename: str,
-    ) -> tuple[Path, ...]:
-        """Elect exactly the declared file's library, project and local layers.
-
-        The target root and owned filename are injected. No current directory,
-        filename ordering or another repository's overrides select a layer.
-
-        Returns:
-            Packaged F.yaml, target F.yaml and target F.local.yaml in that order.
-
-        Raises:
-            ValueError: If the filename is not one repository-local YAML file.
-            FileNotFoundError: If the declared packaged default is absent.
-
-        """
-        candidates = cls.config_layer_paths_for_repository(
-            repository_root,
-            filename=filename,
-        )
-        library = candidates[0]
-        if not library.is_file():
-            msg = f"declared packaged config default is missing: {library}"
-            raise FileNotFoundError(msg)
-        for path in candidates:
-            if path.exists() and not path.is_file():
-                msg = f"declared config layer is not a regular file: {path}"
-                raise ValueError(msg)
-        return tuple(dict.fromkeys(path for path in candidates if path.is_file()))
-
-    @classmethod
-    def config_layer_paths_for_repository(
-        cls,
-        repository_root: Path,
-        *,
-        filename: str,
-    ) -> tuple[Path, Path, Path]:
-        """Declare ordered config destinations independently of file existence.
-
-        Returns:
-            The library, project and local paths used by both reading and migration.
-
-        Raises:
-            ValueError: If the root or owned YAML filename is not explicit.
-
-        """
-        relative = Path(filename)
-        if (
-            not repository_root.is_absolute()
-            or relative.name != filename
-            or relative.suffix != ".yaml"
-        ):
-            msg = f"config requires an absolute root and one YAML filename: {filename}"
-            raise ValueError(msg)
-        directory = repository_root / cls.CONFIG_DIR_NAME
-        library = cls.ssot_config_dir() / relative
-        project = directory / relative
-        if project.resolve() == library.resolve():
-            project = directory / relative.with_name(f"{relative.stem}.project.yaml")
-        return (
-            library,
-            project,
-            directory / relative.with_name(f"{relative.stem}.local.yaml"),
-        )
+        return dir(_settings_class().fetch_global())
 
 
-# The public singleton keeps its type through circular facade analysis.
-config: FlextInfraConfig = FlextInfraConfig.fetch_global()
-"""Pre-instantiated frozen config singleton — ``from flext_infra import config``."""
+def __getattr__(name: str) -> type[FlextInfraConfig] | FlextInfraConfigEntry:
+    """Publish one lazy module entry on first access.
+
+    Args:
+        name: Requested module attribute.
+
+    Returns:
+        The declared settings class or the lazy config entry.
+
+    Raises:
+        AttributeError: If the module publishes no such name.
+
+    """
+    if name == "FlextInfraConfig":
+        settings_class = _settings_class()
+        globals()[name] = settings_class
+        return settings_class
+    if name == "config":
+        entry = FlextInfraConfigEntry()
+        globals()[name] = entry
+        return entry
+    msg = f"module {__name__!r} has no attribute {name!r}"
+    raise AttributeError(msg)
+
+
 __all__: list[str] = ["FlextInfraConfig", "config"]
