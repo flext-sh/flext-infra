@@ -11,8 +11,10 @@ commit hook's commit-stage check and its tests), each with its own declared
 capacity, so batch convergence never occupies a commit-hook slot and a batch
 route never takes one (ADR-032 amendment 2026-12-11). While the host load per
 host CPU is above the execution budget ceiling, or the host-pressure level the
-host-budget owner publishes is not normal, the host is hot and no waiter is
-admitted, even with no holder. A waiter fails typed (``TimeoutError``) after
+host-budget owner publishes is not normal, the host is hot and no batch
+waiter is admitted, even with no holder. Commit hooks are exempt from the
+hot-host wait and still honor their class and workspace limits (ADR-032
+amendment 2026-12-12). A waiter fails typed (``TimeoutError``) after
 its class's declared admission wait, naming each holder and the hot reason. An
 expired or missing pressure snapshot never makes the host hot: it logs one
 WARNING per snapshot.
@@ -31,7 +33,7 @@ import os
 import signal
 import threading
 import time
-from collections.abc import Generator, Sequence
+from collections.abc import Generator, Iterable, Sequence
 from contextlib import contextmanager, suppress
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -90,9 +92,13 @@ class FlextInfraUtilitiesGateAdmission:
         declared ``make.admission.pressure_file`` under the state home;
         ``FLEXT_GATE_ADMISSION_PRESSURE_FILE`` only overrides that path.
         A hot host admits
-        nobody, even with no holder, until the wait expires. An expired or
-        missing snapshot never blocks (operator decision 2026-12-10): it logs
-        one WARNING per snapshot (path and mtime, recorded in ``root``).
+        nobody, even with no holder, until the wait expires, except a run of
+        the projected pre-commit hook (``PREK_HOOK_STAGE=pre-commit``), which
+        ``_await_admission`` admits without this check (operator decision
+        2026-12-12); capacity, holders and workspace conflicts still apply.
+        An expired or missing snapshot never blocks (operator decision
+        2026-12-10): it logs one WARNING per snapshot (path and mtime,
+        recorded in ``root``).
 
         Returns:
             The reason the host is hot, or ``None``.
@@ -238,7 +244,7 @@ class FlextInfraUtilitiesGateAdmission:
     @staticmethod
     def gate_admission_check_budget(
         gates_seconds: int, grace_seconds: int, *, converge: bool
-    ) -> p.Infra.RouteBudgetSpec:
+    ) -> m.Infra.RouteBudgetSpec:
         """Budget one check from its gates plus, when converging, its convergence.
 
         Returns:
@@ -592,7 +598,7 @@ class FlextInfraUtilitiesGateAdmission:
         )
 
     @classmethod
-    def _ledger(cls, root: Path, repository: Path) -> list[p.Infra.GateRunRecord]:
+    def _ledger(cls, root: Path, repository: Path) -> list[m.Infra.GateRunRecord]:
         """Read a checkout's repeat ledger; must run under the queue lock.
 
         Returns:
@@ -609,7 +615,7 @@ class FlextInfraUtilitiesGateAdmission:
         ]
 
     @classmethod
-    def _inherited_ticket(cls, ticket: Path) -> p.Infra.GateTicket:
+    def _inherited_ticket(cls, ticket: Path) -> m.Infra.GateTicket:
         """Accept an ancestor's ticket only while it is admitted and alive.
 
         Returns:
@@ -690,7 +696,7 @@ class FlextInfraUtilitiesGateAdmission:
         ticket: Path,
         lease: tuple[threading.Event, list[BaseException]],
         wait_seconds: float,
-    ) -> p.Infra.GateTicket:
+    ) -> m.Infra.GateTicket:
         """Wait in FIFO order until a slot is free for this ticket.
 
         ``lease`` is the owner's heartbeat state: the reclaimed event and the
@@ -717,19 +723,21 @@ class FlextInfraUtilitiesGateAdmission:
                         else f"gate admission ticket {ticket.name} was reclaimed"
                     )
                     raise RuntimeError(msg) from (renewals[0] if renewals else None)
-                live = tuple(
-                    m.Infra.GateTicket.model_validate(entry)
-                    for entry in cls._sweep(root, own=ticket)
-                )
-                mine = m.Infra.GateTicket.model_validate(cls._read(ticket))
+                live = cls._sweep(root, own=ticket)
+                mine = live[ticket]
                 kind = cls.gate_admission_ticket_class(mine.gate)
-                holders, waiting = cls._class_queue(live, kind)
-                hot = cls.gate_admission_hot(root)
+                holders, waiting = cls._class_queue(live.values(), kind)
+                hot = (
+                    None
+                    if u.Cli.process_env().get(c.Infra.GATE_REPEAT_HOOK_STAGE_ENV)
+                    == c.Infra.SETUP_PRE_COMMIT_STAGE
+                    else cls.gate_admission_hot(root)
+                )
                 # Workspace conflicts read every holder, whatever its class.
                 blocked = next(
                     (
                         record
-                        for record in live
+                        for record in live.values()
                         if record.admitted_at
                         and FlextInfraUtilitiesGateAdmission._workspace_conflict(
                             mine, record
@@ -821,7 +829,7 @@ class FlextInfraUtilitiesGateAdmission:
     @classmethod
     def _class_queue(
         cls,
-        live: Sequence[m.Infra.GateTicket],
+        live: Iterable[m.Infra.GateTicket],
         kind: c.Infra.GateAdmissionClass,
     ) -> tuple[list[m.Infra.GateTicket], list[m.Infra.GateTicket]]:
         """Split the live tickets of one admission class.
@@ -862,8 +870,8 @@ class FlextInfraUtilitiesGateAdmission:
     def _expiry_message(
         cls,
         state: str,
-        mine: p.Infra.GateTicket,
-        holders: Sequence[p.Infra.GateTicket],
+        mine: m.Infra.GateTicket,
+        holders: Sequence[m.Infra.GateTicket],
         wait_seconds: float,
     ) -> str:
         """Describe an expired wait by its route and every holder's age.
@@ -903,8 +911,8 @@ class FlextInfraUtilitiesGateAdmission:
     @classmethod
     def _workspace_conflict(
         cls,
-        mine: p.Infra.GateTicket,
-        holder: p.Infra.GateTicket,
+        mine: m.Infra.GateTicket,
+        holder: m.Infra.GateTicket,
     ) -> bool:
         """Whether admitting ``mine`` beside ``holder`` would race mutations.
 
@@ -923,7 +931,7 @@ class FlextInfraUtilitiesGateAdmission:
         return cls._workspace_overlap(mine.repository, holder.repository)
 
     @classmethod
-    def _sweep(cls, root: Path, *, own: Path) -> list[p.Infra.GateTicket]:
+    def _sweep(cls, root: Path, *, own: Path) -> dict[Path, m.Infra.GateTicket]:
         """Drop dead owners' tickets; return every remaining live ticket.
 
         The liveness lock is the only ownership proof: a ticket whose lock no
@@ -935,18 +943,21 @@ class FlextInfraUtilitiesGateAdmission:
         Must run under the queue lock.
 
         Returns:
-            The live tickets, including the caller's own.
+            Live tickets keyed by path, including the caller's own.
 
         """
-        live: list[p.Infra.GateTicket] = []
-        for ticket in sorted(root.glob(f"*{c.Infra.GATE_ADMISSION_TICKET_SUFFIX}")):
+        entries = tuple(root.iterdir())
+        suffix = c.Infra.GATE_ADMISSION_TICKET_SUFFIX
+        tickets = {path for path in entries if path.name.endswith(suffix)}
+        live: dict[Path, m.Infra.GateTicket] = {}
+        for ticket in sorted(tickets):
             record = cls._read(ticket)
             if ticket == own:
-                live.append(record)
+                live[ticket] = record
                 continue
             if cls._alive(ticket):
                 cls._expire_hung(ticket, record)
-                live.append(record)
+                live[ticket] = record
                 continue
             ticket.unlink()
             cls._liveness_path(ticket).unlink(missing_ok=True)
@@ -956,11 +967,11 @@ class FlextInfraUtilitiesGateAdmission:
                 "its owner no longer holds the liveness lock\n",
                 error=True,
             )
-        cls._sweep_orphans(root)
+        cls._sweep_orphans(entries, tickets)
         return live
 
     @staticmethod
-    def _holder_label(record: p.Infra.GateTicket) -> str:
+    def _holder_label(record: m.Infra.GateTicket) -> str:
         """Name a holder by its gate, owner process and checkout.
 
         Returns:
@@ -1045,7 +1056,7 @@ class FlextInfraUtilitiesGateAdmission:
         return found
 
     @classmethod
-    def _expire_hung(cls, ticket: Path, record: p.Infra.GateTicket) -> None:
+    def _expire_hung(cls, ticket: Path, record: m.Infra.GateTicket) -> None:
         """Expire an admitted holder that outlived its run budget.
 
         A live owner stops by its ticket's ``deadline_at`` (run budget plus
@@ -1140,7 +1151,7 @@ class FlextInfraUtilitiesGateAdmission:
         return found
 
     @classmethod
-    def _kill_holder(cls, record: p.Infra.GateTicket, label: str, holder: int) -> None:
+    def _kill_holder(cls, record: m.Infra.GateTicket, label: str, holder: int) -> None:
         """Send the single SIGKILL to a holder that ignored its expired deadline.
 
         ``holder`` is the pidfd pinned after its start time matched. A holder
@@ -1189,13 +1200,15 @@ class FlextInfraUtilitiesGateAdmission:
             os.close(descriptor)
 
     @classmethod
-    def _sweep_orphans(cls, root: Path) -> None:
+    def _sweep_orphans(cls, entries: Sequence[Path], tickets: set[Path]) -> None:
         """Delete lock files that no ticket owns and no flock holds."""
         liveness = c.Infra.GATE_ADMISSION_LIVENESS_SUFFIX
+        suffix = f"{c.Infra.GATE_ADMISSION_TICKET_SUFFIX}{liveness}"
         candidates = (
             path
-            for path in root.glob(f"*{c.Infra.GATE_ADMISSION_TICKET_SUFFIX}{liveness}")
-            if not path.with_name(path.name.removesuffix(liveness)).is_file()
+            for path in entries
+            if path.name.endswith(suffix)
+            and path.with_name(path.name.removesuffix(liveness)) not in tickets
         )
         for orphan in candidates:
             probe = cls._try_lock(orphan)
@@ -1312,11 +1325,11 @@ class FlextInfraUtilitiesGateAdmission:
             os.close(descriptor)
 
     @staticmethod
-    def _read(ticket: Path) -> p.Infra.GateTicket:
+    def _read(ticket: Path) -> m.Infra.GateTicket:
         return m.Infra.GateTicket.model_validate_json(ticket.read_bytes())
 
     @staticmethod
-    def _write(ticket: Path, record: p.Infra.GateTicket) -> None:
+    def _write(ticket: Path, record: m.Infra.GateTicket) -> None:
         u.Cli.atomic_write_text_file(
             ticket,
             record.model_dump_json(),
