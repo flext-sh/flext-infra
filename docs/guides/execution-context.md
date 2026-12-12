@@ -5868,6 +5868,16 @@ discarding accepted earlier batches. Generation does not re-render the full work
 at commit or run formatting, linting, or test gates; the corresponding Make verbs own
 those operations.
 
+A member never receives a copy of a shared root guide (FLEXT
+[ADR-010, member guide link pages](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/010-unified-project-standardization-via-codegen.md#member-guide-link-pages-amended-2026-12-12),
+operator decision 2026-12-12). For each root `docs/guides/<name>.md` the member
+batch publishes a short page with the ownership header, the member title and one
+link to `https://github.com/flext-sh/flext/blob/<ref>/docs/guides/<name>.md`, where
+`<ref>` is the governance reference the bundle captured for that scope. The member
+page changes only with the root title, the guide set or that reference; a root body
+change publishes nothing in members. A scope without a captured governance reference
+fails before effects.
+
 Plan collection uses its own `docs-collection` phase and source topology rather
 than the renderer's input inventory. Publication passes the same durable journal
 to the existing source-state verifier. An absent file's parent identity can change

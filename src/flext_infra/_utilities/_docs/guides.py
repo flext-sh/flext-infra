@@ -165,29 +165,32 @@ class FlextInfraUtilitiesDocsGuides:
         content: str,
         project_name: str,
         guide_name: str,
+        guide_url: str,
     ) -> str:
-        """Render a member guide with explicit source and regeneration ownership.
+        """Render a member guide link page with explicit source ownership.
+
+        The member page never copies the workspace guide body: it carries the
+        ownership header, the member title and profile, and one link to the
+        branch-matched workspace guide (FLEXT ADR-010, member guide link pages).
 
         Returns:
             The resulting ``str``.
 
         """
-        lines = content.splitlines()
         title = Path(guide_name).stem.replace("_", " ").replace("-", " ").strip()
-        body_lines = lines
         heading = next(iter(u.Cli.markdown_headings(content)), None)
         if heading is not None:
             title = heading.text or title
-            body_lines = lines[heading.line :]
-        body = "\n".join(body_lines).lstrip()
-        header = (
+        return (
             f"{c.Infra.DOCS_PROJECTION_MARKER}\n"
             f"<!-- Source of truth: `<workspace-root>/docs/guides/{guide_name}`; "
             "adjust that workspace source, never this member projection. -->\n\n"
             f"# {project_name} - {title}\n\n"
-            f"> Project profile: `{project_name}`"
+            f"> Project profile: `{project_name}`\n\n"
+            "This guide is maintained once in the FLEXT workspace and is not "
+            "copied into members. Read it on the branch this project integrates "
+            f"on: [{title}]({guide_url}).\n"
         )
-        return f"{header}\n\n{body}".rstrip() + "\n"
 
     @staticmethod
     def docs_sanitize_internal_anchor_links(content: str) -> str:
@@ -330,6 +333,11 @@ class FlextInfraUtilitiesDocsGuides:
                 source,
                 scope.name,
                 source_path.name,
+                FlextInfraUtilitiesDocsRender.docs_governance_link(
+                    c.Infra.GITHUB_REPO_URL,
+                    f"{c.Infra.DIR_DOCS}/guides/{source_path.name}",
+                    governance_source=scope.governance_source,
+                ),
             )
             artifacts.append((
                 scope.path,
