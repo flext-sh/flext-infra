@@ -275,7 +275,7 @@ class TestsFlextInfraGateAdmissionBudget:
             return
 
     @staticmethod
-    def test_a_hot_host_admits_nobody_until_the_wait_expires(
+    def test_a_hot_host_holds_a_batch_waiter_until_the_wait_expires(
         tmp_path: Path,
     ) -> None:
         """Load per host CPU above the ceiling holds a waiter even with no holder."""
@@ -686,11 +686,16 @@ class TestsFlextInfraGateAdmissionClasses:
             return ticket.gate
 
     @classmethod
-    def test_a_commit_hook_gate_is_admitted_beside_full_batch_slots(
+    def test_a_commit_hook_gate_is_admitted_on_a_hot_host_beside_full_batch_slots(
         cls, queue: Path, tmp_path: Path
     ) -> None:
-        """Batch holders at capacity never hold the commit hook's check or tests."""
-        spec = FlextInfraConfig.fetch_global().Infra.gate_admission
+        """Hot-host pressure and full batch slots leave the projected hook eligible."""
+        infra = FlextInfraConfig.fetch_global().Infra
+        TestsFlextInfraGateAdmissionHolder.declare_load(
+            tmp_path, infra.execution_budget.load_per_cpu_ceiling + _HOT
+        )
+        tm.that(u.Infra.gate_admission_hot(queue) is not None, eq=True)
+        spec = infra.gate_admission
         locks = cls._fill(queue, spec.capacity, c.Infra.VERB_CHECK_FULL)
         try:
             with _scoped_environment(_hook_marker("interactive")):
