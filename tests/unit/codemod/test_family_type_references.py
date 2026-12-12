@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ast
 import runpy
+import sys
 from typing import TYPE_CHECKING
 
 from flext_infra import infra
@@ -41,7 +42,7 @@ class TestsFlextInfraFamilyTypeReferences:
             f"from flext_cli import {imports}\n"
             "state = u.Cli.atomic_read_binary_file_state(\n"
             "    Path(__file__).resolve(), required=True).unwrap()\n"
-            "declared: r[p.Cli.AtomicFileState] = (\n"
+            "declared: r[m.Cli.AtomicFileState] = (\n"
             "    r[p.Cli.AtomicFileState].ok(state))\n"
             "nested = r[tuple[p.Cli.AtomicFileState, r[p.Cli.AtomicFileState]]]\n"
             "constructor = m.Cli.AtomicFileState\n"
@@ -99,7 +100,11 @@ class TestsFlextInfraFamilyTypeReferences:
             tm.that(edit.updated_source, has="retained: p.Cli.AtomicFileState = state")
         candidate = package / "candidate.py"
         candidate.write_text(edit.updated_source, encoding=c.DEFAULT_ENCODING)
-        runpy.run_path(str(candidate))
+        sys.path.insert(0, str(root / c.Infra.DEFAULT_SRC_DIR))
+        try:
+            runpy.run_path(str(candidate))
+        finally:
+            sys.path.remove(str(root / c.Infra.DEFAULT_SRC_DIR))
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
@@ -411,7 +416,12 @@ class TestsFlextInfraFamilyTypeReferences:
         bindings: list[tuple[str, str | None]] = []
         target: ast.expr
         value: ast.expr | None
-        for node in ast.parse(source).body:
+        pending = list(ast.parse(source).body)
+        while pending:
+            node = pending.pop(0)
+            if isinstance(node, ast.ClassDef):
+                pending = list(node.body) + pending
+                continue
             if isinstance(node, ast.Assign) and len(node.targets) == 1:
                 target, value = node.targets[0], node.value
             elif isinstance(node, ast.AnnAssign):
