@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from flext_infra import config
-from tests import c, p, tm, u
+from tests import c, m, p, tm, u
 
 pytestmark = c.Tests.MARK.slow
 
@@ -460,12 +460,15 @@ class TestsFlextInfraCodegenLazyInitService:
 
         tm.ok(result.success)
         tm.that(u.Tests.lazy_init_effects(planned), eq=(str(init_path),))
-        ruff_check = u.Cli.run_raw([
-            c.Infra.RUFF,
-            c.Infra.CHECK,
-            "--no-fix",
-            str(init_path),
-        ])
+        ruff_check = u.Cli.run(
+            [
+                c.Infra.RUFF,
+                c.Infra.CHECK,
+                "--no-fix",
+                str(init_path),
+            ],
+            m.Cli.RunRequest(check=False),
+        )
         tm.ok(ruff_check.success)
         tm.that(
             u.Cli.process_succeeded(ruff_check.value.outcome),
@@ -502,20 +505,23 @@ class TestsFlextInfraCodegenLazyInitService:
         result = u.Tests.materialize_lazy_init(service)
         tm.ok(result.success)
 
-        formatted = u.Cli.run_raw([
-            c.Infra.RUFF,
-            "format",
-            "--check",
-            "--config",
-            str(Path(__file__).resolve().parents[3] / c.PYPROJECT_FILENAME),
-            "--line-length",
-            str(
-                u.Infra.native_tool_setting(
-                    config.Infra.tooling, "ruff", "line-length", int
-                )
-            ),
-            str(package_root / c.Infra.INIT_PY),
-        ])
+        formatted = u.Cli.run(
+            [
+                c.Infra.RUFF,
+                "format",
+                "--check",
+                "--config",
+                str(Path(__file__).resolve().parents[3] / c.PYPROJECT_FILENAME),
+                "--line-length",
+                str(
+                    u.Infra.native_tool_setting(
+                        config.Infra.tooling, "ruff", "line-length", int
+                    )
+                ),
+                str(package_root / c.Infra.INIT_PY),
+            ],
+            m.Cli.RunRequest(check=False),
+        )
         tm.ok(formatted.success)
         tm.that(
             u.Cli.process_succeeded(formatted.value.outcome),
@@ -571,15 +577,18 @@ class TestsFlextInfraCodegenLazyInitService:
             u.Tests.generated_init(unit_root / "_models"),
             has='"TestsUnitModels": ".base"',
         )
-        formatted = u.Cli.run_raw([
-            c.Infra.RUFF,
-            "format",
-            "--check",
-            "--config",
-            str(Path(__file__).resolve().parents[3] / c.PYPROJECT_FILENAME),
-            str(generated),
-            *(str(child) for child in children),
-        ])
+        formatted = u.Cli.run(
+            [
+                c.Infra.RUFF,
+                "format",
+                "--check",
+                "--config",
+                str(Path(__file__).resolve().parents[3] / c.PYPROJECT_FILENAME),
+                str(generated),
+                *(str(child) for child in children),
+            ],
+            m.Cli.RunRequest(check=False),
+        )
         tm.ok(formatted.success)
         tm.that(
             u.Cli.process_succeeded(formatted.value.outcome),
@@ -739,3 +748,38 @@ class TestsFlextInfraCodegenLazyInitService:
         tm.ok((nested_io_root / c.Infra.INIT_PY).exists())
         tm.ok(check_result.success)
         tm.that(u.Tests.lazy_init_effects(check_service.plan_files()), eq=())
+
+    @staticmethod
+    def test_shared_facts_ledger_serves_recorded_plan_verbatim(
+        tmp_path: Path,
+    ) -> None:
+        """A recorded fact is served verbatim instead of re-planning sources."""
+        repository_root, package_root = u.Tests.create_lazy_init_workspace(
+            tmp_path,
+            project_name="flext-test-ledger",
+            package_name="flext_test_ledger",
+        )
+        u.Tests.write_lazy_init_namespace_module(
+            package_root / "models.py",
+            class_name="FlextTestsModels",
+            alias="m",
+        )
+        ledger: dict[str, tuple[m.Infra.CodegenFilePlan, ...]] = {}
+
+        first = u.Tests.create_lazy_init_service(
+            repository_root, facts=ledger
+        ).plan_files()
+
+        tm.ok(first)
+        tm.that(len(ledger), eq=1)
+        key, recorded = next(iter(ledger.items()))
+        tm.that(recorded, eq=first.value)
+        sentinel = (
+            recorded[0].model_copy(update={"desired_content": b"# ledger sentinel\n"}),
+        )
+        ledger[key] = sentinel
+        second = u.Tests.create_lazy_init_service(
+            repository_root, facts=ledger
+        ).plan_files()
+        tm.ok(second)
+        tm.that(second.value, eq=sentinel)

@@ -356,7 +356,7 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
                 else ()
             )
             sources = (*planned.value, *stems)
-            if seeds_only and project.package_name is not None:
+            if (seeds_only or stems) and project.package_name is not None:
                 sources = self._mark_facade_seeds(
                     root / c.Infra.DEFAULT_SRC_DIR / project.package_name, sources
                 )
@@ -546,7 +546,9 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
             declared_files=tuple(projected.values()),
         ) as source_project:
             exports = FlextInfraCodegenLazyInit(
-                repository_root=root, project_scope_roots=(root,)
+                repository_root=root,
+                project_scope_roots=(root,),
+                facts=self.state.lazy_init_plans,
             ).plan_files(source_project=source_project)
         if exports.failure:
             return result_type.from_failure(exports)

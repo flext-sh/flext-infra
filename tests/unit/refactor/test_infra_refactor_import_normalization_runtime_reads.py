@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from tests import r, tm, u
+from tests import c, m, r, tm, u
 from tests.unit.refactor.import_normalization_support import (
     TestsFlextInfraRefactorImportNormalizationSupport,
 )
@@ -17,10 +17,66 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
+# Why (suite budget): every case materializes a real Git project and runs the
+# Rope-backed import law over it; CI measured 3.17 s for one case against the
+# 2 s ordinary budget (PR #3108).
+@c.Tests.MARK.slow
 class TestsFlextInfraRefactorImportNormalizationRuntimeReads(
     TestsFlextInfraRefactorImportNormalizationSupport,
 ):
     """Deferred annotations, lazy bounds and bootstrap typing are not edges."""
+
+    @classmethod
+    def test_plan_reads_only_the_captured_source_population(
+        cls,
+        tmp_path: Path,
+    ) -> None:
+        """A tracked module outside the captured population never fails the plan.
+
+        The workspace inventory lists every tracked module, scenario data
+        included, while a run captures only its scan targets. The phase must
+        agree with the captured population instead of demanding an
+        observation the run never took.
+        """
+        project, package = cls._project(tmp_path)
+        target = package / "consumer.py"
+        target.write_text(
+            "from demo_pkg._utilities import DemoHelper as imported\n"
+            "value = imported.marker\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        scenario = project / c.Infra.DIR_TESTS / "fixtures" / "expected.py"
+        scenario.parent.mkdir(parents=True, exist_ok=True)
+        scenario.write_text("value = 1\n", encoding=c.DEFAULT_ENCODING)
+        # Only tracked modules enter the workspace inventory.
+        u.Tests.initialize_git_repo(project)
+        paths = tm.ok(
+            u.Infra.iter_python_files(
+                m.Infra.SourceScanRequest(project_roots=(project,)),
+            )
+        )
+        tm.that(scenario in tuple(paths), eq=True)
+        sources = {
+            state.path: tm.not_none(state.content).decode(c.DEFAULT_ENCODING)
+            for state in (
+                tm.ok(u.Cli.atomic_read_binary_file_state(path, required=True))
+                for path in paths
+                # The run population is the scan targets: scenario data never
+                # enters its captured source view.
+                if path != scenario
+            )
+        }
+        with u.Infra.workspace_snapshot(project, (project,)) as snapshot:
+            analysis = tm.ok(
+                u.Infra.plan_import_normalization(
+                    project,
+                    (target,),
+                    sources=sources,
+                    declared_files=(),
+                    snapshot=snapshot,
+                )
+            )
+        tm.that(analysis, length=1)
 
     @classmethod
     def _family_module(

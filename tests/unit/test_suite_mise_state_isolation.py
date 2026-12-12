@@ -33,10 +33,10 @@ class TestsFlextInfraSuiteMiseStateIsolation:
         )
 
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.MISE, "trust", str(config)],
-                options=m.Cli.ProcessOptions(env=dict(os.environ)),
-            )
+                m.Cli.RunRequest(env=dict(os.environ)),
+            ).map(lambda _: True)
         )
 
         session_entries = [

@@ -40,9 +40,9 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
         )
         triggers = self._trigger_section(u.Tests.render_ci_workflow(spec))
 
-        tm.that(self._branch_count(triggers, custom_branch), eq=2)
+        tm.that(self._branch_count(triggers, custom_branch), eq=1)
         for baseline in self.baseline_branches:
-            tm.that(self._branch_count(triggers, baseline), eq=2)
+            tm.that(self._branch_count(triggers, baseline), eq=1)
 
     def test_ci_triggers_deduplicate_integration_branch_against_baselines(self) -> None:
         """Test ci triggers deduplicate integration branch against baselines."""
@@ -55,7 +55,23 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
         triggers = self._trigger_section(u.Tests.render_ci_workflow(spec))
 
         for branch in self.baseline_branches:
-            tm.that(self._branch_count(triggers, branch), eq=2)
+            tm.that(self._branch_count(triggers, branch), eq=1)
+
+    def test_ci_runs_on_pull_request_only_never_on_push(self) -> None:
+        """The integration push runs no CI; the PR carries the integration branches."""
+        spec = u.Tests.Ci.workflow_spec(
+            dist="mcb",
+            make_profile=c.Infra.MakeProfile.STANDALONE,
+            repository_branch="develop",
+            ci_trigger_branches=u.Tests.Ci.ci_trigger_branches("develop"),
+        )
+        ci = tm.ok(u.Cli.yaml_parse(u.Tests.render_ci_workflow(spec)))
+        events = u.Cli.json_as_mapping(ci[c.ParserBooleanToken.ON])
+
+        tm.that("push" in events, eq=False)
+        tm.that("pull_request" in events, eq=True)
+        branches = u.Cli.json_as_mapping(events["pull_request"])["branches"]
+        tm.that(branches, has=["develop", *self.baseline_branches])
 
     @staticmethod
     def test_title_edits_revalidate_only_the_release_plan_workflow() -> None:
@@ -329,16 +345,21 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
         tm.that(
             save["if"],
             has=[
-                "always()",
-                "!cancelled()",
+                "success()",
+                "github.event_name == 'schedule'",
+                "github.event_name == 'workflow_dispatch'",
+                "github.ref_type == 'branch'",
+                "github.workflow_ref == format(",
+                "/.github/workflows/ci.yml@",
+                "inputs.ref == ''",
+                "github.ref_name == 'integration/cache-consumer'",
+                "github.ref_name == github.event.repository.default_branch",
                 "steps.tool-cache.outcome == 'success'",
                 "steps.tool-cache.outputs.cache-hit != 'true'",
                 "steps.tool-cache.outputs.cache-primary-key != ''",
-                "github.event_name == 'workflow_dispatch'",
             ],
         )
-        # A PR-scoped entry is visible to no other ref: pull requests restore only.
-        tm.that(save["if"], lacks=["success()", "pull_request"])
+        tm.that(save["if"], lacks=["always()", "!cancelled()", "pull_request", "push"])
         tm.that(save_inputs["path"], eq=restore_inputs["path"])
         cache_action = spec.github_actions["cache"]
         tm.that(

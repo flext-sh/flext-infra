@@ -281,7 +281,13 @@ class FlextInfraModGateScanner(FlextInfraModGateFixtures, FlextInfraModGateFindi
                             cls._scan_batch,
                             root,
                             ruleset,
-                            (batch, context, pool.share),
+                            (
+                                batch,
+                                context,
+                                u.Infra.bounded_pool_share(
+                                    workers, remaining=context.parallel_share
+                                ),
+                            ),
                             directory / str(start),
                             artifact_root=artifact_root,
                         ),

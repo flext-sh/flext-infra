@@ -221,6 +221,18 @@ class FlextInfraModelsCodegenPipeline:
                 ),
             )
         )
+        lazy_init_plans: t.Port[
+            dict[str, tuple[FlextInfraModelsConfig.CodegenFilePlan, ...]]
+        ] = m.Field(
+            default_factory=dict[
+                str, tuple[FlextInfraModelsConfig.CodegenFilePlan, ...]
+            ],
+            description=(
+                "Run-scoped facts ledger of complete lazy-init plans by input key,"
+                " shared by every conform planning phase so none re-plans a"
+                " captured source state"
+            ),
+        )
 
         request: t.Port[p.Infra.CodegenGenerateRequest] | None = m.Field(
             default=None,
@@ -236,22 +248,6 @@ class FlextInfraModelsCodegenPipeline:
             default=None,
             exclude=True,
             description="Original cohort plans available to native source reads",
-        )
-        lazy_init_plans: t.Port[
-            dict[
-                tuple[object, ...],
-                tuple[FlextInfraModelsConfig.CodegenFilePlan, ...],
-            ]
-        ] = m.Field(
-            default_factory=dict[
-                tuple[object, ...],
-                tuple[FlextInfraModelsConfig.CodegenFilePlan, ...],
-            ],
-            exclude=True,
-            description=(
-                "This invocation's one lazy-init plan per distinct planning key: "
-                "a second stage over the same snapshot reuses the first result"
-            ),
         )
         repository_root: Path = m.Field(
             default=Path(),

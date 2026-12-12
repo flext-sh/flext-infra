@@ -254,7 +254,7 @@ class TestsFlextInfraEnvironmentPthPaths:
     ) -> None:
         """Observe the actual site loader without executing import hooks."""
         observation = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-I",
@@ -262,7 +262,7 @@ class TestsFlextInfraEnvironmentPthPaths:
                     str(fixture_tree("environment-pth-paths") / "site_probe.py"),
                     str(site_packages),
                 ),
-                cwd=tmp_path,
+                m.Cli.RunRequest(check=False, cwd=tmp_path),
             )
         )
         tm.that(

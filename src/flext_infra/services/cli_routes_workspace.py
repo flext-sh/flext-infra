@@ -80,8 +80,13 @@ class FlextInfraWorkspaceRoutes:
         with u.Infra.gate_admitted(
             c.Infra.VERB_NATIVE_GATE, params.repository_root, budget
         ):
-            result = u.Cli.run_raw(
-                params.argv, cwd=params.repository_root, capture=False
+            result = u.Cli.run(
+                params.argv,
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=params.repository_root,
+                    output=c.Cli.ProcessOutputMode.INHERIT,
+                ),
             )
         if result.failure:
             return r[int].from_failure(result)
@@ -102,10 +107,14 @@ class FlextInfraWorkspaceRoutes:
 
         """
         full = execution_mode is c.Infra.PytestExecutionMode.FULL
-        gate = {
-            c.Infra.PytestExecutionMode.FULL: c.Infra.VERB_TEST_FULL,
-            c.Infra.PytestExecutionMode.HARNESS: c.Infra.VERB_TEST_HARNESS,
-        }.get(execution_mode, c.Infra.VERB_TEST)
+        # The commit hook's incremental tests admit in the interactive class
+        # (ADR-032 amendment 2026-12-11 item 3).
+        gate = u.Infra.gate_admission_commit_gate(
+            {
+                c.Infra.PytestExecutionMode.FULL: c.Infra.VERB_TEST_FULL,
+                c.Infra.PytestExecutionMode.HARNESS: c.Infra.VERB_TEST_HARNESS,
+            }.get(execution_mode, c.Infra.VERB_TEST)
+        )
         if full:
             u.Infra.gate_repeat_refuse(
                 gate,
@@ -259,8 +268,10 @@ class FlextInfraWorkspaceRoutes:
         )
         # A converging check writes the workspace, so its admission gate is a
         # mutating one and serializes with other mutating routes per workspace.
-        admission_gate = u.Infra.gate_admission_check_gate(
-            complete=complete, converge=converge
+        # The commit hook's primary check admits in the interactive class
+        # (ADR-032 amendment 2026-12-11 item 3).
+        admission_gate = u.Infra.gate_admission_commit_gate(
+            u.Infra.gate_admission_check_gate(complete=complete, converge=converge)
         )
         if complete:
             u.Infra.gate_repeat_refuse(
@@ -301,14 +312,17 @@ class FlextInfraWorkspaceRoutes:
             timeout or signal preserved.
 
         """
-        outcome = u.Cli.run_raw(
+        outcome = u.Cli.run(
             (c.Infra.MAKE, "-C", str(root), c.Infra.MAKE_TARGET_CONVERGE_ALL),
-            cwd=root,
-            timeout=(
-                config.Infra.gate_admission.converge.budget_seconds
-                + c.Infra.TIMEOUT_KILL_AFTER_SECONDS
+            m.Cli.RunRequest(
+                check=False,
+                cwd=root,
+                timeout=(
+                    config.Infra.gate_admission.converge.budget_seconds
+                    + c.Infra.TIMEOUT_KILL_AFTER_SECONDS
+                ),
+                output=c.Cli.ProcessOutputMode.INHERIT,
             ),
-            capture=False,
         )
         if outcome.failure:
             return r[int].from_failure(outcome)

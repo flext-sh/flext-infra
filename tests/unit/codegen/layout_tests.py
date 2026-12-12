@@ -28,7 +28,7 @@ class TestsFlextInfraCodegenLayout:
 
         """
         process = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [
                     sys.executable,
                     "-c",
@@ -41,8 +41,9 @@ class TestsFlextInfraCodegenLayout:
                         "print(report.model_dump_json(exclude_computed_fields=True))\n"
                     ),
                 ],
-                cwd=project,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=project,
                     env={
                         "FLEXT_INFRA_CONFIG_DIR": str(
                             FlextInfraConfig.ssot_config_dir(),

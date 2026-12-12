@@ -850,19 +850,19 @@ class FlextInfraUtilitiesProtectedEditLinting:
         for path in paths:
             grouped.setdefault(cls._command_cwd(path, path.parent), []).append(path)
         for project, members in grouped.items():
-            executed = u.Cli.run_checked(
+            executed = u.Cli.run(
                 (
                     *cls._workspace_tool_command(c.Infra.RUFF),
                     *arguments,
                     *(str(path) for path in members),
                 ),
-                cwd=project,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    cwd=project,
                     env=cls._ruff_environment(),
                     remove_env_keys=cls._COMMAND_ENV_REMOVE_KEYS,
+                    timeout=cls._gate_deadline(),
                 ),
-                timeout=cls._gate_deadline(),
-            )
+            ).map(lambda _: True)
             if executed.failure:
                 return r[bool].from_failure(executed)
         return r[bool].ok(value=True)
@@ -892,7 +892,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
             f"{'staged' if settings else 'none'} project={command_cwd} path={path}"
         ).unwrap()
         environment = cls._ruff_environment()
-        executed = u.Cli.run_raw(
+        executed = u.Cli.run(
             (
                 *cls._workspace_tool_command(c.Infra.RUFF),
                 *arguments,
@@ -901,13 +901,14 @@ class FlextInfraUtilitiesProtectedEditLinting:
                 str(path),
                 "-",
             ),
-            cwd=command_cwd,
-            options=m.Cli.ProcessOptions(
+            m.Cli.RunRequest(
+                check=False,
+                cwd=command_cwd,
                 env=environment,
                 remove_env_keys=cls._COMMAND_ENV_REMOVE_KEYS,
                 input_data=source,
+                timeout=cls._gate_deadline(),
             ),
-            timeout=cls._gate_deadline(),
         )
         if executed.failure:
             return r[str].from_failure(executed)
@@ -1543,15 +1544,16 @@ class FlextInfraUtilitiesProtectedEditLinting:
         environment = dict(cls._command_env())
         if tool_name == c.Infra.RUFF:
             environment = dict(cls._ruff_environment())
-        run_result = u.Cli.run_raw(
+        run_result = u.Cli.run(
             cmd,
-            cwd=command_cwd,
-            options=m.Cli.ProcessOptions(
+            m.Cli.RunRequest(
+                check=False,
+                cwd=command_cwd,
                 env=environment,
                 remove_env_keys=cls._COMMAND_ENV_REMOVE_KEYS,
                 input_data=source,
+                timeout=cls._gate_deadline(),
             ),
-            timeout=cls._gate_deadline(),
         )
         return cls.lint_gate_result(tool_name, run_result)
 
@@ -1776,6 +1778,9 @@ class FlextInfraUtilitiesProtectedEditLinting:
         snapshots_by_path: MutableMapping[
             Path, t.Infra.LintSnapshot[p.Infra.LintGateResult]
         ] = {}
+        share = FlextInfraUtilitiesBase.bounded_pool_share(
+            config.Infra.codegen.lint_snapshot_workers, items=len(ordered_paths)
+        )
         with FlextInfraUtilitiesBase.bounded_pool(
             config.Infra.codegen.lint_snapshot_workers, items=len(ordered_paths)
         ) as pool:
@@ -1785,7 +1790,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
                     path,
                     workspace,
                     gates=gates,
-                    remaining=pool.share,
+                    remaining=share,
                 ): path
                 for path in ordered_paths
             }

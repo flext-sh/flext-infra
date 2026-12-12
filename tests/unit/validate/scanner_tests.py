@@ -127,12 +127,12 @@ class TestsFlextInfraScanner:
         tm.that(result.value["files_scanned"], eq=1)
 
     def test_scan_unreadable_file_surfaces_failure(self, tmp_path: Path) -> None:
-        """An unreadable file surfaces as a scan failure — never silently skipped."""
-        f = tmp_path / "test.txt"
-        f.write_text("hello")
-        f.chmod(0o000)
-        try:
-            result = self._scanner().scan(tmp_path, pattern="hello", includes=["*.txt"])
-            tm.ok(result.failure)
-        finally:
-            f.chmod(0o644)
+        """An unreadable file surfaces as a scan failure — never silently skipped.
+
+        The selected regular file is not valid UTF-8, so the strict text read
+        fails for every user, root included; permission bits would not stop
+        root.
+        """
+        (tmp_path / "test.txt").write_bytes(b"hello \xff\xfe\xfd")
+        result = self._scanner().scan(tmp_path, pattern="hello", includes=["*.txt"])
+        tm.ok(result.failure)

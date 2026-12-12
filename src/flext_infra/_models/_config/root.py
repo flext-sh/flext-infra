@@ -108,6 +108,43 @@ class FlextInfraModelsConfigRoot:
                     raise ValueError(msg)
             return self
 
+        @m.model_validator(mode="after")
+        def require_admitted_runs_inside_budget(self) -> Self:
+            """Keep every concurrently admitted run inside the parallelism budget.
+
+            ADR-032 amendment 2026-12-11 item 3: the interactive class never
+            raises the host total. Each admitted run is a Make verb whose
+            Python pools and xdist workers are bounded by the CPUs the
+            admission prelude exports (``make.admission.max_processes`` or a
+            verb override), so the batch plus interactive capacity times the
+            widest declared run must fit ``execution_budget.max_parallel``.
+
+            Returns:
+                The resulting ``Self``.
+
+            Raises:
+                ValueError: If the admitted runs could exceed ``max_parallel``.
+
+            """
+            admission = self.codegen.make.admission
+            widest = max((
+                admission.max_processes,
+                *(limits.max_processes for limits in admission.verb_limits.values()),
+            ))
+            runs = (
+                self.gate_admission.capacity + self.gate_admission.interactive.capacity
+            )
+            ceiling = self.execution_budget.max_parallel
+            if runs * widest > ceiling:
+                msg = (
+                    f"gate_admission capacity {self.gate_admission.capacity} plus "
+                    f"interactive capacity {self.gate_admission.interactive.capacity} "
+                    f"times {widest} CPUs per run exceeds execution_budget "
+                    f"max_parallel {ceiling}"
+                )
+                raise ValueError(msg)
+            return self
+
     class Root(FlextInfraModelsConfigContract.ConfigContract, frozen=False):
         """Root payload deep-merged from flext-infra config files.
 

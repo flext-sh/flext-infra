@@ -69,7 +69,11 @@ class TestsFlextInfraCodegenMakeEnvironment:
             template, tmp_path, c.Infra.MakeProfile.STANDALONE
         )
         u.Tests.copy_tracked_mise_seeds(root, source_root=template)
-        tm.ok(u.Cli.run_checked(["direnv", "allow", str(root)], cwd=root))
+        tm.ok(
+            u.Cli.run(["direnv", "allow", str(root)], m.Cli.RunRequest(cwd=root)).map(
+                lambda _: True
+            )
+        )
         return root
 
     @u.Tests.fixture
@@ -176,7 +180,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
     ) -> None:
         """A public verb preserves caller credentials without creating aliases."""
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     "uv",
                     "venv",
@@ -184,8 +188,8 @@ class TestsFlextInfraCodegenMakeEnvironment:
                     sys.executable,
                     str(status_checkout / ".venv"),
                 ],
-                cwd=status_checkout,
-            ),
+                m.Cli.RunRequest(cwd=status_checkout),
+            ).map(lambda _: True),
         )
         (status_checkout / "auth_probe.py").write_text(
             "import os\n"
@@ -390,9 +394,9 @@ class TestsFlextInfraCodegenMakeEnvironment:
         *,
         command_line: bool,
     ) -> None:
-        """Even explicit variable overrides cannot select a different checkout.
+        """Only an explicit containing session runtime can override election.
 
-        Premise: Make derives every checkout path itself; ``UV_PROJECT`` is no
+        Premise: Make derives the checkout paths; ``UV_PROJECT`` is no
         longer a Make-owned path. Every generated uv call names its project
         explicitly (``--project "$(RUNTIME_ROOT)"``), so Make defines no
         ``UV_PROJECT`` and unexports any inherited one. A caller-supplied value,
@@ -412,39 +416,56 @@ class TestsFlextInfraCodegenMakeEnvironment:
             "UV_PROJECT_ENVIRONMENT",
             "VIRTUAL_ENV",
         )
-        redirected = (*names, "UV_PROJECT")
+        selectors = tuple(
+            name
+            for name in config.Infra.codegen.make.native_environment_unset
+            if name == "UV_PROJECT" or name.startswith("UV_NO_")
+        )
+        redirected = (*names, *selectors)
         (plain_checkout / "custom.mk").write_text(
             "post-help:\n\t@printf '%s\\n' "
             + " ".join(f"'{name}=$({name})'" for name in names)
-            + ' "UV_PROJECT_CHILD=$${UV_PROJECT-}"\n',
+            + "".join(f' "{name}_CHILD=$${{{name}-}}"' for name in selectors)
+            + "\n",
             encoding="utf-8",
         )
+        arguments = ["--no-print-directory", "help"]
+        runtime = plain_checkout
+        if command_line:
+            refused = tm.ok(
+                u.Tests.run_isolated_make(
+                    [*arguments, f"RUNTIME_ROOT={foreign}"], cwd=plain_checkout
+                )
+            )
+            tm.that(refused.outcome.raw_return_code, eq=2)
+            tm.that(refused.stderr, has="runtime workspace does not contain")
+            tm.that(refused.stdout, lacks="MAKEFILE_ROOT=")
+            runtime = plain_checkout.parent
+            arguments.extend(
+                f"{name}={runtime if name == 'RUNTIME_ROOT' else foreign}"
+                for name in redirected
+            )
         process = tm.ok(
             u.Tests.run_isolated_make(
-                [
-                    "--no-print-directory",
-                    "help",
-                    *(f"{name}={foreign}" for name in redirected if command_line),
-                ],
+                arguments,
                 cwd=plain_checkout,
                 env=None if command_line else dict.fromkeys(redirected, str(foreign)),
             ),
         )
         tm.that(u.Cli.process_succeeded(process.outcome), eq=True, msg=process.stderr)
         tm.that(process.stdout, lacks=str(foreign))
-        tm.that(process.stdout, has="UV_PROJECT_CHILD=\n")
+        for name in selectors:
+            tm.that(process.stdout, has=f"{name}_CHILD=\n")
         for name in (
             "MAKEFILE_ROOT",
             "PROJECT_ROOT",
             "REPOSITORY_ROOT",
-            "RUNTIME_ROOT",
         ):
             tm.that(process.stdout, has=f"{name}={plain_checkout}\n")
+        tm.that(process.stdout, has=f"RUNTIME_ROOT={runtime}\n")
+        environment = runtime / c.Infra.ENVIRONMENT_DIRECTORY
         for name in ("RUNTIME_VENV", "UV_PROJECT_ENVIRONMENT", "VIRTUAL_ENV"):
-            tm.that(
-                process.stdout,
-                has=f"{name}={u.Infra.runtime_environment_dir(plain_checkout)}\n",
-            )
+            tm.that(process.stdout, has=f"{name}={environment}\n")
 
     @staticmethod
     def _hostile_interpreter_probe(
@@ -504,7 +525,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
             # location differs from the managed interpreter selected by Mise.
             runtime_environment.parent.mkdir(parents=True, exist_ok=True)
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     [
                         sys.executable,
                         "-m",
@@ -513,8 +534,8 @@ class TestsFlextInfraCodegenMakeEnvironment:
                         "--copies",
                         str(runtime_environment),
                     ],
-                    cwd=project_root,
-                ),
+                    m.Cli.RunRequest(cwd=project_root),
+                ).map(lambda _: True),
             )
             previous_environment_marker.write_text(
                 "replace owned environment",
@@ -802,13 +823,12 @@ class TestsFlextInfraCodegenMakeEnvironment:
         manifest = tmp_path / c.Infra.MISE_TOML_FILENAME
         manifest.write_text("[env]\n", encoding=c.DEFAULT_ENCODING)
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.MISE, "trust", str(manifest)],
-                cwd=tmp_path,
-                options=m.Cli.ProcessOptions(
-                    env={"XDG_STATE_HOME": str(external), **environment},
+                m.Cli.RunRequest(
+                    cwd=tmp_path, env={"XDG_STATE_HOME": str(external), **environment}
                 ),
-            ),
+            ).map(lambda _: True),
         )
         tm.that(any(directories["MISE_STATE_DIR"].iterdir()), eq=True)
         tm.fail((external / "mise").exists())
@@ -1137,10 +1157,10 @@ class TestsFlextInfraCodegenMakeEnvironment:
             encoding="utf-8",
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 (c.Infra.CLI_DIRENV, "allow", str(plain_checkout)),
-                cwd=plain_checkout,
-            ),
+                m.Cli.RunRequest(cwd=plain_checkout),
+            ).map(lambda _: True),
         )
         process = tm.ok(
             u.Tests.run_isolated_make(

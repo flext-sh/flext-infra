@@ -595,7 +595,7 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
                 ),
             )
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     [
                         c.Infra.GIT,
                         "worktree",
@@ -605,8 +605,8 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
                         str(lane),
                         c.Infra.GIT_HEAD,
                     ],
-                    cwd=repository,
-                ),
+                    m.Cli.RunRequest(cwd=repository),
+                ).map(lambda _: True),
             )
             return lane
 
@@ -630,7 +630,11 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
 
             """
             state = (
-                tm.ok(u.Cli.capture([c.Infra.GIT, "show-ref"], cwd=repository)),
+                tm.ok(
+                    u.Cli.run(
+                        [c.Infra.GIT, "show-ref"], m.Cli.RunRequest(cwd=repository)
+                    ).map(lambda output: output.stdout.strip())
+                ),
                 tm.ok(
                     u.Infra.git_list_worktrees(
                         m.Infra.GitRepoRequest(repo_root=repository),
@@ -656,7 +660,11 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
             tm.that(lane.exists(), truth=False)
             tm.that(
                 (
-                    tm.ok(u.Cli.capture([c.Infra.GIT, "show-ref"], cwd=repository)),
+                    tm.ok(
+                        u.Cli.run(
+                            [c.Infra.GIT, "show-ref"], m.Cli.RunRequest(cwd=repository)
+                        ).map(lambda output: output.stdout.strip())
+                    ),
                     tm.ok(
                         u.Infra.git_list_worktrees(
                             m.Infra.GitRepoRequest(repo_root=repository),
@@ -810,16 +818,16 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
         def _commit_fixture(repository: Path, message: str) -> None:
             """Commit one deliberate fixture mutation."""
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     [c.Infra.GIT, "add", "Makefile", c.PYPROJECT_FILENAME, "config"],
-                    cwd=repository,
-                ),
+                    m.Cli.RunRequest(cwd=repository),
+                ).map(lambda _: True),
             )
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     [c.Infra.GIT, "commit", "-m", message],
-                    cwd=repository,
-                ),
+                    m.Cli.RunRequest(cwd=repository),
+                ).map(lambda _: True),
             )
             TestsFlextInfraUtilitiesGit.git_bootstrap(
                 repository,
@@ -1219,15 +1227,15 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
                 origin_url=cls.governed_repository_url(distribution),
             )
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     [
                         c.Infra.GIT,
                         "config",
                         "remote.origin.skipDefaultUpdate",
                         c.ParserBooleanToken.TRUE,
                     ],
-                    cwd=root,
-                ),
+                    m.Cli.RunRequest(cwd=root),
+                ).map(lambda _: True),
             )
             return pyproject
 
@@ -1317,10 +1325,10 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
                 ),
             )
             status = tm.ok(
-                u.Cli.capture(
+                u.Cli.run(
                     [c.Infra.GIT, "status", "--porcelain=v1", "--untracked-files=all"],
-                    cwd=root,
-                ),
+                    m.Cli.RunRequest(cwd=root),
+                ).map(lambda output: output.stdout.strip()),
             )
             return tree, status
 

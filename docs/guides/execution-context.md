@@ -1,7 +1,7 @@
 # Execution context
 
 <!--
-Revision 2026-12-09.4; supersedes 2026-12-09.3.
+Revision 2026-12-12.1 supersedes 2026-12-09.4.
 Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 -->
 
@@ -505,7 +505,7 @@ toolchain nor a corrupt lock stops it:
 
 6. Mise convergence completes in `_upg_toolchain` before Python; no generated
    recipe invokes `deps repair-mise-platforms`.
-   Bytecode follows uv's native default: Python compiles it on first import.
+   The setup recipe below owns bytecode policy for the resulting environment.
 
 7. A project verb removes no host-wide cache or tool version. The uv cache
    and the Mise installs are shared by every project on the host:
@@ -535,10 +535,24 @@ adopted copy default; other checkouts still require native projection adoption.
 Migration of existing environments remains an open prerequisite for claiming their inode
 isolation. The environment-provisioning owner still needs to define and qualify
 that migration path.
-No run stages, copies or exchanges a second environment. Bytecode follows uv's
-native default (compiled by Python on first import). The editable binding, its
-environment-owned receipt and the real
-Python/console validation follow the sync. No sync targets a directory without its
+No run stages, copies or exchanges a second environment. The editable binding,
+its environment-owned receipt and the real Python/console validation follow the
+sync. Setup normally passes [`--compile-bytecode`](https://docs.astral.sh/uv/reference/cli/#uv-sync--compile-bytecode)
+so tests with deadlines avoid compiling dependencies on first import. GitHub-hosted
+Actions jobs defer compilation to the modules they actually import only when
+the repository, workflow path and job match one of these pairs.
+
+| Workflow in the current repository   | Job            |
+| ------------------------------------ | -------------- |
+| `.github/workflows/docs.yml`         | `docs-quality` |
+| `.github/workflows/release-plan.yml` | `release-plan` |
+| `.github/workflows/release.yml`      | `version`      |
+
+Local runs, self-hosted runners, test jobs and publication still precompile.
+The dependency selection and lock remain the same in all three exceptions.
+Measure setup and the following commands together to account for first imports.
+
+No sync targets a directory without its
 native environment marker or a Mise base interpreter. This contract supersedes the
 staged environment and atomic exchange. Native ``--refresh`` retains its
 interpreter-cache contract. Full native setup, interruption and cross-platform
@@ -732,22 +746,46 @@ not ignore a path by name or modify the shared index. The owned ref is published
 through a native ref transaction after hook, original-index and fresh-tip checks,
 without switching the caller's checkout. New or copied admission/receipt models
 cannot replace the original live authority.
-The generated Release workflow observes completed `CI` runs through `workflow_run`
-on the declared integration branch. Automatic versioning admits only a successful
-`push` run from the same repository, branch and `.github/workflows/ci.yml` path,
-with a nonempty `head_sha`. Identity checks out `workflow_run.head_sha` and verifies
-that `HEAD` is that exact commit. The triggering run's canonical setup, primary
-check and incremental tests are the automatic candidate proof; Release does not
-repeat them for the same SHA. A failed, cancelled, skipped or unrelated run admits
-no release effect. `workflow_run` uses the default branch's workflow definition,
-so that generated definition must be merged into the default branch before this
-trigger can execute; its event SHA is not the upstream candidate SHA.
+The generated CI runs only on pull requests into the declared integration
+branches, on manual dispatch, as a reusable call and on the configured schedule.
+A push to the integration branch runs no CI (operator, 2026-12-06). The required
+`ci` and `release-plan` contexts still come from the non-draft pull request.
+
+The generated Release workflow starts from the
+[`push`](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#push)
+that integrates a pull request into the declared integration branch. Release
+does not use `pull_request` `closed`. The push carries the exact integrated
+commit as `github.sha` whatever the merge method. It also covers a direct push,
+which then passes the gates in Release. It runs the definition from the
+integrated commit with the base repository token. A `pull_request` from a fork
+receives a read-only token. Release does not use
+[`workflow_run`](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run)
+because the integration push no longer produces a CI run to chain from.
+
+Identity checks out `github.sha` with its parents and verifies that `HEAD` is
+that exact commit. It lists the `ci.yml` runs of the pushed commit and of each
+parent, which include the pull request head, through the
+[workflow runs API](https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow).
+A `pull_request` run validates `refs/pull/N/merge`. The API reports only the head
+SHA, so the CI run name ends with the commit the run validated. Identity reads the
+tree of that commit through the
+[Git commits API](https://docs.github.com/en/rest/git/commits#get-a-commit-object)
+and compares it with `git rev-parse HEAD^{tree}`.
+The proof is reused only for a successful same-repository `push` or
+`pull_request` run whose full validated SHA has the identical tree. In that case,
+Release does not repeat setup, primary check and incremental tests. A fork run,
+failure, cancellation, empty or abbreviated SHA, unreadable listing or different
+tree proves nothing. A different tree means the base moved after the PR check or
+the push was direct. In those cases `candidate-ci` runs the canonical CI gates on
+the pushed commit before any release effect. No configuration flag selects
+between the two paths, and both work before and after CI stopped running on
+push.
 
 Dispatch retains the optional `tag` input and always runs canonical candidate CI.
 Tag dispatch keeps the existing publication path. Dispatch without a tag validates
 the event's exact SHA and runs versioning only. Reusable CI retains the caller's
 event context, including Infra's authored `make tests-full` qualification for
-`workflow_dispatch`; successful push CI never substitutes for that manual scope.
+`workflow_dispatch`; a reused pull-request CI proof never substitutes for that manual scope.
 `make release-version` remains the sole owner of planning and release-lane effects.
 Its final nonempty SHA receives `version-ci` only when it differs from the candidate
 already approved by upstream or manual CI. An unchanged SHA reuses that proof;
@@ -755,19 +793,19 @@ a produced release commit still receives its own blocking CI because token-creat
 pull requests do not trigger another workflow automatically. Publication continues
 to require explicit tag dispatch and successful candidate CI.
 
-Automatic `version-ci` inherits `workflow_run` and attempts the configured
-exact-key cache restore. The current save policy admits only branch pushes and
-explicit dispatch, so this run does not save a cache. A version stamp can change
-the cache key through `pyproject.toml` while leaving the locks unchanged. A
-subsequent branch push may install cold and save the new entry. This affects
-cache reuse; the required checks and test coverage remain unchanged.
+Automatic `version-ci` and `candidate-ci` inherit the `push` event and attempt
+the configured exact-key cache restore. They never publish a cache. A version
+stamp can change the cache key through `pyproject.toml` while leaving the locks
+unchanged. Pull requests then install cold until the next scheduled or
+dispatched base run saves the new entry. This affects cache reuse only; the
+required checks and test coverage remain unchanged.
 
-Release serializes its effects by the upstream integration branch or dispatch ref
+Release serializes its effects by the pushed branch or dispatch ref
 with `cancel-in-progress: false`. Its group is distinct from called CI groups,
 which retain their event and exact-candidate identities. Both `version` and
 `version-ci` use explicit `!cancelled()` and dependency-result checks to prevent
-the skipped manual `candidate-ci` from suppressing them transitively. `version`
-admits that skipped dependency only after a successful upstream identity;
+a skipped `candidate-ci` from suppressing them transitively. `version` admits
+that skipped dependency only after identity admitted a same-tree CI proof;
 `version-ci` requires successful identity and version jobs and a new, nonempty SHA.
 A skipped or failed identity never supplies approval. Release-plan and Docs
 build/check retain their independent existing contracts.
@@ -2767,8 +2805,16 @@ regenerating unrelated project files.
 When Beads tracking is configured, `config/beads.yaml` owns the repository's ledger
 identity and declared wrapper for ownership reads. The generated `.beads/metadata.json`
 and `.beads/config.yaml` carry that identity and the catalog's storage contract.
-For a Gas City participant, the projection declares an inherited city endpoint,
-keeps `dolt.mode: server` and disables repository auto-start. Gas City owns the
+Gas City participation is opt-in only (operator order 2026-12-12): it is never a
+default, a prerequisite of setup, check, tests or CI, or a tool that setup
+installs or detects. A repository that uses Gas City declares
+`repository.gascity_enabled: true` in its own `config/codegen.yaml`. Without that
+declaration the projection carries only the bd keys (`issue_prefix`,
+`export.auto`, `backup.enabled`, `types.custom`), `.beads/metadata.json` records
+the storage mode, and bd owns its repository-local Dolt server with its own
+defaults. For an opted-in Gas City participant, the projection also declares an
+inherited city endpoint (`gc.endpoint_origin`, `gc.endpoint_status`), keeps
+`dolt.mode: server` and disables repository auto-start. Gas City then owns the
 endpoint mirror and server lifecycle; the client uses native discovery. The
 declared identity and endpoint mirror do not prove a live connection.
 
@@ -3127,6 +3173,16 @@ Python interpreter in the derived `RUNTIME_VENV`, never
 with the interpreter hosting the tool. Without a declaration, the owner derives the
 checkout's Git root; a declaration without an interpreter fails.
 
+Each probe grades only the code under test. Its prelude imports the standard
+library and the third-party validators but no FLEXT package; every probed package
+(or entry point) is imported first, and its import-weight budget
+(`fresh_import_max_modules`) and ADR-018 no-pre-discovery snapshot (no declared
+export bound before its first access) are taken at that point. Only then do the
+check owners load — their `from flext_core import c, p, r, t, u` resolves Core's
+letters, which binds names on `flext_core` — followed by the origin gate and the
+export resolution. A package whose own import binds a declared export still fails;
+the check's own Core import never counts against `flext_core`.
+
 Fresh-import admission reports each declared probe's start and outcome without
 changing probe coverage, isolation, ordering or timeout. When native profiling is
 enabled, each probe executes its unchanged source through the existing parent-free
@@ -3167,7 +3223,11 @@ that ownership and never resolve the primary checkout or the Git common director
 The generator derives `venvPath` from the topology: `"."` for an environment owner
 and the derived relative path for an attached member. A generated `venvPath` that
 resolves through the primary checkout is a defect, never an accepted fallback
-(tracked by `flext-itpd1.13.11` and `flext-do3lv.8`).
+(tracked by `flext-itpd1.13.11` and `flext-do3lv.8`). Test fixtures that provision
+a scaffolded repository elect their FLEXT dependency sources from the same runtime
+owner: a linked member worktree installs its locked dependencies, never the
+sibling members of its primary checkout's superproject, whose revisions and
+configuration belong to that rig rather than to the code under test.
 
 Editable imports and packaged configuration share one delivery path: both resolve
 from the editable source tree, so a configuration edit is live without `make setup`.
@@ -3273,11 +3333,12 @@ prefix for these verbs.
   host CPU, counted from `/proc/cpuinfo` so `PYTHON_CPU_COUNT` never changes it), `load_source`
   (the absolute path of the load-average file; it has one declaration, validated as
   absolute, and no model default) and `admission_wait_seconds`.
-  `Infra.gate_admission` declares the capacity (one run per host, the whole execution
-  budget), the heartbeat ceiling and the budgets of generation, modification and
-  `converge` (the extra budget a converging local check adds for its gen, fix and fmt
-  phases; operator order 2026-12-05). Check arms the largest declared budget of the
-  gates it runs; tests keep the deadline of the pytest runner.
+  `Infra.gate_admission` declares the batch `capacity`, the `interactive` class
+  (its own `capacity` and `admission_wait_seconds`), the heartbeat ceiling and the
+  budgets of generation, modification and `converge` (the extra budget a converging
+  local check adds for its gen, fix and fmt phases; operator order 2026-12-05).
+  Check arms the largest declared budget of the gates it runs; tests keep the
+  deadline of the pytest runner.
 - While the 1-minute load per host CPU read from `load_source` is above
   `load_per_cpu_ceiling`, or the host-pressure level of the published snapshot is
   not normal, the host is hot and no waiter is admitted, even with no holder. The
@@ -3307,9 +3368,30 @@ prefix for these verbs.
   built by `bounded_pool` reports the `share` each worker may still spend, and a
   worker that builds an inner pool passes it as `remaining`, so the workers times
   their inner pools stay within `min(max_parallel, process CPUs)`.
-- A converging local check is admitted as a mutating gate
-  (`check-converge`, `check-full-converge`); with one run per host, two of them
-  serialize.
+- Two admission classes share the queue, each with its own capacity and its own
+  FIFO ([ADR-032 amendment 2026-12-11][adr-032-interactive], item 3).
+  `interactive` is the commit hook's own traffic: the generated
+  `.pre-commit-config.yaml` passes the declared `make.admission.hook_admission`
+  Make variable (`FLEXT_GATE_ADMISSION_CLASS=interactive`) on its commit rows, and
+  under it the commit-stage check (`check`: primary, commit-stage gates, no
+  convergence) admits as `check-commit` and the incremental tests as
+  `tests-commit` (`c.Infra.GATE_ADMISSION_INTERACTIVE_FORMS`). Every other route is
+  `batch`. An interactive waiter counts only interactive holders and waiters, so
+  batch convergence, full forms and mod never hold a commit; a batch waiter counts
+  only batch holders, so it never takes an interactive slot, and a batch gate run
+  under the marker fails loud. Workspace conflicts and the hot-host rule still
+  read every holder. The interactive wait is `interactive.admission_wait_seconds`.
+- The classes never raise the host total. Each admitted run is a Make verb whose
+  pools and xdist workers are bounded by the CPUs the admission prelude exports
+  (`make.admission.max_processes`, or a verb override), and the configuration load
+  refuses `(capacity + interactive.capacity) × widest run` above
+  `execution_budget.max_parallel`. The declared values give `(1 + 1) × 2 = 4 ≤ 4`.
+  The interactive class is a queue, never a bypass: its routes keep their strict
+  budgets (the check's gate budget armed at admission, and the tests' native
+  2 s ordinary-test and 240 s suite deadlines from `tooling.yaml`).
+- A converging local check is admitted as a mutating batch gate
+  (`check-converge`, `check-full-converge`); with one batch run per host, two of
+  them serialize.
 - A waiter prints its position and the current holders on stderr each time they
   change, and is admitted only when a slot is free and no live ticket is ahead of it.
 - The budget is armed after admission through the flext-cli process deadline
@@ -3473,6 +3555,14 @@ Python metadata. An explicitly unmanaged member remains outside the operation.
 Hook publication preserves foreign bytes and changes only setup's marked
 sections. The validator runs before foreign integrations and a failed validator
 stops the hook. Linked worktrees resolve the invoking checkout at execution time.
+Worktrees of one repository share its hooks directory, so the section names no
+prek executable: it records the pinned Mise reader, and at hook time
+`mise -C <invoking checkout> which prek` selects the prek that checkout's own
+`mise.lock` pins. Setup in one lane therefore never switches another lane's
+runner. Two different prek releases still share prek's native store under one
+`PREK_HOME`; prek 0.5 takes `.lock` exclusively while prek 0.6 holds it shared
+for a whole run, so a lane pinned to the older release waits for every newer
+run. Each lane converges by merging the integration tip and its `make upg` pin.
 The pre-push section restores Git's reference input for the following owners.
 The native Prek installer cannot replace this policy directly: its legacy hook
 runs before its managed gates, whereas the FLEXT validator must run first.
@@ -3547,6 +3637,15 @@ authenticate a same-named binary on `PATH`, so exact executable selection still
 uses `mise which`. The pinned release documents this setting in
 [its native configuration](https://github.com/jdx/mise/blob/v2026.12.1/settings.toml).
 
+Native probes (`mise --version`, `mise which`, `uv workspace dir` and the
+`mise-proof` queries) run through `u.Infra.native_probe`: the child status alone
+decides success, as in `u.Cli.run` (ADR-001). A successful child that writes to
+stderr, such as uv's deprecation notice for an environment variable the host
+exports, is reported once at WARNING with the command and that text. A non-zero,
+timed-out or interrupted child fails with its stderr, or its stdout when stderr
+is empty. A diagnostic that FLEXT can prevent is silenced at its origin, as
+`MISE_DISABLE_UPDATE_WARNING` does for the identity probe.
+
 The Makefile template declares acquisition, staging cleanup, network admission
 and locked tool installation once with `override define`. Each existing recipe
 expands those operations inside its own shell, preserving its exit status,
@@ -3609,6 +3708,25 @@ order, it stops at the first defect:
 4. the tool's declared `version_probe` reports the locked version.
 
 The proof has no fallback, retry, or warning-only mode.
+
+**Secret-bound tools (amendment 2026-12-12, FLEXT ADR-025 amendment item 2).** A
+`toolchain.tools` entry whose tool cannot run without a secret declares the one
+variable it needs in `credential_environment` (an environment-variable name; a
+malformed name fails the configuration load). The entry stays in the generated
+`.mise.toml` and in `mise.lock` like any other tool, and `toolchain.mise_credential_tools`
+projects its key and variable. The generated `mise install` adds the key to its
+explicit list only while that variable is non-empty in the process environment;
+otherwise it prints `toolchain: <key> NOT EXECUTED: <VARIABLE> is empty` and
+continues. `mise-proof` and the heavy-gate toolchain preflight check the same
+rule (`u.Infra.mise_dormant_credentials`): a dormant tool is logged
+`mise_toolchain_not_executed` with verdict `NOT EXECUTED`, is never reported as
+proven, and blocks nothing. Explicitly selecting the tool (`mise-repair`) makes the
+variable required and refuses before any effect when it is empty. A tool that
+depends on a secret-bound tool must declare the same variable, and a native-isolation
+provider is never secret-bound. Installation reads only that variable: it never
+depends on, detects or installs Gas City. Lock resolution through `make upg` is
+unchanged and still resolves every declared tool.
+
 Executable resolution selects the declared tool explicitly. A binary bundled by
 another tool, such as UV inside a Python installation, cannot replace the declared
 producer. The proof also checks the executable the Make consumer actually invokes.
@@ -5045,19 +5163,51 @@ or complete run captures the elected runtime version before its first phase
 and verifies that version at each launch.
 Projects without this election keep the ordinary checkout database.
 
-Toolchain caches hold one immutable entry per lock state: the key is the OS,
-Python runtime and content hash of `uv.lock`, `mise.lock`, `pyproject.toml` and
-`.mise.toml`, and only that exact key restores, so a lock change installs cold and
-never carries superseded installs forward. Save consumes the restore action's
-primary key, runs only on a miss, and remains eligible after a completed failure.
-Only branch pushes and explicit dispatch publish; every pull request restores only,
-because a PR-scoped entry is visible to no other ref and would duplicate the same
-lock state once per PR against the repository cache quota. The native cache
-action's effective access mode still governs whether upload occurs. A successful
-save step alone proves no entry was stored: acceptance requires the actual saved
-key or cache record, including when a reserve collision was reported. The
-dispatch-only matrix groups runs by workflow, event and ref without accessing a PR
-number.
+The toolchain cache key combines the OS, Python runtime and content hash of
+`uv.lock`, `mise.lock`, `pyproject.toml` and `.mise.toml`. Only an exact match
+restores. The single writer is the green scheduled or dispatched CI run on the
+integration or default branch. GitHub runs a schedule on the latest commit of the
+default branch. Its cron comes from `branch_policy.tool_cache_refresh_cron` in
+`codegen.yaml`. On a miss, that run saves the primary key returned by restore.
+Pull requests, reusable invocations, Docs and Release only restore, and the
+integration push runs no CI. A pull request restores caches of its base branch
+and the default branch
+([dependency caching](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching)),
+so every scope has one writer and no PR-scoped copies of the same tools. The save
+condition starts with `success()`, never `always()` or `!cancelled()`. A failed
+restore, setup, gate or declared post-step, such as a project
+`uv cache prune --ci`, therefore publishes nothing. An existing key is immutable.
+A reusable call passes `inputs.ref` and keeps its caller's
+`github.workflow_ref`, so it cannot become a second writer. The dispatch-only
+matrix groups runs by workflow, event and ref without accessing a PR number.
+
+The shared `_fragments/toolchain_cache_paths.j2` manifest selects the immediate
+children of the uv and Mise directories before excluding `git-v*` and `shims`.
+The [Actions cache resolver](https://github.com/actions/cache/blob/55cc8345863c7cc4c66a329aec7e433d2d1c52a9/dist/save-only/index.js#L43322)
+disables implicit descendants. Its [archive step](https://github.com/actions/cache/blob/55cc8345863c7cc4c66a329aec7e433d2d1c52a9/dist/save-only/index.js#L94082)
+passes the matched paths to tar. A matched parent would recursively archive even
+an excluded child. Keep Mise installations and let setup regenerate runner-local
+shims. Preserve uv wheels, their extracted contents and relative links. Git
+history and working trees can dominate the archive for pinned Git dependencies.
+This filter changes the archive only. It never deletes files from a live cache.
+
+Check project post-steps before adopting the template. On Git-heavy projects
+verify [uv cache pruning](https://docs.astral.sh/uv/concepts/cache/) against a
+cold environment. `uv cache prune --ci` removes downloaded wheels and can discard
+extracted Git builds needed for offline reuse when clones are excluded. Measure
+with the locked uv version and the actual dependencies. A disposable runner
+can leave the cache intact or use ordinary `uv cache prune` for stale entries.
+Keep shared host caches outside project cleanup. Cache layout is an implementation
+detail of uv. Recheck the archive on a uv upgrade.
+
+Regenerate all workflows from the same producer revision with
+`flext-infra codegen conform --root . --what workflows --mode apply` and repeat
+with `--mode check`. [GitHub versions caches by path and compression](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching).
+Expect one cold install after changing paths. Verify the saved key and byte count
+in the writer log, then check an exact restore in a fresh job. Compare total
+restore and setup time, network fetches, dependency versions and test inventory.
+A successful save step can still report a reservation collision. If a warm run
+regresses, revert the manifest and regenerate writer and readers together.
 
 For a non-cancelled job, CI uploads the existing structured reports after at least
 one post-setup approval row has succeeded or failed. Its allowlist includes
@@ -6581,3 +6731,5 @@ analysis of 32 paths and 2,690 files, and produced
 counts. The output also references matches in example and test paths, so its comparison
 population is broader than the requested source roots. Findings require causal triage;
 exit 0 is not a clean-quality claim.
+
+[adr-032-interactive]: https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/032-host-wide-heavy-gate-admission.md#amendment-2026-12-11-the-holder-budget-is-enforced-independently-of-cooperation

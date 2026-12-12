@@ -168,10 +168,11 @@ class TestsFlextInfraCodegenMakeMemberRuntime:
             eq=str(workspace) if attached else "",
         )
         native = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (u.Tests.managed_uv(), "workspace", "dir", "--project", str(member)),
-                cwd=member,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=member,
                     remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                 ),
             )
@@ -219,10 +220,14 @@ class TestsFlextInfraCodegenMakeMemberRuntime:
         owner = tm.ok(u.Infra.runtime_owner_root(entry))
         u.Tests.provision_runtime_environment(owner)
         (entry / ".envrc.local").write_text(local, encoding="utf-8")
-        tm.ok(u.Cli.run_checked((c.Infra.CLI_DIRENV, "allow", str(entry)), cwd=entry))
+        tm.ok(
+            u.Cli.run(
+                (c.Infra.CLI_DIRENV, "allow", str(entry)), m.Cli.RunRequest(cwd=entry)
+            ).map(lambda _: True)
+        )
         try:
             process = tm.ok(
-                u.Cli.run_raw(
+                u.Cli.run(
                     (
                         c.Infra.CLI_DIRENV,
                         # Enter the directory as a shell does: direnv 2.37
@@ -232,15 +237,19 @@ class TestsFlextInfraCodegenMakeMemberRuntime:
                         ".",
                         *command,
                     ),
-                    cwd=entry,
-                    options=m.Cli.ProcessOptions(
+                    m.Cli.RunRequest(
+                        check=False,
+                        cwd=entry,
                         remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
                     ),
                 ),
             )
         finally:
             tm.ok(
-                u.Cli.run_checked((c.Infra.CLI_DIRENV, "deny", str(entry)), cwd=entry),
+                u.Cli.run(
+                    (c.Infra.CLI_DIRENV, "deny", str(entry)),
+                    m.Cli.RunRequest(cwd=entry),
+                ).map(lambda _: True),
             )
         return process
 
@@ -342,6 +351,27 @@ class TestsFlextInfraCodegenMakeMemberRuntime:
                 values[name],
                 eq=str(u.Infra.runtime_environment_dir(member, runtime_root=workspace)),
             )
+
+    def test_ambiguous_attachment_rejects_the_runtime(
+        self, tmp_path: Path, runtime_reader: Path
+    ) -> None:
+        """A second declaration of the physical checkout cannot elect a runtime."""
+        workspace = self._workspace_with_member(tmp_path, runtime_reader)
+        u.Tests.git_bootstrap(
+            workspace,
+            (
+                "config",
+                "-f",
+                c.Infra.GITMODULES,
+                "submodule.duplicate.path",
+                runtime_reader.name,
+            ),
+        )
+        process = tm.ok(
+            u.Tests.run_isolated_make(["help"], cwd=workspace / runtime_reader.name),
+        )
+        tm.that(process.outcome.raw_return_code, eq=2)
+        tm.that(process.stderr, has="ambiguous attached member")
 
     @c.Tests.MARK.parametrize("attached", [False, True])
     def test_uv_exclusion_retains_declared_runtime_ownership(

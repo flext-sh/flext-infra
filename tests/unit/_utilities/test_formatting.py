@@ -45,11 +45,15 @@ class TestsFlextInfraUtilitiesformatting:
         tm.that(normalized, has=untouched)
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=original)
         executed = tm.ok(
-            u.Cli.run_raw((
-                sys.executable,
-                "-c",
-                normalized + f"\nassert accepts({needle!r})\nassert not accepts('')\n",
-            ))
+            u.Cli.run(
+                (
+                    sys.executable,
+                    "-c",
+                    normalized
+                    + f"\nassert accepts({needle!r})\nassert not accepts('')\n",
+                ),
+                m.Cli.RunRequest(check=False),
+            )
         )
         tm.that(u.Cli.process_succeeded(executed.outcome), eq=True, msg=executed.stderr)
 
@@ -154,16 +158,19 @@ class TestsFlextInfraUtilitiesformatting:
             eq=source,
         )
         executed = tm.ok(
-            u.Cli.run_raw((
-                sys.executable,
-                "-c",
+            u.Cli.run(
                 (
-                    "import runpy, sys; namespace = runpy.run_path(sys.argv[1]); "
-                    "assert namespace['first'](7) == 7; "
-                    "assert namespace['second'](9) == 9"
+                    sys.executable,
+                    "-c",
+                    (
+                        "import runpy, sys; namespace = runpy.run_path(sys.argv[1]); "
+                        "assert namespace['first'](7) == 7; "
+                        "assert namespace['second'](9) == 9"
+                    ),
+                    str(path),
                 ),
-                str(path),
-            ))
+                m.Cli.RunRequest(check=False),
+            )
         )
         tm.that(u.Cli.process_succeeded(executed.outcome), eq=True, msg=executed.stderr)
 

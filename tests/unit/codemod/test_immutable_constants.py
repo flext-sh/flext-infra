@@ -75,7 +75,7 @@ class TestsFlextInfraConstantsImmutable:
         }
         constant_candidate(sources, (consumer,))
         tm.ok(
-            infra_subprocess.capture(
+            infra_subprocess.run(
                 (
                     sys.executable,
                     "-W",
@@ -121,9 +121,11 @@ class TestsFlextInfraConstantsImmutable:
                         "assert seen[0] is not seen[1]\n"
                     ),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
-            )
+                m.Cli.RunRequest(
+                    cwd=root,
+                    env={"PYTHONPATH": str(package.parent)},
+                ),
+            ).map(lambda output: output.stdout.strip()),
         )
 
     @staticmethod

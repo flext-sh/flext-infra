@@ -6,15 +6,15 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, override
 
 from flext_infra import r, u as infra_u
 from flext_infra.codemod import FlextInfraModGateEngine
-from tests import c, p, t, tm, u
+from tests import c, p, tm, u
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
-    from pathlib import Path
 
     import pytest
 
@@ -29,21 +29,15 @@ class TestsFlextInfraCodemodScanCacheBatchProgress:
 
         @classmethod
         @override
-        def run_to_file(
+        def run(
             cls,
             cmd: Sequence[str],
-            output_file: t.Cli.TextPath,
-            cwd: t.Cli.TextPath | None = None,
-            timeout: int | None = None,
-            *,
-            options: p.Cli.ProcessOptions | None = None,
-        ) -> p.Result[p.Cli.ProcessOutcome]:
+            request: p.Cli.RunRequest | None = None,
+        ) -> p.Result[p.Cli.CommandOutput]:
             if cls.remaining == 0:
-                return r[p.Cli.ProcessOutcome].fail("scanner stopped by its budget")
+                return r[p.Cli.CommandOutput].fail("scanner stopped by its budget")
             cls.remaining -= 1
-            return infra_u.Cli.run_to_file(
-                cmd, output_file, cwd, timeout, options=options
-            )
+            return infra_u.Cli.run(cmd, request)
 
     class _RecordThreads(infra_u.Cli):
         """The real native scan, recording the threads each batch asks for."""
@@ -52,19 +46,13 @@ class TestsFlextInfraCodemodScanCacheBatchProgress:
 
         @classmethod
         @override
-        def run_to_file(
+        def run(
             cls,
             cmd: Sequence[str],
-            output_file: t.Cli.TextPath,
-            cwd: t.Cli.TextPath | None = None,
-            timeout: int | None = None,
-            *,
-            options: p.Cli.ProcessOptions | None = None,
-        ) -> p.Result[p.Cli.ProcessOutcome]:
+            request: p.Cli.RunRequest | None = None,
+        ) -> p.Result[p.Cli.CommandOutput]:
             cls.threads.append(int(cmd[cmd.index(c.Infra.SG_THREADS_FLAG) + 1]))
-            return infra_u.Cli.run_to_file(
-                cmd, output_file, cwd, timeout, options=options
-            )
+            return infra_u.Cli.run(cmd, request)
 
     @staticmethod
     def _project(tmp_path: Path) -> Path:

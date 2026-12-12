@@ -164,7 +164,7 @@ class TestsFlextInfraCodegenLazyInitFilePlans:
                         "print(VALUE, load().value)"
                     ),
                 ),
-                cwd=root,
+                m.Cli.RunRequest(cwd=root),
             ),
         )
         tm.ok(u.Cli.process_succeeded(consumer.outcome))

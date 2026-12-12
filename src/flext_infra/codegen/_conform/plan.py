@@ -369,25 +369,20 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
     ) -> p.Result[tuple[m.Infra.CodegenFilePlan, ...]]:
         """Return this invocation's one lazy-init plan for the workspace scope.
 
-        A second stage over the same snapshot, root and module consumes the
-        first result instead of planning the same state again.
+        The run-scoped facts ledger serves a complete plan recorded for the same
+        roots, module and candidate overlay verbatim, so a second stage over the
+        same state consumes the first result instead of planning it again.
 
         Returns:
             The planned initializer files, or the planning failure.
 
         """
-        key: tuple[object, ...] = (id(snapshot), root.resolve(), module)
-        remembered = self.state.lazy_init_plans.get(key)
-        if remembered is not None:
-            return r[tuple[m.Infra.CodegenFilePlan, ...]].ok(remembered)
-        planned = FlextInfraCodegenLazyInit(
+        return FlextInfraCodegenLazyInit(
             repository_root=root,
             project_scope_roots=roots,
             module=module,
+            facts=self.state.lazy_init_plans,
         ).plan_files(snapshot=snapshot)
-        if planned.success:
-            self.state.lazy_init_plans[key] = planned.value
-        return planned
 
     def _plan_lazy_init(
         self,
