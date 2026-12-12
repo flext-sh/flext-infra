@@ -897,8 +897,6 @@ guides, site configuration, presentation metadata and stale generated API remova
 not admit that complete bundle. If the declared public operation cannot isolate
 the authorized destinations, leave projections unchanged and return the planned
 scope for an owner-level decision; do not invent a CLI selector or another renderer.
-Member guide digests cover the final Markdown bytes after normalization, including
-the managed table of contents. Standalone checkouts verify those published bytes.
 
 Workflow admission errors report the rejected rows' declared input names and
 profile coverage against the typed required profile universe. A verb name alone
@@ -3772,7 +3770,10 @@ line. The body carries the member title and one link to
 `https://github.com/flext-sh/flext/blob/<ref>/docs/guides/<name>.md`, where `<ref>` is
 the governance reference the bundle captured for that scope; a scope without one fails
 before effects. The page changes only with the root title, the guide set or that
-reference, so a root body change publishes nothing in members. An attached member regenerates from the workspace source. A
+reference, so a root body change publishes nothing in members. The page is final
+before sealing: its body is wrapped at the member's configured Markdown width and its
+managed table of contents is already in place, so later normalization and the Markdown
+gates change no byte and the recorded digest stays valid. An attached member regenerates from the workspace source. A
 standalone checkout has no workspace source, so `make check` verifies each owned
 projection against its recorded digest instead: a hand-edited or unsealed
 projection fails closed and names the file. Guidance belongs in the workspace
