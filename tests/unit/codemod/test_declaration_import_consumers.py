@@ -9,8 +9,9 @@ from __future__ import annotations
 import sys
 from typing import TYPE_CHECKING
 
-from flext_infra import codemod, infra, m
-from tests import c, tm, u
+from flext_infra import infra
+from flext_infra.codemod import FlextInfraCodemodSemanticApply
+from tests import c, m, tm, u
 
 pytestmark = c.Tests.MARK.slow
 
@@ -145,13 +146,13 @@ class TestsFlextInfraDeclarationImportConsumers:
             encoding=c.DEFAULT_ENCODING,
         )
         seed = tm.ok(
-            codemod.FlextInfraCodemodSemanticApply.build_source_plan(root, (receiver,))
+            FlextInfraCodemodSemanticApply.build_source_plan(root, (receiver,))
         )
         sources = {
             path: path.read_text(encoding=c.DEFAULT_ENCODING)
             for path in (source, consumer)
         }
-        with codemod.FlextInfraCodemodSemanticApply.planning_workspace(
+        with FlextInfraCodemodSemanticApply.planning_workspace(
             root, seed, sources
         ) as rope:
             tm.that(rope.repository_root, eq=root)

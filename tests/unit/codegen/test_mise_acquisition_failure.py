@@ -27,7 +27,11 @@ class TestsFlextInfraMiseAcquisitionFailure:
         The fixture selects the real installed release so the pinned-version
         acquisition contract remains exercised when policy selects latest.
         """
-        release = tm.ok(u.Cli.capture([c.Infra.MISE, "--version"])).split()[0]
+        release = tm.ok(
+            u.Cli.run([c.Infra.MISE, "--version"], m.Cli.RunRequest()).map(
+                lambda output: output.stdout.strip()
+            )
+        ).split()[0]
         shape = (
             u.Tests.MakeEnvironmentShape(project_name=c.Infra.PKG_ROOT)
             if profile is c.Infra.MakeProfile.WORKSPACE

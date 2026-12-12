@@ -9,8 +9,8 @@ from __future__ import annotations
 import sys
 from typing import TYPE_CHECKING
 
-from flext_infra import infra, m
-from tests import c, tm, u
+from flext_infra import infra
+from tests import c, m, tm, u
 
 pytestmark = c.Tests.MARK.slow
 

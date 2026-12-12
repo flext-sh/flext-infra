@@ -673,7 +673,7 @@ class FlextInfraRefactorCensusObjects:
             )
 
         for node in tree.body:
-            if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            if isinstance(node, c.Infra.AST_FUNCTION_TYPES):
                 forwarded = (
                     ""
                     if node.name in c.Infra.CENSUS_ENTRYPOINT_NAMES

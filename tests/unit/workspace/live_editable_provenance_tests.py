@@ -54,7 +54,7 @@ class TestsLiveEditableProvenance:
         )
         uv = u.Tests.managed_uv()
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 (
                     uv,
                     "sync",
@@ -62,11 +62,15 @@ class TestsLiveEditableProvenance:
                     "--link-mode",
                     config.Infra.codegen.toolchain.uv_link_mode,
                 ),
-                cwd=workspace,
-                options=m.Cli.ProcessOptions(
-                    remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
+                m.Cli.RunRequest(
+                    cwd=workspace,
+                    **dict(
+                        m.Cli.ProcessOptions(
+                            remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
+                        )
+                    ),
                 ),
-            ),
+            ).map(lambda _: True),
         )
         return workspace, members
 
@@ -358,14 +362,14 @@ class TestsLiveEditableProvenance:
         else:
             foreign = tmp_path / "foreign-member"
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     (c.Infra.GIT, "clone", str(member), str(foreign)),
-                    cwd=root,
-                ),
+                    m.Cli.RunRequest(cwd=root),
+                ).map(lambda _: True),
             )
             uv = u.Tests.managed_uv()
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     (
                         uv,
                         "pip",
@@ -379,8 +383,8 @@ class TestsLiveEditableProvenance:
                         "--editable",
                         str(foreign),
                     ),
-                    cwd=root,
-                ),
+                    m.Cli.RunRequest(cwd=root),
+                ).map(lambda _: True),
             )
         result = self._verify(root)
         tm.ok(result.outcome.raw_return_code != 0)

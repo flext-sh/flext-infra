@@ -9,8 +9,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from flext_infra import config, m
-from tests import c, p, tm, u
+from flext_infra import config
+from tests import c, m, p, tm, u
 
 pytestmark = c.Tests.MARK.slow
 

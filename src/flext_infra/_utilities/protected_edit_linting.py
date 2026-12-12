@@ -21,7 +21,7 @@ from typing import ClassVar
 
 from flext_cli import FlextCliSettings, u
 
-from flext_infra import c, codegen, config, gates, m, p, r, t
+from flext_infra import c, config, gates, m, p, r, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesBase,
     FlextInfraUtilitiesDiscovery,
@@ -39,6 +39,7 @@ from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeRuntime,
     FlextInfraUtilitiesRopeRuntimeModules,
 )
+from flext_infra.codegen import FlextInfraStagedPackage
 
 
 class FlextInfraUtilitiesProtectedEditLinting:
@@ -853,19 +854,23 @@ class FlextInfraUtilitiesProtectedEditLinting:
         for path in paths:
             grouped.setdefault(cls._command_cwd(path, path.parent), []).append(path)
         for project, members in grouped.items():
-            executed = u.Cli.run_checked(
+            executed = u.Cli.run(
                 (
                     *cls._workspace_tool_command(c.Infra.RUFF),
                     *arguments,
                     *(str(path) for path in members),
                 ),
-                cwd=project,
-                options=m.Cli.ProcessOptions(
-                    env=cls._ruff_environment(),
-                    remove_env_keys=cls._COMMAND_ENV_REMOVE_KEYS,
+                m.Cli.RunRequest(
+                    cwd=project,
+                    **dict(
+                        m.Cli.ProcessOptions(
+                            env=cls._ruff_environment(),
+                            remove_env_keys=cls._COMMAND_ENV_REMOVE_KEYS,
+                        )
+                    ),
+                    timeout=cls._gate_deadline(),
                 ),
-                timeout=cls._gate_deadline(),
-            )
+            ).map(lambda _: True)
             if executed.failure:
                 return r[bool].from_failure(executed)
         return r[bool].ok(value=True)
@@ -940,10 +945,8 @@ class FlextInfraUtilitiesProtectedEditLinting:
             Prepared updates keyed by live destination, or the first failure.
 
         """
-        return codegen.FlextInfraStagedPackage.plan_sources(
-            repository_root, updates
-        ).flat_map(
-            lambda plan: codegen.FlextInfraStagedPackage.prepare_sources(
+        return FlextInfraStagedPackage.plan_sources(repository_root, updates).flat_map(
+            lambda plan: FlextInfraStagedPackage.prepare_sources(
                 plan, cls._repair_staged_sources
             )
         )

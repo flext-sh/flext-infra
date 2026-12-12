@@ -27,13 +27,17 @@ class TestsFlextInfraCProfileCli:
         original: bytes | None = None
         for _ in range(2):
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     (sys.executable, "-m", "flext_infra", "--help"),
-                    cwd=tmp_path,
-                    options=m.Cli.ProcessOptions(
-                        env={"FLEXT_INFRA_PROFILE_OUTPUT": str(output)}
+                    m.Cli.RunRequest(
+                        cwd=tmp_path,
+                        **dict(
+                            m.Cli.ProcessOptions(
+                                env={"FLEXT_INFRA_PROFILE_OUTPUT": str(output)}
+                            )
+                        ),
                     ),
-                )
+                ).map(lambda _: True)
             )
             profiles = sorted(tmp_path.glob("profile-*.pstats"))
             if original is None:

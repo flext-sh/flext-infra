@@ -9,7 +9,8 @@ from __future__ import annotations
 from contextlib import closing
 from pathlib import Path
 
-from flext_infra import codemod, config, workspace as workspace_api
+from flext_infra import config, workspace as workspace_api
+from flext_infra.codemod import FlextInfraCodemodSemanticApply
 from tests import c, m, p, tm, u
 
 pytestmark = c.Tests.MARK.slow
@@ -111,7 +112,7 @@ class TestsFlextInfraPortableRewire:
             "    class Contract(Protocol):\n"
             "        def execute(self) -> str: ...\n"
         )
-        seed = tm.ok(codemod.FlextInfraCodemodSemanticApply.build_source_plan(producer))
+        seed = tm.ok(FlextInfraCodemodSemanticApply.build_source_plan(producer))
         states = {state.path: state for state in seed.candidate.inputs}
         if destination not in states:
             states[destination] = tm.ok(
@@ -193,9 +194,7 @@ class TestsFlextInfraPortableRewire:
     ) -> tuple[p.Infra.CodegenFilePlan, ...]:
         producer, package = case[0], case[1]
         origin, destination = case[4], case[5]
-        projected = tm.ok(
-            codemod.FlextInfraCodemodSemanticApply.compose_candidate(seed, plans)
-        )
+        projected = tm.ok(FlextInfraCodemodSemanticApply.compose_candidate(seed, plans))
         census = m.Infra.ProtocolPlacementCensus(
             contracts=(
                 m.Infra.ProtocolContractPlacement(
@@ -214,11 +213,11 @@ class TestsFlextInfraPortableRewire:
         )
         return tuple(
             tm.ok(
-                codemod.FlextInfraCodemodSemanticApply.rewire_artifact_file_plans(
+                FlextInfraCodemodSemanticApply.rewire_artifact_file_plans(
                     producer,
                     projected,
                     tm.ok(
-                        codemod.FlextInfraCodemodSemanticApply.protocol_rewire_intents(
+                        FlextInfraCodemodSemanticApply.protocol_rewire_intents(
                             producer, projected, census
                         )
                     ),
@@ -239,7 +238,7 @@ class TestsFlextInfraPortableRewire:
         tm.that(len(artifacts), eq=1)
         tm.ok(u.Infra.publish_codegen_plans(producer, (*plans, *artifacts)))
         artifact, driver = tm.ok(
-            codemod.FlextInfraCodemodSemanticApply.load_rename_artifact(
+            FlextInfraCodemodSemanticApply.load_rename_artifact(
                 receiver,
                 m.Infra.ModCommand(
                     repository_root=receiver, rename_plan=artifacts[0].path
@@ -258,15 +257,13 @@ class TestsFlextInfraPortableRewire:
             ) as workspace,
         ):
             replayed = tm.ok(
-                codemod.FlextInfraCodemodSemanticApply.plan_rename_artifact(
+                FlextInfraCodemodSemanticApply.plan_rename_artifact(
                     receiver, artifact, driver, workspace
                 )
             )
         tm.ok(consumer in replayed.candidate.updates)
         tm.ok(all(path.is_relative_to(receiver) for path in replayed.candidate.updates))
-        tm.ok(
-            codemod.FlextInfraCodemodSemanticApply.publish_candidate(receiver, replayed)
-        )
+        tm.ok(FlextInfraCodemodSemanticApply.publish_candidate(receiver, replayed))
         tm.ok("p.Contract" in consumer.read_text())
         tm.that(
             u.Tests.run_lazy_init_probe(
@@ -293,7 +290,7 @@ class TestsFlextInfraPortableRewire:
             ) as workspace,
         ):
             repeated = tm.ok(
-                codemod.FlextInfraCodemodSemanticApply.plan_rename_artifact(
+                FlextInfraCodemodSemanticApply.plan_rename_artifact(
                     receiver, artifact, driver, workspace
                 )
             )

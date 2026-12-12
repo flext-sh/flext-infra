@@ -215,7 +215,7 @@ class FlextInfraModelsCodegenPipeline:
         )
         source_imports: t.Port[dict[Path, tuple[frozenset[str], frozenset[str]]]] = (
             m.Field(
-                default_factory=dict[Path, tuple[frozenset[str], frozenset[str]]],
+                default_factory=dict,
                 description=(
                     "Original runtime and typing import facts of captured sources"
                 ),
@@ -243,10 +243,7 @@ class FlextInfraModelsCodegenPipeline:
                 tuple[FlextInfraModelsConfig.CodegenFilePlan, ...],
             ]
         ] = m.Field(
-            default_factory=dict[
-                tuple[object, ...],
-                tuple[FlextInfraModelsConfig.CodegenFilePlan, ...],
-            ],
+            default_factory=dict,
             exclude=True,
             description=(
                 "This invocation's one lazy-init plan per distinct planning key: "

@@ -9,9 +9,8 @@ from __future__ import annotations
 import pathlib as pl
 from typing import ClassVar
 
-from flext_infra import t
 from flext_infra.gates import FlextInfraDuplicationReport
-from tests import tm
+from tests import t, tm
 
 
 class TestsDuplicationGeneratedSources(FlextInfraDuplicationReport):

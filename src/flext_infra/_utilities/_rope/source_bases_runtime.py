@@ -1395,7 +1395,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
             self,
             module: t.Infra.RopeSemanticModule,
             name: str,
-        ) -> m.Infra.SourceClassReference | None:
+        ) -> p.Infra.SourceClassReference | None:
             """Read a module-level ``__getattr__`` import for a declared name.
 
             A stdlib package may publish a name only through the PEP 562
@@ -1477,7 +1477,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
                     literal = ast.literal_eval(node.value)
                 except ValueError:
                     return ()
-                if isinstance(literal, (list, tuple)):
+                if isinstance(literal, c.SEQUENCE_PAIR_TYPES):
                     return tuple(str(item) for item in literal)
             return ()
 

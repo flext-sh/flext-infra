@@ -378,7 +378,7 @@ class FlextInfraUtilitiesCodemodRulesDistributions:
             The resulting ``p.Result[str]``.
 
         """
-        parsed = u.Cli.yaml_parse(config.read_text(encoding=c.DEFAULT_ENCODING))
+        parsed = u.Cli.yaml_safe_load(config)
         if parsed.failure:
             return r[str].from_failure(parsed)
         scope = parsed.value.get(c.Infra.CODEMOD_SCOPE_KEY)

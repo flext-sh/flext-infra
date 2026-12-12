@@ -455,7 +455,7 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
             (
                 statement.end_lineno
                 for statement in tree.body
-                if isinstance(statement, (ast.Import, ast.ImportFrom))
+                if isinstance(statement, c.Infra.AST_IMPORT_TYPES)
                 and statement.end_lineno is not None
             ),
             default=0,

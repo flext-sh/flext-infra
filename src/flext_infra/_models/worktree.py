@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
-from typing import Annotated, ClassVar, Literal
+from typing import Annotated, Literal
 
 from flext_cli import m
 
@@ -62,7 +62,10 @@ class FlextInfraModelsWorktree:
         ] = ()
         patch: Annotated[
             bytes,
-            m.Field(b"", description="Binary Git patch relative to the checkpoint"),
+            m.Field(
+                default=b"",
+                description="Binary Git patch relative to the checkpoint",
+            ),
         ] = b""
 
     class RepositoryWorktree(m.ContractModel):
@@ -93,8 +96,6 @@ class FlextInfraModelsWorktree:
         a no-op that reports nothing.
         """
 
-        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(extra="forbid", frozen=True)
-
         tool_internal: Annotated[
             Sequence[str],
             m.Field(description="Path fragments classifying tool-internal worktrees"),
@@ -110,8 +111,6 @@ class FlextInfraModelsWorktree:
         The query carries everything the primitive needs, so callers state the
         scan once and correlation evidence stays optional and boundary-typed.
         """
-
-        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(extra="forbid", frozen=True)
 
         repo_roots: Annotated[
             tuple[Path, ...],

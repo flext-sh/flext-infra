@@ -13,27 +13,24 @@ from pathlib import Path
 from time import monotonic
 from typing import TYPE_CHECKING, ClassVar, override
 
-from flext_infra import (
-    c,
-    check,
-    codegen,
-    codemod,
-    m,
-    p,
-    r,
-    release,
-    s,
-    services,
-    t,
-    u,
-    validate,
-    workspace,
-)
+from flext_infra import c, check, m, p, r, s, t, u, workspace
 from flext_infra._conform import FlextInfraConformWiring
 from flext_infra._preview import FlextInfraPreviewWiring
 from flext_infra._utilities import FlextInfraUtilitiesReleaseForge
+from flext_infra.codegen import (
+    FlextInfraCodegenCensus,
+    FlextInfraCodegenConform,
+    FlextInfraCodegenFixer,
+)
+from flext_infra.codemod import FlextInfraApplyRenames, FlextInfraModTextGateEngine
 from flext_infra.codemod._rename import FlextInfraCodemodRenameSymbols
-from flext_infra.services import FlextInfraCodegenHandlers, FlextInfraModHandlers
+from flext_infra.release import FlextInfraReleaseOrchestrator
+from flext_infra.services import (
+    FlextInfraCandidateBootstrapService,
+    FlextInfraCodegenHandlers,
+    FlextInfraModHandlers,
+)
+from flext_infra.validate import FlextInfraNamespaceValidator, FlextInfraPytestRunner
 
 if TYPE_CHECKING:
     from flext_infra.docs import FlextInfraDocFormatter
@@ -77,8 +74,8 @@ class FlextInfra(
         if observed.failure:
             return r[bool].from_failure(observed)
         ports = self.codegen_conform_collaborators()
-        return services.FlextInfraCandidateBootstrapService(
-            planner_factory=lambda root: codegen.FlextInfraCodegenConform.Generate(
+        return FlextInfraCandidateBootstrapService(
+            planner_factory=lambda root: FlextInfraCodegenConform.Generate(
                 repository_root=root,
                 state=m.Infra.CodegenConformState(
                     repository_root=root,
@@ -161,7 +158,7 @@ class FlextInfra(
             The resulting ``p.Result[str]``.
 
         """
-        return codegen.FlextInfraCodegenCensus(
+        return FlextInfraCodegenCensus(
             repository_root=request.repository_root,
             apply_changes=request.apply,
             check_only=request.check_only,
@@ -177,7 +174,7 @@ class FlextInfra(
             The resulting ``p.Result[str]``.
 
         """
-        return codegen.FlextInfraCodegenFixer(
+        return FlextInfraCodegenFixer(
             repository_root=request.repository_root,
             apply_changes=request.apply,
             check_only=request.check_only,
@@ -194,7 +191,7 @@ class FlextInfra(
             The resulting ``p.Result[bool]``.
 
         """
-        return release.FlextInfraReleaseOrchestrator(
+        return FlextInfraReleaseOrchestrator(
             repository_root=request.repository_root,
             apply_changes=request.apply_changes,
             check_only=request.check_only,
@@ -246,7 +243,7 @@ class FlextInfra(
             The resulting ``p.Result[p.Infra.ApplyRenamesReport]``.
 
         """
-        return codemod.FlextInfraApplyRenames().run(request)
+        return FlextInfraApplyRenames().run(request)
 
     @staticmethod
     def validate_namespace(
@@ -258,7 +255,7 @@ class FlextInfra(
             The resulting ``p.Result[p.Infra.ValidationReport]``.
 
         """
-        return validate.FlextInfraNamespaceValidator(
+        return FlextInfraNamespaceValidator(
             repository_root=request.repository_root,
         ).build_report()
 
@@ -302,7 +299,7 @@ class FlextInfra(
             Selection accepted or the first catalog or unknown-ID failure.
 
         """
-        text_rules = codemod.FlextInfraModTextGateEngine.load_rules(root)
+        text_rules = FlextInfraModTextGateEngine.load_rules(root)
         if text_rules.failure:
             return r[bool].from_failure(text_rules)
         if frozenset(rule_ids).issubset(rule.rule_id for rule in text_rules.value):
@@ -549,7 +546,7 @@ class FlextInfra(
 
         """
         root = u.Infra.resolve_repository_root_or_cwd(request.repository_root)
-        return codemod.FlextInfraModTextGateEngine.run(
+        return FlextInfraModTextGateEngine.run(
             root, apply=request.apply, rule_ids=request.rule_ids
         )
 
@@ -581,7 +578,7 @@ class FlextInfra(
         )
         if identity.failure:
             return r[t.Cli.ResultValue].from_failure(identity)
-        return codemod.FlextInfraModTextGateEngine.run(
+        return FlextInfraModTextGateEngine.run(
             identity.value.repo_root,
             apply=request.apply,
         )
@@ -658,7 +655,7 @@ class FlextInfra(
         execution_mode: c.Infra.PytestExecutionMode = (
             c.Infra.PytestExecutionMode.GLOBAL_INCREMENTAL
         ),
-        fixture: m.Infra.PytestFixture | None = None,
+        fixture: p.Infra.PytestFixture | None = None,
     ) -> p.Result[int]:
         """Execute native tests in the selected project contexts.
 
@@ -708,7 +705,7 @@ class FlextInfra(
         status, executed = 0, not harness
         for distribution, selected, project in members.value:
             u.Cli.info(f"tests: repository {distribution} root={selected}")
-            outcome = validate.FlextInfraPytestRunner.execute_project_context(
+            outcome = FlextInfraPytestRunner.execute_project_context(
                 project,
                 started_at_monotonic=monotonic(),
                 execution_mode=execution_mode,
@@ -733,7 +730,7 @@ class FlextInfra(
         context: p.Infra.WorkspaceProjectContext,
         execution_mode: c.Infra.PytestExecutionMode,
         started_at_monotonic: float,
-        fixture: m.Infra.PytestFixture | None,
+        fixture: p.Infra.PytestFixture | None,
     ) -> p.Result[int]:
         """Bind a caller-qualified fixture to one explicitly selected project.
 
@@ -747,7 +744,7 @@ class FlextInfra(
             current = m.Infra.WorkspaceProjectContext.model_validate(context)
             context = current.model_copy(update={"pytest_fixture": fixture})
         return r[int].ok(
-            validate.FlextInfraPytestRunner.execute_project_context(
+            FlextInfraPytestRunner.execute_project_context(
                 context,
                 started_at_monotonic=started_at_monotonic,
                 execution_mode=(

@@ -39,7 +39,11 @@ class TestsFlextInfraToolchainMake:
         native = tm.ok(
             u.Infra.managed_mise_self(tm.not_none(u.Infra.project_root(Path(__file__))))
         )
-        pinned = tm.ok(u.Cli.capture([str(native), "--version"])).split()[0]
+        pinned = tm.ok(
+            u.Cli.run([str(native), "--version"], m.Cli.RunRequest()).map(
+                lambda output: output.stdout.strip()
+            )
+        ).split()[0]
         project = tmp_path / "project"
         directory = project / c.CONFIG_DIR_NAME
         directory.mkdir(parents=True)

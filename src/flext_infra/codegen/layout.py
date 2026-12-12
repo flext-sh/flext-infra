@@ -40,7 +40,7 @@ class FlextInfraCodegenLayout(
         """
         selected = self._project_dirs()
         if selected.failure:
-            return r[str].fail(selected.error or "project selection failed")
+            return r[str].from_failure(selected)
         reports: MutableSequence[p.Infra.LayoutProjectReport] = []
         for project_dir in selected.value:
             planned = self.plan_project(project_dir)

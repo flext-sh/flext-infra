@@ -9,14 +9,13 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Self, override
 
-from flext_cli import m, r
+from flext_cli import m, r, u
 from flext_core import FlextService
 
 from flext_infra import FlextInfraSettings, c, p
 from flext_infra._base import FlextInfraBasePayload
 from flext_infra._models import FlextInfraModelsBase
 from flext_infra._protocols import FlextInfraProtocolsBase
-from flext_infra._utilities import FlextInfraUtilitiesBase
 
 
 class FlextInfraServiceBase[TDomainResult](
@@ -58,9 +57,7 @@ class FlextInfraServiceBase[TDomainResult](
         """
         if self.project_filter is None:
             return projects
-        selected = set(
-            FlextInfraUtilitiesBase.normalize_cli_values(self.project_filter)
-        )
+        selected = set(u.Infra.normalize_cli_values(self.project_filter))
         return [project for project in projects if project.name in selected]
 
     @staticmethod

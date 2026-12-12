@@ -14,7 +14,6 @@ from pathlib import Path
 from typing import ClassVar
 
 from flext_infra import c, config, m, p, u
-from flext_infra._utilities._git import FlextInfraUtilitiesGitStateCheckpoint
 from flext_infra.workspace import FlextInfraWorkspaceDetector
 
 
@@ -915,7 +914,7 @@ class FlextInfraGates:
 
         """
         cmd = self._build_fix_command(project_dir, ctx, targets)
-        with FlextInfraUtilitiesGitStateCheckpoint.state_leases(lock_owners):
+        with u.Infra.state_leases(lock_owners):
             result = self._run(
                 cmd,
                 project_dir,

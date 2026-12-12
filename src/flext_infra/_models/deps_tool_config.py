@@ -452,7 +452,7 @@ class FlextInfraModelsDepsToolConfig(
             description="Declared markers deselected in CI and pre-commit only.",
         )
         ci_excluded_fixtures: tuple[str, ...] = m.Field(
-            (),
+            default=(),
             alias="ci-excluded-fixtures",
             strict=False,
             description="Fixtures that need local-only provisioning",
@@ -701,7 +701,7 @@ class FlextInfraModelsDepsToolConfig(
                 lambda value: tuple(value) if isinstance(value, list) else value
             ),
         ] = m.Field(
-            (),
+            default=(),
             alias="extend-enable",
             description="Opt-in rules activated on top of the default set.",
         )
@@ -1188,7 +1188,7 @@ class FlextInfraModelsDepsToolConfig(
         """Resolved topology and native tool tables consumed by every template."""
 
         document: FlextInfraModelsDepsToolConfig.ToolConfigDocument | None = m.Field(
-            None,
+            default=None,
             exclude=True,
             description="The elected tooling policy shared by every render context.",
         )
@@ -1205,7 +1205,7 @@ class FlextInfraModelsDepsToolConfig(
             m.Field(description="Conformed native tables keyed by declared table path"),
         ]
         sources: tuple[t.Port[p.Cli.AtomicFileState], ...] = m.Field(
-            (),
+            default=(),
             exclude=True,
             description="Original configuration layers bound to the render",
         )

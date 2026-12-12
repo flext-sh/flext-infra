@@ -9,7 +9,8 @@ from __future__ import annotations
 from contextlib import ExitStack
 from pathlib import Path
 
-from flext_infra import codegen, config, infra
+from flext_infra import config, infra
+from flext_infra.codegen import FlextInfraCodegenConform
 from tests import c, m, p, tm, u
 
 pytestmark = c.Tests.MARK.slow
@@ -614,7 +615,7 @@ class TestsFlextInfraGeneratedRuntime:
             )
         )
         with u.Tests.raises(m.ValidationError, match="settings"):
-            codegen.FlextInfraCodegenConform.Generate.execute_request(
+            FlextInfraCodegenConform.Generate.execute_request(
                 u.Tests.conform_request(
                     root,
                     what=c.Infra.CodegenConformSurface.ALL,

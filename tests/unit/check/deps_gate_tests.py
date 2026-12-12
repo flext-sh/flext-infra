@@ -707,10 +707,10 @@ class TestsFlextInfraDepsGate:
         elif change == "bytecode":
             plan = u.Infra.runtime_dependency_plan(scan, inputs).unwrap()
             tm.ok(
-                u.Cli.capture(
+                u.Cli.run(
                     [sys.executable, "-m", "compileall", "-q", c.Infra.DEFAULT_SRC_DIR],
-                    cwd=root,
-                )
+                    m.Cli.RunRequest(cwd=root),
+                ).map(lambda output: output.stdout.strip())
             )
             tm.that(
                 bool(tuple((root / c.Infra.DEFAULT_SRC_DIR).rglob("*.pyc"))), eq=True

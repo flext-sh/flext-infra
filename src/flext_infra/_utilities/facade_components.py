@@ -567,12 +567,12 @@ class FlextInfraUtilitiesFacadeComponents:
                 pending.extend((child, guarded) for child in node.orelse)
                 continue
             names = type_only if guarded else possible_runtime
-            if isinstance(node, ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef):
+            if isinstance(node, c.Infra.AST_DEFINITION_TYPES):
                 names.add(node.name)
                 continue
             if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
                 names.add(node.id)
-            elif isinstance(node, ast.Import | ast.ImportFrom):
+            elif isinstance(node, c.Infra.AST_IMPORT_TYPES):
                 names.update(
                     alias.asname or alias.name.split(".")[0] for alias in node.names
                 )

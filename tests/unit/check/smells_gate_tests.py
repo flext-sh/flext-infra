@@ -326,7 +326,11 @@ class TestsFlextInfraSmellsGate:
 
     @staticmethod
     def _configure(root: Path) -> None:
-        tm.ok(u.Cli.run_checked(["git", "init", "-q", str(root)]))
+        tm.ok(
+            u.Cli.run(["git", "init", "-q", str(root)], m.Cli.RunRequest()).map(
+                lambda _: True
+            )
+        )
         config_dir = root / c.Infra.QLTY_CONFIG_DIRNAME
         config_dir.mkdir()
         generated_config = (

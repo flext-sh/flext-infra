@@ -10,9 +10,9 @@ import shutil
 import sys
 from pathlib import Path
 
-from flext_infra import config, infra, m
+from flext_infra import config, infra
 from flext_infra.workspace import FlextInfraBindingService
-from tests import c, p, tm, u
+from tests import c, m, p, tm, u
 
 pytestmark = c.Tests.MARK.slow
 
@@ -64,7 +64,7 @@ class TestsMakeBootstrapPublication:
         tm.ok(u.Tests.create_python_environment(root))
         uv = u.Tests.managed_uv()
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 (
                     uv,
                     "pip",
@@ -80,8 +80,8 @@ class TestsMakeBootstrapPublication:
                         for item in ("--editable", str(member))
                     ),
                 ),
-                cwd=root,
-            ),
+                m.Cli.RunRequest(cwd=root),
+            ).map(lambda _: True),
         )
         return root, members
 
@@ -296,14 +296,14 @@ class TestsMakeBootstrapPublication:
         root, members = self.workspace(tmp_path)
         foreign = tmp_path / "foreign-member"
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 (c.Infra.GIT, "clone", str(members[0]), str(foreign)),
-                cwd=root,
-            ),
+                m.Cli.RunRequest(cwd=root),
+            ).map(lambda _: True),
         )
         uv = u.Tests.managed_uv()
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 (
                     uv,
                     "pip",
@@ -317,8 +317,8 @@ class TestsMakeBootstrapPublication:
                     "--editable",
                     str(foreign),
                 ),
-                cwd=root,
-            ),
+                m.Cli.RunRequest(cwd=root),
+            ).map(lambda _: True),
         )
 
         result = self._run(root)

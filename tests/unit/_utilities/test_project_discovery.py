@@ -8,12 +8,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from tests import tm, u
+from tests import m, t, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-    import pytest
 
 
 class TestsFlextInfraUtilitiesProjectDiscovery:
@@ -22,10 +20,14 @@ class TestsFlextInfraUtilitiesProjectDiscovery:
     @staticmethod
     def test_python_discovery_reads_one_git_inventory_under_a_ceiling(
         tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
+        monkeypatch: t.Tests.MonkeyPatch,
     ) -> None:
         """A ceiling-bounded checkout never probes Git below its root."""
-        tm.ok(u.Cli.run_checked(["git", "init", "-q"], cwd=tmp_path))
+        tm.ok(
+            u.Cli.run(["git", "init", "-q"], m.Cli.RunRequest(cwd=tmp_path)).map(
+                lambda _: True
+            )
+        )
         (tmp_path / ".gitignore").write_text("/ignored/\n", encoding="utf-8")
         for name in ("owned", "ignored"):
             (tmp_path / name).mkdir()

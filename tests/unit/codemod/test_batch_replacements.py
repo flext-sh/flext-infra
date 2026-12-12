@@ -9,7 +9,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from flext_infra import FlextInfraCli, codemod
+from flext_infra import FlextInfraCli
+from flext_infra.codemod import FlextInfraModGateEngine, FlextInfraModReplacements
 from tests import c, m, p, t, tm, u
 
 
@@ -54,7 +55,7 @@ class TestsFlextInfraBatchReplacements:
             encoding=c.DEFAULT_ENCODING,
         )
         report = tm.ok(
-            codemod.FlextInfraModGateEngine.scan(
+            FlextInfraModGateEngine.scan(
                 root,
                 fix=False,
                 selection=(rule_name,),
@@ -69,7 +70,7 @@ class TestsFlextInfraBatchReplacements:
         report, consumer = TestsFlextInfraBatchReplacements._scanned_consumer(
             mod_workspace
         )
-        tm.ok(codemod.FlextInfraModGateEngine.apply_report(mod_workspace, report))
+        tm.ok(FlextInfraModGateEngine.apply_report(mod_workspace, report))
         output = tm.ok(
             u.Cli.run(
                 (sys.executable, "-I", str(consumer)), m.Cli.RunRequest(check=False)
@@ -78,7 +79,7 @@ class TestsFlextInfraBatchReplacements:
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
         tm.that(output.stdout.strip(), eq="after")
         published = consumer.read_bytes()
-        tm.fail(codemod.FlextInfraModGateEngine.apply_report(mod_workspace, report))
+        tm.fail(FlextInfraModGateEngine.apply_report(mod_workspace, report))
         tm.that(consumer.read_bytes(), eq=published)
 
     @staticmethod
@@ -98,7 +99,7 @@ class TestsFlextInfraBatchReplacements:
         else:
             consumer.unlink()
         before = consumer.read_bytes() if consumer.exists() else None
-        tm.fail(codemod.FlextInfraModGateEngine.apply_report(mod_workspace, report))
+        tm.fail(FlextInfraModGateEngine.apply_report(mod_workspace, report))
         tm.that(
             consumer.read_bytes() if consumer.exists() else None,
             eq=before,
@@ -150,7 +151,7 @@ class TestsFlextInfraBatchReplacements:
         path = root / "subject.py"
         original = '# ação\nvalue = "before"\n'.encode()
         report = self._report(path, original)
-        tm.ok(codemod.FlextInfraModReplacements.publish(root, report))
+        tm.ok(FlextInfraModReplacements.publish(root, report))
         tm.that(path.read_bytes(), eq=original.replace(b"before", b"after"))
 
     def test_removed_references_leave_no_type_only_import_scaffold(
@@ -181,7 +182,7 @@ class TestsFlextInfraBatchReplacements:
             }
         )
         report = report.model_copy(update={"entries": (finding,)})
-        tm.ok(codemod.FlextInfraModReplacements.publish(root, report))
+        tm.ok(FlextInfraModReplacements.publish(root, report))
         tm.that(path.read_text(), lacks="TYPE_CHECKING")
         tm.that(path.read_text(), lacks="from pathlib import Path")
         tm.that(path.read_text(), has='value = "after"')
@@ -197,7 +198,7 @@ class TestsFlextInfraBatchReplacements:
         path = root / "subject.py"
         original = b'from pathlib import Path\nimport os\nvalue = "before"\n'
         tm.ok(
-            codemod.FlextInfraModReplacements.publish(
+            FlextInfraModReplacements.publish(
                 root,
                 self._report(path, original),
             )
@@ -228,7 +229,7 @@ class TestsFlextInfraBatchReplacements:
         path = root / "generated.py"
         original = b'value = "before"\n'
         report = self._report(path, original, generated=True)
-        result = codemod.FlextInfraModReplacements.publish(root, report)
+        result = FlextInfraModReplacements.publish(root, report)
         tm.fail(result)
         tm.that(result.error, has=f"generator:{path}:fixture-rewrite")
         tm.that(report.findings, eq=1)
@@ -271,7 +272,7 @@ class TestsFlextInfraBatchReplacements:
         for label, source in sources.items():
             tm.ok(u.Cli.atomic_write_text_file(mod_workspace / f"{label}.py", source))
         applied = tm.ok(
-            codemod.FlextInfraModGateEngine.scan(
+            FlextInfraModGateEngine.scan(
                 mod_workspace,
                 fix=True,
                 selection=(rule_id,) if selected else None,
@@ -359,7 +360,7 @@ class TestsFlextInfraBatchReplacements:
         path = root / "subject.py"
         report = self._report(path, b'value = "before"\n')
         path.write_bytes(changed)
-        tm.ok(codemod.FlextInfraModReplacements.publish(root, report))
+        tm.ok(FlextInfraModReplacements.publish(root, report))
         tm.that(path.read_bytes(), eq=changed)
 
     def test_missing_actionable_snapshot_is_rejected(self, tmp_path: Path) -> None:
@@ -369,7 +370,7 @@ class TestsFlextInfraBatchReplacements:
         report = self._report(path, b'value = "before"\n')
         finding = report.entries[0].model_copy(update={"source_state": None})
         invalid = report.model_copy(update={"entries": (finding,)})
-        tm.fail(codemod.FlextInfraModReplacements.publish(root, invalid))
+        tm.fail(FlextInfraModReplacements.publish(root, invalid))
 
     @c.Tests.MARK.parametrize(
         ("original", "replacement", "accepted"),
@@ -397,7 +398,7 @@ class TestsFlextInfraBatchReplacements:
         path = root / "subject.py"
         report = self._report(path, original)
         finding = report.entries[0].model_copy(update={"replacement": replacement})
-        result = codemod.FlextInfraModReplacements.publish(
+        result = FlextInfraModReplacements.publish(
             root,
             report.model_copy(update={"entries": (finding,)}),
         )
@@ -419,7 +420,7 @@ class TestsFlextInfraBatchReplacements:
         bad_before = b"before = 1\nvalue = before\n"
         accepted = self._report(good, good_before).entries[0]
         rejected = self._report(bad, bad_before).entries[0]
-        result = codemod.FlextInfraModReplacements.publish(
+        result = FlextInfraModReplacements.publish(
             root,
             m.Infra.ModOccurrenceReport(
                 entries=(accepted, rejected),
@@ -476,7 +477,7 @@ class TestsFlextInfraBatchReplacements:
             files=frozenset({path}),
             entries=(finding,),
         )
-        tm.ok(codemod.FlextInfraModReplacements.publish(root, report))
+        tm.ok(FlextInfraModReplacements.publish(root, report))
         tm.that(
             path.read_bytes(),
             eq=b'"""Demo."""\n\n\ndef t() -> None:\n    assert True\n',
@@ -500,7 +501,7 @@ class TestsFlextInfraBatchReplacements:
         report = self._report(
             path, original, matched=original.strip(), replacement=replacement
         )
-        result = codemod.FlextInfraModReplacements.publish(root, report)
+        result = FlextInfraModReplacements.publish(root, report)
         tm.that(result.success, eq=accepted)
         if not accepted:
             tm.that(result.error, has="F821")
@@ -511,7 +512,7 @@ class TestsFlextInfraBatchReplacements:
         tm.ok(
             u.Cli.run([sys.executable, "-I", str(path)], m.Cli.RunRequest(check=False))
         )
-        tm.ok(codemod.FlextInfraModReplacements.publish(root, report))
+        tm.ok(FlextInfraModReplacements.publish(root, report))
         tm.that(path.read_bytes(), eq=published)
 
     @staticmethod
@@ -536,7 +537,7 @@ class TestsFlextInfraBatchReplacements:
             "changes": (("fixture-rewrite",)),
         })
         created = {path: 'value = "before"\n'} if seeded else {}
-        admitted = codemod.FlextInfraModReplacements.admit(root, (plan,), created)
+        admitted = FlextInfraModReplacements.admit(root, (plan,), created)
         if seeded:
             tm.that(tm.ok(admitted)[0].desired_content, eq=desired)
         else:

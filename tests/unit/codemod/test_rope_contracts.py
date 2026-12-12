@@ -16,7 +16,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import get_protocol_members
 
-from flext_infra import transformers
+from flext_infra.transformers import FlextInfraTransformersSemantic
 from tests import c, m, p, t, tm, u
 
 pytestmark = c.Tests.MARK.slow
@@ -281,21 +281,19 @@ class TestsFlextInfraRopeContractCatalog:
                 ),
             ).map(lambda consumer: u.Cli.process_succeeded(consumer.outcome))
 
-        preview = (
-            transformers.FlextInfraTransformersSemantic.publish_semantic_artifact_plans(
-                (
-                    m.Infra.CodegenFilePlan(
-                        project=root,
-                        path=path,
-                        before=before,
-                        desired_content=candidate.encode(c.DEFAULT_ENCODING),
-                        desired_mode=before.mode,
-                    ),
+        preview = FlextInfraTransformersSemantic.publish_semantic_artifact_plans(
+            (
+                m.Infra.CodegenFilePlan(
+                    project=root,
+                    path=path,
+                    before=before,
+                    desired_content=candidate.encode(c.DEFAULT_ENCODING),
+                    desired_mode=before.mode,
                 ),
-                repository_root=root,
-                options=m.Infra.SemanticPublicationOptions(validator=validate),
-                publish=False,
-            )
+            ),
+            repository_root=root,
+            options=m.Infra.SemanticPublicationOptions(validator=validate),
+            publish=False,
         )
         tm.that(preview.success, eq=operation == "lower")
         tm.that(len(observations), eq=1)

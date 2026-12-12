@@ -10,9 +10,9 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import ClassVar, override
 
-from flext_infra import r, u as infra_u
+from flext_infra import u as infra_u
 from flext_infra.gates import FlextInfraGatesRuntimeIntegrity
-from tests import c, m, p, t, tm, u
+from tests import c, m, p, r, t, tm, u
 
 _NATIVE = "error: The environment is outdated"
 _REMEDY = "make setup"

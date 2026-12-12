@@ -9,10 +9,9 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, override
 
-from flext_infra import m, p
 from flext_infra.deps import FlextInfraLockIntegrityVerifier
 from flext_infra.workspace import FlextInfraWorkspaceDetector
-from tests import c, t, tm, u
+from tests import c, m, p, t, tm, u
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -243,9 +242,11 @@ class TestsFlextInfraDepsLockIntegrity:
         observed = tm.ok(
             u.Cli.run(
                 (str(reader), "-C", str(member), "config", "ls", "--json"),
-                cwd=member,
-                timeout=c.Infra.TIMEOUT_SHORT,
-                options=tm.not_none(calls[0][3]),
+                m.Cli.RunRequest(
+                    cwd=member,
+                    timeout=c.Infra.TIMEOUT_SHORT,
+                    **dict(tm.not_none(calls[0][3])),
+                ),
             ),
         )
         tm.that(

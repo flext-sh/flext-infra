@@ -832,7 +832,7 @@ class FlextInfraGitAttestationLane(FlextInfraGitAttestationFixtures):
         self,
         root: Path,
         load_inputs: Callable[[Path], p.Result[p.Infra.CodegenInputs]],
-    ) -> tuple[Path, m.Infra.GateCommandEvidence]:
+    ) -> tuple[Path, p.Infra.GateCommandEvidence]:
         captured = tm.ok(
             u.Infra.git_capture_gate(
                 m.Infra.GateCaptureRequest(repository_root=root, gates=c.Infra.LINT),

@@ -1194,7 +1194,7 @@ class FlextInfraUtilitiesRopeRuntimeModules(
         declaration = cls._class_alias_declaration(holder, tree_index, rhs_offset)
         if (
             declaration is None
-            or not isinstance(declaration, ast.Assign | ast.AnnAssign)
+            or not isinstance(declaration, c.Infra.AST_ASSIGNMENT_TYPES)
             or (primary := cls._class_alias_primary(declaration)) is None
         ):
             return None

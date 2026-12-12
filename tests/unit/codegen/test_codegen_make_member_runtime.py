@@ -220,7 +220,11 @@ class TestsFlextInfraCodegenMakeMemberRuntime:
         owner = tm.ok(u.Infra.runtime_owner_root(entry))
         u.Tests.provision_runtime_environment(owner)
         (entry / ".envrc.local").write_text(local, encoding="utf-8")
-        tm.ok(u.Cli.run_checked((c.Infra.CLI_DIRENV, "allow", str(entry)), cwd=entry))
+        tm.ok(
+            u.Cli.run(
+                (c.Infra.CLI_DIRENV, "allow", str(entry)), m.Cli.RunRequest(cwd=entry)
+            ).map(lambda _: True)
+        )
         try:
             process = tm.ok(
                 u.Cli.run(
@@ -242,7 +246,10 @@ class TestsFlextInfraCodegenMakeMemberRuntime:
             )
         finally:
             tm.ok(
-                u.Cli.run_checked((c.Infra.CLI_DIRENV, "deny", str(entry)), cwd=entry),
+                u.Cli.run(
+                    (c.Infra.CLI_DIRENV, "deny", str(entry)),
+                    m.Cli.RunRequest(cwd=entry),
+                ).map(lambda _: True),
             )
         return process
 

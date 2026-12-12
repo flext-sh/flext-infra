@@ -959,7 +959,11 @@ class TestsFlextInfraApplyRenames:
             "msg = result.error\n"
             "assert 'rename campaign driver changed during publish' in msg, msg\n"
         )
-        tm.ok(u.Cli.run_checked((sys.executable, "-c", script, str(mod_workspace))))
+        tm.ok(
+            u.Cli.run(
+                (sys.executable, "-c", script, str(mod_workspace)), m.Cli.RunRequest()
+            ).map(lambda _: True)
+        )
         tm.that(target.read_bytes(), eq=original)
         tm.that((mod_workspace / "renames.csv").read_text(), has="concurrent_name")
 

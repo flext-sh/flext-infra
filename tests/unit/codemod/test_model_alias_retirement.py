@@ -154,6 +154,7 @@ class TestsFlextInfraModelAliasRetirement:
         result = tm.ok(u.Cli.run(command, m.Cli.RunRequest(check=False)))
         tm.ok(u.Cli.process_succeeded(result.outcome))
 
+    @staticmethod
     @c.Tests.MARK.parametrize(
         "consumer",
         [
@@ -164,7 +165,6 @@ class TestsFlextInfraModelAliasRetirement:
             "RedundantRelay.First = str\n",
         ],
     )
-    @staticmethod
     def test_type_value_escapes_fail_before_any_source_effect(
         tmp_path: Path, consumer: str
     ) -> None:

@@ -7,7 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Annotated, ClassVar
+from typing import Annotated
 
 from flext_cli import m
 
@@ -19,8 +19,6 @@ class FlextInfraModelsGitIdentity:
 
     class GitIdentityReport(m.ContractModel):
         """Consolidated Git identity snapshot for one repository path."""
-
-        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(extra="forbid", frozen=True)
 
         repo_root: Annotated[Path, m.Field(description="Repository worktree root")]
         primary_root: Annotated[

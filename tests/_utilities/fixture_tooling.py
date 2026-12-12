@@ -17,7 +17,9 @@ from functools import cache
 from pathlib import Path
 from tempfile import TemporaryDirectory, mkdtemp
 
-from flext_infra import r, u, validate, workspace
+from flext_infra import r, u
+from flext_infra.validate import FlextInfraPytestRunner
+from flext_infra.workspace import FlextInfraWorkspaceDetector
 from tests import c, config, m, p, t, tm
 from tests._utilities import (
     TestsFlextInfraUtilitiesGit,
@@ -39,7 +41,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
             profile_collection: bool = False,
             slow_phase: bool = False,
             target_selection: tuple[str, ...] = (),
-        ) -> validate.FlextInfraPytestRunner:
+        ) -> FlextInfraPytestRunner:
             """Bind a runner to its config-owned persistent cache and reports.
 
             Returns:
@@ -50,7 +52,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
             testmon_db = cached_runner_project / cache.database_filename
             tooling = u.Infra.load_tooling_inputs(cached_runner_project).unwrap()
             policy = tooling.document.tools.pytest
-            return validate.FlextInfraPytestRunner.model_validate({
+            return FlextInfraPytestRunner.model_validate({
                 "repository_root": cached_runner_project,
                 "tooling": tooling.document,
                 "ci_context": ci_context,
@@ -76,7 +78,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
         def declared_project_runner(
             project_root: Path,
             name: str,
-        ) -> validate.FlextInfraPytestRunner:
+        ) -> FlextInfraPytestRunner:
             """Declare the fixture identity before constructing its runner.
 
             Returns:
@@ -255,7 +257,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
             u.Infra.git_repository_root(m.Infra.GitRepoRequest(repo_root=primary))
         ).repository_root
         specification = tm.ok(
-            workspace.FlextInfraWorkspaceDetector.load_workspace_spec(source_root),
+            FlextInfraWorkspaceDetector.load_workspace_spec(source_root),
         )
         return {
             repository.distribution: (
@@ -377,7 +379,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
                     for stale in owner.glob(".staging-*"):
                         shutil.rmtree(stale)
                     staging = Path(mkdtemp(dir=owner, prefix=".staging-"))
-                    built = u.Cli.run_checked(
+                    built = u.Cli.run(
                         (
                             binary,
                             "build",
@@ -390,8 +392,8 @@ class TestsFlextInfraUtilitiesToolingFixture:
                             str(staging),
                             str(project),
                         ),
-                        cwd=project,
-                    )
+                        m.Cli.RunRequest(cwd=project),
+                    ).map(lambda _: True)
                     if built.failure:
                         shutil.rmtree(staging)
                         return r[tuple[Path, ...]].from_failure(built)
@@ -423,10 +425,10 @@ class TestsFlextInfraUtilitiesToolingFixture:
         environment = u.Infra.runtime_environment_dir(root)
         environment.parent.mkdir(parents=True, exist_ok=True)
         TestsFlextInfraUtilitiesToolingFixture.managed_uv()
-        created = u.Cli.run_checked(
+        created = u.Cli.run(
             [str(binary.value), "venv", "--python", sys.executable, str(environment)],
-            cwd=root,
-        )
+            m.Cli.RunRequest(cwd=root),
+        ).map(lambda _: True)
         if created.failure:
             return created
         if dependency_projects:
@@ -489,7 +491,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
         )
         if bound.failure:
             return r[bool].from_failure(bound)
-        return u.Cli.run_checked(
+        return u.Cli.run(
             (
                 str(uv),
                 "pip",
@@ -502,8 +504,8 @@ class TestsFlextInfraUtilitiesToolingFixture:
                 config.Infra.codegen.toolchain.uv_link_mode,
                 *(str(wheel) for wheel in wheels.value),
             ),
-            cwd=root,
-        )
+            m.Cli.RunRequest(cwd=root),
+        ).map(lambda _: True)
 
     @classmethod
     def provision_python_project_environment(cls, root: Path) -> p.Result[bool]:
@@ -519,7 +521,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
         binary = u.Infra.managed_mise_binary(c.Infra.UV, Path.cwd())
         if binary.failure:
             return r[bool].from_failure(binary)
-        return u.Cli.run_checked(
+        return u.Cli.run(
             (
                 str(binary.value),
                 "pip",
@@ -532,8 +534,8 @@ class TestsFlextInfraUtilitiesToolingFixture:
                 "--editable",
                 str(root),
             ),
-            cwd=root,
-        )
+            m.Cli.RunRequest(cwd=root),
+        ).map(lambda _: True)
 
     @classmethod
     def provision_scan_workspace(
@@ -636,10 +638,10 @@ class TestsFlextInfraUtilitiesToolingFixture:
         environments and Git objects it copies.
         """
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 ("cp", "-a", "--reflink=auto", str(source), str(destination)),
-                cwd=source.parent,
-            )
+                m.Cli.RunRequest(cwd=source.parent),
+            ).map(lambda _: True)
         )
 
     @staticmethod
@@ -674,10 +676,10 @@ class TestsFlextInfraUtilitiesToolingFixture:
             u.Infra.managed_mise_self(tm.not_none(u.Infra.project_root(Path(__file__))))
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 (str(reader), "trust", str(root / c.Infra.MISE_TOML_FILENAME)),
-                cwd=root,
-            )
+                m.Cli.RunRequest(cwd=root),
+            ).map(lambda _: True)
         )
 
     @staticmethod

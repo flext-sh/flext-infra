@@ -54,7 +54,7 @@ class FlextInfraReleaseReleaseSource(FlextInfraReleaseReleaseArtifact):
 
         """
         result_type = r[p.Infra.SourceSnapshot]
-        identity = u.Cli.capture(
+        identity = u.Cli.run(
             [
                 c.Infra.GIT,
                 "show",
@@ -62,9 +62,8 @@ class FlextInfraReleaseReleaseSource(FlextInfraReleaseReleaseArtifact):
                 "--format=%H %ct",
                 f"{c.Infra.GIT_HEAD}^{{commit}}",
             ],
-            cwd=project_path,
-            timeout=c.Infra.TIMEOUT_MEDIUM,
-        )
+            m.Cli.RunRequest(cwd=project_path, timeout=c.Infra.TIMEOUT_MEDIUM),
+        ).map(lambda output: output.stdout.strip())
         if identity.failure:
             return result_type.from_failure(identity)
         oid, _, epoch = identity.value.strip().partition(" ")
@@ -96,11 +95,10 @@ class FlextInfraReleaseReleaseSource(FlextInfraReleaseReleaseArtifact):
 
         """
         archive_path = stage_path.parent / f"{stage_path.name}.tar"
-        archived = u.Cli.run_checked(
+        archived = u.Cli.run(
             [c.Infra.GIT, "archive", "--format=tar", f"--output={archive_path}", oid],
-            cwd=project_path,
-            timeout=c.Infra.TIMEOUT_MEDIUM,
-        )
+            m.Cli.RunRequest(cwd=project_path, timeout=c.Infra.TIMEOUT_MEDIUM),
+        ).map(lambda _: True)
         if archived.failure:
             return r[bool].from_failure(archived)
         try:

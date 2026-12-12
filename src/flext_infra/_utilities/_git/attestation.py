@@ -22,12 +22,14 @@ from flext_cli import u
 from git import GitError
 
 from flext_infra import c, m, p, r, settings
-from flext_infra._utilities import FlextInfraUtilitiesBase
+from flext_infra._utilities import (
+    FlextInfraUtilitiesBase,
+    FlextInfraUtilitiesRuntimeOwner,
+)
 from flext_infra._utilities._git import (
     FlextInfraUtilitiesGitAttestationEvidence,
     FlextInfraUtilitiesGitSemanticIdentity,
 )
-from flext_infra._utilities.runtime_owner import FlextInfraUtilitiesRuntimeOwner
 
 
 class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidence):
@@ -407,7 +409,9 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
                 cls._submodules_dirty(root),
             ))
         except (GitError, OSError, ValueError) as exc:
-            return r[tuple[str, bool]].fail(f"worktree observation failed: {exc}")
+            return r[tuple[str, bool]].fail(
+                f"worktree observation failed: {exc}", exception=exc
+            )
 
     @staticmethod
     def _has_git_entry(root: Path) -> bool:

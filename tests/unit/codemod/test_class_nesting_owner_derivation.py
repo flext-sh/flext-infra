@@ -824,6 +824,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         )
         tm.that(residue, eq={})
 
+    @staticmethod
     @c.Tests.MARK.parametrize(
         ("consumer_source", "error"),
         [
@@ -859,7 +860,6 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
             ),
         ],
     )
-    @staticmethod
     def test_native_nesting_rejects_unproven_binding_or_exposure(
         tmp_path: Path,
         consumer_source: str,

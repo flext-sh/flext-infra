@@ -748,7 +748,7 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
         ]
         while pending:
             node, typing_only = pending.pop()
-            if isinstance(node, ast.Import | ast.ImportFrom):
+            if isinstance(node, c.Infra.AST_IMPORT_TYPES):
                 (typing if typing_only else runtime).update(
                     cls._import_targets(node, base)
                 )

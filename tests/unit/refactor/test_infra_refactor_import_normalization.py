@@ -9,7 +9,7 @@ from __future__ import annotations
 import sys
 from typing import TYPE_CHECKING
 
-from flext_infra import transformers
+from flext_infra.transformers import FlextInfraTransformersSemantic
 from tests import c, m, tm, u
 from tests.unit.refactor.import_normalization_support import (
     TestsFlextInfraRefactorImportNormalizationSupport,
@@ -406,7 +406,7 @@ class TestsFlextInfraRefactorImportNormalization(
         )
         module.write_text(normalized, encoding="utf-8")
         tm.ok(
-            transformers.FlextInfraTransformersSemantic.publish_semantic_file_plans(
+            FlextInfraTransformersSemantic.publish_semantic_file_plans(
                 (),
                 repository_root=project,
                 options=m.Infra.SemanticPublicationOptions(projection_roots=(project,)),

@@ -13,8 +13,8 @@ import signal
 import sys
 from pathlib import Path
 
-from flext_infra import FlextInfraFlextInfraPytest, m
-from tests import c, tm, u
+from flext_infra import FlextInfraFlextInfraPytest
+from tests import c, m, tm, u
 
 pytestmark = c.Tests.MARK.slow
 

@@ -20,7 +20,7 @@ from urllib.parse import urlsplit
 from packaging.version import Version
 
 from flext_infra import config
-from tests import FlextInfraCodegenMiseToolchainProof, c, m, tm, u
+from tests import FlextInfraCodegenMiseToolchainProof, c, m, p, tm, u
 
 pytestmark = c.Tests.MARK.slow
 
@@ -89,7 +89,7 @@ class TestsFlextInfraMisePinBootstrap:
         *,
         git_metadata: bool = True,
         mise_version: str | None = None,
-        platform_tool: m.Infra.MiseToolEntry | None = None,
+        platform_tool: p.Infra.MiseToolEntry | None = None,
     ) -> None:
         """Render the real bootstrap macro with the declared self-managed tool."""
         if git_metadata:
@@ -153,12 +153,16 @@ class TestsFlextInfraMisePinBootstrap:
             )
         (tmp_path / ".mise.toml").write_text(mise_config, encoding="utf-8")
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 ["mise", "trust", str(tmp_path / ".mise.toml")],
-                options=m.Cli.ProcessOptions(
-                    env=TestsFlextInfraMisePinBootstrap.environment(tmp_path),
+                m.Cli.RunRequest(
+                    **dict(
+                        m.Cli.ProcessOptions(
+                            env=TestsFlextInfraMisePinBootstrap.environment(tmp_path),
+                        )
+                    )
                 ),
-            ),
+            ).map(lambda _: True),
         )
 
     @u.Tests.fixture()
@@ -210,7 +214,9 @@ class TestsFlextInfraMisePinBootstrap:
             tm.that(
                 report.candidate_sha,
                 eq=tm.ok(
-                    u.Cli.capture(["git", "rev-parse", "HEAD"], cwd=tmp_path)
+                    u.Cli.run(
+                        ["git", "rev-parse", "HEAD"], m.Cli.RunRequest(cwd=tmp_path)
+                    ).map(lambda output: output.stdout.strip())
                 ).strip(),
             )
             tm.that(report.candidate_read_exit_code, eq=0)
@@ -350,17 +356,21 @@ class TestsFlextInfraMisePinBootstrap:
         mise = bootstrap / "mise"
         shutil.copy2(tm.not_none(shutil.which("mise")), mise)
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     str(mise),
                     "install",
                     config.Infra.codegen.toolchain.mise_selector,
                 ],
-                cwd=tmp_path,
-                options=m.Cli.ProcessOptions(
-                    env={**self.environment(tmp_path), "MISE_LOCKED": "1"},
+                m.Cli.RunRequest(
+                    cwd=tmp_path,
+                    **dict(
+                        m.Cli.ProcessOptions(
+                            env={**self.environment(tmp_path), "MISE_LOCKED": "1"},
+                        )
+                    ),
                 ),
-            ),
+            ).map(lambda _: True),
         )
         return tmp_path
 
@@ -410,10 +420,10 @@ class TestsFlextInfraMisePinBootstrap:
         acquired = bootstrap.with_name("mise-acquired")
         bootstrap.rename(acquired)
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [str(acquired), "trust", "--untrust", str(tmp_path / ".mise.toml")],
-                options=m.Cli.ProcessOptions(env=environment),
-            ),
+                m.Cli.RunRequest(**dict(m.Cli.ProcessOptions(env=environment))),
+            ).map(lambda _: True),
         )
         bootstrap.write_text(
             '#!/bin/sh\nfor argument in "$@"; do\n'
@@ -809,12 +819,16 @@ class TestsFlextInfraMisePinBootstrap:
         )
         (tmp_path / "Makefile").write_text(recipe, encoding="utf-8")
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 ["mise", "trust", str(tmp_path / c.Infra.MISE_TOML_FILENAME)],
-                options=m.Cli.ProcessOptions(
-                    env=TestsFlextInfraMisePinBootstrap.environment(tmp_path),
+                m.Cli.RunRequest(
+                    **dict(
+                        m.Cli.ProcessOptions(
+                            env=TestsFlextInfraMisePinBootstrap.environment(tmp_path),
+                        )
+                    )
                 ),
-            ),
+            ).map(lambda _: True),
         )
 
     @c.Tests.MARK.slow
@@ -907,11 +921,12 @@ class TestsFlextInfraMisePinBootstrap:
         outside = tmp_path / "outside"
         outside.mkdir()
         version = tm.ok(
-            u.Cli.capture(
+            u.Cli.run(
                 [str(mise), "--version"],
-                cwd=outside,
-                options=m.Cli.ProcessOptions(env=environment),
-            ),
+                m.Cli.RunRequest(
+                    cwd=outside, **dict(m.Cli.ProcessOptions(env=environment))
+                ),
+            ).map(lambda output: output.stdout.strip()),
         )
         tm.that(
             version.split()[0],
@@ -956,11 +971,12 @@ class TestsFlextInfraMisePinBootstrap:
         other = tmp_path / "other-release"
         other.mkdir()
         available = tm.ok(
-            u.Cli.capture(
+            u.Cli.run(
                 ["mise", "ls-remote", selector, pin.partition(".")[0]],
-                cwd=current,
-                options=m.Cli.ProcessOptions(env=environment),
-            ),
+                m.Cli.RunRequest(
+                    cwd=current, **dict(m.Cli.ProcessOptions(env=environment))
+                ),
+            ).map(lambda output: output.stdout.strip()),
         )
         older = str(
             max(
@@ -972,26 +988,29 @@ class TestsFlextInfraMisePinBootstrap:
             ),
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 ["mise", "install", f"{selector}@{older}"],
-                cwd=other,
-                options=m.Cli.ProcessOptions(env=environment),
-            ),
+                m.Cli.RunRequest(
+                    cwd=other, **dict(m.Cli.ProcessOptions(env=environment))
+                ),
+            ).map(lambda _: True),
         )
         replacement = tm.ok(
-            u.Cli.capture(
+            u.Cli.run(
                 ["mise", "where", f"{selector}@{older}"],
-                cwd=other,
-                options=m.Cli.ProcessOptions(env=environment),
-            ),
+                m.Cli.RunRequest(
+                    cwd=other, **dict(m.Cli.ProcessOptions(env=environment))
+                ),
+            ).map(lambda output: output.stdout.strip()),
         ).strip()
         shutil.copyfile(Path(replacement, "bin", "mise"), current_executable)
         observed = tm.ok(
-            u.Cli.capture(
+            u.Cli.run(
                 [str(current_executable), "--version"],
-                cwd=current,
-                options=m.Cli.ProcessOptions(env=environment),
-            ),
+                m.Cli.RunRequest(
+                    cwd=current, **dict(m.Cli.ProcessOptions(env=environment))
+                ),
+            ).map(lambda output: output.stdout.strip()),
         )
         tm.that(observed.split()[0], eq=older)
         return current, current_executable, current_bytes, pin
@@ -1054,10 +1073,10 @@ class TestsFlextInfraMisePinBootstrap:
             parsed = urlsplit(url)
             mirror = tmp_path / parsed.netloc / parsed.path.lstrip("/")
             resolved = tm.ok(
-                u.Cli.capture(
+                u.Cli.run(
                     ["git", "rev-parse", f"refs/heads/{revision}"],
-                    cwd=mirror,
-                ),
+                    m.Cli.RunRequest(cwd=mirror),
+                ).map(lambda output: output.stdout.strip()),
             ).strip()
             tm.that(resolved, eq=commit)
 
