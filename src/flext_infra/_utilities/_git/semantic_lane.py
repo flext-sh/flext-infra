@@ -109,10 +109,10 @@ class FlextInfraUtilitiesGitSemanticLane:
         produced = cls._git_produce_lane(request, produce)
         if produced.failure:
             return produced
-        ahead = u.Cli.capture(
+        ahead = u.Cli.run(
             [c.Infra.GIT, "rev-list", "--count", f"{request.base}..{request.branch}"],
-            cwd=base.value,
-        )
+            m.Cli.RunRequest(cwd=base.value),
+        ).map(lambda output: output.stdout.strip())
         if ahead.failure:
             return r[bool].from_failure(ahead)
         return (
@@ -134,7 +134,7 @@ class FlextInfraUtilitiesGitSemanticLane:
             [c.Infra.GIT, "switch", request.base],
             [c.Infra.GIT, "branch", "--delete", request.branch],
         ):
-            outcome = u.Cli.run_checked(command, cwd=root)
+            outcome = u.Cli.run(command, m.Cli.RunRequest(cwd=root)).map(lambda _: True)
             if outcome.failure:
                 return outcome
         return r[bool].ok(value=False)
@@ -148,18 +148,20 @@ class FlextInfraUtilitiesGitSemanticLane:
 
         """
         root, branch = request.repo_root, request.branch
-        local = u.Cli.capture(
+        local = u.Cli.run(
             [c.Infra.GIT, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}"],
-            cwd=root,
-        )
-        fetched = u.Cli.run_checked(
+            m.Cli.RunRequest(cwd=root),
+        ).map(lambda output: output.stdout.strip())
+        fetched = u.Cli.run(
             [c.Infra.GIT, "fetch", c.Infra.GIT_ORIGIN, branch],
-            cwd=root,
-        )
+            m.Cli.RunRequest(cwd=root),
+        ).map(lambda _: True)
         if local.success:
-            switched = u.Cli.run_checked([c.Infra.GIT, "switch", branch], cwd=root)
+            switched = u.Cli.run(
+                [c.Infra.GIT, "switch", branch], m.Cli.RunRequest(cwd=root)
+            ).map(lambda _: True)
         elif fetched.success:
-            switched = u.Cli.run_checked(
+            switched = u.Cli.run(
                 [
                     c.Infra.GIT,
                     "switch",
@@ -167,13 +169,12 @@ class FlextInfraUtilitiesGitSemanticLane:
                     branch,
                     f"refs/remotes/{c.Infra.GIT_ORIGIN}/{branch}",
                 ],
-                cwd=root,
-            )
+                m.Cli.RunRequest(cwd=root),
+            ).map(lambda _: True)
         else:
-            return u.Cli.run_checked(
-                [c.Infra.GIT, "switch", "--create", branch],
-                cwd=root,
-            )
+            return u.Cli.run(
+                [c.Infra.GIT, "switch", "--create", branch], m.Cli.RunRequest(cwd=root)
+            ).map(lambda _: True)
         if switched.failure:
             return switched
         merged = FlextInfraUtilitiesGitSemanticPublish.git_merge_no_edit(
@@ -210,7 +211,7 @@ class FlextInfraUtilitiesGitSemanticLane:
         conflicted = listed.value
         if not conflicted:
             return r[bool].fail(merge_error)
-        attributes = u.Cli.capture(
+        attributes = u.Cli.run(
             [
                 c.Infra.GIT,
                 "check-attr",
@@ -219,8 +220,8 @@ class FlextInfraUtilitiesGitSemanticLane:
                 "--",
                 *conflicted,
             ],
-            cwd=root,
-        )
+            m.Cli.RunRequest(cwd=root),
+        ).map(lambda output: output.stdout.strip())
         if attributes.failure:
             return r[bool].from_failure(attributes)
         fields = attributes.value.split("\0")
@@ -311,7 +312,7 @@ class FlextInfraUtilitiesGitSemanticLane:
             return r[bool].from_failure(pushed)
         # Only an open pull request is the lane's: a merged or closed one on
         # the same head (the previous release) is history and never edited.
-        listed = u.Cli.capture(
+        listed = u.Cli.run(
             [
                 c.Infra.GH,
                 "pr",
@@ -327,8 +328,8 @@ class FlextInfraUtilitiesGitSemanticLane:
                 "--jq",
                 ".[].number",
             ],
-            cwd=root,
-        )
+            m.Cli.RunRequest(cwd=root),
+        ).map(lambda output: output.stdout.strip())
         if listed.failure:
             return r[bool].from_failure(listed)
         numbers = listed.value.split()
@@ -341,7 +342,7 @@ class FlextInfraUtilitiesGitSemanticLane:
             if numbers
             else [c.Infra.GH, "pr", "create", "--base", request.base, "--head", branch]
         )
-        return u.Cli.run_checked(
+        return u.Cli.run(
             [
                 *command,
                 "--title",
@@ -349,8 +350,8 @@ class FlextInfraUtilitiesGitSemanticLane:
                 "--body-file",
                 str(request.body_file),
             ],
-            cwd=root,
-        )
+            m.Cli.RunRequest(cwd=root),
+        ).map(lambda _: True)
 
 
 __all__: list[str] = ["FlextInfraUtilitiesGitSemanticLane"]

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import c, tm, u
+from tests import c, m, tm, u
 
 
 class TestsFlextInfraCodemodGeneratedModuleUtility:
@@ -58,14 +58,17 @@ class TestsFlextInfraCodemodGeneratedModuleUtility:
             f"value = 1\n{c.Infra.AUTOGEN_HEADER}\n", encoding=c.DEFAULT_ENCODING
         )
         matched = tm.ok(
-            u.Cli.capture([
-                c.Infra.SG,
-                "scan",
-                "-c",
-                str(catalog / "sgconfig.yml"),
-                "--files-with-matches",
-                str(sources),
-            ])
+            u.Cli.run(
+                [
+                    c.Infra.SG,
+                    "scan",
+                    "-c",
+                    str(catalog / "sgconfig.yml"),
+                    "--files-with-matches",
+                    str(sources),
+                ],
+                m.Cli.RunRequest(),
+            ).map(lambda output: output.stdout.strip())
         )
         tm.that(
             {Path(line).name for line in matched.splitlines()},

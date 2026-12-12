@@ -177,18 +177,23 @@ class TestsFlextInfraCodegenHookConformance:
         entry = u.Cli.json_pick_str(hook, "entry")
         tm.that(entry, empty=False)
         process = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 shlex.split(entry),
-                cwd=root,
-                options=m.Cli.ProcessOptions(
-                    env={
-                        policy.ci.variable: (
-                            policy.ci.value
-                            if inherited == "ci"
-                            else policy.ci.local_value
-                        ),
-                    },
-                    remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=root,
+                    **dict(
+                        m.Cli.ProcessOptions(
+                            env={
+                                policy.ci.variable: (
+                                    policy.ci.value
+                                    if inherited == "ci"
+                                    else policy.ci.local_value
+                                ),
+                            },
+                            remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
+                        )
+                    ),
                 ),
             ),
         )

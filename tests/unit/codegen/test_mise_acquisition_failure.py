@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from tests import c, tm, u
+from tests import c, m, tm, u
 
 
 class TestsFlextInfraMiseAcquisitionFailure:
@@ -27,7 +27,11 @@ class TestsFlextInfraMiseAcquisitionFailure:
         The fixture selects the real installed release so the pinned-version
         acquisition contract remains exercised when policy selects latest.
         """
-        release = tm.ok(u.Cli.capture([c.Infra.MISE, "--version"])).split()[0]
+        release = tm.ok(
+            u.Cli.run([c.Infra.MISE, "--version"], m.Cli.RunRequest()).map(
+                lambda output: output.stdout.strip()
+            )
+        ).split()[0]
         shape = (
             u.Tests.MakeEnvironmentShape(project_name=c.Infra.PKG_ROOT)
             if profile is c.Infra.MakeProfile.WORKSPACE
@@ -77,9 +81,9 @@ class TestsFlextInfraMiseAcquisitionFailure:
         executable.mkdir(parents=True)
         executable.chmod(0o755)
         native = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 ["sh", "-c", 'exec "$1" --version', "sh", executable.as_posix()],
-                cwd=project,
+                m.Cli.RunRequest(check=False, cwd=project),
             ),
         )
         tm.that(

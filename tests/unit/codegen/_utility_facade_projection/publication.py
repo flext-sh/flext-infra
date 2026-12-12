@@ -247,7 +247,7 @@ class UtilityFacadePublication(UtilityFacadeOwnerPublication):
         tm.ok(u.Tests.materialize_lazy_init(u.Tests.create_lazy_init_service(root)))
         tm.ok(tm.not_none(u.Infra.render_utility_facade(package)), eq=rendered)
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -258,8 +258,13 @@ class UtilityFacadePublication(UtilityFacadeOwnerPublication):
                         "print(list(u()))"
                     ),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=root,
+                    **dict(
+                        m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)})
+                    ),
+                ),
             ),
         )
         tm.that(u.Cli.process_succeeded(result.outcome), eq=True, msg=result.stderr)
@@ -346,7 +351,7 @@ class UtilityFacadePublication(UtilityFacadeOwnerPublication):
         )
         tm.ok(u.Tests.materialize_lazy_init(u.Tests.create_lazy_init_service(root)))
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -358,8 +363,13 @@ class UtilityFacadePublication(UtilityFacadeOwnerPublication):
                         "assert not hasattr(p.Sample, 'Unused')\n"
                     ),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=root,
+                    **dict(
+                        m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)})
+                    ),
+                ),
             ),
         )
         tm.that(u.Cli.process_succeeded(result.outcome), eq=True, msg=result.stderr)
@@ -464,7 +474,7 @@ class UtilityFacadePublication(UtilityFacadeOwnerPublication):
         )
         tm.ok(u.Tests.materialize_lazy_init(u.Tests.create_lazy_init_service(root)))
         output = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -486,8 +496,13 @@ class UtilityFacadePublication(UtilityFacadeOwnerPublication):
                         "print('protocol-proven')\n"
                     ),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=root,
+                    **dict(
+                        m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)})
+                    ),
+                ),
             ),
         )
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
@@ -803,10 +818,15 @@ class UtilityFacadePublication(UtilityFacadeOwnerPublication):
             "from flext_sample import m\nm.Sample.ExtraPayload()\nassert completed\n",
         )
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [sys.executable, str(entrypoint)],
-                cwd=root,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=root,
+                    **dict(
+                        m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)})
+                    ),
+                ),
             ),
         )
         tm.that(

@@ -39,7 +39,7 @@ class TestsFlextInfraMakeCredentialRedaction:
             "GITHUB_TOKEN": explicit,
         }
         configured = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     c.Infra.GIT,
                     "config",
@@ -47,8 +47,9 @@ class TestsFlextInfraMakeCredentialRedaction:
                     f"url.{credential_url}.insteadOf",
                     "https://github.com/",
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(env=environment),
+                m.Cli.RunRequest(
+                    check=False, cwd=root, **dict(m.Cli.ProcessOptions(env=environment))
+                ),
             ),
         )
         tm.ok(u.Cli.process_succeeded(configured.outcome))

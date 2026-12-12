@@ -126,8 +126,12 @@ class TestsFlextInfraDeclarationRelocation:
                         "assert issubclass(Config, ModelsBase)"
                     ),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest(
+                    cwd=root,
+                    **dict(
+                        m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)})
+                    ),
+                ),
             ),
         )
         tm.ok(u.Cli.process_succeeded(result.outcome))
@@ -173,8 +177,12 @@ class TestsFlextInfraDeclarationRelocation:
                         "print(Config(value='real-value').value)"
                     ),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest(
+                    cwd=root,
+                    **dict(
+                        m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)})
+                    ),
+                ),
             ),
         )
         tm.ok(u.Cli.process_succeeded(result.outcome))
@@ -327,9 +335,13 @@ class TestsFlextInfraDeclarationRelocation:
                         "'Original.Payload')"
                     ),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(
-                    env={"PYTHONPATH": str(target.parent.parent.parent)}
+                m.Cli.RunRequest(
+                    cwd=root,
+                    **dict(
+                        m.Cli.ProcessOptions(
+                            env={"PYTHONPATH": str(target.parent.parent.parent)}
+                        )
+                    ),
                 ),
             ),
         )
@@ -591,9 +603,13 @@ class TestsFlextInfraDeclarationRelocation:
                         "assert shadow('lexical') == 'lexical'"
                     ),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(
-                    env={"PYTHONPATH": str(target.parent.parent.parent)},
+                m.Cli.RunRequest(
+                    cwd=root,
+                    **dict(
+                        m.Cli.ProcessOptions(
+                            env={"PYTHONPATH": str(target.parent.parent.parent)},
+                        )
+                    ),
                 ),
             ),
         )
