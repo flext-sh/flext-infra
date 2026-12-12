@@ -358,7 +358,7 @@ Infra:
       # from the artifact when the upstream registry publishes none.
       # Base toolchain: only what this generator's own verbs run (python, the
       # self-managed mise, uv, direnv, taplo, ast-grep, gitleaks, scc, qlty,
-      # jscpd, waza, prek, gh, bd). A project that needs more
+      # jscpd, waza, prek, gh, bd, rtk). A project that needs more
       # (kubectl, helm, kind, kubeconform, go, ...) declares them as additions
       # in its own config/codegen.yaml under Infra.codegen.toolchain.tools;
       # the config loader concatenates them onto this base. The library never
@@ -478,6 +478,17 @@ Infra:
           binary: bd
           arguments: [ version ]
           pattern: "^bd version {version} "
+      # Command and output economy layer the agents run (agents ADR-0016;
+      # FLEXT ADR-025 amendment 2026-12-12). Releases are `v`-tagged.
+      - name: rtk
+        selector: github:rtk-ai/rtk
+        version: latest
+        version_prefix: v
+        form: table
+        version_probe:
+          binary: rtk
+          arguments: [ --version ]
+          pattern: "^rtk {version}$"
       # Pins layered over the tools table by the override files.
       tool_version_pins: {}
       # False keeps Python resolution and installation on precompiled builds:
