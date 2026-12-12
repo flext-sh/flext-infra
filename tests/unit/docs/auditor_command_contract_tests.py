@@ -229,10 +229,15 @@ class TestsFlextInfraAuditorCommandContract:
         tm.ok(state)
         destination = source_scope.path / "member"
         destination.mkdir()
+        integration_branch = config.Infra.codegen.branch_policy.integration_branch
         scope = m.Infra.DocScope(
             name="member",
             path=destination,
             report_dir=destination / ".reports/docs",
+            governance_source=m.Infra.CodegenBootstrapSource(
+                url=c.Infra.GITHUB_REPO_URL,
+                ref=integration_branch,
+            ),
         )
 
         projected = u.Infra.docs_project_guides_artifacts(
@@ -243,7 +248,14 @@ class TestsFlextInfraAuditorCommandContract:
         tm.ok(projected)
         tm.that(len(projected.value), eq=1)
         tm.that(projected.value[0][1], eq=destination / "docs/guides/commands.md")
-        tm.that(projected.value[0][2], has=f"make {spec.name}")
+        tm.that(
+            projected.value[0][2],
+            has=(
+                f"[commands]({c.Infra.GITHUB_REPO_URL}/blob/"
+                f"{integration_branch}/docs/guides/commands.md)"
+            ),
+        )
+        tm.that(projected.value[0][2], lacks=f"make {spec.name}")
 
         declaration = (
             source_scope.path
@@ -302,10 +314,15 @@ class TestsFlextInfraAuditorCommandContract:
             ).map(lambda _: True),
         )
         member = workspace / "member"
+        integration_branch = config.Infra.codegen.branch_policy.integration_branch
         member_scope = m.Infra.DocScope(
             name="member",
             path=member,
             report_dir=member / ".reports/docs",
+            governance_source=m.Infra.CodegenBootstrapSource(
+                url=c.Infra.GITHUB_REPO_URL,
+                ref=integration_branch,
+            ),
         )
 
         attached = u.Infra.docs_project_guides_artifacts(
@@ -316,18 +333,18 @@ class TestsFlextInfraAuditorCommandContract:
         tm.ok(attached)
         tm.that(len(attached.value), eq=1)
         tm.that(attached.value[0][1], eq=member / "docs/guides/using-demo.md")
+        member_page = attached.value[0][2] or ""
         tm.that(
-            attached.value[0][2],
-            eq=u.Infra.docs_sealed_guide_projection(
-                u.Infra.docs_sanitize_internal_anchor_links(
-                    u.Infra.docs_project_guide_content(
-                        guide.read_text(encoding=c.DEFAULT_ENCODING),
-                        member_scope.name,
-                        guide.name,
-                    ),
-                ),
+            member_page,
+            has=(
+                f"[Using Demo]({c.Infra.GITHUB_REPO_URL}/blob/"
+                f"{integration_branch}/docs/guides/using-demo.md)"
             ),
         )
+        tm.that(member_page, has="# member - Using Demo")
+        tm.that(member_page, lacks="Workspace-owned guidance.")
+        recorded, actual = u.Infra.docs_guide_projection_digest(member_page)
+        tm.that(recorded, eq=actual)
         for scope, root in (
             (workspace_scope, workspace),
             (
@@ -351,11 +368,17 @@ class TestsFlextInfraAuditorCommandContract:
         root = command_contract_scope.path
         projection = root / "docs/guides/testing.md"
         projection.parent.mkdir(parents=True)
+        guide_url = (
+            f"{c.Infra.GITHUB_REPO_URL}/blob/"
+            f"{config.Infra.codegen.branch_policy.integration_branch}/"
+            f"docs/guides/{projection.name}"
+        )
         sealed = u.Infra.docs_sealed_guide_projection(
             u.Infra.docs_project_guide_content(
                 "# Testing\n\nWorkspace guidance.\n",
                 command_contract_scope.name,
                 projection.name,
+                guide_url,
             ),
         )
         u.write_file(projection, sealed)
@@ -377,6 +400,7 @@ class TestsFlextInfraAuditorCommandContract:
             "# Testing\n\nWorkspace guidance.\n",
             command_contract_scope.name,
             projection.name,
+            guide_url,
         )
         u.write_file(projection, unsealed)
         tm.fail(
