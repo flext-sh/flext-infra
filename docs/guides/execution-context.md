@@ -3166,6 +3166,12 @@ workspace and standalone modes. A generated member projection cannot omit a newl
 declared checkout. An absent management flag inherits participation; explicit values
 are parsed by Git's native boolean GET operation. A malformed value fails before
 provisioning and preserves Git's diagnostic; it never becomes an exclusion.
+Setup initializes every uninitialized governed gitlink and moves each clean governed
+member that `git submodule status` reports at another commit (`+`) to its recorded
+gitlink, so a new worktree or a merged integration tip needs no manual
+`git submodule update`. A member with tracked or untracked changes, or with a
+detached HEAD that no ref contains, fails setup loudly and stays untouched; a
+member on a branch keeps that branch and its commits.
 Run runtime actions through the root Make dispatcher. Its recipes use the
 setup-owned interpreter without selecting a member's lock for synchronization. Only
 setup provisions dependencies. A stale Git binding requires canonical
