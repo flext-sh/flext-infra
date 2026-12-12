@@ -541,7 +541,6 @@ its environment-owned receipt and the real Python/console validation follow the
 sync. Setup leaves bytecode compilation to the first import in every execution
 context. Measure setup and the commands that follow together to include the
 cost of those first imports.
-Measure setup and the following commands together to account for first imports.
 
 No sync targets a directory without its
 native environment marker or a Mise base interpreter. This contract supersedes the
