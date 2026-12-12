@@ -154,7 +154,13 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
 
         """
         discover = FlextInfraUtilitiesProjectDiscovery.discover_python_files
-        declared = frozenset(plan.path for plan in declared_files)
+        # Only a path no view overlays may come from the per-run disk cache: a
+        # caller's shared project carries its own overlay, and planned sources
+        # overlay this binding beside the declared files.
+        overlaid = source_project is not None
+        declared = frozenset(plan.path for plan in declared_files) | frozenset(
+            planned_sources or ()
+        )
         with cls.workspace_candidate_project(
             root,
             declared_files=declared_files,
@@ -167,7 +173,7 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
                 {
                     path: (
                         project.source_text(path)
-                        if path in declared
+                        if overlaid or path in declared
                         else cls._unchanged_source_text(path, cls._source_stamp(path))
                     )
                     for scope in sorted({path.resolve() for path in project_roots})
