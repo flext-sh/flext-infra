@@ -1431,6 +1431,10 @@ class FlextInfraUtilitiesRopeRuntimeModules(
     ) -> bool:
         """Compare native builtin identity or Rope's imported-name identity.
 
+        Both sides denote what they republish: a native-export wrapper
+        declaration and the value it wraps are one identity, as in
+        ``expression_name``, whichever resolver produced each side.
+
         Returns:
             The resulting ``bool``.
 
@@ -1440,6 +1444,8 @@ class FlextInfraUtilitiesRopeRuntimeModules(
         """
         if actual is None:
             return False
+        expected = cls._native_export_target(expected) or expected
+        actual = cls._native_export_target(actual) or actual
         expected_object = expected.get_object()
         builtin_types = (
             cls.runtime_type("rope.base.builtins", "BuiltinClass"),
