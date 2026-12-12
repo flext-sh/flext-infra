@@ -104,6 +104,29 @@ class FlextInfraEnsurePackagingPhase:
             raise ValueError(msg)
 
     @staticmethod
+    def data_source_prefixes(data: p.Infra.PackagedDataSelection) -> t.StrTuple:
+        """Return the wheel ``sources`` prefixes that remap the selected data.
+
+        Hatch treats every ``sources`` key as a directory prefix, so a key
+        naming a file never matches it and the file would ship at the wheel
+        root. A nested file is remapped through its parent directory instead;
+        ``only-include`` still selects that exact file, so its siblings stay
+        out. A repository-root file has no parent prefix and keeps its own key.
+
+        Returns:
+            Each distinct directory prefix, in selection order.
+
+        """
+        prefixes = (
+            *(
+                parent if (parent := Path(file).parent.as_posix()) != "." else file
+                for file in data.files
+            ),
+            *data.directories,
+        )
+        return tuple(dict.fromkeys(prefixes))
+
+    @staticmethod
     def resolve_data_paths(
         project_dir: Path,
         package_name: str,
@@ -351,7 +374,11 @@ class FlextInfraEnsurePackagingPhase:
                             ),
                             *(
                                 (data_path, f"{package_name}/{data_path}")
-                                for data_path in data_paths
+                                for data_path in (
+                                    FlextInfraEnsurePackagingPhase.data_source_prefixes(
+                                        data
+                                    )
+                                )
                             ),
                             *(
                                 (namespace, namespace)
