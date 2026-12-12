@@ -8,7 +8,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
@@ -240,20 +240,6 @@ class FlextInfraProtocolsCodegenPipeline:
             self,
         ) -> tuple[FlextInfraProtocolsCodegenTransaction.CodegenFilePlan, ...] | None:
             """Original cohort plans available to native source reads."""
-            ...
-
-        @property
-        def lazy_init_plans(
-            self,
-        ) -> Mapping[
-            tuple[object, ...],
-            tuple[FlextInfraProtocolsCodegenTransaction.CodegenFilePlan, ...],
-        ]:
-            """Structural member projected from the owning model.
-
-            This invocation's one lazy-init plan per distinct planning key: a second
-            stage over the same snapshot reuses the first result.
-            """
             ...
 
         repository_root: Path
