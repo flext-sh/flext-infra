@@ -3555,6 +3555,14 @@ Python metadata. An explicitly unmanaged member remains outside the operation.
 Hook publication preserves foreign bytes and changes only setup's marked
 sections. The validator runs before foreign integrations and a failed validator
 stops the hook. Linked worktrees resolve the invoking checkout at execution time.
+Worktrees of one repository share its hooks directory, so the section names no
+prek executable: it records the pinned Mise reader, and at hook time
+`mise -C <invoking checkout> which prek` selects the prek that checkout's own
+`mise.lock` pins. Setup in one lane therefore never switches another lane's
+runner. Two different prek releases still share prek's native store under one
+`PREK_HOME`; prek 0.5 takes `.lock` exclusively while prek 0.6 holds it shared
+for a whole run, so a lane pinned to the older release waits for every newer
+run. Each lane converges by merging the integration tip and its `make upg` pin.
 The pre-push section restores Git's reference input for the following owners.
 The native Prek installer cannot replace this policy directly: its legacy hook
 runs before its managed gates, whereas the FLEXT validator must run first.
