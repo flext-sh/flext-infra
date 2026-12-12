@@ -996,7 +996,7 @@ Infra:
       common_verb_group: development
       verbs:
       - name: setup
-        description: Install the declared frozen locks, synchronize the physical environment and configure local integrations; FLEXT=<path> reinstalls the FLEXT distributions that workspace provides as editable (local only).
+        description: Install from the frozen locks, synchronize the physical environment and configure local integrations. For editable FLEXT distributions, set FLEXT to the workspace that provides them. This option is local only.
         arguments: [ FLEXT, RECREATE ]
       - name: upg
         description: Resolve declared dependency and tool updates and publish their resolution metadata and locks.
@@ -1011,12 +1011,12 @@ Infra:
       - name: lints
         description: Read-only fast format, lint and type check of this repository (Ruff format check, Ruff lint and Pyrefly) without convergence, generation or tests.
       - name: tests
-        description: Run native incremental tests through the persistent Testmon selection; TESTS="`<path-or-node-id>` ..." runs exactly that selection inside the test root, slow-marked items included, under the same per-test and run budgets.
+        description: Run the native incremental Testmon selection. Set TESTS to space-separated paths or pytest node IDs under the test root to run exactly those tests, including slow cases, with the same test and suite time limits.
         arguments: [ TESTS ]
       - name: tests-full
         description: Run the complete selected inventory once and record it in Testmon.
       - name: tests-harness
-        description: Run only the harness gate tests, through the persistent Testmon selection, under the harness that provides their inputs; MARKER=<harness gate marker> narrows the run to one.
+        description: Run only harness gate tests with the harness that provides their inputs. Keep the persistent Testmon selection. Set MARKER to restrict the run to one harness gate.
         arguments: [ MARKER ]
       - name: help
         description: Discover the declared public interface without effects.

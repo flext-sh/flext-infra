@@ -805,7 +805,7 @@ endef
 .PHONY: _builtin_gen_all
 
 
-VERB_DESCRIPTION_setup := Install the declared frozen locks, synchronize the physical environment and configure local integrations; FLEXT=<path> reinstalls the FLEXT distributions that workspace provides as editable (local only).
+VERB_DESCRIPTION_setup := Install from the frozen locks, synchronize the physical environment and configure local integrations. For editable FLEXT distributions, set FLEXT to the workspace that provides them. This option is local only.
 VERB_ARGUMENTS_setup := FLEXT RECREATE
 
 VERB_DESCRIPTION_upg := Resolve declared dependency and tool updates and publish their resolution metadata and locks.
@@ -823,13 +823,13 @@ VERB_ARGUMENTS_check-full :=
 VERB_DESCRIPTION_lints := Read-only fast format, lint and type check of this repository (Ruff format check, Ruff lint and Pyrefly) without convergence, generation or tests.
 VERB_ARGUMENTS_lints :=
 
-VERB_DESCRIPTION_tests := Run native incremental tests through the persistent Testmon selection; TESTS="`<path-or-node-id>` ..." runs exactly that selection inside the test root, slow-marked items included, under the same per-test and run budgets.
+VERB_DESCRIPTION_tests := Run the native incremental Testmon selection. Set TESTS to space-separated paths or pytest node IDs under the test root to run exactly those tests, including slow cases, with the same test and suite time limits.
 VERB_ARGUMENTS_tests := TESTS
 
 VERB_DESCRIPTION_tests-full := Run the complete selected inventory once and record it in Testmon.
 VERB_ARGUMENTS_tests-full :=
 
-VERB_DESCRIPTION_tests-harness := Run only the harness gate tests, through the persistent Testmon selection, under the harness that provides their inputs; MARKER=<harness gate marker> narrows the run to one.
+VERB_DESCRIPTION_tests-harness := Run only harness gate tests with the harness that provides their inputs. Keep the persistent Testmon selection. Set MARKER to restrict the run to one harness gate.
 VERB_ARGUMENTS_tests-harness := MARKER
 
 VERB_DESCRIPTION_help := Discover the declared public interface without effects.
