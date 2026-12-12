@@ -149,7 +149,7 @@ class FlextInfraUtilitiesMiseBinary:
         return requested.map(bool)
 
     @staticmethod
-    def managed_mise_process_options(runtime_root: Path) -> p.Cli.ProcessOptions:
+    def managed_mise_process_options(runtime_root: Path) -> m.Cli.ProcessOptions:
         """Bind native discovery to the admitted runtime, as generated Make does.
 
         Project manifests keep project scope. The optional global and system

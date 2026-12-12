@@ -125,7 +125,7 @@ class FlextInfraPytestRunnerExecution(
             u.Cli.run(
                 command,
                 m.Cli.RunRequest.model_validate({
-                    **options.model_dump(),
+                    **dict(options),
                     "check": False,
                     "output": c.Cli.ProcessOutputMode.FILE,
                     "output_file": stdout_file,
