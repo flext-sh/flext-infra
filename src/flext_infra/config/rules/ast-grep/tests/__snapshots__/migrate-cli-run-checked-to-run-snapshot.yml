@@ -1,0 +1,10 @@
+id: migrate-cli-run-checked-to-run
+snapshots:
+  "u.Cli.run_checked([GIT, \"init\", \"--bare\", str(root)]).unwrap()\n":
+    fixed: |
+      u.Cli.run([GIT, "init", "--bare", str(root)]).map(lambda _: True).unwrap()
+    labels:
+    - source: u.Cli.run_checked([GIT, "init", "--bare", str(root)])
+      style: primary
+      start: 0
+      end: 53

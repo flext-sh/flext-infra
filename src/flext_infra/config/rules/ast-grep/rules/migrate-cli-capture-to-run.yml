@@ -1,0 +1,23 @@
+# Migrate the deprecated single-argument `u.Cli.capture` call to its owner.
+#
+# `u.Cli.capture` is in its deprecated-signature window: the owner is
+# `u.Cli.run`, and the shortest equivalent form keeps only the captured text.
+# This rule rewrites exactly the narrow shape (one positional argument, no
+# keywords); calls carrying `cwd`/`options` need their own rule that moves
+# them into `m.Cli.RunRequest`, so they stay untouched here.
+id: migrate-cli-capture-to-run
+language: Python
+severity: error
+files:
+  - "src/**/*.py"
+  - "tests/**/*.py"
+  - "**/tests/**/*.py"
+ignores:
+  - "**/fixtures/**"
+rule:
+  pattern: u.Cli.capture($CMD)
+fix: 'u.Cli.run($CMD).map(lambda out: out.stdout.strip())'
+message: >-
+  `u.Cli.capture` is deprecated; use `u.Cli.run($CMD).map(lambda out:
+  out.stdout.strip())`, or build `m.Cli.RunRequest` when the call carries
+  `cwd`/`options`.

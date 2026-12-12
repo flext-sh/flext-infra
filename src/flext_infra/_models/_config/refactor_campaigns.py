@@ -155,6 +155,7 @@ class FlextInfraModelsConfigRefactorCampaigns:
                 "namespace-relocations",
                 "duplicate-apply",
                 "accessor-rename",
+                "cli-runtime-migration",
             }
             if self.kind == "semantic":
                 phases = {

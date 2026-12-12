@@ -1,0 +1,20 @@
+# Migrate the deprecated single-argument `u.Cli.run_checked` to its owner.
+#
+# The owner is `u.Cli.run`; the checked call kept only the success flag, so the
+# shortest equivalent maps the output away. Calls carrying `cwd`/`options`
+# need their own rule that moves them into `m.Cli.RunRequest`.
+id: migrate-cli-run-checked-to-run
+language: Python
+severity: error
+files:
+  - "src/**/*.py"
+  - "tests/**/*.py"
+  - "**/tests/**/*.py"
+ignores:
+  - "**/fixtures/**"
+rule:
+  pattern: u.Cli.run_checked($CMD)
+fix: 'u.Cli.run($CMD).map(lambda _: True)'
+message: >-
+  `u.Cli.run_checked` is deprecated; use `u.Cli.run($CMD)` and keep the output
+  you need, or build `m.Cli.RunRequest` when the call carries `cwd`/`options`.

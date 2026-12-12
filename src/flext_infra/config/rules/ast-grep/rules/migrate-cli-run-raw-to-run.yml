@@ -1,0 +1,20 @@
+# Migrate the deprecated bare `u.Cli.run_raw` to its owner.
+#
+# The owner is `u.Cli.run`; the raw call never checked the exit status, which
+# the request now declares explicitly. Calls carrying `cwd`/`options` need
+# their own rule that moves them into the same request.
+id: migrate-cli-run-raw-to-run
+language: Python
+severity: error
+files:
+  - "src/**/*.py"
+  - "tests/**/*.py"
+  - "**/tests/**/*.py"
+ignores:
+  - "**/fixtures/**"
+rule:
+  pattern: u.Cli.run_raw($CMD)
+fix: u.Cli.run($CMD, m.Cli.RunRequest(check=False))
+message: >-
+  `u.Cli.run_raw` is deprecated; use `u.Cli.run($CMD,
+  m.Cli.RunRequest(check=False))` and read the returned outcome.

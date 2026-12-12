@@ -36,6 +36,33 @@ class TestsFlextInfraCodemodEngineParity:
             },
         ),
         (
+            "migrate-cli-capture-to-run",
+            "infra-cli-runtime-migration-capture",
+            {
+                ADMITTED: 'value = u.Cli.capture([GIT, "x"])\n',
+                UNTOUCHED: 'value = u.Cli.capture([GIT, "x"])\n',
+            },
+            {
+                ADMITTED: (
+                    'value = u.Cli.run([GIT, "x"]).map('
+                    "lambda out: out.stdout.strip())\n"
+                ),
+                UNTOUCHED: 'value = u.Cli.capture([GIT, "x"])\n',
+            },
+        ),
+        (
+            "cli-repository-root-option",
+            "infra-cli-repository-root-option",
+            {
+                ADMITTED: 'ARGUMENT = "--workspace"\n',
+                UNTOUCHED: 'ARGUMENT = "--workspace"\n',
+            },
+            {
+                ADMITTED: 'ARGUMENT = "--repository-root"\n',
+                UNTOUCHED: 'ARGUMENT = "--workspace"\n',
+            },
+        ),
+        (
             "hoist-optional-out-of-port",
             "infra-hoist-optional-out-of-port",
             {

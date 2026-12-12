@@ -10,7 +10,6 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from flext_infra import c, m, p, r, u
-from flext_infra.codemod import FlextInfraCodemodSemanticApply
 from flext_infra.refactor import FlextInfraRefactorAccessor
 from flext_infra.refactor._accessor import FlextInfraRefactorAccessorOrigin
 from flext_infra.transformers._semantic import FlextInfraTransformersSemanticPublication
@@ -33,15 +32,18 @@ class FlextInfraCodemodLoopPhaseAccessorRename(
         preflight: p.Infra.ModScanReport,
         rope_workspace: p.Infra.RopeWorkspaceDsl,
     ) -> p.Result[bool]:
-        """Apply the rename catalog over the governed files of the repository.
+        """Apply the rename catalog over the captured sources of the planning view.
 
         Returns:
             The resulting ``p.Result[bool]`` — ``True`` marks changed sources.
 
         """
-        sources = FlextInfraCodemodSemanticApply.source_inventory(
-            root, preflight, source_project=rope_workspace.rope_project
-        )
+        sources = {
+            path: captured.text
+            for path, captured in u.Infra.workspace_sources(
+                rope_workspace.snapshot
+            ).items()
+        }
         planned = self.plan(root, preflight, rope_workspace, sources=sources)
         if planned.failure:
             return r[bool].from_failure(planned)

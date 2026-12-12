@@ -1,0 +1,16 @@
+# Migrate `u.Cli.run_raw(cmd, cwd=...)` by moving the keyword into the request.
+id: migrate-cli-run-raw-cwd-to-run
+language: Python
+severity: error
+files:
+  - "src/**/*.py"
+  - "tests/**/*.py"
+  - "**/tests/**/*.py"
+ignores:
+  - "**/fixtures/**"
+rule:
+  pattern: u.Cli.run_raw($CMD, cwd=$CWD)
+fix: u.Cli.run($CMD, m.Cli.RunRequest(check=False, cwd=$CWD))
+message: >-
+  `u.Cli.run_raw` is deprecated; move `cwd` into `m.Cli.RunRequest(check=False,
+  cwd=...)`.

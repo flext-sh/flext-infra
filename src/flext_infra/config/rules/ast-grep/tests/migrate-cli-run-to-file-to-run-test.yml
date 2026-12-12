@@ -1,0 +1,12 @@
+id: migrate-cli-run-to-file-to-run
+valid:
+  - |
+    outcome = u.Cli.run(
+        [GIT, "diff"],
+        m.Cli.RunRequest(
+            check=False, output=c.Cli.ProcessOutputMode.FILE, output_file=out
+        ),
+    ).unwrap()
+invalid:
+  - |
+    outcome = u.Cli.run_to_file([GIT, "diff"], out).unwrap()

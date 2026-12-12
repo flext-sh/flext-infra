@@ -173,7 +173,9 @@ class TestsFlextInfraUtilitiesGit:
             The repository-local Git variables a fixture must not inherit.
 
         """
-        declared = u.Cli.capture([c.Infra.GIT, "rev-parse", "--local-env-vars"])
+        declared = u.Cli.run([c.Infra.GIT, "rev-parse", "--local-env-vars"]).map(
+            lambda output: output.stdout
+        )
         tm.ok(declared)
         return tuple(declared.value.split())
 
@@ -196,10 +198,10 @@ class TestsFlextInfraUtilitiesGit:
         permitting the file transport for a local bare origin.
         """
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, *command],
-                cwd=repo_root,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    cwd=repo_root,
                     env=overrides,
                     remove_env_keys=TestsFlextInfraUtilitiesGit.isolated_git_keys(),
                 ),
@@ -373,7 +375,10 @@ class TestsFlextInfraUtilitiesGit:
 
         """
         result = tm.ok(
-            u.Cli.run_raw([c.Infra.GIT, "remote", "get-url", remote], cwd=repo_root),
+            u.Cli.run(
+                [c.Infra.GIT, "remote", "get-url", remote],
+                m.Cli.RunRequest(check=False, cwd=repo_root),
+            ),
         )
         if not u.Cli.process_succeeded(result.outcome):
             return ""

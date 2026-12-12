@@ -15,6 +15,7 @@ from flext_infra import c, codemod, m, p, r, t, u
 from flext_infra.codegen import FlextInfraStagedPackage
 from flext_infra.codemod.loop import (
     FlextInfraCodemodLoopPhaseAccessorRename,
+    FlextInfraCodemodLoopPhaseCliRuntimeMigration,
     FlextInfraCodemodLoopPhaseDuplicateApply,
     FlextInfraCodemodLoopPhaseFacadeComponents,
     FlextInfraCodemodLoopPhaseImportNormalization,
@@ -388,6 +389,7 @@ class FlextInfraModHandlers:
             "accessor-rename": partial(
                 FlextInfraCodemodLoopPhaseAccessorRename, rope_project
             ),
+            "cli-runtime-migration": FlextInfraCodemodLoopPhaseCliRuntimeMigration,
         }
         return callbacks[name]()
 

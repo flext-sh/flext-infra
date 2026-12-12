@@ -1,0 +1,16 @@
+# Move the deprecated legacy `cwd` keyword into the typed request.
+id: migrate-cli-run-cwd-to-run
+language: Python
+severity: error
+files:
+  - "src/**/*.py"
+  - "tests/**/*.py"
+  - "**/tests/**/*.py"
+ignores:
+  - "**/fixtures/**"
+rule:
+  pattern: u.Cli.run($CMD, cwd=$CWD)
+fix: u.Cli.run($CMD, m.Cli.RunRequest(cwd=$CWD))
+message: >-
+  The `cwd` keyword of `u.Cli.run` is deprecated; pass
+  `m.Cli.RunRequest(cwd=...)` instead.
