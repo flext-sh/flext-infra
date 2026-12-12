@@ -169,13 +169,12 @@ class FlextInfraUtilitiesModelsProtocolProjectionCache:
             )
         if kind == "listdir":
             return tuple(child.name for child in source_project.source_children(path))
-        content = (
-            source_project.source_state(path, required=False).content
-            if kind == "state"
-            else source_project.source_bytes(path)
-            if source_project.source_query(path, "isfile")
-            else None
-        )
+        if kind == "state":
+            content = source_project.source_state(path, required=False).content
+        elif source_project.source_query(path, "isfile"):
+            content = source_project.source_bytes(path)
+        else:
+            content = None
         return None if content is None else hashlib.sha256(content).hexdigest()
 
 

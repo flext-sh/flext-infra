@@ -128,28 +128,64 @@ class FlextInfraUtilitiesDerivationCache:
             The hex digest of the installed release.
 
         """
-        search = list(sys.path if path is None else path)
         hasher = hashlib.sha256(sys.version.encode())
-        pending = [canonicalize_name(distribution)]
-        seen: set[str] = set()
+        for name, installed in cls._requirement_closure(
+            distribution, list(sys.path if path is None else path)
+        ):
+            hasher.update(name.encode())
+            hasher.update(cls._installed_digest(installed))
+        return hasher.hexdigest()
+
+    @classmethod
+    def _requirement_closure(
+        cls, distribution: str, search: list[str]
+    ) -> tuple[tuple[str, metadata.Distribution], ...]:
+        """Collect a distribution and its runtime requirements, transitively.
+
+        Returns:
+            Each canonical name with its installed distribution, in visit order.
+
+        """
+        pending: list[str] = [canonicalize_name(distribution)]
+        closure: dict[str, metadata.Distribution] = {}
         while pending:
             name = pending.pop()
-            if name in seen:
+            if name in closure:
                 continue
-            seen.add(name)
             installed = next(iter(metadata.distributions(name=name, path=search)))
-            record = installed.read_text("RECORD") or ""
-            direct = installed.read_text(c.Infra.DISTRIBUTION_DIRECT_URL_FILE) or ""
-            for part in (name, installed.version, direct, record):
-                hasher.update(part.encode())
-                hasher.update(b"\x00")
-            if direct and json.loads(direct).get("dir_info", {}).get("editable"):
-                hasher.update(cls._editable_sources_digest(installed, record))
-            for requirement in installed.requires or ():
-                declared = Requirement(requirement)
-                if declared.marker is None or declared.marker.evaluate({"extra": ""}):
-                    pending.append(canonicalize_name(declared.name))
-        return hasher.hexdigest()
+            closure[name] = installed
+            pending.extend(cls._runtime_requirements(installed))
+        return tuple(closure.items())
+
+    @staticmethod
+    def _runtime_requirements(installed: metadata.Distribution) -> tuple[str, ...]:
+        """Name the requirements a distribution declares for this environment.
+
+        Returns:
+            The canonical names whose markers hold without extras.
+
+        """
+        declared = tuple(Requirement(entry) for entry in installed.requires or ())
+        return tuple(
+            canonicalize_name(requirement.name)
+            for requirement in declared
+            if requirement.marker is None or requirement.marker.evaluate({"extra": ""})
+        )
+
+    @classmethod
+    def _installed_digest(cls, installed: metadata.Distribution) -> bytes:
+        """Digest one installed distribution's release.
+
+        Returns:
+            The digest of its version, direct URL, record and editable sources.
+
+        """
+        record = installed.read_text("RECORD") or ""
+        direct = installed.read_text(c.Infra.DISTRIBUTION_DIRECT_URL_FILE) or ""
+        hasher = hashlib.sha256(f"{installed.version}\x00{direct}\x00{record}".encode())
+        if direct and json.loads(direct).get("dir_info", {}).get("editable"):
+            hasher.update(cls._editable_sources_digest(installed, record))
+        return hasher.digest()
 
     @staticmethod
     def _editable_sources_digest(
