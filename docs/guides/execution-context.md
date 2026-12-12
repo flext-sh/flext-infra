@@ -43,6 +43,7 @@ Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
   - [Architecture Checkpoints and AST Rule Catalogs](#architecture-checkpoints-and-ast-rule-catalogs)
   - [Rope Superclass Resolution, Lazy-Init Planners, and Candidate Overlays](#rope-superclass-resolution-lazy-init-planners-and-candidate-overlays)
   - [cProfile Thread Isolation and Performance Diagnosis](#cprofile-thread-isolation-and-performance-diagnosis)
+  - [Runtime Verb Costs Measured 2026-12-12](#runtime-verb-costs-measured-2026-12-12)
   - [Candidate File-Effect Composition and Constant/Model Normalization](#candidate-file-effect-composition-and-constantmodel-normalization)
   - [Lazy Initializer Ownership and Transaction Failure Recovery](#lazy-initializer-ownership-and-transaction-failure-recovery)
 - [Check gate partitions](#check-gate-partitions)
@@ -746,22 +747,46 @@ not ignore a path by name or modify the shared index. The owned ref is published
 through a native ref transaction after hook, original-index and fresh-tip checks,
 without switching the caller's checkout. New or copied admission/receipt models
 cannot replace the original live authority.
-The generated Release workflow observes completed `CI` runs through `workflow_run`
-on the declared integration branch. Automatic versioning admits only a successful
-`push` run from the same repository, branch and `.github/workflows/ci.yml` path,
-with a nonempty `head_sha`. Identity checks out `workflow_run.head_sha` and verifies
-that `HEAD` is that exact commit. The triggering run's canonical setup, primary
-check and incremental tests are the automatic candidate proof; Release does not
-repeat them for the same SHA. A failed, cancelled, skipped or unrelated run admits
-no release effect. `workflow_run` uses the default branch's workflow definition,
-so that generated definition must be merged into the default branch before this
-trigger can execute; its event SHA is not the upstream candidate SHA.
+The generated CI runs only on pull requests into the declared integration
+branches, on manual dispatch, as a reusable call and on the configured schedule.
+A push to the integration branch runs no CI (operator, 2026-12-06). The required
+`ci` and `release-plan` contexts still come from the non-draft pull request.
+
+The generated Release workflow starts from the
+[`push`](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#push)
+that integrates a pull request into the declared integration branch. Release
+does not use `pull_request` `closed`. The push carries the exact integrated
+commit as `github.sha` whatever the merge method. It also covers a direct push,
+which then passes the gates in Release. It runs the definition from the
+integrated commit with the base repository token. A `pull_request` from a fork
+receives a read-only token. Release does not use
+[`workflow_run`](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run)
+because the integration push no longer produces a CI run to chain from.
+
+Identity checks out `github.sha` with its parents and verifies that `HEAD` is
+that exact commit. It lists the `ci.yml` runs of the pushed commit and of each
+parent, which include the pull request head, through the
+[workflow runs API](https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow).
+A `pull_request` run validates `refs/pull/N/merge`. The API reports only the head
+SHA, so the CI run name ends with the commit the run validated. Identity reads the
+tree of that commit through the
+[Git commits API](https://docs.github.com/en/rest/git/commits#get-a-commit-object)
+and compares it with `git rev-parse HEAD^{tree}`.
+The proof is reused only for a successful same-repository `push` or
+`pull_request` run whose full validated SHA has the identical tree. In that case,
+Release does not repeat setup, primary check and incremental tests. A fork run,
+failure, cancellation, empty or abbreviated SHA, unreadable listing or different
+tree proves nothing. A different tree means the base moved after the PR check or
+the push was direct. In those cases `candidate-ci` runs the canonical CI gates on
+the pushed commit before any release effect. No configuration flag selects
+between the two paths, and both work before and after CI stopped running on
+push.
 
 Dispatch retains the optional `tag` input and always runs canonical candidate CI.
 Tag dispatch keeps the existing publication path. Dispatch without a tag validates
 the event's exact SHA and runs versioning only. Reusable CI retains the caller's
 event context, including Infra's authored `make tests-full` qualification for
-`workflow_dispatch`; successful push CI never substitutes for that manual scope.
+`workflow_dispatch`; a reused pull-request CI proof never substitutes for that manual scope.
 `make release-version` remains the sole owner of planning and release-lane effects.
 Its final nonempty SHA receives `version-ci` only when it differs from the candidate
 already approved by upstream or manual CI. An unchanged SHA reuses that proof;
@@ -769,19 +794,19 @@ a produced release commit still receives its own blocking CI because token-creat
 pull requests do not trigger another workflow automatically. Publication continues
 to require explicit tag dispatch and successful candidate CI.
 
-Automatic `version-ci` inherits `workflow_run` and attempts the configured
-exact-key cache restore. Only a successful direct CI push to the integration or
-default branch can publish a cache. A version stamp can change
-the cache key through `pyproject.toml` while leaving the locks unchanged. A
-subsequent branch push may install cold and save the new entry. This affects
-cache reuse; the required checks and test coverage remain unchanged.
+Automatic `version-ci` and `candidate-ci` inherit the `push` event and attempt
+the configured exact-key cache restore. They never publish a cache. A version
+stamp can change the cache key through `pyproject.toml` while leaving the locks
+unchanged. Pull requests then install cold until the next scheduled or
+dispatched base run saves the new entry. This affects cache reuse only; the
+required checks and test coverage remain unchanged.
 
-Release serializes its effects by the upstream integration branch or dispatch ref
+Release serializes its effects by the pushed branch or dispatch ref
 with `cancel-in-progress: false`. Its group is distinct from called CI groups,
 which retain their event and exact-candidate identities. Both `version` and
 `version-ci` use explicit `!cancelled()` and dependency-result checks to prevent
-the skipped manual `candidate-ci` from suppressing them transitively. `version`
-admits that skipped dependency only after a successful upstream identity;
+a skipped `candidate-ci` from suppressing them transitively. `version` admits
+that skipped dependency only after identity admitted a same-tree CI proof;
 `version-ci` requires successful identity and version jobs and a new, nonempty SHA.
 A skipped or failed identity never supplies approval. Release-plan and Docs
 build/check retain their independent existing contracts.
@@ -2781,8 +2806,16 @@ regenerating unrelated project files.
 When Beads tracking is configured, `config/beads.yaml` owns the repository's ledger
 identity and declared wrapper for ownership reads. The generated `.beads/metadata.json`
 and `.beads/config.yaml` carry that identity and the catalog's storage contract.
-For a Gas City participant, the projection declares an inherited city endpoint,
-keeps `dolt.mode: server` and disables repository auto-start. Gas City owns the
+Gas City participation is opt-in only (operator order 2026-12-12): it is never a
+default, a prerequisite of setup, check, tests or CI, or a tool that setup
+installs or detects. A repository that uses Gas City declares
+`repository.gascity_enabled: true` in its own `config/codegen.yaml`. Without that
+declaration the projection carries only the bd keys (`issue_prefix`,
+`export.auto`, `backup.enabled`, `types.custom`), `.beads/metadata.json` records
+the storage mode, and bd owns its repository-local Dolt server with its own
+defaults. For an opted-in Gas City participant, the projection also declares an
+inherited city endpoint (`gc.endpoint_origin`, `gc.endpoint_status`), keeps
+`dolt.mode: server` and disables repository auto-start. Gas City then owns the
 endpoint mirror and server lifecycle; the client uses native discovery. The
 declared identity and endpoint mirror do not prove a live connection.
 
@@ -3191,7 +3224,11 @@ that ownership and never resolve the primary checkout or the Git common director
 The generator derives `venvPath` from the topology: `"."` for an environment owner
 and the derived relative path for an attached member. A generated `venvPath` that
 resolves through the primary checkout is a defect, never an accepted fallback
-(tracked by `flext-itpd1.13.11` and `flext-do3lv.8`).
+(tracked by `flext-itpd1.13.11` and `flext-do3lv.8`). Test fixtures that provision
+a scaffolded repository elect their FLEXT dependency sources from the same runtime
+owner: a linked member worktree installs its locked dependencies, never the
+sibling members of its primary checkout's superproject, whose revisions and
+configuration belong to that rig rather than to the code under test.
 
 Editable imports and packaged configuration share one delivery path: both resolve
 from the editable source tree, so a configuration edit is live without `make setup`.
@@ -3297,15 +3334,16 @@ prefix for these verbs.
   host CPU, counted from `/proc/cpuinfo` so `PYTHON_CPU_COUNT` never changes it), `load_source`
   (the absolute path of the load-average file; it has one declaration, validated as
   absolute, and no model default) and `admission_wait_seconds`.
-  `Infra.gate_admission` declares the capacity (one run per host, the whole execution
-  budget), the heartbeat ceiling and the budgets of generation, modification and
-  `converge` (the extra budget a converging local check adds for its gen, fix and fmt
-  phases; operator order 2026-12-05). Check arms the largest declared budget of the
-  gates it runs; tests keep the deadline of the pytest runner.
+  `Infra.gate_admission` declares the batch `capacity`, the `interactive` class
+  (its own `capacity` and `admission_wait_seconds`), the heartbeat ceiling and the
+  budgets of generation, modification and `converge` (the extra budget a converging
+  local check adds for its gen, fix and fmt phases; operator order 2026-12-05).
+  Check arms the largest declared budget of the gates it runs; tests keep the
+  deadline of the pytest runner.
 - While the 1-minute load per host CPU read from `load_source` is above
   `load_per_cpu_ceiling`, or the host-pressure level of the published snapshot is
-  not normal, the host is hot and no waiter is admitted, even with no holder. The
-  snapshot path resolves from `make.admission.pressure_file` under
+  not normal, the host is hot and no batch waiter is admitted, even with no
+  holder. The snapshot path resolves from `make.admission.pressure_file` under
   `$XDG_STATE_HOME`; `FLEXT_GATE_ADMISSION_PRESSURE_FILE` only overrides it, and the
   Makefile exports it only when the file exists. An expired or missing snapshot never
   makes the host hot: it logs one WARNING per snapshot (path and mtime, recorded in
@@ -3331,9 +3369,32 @@ prefix for these verbs.
   built by `bounded_pool` reports the `share` each worker may still spend, and a
   worker that builds an inner pool passes it as `remaining`, so the workers times
   their inner pools stay within `min(max_parallel, process CPUs)`.
-- A converging local check is admitted as a mutating gate
-  (`check-converge`, `check-full-converge`); with one run per host, two of them
-  serialize.
+- Two admission classes share the queue, each with its own capacity and its own
+  FIFO ([ADR-032 amendment 2026-12-11][adr-032-interactive], item 3).
+  `interactive` is the commit hook's own traffic: the generated
+  `.pre-commit-config.yaml` passes the declared `make.admission.hook_admission`
+  Make variable (`FLEXT_GATE_ADMISSION_CLASS=interactive`) on its commit rows, and
+  under it the commit-stage check (`check`: primary, commit-stage gates, no
+  convergence) admits as `check-commit` and the incremental tests as
+  `tests-commit` (`c.Infra.GATE_ADMISSION_INTERACTIVE_FORMS`). Every other route is
+  `batch`. An interactive waiter counts only interactive holders and waiters, so
+  batch convergence, full forms and mod never hold a commit; a batch waiter counts
+  only batch holders, so it never takes an interactive slot, and a batch gate run
+  under the marker fails loud. Workspace conflicts still read every holder.
+  Projected commit hooks are exempt from the host-load and pressure-snapshot
+  wait. Their FIFO, capacity, workspace conflict checks and
+  `interactive.admission_wait_seconds` still apply.
+- The classes never raise the host total. Each admitted run is a Make verb whose
+  pools and xdist workers are bounded by the CPUs the admission prelude exports
+  (`make.admission.max_processes`, or a verb override), and the configuration load
+  refuses `(capacity + interactive.capacity) × widest run` above
+  `execution_budget.max_parallel`. The declared values give `(1 + 1) × 2 = 4 ≤ 4`.
+  The interactive class is a queue, never a bypass: its routes keep their strict
+  budgets (the check's gate budget armed at admission, and the tests' native
+  2 s ordinary-test and 240 s suite deadlines from `tooling.yaml`).
+- A converging local check is admitted as a mutating batch gate
+  (`check-converge`, `check-full-converge`); with one batch run per host, two of
+  them serialize.
 - A waiter prints its position and the current holders on stderr each time they
   change, and is admitted only when a slot is free and no live ticket is ahead of it.
 - The budget is armed after admission through the flext-cli process deadline
@@ -3497,6 +3558,14 @@ Python metadata. An explicitly unmanaged member remains outside the operation.
 Hook publication preserves foreign bytes and changes only setup's marked
 sections. The validator runs before foreign integrations and a failed validator
 stops the hook. Linked worktrees resolve the invoking checkout at execution time.
+Worktrees of one repository share its hooks directory, so the section names no
+prek executable: it records the pinned Mise reader, and at hook time
+`mise -C <invoking checkout> which prek` selects the prek that checkout's own
+`mise.lock` pins. Setup in one lane therefore never switches another lane's
+runner. Two different prek releases still share prek's native store under one
+`PREK_HOME`; prek 0.5 takes `.lock` exclusively while prek 0.6 holds it shared
+for a whole run, so a lane pinned to the older release waits for every newer
+run. Each lane converges by merging the integration tip and its `make upg` pin.
 The pre-push section restores Git's reference input for the following owners.
 The native Prek installer cannot replace this policy directly: its legacy hook
 runs before its managed gates, whereas the FLEXT validator must run first.
@@ -3570,6 +3639,15 @@ runtime commands consume the installed toolchain. This setting does not
 authenticate a same-named binary on `PATH`, so exact executable selection still
 uses `mise which`. The pinned release documents this setting in
 [its native configuration](https://github.com/jdx/mise/blob/v2026.12.1/settings.toml).
+
+Native probes (`mise --version`, `mise which`, `uv workspace dir` and the
+`mise-proof` queries) run through `u.Infra.native_probe`: the child status alone
+decides success, as in `u.Cli.run` (ADR-001). A successful child that writes to
+stderr, such as uv's deprecation notice for an environment variable the host
+exports, is reported once at WARNING with the command and that text. A non-zero,
+timed-out or interrupted child fails with its stderr, or its stdout when stderr
+is empty. A diagnostic that FLEXT can prevent is silenced at its origin, as
+`MISE_DISABLE_UPDATE_WARNING` does for the identity probe.
 
 The Makefile template declares acquisition, staging cleanup, network admission
 and locked tool installation once with `override define`. Each existing recipe
@@ -3679,6 +3757,17 @@ Only successful resolution, installation and generation establish alignment.
 The platforms declared by `toolchain.mise_lockfile_platforms` compose the lock
 together with the platform of the machine running the upgrade, which Mise always
 includes.
+
+### Member guide projections
+
+The workspace owns `docs/guides`; each member receives a projection whose first
+two lines name the regeneration route and the workspace source. Its third line
+records `Projection digest: sha256:<hex>`, the digest of the projection's bytes
+without that line. An attached member regenerates from the workspace source. A
+standalone checkout has no workspace source, so `make check` verifies each owned
+projection against its recorded digest instead: a hand-edited or unsealed
+projection fails closed and names the file. Guidance belongs in the workspace
+source, followed by regeneration from the workspace root.
 
 ### Generation Staging, Transaction Journals, and Modernization
 
@@ -4574,6 +4663,44 @@ and canonical defaults; closed domains use `c.StrEnum`, while free-form text sta
 open. Type narrowing and redundant conversions are not transport mechanisms.
 Conflicting observations still fail.
 
+### Runtime Verb Costs Measured 2026-12-12
+
+Measured on a 4-vCPU host at load 4.8 to 7.9, in a superproject worktree whose
+flext-infra (f4955853a4) and flext-core (150a35cdc) were at their `0.12.0-dev` tips,
+and in an ai-hub worktree at `origin/dev` 16282de80 bound with
+`make setup FLEXT=<worktree>`. Wall times at that load are indicative only; the
+process counts come from `strace -f -e trace=execve,chdir`, with one count per child
+PID and the failed `PATH` probes excluded, and do not depend on load.
+
+| Operation | Wall | Dominant cost |
+| --- | --- | --- |
+| superproject `make setup`, fresh worktree | 33.1 s | uv sync of 32 members, hook refresh per member |
+| ai-hub `make setup` | 43.1 s | uv sync and editable rebind |
+| ai-hub `make setup FLEXT=<worktree>` | 51.9 s | editable rebuild of 7 FLEXT distributions |
+| `ai-hub --help` | 3.9 s | import: flext-infra `c/t/m/u` 1.2 s, ai-hub `m` 0.8 s, flext-cli 0.4 s |
+| `ai-hub wip status` | 9.8 s | 424 Git/forge processes, import 3.4 s, `ai_hub.api` 1.4 s |
+
+Import findings (cProfile and `-X importtime` of `ai-hub --help`): every process
+that touches a flext-infra letter builds about 2,300 Pydantic classes
+(`collect_model_fields` 1.5 s of profiled time). The generated
+`FlextInfraConstants.Infra` composes `FlextInfraConstantsCst` and
+`FlextInfraConstantsPytest` into its eager MRO, so reading `c` imports libcst
+(0.32 s) and pytest (0.06 s), despite the Cst module's documented deferral and the
+no-pre-discovery law. `FlextInfraUtilitiesPytestConfigDependencies` imports
+pytest-testmon at module import. These are generator-owned; their repair belongs to
+the lazy-init and facade generator.
+
+Worktree registry: `git_list_worktrees` previously ran seven Git processes per
+storage-only primary row (common directory, Git directory, top-level, Git and common
+directory again, `gitdir` backpointer, inside-work-tree). It now reads each fact
+once: one `rev-parse` for the caller's common and Git directories and one for the
+primary checkout's work-tree flag, top-level, Git and common directories. The
+backpointer and the optional `core.worktree` read depend on those answers and stay
+separate. `ai-hub wip status` over the 40-checkout FLEXT family drops from 424 to
+301 processes; repeated same-directory commands drop from 101 to 38. The remaining
+repeats are 30 `git status --porcelain=2` spawned internally by one
+`git submodule status --recursive`, and paginated forge queries.
+
 ### Candidate File-Effect Composition and Constant/Model Normalization
 
 The exhaustive-enum contract action resolves each reference through the installed
@@ -5090,11 +5217,21 @@ Projects without this election keep the ordinary checkout database.
 
 The toolchain cache key combines the OS, Python runtime and content hash of
 `uv.lock`, `mise.lock`, `pyproject.toml` and `.mise.toml`. Only an exact match
-restores. On a miss, the successful direct CI push on the integration or default
-branch can save the primary key returned by restore. Pull requests, dispatches,
-reusable invocations, Docs and Release only restore. This avoids competing uploads
-and PR-scoped copies of the same tools. The dispatch-only matrix groups runs by
-workflow, event and ref without accessing a PR number.
+restores. The single writer is the green scheduled or dispatched CI run on the
+integration or default branch. GitHub runs a schedule on the latest commit of the
+default branch. Its cron comes from `branch_policy.tool_cache_refresh_cron` in
+`codegen.yaml`. On a miss, that run saves the primary key returned by restore.
+Pull requests, reusable invocations, Docs and Release only restore, and the
+integration push runs no CI. A pull request restores caches of its base branch
+and the default branch
+([dependency caching](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching)),
+so every scope has one writer and no PR-scoped copies of the same tools. The save
+condition starts with `success()`, never `always()` or `!cancelled()`. A failed
+restore, setup, gate or declared post-step, such as a project
+`uv cache prune --ci`, therefore publishes nothing. An existing key is immutable.
+A reusable call passes `inputs.ref` and keeps its caller's
+`github.workflow_ref`, so it cannot become a second writer. The dispatch-only
+matrix groups runs by workflow, event and ref without accessing a PR number.
 
 The shared `_fragments/toolchain_cache_paths.j2` manifest selects the immediate
 children of the uv and Mise directories before excluding `git-v*` and `shims`.
@@ -6646,3 +6783,5 @@ analysis of 32 paths and 2,690 files, and produced
 counts. The output also references matches in example and test paths, so its comparison
 population is broader than the requested source roots. Findings require causal triage;
 exit 0 is not a clean-quality claim.
+
+[adr-032-interactive]: https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/032-host-wide-heavy-gate-admission.md#amendment-2026-12-11-the-holder-budget-is-enforced-independently-of-cooperation

@@ -545,9 +545,10 @@ Infra:
         # bd is a project tool (toolchain.tools above), because the projected
         # .beads hooks run it under the project's Mise scope; gc stays a host
         # tool that no project .mise.toml declares.
-        # The city owns the endpoint; a repository declares only that it
-        # inherits one. Both values are rendered into .beads/config.yaml as
-        # gc.endpoint_origin / gc.endpoint_status.
+        # For an opted-in Gas City repository the city owns the endpoint and
+        # the repository declares only that it inherits one. Both values are
+        # rendered into .beads/config.yaml as gc.endpoint_origin /
+        # gc.endpoint_status only when `repository.gascity_enabled` is true.
         endpoint_origin: inherited_city
         endpoint_status: verified
         # Issue types every governed ledger must know, unioned with each
@@ -573,9 +574,13 @@ Infra:
         - startup-health-episode
         - op
         # Ledger scalars rendered into .beads/config.yaml. Change them here.
-        # Per-repo override of Gas City participation is workspace.yaml
-        # `gascity_enabled` (flips dolt.auto-start and omits gc.*). Never edit
-        # the projection `.beads/config.yaml`.
+        # Gas City participation is opt-in only: a repository that uses Gas
+        # City declares `repository.gascity_enabled: true` in its own
+        # config/codegen.yaml, which adds the gc.* endpoint mirror,
+        # dolt.auto-start: false, dolt.mode and the nested event-flush switch.
+        # Without that declaration the projection carries only the bd keys and
+        # no Gas City endpoint is presumed. Never edit the projection
+        # `.beads/config.yaml`.
         dolt_mode: server
         export_auto: false
         backup_enabled: false
@@ -645,7 +650,8 @@ Infra:
     # Nothing here catalogs organizations, and nothing resolves a provider by
     # matching a Git origin against configured rows.
     branch_policy:
-      # Pushes to these branches trigger the generated CI workflow. The renderer
+      # Pull requests into these branches trigger the generated CI workflow;
+      # their pushes run no CI (operator, 2026-12-06). The renderer
       # adds the repository's own integration branch to this list; it never
       # hardcodes a fleet branch name.
       ci_trigger_branches:
@@ -653,6 +659,11 @@ Infra:
       # The one versioned line this fleet integrates on (SSOT — no fallback
       # probe list; the model probes exactly this line against live Git).
       integration_branch: "0.12.0-dev"
+      # The generated CI runs on this schedule on the default branch and is the
+      # only writer of the shared tool cache: pull requests restore it, and the
+      # integration push runs no CI (operator, 2026-12-06). A lock change stays
+      # cold for pull requests until the next scheduled or dispatched run.
+      tool_cache_refresh_cron: "17 3 * * *"
       # WIP preservation namespaces: a push whose every remote ref falls inside
       # one runs no gate matrix at pre-push (rendered into validate-git-hook.sh).
       preservation_ref_namespaces:
@@ -773,6 +784,12 @@ Infra:
         max_processes: 2
         # Operator 2026-12-10: the queue waits on pressure, nothing refuses.
         pressure_file: ai-hub/host-pressure.json
+        # ADR-032 amendment 2026-12-11 item 3: the generated commit hook passes
+        # variable=value to each of its rows, so its commit-stage check and
+        # tests admit in the interactive class; every other caller is batch.
+        hook_admission:
+          variable: FLEXT_GATE_ADMISSION_CLASS
+          value: interactive
       common_arguments: [ HELP, OPTIONS ]
       examples_timeout_seconds: 120
       # Setup clones absent gitlinks submodule_jobs at a time and gives each
