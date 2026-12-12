@@ -363,7 +363,7 @@ class FlextInfraUtilitiesLazyInitPlan:
     @classmethod
     def lazy_init_context(
         cls, run: m.Infra.LazyInitRun, pkg_dir: Path
-    ) -> p.Infra.LazyInitPackageContext:
+    ) -> m.Infra.LazyInitPackageContext:
         """Return the package context of one directory.
 
         Returns:
@@ -483,7 +483,7 @@ class FlextInfraUtilitiesLazyInitPlan:
 
     @staticmethod
     def _lazy_init_empty_plan(
-        context: p.Infra.LazyInitPackageContext,
+        context: m.Infra.LazyInitPackageContext,
         action: c.Infra.LazyInitAction,
         *,
         child_packages: Sequence[str] = (),
@@ -506,7 +506,7 @@ class FlextInfraUtilitiesLazyInitPlan:
 
     @staticmethod
     def lazy_init_is_facade_root(
-        context: p.Infra.LazyInitPackageContext,
+        context: m.Infra.LazyInitPackageContext,
     ) -> bool:
         """Return whether a package is a public ``src`` root or a tier root.
 
@@ -530,7 +530,7 @@ class FlextInfraUtilitiesLazyInitPlan:
 
     @staticmethod
     def _lazy_init_shadows_stdlib(
-        context: p.Infra.LazyInitPackageContext,
+        context: m.Infra.LazyInitPackageContext,
     ) -> bool:
         """Return whether the importable name shadows a stdlib module for Ruff.
 
@@ -565,7 +565,7 @@ class FlextInfraUtilitiesLazyInitPlan:
     def _lazy_init_package_exports(
         cls,
         run: m.Infra.LazyInitRun,
-        context: p.Infra.LazyInitPackageContext,
+        context: m.Infra.LazyInitPackageContext,
     ) -> t.MutableLazyAliasMap:
         """Collect what the package's direct modules declare in ``__all__``.
 
@@ -635,7 +635,7 @@ class FlextInfraUtilitiesLazyInitPlan:
     def _lazy_init_child_packages(
         cls,
         run: m.Infra.LazyInitRun,
-        context: p.Infra.LazyInitPackageContext,
+        context: m.Infra.LazyInitPackageContext,
     ) -> Sequence[str]:
         """Record importable direct child packages without publishing their names.
 
@@ -672,7 +672,7 @@ class FlextInfraUtilitiesLazyInitPlan:
     def _lazy_init_child_name(
         cls,
         run: m.Infra.LazyInitRun,
-        context: p.Infra.LazyInitPackageContext,
+        context: m.Infra.LazyInitPackageContext,
         child_dir: Path,
     ) -> str:
         """Return an importable child package name for the parent's metadata.
