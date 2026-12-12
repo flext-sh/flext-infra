@@ -272,14 +272,15 @@ namespace_inputs = tuple(
         ),
     )
 )
-native = u.Cli.run_raw(
+native = u.Cli.run(
     [
         sys.executable, "-c",
         "from flext_demo import settings; "
         f"assert settings.Demo.enabled is {enabled!r}",
     ],
-    cwd=Path.cwd(),
-    options=m.Cli.ProcessOptions(
+    m.Cli.RunRequest(
+        cwd=Path.cwd(),
+        check=False,
         env={environment_key: str(enabled).lower()},
         remove_env_keys=tuple(
             key for key in namespace_inputs if key != environment_key
@@ -306,14 +307,18 @@ for expected, overrides, removed in (
         namespace_inputs,
     ),
 ):
-    observed = u.Cli.run_raw(
+    observed = u.Cli.run(
         [
             sys.executable, "-c",
             "from flext_demo import settings; "
             f"assert settings.Demo.enabled is {expected!r}",
         ],
-        cwd=runtime_root,
-        options=m.Cli.ProcessOptions(env=overrides, remove_env_keys=removed),
+        m.Cli.RunRequest(
+            cwd=runtime_root,
+            check=False,
+            env=overrides,
+            remove_env_keys=removed,
+        ),
     )
     assert observed.success, observed.error
     assert u.Cli.process_succeeded(observed.value.outcome), observed.value.stderr
@@ -328,7 +333,7 @@ for argv in (
     [sys.executable, "-m", "flext_demo", config.Demo.ping_command_name],
     [str(Path(sys.executable).parent / entry.name), config.Demo.ping_command_name],
 ):
-    called = u.Cli.run_raw(argv, cwd=Path.cwd())
+    called = u.Cli.run(argv, m.Cli.RunRequest(cwd=Path.cwd(), check=False))
     assert called.success, called.error
     assert u.Cli.process_succeeded(called.value.outcome), called.value.stderr
     assert expected_reply in called.value.stdout
@@ -338,10 +343,11 @@ print(
 )
 """
         process = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [str(u.Infra.runtime_python(root)), "-c", script],
-                cwd=root,
-                options=m.Cli.ProcessOptions(remove_env_keys=(c.ENV_FILE_ENV_VAR,)),
+                m.Cli.RunRequest(
+                    check=False, cwd=root, remove_env_keys=(c.ENV_FILE_ENV_VAR,)
+                ),
             ),
         )
         tm.that(

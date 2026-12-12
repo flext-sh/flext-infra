@@ -16,7 +16,7 @@ from flext_infra.codemod import (
     FlextInfraModReplacements,
     FlextInfraModTextGateEngine,
 )
-from tests import c, p, tm, u
+from tests import c, m, p, tm, u
 
 pytestmark = c.Tests.MARK.slow
 
@@ -56,7 +56,7 @@ class TestsFlextInfraSymbolicTextCutover:
         consumer = root / "scope_consumer.py"
         consumer.write_text(source, encoding="utf-8")
         output = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-I",
@@ -68,6 +68,7 @@ class TestsFlextInfraSymbolicTextCutover:
                     str(root),
                     str(consumer),
                 ),
+                m.Cli.RunRequest(check=False),
             ),
         )
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
@@ -399,7 +400,7 @@ class TestsFlextInfraSymbolicTextCutover:
         output = tm.ok(
             u.Cli.run(
                 (sys.executable, "-m", "tests.unit.codegen.consumer"),
-                cwd=mod_workspace,
+                m.Cli.RunRequest(cwd=mod_workspace),
             )
         )
         observed = json.loads(output.stdout)
@@ -440,5 +441,10 @@ class TestsFlextInfraSymbolicTextCutover:
         original = consumer.read_bytes()
         tm.ok(FlextInfraModTextGateEngine.scan(mod_workspace, fix=True))
         tm.that(consumer.read_bytes(), eq=original)
-        result = tm.ok(u.Cli.run((sys.executable, str(consumer)), cwd=mod_workspace))
+        result = tm.ok(
+            u.Cli.run(
+                (sys.executable, str(consumer)),
+                m.Cli.RunRequest(cwd=mod_workspace),
+            ),
+        )
         tm.that(result.stdout.strip(), eq="TOOL_ERROR")

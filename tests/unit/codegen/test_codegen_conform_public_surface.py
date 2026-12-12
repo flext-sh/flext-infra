@@ -313,7 +313,11 @@ class TestsFlextInfraCodegenConformPublicSurface:
         )
         result = tm.ok(infra.codegen_conform(request))
         tm.that(result.written_files, eq=(destination,))
-        tm.ok(u.Cli.run_checked(["bash", "-n", str(destination)], cwd=root))
+        tm.ok(
+            u.Cli.run(["bash", "-n", str(destination)], m.Cli.RunRequest(cwd=root)).map(
+                lambda _: True
+            )
+        )
         after = TestsFlextInfraConformSupport.project_tree(root)
         tm.that(
             tuple(item for item in after if item[0] != destination.name),

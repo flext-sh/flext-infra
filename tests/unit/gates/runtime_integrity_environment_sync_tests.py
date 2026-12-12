@@ -62,11 +62,10 @@ class TestsFlextInfraRuntimeIntegrityEnvironmentSync:
         uv = u.Infra.managed_mise_binary(c.Infra.UV, root).unwrap()
         python = u.Infra.runtime_python(root, runtime_root=root)
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 (str(uv), "pip", "install", "--python", str(python), "tzdata==2025.2"),
-                cwd=root,
-                timeout=c.Infra.TIMEOUT_LONG,
-            )
+                m.Cli.RunRequest(cwd=root, timeout=c.Infra.TIMEOUT_LONG),
+            ).map(lambda _: True)
         )
         execution = self._environment_sync(root)
         tm.fail(execution.result.passed)

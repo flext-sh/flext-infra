@@ -243,10 +243,11 @@ class UtilityFacadePlanning(UtilityFacadePublication):
             else:
                 self._write(path, file.desired_content.decode(c.DEFAULT_ENCODING))
         cold = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (sys.executable, "-c", "\n".join(scripts)),
-                cwd=candidate,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=candidate,
                     env={
                         "PYTHONPATH": os.pathsep.join(
                             str(candidate / layout.src_dir.relative_to(tmp_path))
@@ -280,15 +281,13 @@ class UtilityFacadePlanning(UtilityFacadePublication):
         )
         cls._write(facade, rendered)
         output = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
                     "from flext_sample.constants import c\nprint(c.Sample.value)\n",
                 ),
-                options=m.Cli.ProcessOptions(
-                    env={"PYTHONPATH": str(package.parent)},
-                ),
+                m.Cli.RunRequest(check=False, env={"PYTHONPATH": str(package.parent)}),
             ),
         )
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
@@ -400,7 +399,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
         self._write(package / "__init__.py", "from flext_sample.utilities import u\n")
         tm.ok(u.Tests.materialize_lazy_init(u.Tests.create_lazy_init_service(root)))
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -411,8 +410,9 @@ class UtilityFacadePlanning(UtilityFacadePublication):
                         "assert not hasattr(u.Sample, 'internal_step')"
                     ),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest(
+                    check=False, cwd=root, env={"PYTHONPATH": str(package.parent)}
+                ),
             ),
         )
         tm.that(u.Cli.process_succeeded(result.outcome), eq=True, msg=result.stderr)
@@ -491,7 +491,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
         )
         tm.ok(tm.not_none(u.Infra.render_utility_facade(package)), eq=rendered)
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -506,8 +506,9 @@ class UtilityFacadePlanning(UtilityFacadePublication):
                         "print('identities-proven')"
                     ),
                 ),
-                cwd=package.parent.parent,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=package.parent.parent,
                     env={
                         "PYTHONPATH": os.pathsep.join(
                             (str(package.parent), str(foreign.parent)),
@@ -547,11 +548,9 @@ class UtilityFacadePlanning(UtilityFacadePublication):
         )
         self._write(facade, rendered)
         output = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (sys.executable, "-c", "import flext_sample.consumer"),
-                options=m.Cli.ProcessOptions(
-                    env={"PYTHONPATH": str(package.parent)},
-                ),
+                m.Cli.RunRequest(check=False, env={"PYTHONPATH": str(package.parent)}),
             ),
         )
         tm.fail(u.Cli.process_succeeded(output.outcome))
@@ -609,14 +608,15 @@ class UtilityFacadePlanning(UtilityFacadePublication):
         tm.ok(u.Tests.materialize_lazy_init(u.Tests.create_lazy_init_service(root)))
         tm.ok(tm.not_none(u.Infra.render_utility_facade(package)), eq=rendered)
         output = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
                     "from flext_sample import u\nprint(u.Sample.read())\n",
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest(
+                    check=False, cwd=root, env={"PYTHONPATH": str(package.parent)}
+                ),
             )
         )
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
@@ -1070,7 +1070,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
                 eq=rendered,
             )
         output = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -1081,9 +1081,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
                         "print(t.Sample.Name.__value__.__name__)\n"
                     ),
                 ),
-                options=m.Cli.ProcessOptions(
-                    env={"PYTHONPATH": str(package.parent)},
-                ),
+                m.Cli.RunRequest(check=False, env={"PYTHONPATH": str(package.parent)}),
             ),
         )
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)

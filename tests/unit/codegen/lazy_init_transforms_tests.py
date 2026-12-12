@@ -9,7 +9,7 @@ from __future__ import annotations
 import sys
 from typing import TYPE_CHECKING
 
-from tests import c, p, tm, u
+from tests import c, m, p, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -130,7 +130,7 @@ class TestsFlextInfraLazyInitTransforms:
         tm.that(result, eq=0)
         source_root = repository_root / c.Infra.DEFAULT_SRC_DIR
         imported: p.Cli.CommandOutput = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [
                     sys.executable,
                     "-c",
@@ -140,7 +140,7 @@ class TestsFlextInfraLazyInitTransforms:
                         "{flext_demo.__version_info__}')"
                     ),
                 ],
-                cwd=source_root,
+                m.Cli.RunRequest(check=False, cwd=source_root),
             ),
         )
         tm.ok(u.Cli.process_succeeded(imported.outcome))
