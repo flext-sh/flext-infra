@@ -7,8 +7,9 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from enum import StrEnum
+from types import MappingProxyType
 from typing import TYPE_CHECKING, ClassVar
 
 from flext_infra._constants import FlextInfraConstantsConfig
@@ -26,6 +27,18 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
         NORMAL = "normal"
         HIGH = "high"
         CRITICAL = "critical"
+
+    class GateAdmissionClass(StrEnum):
+        """Admission class of one heavy route (ADR-032 amendment 2026-12-11).
+
+        ``interactive`` is the commit hook's own traffic (the commit-stage
+        check and its tests); every other route is ``batch``. Each class has
+        its own declared capacity and FIFO, so neither occupies the other's
+        slots.
+        """
+
+        BATCH = "batch"
+        INTERACTIVE = "interactive"
 
     class PytestExecutionMode(StrEnum):
         """Keep test inventory scope distinct from dependency selection.
@@ -151,6 +164,19 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
         GATE_ADMISSION_CHECK_CONVERGING,
         GATE_ADMISSION_CHECK_FULL_CONVERGING,
     })
+    # The commit hook's own routes: the commit-stage check (commit-stage gates
+    # only, no convergence) and the incremental tests the hook runs after it.
+    # They form the interactive admission class; every other gate is batch.
+    # The batch gate each interactive form replaces under the hook marker.
+    GATE_ADMISSION_CHECK_COMMIT: ClassVar[str] = "check-commit"
+    GATE_ADMISSION_TESTS_COMMIT: ClassVar[str] = "tests-commit"
+    GATE_ADMISSION_INTERACTIVE_FORMS: ClassVar[Mapping[str, str]] = MappingProxyType({
+        VERB_CHECK: GATE_ADMISSION_CHECK_COMMIT,
+        VERB_TEST: GATE_ADMISSION_TESTS_COMMIT,
+    })
+    GATE_ADMISSION_INTERACTIVE_GATES: ClassVar[frozenset[str]] = frozenset(
+        GATE_ADMISSION_INTERACTIVE_FORMS.values()
+    )
     GATE_ADMISSION_PRESSURE_FILE_ENV: ClassVar[str] = (
         "FLEXT_GATE_ADMISSION_PRESSURE_FILE"
     )

@@ -773,6 +773,12 @@ Infra:
         max_processes: 2
         # Operator 2026-12-10: the queue waits on pressure, nothing refuses.
         pressure_file: ai-hub/host-pressure.json
+        # ADR-032 amendment 2026-12-11 item 3: the generated commit hook passes
+        # variable=value to each of its rows, so its commit-stage check and
+        # tests admit in the interactive class; every other caller is batch.
+        hook_admission:
+          variable: FLEXT_GATE_ADMISSION_CLASS
+          value: interactive
       common_arguments: [ HELP, OPTIONS ]
       examples_timeout_seconds: 120
       # Setup clones absent gitlinks submodule_jobs at a time and gives each

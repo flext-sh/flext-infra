@@ -152,12 +152,28 @@ class FlextInfraModelsConfigStatic:
             ),
         ]
 
+    class GateAdmissionInteractiveSpec(FlextInfraModelsConfigContract.ConfigContract):
+        """Interactive admission class of the commit hook (ADR-032, 2026-12-11)."""
+
+        capacity: Annotated[
+            t.PositiveInt,
+            m.Field(description="Concurrent commit-hook gates admitted on the host"),
+        ]
+        admission_wait_seconds: Annotated[
+            t.PositiveInt,
+            m.Field(description="Wait of a queued commit-hook gate before it fails"),
+        ]
+
     class GateAdmissionSpec(FlextInfraModelsConfigContract.ConfigContract):
         """Host-wide FIFO admission for heavy gates (FLEXT ADR-032)."""
 
         capacity: Annotated[
             t.PositiveInt,
-            m.Field(description="Concurrent heavy gates admitted on the host"),
+            m.Field(description="Concurrent batch heavy gates admitted on the host"),
+        ]
+        interactive: Annotated[
+            FlextInfraModelsConfigStatic.GateAdmissionInteractiveSpec,
+            m.Field(description="Separate class and FIFO of the commit hook's gates"),
         ]
         heartbeat_seconds: Annotated[
             t.PositiveInt,
