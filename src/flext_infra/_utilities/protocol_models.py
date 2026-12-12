@@ -4440,8 +4440,8 @@ class FlextInfraUtilitiesModelsProtocol:
 
         @staticmethod
         def _source_bases_first(
-            contracts: list[p.Infra.ModelProtocolRenderContext.ModelProtocolContract],
-        ) -> list[p.Infra.ModelProtocolRenderContext.ModelProtocolContract]:
+            contracts: list[m.Infra.ModelProtocolRenderContext.ModelProtocolContract],
+        ) -> list[m.Infra.ModelProtocolRenderContext.ModelProtocolContract]:
             """Order contracts so every local base is declared before its heirs.
 
             Returns:
@@ -4449,7 +4449,7 @@ class FlextInfraUtilitiesModelsProtocol:
 
             """
             names = {contract.name for contract in contracts}
-            ordered: list[p.Infra.ModelProtocolRenderContext.ModelProtocolContract] = []
+            ordered: list[m.Infra.ModelProtocolRenderContext.ModelProtocolContract] = []
             placed: set[str] = set()
             pending = list(contracts)
             while pending:
@@ -4579,7 +4579,7 @@ class FlextInfraUtilitiesModelsProtocol:
 
             """
             contracts: list[
-                p.Infra.ModelProtocolRenderContext.ModelProtocolContract
+                m.Infra.ModelProtocolRenderContext.ModelProtocolContract
             ] = []
             evaluated_bases: set[str] = set()
             base_imports: set[str] = set()
@@ -4623,7 +4623,7 @@ class FlextInfraUtilitiesModelsProtocol:
                 if copy_base:
                     evaluated_bases.add(copy_base)
                 contracts.append(
-                    m.Infra.ModelProtocolRenderContext.ModelProtocolContract(
+                    m.Infra.ModelProtocolRenderContextModelProtocolContract(
                         name=name,
                         type_parameters=tuple(
                             ast.unparse(parameter)
@@ -4729,7 +4729,7 @@ class FlextInfraUtilitiesModelsProtocol:
         def _source_promote_base_reads(
             imports: Sequence[str],
             contracts: Sequence[
-                p.Infra.ModelProtocolRenderContext.ModelProtocolContract
+                m.Infra.ModelProtocolRenderContext.ModelProtocolContract
             ],
         ) -> list[str]:
             """Import at runtime every name a contract base reads.
@@ -8688,7 +8688,7 @@ class FlextInfraUtilitiesModelsProtocol:
                 else (),
                 owner=owner,
                 contracts=tuple(
-                    m.Infra.ModelProtocolRenderContext.ModelProtocolContract(
+                    m.Infra.ModelProtocolRenderContextModelProtocolContract(
                         name=self._source_class(self.models[route]).get_name(),
                         type_parameters=self._declaration_text(
                             self.type_parameters[route]
@@ -8833,7 +8833,7 @@ class FlextInfraUtilitiesModelsProtocol:
             holder: p.Infra.RopeSourceClass,
             context: p.Infra.ModelProtocolRenderContext,
             destination: Path,
-        ) -> list[p.Infra.ModelProtocolRenderContext.ModelProtocolContract]:
+        ) -> list[m.Infra.ModelProtocolRenderContext.ModelProtocolContract]:
             """Validate existing authored signatures before extending their holder.
 
             Returns:
@@ -8843,12 +8843,12 @@ class FlextInfraUtilitiesModelsProtocol:
                 ValueError: An authored contract has an incompatible signature.
 
             """
-            missing: list[p.Infra.ModelProtocolRenderContext.ModelProtocolContract] = []
+            missing: list[m.Infra.ModelProtocolRenderContext.ModelProtocolContract] = []
             protocol_base = self.qualified_name(
                 self.project, "Protocol", module_name="typing"
             ).get_object()
             for contract in cast(
-                Sequence[m.Infra.ModelProtocolRenderContext.ModelProtocolContract],
+                Sequence[m.Infra.ModelProtocolRenderContextModelProtocolContract],
                 context.contracts,
             ):
                 present = holder.get_attributes().get(contract.name)

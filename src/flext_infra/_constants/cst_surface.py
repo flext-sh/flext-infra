@@ -60,6 +60,7 @@ class FlextInfraConstantsCst:
         Pass = libcst.Pass
         SetComp = libcst.SetComp
         SimpleStatementLine = libcst.SimpleStatementLine
+        SimpleStatementSuite = libcst.SimpleStatementSuite
         SimpleString = libcst.SimpleString
         Tuple = libcst.Tuple
         TypeAlias = libcst.TypeAlias

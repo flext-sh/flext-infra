@@ -400,7 +400,7 @@ class FlextInfraUtilitiesLazyInitPlan:
         pkg_dir: Path,
         *,
         namespace: bool,
-    ) -> p.Infra.LazyInitPlan:
+    ) -> m.Infra.LazyInitPlan:
         """Decide one package's initializer after its children are planned.
 
         ``namespace`` marks a declared repository namespace, which stays
