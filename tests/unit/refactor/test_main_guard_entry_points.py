@@ -1,0 +1,67 @@
+"""A script entry point called by a main guard is never a removal candidate.
+
+Copyright (c) 2026 FLEXT Team. All rights reserved.
+SPDX-License-Identifier: MIT
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from flext_infra.refactor import FlextInfraRefactorCensus
+from flext_infra.workspace import FlextInfraRopeWorkspace
+from tests import c, m, tm, u
+
+
+class TestsFlextInfraMainGuardEntryPoints:
+    """Validate the entry-point admission of the public census surface."""
+
+    @staticmethod
+    def _item(path: Path, name: str) -> m.Infra.Object:
+        """Build one zero-reference object anchored at ``path``.
+
+        Returns:
+            The census object with collected, empty reference evidence.
+
+        """
+        return m.Infra.Object(
+            name=name,
+            kind="function",
+            file_path=str(path),
+            line=1,
+            project="demo",
+            module_name=path.stem,
+            payload_fingerprint="same",
+            reference_evidence_collected=True,
+            references_count=0,
+        )
+
+    @staticmethod
+    def test_main_guard_entry_point_is_not_unused(tmp_path: Path) -> None:
+        """The guard executes the entry point, so it is never proven unused."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        path = package / "script.py"
+        path.write_text(
+            "def main() -> None:\n"
+            "    pass\n"
+            "\n"
+            "def helper() -> None:\n"
+            "    pass\n"
+            "\n"
+            "if __name__ == '__main__':\n"
+            "    main()\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        with FlextInfraRopeWorkspace.open_workspace(root) as workspace:
+            source_project = workspace.rope_project
+            guarded = FlextInfraRefactorCensus.unused(
+                TestsFlextInfraMainGuardEntryPoints._item(path, "main"),
+                source_project=source_project,
+            )
+            plain = FlextInfraRefactorCensus.unused(
+                TestsFlextInfraMainGuardEntryPoints._item(path, "helper"),
+                source_project=source_project,
+            )
+
+        tm.that(guarded, eq=False)
+        tm.that(plain, eq=True)

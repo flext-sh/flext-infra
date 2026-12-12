@@ -12,6 +12,7 @@ from flext_infra import c, m, p, t
 from flext_infra._utilities import FlextInfraUtilitiesPythonModel
 from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntime
 from flext_infra._utilities._rope._analysis import (
+    FlextInfraUtilitiesRopeAnalysisAstHelpers,
     FlextInfraUtilitiesRopeAnalysisSourceScan,
 )
 
@@ -246,6 +247,41 @@ class FlextInfraUtilitiesRopeAnalysisExports:
             ):
                 guards.append((fragment.start, fragment.end))
         return tuple(guards)
+
+    @classmethod
+    def main_guard_entry_names(
+        cls,
+        module: t.Infra.RopeNativeParsedModule,
+    ) -> frozenset[str]:
+        """Return every name called inside an ``if __name__ == "__main__"`` guard.
+
+        A script entry point is executed by the guard, never by an
+        in-repository caller, so a zero reference count never makes it a
+        removal candidate.
+
+        Returns:
+            Every called name inside a main-guard region.
+
+        Raises:
+            TypeError: If the module does not carry the source-module contract.
+
+        """
+        if not isinstance(module, p.Infra.RopeSourceModule):
+            msg = "main-guard query requires the source module contract"
+            raise TypeError(msg)
+        guards = cls._native_main_guards(module)
+        if not guards:
+            return frozenset()
+        helper = FlextInfraUtilitiesRopeAnalysisAstHelpers
+        names: set[str] = set()
+        for node in helper.walk_ast_nodes(module.get_ast()):
+            span = helper.node_span_offsets(module.source_code, node)
+            if span is None or not any(start <= span[0] < end for start, end in guards):
+                continue
+            called = helper.name_of(getattr(node, "func", None))
+            if called:
+                names.add(called)
+        return frozenset(names)
 
     @staticmethod
     def public_export_names_source(

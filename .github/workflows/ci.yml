@@ -165,7 +165,38 @@ jobs:
       # where `if: failure()` can observe the verb they diagnose.
       # Copyright (c) 2026 Datacosmos. All rights reserved.
       # SPDX-License-Identifier: MIT
-      # Revision 2026-12-01.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
+      # Revision 2026-12-12.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
+      # Keep slow Make contracts out of the general lane. Reuse this job's
+      # checkout and tools for the affected PRs only.
+      - name: Verify changed Make provisioning contracts
+        if: ${{ success() && github.event_name == 'pull_request' }}
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          MAKE_CONTRACTS: >-
+            tests/unit/codegen/makefile_bootstrap_soundness_tests.py::TestsFlextInfraMakefileBootstrapSoundness::test_every_native_sync_clears_the_caller_environment
+            tests/unit/codegen/mise_lock_publish_tests.py::TestsFlextInfraMiseLockPublish::test_publication_honors_git_boolean_without_touching_excluded_lock
+            tests/unit/codegen/test_codegen_make_environment.py::TestsFlextInfraCodegenMakeEnvironment::test_derived_workspace_paths_ignore_foreign_redirection
+            tests/unit/codegen/test_codegen_make_member_runtime.py::TestsFlextInfraCodegenMakeMemberRuntime::test_ambiguous_attachment_rejects_the_runtime
+            tests/unit/codegen/test_codegen_make_upgrade.py::TestsFlextInfraCodegenMakeUpgrade::test_nonexecuting_modes_leave_provisioning_untouched
+            tests/unit/codegen/test_codegen_make_verb_contract.py::TestsFlextInfraCodegenMakeVerbContract::test_help_reads_the_unhooked_catalog_once
+            tests/unit/codegen/test_workspace_root_setup_submodules.py::TestsFlextInfraWorkspaceRootSetupSubmodules::test_setup_treats_governed_paths_as_literals
+            tests/unit/codegen/test_workspace_root_setup_submodules.py::TestsFlextInfraWorkspaceRootSetupSubmodules::test_setup_rejects_repeated_management_before_initializing
+            tests/unit/codegen/test_codegen_catalog_extensions.py::TestsFlextInfraCodegenCatalogExtensions::test_setup_provisions_only_and_check_owns_conformance
+            tests/unit/codegen/test_utility_facade_projection.py::TestsFlextInfraUtilityFacadeProjection::test_type_facade_imports_its_owner_through_the_family_package
+        run: |
+          set -f
+          set -- Makefile .envrc .github/ci-custom-post-steps.yml
+          set -- "$@" src/flext_infra/codegen/_conform/scaffold_plan.py
+          set -- "$@" tests/unit/codegen/_utility_facade_projection/planning.py
+          for node in $MAKE_CONTRACTS; do set -- "$@" "${node%%::*}"; done
+          if git diff --quiet "$PR_BASE" HEAD -- "$@"; then
+            echo "Make provisioning unchanged"
+            exit 0
+          else
+            result=$?
+            if [ "$result" -ne 1 ]; then exit "$result"; fi
+          fi
+          make tests TESTS="$MAKE_CONTRACTS"
       # A manual dispatch is the explicit opt-in for the full native test
       # inventory. The complete checker phase is the operator-reserved
       # on-demand local form and never runs in CI (operator 2026-12-01).

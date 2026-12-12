@@ -90,6 +90,21 @@ class FlextInfraUtilitiesPydanticCensus:
                     line,
                 ) in FlextInfraUtilitiesRopePydantic.literals(workspace, path)
             ),
+            fields=tuple(
+                m.Infra.PydanticFieldCensus(
+                    package=cls._package(path),
+                    owner=owner,
+                    name=name,
+                    annotation=annotation,
+                    described=described,
+                    file_path=path,
+                    generated=cls._generated(sources[path]),
+                )
+                for path in sorted(sources)
+                for owner, name, annotation, described in (
+                    FlextInfraUtilitiesRopePydantic.field_facts(workspace, path)
+                )
+            ),
             rebuilds=tuple(
                 m.Infra.PydanticRebuildCensus(
                     package=cls._package(path),

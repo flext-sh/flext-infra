@@ -12,6 +12,7 @@ from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 from pathlib import Path
 
 from flext_infra import c, m, p, u
+from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
 
 class FlextInfraRefactorCensusObjects:
@@ -65,6 +66,10 @@ class FlextInfraRefactorCensusObjects:
     def unused(item: p.Infra.Object, *, source_project: p.Infra.RopeProject) -> bool:
         """Report a public object with collected evidence of zero references.
 
+        A reference from any surface, tests and examples included, proves the
+        object used: production reachability counts stay separate, but removal
+        requires the all-surface evidence to be empty.
+
         Returns:
             Whether the object is proven unused and is no pytest entry point.
 
@@ -73,9 +78,13 @@ class FlextInfraRefactorCensusObjects:
             item.reference_evidence_collected
             and not item.is_facade_member
             and item.references_count == 0
+            and not item.all_reference_sites
             and not item.name.startswith("_")
             and not FlextInfraRefactorCensusObjects._is_pytest_entry_point(item)
             and not FlextInfraRefactorCensusObjects._is_published_export(
+                item, source_project=source_project
+            )
+            and not FlextInfraRefactorCensusObjects._is_main_guard_entry_point(
                 item, source_project=source_project
             )
         )
@@ -119,13 +128,43 @@ class FlextInfraRefactorCensusObjects:
         return False
 
     @staticmethod
+    def _is_main_guard_entry_point(
+        item: p.Infra.Object,
+        *,
+        source_project: p.Infra.RopeProject,
+    ) -> bool:
+        """Keep script entry points called by an ``if __name__ == "__main__"`` guard.
+
+        The guard executes the entry point, so a zero reference count never
+        makes it a removal candidate - the same admission pytest entry points
+        receive.
+
+        Returns:
+            Whether the object is called inside a main guard.
+
+        """
+        if item.kind not in {"function", "class"}:
+            return False
+        module = source_project.get_pymodule(
+            source_project.get_resource(
+                Path(item.file_path)
+                .relative_to(Path(source_project.root.real_path))
+                .as_posix(),
+            ),
+        )
+        return item.name in FlextInfraUtilitiesRopeAnalysis.main_guard_entry_names(
+            module,
+        )
+
+    @staticmethod
     def _is_pytest_entry_point(item: p.Infra.Object) -> bool:
         """Return whether the object is a pytest entry point in a test module.
 
-        Pytest discovers ``test_*`` callables in test modules and executes
-        them without any in-repository reference, so a zero reference count
-        never makes one a removal candidate: census apply would otherwise
-        delete the tests it is asked to validate.
+        Pytest discovers test callables AND fixtures by name in test
+        modules and executes them without any in-repository reference, so a
+        zero reference count never makes a public one a removal candidate:
+        census apply would otherwise delete the tests or fixtures it is asked
+        to validate. Private helpers stay removable.
 
         Returns:
             Whether the object is a pytest entry point in a test module.
@@ -133,7 +172,7 @@ class FlextInfraRefactorCensusObjects:
         """
         return (
             item.kind in {"class", "function", "method"}
-            and item.name.startswith(c.Infra.NAMESPACE_PYTEST_MODULE_PREFIX)
+            and not item.name.startswith("_")
             and u.Infra.pytest_test_module(Path(item.file_path))
         )
 

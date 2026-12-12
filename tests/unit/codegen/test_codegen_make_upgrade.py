@@ -37,6 +37,76 @@ class TestsFlextInfraCodegenMakeUpgrade:
         tm.fail(environment.exists())
 
     @staticmethod
+    @c.Tests.MARK.parametrize("profile", list(c.Infra.MakeProfile))
+    def test_nonexecuting_modes_leave_provisioning_untouched(
+        tmp_path: Path,
+        profile: c.Infra.MakeProfile,
+    ) -> None:
+        """Simulated public provisioning leaves no acquisition or child effects."""
+        root, _ = u.Tests.render_make_environment(
+            tmp_path,
+            profile,
+            bootstrap=True,
+            shape=u.Tests.MakeEnvironmentShape(project_name=c.Infra.PKG_ROOT)
+            if profile is c.Infra.MakeProfile.WORKSPACE
+            else None,
+        )
+        environment = {
+            **u.Tests.cold_mise_environment(tmp_path),
+            "HOME": str(tmp_path),
+            "https_proxy": "http://127.0.0.1:9",
+            "HTTPS_PROXY": "http://127.0.0.1:9",
+            "NO_PROXY": "",
+            "no_proxy": "",
+        }
+        (root / c.Infra.CUSTOM_MAKE_FILENAME).write_text(
+            "stop-before-provision:\n\t@exit 23\n", encoding=c.DEFAULT_ENCODING
+        )
+        before = {path: path.lstat().st_mtime_ns for path in tmp_path.rglob("*")}
+        ci = config.Infra.codegen.make.ci
+        denied = tm.ok(
+            u.Tests.run_isolated_make(
+                ["-n", "upg"],
+                cwd=root,
+                env={**environment, ci.remote_variable: ci.remote_value},
+            )
+        )
+        tm.that(denied.outcome.raw_return_code, eq=2)
+        tm.that(denied.stderr, has="Resolution and member propagation are forbidden")
+        for verb in ("setup", "upg"):
+            stopped = tm.ok(
+                u.Tests.run_isolated_make(
+                    ["-j2", "stop-before-provision", verb], cwd=root, env=environment
+                )
+            )
+            tm.that(stopped.outcome.raw_return_code, eq=2)
+            tm.that(stopped.stderr, has="stop-before-provision")
+            tm.that(
+                {path: path.lstat().st_mtime_ns for path in tmp_path.rglob("*")},
+                eq=before,
+            )
+            for mode, expected in (
+                ("-n", 0),
+                ("--touch", 0),
+                ("-kq", 1),
+                ("MAKEFLAGS=--dry", 0),
+            ):
+                result = tm.ok(
+                    u.Tests.run_isolated_make([mode, verb], cwd=root, env=environment)
+                )
+                tm.that(
+                    result.outcome.raw_return_code,
+                    eq=expected,
+                    msg=result.stdout + result.stderr,
+                )
+                if mode in {"-n", "MAKEFLAGS=--dry"}:
+                    tm.that(result.stdout, has=verb)
+                tm.that(
+                    {path: path.lstat().st_mtime_ns for path in tmp_path.rglob("*")},
+                    eq=before,
+                )
+
+    @staticmethod
     def test_setup_installs_dependencies_before_invoking_installed_infra(
         generated_make_template: tuple[c.Infra.MakeProfile, Path],
     ) -> None:

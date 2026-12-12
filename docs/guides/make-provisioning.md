@@ -1,0 +1,328 @@
+# Make provisioning and inventory
+
+Revision 2026-12-12.8 · 2026-12-12 · Marlon Costa <marlon.costa@datacosmos.com.br> · Datacosmos
+
+This is the producer change record for the [FLEXT integration runbook](https://github.com/flext-sh/flext/pull/829).
+It applies to outputs rendered from this revision. A member still pinned to
+another Infra revision retains its previous behavior. See the
+[execution context](execution-context.md) for runtime ownership and
+[Make commands](make-commands.md) for the command catalog.
+
+## What to change and where
+
+| Entry point | Owner under `src/flext_infra/` | Invariant and observable result |
+| --- | --- | --- |
+| Plain `make`, `make help` | `templates/project/base/Makefile.j2` | Use the loaded catalog directly. An explicit pre, replacement or post hook keeps the existing dispatcher and order. A help request can still read Git metadata. |
+| `make check OPTIONS=Y` and equivalent contracts | Same template and verb definitions in `config/codegen.yaml` | No tool acquisition or project activation. Do not implement a second argument parser in a wrapper. |
+| `make setup` and `make upg` | Same Make template | Guard nonexecuting modes before reaching recursive recipes. Preserve CI authorization, physical owner checks, normal jobserver propagation and explicit setup. |
+| Setup and lock publication | `templates/project/base/submodule_setup_recipe.j2` | One shared Git reader. A missing manifest means no members. The upgrade root still participates. Preserve initialized and excluded checkouts. |
+| Runtime ownership | `templates/project/base/runtime_context_recipe.j2` | Batch path lookup for Make and direnv. Prove physical identity. Keep runtime attachment separate from the upgrade participation flag. |
+| Installation | `config/codegen.yaml`, `templates/project/base/Makefile.j2` and generated `.envrc` | Keep acquisition separate from activation. Reconcile the selected runtime once per install recipe with frozen inputs. Keep the dependency update in the upgrade path. |
+| Release guard | `templates/project/base/.github/workflows/release-plan.yml.j2` | Restore the existing key and run the guard on PRs. Reuse the upstream restore-only policy from PR 3130. Preserve deferred bytecode only for hosted release metadata jobs. |
+
+Regenerate projections at the producer. Do not patch individual generated
+Makefiles. Keep custom actions in the supported local extension. The direct
+catalog path depends on the existing detection of explicitly declared targets.
+A hook generated dynamically outside that contract needs a separate test.
+
+## Admission and failure behavior
+
+1. GNU Make may run recursive recipes in simulation modes. For the two public
+   provisioning verbs, `-n` shows the operation, `-q` reports pending work
+   (exit 1) and `-t` must leave the checkout untouched. A simultaneous
+   command-line override of both native flag channels fails closed for these
+   verbs. Prefer `OPTIONS=Y` for a contract. Arbitrary included makefiles,
+   other verbs and mixed invocations can still execute independently.
+2. The shared fragment asks Git once for paths and once for normalized
+   booleans per inventory read. Missing flags participate. A false value
+   excludes the path. Malformed booleans, duplicate keys or paths, whitespace
+   in paths and unsafe relative components abort the reader. Preserve the
+   distinction between no matching key and a Git error. Keep paths compatible
+   with the existing space-separated Make interface. This reader is a native
+   bootstrap subset, not a replacement for project-level validation.
+3. Setup queries actual checkout status and initializes only absent governed
+   members. Upgrade requires them to exist. Each stage re-reads membership
+   across mutation boundaries. The two Git queries are separate reads, not
+   a transaction. Serialize writers when the manifest, locks or environment
+   may change. Never reuse the result across worktrees or revisions.
+4. A digest of lock, root metadata, interpreter and arguments cannot prove
+   what remains installed. Old `.flext-setup-sync` markers are ignored. No
+   deletion, extra check before sync or second environment is needed. A warm
+   installation now pays for native reconciliation. Measure that cost separately.
+   Frozen synchronization does not establish lock freshness, repair every
+   corrupted file or select new versions. Keep the independent lock check.
+5. Strip inherited selectors at the same policy source as other native
+   environment overrides. This change covers `UV_NO_SOURCES_PACKAGE`,
+   `UV_NO_DEV`, `UV_NO_GROUP`, `UV_NO_DEFAULT_GROUPS`, `UV_NO_EDITABLE`,
+   `UV_NO_INSTALL_PROJECT`, `UV_NO_INSTALL_WORKSPACE` and `UV_NO_INSTALL_LOCAL`.
+   Retain user transport and cache configuration according to the existing policy.
+6. Declare action-only helper targets phony. A file named like a helper must
+   never suppress a requested build. Resolve Ruff directories only on demand.
+   Repeated use by a custom recipe may still expand the directory probe again.
+
+## Mixed goals and attached members
+
+GNU Make normalizes the flags before secondary expansion. Defer choosing
+the provisioning prerequisite until then. Test both `MAKEFLAGS=--dry` and
+`MAKEFLAGS=-Otarget`. A substring search of unparsed arguments confused
+normal output options with touch mode and missed abbreviated long options.
+The ordinary and maintenance handlers retain the recursive prefix.
+
+When a single invocation names several goals including setup or upgrade,
+conditionally serialize that Make process. A named prerequisite restriction
+would still permit sibling goals to overlap. Preserve explicit keep-going
+behavior. A single goal and unrelated multi-goal commands retain normal
+scheduling. This is local to one Make process. Concurrent shells, editors,
+worktrees sharing a Mise data directory and independent agents still need
+coordination before they write the same resource. Avoid mixing provisioning
+and checks in automated calls. In particular, updating dependencies is a
+separate authorized operation.
+
+The bootstrap reader still asks Git for a superproject, reads paths with the
+existing configuration syntax and compares filesystem identity. It now reads
+all matching path records once. Disable pathname expansion and split records
+only on newlines in the isolated shell. Reject duplicate keys or two names
+claiming the same physical member. Keep the Git error when reading fails.
+A linked worktree without a superproject keeps its own runtime. Do not infer
+permission to upgrade a checkout from its ability to use the workspace.
+The supported manifest uses single-line entries. Broader path support needs
+a record-safe transport through Git, Make, the shell and the native reader.
+
+## Evidence and reproducibility
+
+Base [3c2b376](https://github.com/flext-sh/flext-infra/commit/3c2b376fc7bc43f5fcc7cfe18699eab9075e948b).
+The [integration update](https://github.com/flext-sh/flext-infra/pull/3130)
+at [9ee49fd](https://github.com/flext-sh/flext-infra/commit/9ee49fd65f17b9041aaebfcd2aa5725df59179e7)
+already supplies the restore-only release guard and the cache writer tests.
+Keep those upstream files unchanged. Repeat the probes against this base.
+The timing sample below predates the integration update.
+A second 31-pair help sample after that update measured 32.36 and 16.56 ms.
+All six hosted and self-hosted bytecode cases matched the upstream policy
+in both rendered contexts. The release guard remained byte-identical.
+Local Linux probes used GNU Make 4.4.1, Git 2.56.1 and uv 0.13.13.
+Jinja with a reconstructed Infra context reproduced the previous Makefile,
+direnv file and release guard byte for byte before rendering the changes.
+This checks template behavior independently of the packaged generator.
+Require native convergence and CI separately.
+
+| Experiment | Baseline | Candidate | Scope |
+| --- | --- | --- | --- |
+| Default, help and two contract selectors for each of 18 verbs | 38 outputs | Same stdout and stderr | Standalone Make in an isolated Git repository |
+| Plain help, 31 interleaved pairs | 12 Git starts, median 29.73 ms | 6 starts, 15.18 ms | Make process wall time, no hooks |
+| Inventory for 31 declared paths, 25 interleaved pairs | 32 Git config starts, 36.71 ms | 2 starts, 4.59 ms | Extracted upgrade reader, identical selected list, no network or locks |
+| Member positions 1, 4 and 31 | 2, 5 and 32 Git config calls | 1 each | Real local submodules, standalone and workspace template contexts, 7 total Git starts each after batching |
+| Two goals under `-j2`, no downloader available | Both writers attempted acquisition | Only the first attempted it, both still attempted with `-k` | Inverted goal order tested too, no successful installation claimed |
+| Remove one distribution after a second setup | Setup returned 0, native check returned 1 | Both returned 0 | Offline fixture with real wheels and the rendered sync fragment, same lock bytes |
+| File named `_builtin_build_artifacts` | Make reported up to date | Recipe visible in dry run | Planning only, no artifact build |
+
+Use two disposable checkouts with the same interpreter, filesystem and
+configuration. Warm both before timing. Alternate the order and report the
+sample count, medians and process counts. Trace outside the checkout using
+`GIT_TRACE2_EVENT` on a separate untimed run. Count start events, restricting
+to `config` for the isolated inventory. Never publish raw trace arguments.
+Do not extrapolate these small samples to a complete upgrade or a CI bill.
+
+The final local matrix exercised 72 nonexecuting cases in each of two
+rendered contexts. Each had 26 positive controls that reached acquisition
+with the downloader intentionally unavailable. These controls prove dispatch,
+not a completed install. For the three attached positions, compare
+`make check OPTIONS=Y` with the isolated bootstrap expression from the
+rendered direnv file. Exercise ordered pre, replacement and post help hooks,
+renamed sections, missing and malformed declarations, a duplicate claimant
+and a detached linked worktree. Keep the approval tests on real platforms.
+
+### Verification sequence
+
+- Render the standalone, attached and workspace cases. Check the second
+  generator pass for a clean diff. Inspect the workflow events, cache paths,
+  action versions and job permissions. A release PR should restore only.
+- In disposable roots run `make help`, `make setup OPTIONS=Y`, then each
+  provisioning goal separately with `-n`, `-q` and `-t`. Compare the tree,
+  HOME, tool state, hook output and exit codes. Test a conflicting file and
+  pre, replacement and post hooks. Retain failure if the runtime is absent
+  for a hook that requires it.
+- Run the real Git fixtures with absent, initialized, dirty and opted-out
+  members. Repeat with invalid booleans and duplicate declarations. Assert
+  unchanged locks and checkout state on reader failure. Compare the inventory
+  with the Python declarations on the supported subset.
+- In a disposable provisioned fixture repeat setup, uninstall one fixture
+  distribution using its own interpreter and run setup again. Assert installed
+  metadata from the real post-setup hook and compare lock bytes. Repeat with
+  each selector above, then a malformed lock that must fail.
+- Run the codegen tests below including slow cases. Run `make check` and
+  `make tests`. Use `make check-full` and `make tests-full` for promotion.
+  Reserve ordinary `make upg` for an authorized dependency change in a
+  disposable lane. It can change locks and member manifests.
+
+The regression tests, including the existing cache and bytecode tests, live in `tests/unit/codegen/`.
+
+| Contract | Files |
+| --- | --- |
+| Simulation, help and public selectors | `test_codegen_make_upgrade.py`, `test_codegen_make_verb_contract.py` |
+| Inherited environment and recovery | `makefile_bootstrap_soundness_tests.py`, `test_codegen_make_environment.py`, `test_codegen_setup_submodules.py` |
+| Attached runtime | `test_codegen_make_member_runtime.py` |
+| Initialization and publication | `test_workspace_root_setup_submodules.py`, `mise_lock_publish_tests.py` |
+| Hosted bytecode and cache writer | `toolchain_make_tests.py`, `test_ci_tool_cache_reuse.py`, `test_ci_integration_branch_triggers.py` |
+
+### Selecting the provisioning regressions
+
+The default PR suite excludes slow cases. Its pass count alone cannot
+certify a change to provisioning. The Infra project extension in
+[`ci-custom-post-steps.yml`](../../.github/ci-custom-post-steps.yml) owns
+one explicit selection of slow node IDs. Keep those IDs there when moving
+tests. The generated workflow mirrors the extension. Do not add new jobs,
+a second checkout or a second installation to execute this selection.
+
+On a PR, compare the checked-out merge result with the event base SHA.
+Watch the rendered Makefile, direnv file, extension, scaffold planner,
+facade planning cases and the test modules derived from each selector.
+Pass the paths as separate arguments. With [Git diff](https://git-scm.com/docs/git-diff),
+exit 0 skips the test process, 1 selects the contracts and other errors
+fail the step. Quote the list in one `make tests TESTS="$MAKE_CONTRACTS"`
+invocation. Each pytest run owns its own timestamped JUnit receipt under
+`.reports/tests/`. Compare the executed node IDs across both receipts.
+This extension is specific to Infra. No downstream project should inherit
+these test paths.
+
+**Selection is not execution.** A [pytest collection hook](https://docs.pytest.org/en/stable/reference/reference.html#pytest.hookspec.pytest_collection_modifyitems)
+can still deselect an explicit node. Count the expanded parameter cases in
+the job. The CI fixture exclusions in `tests/conftest.py` and
+`src/flext_infra/config/tooling.yaml` also apply to a manual CI run of
+`make tests-full`. Run the external installation case on a provisioned
+developer machine outside CI, in an isolated checkout with registry access.
+
+```sh
+make tests TESTS='tests/unit/codegen/test_codegen_setup_submodules.py::TestsFlextInfraCodegenSetupSubmodules::test_setup_is_repeatable_without_gitmodules'
+```
+
+The `resolved_make_templates` fixture obtains its own dependency locks via
+`make upg`. Keep that operation in its disposable roots. Check for the
+specific test name and a pass in the receipt. A skipped or deselected case
+leaves that installation claim open.
+
+**Why generation matters.** The
+[first targeted run](https://github.com/flext-sh/flext-infra/actions/runs/48967898382/job/150611783151)
+passed 2,419 primary cases and then stopped at an occupied
+`FixtureProjectModelsConfig` binding in both activation cases. A new
+facade entered composition before receiving its generated-file marker.
+In `codegen/_conform/scaffold_plan.py`, use the existing
+`_mark_facade_seeds` for both absent-file seeding and immediate stem
+composition. Restrict it to catalog facades with no previous content.
+Preserve the regular binding checks in Rope. Make tests read the published
+Makefile when the fixture already generated it.
+
+Exercise the full scaffold through `test_codegen_catalog_extensions.py`.
+In the type facade test, import the provider from the fixture module that
+actually defines it. An authored name collision must fail. An alias must
+survive a second render and import in a fresh interpreter. Both projections
+must leave the original file bytes untouched before publication.
+
+The installation test proves three states. Check installed metadata after
+a normal setup, repeat setup without changing the lock and remove the
+fixture distribution. Require the isolated environment's interpreter to
+observe [PackageNotFoundError](https://docs.python.org/3/library/importlib.metadata.html#exception-importlib.metadata.PackageNotFoundError)
+before asking setup to repair it. A successful uninstall that only printed
+a warning about an absent package is insufficient proof.
+
+The [next run](https://github.com/flext-sh/flext-infra/actions/runs/48968719888/job/150614385382)
+exposed an invalid precondition in the Mise publication fixture. Its root
+has no tools. [Mise 2026.12.1](https://github.com/jdx/mise/blob/v2026.12.1/src/cli/lock.rs#L1446-L1501)
+can leave an empty target without a lock. Seed a prior version-3 root lock
+for native migration. Require the publication message, equality of root
+and included bytes, and the original excluded bytes. Retain process output
+on failure. Never fabricate a missing production lock.
+
+The Git fixture declares a managed path named `flext-cor[e]` and excludes
+`flext-core`. Both refer to the same local source commit. The original
+recipe selected both checkouts. Disabling shell expansion does not disable
+Git pathspec matching. Use [literal pathspecs](https://git-scm.com/docs/git#Documentation/git.txt---literal-pathspecs)
+for both the status query and the update. Keep the option local to the
+two commands. Require the declared package and an untouched excluded
+checkout. No external clone or package index is needed for this test.
+
+### Runtime and profile controls
+
+The [third targeted run](https://github.com/flext-sh/flext-infra/actions/runs/48969271112/job/150616106222)
+confirmed the authored collision and alias controls. It also exposed
+a missing workspace precondition on help hooks. A parent runtime passed
+explicitly on the command line can serve its child project. An unrelated
+root must fail before a help hook executes. Environment variables cannot
+select that session runtime. Apply the existing workspace prerequisite
+only on hooked help. Plain help retains its direct catalog path.
+
+A workspace-shaped member without an Infra supplier refuses provisioning
+during Makefile parsing. Keep that refusal intact. Use the configured
+workspace root distribution when exercising simulated provisioning and
+the ordinary standalone distribution for the other profile. Check the
+negative member case in `test_make_gen_root_contract.py` separately.
+
+The [fourth targeted run](https://github.com/flext-sh/flext-infra/actions/runs/48969869618/job/150617994585)
+passed native lock publication but exposed a second context source.
+Pytest collection uses the CI token before each test fixture runs.
+The existing test-scoped environment fixture must also isolate the
+configured runner signal. Make independently detects GitHub Actions
+even after the approval token is cleared. Exercise both contracts in each
+profile. Explicit runner detection must reject `make -n upg` before any
+recipe. Inside the local test scenario, verify all simulated flags and
+unchanged files. Keep approval, collection and deployment contexts intact.
+
+The [next run](https://github.com/flext-sh/flext-infra/actions/runs/48970410993/job/150619688427)
+passed both simulation profiles. The explicit session case reached its
+final assertion and tried to rediscover a Git owner from a directory that
+only hosts a runtime. Compare all environment paths to the selected root
+plus the configured environment directory. No new Git election belongs
+in that assertion. Keep the independent checkout and runtime checks.
+
+An additional offline experiment with the combined catalog and producer
+used 25 interleaved warm samples. The old digest shortcut took a median
+5.15 ms, frozen synchronization 44.19 ms and check-before-sync 9.10 ms.
+The shortcut returned success after the distribution was removed.
+A metadata lookup still raised `PackageNotFoundError`. Frozen sync restored
+version 0.0.1 without changing the lock. After deleting an installed
+module's bytecode, the check-before-sync variant left it absent. The
+single compiled sync restored it. Keep these tradeoffs separate from
+end-to-end workflow measurements.
+
+## Promotion and reversal
+
+First integrate a verified producer revision. Then align the consuming
+workspace pin and its dependency inputs in a separate change. Regenerate all
+owned surfaces with that revision and run the same checks on a standalone
+consumer, a workspace and a linked member. Compare selected gates, exit codes,
+outputs and cold and warm time. Preserve the current CI checkout until member
+coverage and locked dependency equivalence have independent evidence.
+A change to checkout scope needs reconciliation with the
+[workspace ADR](https://github.com/flext-sh/flext/blob/3013c44a0f41823dbca717e589e79b89620c9987/docs/architecture/adr/038-reproducible-setup-runtime.md).
+
+Stop on drift, lost coverage, a changed lock during setup, an unexpected
+writer or a failed guard. Revert the consumer pin and projections together.
+Revert the producer change separately if its contract is responsible. Keep
+the failed report and never discard unrelated work or remove a shared cache.
+
+## Sources and revision history
+
+- [GNU Make execution modes](https://www.gnu.org/software/make/manual/make.pdf#page=123)
+  and [phony targets](https://www.gnu.org/software/make/manual/html_node/Phony-Targets.html).
+- [Git config](https://git-scm.com/docs/git-config) and
+  [submodule status and update](https://git-scm.com/docs/git-submodule).
+- [uv synchronization](https://docs.astral.sh/uv/concepts/projects/sync/),
+  [environment settings](https://docs.astral.sh/uv/reference/environment/)
+  and [cache behavior](https://docs.astral.sh/uv/concepts/cache/).
+- [Mise lockfiles](https://mise.jdx.dev/dev-tools/mise-lock.html) and
+  [GitHub cache access](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching).
+- 2026-12-12.8 · Marlon Costa · Verified session paths against the elected
+  root without repeated repository discovery in the test.
+- 2026-12-12.7 · Marlon Costa · Isolated runner detection inside tests
+  and added explicit checks that CI rejects simulated upgrades.
+- 2026-12-12.6 · Marlon Costa · Applied the workspace prerequisite to help
+  hooks, corrected the workspace simulation fixture and measured warm repair.
+- 2026-12-12.5 · Marlon Costa · Traced CI selection and receipt boundaries,
+  fixed first-generation ownership and retained authored collision controls.
+- 2026-12-12.4 · Marlon Costa · Restricted Git to literal submodule paths,
+  strengthened the repair proof and connected selected slow tests to CI.
+- 2026-12-12.3 · Marlon Costa · Reused the integrated cache policy, removed
+  duplicate producer changes and kept the hosted bytecode conditions.
+- 2026-12-12.2 · Marlon Costa · Added mixed-goal scheduling, normalized
+  flags, attached checkout discovery and repeated the measurements.
+- 2026-12-12.1 · Marlon Costa · Recorded the producer changes, bounded
+  measurements, regression coverage and consumer admission criteria.

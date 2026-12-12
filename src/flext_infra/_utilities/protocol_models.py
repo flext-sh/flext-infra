@@ -1177,9 +1177,6 @@ class FlextInfraUtilitiesModelsProtocol:
                 The package directory, its name and the grouped declarations, or
                 None when source declares no model layout.
 
-            Raises:
-                ValueError: A discovered model module has no native binding.
-
             """
             self.source_field_cache.clear()
             layout = self.source_layout()
@@ -1208,8 +1205,15 @@ class FlextInfraUtilitiesModelsProtocol:
                         *source_path.relative_to(models_root).with_suffix("").parts,
                     ))
                     if self.project.find_module(model_module) is None:
-                        message = f"native model module absent: {model_module}"
-                        raise ValueError(message)
+                        # A file under _models that the package's import tree
+                        # does not expose has no projection owner; it is
+                        # reported and skipped, never a reason to abort the
+                        # whole census.
+                        u.Cli.warning(
+                            "protocol inventory skips a non-importable "
+                            f"model module: {model_module}",
+                        )
+                        continue
                     tree = ast.parse(
                         self.project.source_text(source_path), filename=str(source_path)
                     )
