@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import os
 import sys
 import tarfile
 import zipfile
@@ -680,56 +681,67 @@ class TestsFlextInfraCodegenPackagedDataWheel:
         self._prepare_runtime(root)
         tm.fail((root / c.PYPROJECT_FILENAME).exists())
         tm.fail((root / declared_file).exists())
-        tm.ok(TestsFlextInfraConformSupport.conform_in_workspace(request, workspace))
-        tm.ok((root / declared_file).is_file())
-        u.Tests.trust_mise_declaration(root)
-        directory = Path(declared_file).parent.as_posix()
-        tm.that(
-            u.Tests.toml_mapping(self._wheel_target(root)["sources"]).get(directory),
-            eq=f"{project.package_name}/{directory}",
-        )
-        wheel_dir = tmp_path / "scaffold-artifacts"
-        tm.ok(
-            u.Cli.run(
-                [
-                    "uv",
-                    "build",
-                    "--project",
-                    str(root),
-                    "--wheel",
-                    "--out-dir",
-                    str(wheel_dir),
-                ],
-                m.Cli.RunRequest(cwd=root),
-            ).map(lambda _: True),
-        )
-        wheel = next(wheel_dir.glob("*.whl"))
-        manifest = root / declared_file
-        with zipfile.ZipFile(wheel) as archive:
-            tm.that(
-                archive.read(f"{project.package_name}/{declared_file}"),
-                eq=manifest.read_bytes(),
+        # The scaffold renders its own Mise declaration; like the fixture
+        # checkout's, it is trusted by path through Mise's native setting.
+        trusted = os.pathsep.join(
+            filter(
+                None,
+                (
+                    u.Infra.env_value("MISE_TRUSTED_CONFIG_PATHS"),
+                    str(root / c.Infra.MISE_TOML_FILENAME),
+                ),
             )
-        consumer_root = tmp_path / "scaffold-consumer"
-        consumer_root.mkdir()
-        consumer = tm.ok(
-            u.Cli.run(
-                [
-                    sys.executable,
-                    "-c",
-                    (
-                        "import sys\n"
-                        "from pathlib import Path\n"
-                        "from importlib.resources import files\n"
-                        f"sys.path.insert(0, {str(wheel)!r})\n"
-                        f"import {project.package_name} as package\n"
-                        "payload = files(package).joinpath("
-                        f"{declared_file!r}).read_bytes()\n"
-                        f"print(payload == Path({str(manifest)!r}).read_bytes())\n"
-                    ),
-                ],
-                m.Cli.RunRequest(check=False, cwd=consumer_root),
-            ),
         )
-        tm.that(u.Cli.process_succeeded(consumer.outcome), eq=True, msg=consumer.stderr)
-        tm.that(consumer.stdout.strip(), eq="True")
+        with u.Tests.env_vars_context({"MISE_TRUSTED_CONFIG_PATHS": trusted}):
+            tm.ok(TestsFlextInfraConformSupport.conform_in_workspace(request, workspace))
+            tm.ok((root / declared_file).is_file())
+            directory = Path(declared_file).parent.as_posix()
+            tm.that(
+                u.Tests.toml_mapping(self._wheel_target(root)["sources"]).get(directory),
+                eq=f"{project.package_name}/{directory}",
+            )
+            wheel_dir = tmp_path / "scaffold-artifacts"
+            tm.ok(
+                u.Cli.run(
+                    [
+                        "uv",
+                        "build",
+                        "--project",
+                        str(root),
+                        "--wheel",
+                        "--out-dir",
+                        str(wheel_dir),
+                    ],
+                    m.Cli.RunRequest(cwd=root),
+                ).map(lambda _: True),
+            )
+            wheel = next(wheel_dir.glob("*.whl"))
+            manifest = root / declared_file
+            with zipfile.ZipFile(wheel) as archive:
+                tm.that(
+                    archive.read(f"{project.package_name}/{declared_file}"),
+                    eq=manifest.read_bytes(),
+                )
+            consumer_root = tmp_path / "scaffold-consumer"
+            consumer_root.mkdir()
+            consumer = tm.ok(
+                u.Cli.run(
+                    [
+                        sys.executable,
+                        "-c",
+                        (
+                            "import sys\n"
+                            "from pathlib import Path\n"
+                            "from importlib.resources import files\n"
+                            f"sys.path.insert(0, {str(wheel)!r})\n"
+                            f"import {project.package_name} as package\n"
+                            "payload = files(package).joinpath("
+                            f"{declared_file!r}).read_bytes()\n"
+                            f"print(payload == Path({str(manifest)!r}).read_bytes())\n"
+                        ),
+                    ],
+                    m.Cli.RunRequest(check=False, cwd=consumer_root),
+                ),
+            )
+            tm.that(u.Cli.process_succeeded(consumer.outcome), eq=True, msg=consumer.stderr)
+            tm.that(consumer.stdout.strip(), eq="True")

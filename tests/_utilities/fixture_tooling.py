@@ -22,7 +22,6 @@ from tests import c, config, m, p, t, tm
 from tests._utilities import (
     TestsFlextInfraUtilitiesGit,
     TestsFlextInfraUtilitiesHermeticGit,
-    TestsFlextInfraUtilitiesWorkspaceEnv,
 )
 
 
@@ -708,7 +707,15 @@ class TestsFlextInfraUtilitiesToolingFixture:
             destination = root / relative
             destination.parent.mkdir(parents=True, exist_ok=True)
             _ = shutil.copy2(source, destination)
-        TestsFlextInfraUtilitiesWorkspaceEnv.trust_mise_declaration(root)
+        reader = tm.ok(
+            u.Infra.managed_mise_self(tm.not_none(u.Infra.project_root(Path(__file__))))
+        )
+        tm.ok(
+            u.Cli.run(
+                (str(reader), "trust", str(root / c.Infra.MISE_TOML_FILENAME)),
+                m.Cli.RunRequest(cwd=root),
+            ).map(lambda _: True)
+        )
 
     @staticmethod
     def write_executable(path: Path, body: str) -> None:

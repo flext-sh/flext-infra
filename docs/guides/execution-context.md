@@ -5174,7 +5174,11 @@ A reusable call passes `inputs.ref` and keeps its caller's
 matrix groups runs by workflow, event and ref without accessing a PR number.
 
 The shared `_fragments/toolchain_cache_paths.j2` manifest selects the immediate
-children of the uv and Mise directories before excluding `git-v*` and `shims`.
+children of the uv and Mise directories before excluding `git-v*` and `shims`,
+then re-selects `git-v*/db`: the locked Git objects stay cached for fixtures
+that materialize locked sources offline, while working-tree checkouts do not.
+A warm cache can install a locked Git dependency from its built wheel without
+fetching it, so the objects must travel with the cache.
 The [Actions cache resolver](https://github.com/actions/cache/blob/55cc8345863c7cc4c66a329aec7e433d2d1c52a9/dist/save-only/index.js#L43322)
 disables implicit descendants. Its [archive step](https://github.com/actions/cache/blob/55cc8345863c7cc4c66a329aec7e433d2d1c52a9/dist/save-only/index.js#L94082)
 passes the matched paths to tar. A matched parent would recursively archive even
