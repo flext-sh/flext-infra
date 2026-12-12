@@ -16,6 +16,7 @@ import ast
 import hashlib
 from collections.abc import Generator, Mapping, MutableMapping, Sequence
 from contextlib import ExitStack, contextmanager
+from functools import cache
 from pathlib import Path
 from typing import ClassVar
 
@@ -155,6 +156,7 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
 
         """
         discover = FlextInfraUtilitiesProjectDiscovery.discover_python_files
+        declared = frozenset(plan.path for plan in declared_files)
         with cls.workspace_candidate_project(
             root,
             declared_files=declared_files,
@@ -165,7 +167,13 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
             yield (
                 project,
                 {
-                    path: project.source_text(path)
+                    path: (
+                        project.source_text(path)
+                        if path in declared
+                        else cls._unchanged_source_text(
+                            path, cls._source_stamp(path)
+                        )
+                    )
                     for scope in sorted({path.resolve() for path in project_roots})
                     or (root.resolve(),)
                     for path in discover(
@@ -177,6 +185,33 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
                     )
                 },
             )
+
+    @staticmethod
+    def _source_stamp(path: Path) -> tuple[int, int]:
+        """Return the content stamp of one source file.
+
+        Returns:
+            The modification time in nanoseconds and the size in bytes.
+
+        """
+        stat = path.stat()
+        return (stat.st_mtime_ns, stat.st_size)
+
+    @staticmethod
+    @cache
+    def _unchanged_source_text(path: Path, stamp: tuple[int, int]) -> str:
+        """Read one source once per content state across the whole run.
+
+        ``stamp`` is ``(mtime_ns, size)`` of the file when it was listed, so a
+        changed file is a new key and a declared (overlaid) file never enters
+        this cache.
+
+        Returns:
+            The file's decoded source.
+
+        """
+        del stamp
+        return path.read_text(encoding=c.DEFAULT_ENCODING)
 
     @classmethod
     @contextmanager
