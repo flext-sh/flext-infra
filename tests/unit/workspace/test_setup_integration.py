@@ -179,6 +179,10 @@ class TestsFlextInfraSetupIntegration:
             tm.that(process.outcome.raw_return_code, eq=0, msg=process.stderr)
         content = hook.read_bytes()
         tm.that(content.count(c.Infra.SETUP_HOOK_BEGIN), eq=1)
+        # One hooks directory serves every worktree: the section names no
+        # runner and resolves the invoking checkout's own pinned prek.
+        runner = tm.ok(u.Infra.managed_mise_binary(c.Infra.SETUP_PREK_TOOL, root))
+        tm.that(content, lacks=runner.as_posix().encode(c.DEFAULT_ENCODING))
         tm.ok(content.endswith(foreign))
         tm.ok(os.access(hook, os.X_OK))
         tm.fail(backup.exists())
