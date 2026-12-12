@@ -3092,6 +3092,12 @@ The import extractor's own coverage receipt must report a positive, unambiguous
 executed file count over all roots. Empty source trees and exclusions that prevent
 all execution therefore remain failures even when the native findings array is
 empty.
+The dependency repair changes requirement lists, which are resolution metadata,
+so only `make upg` runs it (`check run --gate-set upg`, over the freshly installed
+environment, before the non-upgrading relock of the same pass). The `make check`
+fix phase never selects it, and every check phase first runs the read-only
+`workspace verify-lock`, which names `make upg` when the lock is stale (FLEXT
+ADR-030 amendment 2026-12-12).
 Repairs receive the elected interpreter's import suppliers and its native lock
 through typed injection. Missing or ambiguous suppliers remain native findings;
 installed package names never establish applicability. Metadata election uses the
