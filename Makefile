@@ -120,7 +120,7 @@ VERB_CONTRACT := $(filter 1 TRUE Y YES true y yes True Yes,$(OPTIONS) $(HELP))
 # Capture the selected approval mode before any project-owned include.
 ifeq ($(strip $(CI)),Y)
 override APPROVAL_CONTEXT := Y
-ifneq ($(filter $(if $(VERB_CONTRACT),,upg) _upg%,$(MAKECMDGOALS)),)
+ifneq ($(filter $(if $(VERB_CONTRACT),,upg) _upg% _provision-upg,$(MAKECMDGOALS)),)
 ifneq ($(GITHUB_EVENT_NAME)/$(GITHUB_JOB)/$(GITHUB_WORKFLOW_REF),issue_comment/infra-maintenance/$(GITHUB_REPOSITORY)/.github/workflows/ci.yml@$(GITHUB_REF))
 $(error Resolution and member propagation are forbidden in CI)
 endif
@@ -276,11 +276,20 @@ git_root="$(GIT_DISCOVERY_ROOT)"; \
 attached="$$(git -C "$${git_root}" rev-parse --show-superproject-working-tree)"; \
 if [ -n "$${attached}" ] && [ -f "$${attached}/pyproject.toml" ]; then \
 	attached="$$(cd "$${attached}" && pwd -P)"; \
-	member_keys="$$(git -C "$${attached}" config --file .gitmodules --name-only --get-regexp '^submodule\..*\.path$$')"; \
-	for member_key in $${member_keys}; do \
-		member_path="$$(git -C "$${attached}" config --file .gitmodules --get "$${member_key}")"; \
-		if [ "$${attached}/$${member_path}" -ef "$${git_root}" ]; then printf '%s\n' "$${attached}"; exit 0; fi; \
+	member_entries="$$(git -C "$${attached}" config --file .gitmodules --get-regexp '^submodule\..*\.path$$')"; \
+	set -f; nl=$$(printf '\n_'); IFS=$${nl%_}; \
+	member_keys=""; matched=""; \
+	for entry in $${member_entries}; do \
+		key=$${entry%%.path *}; member_path=$${entry#*.path }; \
+		case "$${key}" in (submodule.*) ;; (*) printf 'ERROR: malformed submodule entry\n' >&2; exit 2 ;; esac; \
+		case "$${IFS}$${member_keys}$${IFS}" in (*"$${IFS}$${key}$${IFS}"*) printf 'ERROR: duplicate submodule path key: %s\n' "$${key}" >&2; exit 2 ;; esac; \
+		member_keys="$${member_keys}$${IFS}$${key}"; \
+		if [ "$${attached}/$${member_path}" -ef "$${git_root}" ]; then \
+			if [ -n "$${matched}" ]; then printf 'ERROR: ambiguous attached member: %s\n' "$${git_root}" >&2; exit 2; fi; \
+			matched=$${attached}; \
+		fi; \
 	done; \
+	if [ -n "$${matched}" ]; then printf '%s\n' "$${matched}"; exit 0; fi; \
 	printf 'ERROR: attached runtime has no original member declaration: %s\n' "$${git_root}" >&2; exit 2; \
 fi; \
 printf '%s\n' "$${project_root}")
@@ -912,25 +921,21 @@ $(addprefix _activated-,$(PROFILE_VERBS_HOOKED)): _activated-%: _builtin_require
 endif
 
 
-# GNU Make executes whole + recipes even under -n, -q and -t. Show the
-# public operation without entering an installer, hook or recursive child.
-# Read only the short option cluster, never long options or assignments.
-override PROVISION_FLAGS := $(firstword -$(MAKEFLAGS))
-ifeq ($(origin MAKEFLAGS),command line)
-# A command-line assignment can hide the native flags. MFLAGS still carries
-# the original cluster. The assignment itself can enable an additional mode.
-override PROVISION_FLAGS := $(filter-out --%,$(firstword $(MFLAGS)) $(if $(findstring =,$(firstword $(MAKEFLAGS))),,$(firstword $(MAKEFLAGS))) $(filter -%,$(MAKEFLAGS)))
-override PROVISION_MODES := $(filter --dry-run --just-print --recon --touch --question,$(MAKEFLAGS))
-else
-override PROVISION_MODES :=
+# A writer shares the runtime with its sibling goals. Preserve request order
+# only for mixed provisioning invocations. Submakes retain their jobserver.
+ifneq ($(and $(filter setup upg,$(MAKECMDGOALS)),$(word 2,$(MAKECMDGOALS))),)
+.NOTPARALLEL:
 endif
-ifeq ($(origin MAKEFLAGS)/$(origin MFLAGS),command line/command line)
-setup upg:
-	$(error Cannot verify provisioning mode with both MAKEFLAGS and MFLAGS overridden)
-else ifneq ($(strip $(PROVISION_MODES) $(foreach flag,n q t,$(findstring $(flag),$(PROVISION_FLAGS)))),)
-setup upg: _builtin_require_workspace
-	@$(call VERB_HELP_LINE,$@)
+
+# GNU Make executes whole + recipes under -n, -q and -t. Select the public
+# operation after Make has normalized its flags, before any recursive child.
+ifeq ($(origin MAKEFLAGS),command line)
+override PROVISION_FLAGS = $(filter-out --% -I% -O%,$(firstword $(MFLAGS)))
 else
+override PROVISION_FLAGS = $(firstword -$(MAKEFLAGS))
+endif
+override PROVISION_SIMULATED = $(strip $(foreach flag,n q t,$(findstring $(flag),$(PROVISION_FLAGS))))
+.PHONY: _provision-setup _provision-upg
 # `setup` keeps its own recipe (it must not require the environment it is about
 # to build), but it still runs the pre-/post-setup lifecycle hooks so a project
 # declaring them in the custom handler surface is actually honoured.
@@ -938,7 +943,7 @@ else
 ifeq ($(PROJECT_ROOT),$(RUNTIME_ROOT))
 
 .PHONY: _setup_trust _setup_provision
-setup: _setup_trust
+_provision-setup: _setup_trust
 	+@$(HOST_MISE_SCOPE) $(SELF_MAKE) _setup_provision
 _setup_trust: _builtin_require_workspace
 	+@set -eu; \
@@ -951,7 +956,7 @@ _setup_trust: _builtin_require_workspace
 _setup_provision: _bootstrap_setup_tools
 
 else
-setup: _builtin_require_workspace
+_provision-setup: _builtin_require_workspace
 	+@"$(SELF_MAKE_EXECUTABLE)" --no-print-directory -C "$(RUNTIME_ROOT)" -f "$(RUNTIME_ROOT)/Makefile" setup
 	@$(if $(filter Y,$(CI)),:,$(DIRENV) allow "$(PROJECT_ROOT)")
 endif
@@ -962,14 +967,21 @@ endif
 # operation to their physical workspace owner before resolving anything.
 ifeq ($(PROJECT_ROOT),$(RUNTIME_ROOT))
 
-upg: _builtin_require_workspace _upg_toolchain
+_provision-upg: _builtin_require_workspace _upg_toolchain
 	+@$(SELF_MAKE) _upg_lifecycle
 
 else
-upg: _builtin_require_workspace
+_provision-upg: _builtin_require_workspace
 	+@"$(SELF_MAKE_EXECUTABLE)" --no-print-directory -C "$(RUNTIME_ROOT)" -f "$(RUNTIME_ROOT)/Makefile" upg
 endif
 
+ifeq ($(origin MAKEFLAGS)/$(origin MFLAGS),command line/command line)
+setup upg:
+	$(error Cannot verify provisioning mode with both MAKEFLAGS and MFLAGS overridden)
+else
+.SECONDEXPANSION:
+setup upg: $$(if $$(PROVISION_SIMULATED),_builtin_require_workspace,_provision-$$@)
+	@$(if $(PROVISION_SIMULATED),$(call VERB_HELP_LINE,$@))
 endif
 
 # Attached members delegate the same operation to their physical workspace owner

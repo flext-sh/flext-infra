@@ -1,6 +1,6 @@
 # Make provisioning and inventory
 
-Revision 2026-12-12.1 · 2026-12-12 · Marlon Costa <marlon.costa@datacosmos.com.br> · Datacosmos
+Revision 2026-12-12.2 · 2026-12-12 · Marlon Costa <marlon.costa@datacosmos.com.br> · Datacosmos
 
 This is the producer change record for the [FLEXT integration runbook](https://github.com/flext-sh/flext/pull/829).
 It applies to outputs rendered from this revision. A member still pinned to
@@ -16,6 +16,7 @@ another Infra revision retains its previous behavior. See the
 | `make check OPTIONS=Y` and equivalent contracts | Same template and verb definitions in `config/codegen.yaml` | No tool acquisition or project activation. Do not implement a second argument parser in a wrapper. |
 | `make setup` and `make upg` | Same Make template | Guard nonexecuting modes before reaching recursive recipes. Preserve CI authorization, physical owner checks, normal jobserver propagation and explicit setup. |
 | Setup and lock publication | `templates/project/base/submodule_setup_recipe.j2` | One shared Git reader. A missing manifest means no members. The upgrade root still participates. Preserve initialized and excluded checkouts. |
+| Runtime ownership | `templates/project/base/runtime_context_recipe.j2` | Batch path lookup for Make and direnv. Prove physical identity. Keep runtime attachment separate from the upgrade participation flag. |
 | Installation | `config/codegen.yaml`, `templates/project/base/Makefile.j2` and generated `.envrc` | Keep acquisition separate from activation. Reconcile the selected runtime once per install recipe with frozen inputs. Keep the dependency update in the upgrade path. |
 | Release guard | `templates/project/base/.github/workflows/release-plan.yml.j2` | Restore the existing key and run the guard on PRs. The removed save step was ineligible on this event. No measured upload or billing reduction follows from its removal. |
 
@@ -59,6 +60,34 @@ A hook generated dynamically outside that contract needs a separate test.
    never suppress a requested build. Resolve Ruff directories only on demand.
    Repeated use by a custom recipe may still expand the directory probe again.
 
+## Mixed goals and attached members
+
+GNU Make normalizes the flags before secondary expansion. Defer choosing
+the provisioning prerequisite until then. Test both `MAKEFLAGS=--dry` and
+`MAKEFLAGS=-Otarget`. A substring search of unparsed arguments confused
+normal output options with touch mode and missed abbreviated long options.
+The ordinary and maintenance handlers retain the recursive prefix.
+
+When a single invocation names several goals including setup or upgrade,
+conditionally serialize that Make process. A named prerequisite restriction
+would still permit sibling goals to overlap. Preserve explicit keep-going
+behavior. A single goal and unrelated multi-goal commands retain normal
+scheduling. This is local to one Make process. Concurrent shells, editors,
+worktrees sharing a Mise data directory and independent agents still need
+coordination before they write the same resource. Avoid mixing provisioning
+and checks in automated calls. In particular, updating dependencies is a
+separate authorized operation.
+
+The bootstrap reader still asks Git for a superproject, reads paths with the
+existing configuration syntax and compares filesystem identity. It now reads
+all matching path records once. Disable pathname expansion and split records
+only on newlines in the isolated shell. Reject duplicate keys or two names
+claiming the same physical member. Keep the Git error when reading fails.
+A linked worktree without a superproject keeps its own runtime. Do not infer
+permission to upgrade a checkout from its ability to use the workspace.
+The supported manifest uses single-line entries. Broader path support needs
+a record-safe transport through Git, Make, the shell and the native reader.
+
 ## Evidence and reproducibility
 
 Base [3c2b376](https://github.com/flext-sh/flext-infra/commit/3c2b376fc7bc43f5fcc7cfe18699eab9075e948b).
@@ -71,8 +100,10 @@ Require native convergence and CI separately.
 | Experiment | Baseline | Candidate | Scope |
 | --- | --- | --- | --- |
 | Default, help and two contract selectors for each of 18 verbs | 38 outputs | Same stdout and stderr | Standalone Make in an isolated Git repository |
-| Plain help, 31 interleaved pairs | 12 Git starts, median 32.22 ms | 6 starts, 16.74 ms | Make process wall time, no hooks |
+| Plain help, 31 interleaved pairs | 12 Git starts, median 29.73 ms | 6 starts, 15.18 ms | Make process wall time, no hooks |
 | Inventory for 31 declared paths, 25 interleaved pairs | 32 Git config starts, 36.71 ms | 2 starts, 4.59 ms | Extracted upgrade reader, identical selected list, no network or locks |
+| Member positions 1, 4 and 31 | 2, 5 and 32 Git config calls | 1 each | Real local submodules, standalone and workspace template contexts, 7 total Git starts each after batching |
+| Two goals under `-j2`, no downloader available | Both writers attempted acquisition | Only the first attempted it, both still attempted with `-k` | Inverted goal order tested too, no successful installation claimed |
 | Remove one distribution after a second setup | Setup returned 0, native check returned 1 | Both returned 0 | Offline fixture with real wheels and the rendered sync fragment, same lock bytes |
 | File named `_builtin_build_artifacts` | Make reported up to date | Recipe visible in dry run | Planning only, no artifact build |
 
@@ -82,6 +113,15 @@ sample count, medians and process counts. Trace outside the checkout using
 `GIT_TRACE2_EVENT` on a separate untimed run. Count start events, restricting
 to `config` for the isolated inventory. Never publish raw trace arguments.
 Do not extrapolate these small samples to a complete upgrade or a CI bill.
+
+The final local matrix exercised 72 nonexecuting cases in each of two
+rendered contexts. Each had 26 positive controls that reached acquisition
+with the downloader intentionally unavailable. These controls prove dispatch,
+not a completed install. For the three attached positions, compare
+`make check OPTIONS=Y` with the isolated bootstrap expression from the
+rendered direnv file. Exercise ordered pre, replacement and post help hooks,
+renamed sections, missing and malformed declarations, a duplicate claimant
+and a detached linked worktree. Keep the approval tests on real platforms.
 
 ### Verification sequence
 
@@ -112,6 +152,7 @@ The regression tests live in `tests/unit/codegen/`.
 | --- | --- |
 | Simulation, help and public selectors | `test_codegen_make_upgrade.py`, `test_codegen_make_verb_contract.py` |
 | Inherited environment and recovery | `makefile_bootstrap_soundness_tests.py`, `test_codegen_make_environment.py`, `test_codegen_setup_submodules.py` |
+| Attached runtime | `test_codegen_make_member_runtime.py` |
 | Initialization and publication | `test_workspace_root_setup_submodules.py`, `mise_lock_publish_tests.py` |
 | Restore-only release guard | `test_ci_integration_branch_triggers.py` |
 
@@ -133,7 +174,7 @@ the failed report and never discard unrelated work or remove a shared cache.
 
 ## Sources and revision history
 
-- [GNU Make execution modes](https://www.gnu.org/software/make/manual/html_node/Instead-of-Execution.html)
+- [GNU Make execution modes](https://www.gnu.org/software/make/manual/make.pdf#page=123)
   and [phony targets](https://www.gnu.org/software/make/manual/html_node/Phony-Targets.html).
 - [Git config](https://git-scm.com/docs/git-config) and
   [submodule status and update](https://git-scm.com/docs/git-submodule).
@@ -142,5 +183,7 @@ the failed report and never discard unrelated work or remove a shared cache.
   and [cache behavior](https://docs.astral.sh/uv/concepts/cache/).
 - [Mise lockfiles](https://mise.jdx.dev/dev-tools/mise-lock.html) and
   [GitHub cache access](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching).
+- 2026-12-12.2 · Marlon Costa · Added mixed-goal scheduling, normalized
+  flags, attached checkout discovery and repeated the measurements.
 - 2026-12-12.1 · Marlon Costa · Recorded the producer changes, bounded
   measurements, regression coverage and consumer admission criteria.
