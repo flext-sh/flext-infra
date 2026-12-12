@@ -49,11 +49,16 @@ class TestsFlextInfraMiseToolchainRepair:
             remove_env_keys=scope.remove_env_keys,
         )
         generated = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (str(reader), "-C", str(tmp_path), "lock"),
-                cwd=tmp_path,
-                timeout=c.Infra.TIMEOUT_LONG,
-                options=options,
+                m.Cli.RunRequest.model_validate({
+                    **m.Cli.ProcessOptions.model_validate(
+                        options, from_attributes=True
+                    ).model_dump(),
+                    "cwd": tmp_path,
+                    "timeout": c.Infra.TIMEOUT_LONG,
+                    "check": False,
+                }),
             ),
         )
         tm.that(
@@ -88,7 +93,7 @@ class TestsFlextInfraMiseToolchainRepair:
         foreign.write_text("[invalid TOML\n", encoding=c.DEFAULT_ENCODING)
         before = {path: path.read_bytes() for path in (manifest, foreign)}
         repaired = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-m",
@@ -98,9 +103,10 @@ class TestsFlextInfraMiseToolchainRepair:
                     "--repository-root",
                     str(tmp_path),
                 ),
-                cwd=tmp_path,
-                timeout=c.Infra.TIMEOUT_LONG,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    cwd=tmp_path,
+                    timeout=c.Infra.TIMEOUT_LONG,
+                    check=False,
                     env={
                         **tm.not_none(options.env),
                         "MISE_OVERRIDE_CONFIG_FILENAMES": str(foreign),
@@ -129,11 +135,16 @@ class TestsFlextInfraMiseToolchainRepair:
         )
         tm.that(tm.ok(u.Infra.managed_mise_self(tmp_path, options=options)), eq=reader)
         verified = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (str(reader), "-C", str(tmp_path), "lock", "--check"),
-                cwd=tmp_path,
-                timeout=c.Infra.TIMEOUT_LONG,
-                options=options,
+                m.Cli.RunRequest.model_validate({
+                    **m.Cli.ProcessOptions.model_validate(
+                        options, from_attributes=True
+                    ).model_dump(),
+                    "cwd": tmp_path,
+                    "timeout": c.Infra.TIMEOUT_LONG,
+                    "check": False,
+                }),
             ),
         )
         tm.that(
@@ -154,7 +165,7 @@ class TestsFlextInfraMiseToolchainRepair:
         for entry in config.Infra.codegen.toolchain.tools:
             executable = tm.ok(u.Infra.managed_mise_binary(entry.name, root))
             installation = tm.ok(
-                u.Cli.run_raw(
+                u.Cli.run(
                     (
                         str(reader),
                         "-C",
@@ -162,8 +173,11 @@ class TestsFlextInfraMiseToolchainRepair:
                         "where",
                         entry.selector or entry.name,
                     ),
-                    cwd=root,
-                    timeout=c.Infra.TIMEOUT_SHORT,
+                    m.Cli.RunRequest(
+                        cwd=root,
+                        timeout=c.Infra.TIMEOUT_SHORT,
+                        check=False,
+                    ),
                 ),
             )
             tm.ok(u.Cli.process_succeeded(installation.outcome))
@@ -179,7 +193,7 @@ class TestsFlextInfraMiseToolchainRepair:
             type(settings.Infra).model_fields["toolchain_repair_tool"].validation_alias,
         )
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-m",
@@ -190,9 +204,12 @@ class TestsFlextInfraMiseToolchainRepair:
                     str(root),
                     "--dry-run",
                 ),
-                cwd=root,
-                timeout=c.Infra.TIMEOUT_SHORT,
-                options=m.Cli.ProcessOptions(env={name: c.Infra.UV}),
+                m.Cli.RunRequest(
+                    cwd=root,
+                    timeout=c.Infra.TIMEOUT_SHORT,
+                    check=False,
+                    env={name: c.Infra.UV},
+                ),
             ),
         )
         tm.that(
@@ -221,7 +238,7 @@ class TestsFlextInfraMiseToolchainRepair:
         )
         before = frozenset(root.iterdir())
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-m",
@@ -231,9 +248,10 @@ class TestsFlextInfraMiseToolchainRepair:
                     "--repository-root",
                     str(root),
                 ),
-                cwd=root,
-                timeout=c.Infra.TIMEOUT_SHORT,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    cwd=root,
+                    timeout=c.Infra.TIMEOUT_SHORT,
+                    check=False,
                     env={name: unknown} if selected else {},
                     remove_env_keys=() if selected else (name,),
                 ),
