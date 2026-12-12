@@ -53,6 +53,7 @@ class FlextInfraEnsurePackagingPhase:
         uv rebuilds a local project only when a cache key changes, and its
         defaults cover the project manifests alone, so a non-editable install
         (the ``upg`` executor) would keep a wheel built from older sources.
+        Trees are keyed without their bytecode, which imports rewrite.
 
         Returns:
             The ordered cache-key files, empty for a non-package project.
@@ -62,9 +63,16 @@ class FlextInfraEnsurePackagingPhase:
             return ()
         return (
             *c.Infra.UV_PROJECT_CACHE_KEY_FILES,
-            f"{c.Infra.DEFAULT_SRC_DIR}/**",
             *data.files,
-            *(f"{path}/**" for path in (*data.directories, *namespaces)),
+            *(
+                f"{tree}/{pattern}"
+                for tree in (
+                    c.Infra.DEFAULT_SRC_DIR,
+                    *data.directories,
+                    *namespaces,
+                )
+                for pattern in c.Infra.UV_TREE_CACHE_KEY_GLOBS
+            ),
             *(
                 ()
                 if hatch_build_hook_path is None

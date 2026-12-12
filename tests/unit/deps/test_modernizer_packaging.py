@@ -6,7 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Literal
 
 from flext_infra import FlextInfraCli
@@ -198,18 +198,38 @@ class TestsFlextInfraDepsModernizerPackaging:
         )
         # uv rebuilds a non-editable install only when a cache key changes, so
         # the package sources are keys beside uv's own manifest defaults.
+        cache_keys = {
+            str(u.Tests.toml_mapping(entry)["file"])
+            for entry in u.Tests.toml_list(
+                u.Tests.toml_table_at(manifest, c.Infra.TOOL, "uv")["cache-keys"]
+            )
+        }
         tm.that(
-            {
-                str(u.Tests.toml_mapping(entry)["file"])
-                for entry in u.Tests.toml_list(
-                    u.Tests.toml_table_at(manifest, c.Infra.TOOL, "uv")["cache-keys"]
-                )
-            },
+            cache_keys,
             eq={
                 *c.Infra.UV_PROJECT_CACHE_KEY_FILES,
-                f"{c.Infra.DEFAULT_SRC_DIR}/**",
+                *(
+                    f"{c.Infra.DEFAULT_SRC_DIR}/{pattern}"
+                    for pattern in c.Infra.UV_TREE_CACHE_KEY_GLOBS
+                ),
             },
         )
+        # Bytecode an import writes under the sources is no key, so running the
+        # package never makes uv rebuild its editable install; sources still are.
+        package_root = PurePosixPath(c.Infra.DEFAULT_SRC_DIR, primary_package)
+        for path, keyed in (
+            (package_root / "__pycache__" / "m.cpython-313.pyc", False),
+            (package_root / "__pycache__" / "m.cpython-313-pytest-9.2.0.pyc", False),
+            (package_root / "m.py", True),
+            (package_root / "py.typed", True),
+            (package_root / "templates" / "x.j2", True),
+            (package_root / "abc", True),
+        ):
+            tm.that(
+                any(path.full_match(key) for key in cache_keys),
+                eq=keyed,
+                msg=str(path),
+            )
 
         manifest_path = infra_git_repo / c.PYPROJECT_FILENAME
         header = "[tool.hatch.build.targets.sdist.force-include]\n"
