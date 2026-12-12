@@ -365,10 +365,7 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
         before = tm.ok(
             u.Cli.run(
                 command,
-                m.Cli.RunRequest.model_validate({
-                    **options.model_dump(),
-                    "cwd": project,
-                }),
+                m.Cli.RunRequest.model_validate({**dict(options), "cwd": project}),
             ),
         )
         tm.that(u.Cli.process_succeeded(before.outcome), eq=True, msg=before.stderr)
@@ -380,10 +377,7 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
         after = tm.ok(
             u.Cli.run(
                 command,
-                m.Cli.RunRequest.model_validate({
-                    **options.model_dump(),
-                    "cwd": project,
-                }),
+                m.Cli.RunRequest.model_validate({**dict(options), "cwd": project}),
             ),
         )
         tm.that(u.Cli.process_succeeded(after.outcome), eq=True, msg=after.stderr)

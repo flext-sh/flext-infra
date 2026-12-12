@@ -62,7 +62,7 @@ class FlextInfraLockIntegrityVerifier(s[bool]):
                 completed = runner.run(
                     (str(mise), "-C", str(root), "lock", operation),
                     m.Cli.RunRequest.model_validate({
-                        **options.model_dump(),
+                        **dict(options),
                         "cwd": root,
                         "timeout": c.Infra.TIMEOUT_LONG,
                         "output": c.Cli.ProcessOutputMode.INHERIT,

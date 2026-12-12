@@ -139,7 +139,7 @@ class TestsFlextInfraDepsLockIntegrity:
                     root,
                     c.Infra.TIMEOUT_LONG,
                     m.Cli.RunRequest.model_validate({
-                        **u.Infra.managed_mise_process_options(root).model_dump(),
+                        **dict(u.Infra.managed_mise_process_options(root)),
                         "cwd": root,
                         "timeout": c.Infra.TIMEOUT_LONG,
                         "output": c.Cli.ProcessOutputMode.INHERIT,
