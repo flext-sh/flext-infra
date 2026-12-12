@@ -234,22 +234,28 @@ class FlextInfraValidateFreshImport(s[bool]):
                 )
             body = "".join(
                 c.Infra.FRESH_IMPORT_EXPORT_IMPORT_CODE.format(
-                    package=plan.context.current_pkg
+                    package=plan.context.current_pkg,
+                    max_modules=config.Infra.codegen.fresh_import_max_modules,
                 )
                 + origin_code
                 + c.Infra.FRESH_IMPORT_EXPORT_RESOLVE_CODE.format(
-                    exports=tuple(plan.exports), prefix=c.Infra.PKG_ROOT
+                    exports=tuple(plan.exports),
+                    prefix=c.Infra.PKG_ROOT,
+                    removed=c.Infra.LAZY_REMOVED_NAMES,
                 )
                 for plan in owned
             )
         else:
             body = (
                 c.Infra.FRESH_IMPORT_EXPORT_IMPORT_CODE.format(
-                    package=layout.package_name
+                    package=layout.package_name,
+                    max_modules=config.Infra.codegen.fresh_import_max_modules,
                 )
                 + origin_code
                 + c.Infra.FRESH_IMPORT_EXPORT_RESOLVE_CODE.format(
-                    exports=(), prefix=c.Infra.PKG_ROOT
+                    exports=(),
+                    prefix=c.Infra.PKG_ROOT,
+                    removed=c.Infra.LAZY_REMOVED_NAMES,
                 )
             )
         return r[p.Infra.FreshImportProbe].ok(
@@ -282,10 +288,15 @@ class FlextInfraValidateFreshImport(s[bool]):
                 m.Infra.FreshImportProbe(
                     subject=package,
                     code=FlextInfraValidateFreshImport._probe_prelude()
-                    + c.Infra.FRESH_IMPORT_EXPORT_IMPORT_CODE.format(package=package)
+                    + c.Infra.FRESH_IMPORT_EXPORT_IMPORT_CODE.format(
+                        package=package,
+                        max_modules=config.Infra.codegen.fresh_import_max_modules,
+                    )
                     + origin_code
                     + c.Infra.FRESH_IMPORT_EXPORT_RESOLVE_CODE.format(
-                        exports=(), prefix=c.Infra.PKG_ROOT
+                        exports=(),
+                        prefix=c.Infra.PKG_ROOT,
+                        removed=c.Infra.LAZY_REMOVED_NAMES,
                     ),
                 ),
             )
@@ -510,11 +521,18 @@ class FlextInfraValidateFreshImport(s[bool]):
                     }
                     | {klass.__name__: klass}
                 )
-                u.type_adapter(cast(TypeForm[object], probe_subclass)).rebuild(
-                    force=True,
-                    raise_errors=True,
-                    _types_namespace=parent_namespace,
-                )
+                inheritance_error: c.PydanticSchemaGenerationError | None = None
+                try:
+                    u.type_adapter(cast(TypeForm[object], probe_subclass)).rebuild(
+                        force=True,
+                        raise_errors=True,
+                        _types_namespace=parent_namespace,
+                    )
+                except c.PydanticSchemaGenerationError as exc:
+                    # The per-field probe below rebuilds each annotation alone,
+                    # names the offending field and raises with its note; the
+                    # inheritance error is kept only when no field is to blame.
+                    inheritance_error = exc
                 fields: Mapping[str, t.FieldInfo] = vars(klass)["__pydantic_fields__"]
                 for name, info in fields.items():
                     if info.annotation is None:
@@ -581,6 +599,8 @@ class FlextInfraValidateFreshImport(s[bool]):
                             "field metadata inside an Annotated alias"
                         )
                         raise
+                if inheritance_error is not None:
+                    raise inheritance_error
         finally:
             sys.modules.pop(probe_module.__name__, None)
 
@@ -632,7 +652,7 @@ class FlextInfraValidateFreshImport(s[bool]):
                     )
                 ),
             )
-        return u.Cli.run_raw(
+        return u.Cli.run(
             [
                 str(interpreter),
                 *("-O",) * sys.flags.optimize,
@@ -640,9 +660,10 @@ class FlextInfraValidateFreshImport(s[bool]):
                 "error",
                 "-",
             ],
-            cwd=self.repository_root,
-            timeout=deadline,
-            options=m.Cli.ProcessOptions(
+            m.Cli.RunRequest(
+                check=False,
+                cwd=self.repository_root,
+                timeout=deadline,
                 env=self._workspace_import_env(source_roots),
                 input_data=source,
             ),

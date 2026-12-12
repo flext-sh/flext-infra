@@ -80,8 +80,13 @@ class FlextInfraWorkspaceRoutes:
         with u.Infra.gate_admitted(
             c.Infra.VERB_NATIVE_GATE, params.repository_root, budget
         ):
-            result = u.Cli.run_raw(
-                params.argv, cwd=params.repository_root, capture=False
+            result = u.Cli.run(
+                params.argv,
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=params.repository_root,
+                    output=c.Cli.ProcessOutputMode.INHERIT,
+                ),
             )
         if result.failure:
             return r[int].from_failure(result)
@@ -276,9 +281,15 @@ class FlextInfraWorkspaceRoutes:
         if complete and result.success:
             u.Infra.gate_repeat_record(ticket)
         # A workspace check proves every repository it covered, so each one's
-        # heavy verbs (``make mod`` in a member) read this run's health.
-        for covered in (root, *(root / member.path for member in members)):
-            u.Infra.gate_health_record(covered, "check", success=result.success)
+        # heavy verbs (``make mod`` in a member) read this run's health. The
+        # commit hook and CI cover the invoked repository only.
+        covered = (
+            (root,)
+            if params.scope == c.Infra.CodegenConformScope.SELF
+            else (root, *(root / member.path for member in members))
+        )
+        for project in covered:
+            u.Infra.gate_health_record(project, "check", success=result.success)
         return result
 
     @staticmethod
@@ -295,14 +306,17 @@ class FlextInfraWorkspaceRoutes:
             timeout or signal preserved.
 
         """
-        outcome = u.Cli.run_raw(
+        outcome = u.Cli.run(
             (c.Infra.MAKE, "-C", str(root), c.Infra.MAKE_TARGET_CONVERGE_ALL),
-            cwd=root,
-            timeout=(
-                config.Infra.gate_admission.converge.budget_seconds
-                + c.Infra.TIMEOUT_KILL_AFTER_SECONDS
+            m.Cli.RunRequest(
+                check=False,
+                cwd=root,
+                timeout=(
+                    config.Infra.gate_admission.converge.budget_seconds
+                    + c.Infra.TIMEOUT_KILL_AFTER_SECONDS
+                ),
+                output=c.Cli.ProcessOutputMode.INHERIT,
             ),
-            capture=False,
         )
         if outcome.failure:
             return r[int].from_failure(outcome)

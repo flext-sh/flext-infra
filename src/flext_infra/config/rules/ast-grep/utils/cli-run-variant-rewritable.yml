@@ -1,0 +1,60 @@
+# The shapes of a deprecated variant call (or of a `run` call still passing its
+# deprecated legacy keywords) that rewrite to `u.Cli.run` with the very same
+# behavior, so the fix never guesses:
+#
+# - `u` is bound as the plain facade name in the module (the rewrite emits `u.`);
+# - the command is the first positional argument and every other argument is a
+#   keyword, because each keyword maps onto the RunRequest field of the same
+#   name and a positional `cwd`/`timeout` has no such stable mapping;
+# - no splat (`*x`, `**x`) and no comment inside the call, because the rewrite
+#   re-joins the arguments and would drop or reorder them;
+# - `capture=` becomes the `output` stream mode (TEXT when enabled, INHERIT
+#   when disabled, the same branch when it is a runtime boolean); `options=`
+#   moves into the request
+#   because RunRequest inherits every ProcessOptions field - a literal
+#   `m.Cli.ProcessOptions(...)` made only of keywords (or empty) is unwrapped
+#   field by field, and any other expression is spread with `**dict(...)`,
+#   the same field mapping the deprecated pass-through performs;
+# - a `request=` keyword beside a legacy one is refused at runtime already
+#   (`u.Cli.run` accepts the request or the legacy keywords, never both), so
+#   the rewrite leaves it to the detection complement.
+#
+# Every other shape stays a finding of the detection complement.
+id: cli-run-variant-rewritable
+language: python
+rule:
+  all:
+    - matches: cli-run-variant-call
+    - has:
+        field: arguments
+        kind: argument_list
+        has:
+          nthChild: 1
+          not:
+            any:
+              - kind: keyword_argument
+              - kind: list_splat
+              - kind: dictionary_splat
+    - not:
+        has:
+          field: arguments
+          has:
+            any:
+              - all:
+                  - nthChild: 2
+                  - not:
+                      kind: keyword_argument
+              - kind: list_splat
+              - kind: dictionary_splat
+              - kind: comment
+              - all:
+                  - kind: keyword_argument
+                  - has:
+                      field: name
+                      regex: "^request$"
+    - inside:
+        kind: module
+        stopBy: end
+        has:
+          stopBy: end
+          matches: u-imported-from-flext

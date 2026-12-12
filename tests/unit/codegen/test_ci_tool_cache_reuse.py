@@ -1,4 +1,4 @@
-"""Verify ci.yml reuses the declared tool caches and saves them on failure.
+"""Verify CI publishes the declared tool caches and consumers only restore.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -35,8 +35,8 @@ class TestsFlextInfraCiToolCacheReuse:
         save = named["Save tool caches"]
         tm.that(restore.get("uses"), eq=f"{cache.repository}/restore@{cache.version}")
         tm.that(save.get("uses"), eq=f"{cache.repository}/save@{cache.version}")
-        # A failing gate must still warm the next run.
-        tm.ok("always()" in str(save.get("if")))
+        tm.that(save["if"], has="github.ref_name == '0.12.0-dev'")
+        tm.that(steps[-1], eq=save)
         restore_with = u.Cli.JSON_MAPPING_ADAPTER.validate_python(restore["with"])
         save_with = u.Cli.JSON_MAPPING_ADAPTER.validate_python(save["with"])
         restore_paths = str(restore_with["path"]).split()
@@ -52,3 +52,28 @@ class TestsFlextInfraCiToolCacheReuse:
         # refuses as unmanaged and warns once per tool).
         tm.that(str(save_with["path"]).split(), eq=restore_paths)
         tm.ok("!~/.local/share/mise/shims" in restore_paths)
+
+    @staticmethod
+    @c.Tests.MARK.parametrize(
+        "workflow",
+        ["docs.yml.j2", "release-plan.yml.j2", "release.yml.j2"],
+    )
+    def test_consumer_workflows_only_restore_tool_caches(workflow: str) -> None:
+        """A cold lock must not make Docs and Release compete with CI."""
+        codegen = config.Infra.codegen
+        spec = u.Tests.Ci.workflow_spec(
+            dist="cache-consumer",
+            make_profile=c.Infra.MakeProfile.STANDALONE,
+            repository_branch="dev",
+            ci_trigger_branches=("dev", "main"),
+        )
+        template = (
+            u.Infra.codegen_templates_root(codegen)
+            / "base"
+            / c.Infra.GITHUB_WORKFLOWS_RELATIVE_PATH
+            / workflow
+        )
+        rendered = tm.ok(u.Cli.template_render(template, spec))
+        cache = codegen.github_actions["cache"]
+        tm.that(rendered, has=f"{cache.repository}/restore@{cache.version}")
+        tm.that(rendered, lacks=f"{cache.repository}/save@")

@@ -66,6 +66,32 @@ class TestsFlextInfraSemanticPublication:
         tm.ok(not (facade / "module.py").exists())
 
     @staticmethod
+    def test_source_campaign_captures_scenario_data_in_its_closed_observation(
+        tmp_path: Path,
+    ) -> None:
+        """A scenario-data module in the planning view is captured before it is read."""
+        root, _package = u.Tests.create_lazy_init_workspace(tmp_path)
+        u.Tests.provision_checkout(root)
+        u.Tests.provision_runtime_environment(root)
+        scenario = root / "tests" / "fixtures" / "scenario" / "expected.py"
+        tm.ok(u.Cli.ensure_dir(scenario.parent))
+        tm.ok(
+            u.Cli.atomic_write_text_file(
+                scenario,
+                '"""Scenario data."""\nVALUE = 1\n',
+            ),
+        )
+        with u.Infra.codemod_workspace_snapshot(root) as snapshot:
+            seed = tm.ok(
+                codemod.FlextInfraCodemodSemanticApply.build_source_plan(
+                    root,
+                    snapshot=snapshot,
+                )
+            )
+        captured = {state.path for state in seed.candidate.inputs}
+        tm.that(scenario.resolve() in captured, eq=True)
+
+    @staticmethod
     @c.Tests.MARK.parametrize(
         "destination_kind",
         ["data-only", "module", "package", "namespace", "nested-namespace", "invalid"],

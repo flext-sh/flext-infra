@@ -46,16 +46,8 @@ class TestsFlextInfraLazyInitHelpers:
         tmp_path: Path,
     ) -> None:
         """Publish real root declarations through the inline lazy contract."""
-        repository_root, package_root = u.Tests.demo_lazy_init_workspace(tmp_path)
-        u.Tests.write_lazy_init_namespace_module(
-            package_root / "models.py",
-            class_name="FlextModelsDemo",
-            alias="m",
-            docstring="Models.",
-        )
-
-        tm.that(u.Tests.run_lazy_init(repository_root), eq=0)
-        init_content = u.Tests.generated_init(package_root)
+        repository_root, package_root = u.Tests.LazyInit.demo_models_workspace(tmp_path)
+        init_content = u.Tests.LazyInit.generated(repository_root, package_root)
         exports_content = u.Tests.generated_init(package_root)
 
         tm.that(init_content, has="import install_lazy_exports")
@@ -150,19 +142,10 @@ class TestsFlextInfraLazyInitHelpers:
             encoding=c.DEFAULT_ENCODING,
         )
 
-        tm.that(u.Tests.run_lazy_init(repository_root), eq=0)
-        generated = u.Tests.generated_init(package_root)
-        with u.Infra.facade_source_project(repository_root) as (project, _sources):
-            native = u.Infra.require_source_module(
-                project.get_pymodule(
-                    project.get_resource(
-                        (package_root / c.Infra.INIT_PY)
-                        .relative_to(repository_root)
-                        .as_posix()
-                    )
-                )
-            )
-            has_all, exports = u.Tests.extract_lazy_init_exports(native)
+        generated = u.Tests.LazyInit.generated(repository_root, package_root)
+        has_all, exports = u.Tests.LazyInit.native_exports(
+            repository_root, package_root
+        )
 
         tm.ok(has_all)
         tm.that(exports, eq=("FlextDemoConstants", "FlextDemoLazy", "c"))
@@ -190,8 +173,7 @@ class TestsFlextInfraLazyInitHelpers:
             alias="m",
         )
 
-        tm.that(u.Tests.run_lazy_init(repository_root), eq=0)
-        generated = u.Tests.generated_init(package_root)
+        generated = u.Tests.LazyInit.generated(repository_root, package_root)
 
         # The prior projection is never an ABI
         # owner; regeneration converges it to declarations that still exist.
@@ -214,8 +196,7 @@ class TestsFlextInfraLazyInitHelpers:
             encoding=c.DEFAULT_ENCODING,
         )
 
-        tm.that(u.Tests.run_lazy_init(repository_root), eq=0)
-        exports_content = u.Tests.generated_init(package_root)
+        exports_content = u.Tests.LazyInit.generated(repository_root, package_root)
         public_exports = exports_content.split(
             "_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {",
             maxsplit=1,
@@ -252,8 +233,7 @@ class TestsFlextInfraLazyInitHelpers:
             encoding=c.DEFAULT_ENCODING,
         )
 
-        tm.that(u.Tests.run_lazy_init(repository_root), eq=0)
-        generated = u.Tests.generated_init(package_root)
+        generated = u.Tests.LazyInit.generated(repository_root, package_root)
         tm.that(generated, lacks="_DIRECT_IMPORTS")
         tm.that(generated, lacks="FlextDemoConversion")
 
@@ -301,8 +281,7 @@ class TestsFlextInfraLazyInitHelpers:
             encoding=c.DEFAULT_ENCODING,
         )
 
-        tm.that(u.Tests.run_lazy_init(repository_root), eq=0)
-        generated = u.Tests.generated_init(package_root)
+        generated = u.Tests.LazyInit.generated(repository_root, package_root)
 
         tm.that(generated, lacks="FlextModelsDemoBase")
         tm.that(generated, lacks="._models.base")
@@ -324,8 +303,7 @@ class TestsFlextInfraLazyInitHelpers:
             encoding=c.DEFAULT_ENCODING,
         )
 
-        tm.that(u.Tests.run_lazy_init(repository_root), eq=0)
-        exports_content = u.Tests.generated_init(package_root)
+        exports_content = u.Tests.LazyInit.generated(repository_root, package_root)
 
         tm.that(exports_content, has='"FlextDemo"')
         tm.that(exports_content, has='"demo"')
@@ -362,8 +340,7 @@ class TestsFlextInfraLazyInitHelpers:
             docstring="Models.",
         )
 
-        tm.that(u.Tests.run_lazy_init(repository_root), eq=0)
-        exports_content = u.Tests.generated_init(package_root)
+        exports_content = u.Tests.LazyInit.generated(repository_root, package_root)
 
         tm.that(exports_content, lacks='"services"')
         child_content = u.Tests.generated_init(child_dir)
@@ -384,8 +361,7 @@ class TestsFlextInfraLazyInitHelpers:
             alias="m",
         )
 
-        tm.that(u.Tests.run_lazy_init(repository_root), eq=0)
-        first = u.Tests.generated_init(package_root)
+        first = u.Tests.LazyInit.generated(repository_root, package_root)
         tm.that(u.Tests.run_lazy_init(repository_root, check_only=True), eq=0)
 
         tm.that(u.Tests.generated_init(package_root), eq=first)
@@ -420,10 +396,7 @@ class TestsFlextInfraLazyInitHelpers:
             encoding=c.DEFAULT_ENCODING,
         )
 
-        tm.that(u.Tests.run_lazy_init(repository_root), eq=0)
-        init_content = tests_root.joinpath(c.Infra.INIT_PY).read_text(
-            encoding=c.DEFAULT_ENCODING,
-        )
+        init_content = u.Tests.LazyInit.generated(repository_root, tests_root)
         # Lazy inits cover EVERY python surface (src, tests, examples,
         # scripts): the tests root is a generated PEP 562 facade too.
         tm.that(init_content, has="install_lazy_exports(")
@@ -486,8 +459,7 @@ class TestsFlextInfraLazyInitHelpers:
             encoding=c.DEFAULT_ENCODING,
         )
 
-        tm.that(u.Tests.run_lazy_init(repository_root), eq=0)
-        init_content = u.Tests.generated_init(package_root)
+        init_content = u.Tests.LazyInit.generated(repository_root, package_root)
         exports_content = u.Tests.generated_init(package_root)
 
         tm.that(init_content, lacks="_LAZY_MODULES")
@@ -499,17 +471,9 @@ class TestsFlextInfraLazyInitHelpers:
         ruff_ordered_aliases = ("c", "d", "e", "h", "m", "p", "r", "s", "t", "u", "x")
         for alias_name in ruff_ordered_aliases:
             tm.that(init_content, has=f'    "{alias_name}": ')
-        with u.Infra.facade_source_project(repository_root) as (project, _sources):
-            native = u.Infra.require_source_module(
-                project.get_pymodule(
-                    project.get_resource(
-                        (package_root / c.Infra.INIT_PY)
-                        .relative_to(repository_root)
-                        .as_posix()
-                    )
-                )
-            )
-            has_all, public_exports = u.Tests.extract_lazy_init_exports(native)
+        has_all, public_exports = u.Tests.LazyInit.native_exports(
+            repository_root, package_root
+        )
         tm.ok(has_all)
         # __all__ follows RUF022; dependency order remains
         # exclusively in the static facade imports.
@@ -549,8 +513,7 @@ class TestsFlextInfraLazyInitHelpers:
             encoding=c.DEFAULT_ENCODING,
         )
 
-        tm.that(u.Tests.run_lazy_init(repository_root), eq=0)
-        generated = u.Tests.generated_init(package_root)
+        generated = u.Tests.LazyInit.generated(repository_root, package_root)
         exports = u.Tests.generated_init(package_root)
         entries, _refs = u.Infra.lazy_import_mapping_source(exports)
         tm.that(dict(entries).get("flext_cli", ()), has="r")
@@ -659,8 +622,7 @@ class TestsFlextInfraLazyInitHelpers:
                 encoding=c.DEFAULT_ENCODING,
             )
 
-            tm.that(u.Tests.run_lazy_init(repository_root), eq=0)
-            generated = u.Tests.generated_init(package_root)
+            generated = u.Tests.LazyInit.generated(repository_root, package_root)
             entries, _refs = u.Infra.lazy_import_mapping_source(generated)
             sources = dict(entries)
 
@@ -702,19 +664,10 @@ class TestsFlextInfraLazyInitHelpers:
             encoding=c.DEFAULT_ENCODING,
         )
 
-        tm.that(u.Tests.run_lazy_init(repository_root), eq=0)
-        generated = u.Tests.generated_init(package_root)
-        with u.Infra.facade_source_project(repository_root) as (project, _sources):
-            native = u.Infra.require_source_module(
-                project.get_pymodule(
-                    project.get_resource(
-                        (package_root / c.Infra.INIT_PY)
-                        .relative_to(repository_root)
-                        .as_posix()
-                    )
-                )
-            )
-            has_all, public_exports = u.Tests.extract_lazy_init_exports(native)
+        generated = u.Tests.LazyInit.generated(repository_root, package_root)
+        has_all, public_exports = u.Tests.LazyInit.native_exports(
+            repository_root, package_root
+        )
 
         tm.ok(has_all)
         published_aliases = c.Infra.ALIAS_NAMES.intersection(flext_infra.__all__)
@@ -768,8 +721,7 @@ class TestsFlextInfraLazyInitHelpers:
             encoding=c.DEFAULT_ENCODING,
         )
 
-        tm.that(u.Tests.run_lazy_init(repository_root), eq=0)
-        generated = u.Tests.generated_init(package_root)
+        generated = u.Tests.LazyInit.generated(repository_root, package_root)
         exports = u.Tests.generated_init(package_root)
 
         tm.that(generated, has='"FlextDemoGitService"')

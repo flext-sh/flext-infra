@@ -8,7 +8,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
@@ -252,6 +252,21 @@ class FlextInfraProtocolsCodegenPipeline:
 
         source_inputs: dict[Path, p.Cli.AtomicFileState]
         source_imports: dict[Path, tuple[frozenset[str], frozenset[str]]]
+
+        @property
+        def lazy_init_plans(
+            self,
+        ) -> Mapping[
+            str, tuple[FlextInfraProtocolsCodegenTransaction.CodegenFilePlan, ...]
+        ]:
+            """Structural member projected from the owning model.
+
+            Run-scoped facts ledger of complete lazy-init plans by input key, shared
+            by every conform planning phase so none re-plans a captured source
+            state.
+            """
+            ...
+
         request: FlextInfraProtocolsConfigArtifact.CodegenGenerateRequest | None
 
         @property

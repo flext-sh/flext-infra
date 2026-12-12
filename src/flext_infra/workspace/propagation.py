@@ -59,7 +59,9 @@ class FlextInfraWorkspacePropagation(s[bool]):
         workspace = loaded.value
         if workspace.repository.role is not c.Infra.MakeProfile.WORKSPACE:
             return r[bool].fail(f"propagation requires a workspace root: {root}")
-        revision = u.Cli.capture([c.Infra.GIT, "rev-parse", c.Infra.GIT_HEAD], cwd=root)
+        revision = u.Cli.run(
+            [c.Infra.GIT, "rev-parse", c.Infra.GIT_HEAD], m.Cli.RunRequest(cwd=root)
+        ).map(lambda output: output.stdout.strip())
         if revision.failure:
             return r[bool].from_failure(revision)
         propagated = self._propagate_members(workspace, revision.value.strip())
@@ -143,7 +145,9 @@ class FlextInfraWorkspacePropagation(s[bool]):
         )
         if not published.value:
             return published
-        return u.Cli.run_checked([c.Infra.GIT, "switch", base.value], cwd=consumer_root)
+        return u.Cli.run(
+            [c.Infra.GIT, "switch", base.value], m.Cli.RunRequest(cwd=consumer_root)
+        ).map(lambda _: True)
 
     @staticmethod
     def _settle_external_consumer(
@@ -162,10 +166,9 @@ class FlextInfraWorkspacePropagation(s[bool]):
             verbs.append("fix-accessors")
         verbs.extend(("fix", "fmt"))
         for verb in verbs:
-            settled = u.Cli.run_checked(
-                [c.Infra.MAKE, verb],
-                cwd=consumer.root,
-            )
+            settled = u.Cli.run(
+                [c.Infra.MAKE, verb], m.Cli.RunRequest(cwd=consumer.root)
+            ).map(lambda _: True)
             if settled.failure:
                 return r[bool].from_failure(settled)
         return r[bool].ok(value=True)
@@ -267,7 +270,9 @@ class FlextInfraWorkspacePropagation(s[bool]):
         )
         if not published.value:
             return published
-        return u.Cli.run_checked([c.Infra.GIT, "switch", base.value], cwd=member_root)
+        return u.Cli.run(
+            [c.Infra.GIT, "switch", base.value], m.Cli.RunRequest(cwd=member_root)
+        ).map(lambda _: True)
 
     def _write_body(
         self,

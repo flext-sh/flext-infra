@@ -12,7 +12,7 @@ from pathlib import Path
 
 from flext_infra import config, infra
 from flext_infra.workspace import FlextInfraBindingService
-from tests import c, p, tm, u
+from tests import c, m, p, tm, u
 
 pytestmark = c.Tests.MARK.slow
 
@@ -64,7 +64,7 @@ class TestsMakeBootstrapPublication:
         tm.ok(u.Tests.create_python_environment(root))
         uv = u.Tests.managed_uv()
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 (
                     uv,
                     "pip",
@@ -80,8 +80,8 @@ class TestsMakeBootstrapPublication:
                         for item in ("--editable", str(member))
                     ),
                 ),
-                cwd=root,
-            ),
+                m.Cli.RunRequest(cwd=root),
+            ).map(lambda _: True),
         )
         return root, members
 
@@ -100,7 +100,7 @@ class TestsMakeBootstrapPublication:
         """
         ci = config.Infra.codegen.make.ci
         outcome = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-m",
@@ -111,14 +111,17 @@ class TestsMakeBootstrapPublication:
                     str(root),
                     *(("--check-only",) if check_only else ()),
                 ),
-                cwd=root,
-                env={
-                    c.Infra.ENV_VAR_GITHUB_ACTIONS: (
-                        c.ParserBooleanToken.TRUE.value if hosted else ""
-                    ),
-                    **({} if hosted else {ci.variable: ci.value}),
-                },
-                remove_env_keys=(ci.variable,) if hosted else (),
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=root,
+                    env={
+                        c.Infra.ENV_VAR_GITHUB_ACTIONS: (
+                            c.ParserBooleanToken.TRUE.value if hosted else ""
+                        ),
+                        **({} if hosted else {ci.variable: ci.value}),
+                    },
+                    remove_env_keys=(ci.variable,) if hosted else (),
+                ),
             ),
         )
         u.Cli.emit_raw(outcome.stdout)
@@ -293,14 +296,14 @@ class TestsMakeBootstrapPublication:
         root, members = self.workspace(tmp_path)
         foreign = tmp_path / "foreign-member"
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 (c.Infra.GIT, "clone", str(members[0]), str(foreign)),
-                cwd=root,
-            ),
+                m.Cli.RunRequest(cwd=root),
+            ).map(lambda _: True),
         )
         uv = u.Tests.managed_uv()
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 (
                     uv,
                     "pip",
@@ -314,8 +317,8 @@ class TestsMakeBootstrapPublication:
                     "--editable",
                     str(foreign),
                 ),
-                cwd=root,
-            ),
+                m.Cli.RunRequest(cwd=root),
+            ).map(lambda _: True),
         )
 
         result = self._run(root)

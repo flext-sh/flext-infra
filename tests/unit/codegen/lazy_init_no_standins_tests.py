@@ -20,17 +20,7 @@ pytestmark = c.Tests.MARK.slow
 class TestsFlextInfraLazyInitNoStandins:
     """No stand-in, deferred member, eager binding or removed name is emitted."""
 
-    REMOVED_TEXT = (
-        "deferred_members",
-        "deferred_instances",
-        "defer_lazy_instances",
-        "defer_lazy_bases",
-        "merge_lazy_imports",
-        "build_lazy_import_map",
-        "FlextLazyMember",
-        "FlextLazyInstance",
-        "public_exports",
-    )
+    REMOVED_TEXT = c.Infra.LAZY_REMOVED_NAMES
     BANNED_RENDER_TEXT = (
         *REMOVED_TEXT,
         "tuple(_LAZY_IMPORTS)",
@@ -42,16 +32,8 @@ class TestsFlextInfraLazyInitNoStandins:
         tmp_path: Path,
     ) -> None:
         """A facade root publishes name to module and ends with the installer."""
-        repository_root, package_root = u.Tests.demo_lazy_init_workspace(tmp_path)
-        u.Tests.write_lazy_init_namespace_module(
-            package_root / "models.py",
-            class_name="FlextModelsDemo",
-            alias="m",
-            docstring="Models.",
-        )
-
-        tm.that(u.Tests.run_lazy_init(repository_root), eq=0)
-        content = u.Tests.generated_init(package_root)
+        repository_root, package_root = u.Tests.LazyInit.demo_models_workspace(tmp_path)
+        content = u.Tests.LazyInit.generated(repository_root, package_root)
 
         tm.that(content, has='"m": ".models"')
         literal = content.index("_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {")
@@ -79,8 +61,7 @@ class TestsFlextInfraLazyInitNoStandins:
                 docstring="Namespace.",
             )
 
-        tm.that(u.Tests.run_lazy_init(repository_root), eq=0)
-        content = u.Tests.generated_init(package_root)
+        content = u.Tests.LazyInit.generated(repository_root, package_root)
         tree = ast.parse(content)
         mapping_keys: list[str] = []
         declared_all: list[str] = []

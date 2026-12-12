@@ -52,6 +52,10 @@ class TestsFlextInfraGateErrorReporting:
 
     @staticmethod
     @c.Tests.MARK.usefixtures("_workspace_report_failures")
+    # Why (suite budget): the call executes a workspace check over a real
+    # registered workspace; a loaded host measured 1.00 s against the 2 s
+    # ordinary budget.
+    @c.Tests.MARK.slow
     def test_workspace_report_retains_all_executed_failures(
         tmp_path: Path,
     ) -> None:

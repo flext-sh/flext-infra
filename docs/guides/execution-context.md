@@ -2061,13 +2061,13 @@ workflow row and an explicit primary phase for a primary row, so neither inherit
 an ambient checker phase. The typed workflow retains `check` with `phase=complete`
 and also accepts an explicit `check-full` row with complete evidence. The legacy
 invocation `make check CHECK_PHASE=complete` remains supported. In both phases,
-locally and in CI, gate capture
-invokes `check run` with `scope=all` explicitly from the selected `PROJECT_ROOT`.
-The checker selects that repository and its governed members declared in
-`.gitmodules`; primary admission requires this unfiltered scope. The lower-level
-`RunCommand.scope=self` default does not narrow the explicit capture request.
-Provisioning elects the containing runtime environment independently of this
-target selection.
+the commit hook and CI capture with `scope=self` from the selected
+`PROJECT_ROOT`: the checker validates the invoked repository itself only, never
+its governed members in cascade (operator order 2026-11-15). A local `make
+check`, `make check-full` or pre-push run captures with `scope=all`, selecting
+that repository and its governed members declared in `.gitmodules`; primary
+admission accepts either scope, unfiltered. Provisioning elects the containing
+runtime environment independently of this target selection.
 Semantic publication validates the staged source tree using the producer
 checkout's runtime. The staged gate run produces candidate verdicts, while
 Git identity and integration coverage receipts belong to the checkout gate run.
@@ -5162,7 +5162,8 @@ from the typed codegen specification.
 Each receipt binds the converged worktree tree: the tree written from a scratch copy of
 the index after `git add -A`, so unstaged and untracked files are in it and the real
 index is untouched (the scratch `add -A` writes their blobs into the object database as
-unreachable objects, which `git gc` collects). It equals `HEAD^{tree}` on a clean checkout. `dirty` means
+unreachable objects, which `git gc` collects). It equals `HEAD^{tree}` on a clean
+checkout. `dirty` means
 submodule dirt only: a submodule entry that `git status --porcelain=v2
 --ignore-submodules=none` lists (moved commit, modified or untracked content, gitlink
 added or removed, or an added repository at any depth), because the tree records a
@@ -5171,7 +5172,8 @@ clean. A dirty candidate is refused at admission, and the same predicate runs be
 after the gate. Every Git command the capture runs is bounded by
 `git_command_timeout_seconds`, and a Git failure fails the capture; the residual limit
 is that GitPython's own object-database reads (`head.commit`, `is_valid`,
-`active_branch`) and `Git.refresh` are not bounded by that setting. The commit hook runs `check-primary` and `tests-primary`, so
+`active_branch`) and `Git.refresh` are not bounded by that setting. The commit hook runs
+`check-primary` and `tests-primary`, so
 one commit records one receipt per gate (ADR-038 decision 7, attestation amendment
 2026-12-04). Infra produces receipts only: signing, tag publication, verification and
 admission belong to the attestation signer named by ADR-037, which reads these
@@ -5256,6 +5258,21 @@ suffix. A containing family directory takes precedence over a facade filename;
 the filename is considered only outside a family directory. Conflicting family
 directories fail before classification instead of selecting by catalog order.
 Package-relative filenames alone cannot identify a nested family.
+
+The census is the single evaluator of the classes it owns: compatibility
+aliases, pass-through wrappers, ceremony declarations, identity duplicates,
+single-statement helpers and helper duplication. A declarative rule never
+evaluates the same fact beside it: when the census covers a rule's fact, the rule
+is retired together with the census row that replaces it (ADR-028 Decision 18,
+one law one owner). Every fixable census row runs its owned cure inside the same
+semantic transaction, and the rescan must return no remaining fixable row; a
+class whose cure is not yet expressible stays detect-only with its owner
+declared, never as a second engine.
+
+Census classification is policy data: selectors, owners and cure commands live
+in typed configuration (`c.Infra.CENSUS_*` today), and a new class is a
+configuration row consumed by the one engine, not a new detector. Each class
+carries a benchmark with its typed budget, and a regression fails the gate.
 
 The public refactor census report retains `Object.all_reference_sites` separately
 from `runtime_reference_sites` and `script_reference_sites`. Each evidence site
@@ -5734,6 +5751,12 @@ When canonical child profiling is selected, pytest runs through the existing
 explicit profiler launcher and records a unique artifact in the run's child
 profile directory. Profiling does not reintroduce the parent's import path or
 change plugin selection, native arguments, or validation deadlines.
+The launcher admits its artifact destination once at the child boundary: the
+destination must be absolute and normalized, and its resolved directory must
+stay under the declared child profile root. Before preserving a replaced
+artifact, the publisher proves the preservation destination is that artifact's
+sibling in the same resolved directory with no symlink at the destination, so a
+checkpoint can never link across directories.
 The shared profiler clock checkpoints measured progress on SIGTERM, then restores
 and delegates the previous native termination handling. Timed-out or signalled
 children therefore remain failures with their original outcomes; a partial profile

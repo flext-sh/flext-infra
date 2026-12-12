@@ -164,7 +164,7 @@ class TestsFlextInfraCodegenLazyInitFilePlans:
                         "print(VALUE, load().value)"
                     ),
                 ),
-                cwd=root,
+                m.Cli.RunRequest(cwd=root),
             ),
         )
         tm.ok(u.Cli.process_succeeded(consumer.outcome))
@@ -527,7 +527,7 @@ class TestsFlextInfraCodegenLazyInitFilePlans:
         tmp_path: Path,
     ) -> None:
         """The standalone command is a check surface, never a second writer."""
-        _, init_path, service = u.Tests.lazy_init_scenario(tmp_path)
+        _, _, init_path, service = u.Tests.lazy_init_scenario(tmp_path)
         before = init_path.read_bytes()
         service.apply_changes = True
 
@@ -540,7 +540,7 @@ class TestsFlextInfraCodegenLazyInitFilePlans:
     @staticmethod
     def test_unknown_target_is_a_causal_plan_failure(tmp_path: Path) -> None:
         """A missing target fails instead of widening to the workspace."""
-        _, init_path, service = u.Tests.lazy_init_scenario(tmp_path)
+        _, _, init_path, service = u.Tests.lazy_init_scenario(tmp_path)
         before = init_path.read_bytes()
         service.module = "flext_missing"
 

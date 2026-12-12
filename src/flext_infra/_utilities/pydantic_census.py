@@ -90,6 +90,19 @@ class FlextInfraUtilitiesPydanticCensus:
                     line,
                 ) in FlextInfraUtilitiesRopePydantic.literals(workspace, path)
             ),
+            rebuilds=tuple(
+                m.Infra.PydanticRebuildCensus(
+                    package=cls._package(path),
+                    file_path=path,
+                    line=line,
+                    generated=cls._generated(sources[path]),
+                )
+                for path in sorted(sources)
+                for _, line in FlextInfraUtilitiesRopePydantic.model_rebuild_calls(
+                    workspace,
+                    path,
+                )
+            ),
             parity=cls._parity(workspace),
             duplicate_models=tuple(
                 m.Infra.PydanticDuplicateModelCensus(
@@ -109,8 +122,9 @@ class FlextInfraUtilitiesPydanticCensus:
             ),
         )
 
-    @staticmethod
+    @classmethod
     def _parity(
+        cls,
         workspace: p.Infra.RopeWorkspaceDsl,
     ) -> tuple[m.Infra.PydanticParityCensus, ...]:
         """Compare shipped protocol projections with their canonical render.
@@ -142,19 +156,85 @@ class FlextInfraUtilitiesPydanticCensus:
                     if path.is_file()
                     else None
                 )
-                if actual != expected:
+                if actual is None:
                     rows.append(
                         m.Infra.PydanticParityCensus(
                             package=package,
-                            kind="projection-drift"
-                            if actual is not None
-                            else "missing-protocol",
+                            kind="missing-protocol",
                             protocol=path.stem,
                             file_path=path,
                             line=1,
-                            detail="canonical projection differs from disk",
+                            detail="canonical projection missing on disk",
                         )
                     )
+                elif actual != expected:
+                    rows.extend(
+                        cls._member_diff_rows(
+                            package=package,
+                            path=path,
+                            expected=expected,
+                            workspace=workspace,
+                        )
+                    )
+        return tuple(rows)
+
+    @classmethod
+    def _member_diff_rows(
+        cls,
+        *,
+        package: str,
+        path: Path,
+        expected: str,
+        workspace: p.Infra.RopeWorkspaceDsl,
+    ) -> tuple[m.Infra.PydanticParityCensus, ...]:
+        """Return one parity row per member divergence, exact and typed.
+
+        Returns:
+            Missing, extra and type-drifted members between disk and render.
+
+        """
+        rope_project = workspace.rope_project
+        disk_module = rope_project.get_pymodule(
+            rope_project.get_resource(
+                path.relative_to(
+                    Path(rope_project.root.real_path),
+                ).as_posix(),
+            ),
+        ).get_ast()
+        disk = FlextInfraUtilitiesRopePydantic.member_map(disk_module)
+        render = FlextInfraUtilitiesRopePydantic.member_map(
+            FlextInfraUtilitiesRopePydantic.module_from_text(expected, str(path)),
+        )
+        rows: list[m.Infra.PydanticParityCensus] = []
+
+        def row(kind: str, detail: str) -> m.Infra.PydanticParityCensus:
+            return m.Infra.PydanticParityCensus(
+                package=package,
+                kind=kind,
+                protocol=path.stem,
+                file_path=path,
+                line=1,
+                detail=detail,
+            )
+
+        rows.extend(
+            row(c.Infra.PARITY_MISSING_MEMBER, f"{name}: expected {render[name]}")
+            for name in sorted(render)
+            if name not in disk
+        )
+        rows.extend(
+            row(c.Infra.PARITY_EXTRA_MEMBER, f"{name}: disk {disk[name]}")
+            for name in sorted(disk)
+            if name not in render
+        )
+        rows.extend(
+            row(
+                c.Infra.PARITY_TYPE_DRIFT,
+                f"{name}: disk {disk[name]} != render {render[name]}",
+            )
+            for name in sorted(render.keys() & disk.keys())
+            if disk[name] != render[name]
+        )
         return tuple(rows)
 
     @staticmethod

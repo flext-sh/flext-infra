@@ -225,7 +225,7 @@ class FlextInfraReleaseReleaseProject(FlextInfraReleaseReleaseMetadata):
             The resulting ``p.Result[p.Cli.CommandOutput]``.
 
         """
-        return u.Cli.run_raw(
+        return u.Cli.run(
             [
                 *c.Infra.RELEASE_UV_BUILD_ARGS,
                 "--build-constraints",
@@ -234,8 +234,9 @@ class FlextInfraReleaseReleaseProject(FlextInfraReleaseReleaseMetadata):
                 str(dist),
                 str(stage),
             ],
-            timeout=c.Infra.TIMEOUT_LONG,
-            options=m.Cli.ProcessOptions(
+            m.Cli.RunRequest(
+                check=False,
+                timeout=c.Infra.TIMEOUT_LONG,
                 env={
                     c.Infra.SOURCE_DATE_EPOCH: str(source_date_epoch),
                     c.Infra.UV_HTTP_CONNECT_TIMEOUT: (

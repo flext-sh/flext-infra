@@ -458,6 +458,16 @@ class FlextInfraModelsCensus:
             bool, m.Field(description="Whether the declaration is generated")
         ] = False
 
+    class PydanticRebuildCensus(FlextInfraModelsBase.FrozenArbitrary):
+        """One ``model_rebuild`` call: a declaration defect, banned outright."""
+
+        package: Annotated[str, m.Field(description="Owning FLEXT package")] = ""
+        file_path: Annotated[Path, m.Field(description="Declaring source file")]
+        line: Annotated[t.PositiveInt, m.Field(description="Call line")]
+        generated: Annotated[
+            bool, m.Field(description="Whether the declaration is generated")
+        ] = False
+
     class PydanticParityCensus(FlextInfraModelsBase.FrozenArbitrary):
         """One divergence between a model and its projected protocol."""
 
@@ -506,6 +516,10 @@ class FlextInfraModelsCensus:
         ] = m.Field(
             default_factory=tuple, description="Exact duplicate declaration payloads"
         )
+        rebuilds: tuple[
+            FlextInfraModelsCensus.PydanticRebuildCensus,
+            ...,
+        ] = m.Field(default_factory=tuple, description="Banned model_rebuild calls")
 
     class CensusFixPlan(FlextInfraModelsBase.FrozenArbitrary):
         """Typed extermination plan over the census rows."""

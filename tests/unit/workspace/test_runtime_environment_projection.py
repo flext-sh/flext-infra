@@ -11,7 +11,7 @@ from typing import Literal
 
 from flext_infra import config
 from flext_infra.codegen import FlextInfraCodegenConform
-from tests import c, tm, u
+from tests import c, m, tm, u
 
 pytestmark = c.Tests.MARK.slow
 
@@ -107,10 +107,10 @@ class TestsFlextInfraRuntimeEnvironmentProjection:
         tm.that(selected.parent.resolve(), eq=interpreter.parent.resolve())
         tm.that(selected.name, eq=interpreter.name)
         executed = tm.ok(
-            u.Cli.capture(
+            u.Cli.run(
                 (str(selected), "-c", "import sys; print(sys.prefix)"),
-                cwd=project,
-            )
+                m.Cli.RunRequest(cwd=project),
+            ).map(lambda output: output.stdout.strip())
         ).strip()
         tm.that(
             Path(executed).resolve(),

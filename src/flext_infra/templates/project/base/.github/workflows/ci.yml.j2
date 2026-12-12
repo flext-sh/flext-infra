@@ -189,8 +189,6 @@ jobs:
           retention-days: 7
 {%- include "_fragments/gate_receipts_upload.j2" %}
 
-      # The lock-hash key is immutable: save only when the exact key missed,
-      # after a failing gate as well, so the next run starts warm.
 {%- include "_fragments/toolchain_cache_save.j2" %}
   # End SECTION: ci job
 {% if dist == "flext-infra" %}

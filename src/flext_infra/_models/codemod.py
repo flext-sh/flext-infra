@@ -299,6 +299,14 @@ class FlextInfraModelsCodemod:
             Sequence[FlextInfraModelsCodemod.RopeContractScopeTarget],
             m.Field(min_length=1, description="Exact distribution/module target pairs"),
         ]
+        files: t.DocumentInput[tuple[t.NonEmptyStr, ...]] = m.Field(
+            default=(),
+            description="File globs a source path must match; empty admits all",
+        )
+        ignores: t.DocumentInput[tuple[t.NonEmptyStr, ...]] = m.Field(
+            default=(),
+            description="File globs excluded even when files admits",
+        )
 
         @m.model_validator(mode="after")
         def _unique_targets(self) -> Self:
@@ -445,6 +453,10 @@ class FlextInfraModelsCodemod:
         ] = m.Field(
             default=(),
             description="Native Rope lexical scopes admitting a match",
+        )
+        kind: t.DocumentInput[tuple[t.NonEmptyStr, ...]] = m.Field(
+            default=(),
+            description="Native node kinds admitting a match",
         )
         implementation_owner: (
             t.DocumentInput[tuple[t.NonEmptyStr, t.NonEmptyStr]] | None
