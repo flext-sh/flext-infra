@@ -675,6 +675,21 @@ class FlextInfraModelsConfigMake(
             m.Field(description="Worker limit of each verb recipe"),
         ]
 
+    class MakeAdmissionClassMarkerSpec(FlextInfraModelsConfigContract.ConfigContract):
+        """Make variable the commit hook passes to mark its admission class."""
+
+        variable: Annotated[
+            str,
+            m.Field(
+                pattern=r"^[A-Z][A-Z0-9_]*$",
+                description="Make variable the generated commit hook passes",
+            ),
+        ]
+        value: Annotated[
+            c.Infra.GateAdmissionClass,
+            m.Field(description="Admission class the commit hook's rows declare"),
+        ]
+
     class MakeAdmissionSpec(MakeAdmissionLimitsSpec):
         """Host admission and run limits of every public Make verb.
 
@@ -715,6 +730,15 @@ class FlextInfraModelsConfigMake(
                 description=(
                     "ADR-0044 pressure snapshot path under $XDG_STATE_HOME "
                     "(default ~/.local/state)"
+                ),
+            ),
+        ]
+        hook_admission: Annotated[
+            FlextInfraModelsConfigMake.MakeAdmissionClassMarkerSpec,
+            m.Field(
+                description=(
+                    "Class marker the generated commit hook passes to its rows "
+                    "(ADR-032 amendment 2026-12-11 item 3)"
                 ),
             ),
         ]

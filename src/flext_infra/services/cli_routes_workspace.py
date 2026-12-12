@@ -107,10 +107,14 @@ class FlextInfraWorkspaceRoutes:
 
         """
         full = execution_mode is c.Infra.PytestExecutionMode.FULL
-        gate = {
-            c.Infra.PytestExecutionMode.FULL: c.Infra.VERB_TEST_FULL,
-            c.Infra.PytestExecutionMode.HARNESS: c.Infra.VERB_TEST_HARNESS,
-        }.get(execution_mode, c.Infra.VERB_TEST)
+        # The commit hook's incremental tests admit in the interactive class
+        # (ADR-032 amendment 2026-12-11 item 3).
+        gate = u.Infra.gate_admission_commit_gate(
+            {
+                c.Infra.PytestExecutionMode.FULL: c.Infra.VERB_TEST_FULL,
+                c.Infra.PytestExecutionMode.HARNESS: c.Infra.VERB_TEST_HARNESS,
+            }.get(execution_mode, c.Infra.VERB_TEST)
+        )
         if full:
             u.Infra.gate_repeat_refuse(
                 gate,
@@ -264,8 +268,10 @@ class FlextInfraWorkspaceRoutes:
         )
         # A converging check writes the workspace, so its admission gate is a
         # mutating one and serializes with other mutating routes per workspace.
-        admission_gate = u.Infra.gate_admission_check_gate(
-            complete=complete, converge=converge
+        # The commit hook's primary check admits in the interactive class
+        # (ADR-032 amendment 2026-12-11 item 3).
+        admission_gate = u.Infra.gate_admission_commit_gate(
+            u.Infra.gate_admission_check_gate(complete=complete, converge=converge)
         )
         if complete:
             u.Infra.gate_repeat_refuse(
