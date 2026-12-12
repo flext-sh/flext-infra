@@ -57,8 +57,7 @@ class TestsFlextInfraDocsGeneratorGuides:
         )
         index = destination.parent / "README.md"
         tm.that(index.read_text(encoding="utf-8"), has="(operator.md)")
-        standalone = FlextInfraDocGenerator(repository_root=scope.path)
-        tm.ok(standalone.prepare_bundle())
+        tm.ok(FlextInfraDocGenerator(repository_root=scope.path).prepare_bundle())
         tm.that(
             any(
                 u.Infra.codegen_file_requires_effect(plan)

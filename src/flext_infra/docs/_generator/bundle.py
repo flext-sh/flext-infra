@@ -411,7 +411,9 @@ class FlextInfraDocsGeneratorBundle:
                     and target.suffix == ".md"
                     and not content.startswith(c.Infra.DOCS_PROJECTION_MARKER)
                 ):
-                    normalized_content = u.Infra.docs_normalize_rendered_markdown(content)
+                    normalized_content = u.Infra.docs_normalize_rendered_markdown(
+                        content,
+                    )
                 normalized_artifacts.append(
                     m.Infra.DocsRenderedArtifact(
                         relative_path=target.relative_to(project),
