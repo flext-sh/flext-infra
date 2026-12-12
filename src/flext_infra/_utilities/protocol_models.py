@@ -4623,7 +4623,7 @@ class FlextInfraUtilitiesModelsProtocol:
                 if copy_base:
                     evaluated_bases.add(copy_base)
                 contracts.append(
-                    m.Infra.ModelProtocolRenderContextModelProtocolContract(
+                    m.Infra.ModelProtocolRenderContext.ModelProtocolContract(
                         name=name,
                         type_parameters=tuple(
                             ast.unparse(parameter)
@@ -8688,7 +8688,7 @@ class FlextInfraUtilitiesModelsProtocol:
                 else (),
                 owner=owner,
                 contracts=tuple(
-                    m.Infra.ModelProtocolRenderContextModelProtocolContract(
+                    m.Infra.ModelProtocolRenderContext.ModelProtocolContract(
                         name=self._source_class(self.models[route]).get_name(),
                         type_parameters=self._declaration_text(
                             self.type_parameters[route]
@@ -8848,7 +8848,7 @@ class FlextInfraUtilitiesModelsProtocol:
                 self.project, "Protocol", module_name="typing"
             ).get_object()
             for contract in cast(
-                Sequence[m.Infra.ModelProtocolRenderContextModelProtocolContract],
+                Sequence[m.Infra.ModelProtocolRenderContext.ModelProtocolContract],
                 context.contracts,
             ):
                 present = holder.get_attributes().get(contract.name)

@@ -34,19 +34,19 @@ class FlextInfraDocsGeneratorBundle:
     @staticmethod
     def _presentation_metadata(
         scopes: Sequence[p.Infra.DocScope],
-        declared_files: tuple[p.Infra.CodegenFilePlan, ...] = (),
-    ) -> p.Result[tuple[p.Infra.CodegenFilePlan, ...]]:
+        declared_files: tuple[m.Infra.CodegenFilePlan, ...] = (),
+    ) -> p.Result[tuple[m.Infra.CodegenFilePlan, ...]]:
         """Prepare only authorial YAML and the owned pyproject locale leaf.
 
         Returns:
             Exact metadata plans, without Python or tooling source planning.
 
         """
-        result_type = r[tuple[p.Infra.CodegenFilePlan, ...]]
+        result_type = r[tuple[m.Infra.CodegenFilePlan, ...]]
         ownership = u.Infra.pyproject_managed_file()
         if ownership.failure:
             return result_type.from_failure(ownership)
-        plans: list[p.Infra.CodegenFilePlan] = []
+        plans: list[m.Infra.CodegenFilePlan] = []
         declared = {plan.path: plan for plan in declared_files}
         for root in dict.fromkeys(scope.path for scope in scopes):
             declaration = u.Infra.load_repository_declaration_inputs(root)
