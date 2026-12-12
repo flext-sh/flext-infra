@@ -12,6 +12,8 @@ from flext_infra import config
 from flext_infra.codegen import FlextInfraCodegenConform
 from tests import c, m, t, tm, u
 
+pytestmark = c.Tests.MARK.slow
+
 
 class TestsFlextInfraCodegenVscode:
     """Behavior contract for the config-driven VS Code settings codegen owner."""

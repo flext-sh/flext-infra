@@ -24,7 +24,7 @@ class TestsFlextInfraLazyInitTestNamespace:
         public ``src`` names it does not redeclare, and omits test modules.
         """
         repository_root, package_root = u.Tests.demo_lazy_init_workspace(tmp_path)
-        package_root.joinpath("__version__.py").write_text(
+        package_root.joinpath("version.py").write_text(
             '__all__: list[str] = ["__version__"]\n__version__ = "0.1.0"\n',
             encoding=c.DEFAULT_ENCODING,
         )

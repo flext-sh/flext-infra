@@ -141,10 +141,10 @@ identities), never a pattern or a law of their own.
 Authored catalogs, fixtures and snapshots keep their existing source format. Scope and
 partition producers and rule election share one authenticated observation of the
 packaged catalog per workspace snapshot. A new snapshot reads the catalog again.
-Library member selectors keep their identities and match no names when the captured
-project has no Python files.
 This avoids runtime-value normalization and one file write per elected scan
 rule without changing native rule identities, scopes, bindings or diagnostics.
+Library member selectors keep their identities and match no names when the captured
+project has no Python files.
 Parsed authored catalogs are reused only in process memory, keyed by provider,
 resource paths and exact current contents. Each independent plan authenticates the
 current files before selecting that entry. Infra does not serialize its parsed

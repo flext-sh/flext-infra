@@ -35,7 +35,16 @@ if TYPE_CHECKING:
     )
 
 
-__all__: tuple[str, ...] = (
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextInfraUtilitiesRopeAnalysisAstHelpers": ".asthelpers",
+    "FlextInfraUtilitiesRopeAnalysisBase": ".base",
+    "FlextInfraUtilitiesRopeAnalysisExports": ".exports",
+    "FlextInfraUtilitiesRopeAnalysisImportState": ".importstate",
+    "FlextInfraUtilitiesRopeAnalysisIntrospection": ".introspection",
+    "FlextInfraUtilitiesRopeAnalysisSourceScan": ".sourcescan",
+    "FlextInfraUtilitiesRopeAnalysisWorkspace": ".rope_analysis_workspace",
+}
+__all__ = (
     "FlextInfraUtilitiesRopeAnalysisAstHelpers",
     "FlextInfraUtilitiesRopeAnalysisBase",
     "FlextInfraUtilitiesRopeAnalysisExports",
@@ -45,26 +54,4 @@ __all__: tuple[str, ...] = (
     "FlextInfraUtilitiesRopeAnalysisWorkspace",
 )
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "FlextInfraUtilitiesRopeAnalysisAstHelpers": ".asthelpers",
-        "FlextInfraUtilitiesRopeAnalysisBase": ".base",
-        "FlextInfraUtilitiesRopeAnalysisExports": ".exports",
-        "FlextInfraUtilitiesRopeAnalysisImportState": ".importstate",
-        "FlextInfraUtilitiesRopeAnalysisIntrospection": ".introspection",
-        "FlextInfraUtilitiesRopeAnalysisSourceScan": ".sourcescan",
-        "FlextInfraUtilitiesRopeAnalysisWorkspace": ".rope_analysis_workspace",
-    },
-    public_exports=__all__,
-    deferred_members=(
-        "FlextInfraUtilitiesRopeAnalysisAstHelpers",
-        "FlextInfraUtilitiesRopeAnalysisBase",
-        "FlextInfraUtilitiesRopeAnalysisExports",
-        "FlextInfraUtilitiesRopeAnalysisImportState",
-        "FlextInfraUtilitiesRopeAnalysisIntrospection",
-        "FlextInfraUtilitiesRopeAnalysisSourceScan",
-        "FlextInfraUtilitiesRopeAnalysisWorkspace",
-    ),
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

@@ -131,6 +131,7 @@ class TestsFlextInfraDepsGate:
             "development_only": (()),
             "invoked_executables": (()),
             "loaded_plugins": (()),
+            "declared_runtime_requirements": (()),
             "inputs": ((
                 u.Cli.atomic_read_binary_file_state(
                     root / "src" / "fixturepkg" / "__init__.py",

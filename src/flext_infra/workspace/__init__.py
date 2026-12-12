@@ -41,7 +41,24 @@ if TYPE_CHECKING:
     )
 
 
-__all__: tuple[str, ...] = (
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextInfraBindingService": ".flext_binding",
+    "FlextInfraNativeSetup": ".native_setup",
+    "FlextInfraRopeWorkspace": ".rope",
+    "FlextInfraRuntimeDependencyCollector": ".runtime_dependencies",
+    "FlextInfraWorkspaceDetector": ".detector",
+    "FlextInfraWorkspaceEnvironment": ".environment",
+    "FlextInfraWorkspaceEnvironmentContracts": ".environment_contracts",
+    "FlextInfraWorkspaceEnvironmentProvenance": ".environment_provenance",
+    "FlextInfraWorkspaceFleetGaps": ".fleet_gaps",
+    "FlextInfraWorkspaceFlextEditable": ".flext_editable",
+    "FlextInfraWorkspaceGovernance": ".governance",
+    "FlextInfraWorkspaceLockCompleteness": ".lock_completeness",
+    "FlextInfraWorkspaceNativeReference": ".native_reference",
+    "FlextInfraWorkspacePropagation": ".propagation",
+    "FlextInfraWorkspaceSetupIntegration": ".setup_integration",
+}
+__all__ = (
     "FlextInfraBindingService",
     "FlextInfraNativeSetup",
     "FlextInfraRopeWorkspace",
@@ -59,25 +76,4 @@ __all__: tuple[str, ...] = (
     "FlextInfraWorkspaceSetupIntegration",
 )
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "FlextInfraBindingService": ".flext_binding",
-        "FlextInfraNativeSetup": ".native_setup",
-        "FlextInfraRopeWorkspace": ".rope",
-        "FlextInfraRuntimeDependencyCollector": ".runtime_dependencies",
-        "FlextInfraWorkspaceDetector": ".detector",
-        "FlextInfraWorkspaceEnvironment": ".environment",
-        "FlextInfraWorkspaceEnvironmentContracts": ".environment_contracts",
-        "FlextInfraWorkspaceEnvironmentProvenance": ".environment_provenance",
-        "FlextInfraWorkspaceFleetGaps": ".fleet_gaps",
-        "FlextInfraWorkspaceFlextEditable": ".flext_editable",
-        "FlextInfraWorkspaceGovernance": ".governance",
-        "FlextInfraWorkspaceLockCompleteness": ".lock_completeness",
-        "FlextInfraWorkspaceNativeReference": ".native_reference",
-        "FlextInfraWorkspacePropagation": ".propagation",
-        "FlextInfraWorkspaceSetupIntegration": ".setup_integration",
-    },
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

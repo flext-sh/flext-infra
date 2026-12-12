@@ -16,6 +16,9 @@ if TYPE_CHECKING:
         TestsFlextInfraCodegenCiMatrixSupport,
     )
     from tests.unit.codegen.layout_support import TestsFlextInfraCodegenLayoutSupport
+    from tests.unit.codegen.lazy_init_no_standins_tests import (
+        TestsFlextInfraLazyInitNoStandins,
+    )
     from tests.unit.codegen.lazy_init_test_namespace_tests import (
         TestsFlextInfraLazyInitTestNamespace,
     )
@@ -37,7 +40,19 @@ if TYPE_CHECKING:
     )
 
 
-__all__: tuple[str, ...] = (
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "TestsFlextInfraCodegenCiMatrix": ".test_codegen_ci_matrix",
+    "TestsFlextInfraCodegenCiMatrixAnalysis": ".test_codegen_ci_matrix_analysis",
+    "TestsFlextInfraCodegenCiMatrixArtifacts": ".test_codegen_ci_matrix_artifacts",
+    "TestsFlextInfraCodegenCiMatrixSupport": ".ci_matrix_support",
+    "TestsFlextInfraCodegenLayoutSupport": ".layout_support",
+    "TestsFlextInfraFacadeForeignPublication": ".test_facade_foreign_publication",
+    "TestsFlextInfraFacadePublishedObject": ".test_facade_published_object",
+    "TestsFlextInfraLazyInitNoStandins": ".lazy_init_no_standins_tests",
+    "TestsFlextInfraLazyInitTestNamespace": ".lazy_init_test_namespace_tests",
+    "TestsProtocolRetiredModelProjection": ".test_protocol_retired_model_projection",
+}
+__all__ = (
     "TestsFlextInfraCodegenCiMatrix",
     "TestsFlextInfraCodegenCiMatrixAnalysis",
     "TestsFlextInfraCodegenCiMatrixArtifacts",
@@ -45,25 +60,9 @@ __all__: tuple[str, ...] = (
     "TestsFlextInfraCodegenLayoutSupport",
     "TestsFlextInfraFacadeForeignPublication",
     "TestsFlextInfraFacadePublishedObject",
+    "TestsFlextInfraLazyInitNoStandins",
     "TestsFlextInfraLazyInitTestNamespace",
     "TestsProtocolRetiredModelProjection",
 )
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "TestsFlextInfraCodegenCiMatrix": ".test_codegen_ci_matrix",
-        "TestsFlextInfraCodegenCiMatrixAnalysis": ".test_codegen_ci_matrix_analysis",
-        "TestsFlextInfraCodegenCiMatrixArtifacts": ".test_codegen_ci_matrix_artifacts",
-        "TestsFlextInfraCodegenCiMatrixSupport": ".ci_matrix_support",
-        "TestsFlextInfraCodegenLayoutSupport": ".layout_support",
-        "TestsFlextInfraFacadeForeignPublication": ".test_facade_foreign_publication",
-        "TestsFlextInfraFacadePublishedObject": ".test_facade_published_object",
-        "TestsFlextInfraLazyInitTestNamespace": ".lazy_init_test_namespace_tests",
-        "TestsProtocolRetiredModelProjection": (
-            ".test_protocol_retired_model_projection"
-        ),
-    },
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

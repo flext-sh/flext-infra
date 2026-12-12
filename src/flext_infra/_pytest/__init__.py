@@ -18,21 +18,17 @@ if TYPE_CHECKING:
     from flext_infra._pytest.profile_child import FlextInfraPytestProfileChild
 
 
-__all__: tuple[str, ...] = (
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextInfraPytestClock": ".clock",
+    "FlextInfraPytestCollection": ".collection",
+    "FlextInfraPytestEntry": ".entry",
+    "FlextInfraPytestProfileChild": ".profile_child",
+}
+__all__ = (
     "FlextInfraPytestClock",
     "FlextInfraPytestCollection",
     "FlextInfraPytestEntry",
     "FlextInfraPytestProfileChild",
 )
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "FlextInfraPytestClock": ".clock",
-        "FlextInfraPytestCollection": ".collection",
-        "FlextInfraPytestEntry": ".entry",
-        "FlextInfraPytestProfileChild": ".profile_child",
-    },
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

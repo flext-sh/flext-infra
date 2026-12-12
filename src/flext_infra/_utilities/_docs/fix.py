@@ -40,8 +40,10 @@ class FlextInfraUtilitiesDocsFix:
                 repository_root=md_file.parent,
             )
         result: str | None = None
+        # Any URL scheme (``data:``, ``mailto:``...) names no file: probing it
+        # as a path stats an unbounded payload and fails with ENAMETOOLONG.
         if not (
-            FlextInfraUtilitiesDocsBase.docs_is_external(raw_link)
+            FlextInfraUtilitiesDocsBase.docs_url_scheme(raw_link)
             or raw_link.startswith(c.Infra.DOCS_FRAGMENT_PREFIX)
         ):
             base = raw_link.split("#", maxsplit=1)[0]

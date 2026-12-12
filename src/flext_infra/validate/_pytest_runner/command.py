@@ -53,7 +53,7 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
         """
         return (
             self.slow_phase
-            or self.target_file is not None
+            or bool(self.target_selection)
             or execution_mode
             in {
                 c.Infra.PytestExecutionMode.FULL,
@@ -227,7 +227,7 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
             The native pytest marker expression of one execution scope.
 
         """
-        if self.target_file is not None:
+        if bool(self.target_selection):
             return ""
         pytest = self.pytest_policy()
         excluded = tuple(
@@ -287,18 +287,14 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
     def _node_targets(self) -> t.StrTuple:
         """Return the pytest node targets of this invocation.
 
-        A declared single-file target replaces the suite directory as the
-        only node target; the default remains the configured test root.
+        A declared selection replaces the suite directory as the only node
+        targets; the default remains the configured test root.
 
         Returns:
             The resulting ``t.StrTuple``.
 
         """
-        return (
-            (str(self.target_file),)
-            if self.target_file is not None
-            else (str(self.target),)
-        )
+        return self.target_selection or (str(self.target),)
 
     def build_selection_command(
         self,

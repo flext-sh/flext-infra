@@ -93,6 +93,7 @@ class TestsFlextInfraExtractDuplicate:
         )
         return outcome.stdout.strip()
 
+    @c.Tests.MARK.slow
     def test_safe_block_is_extracted_without_changing_behavior(
         self,
         tmp_path: Path,

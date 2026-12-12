@@ -54,7 +54,7 @@ class TestsFlextInfraLazyInitTransforms:
             ),
         )
         tm.that(init_content, has="FlextDemoUtilitiesMapper")
-        tm.that(init_content, has="__all__: tuple[str, ...]")
+        tm.that(init_content, has="__all__ = (")
         tm.that(init_content, has="install_lazy_exports(")
 
     @staticmethod
@@ -104,6 +104,7 @@ class TestsFlextInfraLazyInitTransforms:
             tm.that(parent_content, lacks=class_name)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_version_exports_are_explicit_runtime_reexports(
         tmp_path: Path,
     ) -> None:
@@ -113,7 +114,7 @@ class TestsFlextInfraLazyInitTransforms:
             project_name="flext-demo",
             package_name="flext_demo",
         )
-        (package_root / "__version__.py").write_text(
+        (package_root / "version.py").write_text(
             "from __future__ import annotations\n\n"
             '__version__ = "1.0.0"\n'
             "__version_info__ = (1, 0, 0)\n\n"
@@ -145,6 +146,6 @@ class TestsFlextInfraLazyInitTransforms:
         tm.ok(u.Cli.process_succeeded(imported.outcome))
         tm.that(imported.stdout.strip(), eq="1.0.0|(1, 0, 0)")
         # flext-wkii.17 (Codex): version-only roots publish one static initializer.
-        tm.that(content, has="__all__: tuple[str, ...]")
+        tm.that(content, has='__all__ = ("__version__", "__version_info__")')
         tm.that(content, has='"__version__"')
         tm.that(content, has='"__version_info__"')

@@ -17,6 +17,7 @@ class TestsFlextInfraContractRouteIdentity:
     @staticmethod
     @c.Tests.MARK.parametrize("has_bindings", [False, True])
     @c.Tests.MARK.parametrize("empty", [False, True])
+    @c.Tests.MARK.slow
     def test_native_route_identity(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
         *,

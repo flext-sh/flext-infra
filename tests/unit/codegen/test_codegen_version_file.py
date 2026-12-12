@@ -79,7 +79,7 @@ class TestsFlextInfraCodegenVersionFile:
         result = svc.execute()
 
         tm.ok(result)
-        version_file = pkg / "__version__.py"
+        version_file = pkg / "version.py"
         tm.ok(version_file.exists())
 
     def test_generated_file_contains_class_name(self, tmp_path: Path) -> None:
@@ -89,7 +89,7 @@ class TestsFlextInfraCodegenVersionFile:
 
         svc.execute()
 
-        version_file = pkg / "__version__.py"
+        version_file = pkg / "version.py"
         content = version_file.read_text(encoding="utf-8")
         tm.that(content, has="DemoProjectVersion")
 
@@ -100,7 +100,7 @@ class TestsFlextInfraCodegenVersionFile:
 
         svc.execute()
 
-        content = (pkg / "__version__.py").read_text(encoding="utf-8")
+        content = (pkg / "version.py").read_text(encoding="utf-8")
         tm.that(content, has="FlextVersion")
 
     def test_check_only_does_not_write_file(self, tmp_path: Path) -> None:
@@ -113,7 +113,7 @@ class TestsFlextInfraCodegenVersionFile:
 
         svc.execute()
 
-        tm.ok(not (pkg / "__version__.py").exists())
+        tm.ok(not (pkg / "version.py").exists())
 
     def test_dry_run_does_not_write_file(self, tmp_path: Path) -> None:
         """Test dry run does not write file."""
@@ -125,7 +125,7 @@ class TestsFlextInfraCodegenVersionFile:
 
         svc.execute()
 
-        tm.ok(not (pkg / "__version__.py").exists())
+        tm.ok(not (pkg / "version.py").exists())
 
     def test_idempotent_when_file_already_correct(self, tmp_path: Path) -> None:
         """Test idempotent when file already correct."""
@@ -133,9 +133,9 @@ class TestsFlextInfraCodegenVersionFile:
         svc = FlextInfraCodegenVersionFile.model_validate({"repository_root": ws})
 
         svc.execute()
-        first_content = (pkg / "__version__.py").read_text(encoding="utf-8")
+        first_content = (pkg / "version.py").read_text(encoding="utf-8")
         svc.execute()
-        second_content = (pkg / "__version__.py").read_text(encoding="utf-8")
+        second_content = (pkg / "version.py").read_text(encoding="utf-8")
 
         tm.that(first_content, eq=second_content)
 
@@ -189,7 +189,7 @@ class TestsFlextInfraCodegenVersionFile:
                 / c.Tests.PROJECT_A_NAME
                 / "src"
                 / c.Tests.PROJECT_A_NAME.replace("-", "_")
-                / "__version__.py"
+                / "version.py"
             ).exists(),
             eq=True,
         )
@@ -199,7 +199,7 @@ class TestsFlextInfraCodegenVersionFile:
                 / c.Tests.PROJECT_B_NAME
                 / "src"
                 / c.Tests.PROJECT_B_NAME.replace("-", "_")
-                / "__version__.py"
+                / "version.py"
             ).exists(),
             eq=True,
         )

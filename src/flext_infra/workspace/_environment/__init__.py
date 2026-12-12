@@ -20,19 +20,13 @@ if TYPE_CHECKING:
     )
 
 
-__all__: tuple[str, ...] = (
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextInfraWorkspaceEnvironmentProvenanceEditable": ".provenance_editable",
+    "FlextInfraWorkspaceEnvironmentProvenanceModuleSource": ".provenance_module_source",
+}
+__all__ = (
     "FlextInfraWorkspaceEnvironmentProvenanceEditable",
     "FlextInfraWorkspaceEnvironmentProvenanceModuleSource",
 )
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "FlextInfraWorkspaceEnvironmentProvenanceEditable": ".provenance_editable",
-        "FlextInfraWorkspaceEnvironmentProvenanceModuleSource": (
-            ".provenance_module_source"
-        ),
-    },
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

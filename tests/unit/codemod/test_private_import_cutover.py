@@ -240,11 +240,10 @@ class TestsFlextInfraPrivateImportCutover(
             package / "_private/client.py": "class Client:\n    pass\n",
             package / "_private/__init__.py": (
                 "from typing import TYPE_CHECKING\n"
-                "from flext_core.lazy import "
-                "build_lazy_import_map, install_lazy_exports\n"
+                "from flext_core.lazy import install_lazy_exports\n"
                 "if TYPE_CHECKING:\n    from .client import Client\n"
                 "__all__ = ('Client',)\n"
-                "_LAZY_IMPORTS = build_lazy_import_map({'.client': ('Client',)})\n"
+                "_LAZY_IMPORTS = {'Client': '.client'}\n"
                 "install_lazy_exports("
                 "__name__, globals(), _LAZY_IMPORTS, public_exports=__all__)\n"
             ),
