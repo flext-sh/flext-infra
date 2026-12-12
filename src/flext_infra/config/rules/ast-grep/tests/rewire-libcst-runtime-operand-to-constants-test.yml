@@ -10,7 +10,7 @@ valid:
     node = cst.Name("value")
   - |
     from flext_infra import FlextInfraSyntaxTree
-    ok = isinstance(node, FlextInfraSyntaxTree.Name)
+    ok = isinstance(node, FlextInfraSyntaxTree.nodes.Name)
   - |
     cst = load()
     ok = isinstance(node, cst.Node)

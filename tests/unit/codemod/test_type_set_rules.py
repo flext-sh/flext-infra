@@ -55,8 +55,8 @@ class TestsFlextInfraCodemodTypeSetRules:
         """
         source = tmp_path / "consumer.py"
         heavy = (
-            "b = isinstance(node, (FlextInfraSyntaxTree.FunctionDef,"
-            " FlextInfraSyntaxTree.ClassDef))"
+            "b = isinstance(node, (FlextInfraSyntaxTree.nodes.FunctionDef,"
+            " FlextInfraSyntaxTree.nodes.ClassDef))"
         )
         source.write_text(
             "import ast\n\n"

@@ -34,7 +34,7 @@ class FlextInfraUtilitiesQualifiedNames:
             The leftmost receiver node.
 
         """
-        while isinstance(node, FlextInfraSyntaxTree.Attribute):
+        while isinstance(node, FlextInfraSyntaxTree.nodes.Attribute):
             node = node.value
         return node
 
@@ -82,9 +82,9 @@ class FlextInfraUtilitiesQualifiedNames:
             A static dotted name, or ``None`` for a dynamic expression.
 
         """
-        if isinstance(node, FlextInfraSyntaxTree.Name):
+        if isinstance(node, FlextInfraSyntaxTree.nodes.Name):
             return node.value
-        if isinstance(node, FlextInfraSyntaxTree.Attribute):
+        if isinstance(node, FlextInfraSyntaxTree.nodes.Attribute):
             parent = FlextInfraUtilitiesQualifiedNames.dotted_name(node.value)
             return f"{parent}.{node.attr.value}" if parent else None
         return None
@@ -101,14 +101,16 @@ class FlextInfraUtilitiesQualifiedNames:
 
         """
         if not isinstance(
-            value, FlextInfraSyntaxTree.List | FlextInfraSyntaxTree.Tuple
+            value, FlextInfraSyntaxTree.nodes.List | FlextInfraSyntaxTree.nodes.Tuple
         ):
             return value
         return value.with_changes(
             elements=tuple(
                 element
                 for element in value.elements
-                if not isinstance(element.value, FlextInfraSyntaxTree.SimpleString)
+                if not isinstance(
+                    element.value, FlextInfraSyntaxTree.nodes.SimpleString
+                )
                 or not isinstance(element.value.evaluated_value, str)
                 or element.value.evaluated_value not in names
             ),
@@ -127,12 +129,12 @@ class FlextInfraUtilitiesQualifiedNames:
         """
         targets = (
             tuple(target.target for target in node.targets)
-            if isinstance(node, FlextInfraSyntaxTree.Assign)
+            if isinstance(node, FlextInfraSyntaxTree.nodes.Assign)
             else (node.target,)
         )
         if (
             len(targets) != 1
-            or not isinstance(targets[0], FlextInfraSyntaxTree.Name)
+            or not isinstance(targets[0], FlextInfraSyntaxTree.nodes.Name)
             or targets[0].value != "__all__"
             or node.value is None
         ):
@@ -161,7 +163,7 @@ class FlextInfraUtilitiesQualifiedNames:
                 comma=cst.Comma(whitespace_after=cst.SimpleWhitespace(" ")),
             )
             if index < last_index
-            and not isinstance(alias.comma, FlextInfraSyntaxTree.Comma)
+            and not isinstance(alias.comma, FlextInfraSyntaxTree.nodes.Comma)
             else alias
             for index, alias in enumerate(aliases)
         )
@@ -180,11 +182,17 @@ class FlextInfraUtilitiesQualifiedNames:
             Whether ``parent`` spells ``node`` as a binding, not a reference.
 
         """
-        if isinstance(parent, FlextInfraSyntaxTree.ImportAlias):
+        if isinstance(parent, FlextInfraSyntaxTree.nodes.ImportAlias):
             return True
-        if isinstance(parent, FlextInfraSyntaxTree.Attribute) and parent.attr is node:
+        if (
+            isinstance(parent, FlextInfraSyntaxTree.nodes.Attribute)
+            and parent.attr is node
+        ):
             return True
-        return isinstance(parent, FlextInfraSyntaxTree.Arg) and parent.keyword is node
+        return (
+            isinstance(parent, FlextInfraSyntaxTree.nodes.Arg)
+            and parent.keyword is node
+        )
 
     @classmethod
     def qualified_name_residue(
@@ -209,7 +217,7 @@ class FlextInfraUtilitiesQualifiedNames:
             @override
             def on_visit(self, node: t.Infra.SyntaxTree.CSTNode) -> bool:
                 names = tuple(self.get_metadata(QualifiedNameProvider, node, ()))
-                if isinstance(node, FlextInfraSyntaxTree.Attribute) and any(
+                if isinstance(node, FlextInfraSyntaxTree.nodes.Attribute) and any(
                     name.name in self.candidates for name in names
                 ):
                     names = tuple(

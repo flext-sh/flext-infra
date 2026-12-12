@@ -3,7 +3,7 @@ snapshots:
   "import libcst as cst\nok = isinstance(node, cst.List | cst.Tuple)\n":
     fixed: |
       import libcst as cst
-      ok = isinstance(node, FlextInfraSyntaxTree.List | cst.Tuple)
+      ok = isinstance(node, FlextInfraSyntaxTree.nodes.List | cst.Tuple)
     labels:
     - source: cst.List
       style: primary
@@ -50,7 +50,7 @@ snapshots:
   "import libcst as cst\nok = isinstance(node, cst.Name)\n":
     fixed: |
       import libcst as cst
-      ok = isinstance(node, FlextInfraSyntaxTree.Name)
+      ok = isinstance(node, FlextInfraSyntaxTree.nodes.Name)
     labels:
     - source: cst.Name
       style: primary

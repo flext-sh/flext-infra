@@ -43,7 +43,7 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImportCst:
 
             if original_node.relative or isinstance(
                 updated_node.names,
-                FlextInfraSyntaxTree.ImportStar,
+                FlextInfraSyntaxTree.nodes.ImportStar,
             ):
                 return updated_node
             dotted_name = FlextInfraUtilitiesQualifiedNames.dotted_name
@@ -148,7 +148,7 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImportCst:
             # the target path. Rewriting the base there appends the nested
             # segment a second time and yields `m.Metadata.Metadata`.
             if (
-                isinstance(parent, FlextInfraSyntaxTree.Attribute)
+                isinstance(parent, FlextInfraSyntaxTree.nodes.Attribute)
                 and parent.value is original_node
                 and target.startswith(f"{original_node.value}.")
                 and target.endswith(f".{parent.attr.value}")
@@ -181,9 +181,9 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImportCst:
                 for alias, package in self.plan.public_imports.items()
                 if package == module_name
             }
-            if isinstance(updated_node.names, FlextInfraSyntaxTree.ImportStar) or (
-                not removed and not canonical
-            ):
+            if isinstance(
+                updated_node.names, FlextInfraSyntaxTree.nodes.ImportStar
+            ) or (not removed and not canonical):
                 return updated_node
             retained = [
                 imported
@@ -229,11 +229,13 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImportCst:
             """
             if (
                 self.inserted
-                or not isinstance(original_node.test, FlextInfraSyntaxTree.Name)
+                or not isinstance(original_node.test, FlextInfraSyntaxTree.nodes.Name)
                 or original_node.test.value != "TYPE_CHECKING"
             ):
                 return updated_node
-            if not isinstance(updated_node.body, FlextInfraSyntaxTree.IndentedBlock):
+            if not isinstance(
+                updated_node.body, FlextInfraSyntaxTree.nodes.IndentedBlock
+            ):
                 msg = "TYPE_CHECKING boundary must use an indented block"
                 raise TypeError(msg)
             grouped: MutableMapping[str, list[str]] = {}
@@ -294,14 +296,16 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImportCst:
             pending: list[t.Infra.SyntaxTree.EmptyLine] = []
             for statement in statements:
                 if (
-                    isinstance(statement, FlextInfraSyntaxTree.If)
+                    isinstance(statement, FlextInfraSyntaxTree.nodes.If)
                     and statement in self.type_guards
                     and statement.orelse is None
-                    and isinstance(statement.body, FlextInfraSyntaxTree.IndentedBlock)
+                    and isinstance(
+                        statement.body, FlextInfraSyntaxTree.nodes.IndentedBlock
+                    )
                     and all(
-                        isinstance(line, FlextInfraSyntaxTree.SimpleStatementLine)
+                        isinstance(line, FlextInfraSyntaxTree.nodes.SimpleStatementLine)
                         and all(
-                            isinstance(item, FlextInfraSyntaxTree.Pass)
+                            isinstance(item, FlextInfraSyntaxTree.nodes.Pass)
                             for item in line.body
                         )
                         for line in statement.body.body
@@ -313,7 +317,9 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImportCst:
                     if header.comment is not None:
                         pending.append(cst.EmptyLine(comment=header.comment))
                     for line in statement.body.body:
-                        if isinstance(line, FlextInfraSyntaxTree.SimpleStatementLine):
+                        if isinstance(
+                            line, FlextInfraSyntaxTree.nodes.SimpleStatementLine
+                        ):
                             pending.extend(line.leading_lines)
                             if line.trailing_whitespace.comment is not None:
                                 pending.append(
@@ -328,8 +334,8 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImportCst:
                     if not isinstance(
                         statement,
                         (
-                            FlextInfraSyntaxTree.SimpleStatementLine,
-                            FlextInfraSyntaxTree.BaseCompoundStatement,
+                            FlextInfraSyntaxTree.nodes.SimpleStatementLine,
+                            FlextInfraSyntaxTree.nodes.BaseCompoundStatement,
                         ),
                     ):
                         msg = "statement cannot preserve exhausted guard comments"

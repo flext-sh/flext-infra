@@ -114,7 +114,7 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
                 own_class = (
                     module == self.context.full_module_name
                     and isinstance(assignment, Assignment)
-                    and isinstance(assignment.node, FlextInfraSyntaxTree.ClassDef)
+                    and isinstance(assignment.node, FlextInfraSyntaxTree.nodes.ClassDef)
                     and assignment.node.name.value == receiver
                 )
                 if not own_class and (
@@ -154,7 +154,7 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
             module, receiver, member = target
             if (
                 receiver != c.Infra.FacadeFamily.U
-                or not isinstance(node.value, FlextInfraSyntaxTree.Name)
+                or not isinstance(node.value, FlextInfraSyntaxTree.nodes.Name)
                 or scope[receiver]
             ):
                 return target
