@@ -409,7 +409,11 @@ class FlextInfraDocsGeneratorBundle:
                 if (
                     content is not None
                     and target.suffix == ".md"
-                    and not content.startswith(c.Infra.DOCS_PROJECTION_MARKER)
+                    and not (
+                        scope.name != c.Infra.RK_ROOT
+                        and target.parent == project / c.Infra.DIR_DOCS / "guides"
+                        and content.startswith(c.Infra.DOCS_PROJECTION_MARKER)
+                    )
                 ):
                     normalized_content = u.Infra.docs_normalize_rendered_markdown(
                         content,
