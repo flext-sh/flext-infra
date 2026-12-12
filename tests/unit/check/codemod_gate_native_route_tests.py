@@ -124,8 +124,17 @@ class TestsFlextInfraCodemodGateNativeRoute:
                 options: p.Cli.ProcessOptions | None = None,
             ) -> p.Result[p.Cli.ProcessOutcome]:
                 tm.ok(
-                    infra_u.Cli.run_to_file(
-                        cmd, output_file, cwd, timeout, options=options
+                    infra_u.Cli.run(
+                        cmd,
+                        m.Cli.RunRequest.model_validate({
+                            **m.Cli.ProcessOptions.model_validate(
+                                options, from_attributes=True
+                            ).model_dump(),
+                            "cwd": cwd,
+                            "timeout": timeout,
+                            "output": c.Cli.ProcessOutputMode.FILE,
+                            "output_file": output_file,
+                        }),
                     )
                 )
                 records = Path(output_file).read_text(encoding="utf-8").splitlines()

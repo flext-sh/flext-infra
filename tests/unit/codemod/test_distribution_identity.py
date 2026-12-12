@@ -10,7 +10,7 @@ from collections.abc import Generator
 from pathlib import Path
 
 from flext_infra import FlextInfraSettings
-from tests import c, tm, u
+from tests import c, m, tm, u
 
 
 class TestsFlextInfraDistributionIdentity:
