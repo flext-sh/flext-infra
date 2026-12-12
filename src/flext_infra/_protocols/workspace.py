@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 
 from flext_cli import FlextCliProtocols
 
-from flext_infra._protocols import FlextInfraProtocolsBase
+from flext_infra._protocols import FlextInfraProtocolsBase, FlextInfraProtocolsMixins
 
 if TYPE_CHECKING:
     from flext_cli import p
@@ -316,13 +316,8 @@ class FlextInfraProtocolsWorkspace:
             ...
 
     @runtime_checkable
-    class WorkspaceRequest(FlextCliProtocols.BaseModel, Protocol):
+    class WorkspaceRequest(FlextInfraProtocolsMixins.RepositoryRootPathMixin, Protocol):
         """Structural data contract projected from the owning model."""
-
-        @property
-        def repository_root(self) -> Path:
-            """Repository root path."""
-            ...
 
     @runtime_checkable
     class NativeGateRequest(WorkspaceRequest, Protocol):
@@ -685,13 +680,10 @@ class FlextInfraProtocolsWorkspace:
             ...
 
     @runtime_checkable
-    class EnvironmentContractViolation(FlextCliProtocols.BaseModel, Protocol):
+    class EnvironmentContractViolation(
+        FlextInfraProtocolsMixins.PositiveLineMixin, Protocol
+    ):
         """Structural data contract projected from the owning model."""
-
-        @property
-        def line(self) -> t.PositiveInt:
-            """Line number."""
-            ...
 
         @property
         def message(self) -> str:
@@ -1395,13 +1387,8 @@ class FlextInfraProtocolsWorkspace:
             ...
 
     @runtime_checkable
-    class ProjectInfo(FlextCliProtocols.BaseModel, Protocol):
+    class ProjectInfo(FlextInfraProtocolsMixins.ProjectEntryNameMixin, Protocol):
         """Structural data contract projected from the owning model."""
-
-        @property
-        def name(self) -> t.NonEmptyStr:
-            """Project name."""
-            ...
 
         @property
         def path(self) -> Path:

@@ -1074,11 +1074,12 @@ class FlextInfraGates:
 
         """
         run_timeout, deadline = self._runner_limits(self.check_budget_seconds(cwd))
-        result = self._runner.run_raw(
+        result = self._runner.run(
             cmd,
-            cwd=cwd,
-            timeout=run_timeout,
-            options=m.Cli.ProcessOptions(
+            m.Cli.RunRequest(
+                cwd=cwd,
+                timeout=run_timeout,
+                check=False,
                 env=self._check_env(cwd, ctx),
                 remove_env_keys=self._check_remove_env_keys(cwd, ctx),
                 deadline=deadline,

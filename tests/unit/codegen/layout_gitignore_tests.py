@@ -43,10 +43,9 @@ class TestsFlextInfraCodegenLayoutGitignore:
         original = b'{"preserved": true}\n'
         artifact.write_bytes(original)
         tm.ok(
-            u.Cli.capture(
-                [c.Infra.GIT, "add", "--", artifact.name],
-                cwd=project,
-            ),
+            u.Cli.run(
+                [c.Infra.GIT, "add", "--", artifact.name], m.Cli.RunRequest(cwd=project)
+            ).map(lambda output: output.stdout.strip()),
         )
         engine = TestsFlextInfraCodegenLayoutSupport.layout_engine(
             tmp_path, apply_changes=True
@@ -78,7 +77,9 @@ class TestsFlextInfraCodegenLayoutGitignore:
         result = engine.execute()
 
         tm.ok(result)
-        tracked = u.Cli.capture([c.Infra.GIT, "ls-files"], cwd=project)
+        tracked = u.Cli.run(
+            [c.Infra.GIT, "ls-files"], m.Cli.RunRequest(cwd=project)
+        ).map(lambda output: output.stdout.strip())
         tm.ok(tracked)
         tracked_names = set(tracked.value.split())
         tm.ok("docs/guides/intro.md" in tracked_names)
@@ -118,14 +119,18 @@ class TestsFlextInfraCodegenLayoutGitignore:
         )
         tm.ok(rendered)
         (tmp_path / c.Infra.GITIGNORE).write_text(rendered.value, encoding="utf-8")
-        tm.ok(u.Cli.capture([c.Infra.GIT, "init"], cwd=tmp_path))
+        tm.ok(
+            u.Cli.run([c.Infra.GIT, "init"], m.Cli.RunRequest(cwd=tmp_path)).map(
+                lambda output: output.stdout.strip()
+            )
+        )
         source = tmp_path / "src" / "demo_app" / "workspace_backup_request.py"
         source.parent.mkdir(parents=True)
         source.write_text("pass\n", encoding="utf-8")
-        tracked = u.Cli.capture(
+        tracked = u.Cli.run(
             [c.Infra.GIT, "check-ignore", str(source.relative_to(tmp_path))],
-            cwd=tmp_path,
-        )
+            m.Cli.RunRequest(cwd=tmp_path),
+        ).map(lambda output: output.stdout.strip())
         tm.ok(tracked.failure)
 
     @classmethod
@@ -233,10 +238,10 @@ class TestsFlextInfraCodegenLayoutGitignore:
             encoding="utf-8",
         )
         tm.ok(
-            u.Cli.capture(
+            u.Cli.run(
                 [c.Infra.GIT, "add", "--force", "--", tracked.name],
-                cwd=project,
-            ),
+                m.Cli.RunRequest(cwd=project),
+            ).map(lambda output: output.stdout.strip()),
         )
 
         report = TestsFlextInfraCodegenLayoutSupport.layout_engine(

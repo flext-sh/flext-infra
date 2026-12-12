@@ -117,6 +117,17 @@ _SHARED_GROUP = (
 )
 
 
+def _hook_marker(admission_class: str | None) -> Mapping[str, str | None]:
+    """Declare the commit hook's admission class marker the way the hook does.
+
+    Returns:
+        The declared hook variable bound to ``admission_class`` (unset for none).
+
+    """
+    variable = FlextInfraConfig.fetch_global().Infra.codegen.make.admission
+    return {variable.hook_admission.variable: admission_class}
+
+
 @pytest.mark.usefixtures("queue")
 class TestsFlextInfraGateAdmissionBudget:
     """Prove one run per host, the finite wait, safe holder expiry and the sweep."""
@@ -641,3 +652,125 @@ class TestsFlextInfraGateAdmissionBudget:
         cls._wait_for_slot(tmp_path, _IDLE)
         tm.that(orphan_lock.exists(), eq=False)
         tm.that((queue / c.Infra.GATE_ADMISSION_QUEUE_LOCK).exists(), eq=True)
+
+
+@pytest.mark.usefixtures("queue")
+class TestsFlextInfraGateAdmissionClasses:
+    """Prove the interactive class of ADR-032 amendment 2026-12-11 item 3."""
+
+    @staticmethod
+    def _fill(queue: Path, count: int, gate: str, first: int = 1) -> list[int]:
+        """Plant ``count`` live holders of ``gate``.
+
+        Returns:
+            The held liveness descriptors.
+
+        """
+        return [
+            TestsFlextInfraGateAdmissionHolder.plant(queue, sequence, gate)
+            for sequence in range(first, first + count)
+        ]
+
+    @staticmethod
+    def _admit(tmp_path: Path, verb: str) -> str:
+        """Admit ``verb``'s route under the current marker within the short wait.
+
+        Returns:
+            The admitted gate name.
+
+        """
+        gate = u.Infra.gate_admission_commit_gate(verb)
+        with u.Infra.gate_admitted(
+            gate, tmp_path, None, wait_seconds=_WAIT_SECONDS
+        ) as ticket:
+            return ticket.gate
+
+    @classmethod
+    def test_a_commit_hook_gate_is_admitted_beside_full_batch_slots(
+        cls, queue: Path, tmp_path: Path
+    ) -> None:
+        """Batch holders at capacity never hold the commit hook's check or tests."""
+        spec = FlextInfraConfig.fetch_global().Infra.gate_admission
+        locks = cls._fill(queue, spec.capacity, c.Infra.VERB_CHECK_FULL)
+        try:
+            with _scoped_environment(_hook_marker("interactive")):
+                for verb in (c.Infra.VERB_CHECK, c.Infra.VERB_TEST):
+                    tm.that(
+                        cls._admit(tmp_path, verb),
+                        eq=c.Infra.GATE_ADMISSION_INTERACTIVE_FORMS[verb],
+                    )
+        finally:
+            for lock in locks:
+                os.close(lock)
+
+    @classmethod
+    def test_a_batch_waiter_never_takes_an_interactive_slot(
+        cls, queue: Path, tmp_path: Path
+    ) -> None:
+        """Free interactive slots do not admit batch work past full batch slots."""
+        spec = FlextInfraConfig.fetch_global().Infra.gate_admission
+        locks = cls._fill(queue, spec.capacity, c.Infra.VERB_CHECK_FULL)
+        try:
+            with (
+                _scoped_environment(_hook_marker(None)),
+                u.Tests.raises(TimeoutError, match="in the batch class"),
+            ):
+                cls._admit(tmp_path, c.Infra.VERB_CHECK)
+        finally:
+            for lock in locks:
+                os.close(lock)
+
+    @classmethod
+    def test_a_full_interactive_class_bounds_the_hook_wait_only(
+        cls, queue: Path, tmp_path: Path
+    ) -> None:
+        """Interactive holders at capacity time the hook out and still admit batch."""
+        spec = FlextInfraConfig.fetch_global().Infra.gate_admission
+        locks = cls._fill(
+            queue, spec.interactive.capacity, c.Infra.GATE_ADMISSION_CHECK_COMMIT
+        )
+        try:
+            with (
+                _scoped_environment(_hook_marker("interactive")),
+                u.Tests.raises(TimeoutError, match="in the interactive class"),
+            ):
+                cls._admit(tmp_path, c.Infra.VERB_TEST)
+            with _scoped_environment(_hook_marker(None)):
+                tm.that(cls._admit(tmp_path, c.Infra.VERB_TEST), eq=c.Infra.VERB_TEST)
+        finally:
+            for lock in locks:
+                os.close(lock)
+
+    @staticmethod
+    def test_batch_work_under_the_hook_marker_fails_loud(tmp_path: Path) -> None:
+        """A route without an interactive form cannot borrow the hook's class."""
+        with (
+            _scoped_environment(_hook_marker("interactive")),
+            u.Tests.raises(ValueError, match="cannot take an interactive"),
+            u.Infra.gate_admitted(
+                c.Infra.GATE_ADMISSION_MODIFICATION_FULL, tmp_path, None
+            ),
+        ):
+            pass
+
+    @staticmethod
+    def test_an_unknown_class_marker_fails_loud() -> None:
+        """A misspelled marker never falls back to a class."""
+        with (
+            _scoped_environment(_hook_marker("urgent")),
+            u.Tests.raises(ValueError, match="names no admission class"),
+        ):
+            u.Infra.gate_admission_class()
+
+    @staticmethod
+    def test_the_classes_never_exceed_the_parallelism_budget() -> None:
+        """Raising either class's capacity past max_parallel fails at load."""
+        declared = FlextInfraConfig.fetch_global().Infra
+        raised = declared.gate_admission.model_copy(
+            update={"capacity": declared.execution_budget.max_parallel}
+        )
+        with u.Tests.raises(ValueError, match="exceeds execution_budget"):
+            type(declared).model_validate({
+                **dict(declared),
+                "gate_admission": raised,
+            })

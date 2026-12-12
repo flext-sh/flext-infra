@@ -10,7 +10,7 @@ from collections.abc import Generator
 from pathlib import Path
 
 from flext_infra import FlextInfraSettings
-from tests import c, tm, u
+from tests import c, m, tm, u
 
 
 class TestsFlextInfraDistributionIdentity:
@@ -144,7 +144,7 @@ def target_site_packages(tmp_path: Path) -> Generator[Path]:
                 "-c",
                 'import sysconfig; print(sysconfig.get_path("purelib"))',
             ),
-            cwd=tmp_path,
+            m.Cli.RunRequest(cwd=tmp_path),
         )
     )
     prior = FlextInfraSettings.fetch_global().Infra.runtime_root

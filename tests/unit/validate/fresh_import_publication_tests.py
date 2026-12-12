@@ -216,6 +216,43 @@ class TestsFlextInfraFreshImportPublication:
         tm.that(report.passed, eq=True, msg=str(report.violations))
 
     @staticmethod
+    @c.Tests.MARK.parametrize("eager", [False, True])
+    def test_eager_binding_fails_while_the_generated_lazy_initializer_passes(
+        tmp_path: Path,
+        suite_runtime_root: Path,
+        *,
+        eager: bool,
+    ) -> None:
+        """Only the probed package's own import is graded for pre-discovery.
+
+        The generated lazy initializer binds nothing on import and passes; an
+        initializer that binds a declared export at import still fails, even
+        though the probe's own check owners load after the snapshot.
+        """
+        repository_root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        (package / "values.py").write_text(
+            "value = 17\n__all__ = ('value',)\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        tm.that(u.Tests.run_lazy_init(repository_root), eq=0)
+        if eager:
+            (package / c.Infra.INIT_PY).write_text(
+                "from .values import value\n__all__ = ('value',)\n",
+                encoding=c.DEFAULT_ENCODING,
+            )
+
+        report = tm.ok(
+            FlextInfraValidateFreshImport(
+                repository_root=repository_root,
+                runtime_root=suite_runtime_root,
+            ).build_report(repository_roots=(repository_root,)),
+        )
+
+        tm.that(report.passed, eq=not eager, msg=str(report.violations))
+        if eager:
+            tm.that(report.violations[0], has="pre-discovery bound ['value']")
+
+    @staticmethod
     def test_layout_import_caches_bytecode_and_reruns_the_initializer(
         tmp_path: Path,
         suite_runtime_root: Path,

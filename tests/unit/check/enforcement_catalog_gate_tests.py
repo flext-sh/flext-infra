@@ -73,6 +73,9 @@ class TestsFlextInfraEnforcementCatalogGate:
         tm.that({claim.id for claim in catalog.claims}, eq=active)
 
     @staticmethod
+    # Why (suite budget): the call runs the packaged catalog gate; a loaded
+    # host measured 1.09 s against the 2 s ordinary budget.
+    @c.Tests.MARK.slow
     def test_registry_exposes_the_catalog_gate(tmp_path: Path) -> None:
         """The registered gate passes on the packaged owners."""
         registry = FlextInfraGateRegistry.default()

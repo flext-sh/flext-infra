@@ -8,8 +8,9 @@ from __future__ import annotations
 
 import ast
 import importlib
+from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, ClassVar
 
 from flext_cli import u
 
@@ -22,14 +23,18 @@ from flext_infra.protocols_bootstrap import (
 )
 
 if TYPE_CHECKING:
-    pass
+    from flext_infra._utilities.protocol_models import FlextInfraUtilitiesModelsProtocol
 
 
 class FlextInfraUtilitiesModelsProtocolBootstrapPackage:
     """Own one declared package's prepared and installed bootstrap sources."""
 
-    _ModelProtocolProjection: ClassVar[Any]
-    protocol_model_sources_from_source: ClassVar[Any]
+    _ModelProtocolProjection: ClassVar[
+        type[FlextInfraUtilitiesModelsProtocol._ModelProtocolProjection]
+    ]
+    protocol_model_sources_from_source: ClassVar[
+        Callable[..., p.Result[Mapping[Path, str]]]
+    ]
 
     @staticmethod
     def _is_bootstrap_owned_protocol_package(package_dir: Path) -> bool:
@@ -118,7 +123,7 @@ class FlextInfraUtilitiesModelsProtocolBootstrapPackage:
         manifest = root / c.PYPROJECT_FILENAME
         for path in (
             manifest,
-            package / "models.py",
+            package / c.Infra.MODELS_PY,
             Path(__file__).resolve().parent.parent / "protocol_models.py",
         ):
             inputs[path] = project.source_state(path)
@@ -182,7 +187,9 @@ class FlextInfraUtilitiesModelsProtocolBootstrapPackage:
         """
         package = repository_root / "src"
         package_name = next(
-            path.name for path in package.iterdir() if (path / "protocols.py").is_file()
+            path.name
+            for path in package.iterdir()
+            if (path / c.Infra.PROTOCOLS_PY).is_file()
         )
         facade_module = importlib.import_module(f"{package_name}.protocols")
         package_stem = u.derive_class_stem(package_name.replace("_", "-"))

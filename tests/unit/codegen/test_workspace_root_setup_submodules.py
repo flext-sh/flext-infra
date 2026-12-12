@@ -22,7 +22,11 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
 
     @staticmethod
     def _git_stdout(repository: Path, *args: str) -> str:
-        process = tm.ok(u.Cli.run_raw([c.Infra.GIT, *args], cwd=repository))
+        process = tm.ok(
+            u.Cli.run(
+                [c.Infra.GIT, *args], m.Cli.RunRequest(check=False, cwd=repository)
+            )
+        )
         tm.ok(u.Cli.process_succeeded(process.outcome))
         return process.stdout.strip()
 
@@ -40,10 +44,9 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
     ) -> p.Cli.CommandOutput:
         native_make = tm.not_none(shutil.which(c.Infra.MAKE, path=os.defpath))
         return tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [native_make, *args],
-                cwd=workspace,
-                options=m.Cli.ProcessOptions(env=env),
+                m.Cli.RunRequest(check=False, cwd=workspace, env=env),
             ),
         )
 
@@ -94,26 +97,30 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
         cls._write_member_package(member)
         u.Tests.initialize_git_repo(member)
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "checkout", "-b", "0.12.0-dev"],
-                cwd=member,
-            ),
+                m.Cli.RunRequest(cwd=member),
+            ).map(lambda _: True),
         )
-        tm.ok(u.Cli.run_checked([c.Infra.GIT, "checkout", "main"], cwd=member))
+        tm.ok(
+            u.Cli.run(
+                [c.Infra.GIT, "checkout", "main"], m.Cli.RunRequest(cwd=member)
+            ).map(lambda _: True)
+        )
         remote_root = tmp_path / "member-remote"
         remote_root.mkdir()
         origin = u.Tests.configure_local_origin(member, remote_root)
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "push", "-u", c.Infra.GIT_ORIGIN, "0.12.0-dev"],
-                cwd=member,
-            ),
+                m.Cli.RunRequest(cwd=member),
+            ).map(lambda _: True),
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "symbolic-ref", "HEAD", "refs/heads/0.12.0-dev"],
-                cwd=origin,
-            ),
+                m.Cli.RunRequest(cwd=origin),
+            ).map(lambda _: True),
         )
         return origin
 
@@ -130,7 +137,7 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
         u.Tests.copy_tracked_mise_seeds(source)
         u.Tests.initialize_git_repo(source)
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     "git",
                     "-c",
@@ -143,41 +150,48 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
                     member_origin.as_uri(),
                     "flext-core",
                 ],
-                cwd=source,
-            ),
+                m.Cli.RunRequest(cwd=source),
+            ).map(lambda _: True),
         )
         u.Tests.commit_git_changes(source, "Declare workspace project")
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "checkout", "-b", "0.12.0-dev"],
-                cwd=source,
-            ),
+                m.Cli.RunRequest(cwd=source),
+            ).map(lambda _: True),
         )
-        tm.ok(u.Cli.run_checked([c.Infra.GIT, "checkout", "main"], cwd=source))
+        tm.ok(
+            u.Cli.run(
+                [c.Infra.GIT, "checkout", "main"], m.Cli.RunRequest(cwd=source)
+            ).map(lambda _: True)
+        )
         remote_root = tmp_path / "workspace-remote"
         remote_root.mkdir()
         workspace_origin = u.Tests.configure_local_origin(source, remote_root)
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "push", "-u", c.Infra.GIT_ORIGIN, "0.12.0-dev"],
-                cwd=source,
-            ),
+                m.Cli.RunRequest(cwd=source),
+            ).map(lambda _: True),
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "symbolic-ref", "HEAD", "refs/heads/0.12.0-dev"],
-                cwd=workspace_origin,
-            ),
+                m.Cli.RunRequest(cwd=workspace_origin),
+            ).map(lambda _: True),
         )
         checkout = tmp_path / "workspace-checkout"
         tm.ok(
-            u.Cli.run_checked([
-                "git",
-                "clone",
-                "-q",
-                str(workspace_origin),
-                str(checkout),
-            ]),
+            u.Cli.run(
+                [
+                    "git",
+                    "clone",
+                    "-q",
+                    str(workspace_origin),
+                    str(checkout),
+                ],
+                m.Cli.RunRequest(),
+            ).map(lambda _: True),
         )
         return checkout
 
@@ -226,6 +240,39 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
             eq=(Path("flext-core"),),
         )
 
+    def test_setup_treats_governed_paths_as_literals(self, tmp_path: Path) -> None:
+        """A managed path must not select an excluded sibling through Git globbing."""
+        workspace = self._create_uninitialized_workspace(
+            tmp_path, self._render_repository_root_makefile(tmp_path)
+        )
+        literal = "flext-cor[e]"
+        revision = self._git_stdout(workspace, "rev-parse", "HEAD:flext-core")
+        manifest = c.Infra.GITMODULES
+        url = self._git_stdout(
+            workspace, "config", "-f", manifest, "submodule.flext-core.url"
+        )
+        for key, value in (
+            ("submodule.flext-core.flext-managed", "false"),
+            ("submodule.literal.path", literal),
+            ("submodule.literal.url", url),
+        ):
+            self._git_stdout(workspace, "config", "-f", manifest, key, value)
+        self._git_stdout(workspace, "add", manifest)
+        self._git_stdout(
+            workspace,
+            "update-index",
+            "--add",
+            "--cacheinfo",
+            f"160000,{revision},{literal}",
+        )
+        process = self._run_setup(
+            workspace, {**os.environ, "GIT_ALLOW_PROTOCOL": "file"}
+        )
+
+        tm.that(u.Cli.process_succeeded(process.outcome), eq=True, msg=process.stderr)
+        tm.ok((workspace / literal / c.PYPROJECT_FILENAME).is_file())
+        tm.fail((workspace / "flext-core" / c.GIT_DIR_NAME).exists())
+
     def test_setup_rejects_malformed_management_before_provisioning(
         self,
         tmp_path: Path,
@@ -234,7 +281,7 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
         rendered = self._render_repository_root_makefile(tmp_path)
         workspace = self._create_uninitialized_workspace(tmp_path, rendered)
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     c.Infra.GIT,
                     "config",
@@ -243,8 +290,8 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
                     "submodule.flext-core.flext-managed",
                     "invalid-boolean",
                 ],
-                cwd=workspace,
-            ),
+                m.Cli.RunRequest(cwd=workspace),
+            ).map(lambda _: True),
         )
         env = os.environ.copy()
         env["GIT_ALLOW_PROTOCOL"] = "file"
@@ -253,6 +300,31 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
 
         tm.fail(u.Cli.process_succeeded(process.outcome))
         tm.ok(bool(process.stderr))
+        tm.fail((workspace / "flext-core" / c.GIT_DIR_NAME).exists())
+
+    def test_setup_rejects_repeated_management_before_initializing(
+        self, tmp_path: Path
+    ) -> None:
+        """Conflicting flags must never silently exclude an absent checkout."""
+        workspace = self._create_uninitialized_workspace(
+            tmp_path, self._render_repository_root_makefile(tmp_path)
+        )
+        for value in ("false", "true"):
+            self._git_stdout(
+                workspace,
+                "config",
+                "-f",
+                c.Infra.GITMODULES,
+                "--add",
+                "submodule.flext-core.flext-managed",
+                value,
+            )
+
+        env = {**os.environ, "GIT_ALLOW_PROTOCOL": "file"}
+        process = self._run_setup(workspace, env)
+
+        tm.that(process.outcome.raw_return_code, eq=2)
+        tm.that(process.stderr, has="submodule.flext-core.flext-managed")
         tm.fail((workspace / "flext-core" / c.GIT_DIR_NAME).exists())
 
     def test_make_setup_initializes_once_then_leaves_present_checkout_untouched(
@@ -281,7 +353,11 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
         second = self._run_setup(workspace, env)
         tm.ok(u.Cli.process_succeeded(second.outcome))
         tm.that(self._git_state(child), eq=state)
-        tm.ok(u.Cli.run_checked([c.Infra.GIT, "switch", "-c", "conflict"], cwd=child))
+        tm.ok(
+            u.Cli.run(
+                [c.Infra.GIT, "switch", "-c", "conflict"], m.Cli.RunRequest(cwd=child)
+            ).map(lambda _: True)
+        )
         process = self._run_setup(workspace, env)
 
         # An initialized checkout on its own named change lane is never
@@ -316,7 +392,7 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
         workspace = self._create_uninitialized_workspace(tmp_path, rendered)
         missing_origin = tmp_path / "missing-member-origin"
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     c.Infra.GIT,
                     "config",
@@ -325,8 +401,8 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
                     "submodule.flext-core.url",
                     str(missing_origin),
                 ],
-                cwd=workspace,
-            ),
+                m.Cli.RunRequest(cwd=workspace),
+            ).map(lambda _: True),
         )
         credential = "test-submodule-credential-never-log"
         env = {**os.environ, "GIT_ALLOW_PROTOCOL": "file", "GITHUB_TOKEN": credential}

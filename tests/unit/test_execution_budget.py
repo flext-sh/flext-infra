@@ -71,11 +71,13 @@ class TestsFlextInfraExecutionBudget:
             FlextInfraConfig.fetch_global().Infra.execution_budget.max_parallel,
             u.Infra.process_cpus(),
         )
-        with u.Infra.bounded_pool(2, items=2) as pool:
-            inner = u.Infra.pool_width(64, remaining=pool.share)
+        width = u.Infra.pool_width(2, items=2)
+        share = u.Infra.bounded_pool_share(2, items=2)
+        with u.Infra.bounded_pool(2, items=2):
+            inner = u.Infra.pool_width(64, remaining=share)
             tm.that(inner, gte=1)
-            tm.that(pool.width * inner, lte=total)
-            tm.that(pool.share, eq=u.Infra.worker_share(pool.width))
+            tm.that(width * inner, lte=total)
+            tm.that(share, eq=u.Infra.worker_share(width))
 
     @staticmethod
     def test_worker_share_is_bounded_by_the_process_cpus() -> None:
@@ -109,8 +111,9 @@ class TestsFlextInfraExecutionBudget:
                 for future in [inner.submit(leaf) for _ in range(total * 3)]:
                     future.result()
 
+        outer_share = u.Infra.bounded_pool_share(64, items=2)
         with u.Infra.bounded_pool(64, items=2) as outer:
-            for future in [outer.submit(stage, outer.share) for _ in range(2)]:
+            for future in [outer.submit(stage, outer_share) for _ in range(2)]:
                 future.result()
         tm.that(peak, lte=total)
 
@@ -129,10 +132,13 @@ class TestsFlextInfraExecutionBudget:
             / "config-dict-type-from-typings.yml"
         )
         for requested in (1, 2, 64):
-            with u.Infra.bounded_pool(requested) as pool:
-                command = u.Infra.ast_grep_scan_command(rule, remaining=pool.share)
+            width = u.Infra.pool_width(requested)
+            with u.Infra.bounded_pool(requested):
+                command = u.Infra.ast_grep_scan_command(
+                    rule, remaining=u.Infra.bounded_pool_share(requested)
+                )
                 threads = int(command[command.index(c.Infra.SG_THREADS_FLAG) + 1])
-                tm.that(pool.width * threads, lte=total)
+                tm.that(width * threads, lte=total)
 
     @staticmethod
     def test_bounded_pool_runs_no_more_than_its_width() -> None:

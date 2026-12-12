@@ -146,13 +146,13 @@ class TestsFlextInfraInventory:
 
     @staticmethod
     def test_generate_write_to_readonly_dir_fails(tmp_path: Path) -> None:
-        """Writing to read-only output directory fails."""
+        """Writing to an output directory that cannot hold files fails.
+
+        The output path is a regular file, so writing into it fails with
+        ``ENOTDIR`` for every user, root included.
+        """
         service = FlextInfraInventoryService()
         output_dir = tmp_path / "reports"
-        output_dir.mkdir()
-        output_dir.chmod(0o444)
-        try:
-            result = service.generate(tmp_path, output_dir=output_dir)
-            tm.ok(result.failure)
-        finally:
-            output_dir.chmod(0o755)
+        output_dir.write_text("not a directory", encoding="utf-8")
+        result = service.generate(tmp_path, output_dir=output_dir)
+        tm.ok(result.failure)

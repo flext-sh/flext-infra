@@ -124,10 +124,10 @@ class FlextInfraReleaseReleasePublish(FlextInfraReleaseReleaseBuild):
 
         """
         root = ctx.repository_root.resolve()
-        tagged = u.Cli.capture(
+        tagged = u.Cli.run(
             [c.Infra.GIT, "rev-parse", "--verify", f"refs/tags/{ctx.tag}^{{commit}}"],
-            cwd=root,
-        )
+            m.Cli.RunRequest(cwd=root),
+        ).map(lambda output: output.stdout.strip())
         if tagged.failure:
             return r[bool].from_failure(tagged)
         for record in report.records:
@@ -137,10 +137,10 @@ class FlextInfraReleaseReleasePublish(FlextInfraReleaseReleaseBuild):
             expected = tagged.value.strip()
             if project != root:
                 relative = project.relative_to(root).as_posix()
-                entry = u.Cli.capture(
+                entry = u.Cli.run(
                     [c.Infra.GIT, "ls-tree", tagged.value.strip(), "--", relative],
-                    cwd=root,
-                )
+                    m.Cli.RunRequest(cwd=root),
+                ).map(lambda output: output.stdout.strip())
                 if entry.failure:
                     return r[bool].from_failure(entry)
                 metadata, _, name = entry.value.strip().partition("\t")
@@ -283,10 +283,10 @@ class FlextInfraReleaseReleasePublish(FlextInfraReleaseReleaseBuild):
         """
         result_type = r[tuple[p.Infra.GithubReleaseIdentity, ...]]
         root = ctx.repository_root
-        tagged = u.Cli.capture(
+        tagged = u.Cli.run(
             [c.Infra.GIT, "rev-parse", "--verify", f"refs/tags/{ctx.tag}^{{commit}}"],
-            cwd=root,
-        )
+            m.Cli.RunRequest(cwd=root),
+        ).map(lambda output: output.stdout.strip())
         if tagged.failure:
             return result_type.from_failure(tagged)
         remote_commit = forge.release_forge_tag_commit(root, ctx.tag)
@@ -430,7 +430,7 @@ class FlextInfraReleaseReleasePublish(FlextInfraReleaseReleaseBuild):
         if waves.failure:
             return r[bool].from_failure(waves)
         for wave in waves.value:
-            uploaded = u.Cli.run_checked(
+            uploaded = u.Cli.run(
                 [
                     c.Infra.UV,
                     "publish",
@@ -443,8 +443,8 @@ class FlextInfraReleaseReleasePublish(FlextInfraReleaseReleaseBuild):
                     "always",
                     *(path for project in wave for path in artifacts[project]),
                 ],
-                cwd=ctx.repository_root,
-            )
+                m.Cli.RunRequest(cwd=ctx.repository_root),
+            ).map(lambda _: True)
             if uploaded.failure:
                 return uploaded
             self.logger.info("release_index_wave_published", projects=", ".join(wave))

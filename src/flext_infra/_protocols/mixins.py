@@ -25,21 +25,47 @@ class FlextInfraProtocolsMixins:
     class ModuleSelectionMixin(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 
-        module: str | None
+        @property
+        def module(self) -> str | None:
+            """Structural member projected from the owning model.
+
+            Dotted module path to scope verb to a single module (e.g.
+            flext_core.result). Mutually compatible with --projects/--repository-
+            root; narrows the run.
+            """
+            ...
 
     @runtime_checkable
     class NamespaceSelectionMixin(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 
-        namespace: str | None
+        @property
+        def namespace(self) -> str | None:
+            """Structural member projected from the owning model.
+
+            Alias namespace (c|m|p|t|u|r|e|h|s|x[.<Domain>]) to scope the verb to a
+            single facade slot.
+            """
+            ...
 
     @runtime_checkable
     class ScopeMixin(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 
-        repository_root: Path
-        projects: Sequence[str] | None
-        verbose: bool
+        @property
+        def repository_root(self) -> Path:
+            """Repository root."""
+            ...
+
+        @property
+        def projects(self) -> Sequence[str] | None:
+            """Projects to process; repeat --projects NAME as needed."""
+            ...
+
+        @property
+        def verbose(self) -> bool:
+            """Verbose output."""
+            ...
 
     @runtime_checkable
     class ReadMixin(ScopeMixin, Protocol):
@@ -52,8 +78,19 @@ class FlextInfraProtocolsMixins:
     class WriteMixin(ScopeMixin, Protocol):
         """Structural data contract projected from the owning model."""
 
-        apply: bool
-        gates: Sequence[str]
+        @property
+        def apply(self) -> bool:
+            """Apply changes instead of running in dry-run mode."""
+            ...
+
+        @property
+        def gates(self) -> Sequence[str]:
+            """Structural member projected from the owning model.
+
+            Gate names for post-transform validation; empty resolves the requested
+            gate set from the typed Make spec at runtime.
+            """
+            ...
 
         @property
         def dry_run(self) -> bool:
@@ -71,37 +108,55 @@ class FlextInfraProtocolsMixins:
     class FilePathMixin(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 
-        file: t.NonEmptyStr
+        @property
+        def file(self) -> t.NonEmptyStr:
+            """File path."""
+            ...
 
     @runtime_checkable
     class AbsoluteFilePathTextMixin(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 
-        file_path: t.NonEmptyStr
+        @property
+        def file_path(self) -> t.NonEmptyStr:
+            """Absolute file path."""
+            ...
 
     @runtime_checkable
     class PositiveLineMixin(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 
-        line: t.PositiveInt
+        @property
+        def line(self) -> t.PositiveInt:
+            """Line number."""
+            ...
 
     @runtime_checkable
     class RequiredNonNegativeLineMixin(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 
-        line: t.NonNegativeInt
+        @property
+        def line(self) -> t.NonNegativeInt:
+            """Line number."""
+            ...
 
     @runtime_checkable
     class NonNegativeLineMixin(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 
-        line: t.NonNegativeInt
+        @property
+        def line(self) -> t.NonNegativeInt:
+            """Line number."""
+            ...
 
     @runtime_checkable
     class NestedClassPathMixin(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 
-        class_path: str
+        @property
+        def class_path(self) -> str:
+            """Nested class path."""
+            ...
 
     @runtime_checkable
     class FileLineViolationMixin(FilePathMixin, PositiveLineMixin, Protocol):
@@ -117,25 +172,37 @@ class FlextInfraProtocolsMixins:
     class ErrorDetailMixin(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 
-        detail: str
+        @property
+        def detail(self) -> str:
+            """Error detail."""
+            ...
 
     @runtime_checkable
     class ProjectNameMixin(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 
-        project: t.NonEmptyStr
+        @property
+        def project(self) -> t.NonEmptyStr:
+            """Project name."""
+            ...
 
     @runtime_checkable
     class ProjectEntryNameMixin(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 
-        name: t.NonEmptyStr
+        @property
+        def name(self) -> t.NonEmptyStr:
+            """Project name."""
+            ...
 
     @runtime_checkable
     class RepositoryRootPathMixin(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 
-        repository_root: Path
+        @property
+        def repository_root(self) -> Path:
+            """Repository root path."""
+            ...
 
     @runtime_checkable
     class ProjectNamesOptionalMixin(FlextCliProtocols.BaseModel, Protocol):

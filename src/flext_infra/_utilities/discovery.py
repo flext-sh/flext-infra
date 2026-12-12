@@ -140,9 +140,11 @@ class FlextInfraUtilitiesDiscovery(
         if c.Infra.DIR_TESTS not in file_path.parts:
             return False
         file_name = file_path.name
-        return file_name.startswith(
-            c.Infra.NAMESPACE_PYTEST_MODULE_PREFIX,
-        ) or file_name.endswith(tuple(c.Infra.NAMESPACE_PYTEST_MODULE_SUFFIXES))
+        return (
+            file_name.startswith(c.Infra.NAMESPACE_PYTEST_MODULE_PREFIX)
+            or file_name.endswith(tuple(c.Infra.NAMESPACE_PYTEST_MODULE_SUFFIXES))
+            or file_name == c.Infra.NAMESPACE_PYTEST_CONFTEST_MODULE
+        )
 
     @staticmethod
     def project_root(

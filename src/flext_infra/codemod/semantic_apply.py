@@ -1400,29 +1400,42 @@ class FlextInfraCodemodSemanticApply(
             The original source closure.
 
         """
+        projects = tuple(
+            project
+            for scope in scopes
+            for project in (
+                u.Infra.import_project_roots(scope)
+                if (scope / c.Infra.GITMODULES).is_file()
+                else (scope,)
+            )
+        )
+        # The closed observation must cover every module the planning view can
+        # read: the rule-catalog targets and, when the workspace snapshot lists
+        # the project, its complete Python inventory (scenario data included).
+        # A narrower capture makes the first planned read of an uncaptured
+        # source fail as "uncaptured source appeared in the source scope".
+        targets = dict.fromkeys(
+            project.resolve() / target
+            for project in projects
+            for target in u.Infra.ast_grep_scan_targets(project.resolve())
+        )
+        if snapshot is not None:
+            targets.update(
+                dict.fromkeys(
+                    path
+                    for project in projects
+                    for path in u.Infra.workspace_python_files(
+                        snapshot, project.resolve()
+                    )
+                )
+            )
         return FlextInfraStagedPackage.plan_sources(
             scopes[0],
             {},
             options=m.Infra.StageSourceOptions.model_validate({
                 "workspaces": scopes,
                 "snapshot": (snapshot),
-                "inputs": (
-                    tuple(
-                        cls._input_state(path, snapshot)
-                        for path in dict.fromkeys(
-                            project.resolve() / target
-                            for scope in scopes
-                            for project in (
-                                u.Infra.import_project_roots(scope)
-                                if (scope / c.Infra.GITMODULES).is_file()
-                                else (scope,)
-                            )
-                            for target in u.Infra.ast_grep_scan_targets(
-                                project.resolve()
-                            )
-                        )
-                    )
-                ),
+                "inputs": tuple(cls._input_state(path, snapshot) for path in targets),
             }),
         )
 

@@ -77,11 +77,20 @@ git_root={{ git_root }}; \
 attached="{{ d }}(git -C "{{ d }}{git_root}" rev-parse --show-superproject-working-tree)"; \
 if [ -n "{{ d }}{attached}" ] && [ -f "{{ d }}{attached}/pyproject.toml" ]; then \
 	attached="{{ d }}(cd "{{ d }}{attached}" && pwd -P)"; \
-	member_keys="{{ d }}(git -C "{{ d }}{attached}" config --file .gitmodules --name-only --get-regexp '^submodule\..*\.path{{ d }}')"; \
-	for member_key in {{ d }}{member_keys}; do \
-		member_path="{{ d }}(git -C "{{ d }}{attached}" config --file .gitmodules --get "{{ d }}{member_key}")"; \
-		if [ "{{ d }}{attached}/{{ d }}{member_path}" -ef "{{ d }}{git_root}" ]; then printf '%s\n' "{{ d }}{attached}"; exit 0; fi; \
+	member_entries="{{ d }}(git -C "{{ d }}{attached}" config --file .gitmodules --get-regexp '^submodule\..*\.path{{ d }}')"; \
+	set -f; nl={{ d }}(printf '\n_'); IFS={{ d }}{nl%_}; \
+	member_keys=""; matched=""; \
+	for entry in {{ d }}{member_entries}; do \
+		key={{ d }}{entry%%.path *}; member_path={{ d }}{entry#*.path }; \
+		case "{{ d }}{key}" in (submodule.*) ;; (*) printf 'ERROR: malformed submodule entry\n' >&2; exit 2 ;; esac; \
+		case "{{ d }}{IFS}{{ d }}{member_keys}{{ d }}{IFS}" in (*"{{ d }}{IFS}{{ d }}{key}{{ d }}{IFS}"*) printf 'ERROR: duplicate submodule path key: %s\n' "{{ d }}{key}" >&2; exit 2 ;; esac; \
+		member_keys="{{ d }}{member_keys}{{ d }}{IFS}{{ d }}{key}"; \
+		if [ "{{ d }}{attached}/{{ d }}{member_path}" -ef "{{ d }}{git_root}" ]; then \
+			if [ -n "{{ d }}{matched}" ]; then printf 'ERROR: ambiguous attached member: %s\n' "{{ d }}{git_root}" >&2; exit 2; fi; \
+			matched={{ d }}{attached}; \
+		fi; \
 	done; \
+	if [ -n "{{ d }}{matched}" ]; then printf '%s\n' "{{ d }}{matched}"; exit 0; fi; \
 	printf 'ERROR: attached runtime has no original member declaration: %s\n' "{{ d }}{git_root}" >&2; exit 2; \
 fi; \
 printf '%s\n' "{{ d }}{project_root}"

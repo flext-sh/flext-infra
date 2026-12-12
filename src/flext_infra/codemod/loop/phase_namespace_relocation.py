@@ -92,20 +92,15 @@ class FlextInfraCodemodLoopPhaseNamespaceRelocation:
             The resulting ``p.Result[bool]`` — ``True`` marks changed sources.
 
         """
-        inventory = u.Infra.iter_python_files(
-            m.Infra.SourceScanRequest(
-                project_roots=tuple(u.Infra.governed_project_roots(root)),
-            )
-        )
-        if inventory.failure:
-            return r[bool].from_failure(inventory)
         planned = FlextInfraCodemodLoopPhaseNamespaceRelocation.plan(
             root,
             preflight,
             rope_workspace,
             sources={
-                path: path.read_text(encoding=c.DEFAULT_ENCODING)
-                for path in inventory.value
+                path: captured.text
+                for path, captured in u.Infra.workspace_sources(
+                    rope_workspace.snapshot
+                ).items()
             },
         )
         if planned.failure:

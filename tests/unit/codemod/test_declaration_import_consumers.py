@@ -10,7 +10,7 @@ import sys
 from typing import TYPE_CHECKING
 
 from flext_infra import codemod, infra
-from tests import c, tm, u
+from tests import c, m, tm, u
 
 pytestmark = c.Tests.MARK.slow
 
@@ -214,5 +214,7 @@ class TestsFlextInfraDeclarationImportConsumers:
             proposed.update({edit.file_path: edit.updated_source for edit in edits})
             tm.that(u.Infra.declaration_relocation_findings(rope, proposed), empty=True)
         path.write_text(proposed[path], encoding="utf-8")
-        output = tm.ok(u.Cli.run_raw((sys.executable, "-I", str(path))))
+        output = tm.ok(
+            u.Cli.run((sys.executable, "-I", str(path)), m.Cli.RunRequest(check=False))
+        )
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)

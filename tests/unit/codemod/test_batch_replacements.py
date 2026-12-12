@@ -70,7 +70,11 @@ class TestsFlextInfraBatchReplacements:
             mod_workspace
         )
         tm.ok(codemod.FlextInfraModGateEngine.apply_report(mod_workspace, report))
-        output = tm.ok(u.Cli.run_raw((sys.executable, "-I", str(consumer))))
+        output = tm.ok(
+            u.Cli.run(
+                (sys.executable, "-I", str(consumer)), m.Cli.RunRequest(check=False)
+            )
+        )
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
         tm.that(output.stdout.strip(), eq="after")
         published = consumer.read_bytes()

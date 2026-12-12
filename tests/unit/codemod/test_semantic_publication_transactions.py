@@ -122,8 +122,8 @@ class TestsFlextInfraSemanticPublicationTransactions:
                         "assert DeclaredService.normalize(' live ') == 'LIVE'"
                     ),
                 ),
-                cwd=mod_workspace,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    cwd=mod_workspace,
                     env={"PYTHONPATH": str(package.parent)},
                 ),
             ),
@@ -177,8 +177,8 @@ class TestsFlextInfraSemanticPublicationTransactions:
                         "assert DeclaredService.normalize(' live ') == 'LIVE'"
                     ),
                 ),
-                cwd=mod_workspace,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    cwd=mod_workspace,
                     env={"PYTHONPATH": str(package.parent)},
                 ),
             ),
@@ -240,8 +240,8 @@ class TestsFlextInfraSemanticPublicationTransactions:
                         f"import VALUE; assert VALUE == {current.parent.name!r}"
                     ),
                 ),
-                cwd=mod_workspace,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    cwd=mod_workspace,
                     env={c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(package.parent)},
                 ),
             ),
@@ -307,13 +307,13 @@ class TestsFlextInfraSemanticPublicationTransactions:
                             f"normalize(' live ') == 'live'"
                         ),
                     ),
-                    cwd=candidate_root,
-                    options=m.Cli.ProcessOptions(
+                    m.Cli.RunRequest(
+                        cwd=candidate_root,
                         env={
                             c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(
                                 candidate_root / c.Infra.DEFAULT_SRC_DIR
                             ),
-                        }
+                        },
                     ),
                 )
             )
@@ -411,10 +411,13 @@ class TestsFlextInfraSemanticPublicationTransactions:
 
         def reject(candidate_root: Path) -> p.Result[bool]:
             consumer = tm.ok(
-                u.Cli.run_raw((
-                    sys.executable,
-                    str(candidate_root / path.relative_to(mod_workspace)),
-                ))
+                u.Cli.run(
+                    (
+                        sys.executable,
+                        str(candidate_root / path.relative_to(mod_workspace)),
+                    ),
+                    m.Cli.RunRequest(check=False),
+                )
             )
             tm.fail(u.Cli.process_succeeded(consumer.outcome))
             if raises:
@@ -503,7 +506,7 @@ class TestsFlextInfraSemanticPublicationTransactions:
             tm.ok(result)
         tm.ok(initializer.read_bytes() != original)
         consumer = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -512,8 +515,9 @@ class TestsFlextInfraSemanticPublicationTransactions:
                         "assert FlextTestProjectService.execute()"
                     ),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=root,
                     env={
                         c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(package.parent),
                     },
@@ -696,8 +700,8 @@ class TestsFlextInfraSemanticPublicationTransactions:
                             f"assert run() == {current.stem!r}\n"
                         ),
                     ),
-                    cwd=candidate_root,
-                    options=m.Cli.ProcessOptions(
+                    m.Cli.RunRequest(
+                        cwd=candidate_root,
                         env={
                             c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(
                                 candidate_root
@@ -773,8 +777,8 @@ class TestsFlextInfraSemanticPublicationTransactions:
                         "assert isinstance(DeclaredService(), DeclaredService)"
                     ),
                 ),
-                cwd=mod_workspace,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    cwd=mod_workspace,
                     env={c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(package.parent)},
                 ),
             ),
