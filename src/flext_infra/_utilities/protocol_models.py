@@ -861,6 +861,18 @@ class FlextInfraUtilitiesModelsProtocol:
             ] = {}
             self.source_model_facade_protocols: dict[str, str] = {}
             self.source_model_facade_import_roots: frozenset[str] = frozenset()
+            # Invocation-local: one facade owner's published attributes resolve
+            # once, shared by every root walk of the run.
+            self.source_facade_attributes: dict[
+                str,
+                list[
+                    tuple[
+                        str,
+                        p.Infra.RopePyName,
+                        p.Infra.RopePyObject | None,
+                    ]
+                ],
+            ] = {}
             self.source_model_facade_model_routes: dict[str, str] = {}
             self.source_model_frozen: dict[str, bool] = {}
             self.source_model_root_annotations: dict[str, ast.expr] = {}
@@ -3427,8 +3439,29 @@ class FlextInfraUtilitiesModelsProtocol:
                 if len(targets) == 1
             }
 
-        @staticmethod
         def _source_facade_attributes(
+            self,
+            owner: p.Infra.RopeSourceClass,
+        ) -> list[tuple[str, p.Infra.RopePyName, p.Infra.RopePyObject | None]]:
+            """Pair each owner attribute with the object it publishes, once.
+
+            The result is cached on the invocation by the owner's native
+            identity: every facade root walk shares one resolution.
+
+            Returns:
+                Each attribute name, binding and published object.
+
+            """
+            identity = FlextInfraUtilitiesRopeRuntime.native_object_identity(owner)
+            remembered = self.source_facade_attributes.get(identity)
+            if remembered is not None:
+                return remembered
+            attributes = self._source_facade_attributes_uncached(owner)
+            self.source_facade_attributes[identity] = attributes
+            return attributes
+
+        @staticmethod
+        def _source_facade_attributes_uncached(
             owner: p.Infra.RopeSourceClass,
         ) -> list[tuple[str, p.Infra.RopePyName, p.Infra.RopePyObject | None]]:
             """Pair each owner attribute with the object it publishes.
