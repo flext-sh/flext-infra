@@ -18,3 +18,5 @@ fix: '$FACADE.Cli.run($CMD).map(lambda _: True)'
 message: >-
   u.Cli.run_checked is deprecated; call u.Cli.run(cmd, request) and map the
   payload to the old boolean contract.
+metadata:
+  enforce: [ENFORCE-129]

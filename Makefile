@@ -765,6 +765,14 @@ ifeq ($(CI),Y)
 override SETUP_SYNC_ARGS := --all-extras --all-groups --compile-bytecode --link-mode copy --no-editable
 endif
 
+# Hosted docs and release planning compile only the modules they import.
+# Test and publish jobs still precompile the complete environment.
+ifeq ($(GITHUB_ACTIONS)/$(RUNNER_ENVIRONMENT),true/github-hosted)
+ifneq ($(filter release-plan/$(GITHUB_REPOSITORY)/.github/workflows/release-plan.yml@% version/$(GITHUB_REPOSITORY)/.github/workflows/release.yml@% docs-quality/$(GITHUB_REPOSITORY)/.github/workflows/docs.yml@%,$(GITHUB_JOB)/$(GITHUB_WORKFLOW_REF)),)
+override SETUP_SYNC_ARGS := $(filter-out --compile-bytecode,$(SETUP_SYNC_ARGS))
+endif
+endif
+
 # Custom hooks are declared in CI too; load their selected physical Makefile.
 -include $(CUSTOM_MAKEFILE_ESCAPED)
 ifeq ($(APPROVAL_CONTEXT),Y)
@@ -815,7 +823,7 @@ VERB_ARGUMENTS_check-full :=
 VERB_DESCRIPTION_lints := Read-only fast format, lint and type check of this repository (Ruff format check, Ruff lint and Pyrefly) without convergence, generation or tests.
 VERB_ARGUMENTS_lints :=
 
-VERB_DESCRIPTION_tests := Run native incremental tests through the persistent Testmon selection; TESTS="<path-or-node-id> ..." runs exactly that selection inside the test root, slow-marked items included, under the same per-test and run budgets.
+VERB_DESCRIPTION_tests := Run native incremental tests through the persistent Testmon selection; TESTS="`<path-or-node-id>` ..." runs exactly that selection inside the test root, slow-marked items included, under the same per-test and run budgets.
 VERB_ARGUMENTS_tests := TESTS
 
 VERB_DESCRIPTION_tests-full := Run the complete selected inventory once and record it in Testmon.

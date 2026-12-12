@@ -15,3 +15,5 @@ fix: '$FACADE.Cli.run($CMD, m.Cli.RunRequest(cwd=$CWD)).map(lambda _: True)'
 message: >-
   u.Cli.run_checked is deprecated; call u.Cli.run(cmd, m.Cli.RunRequest(cwd=...))
   and map the payload to the old boolean contract.
+metadata:
+  enforce: [ENFORCE-129]
