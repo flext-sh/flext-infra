@@ -394,9 +394,9 @@ class TestsFlextInfraCodegenMakeEnvironment:
         *,
         command_line: bool,
     ) -> None:
-        """Even explicit variable overrides cannot select a different checkout.
+        """Only an explicit containing session runtime can override election.
 
-        Premise: Make derives every checkout path itself; ``UV_PROJECT`` is no
+        Premise: Make derives the checkout paths; ``UV_PROJECT`` is no
         longer a Make-owned path. Every generated uv call names its project
         explicitly (``--project "$(RUNTIME_ROOT)"``), so Make defines no
         ``UV_PROJECT`` and unexports any inherited one. A caller-supplied value,
@@ -429,13 +429,25 @@ class TestsFlextInfraCodegenMakeEnvironment:
             + "\n",
             encoding="utf-8",
         )
+        arguments = ["--no-print-directory", "help"]
+        runtime = plain_checkout
+        if command_line:
+            refused = tm.ok(
+                u.Tests.run_isolated_make(
+                    [*arguments, f"RUNTIME_ROOT={foreign}"], cwd=plain_checkout
+                )
+            )
+            tm.that(refused.outcome.raw_return_code, eq=2)
+            tm.that(refused.stderr, has="runtime workspace does not contain")
+            tm.that(refused.stdout, lacks="MAKEFILE_ROOT=")
+            runtime = plain_checkout.parent
+            arguments.extend(
+                f"{name}={runtime if name == 'RUNTIME_ROOT' else foreign}"
+                for name in redirected
+            )
         process = tm.ok(
             u.Tests.run_isolated_make(
-                [
-                    "--no-print-directory",
-                    "help",
-                    *(f"{name}={foreign}" for name in redirected if command_line),
-                ],
+                arguments,
                 cwd=plain_checkout,
                 env=None if command_line else dict.fromkeys(redirected, str(foreign)),
             ),
@@ -448,13 +460,13 @@ class TestsFlextInfraCodegenMakeEnvironment:
             "MAKEFILE_ROOT",
             "PROJECT_ROOT",
             "REPOSITORY_ROOT",
-            "RUNTIME_ROOT",
         ):
             tm.that(process.stdout, has=f"{name}={plain_checkout}\n")
+        tm.that(process.stdout, has=f"RUNTIME_ROOT={runtime}\n")
         for name in ("RUNTIME_VENV", "UV_PROJECT_ENVIRONMENT", "VIRTUAL_ENV"):
             tm.that(
                 process.stdout,
-                has=f"{name}={u.Infra.runtime_environment_dir(plain_checkout)}\n",
+                has=f"{name}={u.Infra.runtime_environment_dir(runtime)}\n",
             )
 
     @staticmethod

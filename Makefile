@@ -905,6 +905,8 @@ ifeq ($(filter pre-help _custom-help post-help,$(CUSTOM_DECLARED_TARGETS)),)
 # An unhooked catalog is already available in this Make process.
 PROFILE_VERBS_DISPATCH := $(filter-out help,$(PROFILE_VERBS_DISPATCH))
 help: _builtin-help
+else
+help: _builtin_require_workspace
 endif
 PROFILE_VERBS_ACTIVATED := mod check check-full lints tests tests-full tests-harness build release-plan release-version release-tag release-build release-publish
 PROFILE_VERBS_HOOKED := $(foreach v,$(PROFILE_VERBS_ACTIVATED),$(if $(filter pre-$(v) _custom-$(v) post-$(v),$(CUSTOM_DECLARED_TARGETS)),$(v)))

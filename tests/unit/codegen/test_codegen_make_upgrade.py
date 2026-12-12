@@ -37,13 +37,20 @@ class TestsFlextInfraCodegenMakeUpgrade:
         tm.fail(environment.exists())
 
     @staticmethod
+    @c.Tests.MARK.parametrize("profile", list(c.Infra.MakeProfile))
     def test_nonexecuting_modes_leave_provisioning_untouched(
         tmp_path: Path,
-        generated_make_template: tuple[c.Infra.MakeProfile, Path],
+        profile: c.Infra.MakeProfile,
     ) -> None:
         """Simulated public provisioning leaves no acquisition or child effects."""
-        _profile, template = generated_make_template
-        root = shutil.copytree(template, tmp_path / "checkout", symlinks=True)
+        root, _ = u.Tests.render_make_environment(
+            tmp_path,
+            profile,
+            bootstrap=True,
+            shape=u.Tests.MakeEnvironmentShape(project_name=c.Infra.PKG_ROOT)
+            if profile is c.Infra.MakeProfile.WORKSPACE
+            else None,
+        )
         environment = {
             **u.Tests.cold_mise_environment(tmp_path),
             "HOME": str(tmp_path),

@@ -606,6 +606,8 @@ ifeq ($(filter pre-help _custom-help post-help,$(CUSTOM_DECLARED_TARGETS)),)
 # An unhooked catalog is already available in this Make process.
 {{ group }}_DISPATCH := $(filter-out help,$({{ group }}_DISPATCH))
 help: _builtin-help
+else
+help: _builtin_require_workspace
 endif
 {%- endif %}
 {{ group }}_ACTIVATED :={% for name in ns.active %} {{ name }}{% endfor %}

@@ -1,6 +1,6 @@
 # Make provisioning and inventory
 
-Revision 2026-12-12.5 · 2026-12-12 · Marlon Costa <marlon.costa@datacosmos.com.br> · Datacosmos
+Revision 2026-12-12.6 · 2026-12-12 · Marlon Costa <marlon.costa@datacosmos.com.br> · Datacosmos
 
 This is the producer change record for the [FLEXT integration runbook](https://github.com/flext-sh/flext/pull/829).
 It applies to outputs rendered from this revision. A member still pinned to
@@ -240,6 +240,32 @@ for both the status query and the update. Keep the option local to the
 two commands. Require the declared package and an untouched excluded
 checkout. No external clone or package index is needed for this test.
 
+### Runtime and profile controls
+
+The [third targeted run](https://github.com/flext-sh/flext-infra/actions/runs/48969271112/job/150616106222)
+confirmed the authored collision and alias controls. It also exposed
+a missing workspace precondition on help hooks. A parent runtime passed
+explicitly on the command line can serve its child project. An unrelated
+root must fail before a help hook executes. Environment variables cannot
+select that session runtime. Apply the existing workspace prerequisite
+only on hooked help. Plain help retains its direct catalog path.
+
+A workspace-shaped member without an Infra supplier refuses provisioning
+during Makefile parsing. Keep that refusal intact. Use the configured
+workspace root distribution when exercising simulated provisioning and
+the ordinary standalone distribution for the other profile. Check the
+negative member case in `test_make_gen_root_contract.py` separately.
+
+An additional offline experiment with the combined catalog and producer
+used 25 interleaved warm samples. The old digest shortcut took a median
+5.15 ms, frozen synchronization 44.19 ms and check-before-sync 9.10 ms.
+The shortcut returned success after the distribution was removed.
+A metadata lookup still raised `PackageNotFoundError`. Frozen sync restored
+version 0.0.1 without changing the lock. After deleting an installed
+module's bytecode, the check-before-sync variant left it absent. The
+single compiled sync restored it. Keep these tradeoffs separate from
+end-to-end workflow measurements.
+
 ## Promotion and reversal
 
 First integrate a verified producer revision. Then align the consuming
@@ -267,6 +293,8 @@ the failed report and never discard unrelated work or remove a shared cache.
   and [cache behavior](https://docs.astral.sh/uv/concepts/cache/).
 - [Mise lockfiles](https://mise.jdx.dev/dev-tools/mise-lock.html) and
   [GitHub cache access](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching).
+- 2026-12-12.6 · Marlon Costa · Applied the workspace prerequisite to help
+  hooks, corrected the workspace simulation fixture and measured warm repair.
 - 2026-12-12.5 · Marlon Costa · Traced CI selection and receipt boundaries,
   fixed first-generation ownership and retained authored collision controls.
 - 2026-12-12.4 · Marlon Costa · Restricted Git to literal submodule paths,
