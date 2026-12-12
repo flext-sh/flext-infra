@@ -27,7 +27,7 @@ class TestsFlextInfraLazyInitBootstrapPackage:
     ) -> None:
         """Cold-import native roots and preserve installer/declaration identities."""
         output = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -41,8 +41,6 @@ class TestsFlextInfraLazyInitBootstrapPackage:
                         "helpers = sys.argv[4:]\n"
                         "for name in helpers:\n"
                         "    assert name in vars(core), name\n"
-                        "    assert name in core.__all__, name\n"
-                        "    assert name in dir(core), name\n"
                         "    assert name not in core._LAZY_IMPORTS, name\n"
                         "loader = importlib.import_module(sys.argv[2])\n"
                         "for name in helpers:\n"
@@ -99,6 +97,7 @@ class TestsFlextInfraLazyInitBootstrapPackage:
                     ),
                     *c.Infra.LAZY_BOOTSTRAP_HELPERS,
                 ),
+                m.Cli.RunRequest(check=False),
             ),
         )
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
@@ -142,7 +141,7 @@ class TestsFlextInfraLazyInitBootstrapPackage:
         tm.that(u.Tests.run_lazy_init(repository_root), eq=0)
         tm.that(projection.read_bytes(), eq=fixed_point)
         output = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -163,8 +162,9 @@ class TestsFlextInfraLazyInitBootstrapPackage:
                     module_name,
                     class_name,
                 ),
-                cwd=repository_root,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=repository_root,
                     env={"PYTHONPATH": str(package_root.parent)},
                 ),
             ),

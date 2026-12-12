@@ -22,12 +22,14 @@ from flext_cli import u
 from git import GitError
 
 from flext_infra import c, m, p, r, settings
-from flext_infra._utilities import FlextInfraUtilitiesBase
+from flext_infra._utilities import (
+    FlextInfraUtilitiesBase,
+    FlextInfraUtilitiesRuntimeOwner,
+)
 from flext_infra._utilities._git import (
     FlextInfraUtilitiesGitAttestationEvidence,
     FlextInfraUtilitiesGitSemanticIdentity,
 )
-from flext_infra._utilities.runtime_owner import FlextInfraUtilitiesRuntimeOwner
 
 
 class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidence):
@@ -120,9 +122,12 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             The effective scope/origin/value, or a native absent-key observation.
 
         """
-        query = u.Cli.run_raw(
+        query = u.Cli.run(
             ("git", "config", "get", "--null", "--show-origin", "--show-scope", key),
-            cwd=root,
+            m.Cli.RunRequest(
+                check=False,
+                cwd=root,
+            ),
         )
         if query.failure:
             return r[p.Infra.GitSigningConfigObservation].from_failure(query)
@@ -404,7 +409,9 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
                 cls._submodules_dirty(root),
             ))
         except (GitError, OSError, ValueError) as exc:
-            return r[tuple[str, bool]].fail(f"worktree observation failed: {exc}")
+            return r[tuple[str, bool]].fail(
+                f"worktree observation failed: {exc}", exception=exc
+            )
 
     @staticmethod
     def _has_git_entry(root: Path) -> bool:
@@ -995,8 +1002,11 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
     def _git_output(root: Path, *arguments: str) -> p.Result[str]:
         run = u.Cli.run(
             ("git", *arguments),
-            cwd=root,
-            timeout=settings.Infra.git_command_timeout_seconds,
+            m.Cli.RunRequest(
+                check=False,
+                cwd=root,
+                timeout=settings.Infra.git_command_timeout_seconds,
+            ),
         )
         return r[str].from_failure(run) if run.failure else r[str].ok(run.value.stdout)
 

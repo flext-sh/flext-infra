@@ -17,7 +17,8 @@ from pathlib import Path
 
 from flext_cli import config as cli_config
 
-from flext_infra import c, codegen, config, m, p, r, t, u
+from flext_infra import c, config, m, p, r, t, u
+from flext_infra.codegen import FlextInfraCodegenMiseToolchainProof
 
 _PRIVATE_EXECUTABLE_MODE = 0o500
 
@@ -81,7 +82,7 @@ class FlextInfraNativeSetup:
             for item in toolchain.tools
             if (item.selector or item.name) == provider.tool
         )
-        proof = codegen.FlextInfraCodegenMiseToolchainProof
+        proof = FlextInfraCodegenMiseToolchainProof
         version, _ = proof.lock_identity(
             entry,
             lock,
@@ -122,11 +123,14 @@ class FlextInfraNativeSetup:
         cwd: Path,
         options: p.Cli.ProcessOptions,
     ) -> str:
-        result = u.Cli.run_raw(
+        result = u.Cli.run(
             argv,
-            cwd=cwd,
-            options=options,
-            timeout=c.Infra.TIMEOUT_SHORT,
+            m.Cli.RunRequest.model_validate({
+                **options.model_dump(),
+                "check": False,
+                "cwd": cwd,
+                "timeout": c.Infra.TIMEOUT_SHORT,
+            }),
         ).unwrap()
         if (
             not u.Cli.process_succeeded(result.outcome)
@@ -144,16 +148,34 @@ class FlextInfraNativeSetup:
         *,
         pass_fds: tuple[int, ...] = (),
     ) -> p.Cli.CommandBytesOutput:
-        result = u.Cli.run_bytes(
-            argv,
-            cwd=cwd,
-            options=m.Cli.ProcessOptions(
-                pass_fds=pass_fds,
-                env={"HOME": str(cwd), "TMPDIR": str(cwd)},
-                inherit_environment=False,
-            ),
-            timeout=c.Infra.TIMEOUT_DEFAULT,
-        ).unwrap()
+        result = (
+            u.Cli
+            .run(
+                argv,
+                m.Cli.RunRequest(
+                    check=False,
+                    output=c.Cli.ProcessOutputMode.BYTES,
+                    cwd=cwd,
+                    **dict(
+                        m.Cli.ProcessOptions(
+                            pass_fds=pass_fds,
+                            env={"HOME": str(cwd), "TMPDIR": str(cwd)},
+                            inherit_environment=False,
+                        )
+                    ),
+                    timeout=c.Infra.TIMEOUT_DEFAULT,
+                ),
+            )
+            .map(
+                lambda output: m.Cli.CommandBytesOutput.model_validate({
+                    "stdout": output.stdout_bytes,
+                    "stderr": output.stderr_bytes,
+                    "outcome": output.outcome,
+                    "duration": output.duration,
+                })
+            )
+            .unwrap()
+        )
         if not u.Cli.process_succeeded(result.outcome):
             error = result.stderr.decode(c.DEFAULT_ENCODING, errors="replace")
             msg = f"{argv[0]} exited {result.outcome.raw_return_code}: {error}"
@@ -297,7 +319,7 @@ class FlextInfraNativeSetup:
     def _elected_inputs(
         cls,
         repository_root: Path,
-    ) -> m.Infra.NativeSetupInputs:
+    ) -> p.Infra.NativeSetupInputs:
         if sys.platform != "linux":
             msg = "the elected native process setup requires Linux"
             raise ValueError(msg)
@@ -367,7 +389,7 @@ class FlextInfraNativeSetup:
     def _materialize_sdk(
         cls,
         private: Path,
-        inputs: m.Infra.NativeSetupInputs,
+        inputs: p.Infra.NativeSetupInputs,
     ) -> Path:
         archive = private / "sdk-archive"
         shutil.copyfile(inputs.compiler_archive.path, archive)
@@ -410,7 +432,7 @@ class FlextInfraNativeSetup:
     def _build(
         cls,
         scratch: Path,
-        inputs: m.Infra.NativeSetupInputs,
+        inputs: p.Infra.NativeSetupInputs,
         compiler: Path,
     ) -> p.Cli.ProcessOutcome:
         policy_source, probe_source = (receipt.path for receipt in inputs.sources)
@@ -562,8 +584,8 @@ class FlextInfraNativeSetup:
     def fixture_tools(
         root: Path,
     ) -> tuple[
-        m.Cli.ProcessNativeToolQualification,
-        m.Cli.ProcessNativeToolQualification,
+        p.Cli.ProcessNativeToolQualification,
+        p.Cli.ProcessNativeToolQualification,
     ]:
         """Read the original current setup qualifications for the fixture policy.
 
@@ -633,8 +655,8 @@ class FlextInfraNativeSetup:
 
     @staticmethod
     def _fixture_tool(
-        evidence: m.Cli.ProcessNativeToolEvidence, issuer: p.Cli.AtomicFileState
-    ) -> m.Cli.ProcessNativeToolQualification:
+        evidence: p.Cli.ProcessNativeToolEvidence, issuer: p.Cli.AtomicFileState
+    ) -> p.Cli.ProcessNativeToolQualification:
         artifact = u.Cli.atomic_read_binary_file_state(
             evidence.artifact_receipt.path, required=True
         ).unwrap()
@@ -657,7 +679,7 @@ class FlextInfraNativeSetup:
     def _read_pending(
         root: Path,
         pending: Path,
-    ) -> tuple[m.Infra.WorkspaceOperationReport, p.Cli.AtomicFileState]:
+    ) -> tuple[p.Infra.WorkspaceOperationReport, p.Cli.AtomicFileState]:
         destination = root / c.Infra.WORKSPACE_BOOTSTRAP_REPORT_RELATIVE_PATH
         if (
             pending.parent != destination.parent

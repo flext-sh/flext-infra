@@ -10,9 +10,10 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import override
 
-from flext_infra import c, deps, m, p, r, settings, u
+from flext_infra import c, m, p, r, settings, u
 from flext_infra.codegen import FlextInfraCodegenLazyInit, FlextInfraCodegenScaffolder
 from flext_infra.codegen._conform import FlextInfraCodegenConformExistingPlan
+from flext_infra.deps import FlextInfraPyprojectModernizer
 
 
 class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan):
@@ -262,7 +263,7 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
                 or entry.destination in required_data_destinations
             )
         )
-        modernizer = deps.FlextInfraPyprojectModernizer(
+        modernizer = FlextInfraPyprojectModernizer(
             repository_root=root,
             skip_check=True,
             managed_artifacts=u.Infra.empty_snapshot().resolution,
@@ -515,7 +516,7 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
         planned: tuple[p.Infra.CodegenFilePlan, ...],
         compose_stems: bool,
         scaffold_entries: tuple[tuple[p.Infra.TemplateEntrySpec, str], ...],
-        render_inputs: m.Infra.CodegenRenderInputs,
+        render_inputs: p.Infra.CodegenRenderInputs,
     ) -> p.Result[Sequence[p.Infra.CodegenFilePlan]]:
         """Render the final pyproject over the sources the scaffold plans.
 

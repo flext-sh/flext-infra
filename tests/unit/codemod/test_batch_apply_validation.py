@@ -34,7 +34,12 @@ class TestsFlextInfraCodemodBatchApplyValidation:
         def emit(self, message: str) -> None:
             """Validate before either consumer text rewrites or the census run."""
             if message == "mod: apply declared consumer text cutovers":
-                tm.ok(u.Cli.run((sys.executable, str(self.sample))))
+                tm.ok(
+                    u.Cli.run(
+                        (sys.executable, str(self.sample)),
+                        m.Cli.RunRequest(check=False),
+                    )
+                )
                 self.validated = True
 
         @staticmethod
@@ -162,7 +167,7 @@ class TestsFlextInfraCodemodBatchApplyValidation:
             for path, source in sources.items():
                 tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
         else:
-            output = tm.ok(u.Cli.run_raw(command))
+            output = tm.ok(u.Cli.run(command, m.Cli.RunRequest(check=False)))
             tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
         if entry == "noop":
             published = consumer.read_text(encoding=c.DEFAULT_ENCODING)

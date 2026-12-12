@@ -448,6 +448,9 @@ class TestsFlextInfraSemanticLoggingTransfer:
             encoding=c.DEFAULT_ENCODING,
         )
         outcome = tm.ok(
-            u.Cli.run_raw((str(u.Infra.runtime_python(root)), str(probe)), cwd=root)
+            u.Cli.run(
+                (str(u.Infra.runtime_python(root)), str(probe)),
+                m.Cli.RunRequest(check=False, cwd=root),
+            )
         )
-        tm.that(outcome.outcome.raw_return_code, eq=0, msg=outcome.stderr)
+        tm.that(u.Cli.process_succeeded(outcome.outcome), eq=True, msg=outcome.stderr)

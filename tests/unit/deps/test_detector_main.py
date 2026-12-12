@@ -8,7 +8,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraCli, config, deps
+from flext_infra import FlextInfraCli, config
+from flext_infra.deps import FlextInfraRuntimeDevDependencyDetector
 from tests import c, m, t, tm, u
 
 
@@ -30,7 +31,7 @@ class TestsFlextInfraDepsDetectorMain:
             params = m.Infra.DetectCommand(repository_root=root, no_pip_check=True)
             before_request = params.model_dump()
             tm.that(
-                tm.ok(deps.FlextInfraRuntimeDevDependencyDetector.execute(params)),
+                tm.ok(FlextInfraRuntimeDevDependencyDetector.execute(params)),
                 eq=True,
             )
             tm.that(params.model_dump(), eq=before_request)

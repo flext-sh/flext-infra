@@ -7,7 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from collections.abc import MutableSequence, MutableSet, Sequence
-from typing import Annotated, ClassVar, Literal
+from typing import Annotated, Literal
 
 from flext_cli import m, u
 from typing_extensions import TypeForm
@@ -223,7 +223,7 @@ class FlextInfraModelsCodegenFix:
             description="List of violations that were skipped",
         )
         files_modified: MutableSet[str] = m.Field(
-            default_factory=set[str], description="Set of unique modified file paths"
+            default_factory=set, description="Set of unique modified file paths"
         )
 
         @property
@@ -257,8 +257,6 @@ class FlextInfraModelsCodegenFix:
 
     class ViolationKey(m.ContractModel):
         """Content-stable violation identifier — resilient to line shifts."""
-
-        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(frozen=True, extra="forbid")
 
         module: Annotated[str, m.Field(description="Module containing the violation")]
         rule: Annotated[str, m.Field(description="Rule that was violated")]

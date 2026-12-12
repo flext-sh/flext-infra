@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import tm, u
+from tests import m, tm, u
 
 
 class TestsFlextInfraInfraPaths:
@@ -69,28 +69,49 @@ class TestsFlextInfraInfraPaths:
         superproject = tmp_path / "workspace"
         member = superproject / "member"
         member.mkdir(parents=True)
-        u.Cli.run_raw(["git", "init", "-q"], cwd=member).unwrap()
-        u.Cli.run_raw(
-            ["git", "config", "user.email", "tests@flext.sh"],
-            cwd=member,
+        u.Cli.run(
+            ["git", "init", "-q"], m.Cli.RunRequest(check=False, cwd=member)
         ).unwrap()
-        u.Cli.run_raw(
+        u.Cli.run(
+            ["git", "config", "user.email", "tests@flext.sh"],
+            m.Cli.RunRequest(
+                check=False,
+                cwd=member,
+            ),
+        ).unwrap()
+        u.Cli.run(
             ["git", "config", "user.name", "FLEXT Tests"],
-            cwd=member,
+            m.Cli.RunRequest(
+                check=False,
+                cwd=member,
+            ),
         ).unwrap()
         (member / "tracked.txt").write_text("fixture\n", encoding="utf-8")
-        u.Cli.run_raw(["git", "add", "tracked.txt"], cwd=member).unwrap()
-        u.Cli.run_raw(["git", "commit", "-q", "-m", "fixture"], cwd=member).unwrap()
-        u.Cli.run_raw(["git", "init", "-q"], cwd=superproject).unwrap()
-        u.Cli.run_raw(
+        u.Cli.run(
+            ["git", "add", "tracked.txt"], m.Cli.RunRequest(check=False, cwd=member)
+        ).unwrap()
+        u.Cli.run(
+            ["git", "commit", "-q", "-m", "fixture"],
+            m.Cli.RunRequest(check=False, cwd=member),
+        ).unwrap()
+        u.Cli.run(
+            ["git", "init", "-q"], m.Cli.RunRequest(check=False, cwd=superproject)
+        ).unwrap()
+        u.Cli.run(
             ["git", "config", "user.email", "tests@flext.sh"],
-            cwd=superproject,
+            m.Cli.RunRequest(
+                check=False,
+                cwd=superproject,
+            ),
         ).unwrap()
-        u.Cli.run_raw(
+        u.Cli.run(
             ["git", "config", "user.name", "FLEXT Tests"],
-            cwd=superproject,
+            m.Cli.RunRequest(
+                check=False,
+                cwd=superproject,
+            ),
         ).unwrap()
-        u.Cli.run_raw(
+        u.Cli.run(
             [
                 "git",
                 "-c",
@@ -101,7 +122,10 @@ class TestsFlextInfraInfraPaths:
                 "./member",
                 "member",
             ],
-            cwd=superproject,
+            m.Cli.RunRequest(
+                check=False,
+                cwd=superproject,
+            ),
         ).unwrap()
 
         result = u.Infra.resolve_repository_root_or_cwd(member)

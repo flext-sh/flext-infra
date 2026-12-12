@@ -10,9 +10,9 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import ClassVar, override
 
-from flext_infra import r, u as infra_u
+from flext_infra import u as infra_u
 from flext_infra.gates import FlextInfraGatesCodemod
-from tests import c, m, p, t, tm, u
+from tests import c, m, p, r, t, tm, u
 
 
 @c.Tests.MARK.slow

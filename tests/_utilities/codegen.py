@@ -13,7 +13,9 @@ from contextlib import contextmanager
 from multiprocessing import get_context
 from pathlib import Path
 
-from flext_infra import codegen, r, u, workspace
+from flext_infra import r, u
+from flext_infra.codegen import FlextInfraCodegenLazyInit
+from flext_infra.workspace import FlextInfraRopeWorkspace, FlextInfraWorkspaceDetector
 from tests import c, config, m, p, t, tm
 from tests._utilities import (
     TestsFlextInfraUtilitiesConform,
@@ -140,9 +142,7 @@ class TestsFlextInfraUtilitiesCodegen(
         """
         inputs = tm.ok(u.Infra.load_codegen_inputs(root))
         declared = tm.ok(
-            workspace.FlextInfraWorkspaceDetector.load_workspace_spec(
-                root, inputs=inputs
-            ),
+            FlextInfraWorkspaceDetector.load_workspace_spec(root, inputs=inputs),
         )
         metadata = tm.ok(u.Infra.read_project_metadata_result(root))
         project = declared.project
@@ -222,7 +222,7 @@ class TestsFlextInfraUtilitiesCodegen(
         """
         with (
             u.Infra.facade_source_project(repository_root) as (project, _),
-            workspace.FlextInfraRopeWorkspace.open_workspace(
+            FlextInfraRopeWorkspace.open_workspace(
                 repository_root, source_project=project
             ) as rope_workspace,
         ):
@@ -367,19 +367,17 @@ class TestsFlextInfraUtilitiesCodegen(
                 msg = "An installed project probe cannot inject Python source paths"
                 raise ValueError(msg)
             command = [str(u.Infra.runtime_python(runtime_root)), "-I", "-c", probe]
-            options = m.Cli.ProcessOptions(remove_env_keys=("PYTHONPATH", "PYTHONHOME"))
+            request = m.Cli.RunRequest(
+                check=False,
+                cwd=cwd,
+                remove_env_keys=("PYTHONPATH", "PYTHONHOME"),
+            )
         else:
             probe_env = dict(os.environ)
             probe_env["PYTHONPATH"] = os.pathsep.join(python_paths)
             command = [sys.executable, "-c", probe]
-            options = m.Cli.ProcessOptions(env=probe_env)
-        result = tm.ok(
-            u.Cli.run(
-                [*command, *arguments],
-                options=options,
-                cwd=cwd,
-            ),
-        )
+            request = m.Cli.RunRequest(check=False, cwd=cwd, env=probe_env)
+        result = tm.ok(u.Cli.run([*command, *arguments], request))
         return result.stdout.splitlines()
 
     @staticmethod
@@ -390,7 +388,7 @@ class TestsFlextInfraUtilitiesCodegen(
             The resulting ``int``.
 
         """
-        service = codegen.FlextInfraCodegenLazyInit(repository_root=repository_root)
+        service = FlextInfraCodegenLazyInit(repository_root=repository_root)
         planned = service.plan_files()
         changed = tuple(
             plan
@@ -448,7 +446,7 @@ class TestsFlextInfraUtilitiesCodegen(
 
     @staticmethod
     def materialize_lazy_init(
-        service: codegen.FlextInfraCodegenLazyInit,
+        service: FlextInfraCodegenLazyInit,
     ) -> p.Result[bool]:
         """Publish one service plan through canonical guarded file primitives.
 
@@ -521,19 +519,19 @@ class TestsFlextInfraUtilitiesCodegen(
     @staticmethod
     def create_lazy_init_service(
         repository_root: Path,
-    ) -> codegen.FlextInfraCodegenLazyInit:
+    ) -> FlextInfraCodegenLazyInit:
         """Provide the typed test helper `create_lazy_init_service`.
 
         Returns:
             The resulting ``FlextInfraCodegenLazyInit``.
 
         """
-        return codegen.FlextInfraCodegenLazyInit(repository_root=repository_root)
+        return FlextInfraCodegenLazyInit(repository_root=repository_root)
 
     @staticmethod
     def lazy_init_scenario(
         tmp_path: Path,
-    ) -> tuple[Path, Path, Path, codegen.FlextInfraCodegenLazyInit]:
+    ) -> tuple[Path, Path, Path, FlextInfraCodegenLazyInit]:
         """Create the workspace, write its namespace module, build the service.
 
         Returns:
@@ -589,7 +587,7 @@ class TestsFlextInfraUtilitiesCodegen(
                 planned = {
                     plan.path
                     for plan in tm.ok(
-                        codegen.FlextInfraCodegenLazyInit(
+                        FlextInfraCodegenLazyInit(
                             repository_root=repository_root
                         ).plan_files(source_project=source_project)
                     )

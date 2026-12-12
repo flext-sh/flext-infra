@@ -10,13 +10,15 @@ from pathlib import Path
 
 import pytest
 
-from flext_infra import codegen, config, workspace
+from flext_infra import config
+from flext_infra.codegen import FlextInfraCodegenConform
+from flext_infra.workspace import FlextInfraWorkspaceDetector
 from tests import c, p, t, tm, u
 
 pytestmark = c.Tests.MARK.slow
 
 
-@pytest.fixture
+@u.Tests.fixture
 def governed_beads_project(
     tmp_path: Path,
     distribution: str,
@@ -67,7 +69,7 @@ def governed_beads_project(
     )
     inputs = tm.ok(u.Infra.load_codegen_inputs(root))
     declared = tm.ok(
-        workspace.FlextInfraWorkspaceDetector.load_workspace_spec(root, inputs=inputs),
+        FlextInfraWorkspaceDetector.load_workspace_spec(root, inputs=inputs),
     )
     return root, project, inputs, declared
 
@@ -177,7 +179,7 @@ class TestsFlextInfraCodegenBeadsProjection:
             issue_prefix="project-prefix",
             custom_issue_types=("triage",),
         )
-        identity = tm.ok(workspace.FlextInfraWorkspaceDetector.load_beads_spec(root))
+        identity = tm.ok(FlextInfraWorkspaceDetector.load_beads_spec(root))
         if prefix is not None:
             tm.ok(
                 u.Cli.yaml_dump(
@@ -202,7 +204,7 @@ class TestsFlextInfraCodegenBeadsProjection:
         )
         (root / "config" / "beads.yaml").write_text(rendered, encoding="utf-8")
 
-        observed = tm.ok(workspace.FlextInfraWorkspaceDetector.load_beads_spec(root))
+        observed = tm.ok(FlextInfraWorkspaceDetector.load_beads_spec(root))
 
         tm.that(observed.ownership_command_prefix, eq=policy.ownership_command_prefix)
         tm.that(observed.custom_issue_types, eq=identity.custom_issue_types)
@@ -215,8 +217,8 @@ class TestsFlextInfraCodegenBeadsProjection:
         tm.fail(cwd.is_absolute())
         tm.that((root / cwd).resolve(), eq=root.resolve())
 
-    @c.Tests.MARK.parametrize("prefix", [None, (), ("",)])
     @staticmethod
+    @c.Tests.MARK.parametrize("prefix", [None, (), ("",)])
     def test_ownership_policy_requires_a_nonempty_command(
         prefix: t.StrTuple | None,
     ) -> None:
@@ -584,14 +586,14 @@ class TestsFlextInfraCodegenBeadsProjection:
         )
         (route / "dolt.gate.lock").write_text("", encoding="utf-8")
 
-        state = codegen.FlextInfraCodegenConform.beads_route_state(tmp_path)
+        state = FlextInfraCodegenConform.beads_route_state(tmp_path)
 
         tm.fail(state.failure)
         tm.ok(state.value)
 
         (route / "stranger.txt").write_text("unexpected\n", encoding="utf-8")
 
-        broken = codegen.FlextInfraCodegenConform.beads_route_state(tmp_path)
+        broken = FlextInfraCodegenConform.beads_route_state(tmp_path)
 
         tm.ok(broken.failure)
         tm.ok(broken.error is not None and "stranger.txt" in broken.error)

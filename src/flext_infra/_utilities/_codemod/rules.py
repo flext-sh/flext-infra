@@ -15,7 +15,6 @@ from pathlib import Path, PurePosixPath
 from flext_cli import u
 from packaging.utils import canonicalize_name
 
-import flext_infra
 from flext_infra import FlextInfraConfig, c, config, m, p, r, settings, t
 from flext_infra._utilities._codemod import (
     FlextInfraUtilitiesCodemodRulesDistributions,
@@ -594,8 +593,8 @@ class FlextInfraUtilitiesCodemodRules(
         )
         if not bundle.is_file():
             return
-        binary = flext_infra.u.Infra.codemod_tool_binary(c.Infra.SG)
-        command = flext_infra.u.Infra.ast_grep_scan_command(
+        binary = u.Infra.codemod_tool_binary(c.Infra.SG)
+        command = u.Infra.ast_grep_scan_command(
             bundle, rule_ids=rule_ids, targets=(".",)
         )
         config_path = bundle.parent.parent
@@ -605,8 +604,9 @@ class FlextInfraUtilitiesCodemodRules(
             probe.write_text("", encoding=c.DEFAULT_ENCODING)
         prefix = "projected codemod ruleset cannot be parsed by ast-grep"
         try:
-            executed = u.Cli.run_raw(
-                (str(binary), *command[1:-1], str(probe)), cwd=probe.parent
+            executed = u.Cli.run(
+                (str(binary), *command[1:-1], str(probe)),
+                m.Cli.RunRequest(check=False, cwd=probe.parent),
             )
         except ValueError as exc:
             msg = f"{prefix}: {config_path}: {exc}"
@@ -1440,11 +1440,7 @@ class FlextInfraUtilitiesCodemodRules(
                 c.Infra.CODEMOD_RULE_RELOCATION_KEY,
             ),
         })
-        if payload.failure:
-            return r[p.Infra.CodemodRule].from_failure(payload)
-        return r[p.Infra.CodemodRule].ok(
-            m.Infra.CodemodRule.model_validate_json(payload.value),
-        )
+        return payload.map(m.Infra.CodemodRule.model_validate_json)
 
     @classmethod
     def _parse_rules(

@@ -21,7 +21,7 @@ from typing import ClassVar
 
 from flext_cli import FlextCliSettings, u
 
-from flext_infra import c, codegen, config, gates, m, p, r, t
+from flext_infra import c, config, gates, m, p, r, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesBase,
     FlextInfraUtilitiesDiscovery,
@@ -35,7 +35,11 @@ from flext_infra._utilities._git import (
     FlextInfraUtilitiesGitSemanticPaths,
     FlextInfraUtilitiesGitStateCheckpoint,
 )
-from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeModules
+from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeRuntime,
+    FlextInfraUtilitiesRopeRuntimeModules,
+)
+from flext_infra.codegen import FlextInfraStagedPackage
 
 
 class FlextInfraUtilitiesProtectedEditLinting:
@@ -75,7 +79,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
         arguments, line_limit = settings
         try:
             FlextInfraUtilitiesRopeRuntimeModules.build_string_module(None, source)
-        except Exception as syntax_error:  # ruff: ignore[blind-except] - convert any rope parse failure to SyntaxError
+        except FlextInfraUtilitiesRopeRuntime.rope_syntax_errors() as syntax_error:
             raise SyntaxError(str(syntax_error)) from None
         if before_source is None:
             normalized = cls.normalize_python_text(path, source, settings=arguments)
@@ -850,19 +854,23 @@ class FlextInfraUtilitiesProtectedEditLinting:
         for path in paths:
             grouped.setdefault(cls._command_cwd(path, path.parent), []).append(path)
         for project, members in grouped.items():
-            executed = u.Cli.run_checked(
+            executed = u.Cli.run(
                 (
                     *cls._workspace_tool_command(c.Infra.RUFF),
                     *arguments,
                     *(str(path) for path in members),
                 ),
-                cwd=project,
-                options=m.Cli.ProcessOptions(
-                    env=cls._ruff_environment(),
-                    remove_env_keys=cls._COMMAND_ENV_REMOVE_KEYS,
+                m.Cli.RunRequest(
+                    cwd=project,
+                    **dict(
+                        m.Cli.ProcessOptions(
+                            env=cls._ruff_environment(),
+                            remove_env_keys=cls._COMMAND_ENV_REMOVE_KEYS,
+                        )
+                    ),
+                    timeout=cls._gate_deadline(),
                 ),
-                timeout=cls._gate_deadline(),
-            )
+            ).map(lambda _: True)
             if executed.failure:
                 return r[bool].from_failure(executed)
         return r[bool].ok(value=True)
@@ -892,7 +900,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
             f"{'staged' if settings else 'none'} project={command_cwd} path={path}"
         ).unwrap()
         environment = cls._ruff_environment()
-        executed = u.Cli.run_raw(
+        executed = u.Cli.run(
             (
                 *cls._workspace_tool_command(c.Infra.RUFF),
                 *arguments,
@@ -901,13 +909,14 @@ class FlextInfraUtilitiesProtectedEditLinting:
                 str(path),
                 "-",
             ),
-            cwd=command_cwd,
-            options=m.Cli.ProcessOptions(
+            m.Cli.RunRequest(
+                check=False,
+                cwd=command_cwd,
                 env=environment,
                 remove_env_keys=cls._COMMAND_ENV_REMOVE_KEYS,
                 input_data=source,
+                timeout=cls._gate_deadline(),
             ),
-            timeout=cls._gate_deadline(),
         )
         if executed.failure:
             return r[str].from_failure(executed)
@@ -936,10 +945,8 @@ class FlextInfraUtilitiesProtectedEditLinting:
             Prepared updates keyed by live destination, or the first failure.
 
         """
-        return codegen.FlextInfraStagedPackage.plan_sources(
-            repository_root, updates
-        ).flat_map(
-            lambda plan: codegen.FlextInfraStagedPackage.prepare_sources(
+        return FlextInfraStagedPackage.plan_sources(repository_root, updates).flat_map(
+            lambda plan: FlextInfraStagedPackage.prepare_sources(
                 plan, cls._repair_staged_sources
             )
         )
@@ -1543,15 +1550,16 @@ class FlextInfraUtilitiesProtectedEditLinting:
         environment = dict(cls._command_env())
         if tool_name == c.Infra.RUFF:
             environment = dict(cls._ruff_environment())
-        run_result = u.Cli.run_raw(
+        run_result = u.Cli.run(
             cmd,
-            cwd=command_cwd,
-            options=m.Cli.ProcessOptions(
+            m.Cli.RunRequest(
+                check=False,
+                cwd=command_cwd,
                 env=environment,
                 remove_env_keys=cls._COMMAND_ENV_REMOVE_KEYS,
                 input_data=source,
+                timeout=cls._gate_deadline(),
             ),
-            timeout=cls._gate_deadline(),
         )
         return cls.lint_gate_result(tool_name, run_result)
 

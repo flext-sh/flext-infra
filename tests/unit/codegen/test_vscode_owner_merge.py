@@ -615,7 +615,10 @@ class TestsFlextInfraVscodeOwnerMergePublication:
                     "--",
                     governed.path.as_posix(),
                 ),
-                cwd=root,
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=root,
+                ),
             ),
         )
         tm.that(visible.stdout.strip(), eq=governed.path.as_posix())
@@ -648,7 +651,10 @@ class TestsFlextInfraVscodeOwnerMergePublication:
         ignored = tm.ok(
             u.Cli.run(
                 (c.Infra.GIT, "check-ignore", "--no-index", path.as_posix()),
-                cwd=root,
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=root,
+                ),
             ),
         )
         tm.that(ignored.stdout.strip(), eq=path.as_posix())

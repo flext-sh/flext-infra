@@ -5,7 +5,7 @@ valid:
   outcome = u.Cli.run(command, m.Cli.RunRequest(cwd=root))
 - |
   from flext_cli import u
-  outcome = u.Cli.run_raw(command, cwd=root)
+  outcome = u.Cli.run(command, cwd=root)
 - |
   from flext_cli import u
   outcome = u.Cli.capture(command, options=m.Cli.ProcessOptions(env=environment))
@@ -17,11 +17,11 @@ valid:
   outcome = u.Cli.run_live(command, timeout=30, options=m.Cli.ProcessOptions(env=environment))
 - |
   from flext_cli import u
-  outcome = u.Cli.run_raw(command, options=m.Cli.ProcessOptions())
+  outcome = u.Cli.run(command, options=m.Cli.ProcessOptions())
 invalid:
 - |
   from flext_cli import u
-  outcome = u.Cli.run_raw(command, cwd=root, options=m.Cli.ProcessOptions(**launch))
+  outcome = u.Cli.run(command, cwd=root, options=m.Cli.ProcessOptions(**launch))
 - |
   from flext_cli import u
   outcome = u.Cli.capture(command, options=m.Cli.ProcessOptions(env=environment, **launch))
@@ -30,16 +30,16 @@ invalid:
   outcome = u.Cli.run_checked(command, options=m.Cli.ProcessOptions(*launch))
 - |
   from flext_cli import u
-  outcome = u.Cli.run_raw(command, root)
+  outcome = u.Cli.run(command, root)
 - |
   from flext_cli import u
-  outcome = u.Cli.run_raw(command, root, 30)
+  outcome = u.Cli.run(command, root, 30)
 - |
   from flext_cli import u
   outcome = u.Cli.run_to_file(command, target, cwd=root)
 - |
   from flext_cli import u
-  outcome = u.Cli.run_raw(command, **launch)
+  outcome = u.Cli.run(command, **launch)
 - |
   from flext_cli import u
   outcome = u.Cli.run_checked(command, cwd=root, capture=False)
@@ -48,11 +48,11 @@ invalid:
   outcome = u.Cli.run_checked(command, options=launch_options)
 - |
   from flext_cli import u
-  outcome = u.Cli.run_raw(
+  outcome = u.Cli.run(
       command,
       # kept: a comment inside the call has no argument to move with
       cwd=root,
   )
 - |
   import flext_cli
-  outcome = flext_cli.u.Cli.run_raw(command, cwd=root)
+  outcome = flext_cli.u.Cli.run(command, cwd=root)

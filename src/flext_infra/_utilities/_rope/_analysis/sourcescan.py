@@ -18,11 +18,11 @@ from typing import ClassVar
 from rope.base import ast
 
 from flext_infra import c, p, t
+from flext_infra._utilities import FlextInfraUtilitiesPythonModel
 from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntime
 from flext_infra._utilities._rope._analysis import (
     FlextInfraUtilitiesRopeAnalysisAstHelpers,
 )
-from flext_infra._utilities.python_model import FlextInfraUtilitiesPythonModel
 
 
 class FlextInfraUtilitiesRopeAnalysisSourceScan:
@@ -162,9 +162,7 @@ class FlextInfraUtilitiesRopeAnalysisSourceScan:
                 TypeError: The node is not a native definition node.
 
             """
-            if not isinstance(
-                node, (ast.AsyncFunctionDef, ast.ClassDef, ast.FunctionDef, ast.Module)
-            ):
+            if not isinstance(node, c.Infra.AST_SCOPE_OWNER_TYPES):
                 msg = "docstring requires a native definition node"
                 raise TypeError(msg)
             return ast.get_docstring(node)
@@ -227,7 +225,7 @@ class FlextInfraUtilitiesRopeAnalysisSourceScan:
                                     if isinstance(expression, ast.Subscript)
                                     else expression,
                                 )
-                                if isinstance(base, ast.Name | ast.Attribute)
+                                if isinstance(base, c.Infra.AST_NAME_REFERENCE_TYPES)
                             ),
                             child.lineno,
                         ))

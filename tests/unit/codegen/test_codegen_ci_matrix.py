@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from tests import c, config, tm, u
+from tests import c, config, m, tm, u
 from tests.unit.codegen import TestsFlextInfraCodegenCiMatrixSupport
 
 
@@ -222,7 +222,11 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
                 script = step.get("run")
                 if not isinstance(script, str):
                     continue
-                outcome = tm.ok(u.Cli.run(["bash", "-n", "-c", script]))
+                outcome = tm.ok(
+                    u.Cli.run(
+                        ["bash", "-n", "-c", script], m.Cli.RunRequest(check=False)
+                    )
+                )
                 tm.that(
                     u.Cli.process_succeeded(outcome.outcome),
                     eq=True,

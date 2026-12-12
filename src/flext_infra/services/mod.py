@@ -11,8 +11,15 @@ from collections.abc import Callable, Mapping, Sequence
 from functools import partial
 from pathlib import Path
 
-from flext_infra import c, codemod, m, p, r, t, u
+from flext_infra import c, m, p, r, t, u
 from flext_infra.codegen import FlextInfraStagedPackage
+from flext_infra.codemod import (
+    FlextInfraApplyRenames,
+    FlextInfraCodemodBatchApply,
+    FlextInfraCodemodSemanticApply,
+    FlextInfraModGateEngine,
+    FlextInfraModTextGateEngine,
+)
 from flext_infra.codemod.loop import (
     FlextInfraCodemodLoopPhaseAccessorRename,
     FlextInfraCodemodLoopPhaseDuplicateApply,
@@ -113,7 +120,7 @@ class FlextInfraModHandlers:
         outcome = r[t.Cli.ResultValue]
         structural_root = u.Infra.import_project_roots(root)[0].resolve()
         with context.rope_workspace(root, structural_root) as workspace:
-            seed = codemod.FlextInfraCodemodSemanticApply.build_source_plan(
+            seed = FlextInfraCodemodSemanticApply.build_source_plan(
                 root, request.consumer_roots, snapshot=workspace.snapshot
             )
             if seed.failure:
@@ -143,7 +150,7 @@ class FlextInfraModHandlers:
             )
             if staged.failure:
                 return outcome.from_failure(staged)
-            published = codemod.FlextInfraCodemodSemanticApply.publish_candidate(
+            published = FlextInfraCodemodSemanticApply.publish_candidate(
                 root,
                 m.Infra.SemanticSourcePlan(
                     candidate=staged.value, consumer_roots=seed.value.consumer_roots
@@ -190,7 +197,7 @@ class FlextInfraModHandlers:
                 runtime_root=u.Infra.runtime_owner_root(reports_root).unwrap(),
                 storage_root=reports_root,
             )
-            captured = codemod.FlextInfraCodemodSemanticApply.build_source_plan(
+            captured = FlextInfraCodemodSemanticApply.build_source_plan(
                 root, snapshot=workspace.snapshot
             )
             if captured.failure:
@@ -346,7 +353,7 @@ class FlextInfraModHandlers:
             The original rename failure or converged campaign acceptance.
 
         """
-        runner = codemod.FlextInfraApplyRenames()
+        runner = FlextInfraApplyRenames()
         first = runner.run(
             FlextInfraModHandlers._campaign_input(root, declared, apply=apply),
             catalogue_inputs=catalogue_inputs,
@@ -459,19 +466,19 @@ class FlextInfraModHandlers:
         root = rope.repository_root
 
         def plan() -> p.Result[tuple[p.Infra.CodegenFilePlan, ...]]:
-            preflight = codemod.FlextInfraModGateEngine.scan(root, fix=False)
+            preflight = FlextInfraModGateEngine.scan(root, fix=False)
             if preflight.failure:
                 return r[tuple[p.Infra.CodegenFilePlan, ...]].from_failure(preflight)
-            sources = codemod.FlextInfraCodemodSemanticApply.source_inventory(
+            sources = FlextInfraCodemodSemanticApply.source_inventory(
                 root, preflight.value, source_project=rope.rope_project
             )
             effects = callback.plan(root, preflight.value, rope, sources=sources)
             if effects.failure or not effects.value or artifact_planner is None:
                 return effects
-            seed = codemod.FlextInfraCodemodSemanticApply.build_source_plan(root)
+            seed = FlextInfraCodemodSemanticApply.build_source_plan(root)
             if seed.failure:
                 return r[tuple[p.Infra.CodegenFilePlan, ...]].from_failure(seed)
-            composed = codemod.FlextInfraCodemodSemanticApply.compose_candidate(
+            composed = FlextInfraCodemodSemanticApply.compose_candidate(
                 seed.value, effects.value
             )
             if composed.failure:
@@ -510,7 +517,7 @@ class FlextInfraModHandlers:
                 if phase is not None
                 else ()
             )
-            preflight = codemod.FlextInfraModGateEngine.scan(
+            preflight = FlextInfraModGateEngine.scan(
                 root,
                 fix=False,
                 selection=rule_ids or None,
@@ -526,7 +533,7 @@ class FlextInfraModHandlers:
                 if rule_ids
                 else preflight.value.entries
             )
-            sources = codemod.FlextInfraCodemodSemanticApply.source_inventory(
+            sources = FlextInfraCodemodSemanticApply.source_inventory(
                 root, preflight.value, source_project=rope.rope_project
             )
             edits = (
@@ -538,7 +545,7 @@ class FlextInfraModHandlers:
                     import_normalizer=u.Infra.normalize_import_source,
                 )
                 if phase is not None
-                else codemod.FlextInfraCodemodSemanticApply.plan_semantic_edits(
+                else FlextInfraCodemodSemanticApply.plan_semantic_edits(
                     root, preflight.value, rope, sources
                 )
             )
@@ -776,7 +783,7 @@ class FlextInfraModHandlers:
         if campaigns.failure:
             return r[t.Infra.ModOperation].from_failure(campaigns)
         text_inputs: list[p.Cli.AtomicFileState] = []
-        text_rules = codemod.FlextInfraModTextGateEngine.load_rules(
+        text_rules = FlextInfraModTextGateEngine.load_rules(
             root, catalogue_inputs=text_inputs
         )
         if text_rules.failure:
@@ -810,7 +817,7 @@ class FlextInfraModHandlers:
                 r[t.Infra.ModOperation].ok(batch) if ast_rules.success else None,
                 r[t.Infra.ModOperation].ok(
                     partial(
-                        codemod.FlextInfraModTextGateEngine.run,
+                        FlextInfraModTextGateEngine.run,
                         root,
                         apply=request.apply,
                         rule_ids=(selector,),
@@ -925,17 +932,15 @@ class FlextInfraModHandlers:
         observed = organization()
         if observed is None:
             return r[tuple[p.Infra.CodegenFilePlan, ...]].ok(())
-        return codemod.FlextInfraCodemodSemanticApply.protocol_rewire_intents(
+        return FlextInfraCodemodSemanticApply.protocol_rewire_intents(
             root, source_plan, observed.census
         ).flat_map(
-            lambda intents: (
-                codemod.FlextInfraCodemodSemanticApply.rewire_artifact_file_plans(
-                    root,
-                    source_plan,
-                    intents,
-                    pre_move_sources=observed.pre_move_sources,
-                    directory=directory,
-                )
+            lambda intents: FlextInfraCodemodSemanticApply.rewire_artifact_file_plans(
+                root,
+                source_plan,
+                intents,
+                pre_move_sources=observed.pre_move_sources,
+                directory=directory,
             )
         )
 
@@ -964,7 +969,7 @@ class FlextInfraModHandlers:
         source_preview = context.source_preview(structural_root)
         with context.rope_workspace(root, structural_root) as rope:
             facade = FlextInfraCodemodLoopPhaseFacadeComponents()
-            return codemod.FlextInfraCodemodBatchApply(
+            return FlextInfraCodemodBatchApply(
                 workspace_factory=context.rope_workspace,
                 source_preview=source_preview,
                 repository_root=root,
@@ -983,7 +988,7 @@ class FlextInfraModHandlers:
                 apply_changes=request.apply,
                 check_only=request.check,
                 dry_run=request.dry_run_mode,
-                rename_runner=codemod.FlextInfraApplyRenames(),
+                rename_runner=FlextInfraApplyRenames(),
                 progress=progress,
                 rope=rope,
                 rename_inputs=(
@@ -1037,13 +1042,13 @@ class FlextInfraModHandlers:
 
         """
         if request.rule_ids is not None:
-            text_rules = codemod.FlextInfraModTextGateEngine.load_rules(root)
+            text_rules = FlextInfraModTextGateEngine.load_rules(root)
             if text_rules.failure:
                 return r[t.Cli.ResultValue].from_failure(text_rules)
             selected = frozenset(request.rule_ids)
             text_ids = selected.intersection(rule.rule_id for rule in text_rules.value)
             if text_ids == selected:
-                return codemod.FlextInfraModTextGateEngine.run(
+                return FlextInfraModTextGateEngine.run(
                     root, apply=request.apply, rule_ids=request.rule_ids
                 )
             if text_ids:
@@ -1088,7 +1093,7 @@ class FlextInfraModHandlers:
             configured = FlextInfraModHandlers._semantic_decisions_request(
                 root, campaigns_config.semantic_decisions, rename_plan, request
             )
-            published = codemod.FlextInfraCodemodSemanticApply.publish_rename_plan(
+            published = FlextInfraCodemodSemanticApply.publish_rename_plan(
                 configured[0], self.rope_workspace
             )
             if published.failure:

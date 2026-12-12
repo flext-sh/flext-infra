@@ -691,7 +691,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
 
     def _render_existing_managed(
         self,
-        render_inputs: m.Infra.CodegenRenderInputs,
+        render_inputs: p.Infra.CodegenRenderInputs,
         contract: p.Infra.CodegenConformSurfaceContract,
         initializers: Sequence[p.Infra.CodegenFilePlan],
         custom: Sequence[p.Infra.CodegenFilePlan],
@@ -724,6 +724,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
                     f"planned-source tooling derivation failed for "
                     f"{render_inputs.target.root}: "
                     f"{type(exception).__name__}: {exception}; notes={notes}",
+                    exception=exception,
                 )
         templates = (
             self._plan_existing_templates(

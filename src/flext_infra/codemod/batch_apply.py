@@ -1213,9 +1213,7 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
         current = FlextInfraCodemodSemanticApply.plan_rename_artifact(
             root, seed, driver, rope_workspace
         )
-        if current.failure:
-            return r[p.Infra.SemanticSourcePlan].from_failure(current)
-        return self._admitted_rename_seed(current.value)
+        return current.flat_map(self._admitted_rename_seed)
 
     def _campaign_seed(self, root: Path) -> p.Result[p.Infra.SemanticSourcePlan]:
         """Capture the source campaign and its module-naming rename candidate.

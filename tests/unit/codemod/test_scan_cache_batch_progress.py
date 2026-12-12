@@ -8,15 +8,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, ClassVar, override
 
-from flext_infra import r, u as infra_u
+from flext_infra import u as infra_u
 from flext_infra.codemod import FlextInfraModGateEngine
-from tests import c, p, t, tm, u
+from tests import c, p, r, t, tm, u
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
-
-    import pytest
 
 
 class TestsFlextInfraCodemodScanCacheBatchProgress:
@@ -97,7 +95,7 @@ class TestsFlextInfraCodemodScanCacheBatchProgress:
     def test_stopped_scan_keeps_completed_batches(
         cls,
         duplicate_project: Path,
-        capsys: pytest.CaptureFixture[str],
+        capsys: t.Tests.CaptureFixture[str],
     ) -> None:
         """Only the batches after the stop are misses on the next run."""
         root = cls._project(duplicate_project)

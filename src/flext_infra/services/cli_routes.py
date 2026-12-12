@@ -6,7 +6,13 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from flext_infra import c, p, services
+from flext_infra import c, p
+from flext_infra.services import (
+    FlextInfraCodegenRoutes,
+    FlextInfraRefactorRoutes,
+    FlextInfraValidationRoutes,
+    FlextInfraWorkspaceRoutes,
+)
 
 
 class FlextInfraCliRouteService:
@@ -36,9 +42,9 @@ class FlextInfraCliRouteService:
             c.Infra.CLI_GROUP_MAINTENANCE,
             c.Infra.CLI_GROUP_VALIDATE,
         }:
-            return services.FlextInfraValidationRoutes.routes_for(group)
+            return FlextInfraValidationRoutes.routes_for(group)
         if group == c.Infra.CLI_GROUP_REFACTOR:
-            return services.FlextInfraRefactorRoutes.refactor_routes
+            return FlextInfraRefactorRoutes.refactor_routes
         if group in {c.Infra.CLI_GROUP_RELEASE, c.Infra.CLI_GROUP_WORKSPACE}:
             return cls._workspace_family_routes(group)
         msg = f"CLI group has no route owner: {group}"
@@ -57,10 +63,10 @@ class FlextInfraCliRouteService:
 
         """
         if group == c.Infra.CLI_GROUP_CHECK:
-            return services.FlextInfraCodegenRoutes.check_routes()
+            return FlextInfraCodegenRoutes.check_routes()
         if group == c.Infra.CLI_GROUP_CODEGEN:
-            return services.FlextInfraCodegenRoutes.codegen_routes(command=command)
-        return services.FlextInfraCodegenRoutes.deps_routes()
+            return FlextInfraCodegenRoutes.codegen_routes(command=command)
+        return FlextInfraCodegenRoutes.deps_routes()
 
     @staticmethod
     def _workspace_family_routes(
@@ -73,8 +79,8 @@ class FlextInfraCliRouteService:
 
         """
         if group == c.Infra.CLI_GROUP_RELEASE:
-            return services.FlextInfraWorkspaceRoutes.release_routes()
-        return services.FlextInfraWorkspaceRoutes.workspace_routes()
+            return FlextInfraWorkspaceRoutes.release_routes()
+        return FlextInfraWorkspaceRoutes.workspace_routes()
 
 
 __all__: list[str] = ["FlextInfraCliRouteService"]

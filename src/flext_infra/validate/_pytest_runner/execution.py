@@ -135,7 +135,7 @@ class FlextInfraPytestRunnerExecution(
         self,
         command: tuple[str, ...],
         stdout_file: Path,
-        options: m.Cli.ProcessOptions,
+        options: p.Cli.ProcessOptions,
         *,
         output: Path,
         selection_manifest: Path | None,
@@ -230,7 +230,7 @@ class FlextInfraPytestRunnerExecution(
             ),
         )
 
-    def _fixture_backing(self, database: Path) -> m.Cli.AtomicPhysicalTreeManifest:
+    def _fixture_backing(self, database: Path) -> p.Cli.AtomicPhysicalTreeManifest:
         """Authenticate the database family before native SQLite opens it.
 
         Returns:

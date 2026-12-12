@@ -11,13 +11,15 @@ from pathlib import Path
 from flext_cli import u
 
 from flext_infra import c, config, m, p, r
+from flext_infra._utilities import (
+    FlextInfraUtilitiesMiseBinary,
+    FlextInfraUtilitiesProjectRoot,
+)
 from flext_infra._utilities._git import (
     FlextInfraUtilitiesGitMutationScope,
     FlextInfraUtilitiesGitSemanticRefs,
     FlextInfraUtilitiesGitWorktreeRoots,
 )
-from flext_infra._utilities.mise_binary import FlextInfraUtilitiesMiseBinary
-from flext_infra._utilities.project_root import FlextInfraUtilitiesProjectRoot
 
 
 class FlextInfraUtilitiesRuntimeOwner(FlextInfraUtilitiesProjectRoot):
@@ -153,11 +155,12 @@ class FlextInfraUtilitiesRuntimeOwner(FlextInfraUtilitiesProjectRoot):
         )
         if binary.failure:
             return result_type.from_failure(binary)
-        discovered = u.Cli.run_raw(
+        discovered = u.Cli.run(
             (str(binary.value), "workspace", "dir", "--project", str(project_root)),
-            cwd=project_root,
-            timeout=c.Infra.TIMEOUT_SHORT,
-            options=m.Cli.ProcessOptions(
+            m.Cli.RunRequest(
+                check=False,
+                cwd=project_root,
+                timeout=c.Infra.TIMEOUT_SHORT,
                 env={"MISE_AUTO_INSTALL": c.ParserBooleanToken.ZERO},
                 remove_env_keys=config.Infra.codegen.make.native_environment_unset,
             ),

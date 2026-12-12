@@ -46,7 +46,7 @@ class TestsFlextInfraAttachedRepositoryWorktree(u.Tests.WorktreeFixture):
         super_root.mkdir()
         superproject = self._repository(super_root)
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     c.Infra.GIT,
                     "-c",
@@ -56,15 +56,15 @@ class TestsFlextInfraAttachedRepositoryWorktree(u.Tests.WorktreeFixture):
                     str(child_source),
                     "attached",
                 ],
-                cwd=superproject,
-            ),
+                m.Cli.RunRequest(cwd=superproject),
+            ).map(lambda _: True),
         )
         attached = superproject / "attached"
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "config", "--unset", "core.worktree"],
-                cwd=attached,
-            ),
+                m.Cli.RunRequest(cwd=attached),
+            ).map(lambda _: True),
         )
         tm.that(
             tm.ok(
@@ -76,10 +76,10 @@ class TestsFlextInfraAttachedRepositoryWorktree(u.Tests.WorktreeFixture):
         )
         linked = tmp_path / "attached-linked"
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "worktree", "add", "--detach", str(linked), "HEAD"],
-                cwd=attached,
-            ),
+                m.Cli.RunRequest(cwd=attached),
+            ).map(lambda _: True),
         )
         tm.that(
             tm.ok(
@@ -90,10 +90,10 @@ class TestsFlextInfraAttachedRepositoryWorktree(u.Tests.WorktreeFixture):
             eq=linked.resolve(),
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, "worktree", "remove", "--force", str(linked)],
-                cwd=linked,
-            ),
+                m.Cli.RunRequest(cwd=linked),
+            ).map(lambda _: True),
         )
         expected_lane = self.native_lane(attached, "feature/attached")
         tm.that(

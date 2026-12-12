@@ -927,7 +927,7 @@ class FlextInfraModelsWorkspace:
             description="Resolved edges by development group; absent means none",
         )
         resolution_markers: tuple[str, ...] = m.Field(
-            (),
+            default=(),
             alias="resolution-markers",
             description="Package fork conditions; absent means no fork restriction",
         )
@@ -943,7 +943,7 @@ class FlextInfraModelsWorkspace:
             m.Field(min_length=1, description="Nonempty lock-owned package inventory"),
         ]
         members: tuple[str, ...] = m.Field(
-            (),
+            default=(),
             validation_alias=m.AliasPath("manifest", "members"),
             description="Native workspace members; absent outside a workspace",
         )
@@ -978,8 +978,6 @@ class FlextInfraModelsWorkspace:
         invocations. None means unknown/not executed, never PASS. Other hygiene
         probes retain their independent presence and empty-value contracts.
         """
-
-        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(extra="forbid", frozen=True)
 
         name: Annotated[str, m.Field(description="Repository name")]
         root: Annotated[Path, m.Field(description="Repository checkout root")]
@@ -1050,8 +1048,6 @@ class FlextInfraModelsWorkspace:
         byte-identical receipt, so a rerun is its own idempotence proof.
         """
 
-        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(extra="forbid", frozen=True)
-
         schema_version: Annotated[
             int,
             m.Field(description="Report schema version"),
@@ -1080,8 +1076,6 @@ class FlextInfraModelsWorkspace:
     class WorkspaceSyncRepoResult(m.ContractModel):
         """Result of synchronizing one repository."""
 
-        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(extra="forbid", frozen=True)
-
         name: Annotated[str, m.Field(description="Repository name")]
         root: Annotated[Path, m.Field(description="Repository checkout root")]
         present: Annotated[bool, m.Field(description="Whether the checkout exists")]
@@ -1102,8 +1096,6 @@ class FlextInfraModelsWorkspace:
 
     class WorkspaceSyncReport(m.ContractModel):
         """Typed receipt of one workspace sync run."""
-
-        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(extra="forbid", frozen=True)
 
         workspace_root: Annotated[Path, m.Field(description="Invoking workspace root")]
         workspace_name: Annotated[str, m.Field(description="Workspace identity name")]
@@ -1134,8 +1126,6 @@ class FlextInfraModelsWorkspace:
     class WorkspaceCleanRepoResult(m.ContractModel):
         """Result of cleaning one repository."""
 
-        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(extra="forbid", frozen=True)
-
         name: Annotated[str, m.Field(description="Repository name")]
         root: Annotated[Path, m.Field(description="Repository checkout root")]
         present: Annotated[bool, m.Field(description="Whether the checkout exists")]
@@ -1160,8 +1150,6 @@ class FlextInfraModelsWorkspace:
     class WorkspaceCleanReport(m.ContractModel):
         """Typed receipt of one workspace clean run."""
 
-        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(extra="forbid", frozen=True)
-
         workspace_root: Annotated[Path, m.Field(description="Invoking workspace root")]
         workspace_name: Annotated[str, m.Field(description="Workspace identity name")]
         repos: Annotated[
@@ -1181,8 +1169,6 @@ class FlextInfraModelsWorkspace:
 
     class WorkspacePrValidateReport(m.ContractModel):
         """Typed receipt of one PR validation run."""
-
-        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(extra="forbid", frozen=True)
 
         workspace_root: Annotated[Path, m.Field(description="Invoking workspace root")]
         workspace_name: Annotated[str, m.Field(description="Workspace identity name")]
@@ -1209,8 +1195,6 @@ class FlextInfraModelsWorkspace:
 
     class WorkspaceRcaCaptureReport(m.ContractModel):
         """Typed receipt of one RCA capture run."""
-
-        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(extra="forbid", frozen=True)
 
         workspace_root: Annotated[Path, m.Field(description="Invoking workspace root")]
         workspace_name: Annotated[str, m.Field(description="Workspace identity name")]

@@ -8,12 +8,12 @@ valid:
         return record.exit_code
   - |
     def check(command):
-        output = u.Cli.run_raw(command).unwrap()
+        output = u.Cli.run(command).unwrap()
         return output.outcome.raw_return_code
 invalid:
   - |
     def check(command):
-        output = u.Cli.run_raw(command).unwrap()
+        output = u.Cli.run(command).unwrap()
         return output.exit_code
   - |
     def check(command):

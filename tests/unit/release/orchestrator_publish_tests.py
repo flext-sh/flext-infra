@@ -10,9 +10,9 @@ from collections.abc import Sequence
 from json import dumps
 from pathlib import Path
 
-from flext_infra import config, p, r
+from flext_infra import config
 from flext_infra.release import FlextInfraReleaseRelease
-from tests import c, m, t, tm, u
+from tests import c, m, p, r, t, tm, u
 
 pytestmark = c.Tests.MARK.slow
 
@@ -156,7 +156,7 @@ class _RecordingReleaseForge:
 
     def __init__(
         self,
-        identities: tuple[tuple[m.Infra.GithubReleaseIdentity, ...], ...],
+        identities: tuple[tuple[p.Infra.GithubReleaseIdentity, ...], ...],
         head: str,
     ) -> None:
         self._identities = list(identities)
@@ -172,7 +172,7 @@ class _RecordingReleaseForge:
     def release_forge_releases(
         self,
         root: Path,
-    ) -> p.Result[m.Infra.GithubReleaseInventory]:
+    ) -> p.Result[p.Infra.GithubReleaseInventory]:
         """Return the next scripted release inventory."""
         _ = root
         self.release_reads += 1
@@ -185,7 +185,7 @@ class _RecordingReleaseForge:
     def release_forge_assets(
         root: Path,
         release_id: int,
-    ) -> p.Result[m.Infra.GithubReleaseAssets]:
+    ) -> p.Result[p.Infra.GithubReleaseAssets]:
         """Return a draft with no uploaded assets.
 
         Returns:
@@ -257,14 +257,14 @@ class _RecordingReleaseForge:
         return r[bool].ok(value=True)
 
 
-def _publish_fixture(tmp_path: Path) -> tuple[Path, m.Infra.ReleasePhaseDispatchConfig]:
+def _publish_fixture(tmp_path: Path) -> tuple[Path, p.Infra.ReleasePhaseDispatchConfig]:
     """Return a tagged repository and its publish dispatch context."""
     repository = u.Tests.git_repository(tmp_path / "repository")
     tm.ok(
-        u.Cli.run_checked(
+        u.Cli.run(
             [c.Infra.GIT, "tag", "-a", "v0.1.0", "-m", "v0.1.0"],
-            cwd=repository,
-        ),
+            m.Cli.RunRequest(cwd=repository),
+        ).map(lambda _: True),
     )
     notes = repository / "docs" / "releases" / "v0.1.0.md"
     notes.parent.mkdir(parents=True)
@@ -278,7 +278,7 @@ def _publish_fixture(tmp_path: Path) -> tuple[Path, m.Infra.ReleasePhaseDispatch
     return repository, context
 
 
-def _empty_build_report() -> m.Infra.BuildReport:
+def _empty_build_report() -> p.Infra.BuildReport:
     """Return a receipt with no artifacts, enough to exercise the release flow."""
     return m.Infra.BuildReport.model_construct(
         version=c.Tests.RELEASE_VERSION_BASE,

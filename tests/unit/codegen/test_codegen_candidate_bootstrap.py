@@ -11,8 +11,6 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-import pytest
-
 from flext_infra import config, infra
 from flext_infra.codegen import FlextInfraCodegenConform
 from flext_infra.workspace import FlextInfraWorkspaceDetector
@@ -89,7 +87,7 @@ def _declared_candidate_campaign(
     return source, candidate
 
 
-@pytest.fixture
+@u.Tests.fixture
 def pyproject_candidate_campaign(tmp_path: Path) -> tuple[Path, Path]:
     """Render the provider and target for the pyproject recovery scenarios.
 
@@ -102,7 +100,7 @@ def pyproject_candidate_campaign(tmp_path: Path) -> tuple[Path, Path]:
     )
 
 
-@pytest.fixture
+@u.Tests.fixture
 def docs_candidate_campaign(tmp_path: Path) -> tuple[Path, Path]:
     """Render the provider and target for docs configuration recovery.
 
@@ -115,7 +113,7 @@ def docs_candidate_campaign(tmp_path: Path) -> tuple[Path, Path]:
     )
 
 
-@pytest.fixture
+@u.Tests.fixture
 def candidate_campaign(tmp_path: Path) -> tuple[Path, Path, Path]:
     """Render the source and both target checkouts before exercising recovery.
 
@@ -443,7 +441,7 @@ class TestsFlextInfraCodegenCandidateBootstrap:
 
         """
         observed = tm.ok(
-            u.Cli.capture(
+            u.Cli.run(
                 [
                     sys.executable,
                     "-c",
@@ -455,11 +453,15 @@ class TestsFlextInfraCodegenCandidateBootstrap:
                     package_name,
                     exported,
                 ],
-                cwd=checkout,
-                options=m.Cli.ProcessOptions(
-                    env={"PYTHONPATH": str(checkout / "src")},
+                m.Cli.RunRequest(
+                    cwd=checkout,
+                    **dict(
+                        m.Cli.ProcessOptions(
+                            env={"PYTHONPATH": str(checkout / "src")},
+                        )
+                    ),
                 ),
-            ),
+            ).map(lambda output: output.stdout.strip()),
         )
         return observed.strip()
 

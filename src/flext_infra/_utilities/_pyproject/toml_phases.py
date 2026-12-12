@@ -95,13 +95,26 @@ class FlextInfraUtilitiesPyprojectTomlPhases:
         if config_path is not None:
             command.extend(("--config", str(config_path)))
         # Generated content must not pass through normalized text model fields.
-        result = u.Cli.run_bytes(
+        result = u.Cli.run(
             command,
-            cwd=execution_root,
-            options=m.Cli.ProcessOptions(
-                input_data=source.encode(c.DEFAULT_ENCODING),
+            m.Cli.RunRequest(
+                check=False,
+                output=c.Cli.ProcessOutputMode.BYTES,
+                cwd=execution_root,
+                **dict(
+                    m.Cli.ProcessOptions(
+                        input_data=source.encode(c.DEFAULT_ENCODING),
+                    )
+                ),
+                timeout=process_timeout_seconds,
             ),
-            timeout=process_timeout_seconds,
+        ).map(
+            lambda output: m.Cli.CommandBytesOutput.model_validate({
+                "stdout": output.stdout_bytes,
+                "stderr": output.stderr_bytes,
+                "outcome": output.outcome,
+                "duration": output.duration,
+            })
         )
         if result.failure:
             return r[str].from_failure(result)
@@ -194,9 +207,9 @@ class FlextInfraUtilitiesPyprojectTomlPhases:
     @staticmethod
     def _apply_toml_operation(
         table: t.MutableJsonMapping,
-        operation: m.Infra.DepsToml.SetOp
-        | m.Infra.DepsToml.ListOp
-        | m.Infra.DepsToml.RemoveOp,
+        operation: p.Infra.DepsToml.SetOp
+        | p.Infra.DepsToml.ListOp
+        | p.Infra.DepsToml.RemoveOp,
     ) -> Sequence[tuple[Sequence[str], str]]:
         """Apply one operation; return its ``(relative key path, outcome)`` change.
 

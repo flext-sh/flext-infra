@@ -10,7 +10,13 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from flext_infra import check, config, gates
+from flext_infra import config
+from flext_infra.check import FlextInfraGateRegistry, FlextInfraWorkspaceChecker
+from flext_infra.gates import (
+    FlextInfraGatesMarkdown,
+    FlextInfraGatesRuffFormat,
+    FlextInfraGatesRuffLint,
+)
 from tests import c, m, p, t, tm, u
 
 if TYPE_CHECKING:
@@ -71,7 +77,7 @@ class TestsFlextInfraGateAcceptance:
             apply_fixes=True,
             selected_files=(source,),
         )
-        gate = gates.FlextInfraGatesRuffFormat(tmp_path)
+        gate = FlextInfraGatesRuffFormat(tmp_path)
         for execution in (
             gate.check_files((source,), project, context),
             gate.fix(project, context),
@@ -83,7 +89,7 @@ class TestsFlextInfraGateAcceptance:
             )
             tm.that(execution.raw_output, has="COM812")
         tm.fail(
-            gates.FlextInfraGatesRuffFormat.format_files(project, (source,)),
+            FlextInfraGatesRuffFormat.format_files(project, (source,)),
             has="COM812",
         )
 
@@ -241,7 +247,7 @@ class TestsFlextInfraGateAcceptance:
             encoding="utf-8",
         )
         u.Tests.initialize_git_repo(project)
-        execution = gates.FlextInfraGatesRuffFormat(tmp_path).fix(
+        execution = FlextInfraGatesRuffFormat(tmp_path).fix(
             project,
             m.Infra.GateContext(
                 repository_root=tmp_path,
@@ -284,7 +290,7 @@ class TestsFlextInfraGateAcceptance:
         u.Tests.WorktreeFixture.register_checker_workspace(tmp_path, project)
         requested = (c.Infra.LINT, c.Infra.FORMAT)
         results = tm.ok(
-            check.FlextInfraWorkspaceChecker(repository_root=tmp_path).run_projects(
+            FlextInfraWorkspaceChecker(repository_root=tmp_path).run_projects(
                 (project.name,),
                 requested,
                 u.Tests.gate_context(tmp_path, fail_fast=fail_fast),
@@ -304,7 +310,7 @@ class TestsFlextInfraGateAcceptance:
             .make.check_prerequisite_gates
             if gate in requested
         )
-        registry = check.FlextInfraGateRegistry()
+        registry = FlextInfraGateRegistry()
         budget = registry.check_budget_seconds(requested[:1], (project,))
         same_phase = tuple(
             gate
@@ -343,7 +349,7 @@ class TestsFlextInfraGateAcceptance:
             "import os\n" + ("missing_name()\n" if residual else ""),
             encoding="utf-8",
         )
-        gate = gates.FlextInfraGatesRuffLint(tmp_path)
+        gate = FlextInfraGatesRuffLint(tmp_path)
         context = m.Infra.GateContext(
             repository_root=tmp_path,
             reports_dir=tmp_path / "reports",
@@ -377,7 +383,7 @@ class TestsFlextInfraGateAcceptance:
         )
         source = project / "src" / "sample.py"
         source.write_text("import os\n", encoding="utf-8")
-        gate = gates.FlextInfraGatesRuffLint(tmp_path)
+        gate = FlextInfraGatesRuffLint(tmp_path)
         context = m.Infra.GateContext(
             repository_root=tmp_path,
             reports_dir=tmp_path / "reports",
@@ -415,7 +421,7 @@ class TestsFlextInfraGateAcceptance:
             apply_fixes=True,
             ruff_args=("--select", rule, "--line-length", str(limit)),
         )
-        gate = gates.FlextInfraGatesRuffLint(tmp_path)
+        gate = FlextInfraGatesRuffLint(tmp_path)
         execution = gate.fix(project, context)
         tm.fail(execution.result.passed)
         tm.that(
@@ -453,7 +459,7 @@ class TestsFlextInfraGateAcceptance:
             reports_dir=tmp_path / "reports",
             apply_fixes=True,
         )
-        gate = gates.FlextInfraGatesMarkdown(tmp_path)
+        gate = FlextInfraGatesMarkdown(tmp_path)
         execution = gate.fix(project, context)
         tm.that(execution.result.passed, eq=not residual)
         tm.that(execution.issues, eq=gate.check(project, context).issues)
@@ -491,7 +497,7 @@ class TestsFlextInfraGateAcceptance:
             selected_files=(selected,),
         )
         results = tm.ok(
-            check.FlextInfraWorkspaceChecker(repository_root=tmp_path).run_projects(
+            FlextInfraWorkspaceChecker(repository_root=tmp_path).run_projects(
                 (project.name,),
                 (c.Infra.LINT,),
                 ctx=context,
@@ -501,7 +507,7 @@ class TestsFlextInfraGateAcceptance:
         tm.that(execution.result.passed, eq=not (check_only or residual))
         tm.that("import os" in selected.read_text(encoding="utf-8"), eq=check_only)
         tm.that(unselected.read_text(encoding="utf-8"), eq="import os\n")
-        gate = gates.FlextInfraGatesRuffLint(tmp_path)
+        gate = FlextInfraGatesRuffLint(tmp_path)
         tm.that(
             execution.issues,
             eq=gate.check_files((selected,), project, context).issues,
@@ -514,7 +520,7 @@ class TestsFlextInfraGateAcceptance:
         sorted(
             gate_id
             for gate_id in c.Infra.TYPE_CHECKER_GATES
-            for gate_type in (check.FlextInfraGateRegistry().get(gate_id),)
+            for gate_type in (FlextInfraGateRegistry().get(gate_id),)
             if gate_type is not None and gate_type.requires_python_targets
         ),
     )
@@ -528,7 +534,7 @@ class TestsFlextInfraGateAcceptance:
         )
         u.Tests.initialize_git_repo(tmp_path)
         results = tm.ok(
-            check.FlextInfraWorkspaceChecker(repository_root=tmp_path).run_projects(
+            FlextInfraWorkspaceChecker(repository_root=tmp_path).run_projects(
                 (project.name,),
                 (gate_id,),
             ),

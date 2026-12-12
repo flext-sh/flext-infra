@@ -366,7 +366,7 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
         root: Path,
         roots: tuple[Path, ...],
         module: str | None,
-    ) -> p.Result[tuple[m.Infra.CodegenFilePlan, ...]]:
+    ) -> p.Result[tuple[p.Infra.CodegenFilePlan, ...]]:
         """Return this invocation's one lazy-init plan for the workspace scope.
 
         A second stage over the same snapshot, root and module consumes the
@@ -1492,7 +1492,7 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
     def _rendered_members(
         root: Path,
         workspace: p.Infra.WorkspaceSpec,
-    ) -> p.Result[m.Infra.WorkspaceSpec]:
+    ) -> p.Result[p.Infra.WorkspaceSpec]:
         """Give root projections each member's rendered package participation.
 
         The same generation writes every member's ``[build-system]``, so root

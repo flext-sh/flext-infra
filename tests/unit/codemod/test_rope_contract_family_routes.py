@@ -134,20 +134,19 @@ class TestsRopeContractFamilyRoutes:
             )
         for source_path, source in updated.items():
             source_path.write_text(source, encoding=c.DEFAULT_ENCODING)
-        outcome = tm.ok(
-            u.Cli.run((
-                sys.executable,
-                "-c",
-                (
-                    f"import sys\nsys.path.insert(0, {str(package.parent)!r})\n"
-                    f"from {namespace} import u\n"
-                    "if u.registered != {'ready': None} or u.emit([None]) != [None]:\n"
-                    "    raise RuntimeError('native JSON contract changed')\n"
-                    "if u.marker != 'richer':\n"
-                    "    raise RuntimeError('composed facade was replaced')\n"
-                ),
-            ))
+        command = (
+            sys.executable,
+            "-c",
+            (
+                f"import sys\nsys.path.insert(0, {str(package.parent)!r})\n"
+                f"from {namespace} import u\n"
+                "if u.registered != {'ready': None} or u.emit([None]) != [None]:\n"
+                "    raise RuntimeError('native JSON contract changed')\n"
+                "if u.marker != 'richer':\n"
+                "    raise RuntimeError('composed facade was replaced')\n"
+            ),
         )
+        outcome = tm.ok(u.Cli.run(command, m.Cli.RunRequest(check=False)))
         tm.ok(u.Cli.process_succeeded(outcome.outcome))
 
     @staticmethod

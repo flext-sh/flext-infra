@@ -10,7 +10,8 @@ import sys
 from pathlib import Path
 from typing import override
 
-from flext_infra import FlextInfraCli, infra, services
+from flext_infra import FlextInfraCli, infra
+from flext_infra.services import FlextInfraCliModProgress, FlextInfraModHandlers
 from tests import c, m, p, t, tm, u
 
 
@@ -61,7 +62,7 @@ class TestsFlextInfraRenameCampaignMod:
             dry_run_mode=dry_run,
         )
         tm.fail(
-            infra.mod(request, services.FlextInfraCliModProgress()),
+            infra.mod(request, FlextInfraCliModProgress()),
             has="retains 1 occurrence(s)",
         )
         tm.ok(u.Cli.atomic_verify_binary_file_states((original,)))
@@ -88,7 +89,7 @@ class TestsFlextInfraRenameCampaignMod:
         guide = mod_workspace / "guide.md"
         guide.write_text("A campaign_token paragraph.\n", encoding="utf-8")
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-m",
@@ -101,6 +102,7 @@ class TestsFlextInfraRenameCampaignMod:
                     "csv:campaign",
                     *(() if apply else ("--check",)),
                 ),
+                m.Cli.RunRequest(check=False),
             ),
         )
         tm.that(u.Cli.process_succeeded(result.outcome), eq=apply, msg=result.stderr)
@@ -122,7 +124,10 @@ class TestsFlextInfraRenameCampaignMod:
                         "print(ModWorkspaceSample.PAYLOAD)"
                     ),
                 ),
-                cwd=mod_workspace,
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=mod_workspace,
+                ),
             ),
         )
         tm.that(consumer.stdout, eq="campaign_token\n")
@@ -139,7 +144,7 @@ class TestsFlextInfraRenameCampaignMod:
         failure = RuntimeError("rename progress output is unavailable")
         reports: list[p.Infra.ApplyRenamesReport] = []
 
-        class UnavailableProgress(services.FlextInfraCliModProgress):
+        class UnavailableProgress(FlextInfraCliModProgress):
             """Reject output after the native campaign produces its report."""
 
             @staticmethod
@@ -154,7 +159,7 @@ class TestsFlextInfraRenameCampaignMod:
             dry_run_mode=True,
         )
         with u.Tests.raises(RuntimeError) as caught:
-            services.FlextInfraModHandlers.mod(infra, request, UnavailableProgress())
+            FlextInfraModHandlers.mod(infra, request, UnavailableProgress())
 
         tm.ok(caught.value is failure)
         (report,) = reports
@@ -211,7 +216,7 @@ class TestsFlextInfraRenameCampaignMod:
         tm.that(preview.preview_diff, lacks="client.Ldif")
         tm.that(source.read_bytes(), eq=original)
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-m",
@@ -223,6 +228,7 @@ class TestsFlextInfraRenameCampaignMod:
                     "--rule",
                     "csv:campaign",
                 ),
+                m.Cli.RunRequest(check=False),
             ),
         )
         tm.that(u.Cli.process_succeeded(result.outcome), eq=True, msg=result.stderr)
@@ -240,7 +246,10 @@ class TestsFlextInfraRenameCampaignMod:
                         "print(ModWorkspaceSample.values())"
                     ),
                 ),
-                cwd=mod_workspace,
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=mod_workspace,
+                ),
             ),
         )
         tm.that(consumer.stdout, eq="('configured', 'service')\n")
@@ -320,7 +329,7 @@ class TestsFlextInfraRenameCampaignMod:
         guide = mod_workspace / "guide.md"
         guide.write_text("A campaign_token paragraph.\n", encoding="utf-8")
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-m",
@@ -330,6 +339,7 @@ class TestsFlextInfraRenameCampaignMod:
                     "--repository-root",
                     str(mod_workspace),
                 ),
+                m.Cli.RunRequest(check=False),
             ),
         )
         tm.fail(u.Cli.process_succeeded(result.outcome))
@@ -372,7 +382,7 @@ class TestsFlextInfraRenameCampaignMod:
             )
             expected = "CSV campaign scan root escapes repository"
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-m",
@@ -382,6 +392,7 @@ class TestsFlextInfraRenameCampaignMod:
                     "--repository-root",
                     str(mod_workspace),
                 ),
+                m.Cli.RunRequest(check=False),
             ),
         )
         tm.fail(u.Cli.process_succeeded(result.outcome))
@@ -418,7 +429,7 @@ class TestsFlextInfraRenameCampaignMod:
         tm.fail(
             infra.prepare_mod(
                 m.Infra.ModCommand(repository_root=mod_workspace, rule_id=selector),
-                services.FlextInfraCliModProgress(),
+                FlextInfraCliModProgress(),
             ),
             has=expected,
         )
@@ -491,7 +502,7 @@ class TestsFlextInfraRenameCampaignMod:
                     encoding=c.DEFAULT_ENCODING,
                 )
         request = m.Infra.ModCommand(repository_root=mod_workspace, rule_id=selector)
-        progress = services.FlextInfraCliModProgress()
+        progress = FlextInfraCliModProgress()
         prepared = tm.ok(infra.prepare_mod(request, progress))
         target.write_text(
             target.read_text(encoding=c.DEFAULT_ENCODING) + suffix,

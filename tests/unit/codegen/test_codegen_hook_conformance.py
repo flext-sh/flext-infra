@@ -10,8 +10,6 @@ import re
 import shlex
 from pathlib import Path
 
-import pytest
-
 from flext_infra import config, infra
 from flext_infra.codegen import FlextInfraCodegenConform
 from tests import c, m, p, tm, u
@@ -177,10 +175,11 @@ class TestsFlextInfraCodegenHookConformance:
         entry = u.Cli.json_pick_str(hook, "entry")
         tm.that(entry, empty=False)
         process = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 shlex.split(entry),
-                cwd=root,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=root,
                     env={
                         policy.ci.variable: (
                             policy.ci.value
@@ -331,7 +330,7 @@ class TestsFlextInfraCodegenHookConformance:
                 tm.that(hook["always_run"], eq=True)
 
     @staticmethod
-    @pytest.mark.parametrize(
+    @c.Tests.MARK.parametrize(
         ("path", "expected"),
         [
             ("uv.lock", True),

@@ -392,12 +392,8 @@ class FlextInfraUtilitiesDocsGuides:
             destinations,
             owned,
         )
-        if artifacts.failure:
-            return r[tuple[t.Infra.DocsRenderedArtifactTuple, ...]].from_failure(
-                artifacts,
-            )
-        return FlextInfraUtilitiesDocsGeneratePlan.docs_normalize_artifacts(
-            artifacts.value,
+        return artifacts.flat_map(
+            FlextInfraUtilitiesDocsGeneratePlan.docs_normalize_artifacts
         )
 
 

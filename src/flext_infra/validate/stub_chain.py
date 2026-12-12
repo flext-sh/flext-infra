@@ -301,7 +301,7 @@ class FlextInfraStubSupplyChain(FlextInfraProjectSelectionServiceBase[bool]):
                 "--config",
                 c.PYPROJECT_FILENAME,
             ],
-            cwd=project_dir,
+            m.Cli.RunRequest(check=False, cwd=project_dir),
         )
         if result.failure:
             return r[Sequence[str]].from_failure(result)

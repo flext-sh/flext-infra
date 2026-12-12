@@ -446,11 +446,7 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
     ) -> None:
         """Workflow gates retain native results without a separate WIP veto."""
         workflow = tm.ok(
-            u.Cli.yaml_parse(
-                (rendered_project / ".github/workflows/ci.yml").read_text(
-                    encoding="utf-8",
-                ),
-            ),
+            u.Cli.yaml_safe_load(rendered_project / ".github/workflows/ci.yml"),
         )
         jobs = u.Cli.JSON_MAPPING_ADAPTER.validate_python(workflow["jobs"])
         ci = u.Cli.JSON_MAPPING_ADAPTER.validate_python(jobs["ci"])

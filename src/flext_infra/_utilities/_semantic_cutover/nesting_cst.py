@@ -99,7 +99,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
         declaration = next(
             node
             for node, span in wrapper.resolve(PositionProvider).items()
-            if isinstance(node, cst.ClassDef)
+            if isinstance(node, c.Infra.Cst.ClassDef)
             and span.start.line == owner.get_scope().get_start()
         ).with_changes(leading_lines=())
         block = wrapper.module.code_for_node(declaration)

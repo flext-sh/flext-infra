@@ -16,8 +16,6 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import pytest
-
 from tests import c, m, p, r, tm, u
 
 if TYPE_CHECKING:
@@ -151,7 +149,7 @@ class TestsFlextInfraReleasePublicationLane:
             tm.that(self._published(tmp_path), eq="")
             tm.fail(gh_log.exists())
 
-    @pytest.mark.parametrize(
+    @c.Tests.MARK.parametrize(
         ("open_numbers", "expected"),
         [
             ("", "pr create"),
@@ -240,7 +238,7 @@ class TestsFlextInfraReleasePublicationLane:
         (repo / name).write_text("base\n", encoding="utf-8")
         u.Tests.commit_git_changes(repo, "advance the base")
 
-    @pytest.mark.parametrize(
+    @c.Tests.MARK.parametrize(
         ("attributes", "published"),
         [("-merge linguist-generated", True), ("", False)],
     )

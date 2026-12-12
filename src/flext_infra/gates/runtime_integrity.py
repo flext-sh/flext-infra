@@ -40,7 +40,7 @@ class FlextInfraGatesRuntimeIntegrity(FlextInfraGates):
         try:
             workspace_profile = bool(u.Infra.workspace_project_paths(runtime_root))
         except ValueError as exc:
-            return r[Sequence[str]].fail(str(exc))
+            return r[Sequence[str]].fail(str(exc), exception=exc)
         return r[Sequence[str]].ok((
             str(uv),
             "sync",

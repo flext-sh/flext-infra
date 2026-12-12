@@ -9,7 +9,7 @@ from __future__ import annotations
 import sys
 from typing import TYPE_CHECKING
 
-from flext_infra import transformers
+from flext_infra.transformers import FlextInfraTransformersSemantic
 from tests import c, m, tm, u
 from tests.unit.refactor.import_normalization_support import (
     TestsFlextInfraRefactorImportNormalizationSupport,
@@ -154,8 +154,9 @@ class TestsFlextInfraRefactorImportNormalization(
                         "assert literal == 'files'"
                     ),
                 ),
-                cwd=project,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest(
+                    check=False, cwd=project, env={"PYTHONPATH": str(package.parent)}
+                ),
             )
         )
         tm.ok(u.Cli.process_succeeded(result.outcome))
@@ -250,8 +251,9 @@ class TestsFlextInfraRefactorImportNormalization(
                         "assert annotate(value) == value"
                     ),
                 ),
-                cwd=project,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest(
+                    check=False, cwd=project, env={"PYTHONPATH": str(package.parent)}
+                ),
             )
         )
         tm.ok(u.Cli.process_succeeded(result.outcome))
@@ -404,7 +406,7 @@ class TestsFlextInfraRefactorImportNormalization(
         )
         module.write_text(normalized, encoding="utf-8")
         tm.ok(
-            transformers.FlextInfraTransformersSemantic.publish_semantic_file_plans(
+            FlextInfraTransformersSemantic.publish_semantic_file_plans(
                 (),
                 repository_root=project,
                 options=m.Infra.SemanticPublicationOptions(projection_roots=(project,)),
@@ -423,8 +425,9 @@ class TestsFlextInfraRefactorImportNormalization(
                         "assert type(instance) is FlextTestProjectService is provider"
                     ),
                 ),
-                cwd=project,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=project,
                     env={"PYTHONPATH": str(package.parent)},
                 ),
             ),
@@ -465,8 +468,9 @@ class TestsFlextInfraRefactorImportNormalization(
                         "assert Generic.__type_params__[0].__bound__ is t.JsonPayload"
                     ),
                 ),
-                cwd=project,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest(
+                    check=False, cwd=project, env={"PYTHONPATH": str(package.parent)}
+                ),
             ),
         )
         tm.ok(u.Cli.process_succeeded(result.outcome))
@@ -512,8 +516,9 @@ class TestsFlextInfraRefactorImportNormalization(
                         "'x'"
                     ),
                 ),
-                cwd=project,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest(
+                    check=False, cwd=project, env={"PYTHONPATH": str(package.parent)}
+                ),
             ),
         )
         tm.ok(u.Cli.process_succeeded(result.outcome))
@@ -557,8 +562,9 @@ class TestsFlextInfraRefactorImportNormalization(
                         "'native-value'"
                     ),
                 ),
-                cwd=project,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest(
+                    check=False, cwd=project, env={"PYTHONPATH": str(package.parent)}
+                ),
             ),
         )
         tm.ok(u.Cli.process_succeeded(result.outcome))
@@ -597,8 +603,9 @@ class TestsFlextInfraRefactorImportNormalization(
                         "assert type(instance) is DemoRunner"
                     ),
                 ),
-                cwd=project,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest(
+                    check=False, cwd=project, env={"PYTHONPATH": str(package.parent)}
+                ),
             ),
         )
         tm.ok(u.Cli.process_succeeded(result.outcome))

@@ -11,7 +11,8 @@ import signal
 import sys
 from typing import TYPE_CHECKING
 
-from flext_infra import config, validate
+from flext_infra import config
+from flext_infra.validate import FlextInfraCProfileReport
 from tests import c, m, t, tm, u
 
 if TYPE_CHECKING:
@@ -661,10 +662,11 @@ class TestsFlextInfraPytestFullInventory:
         policy = config.Infra.tooling.tools.pytest
 
         process = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (sys.executable, "-m", "flext_infra._pytest.entry", "full"),
-                cwd=project,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=project,
                     env={
                         c.Infra.PYTEST_ENV_REPOSITORY_ROOT: str(project),
                         c.Infra.PYTEST_ENV_TARGET: str(runner.target),
@@ -713,7 +715,7 @@ class TestsFlextInfraPytestFullInventory:
         profile = directory / policy.profile_suite_filename
         output = directory / "full-profile.txt"
         tm.ok(
-            validate.FlextInfraCProfileReport(
+            FlextInfraCProfileReport(
                 repository_root=project,
                 profile=profile,
                 output=output,

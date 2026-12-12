@@ -65,11 +65,12 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
                     "-c",
                     "from scripts.run import stage; assert stage('script') == 'script'",
                 ),
-                cwd=project,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=project,
                     env={
                         "PYTHONPATH": pathsep.join((str(project), str(package.parent)))
-                    }
+                    },
                 ),
             )
         )
@@ -187,8 +188,9 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
                         "assert sibling('sibling-local') == 'sibling-local'"
                     ),
                 ),
-                cwd=project,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=project,
                     env={"PYTHONPATH": f"{project}:{package.parent}"},
                 ),
             ),
@@ -273,8 +275,9 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
                         "assert DemoRecord is provider"
                     ),
                 ),
-                cwd=project,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest(
+                    check=False, cwd=project, env={"PYTHONPATH": str(package.parent)}
+                ),
             ),
         )
         tm.ok(u.Cli.process_succeeded(result.outcome))
@@ -527,7 +530,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
             normalized = normalized.replace("if TYPE_CHECKING:", "if True:")
             module.write_text(normalized, encoding="utf-8")
         outcome = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -543,8 +546,9 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
                         + "assert r is original_r"
                     ),
                 ),
-                cwd=project,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest(
+                    check=False, cwd=project, env={"PYTHONPATH": str(package.parent)}
+                ),
             )
         )
         tm.that(outcome.exit_code, eq=0)
@@ -614,7 +618,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
             eq=1,
         )
         outcome = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -624,9 +628,10 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
                         "assert r is native; assert value is native"
                     ),
                 ),
-                cwd=project,
-                options=m.Cli.ProcessOptions(
-                    env={"PYTHONPATH": f"{project}:{application.parent}"}
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=project,
+                    env={"PYTHONPATH": f"{project}:{application.parent}"},
                 ),
             )
         )
@@ -669,7 +674,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
         )
         (package / "_config.py").write_text(normalized, encoding="utf-8")
         outcome = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -680,8 +685,9 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
                         "{'native': [1, 'contract']}"
                     ),
                 ),
-                cwd=project,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest(
+                    check=False, cwd=project, env={"PYTHONPATH": str(package.parent)}
+                ),
             )
         )
         tm.that(outcome.exit_code, eq=0)

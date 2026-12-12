@@ -380,7 +380,7 @@ class FlextInfraUtilitiesCodemodNative:
         return settings.work_dir / "codemod-renderings" / f"{digest}.json"
 
     @staticmethod
-    def _store_rendering(path: Path, rendered: m.Infra.CodemodNativeGenerated) -> None:
+    def _store_rendering(path: Path, rendered: p.Infra.CodemodNativeGenerated) -> None:
         """Publish one rendering to its cache without exposing a partial file.
 
         The cache is content-addressed, so concurrent writers of one digest

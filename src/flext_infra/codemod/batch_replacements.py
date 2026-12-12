@@ -7,6 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
+import re
 import sys
 from collections.abc import Mapping, MutableMapping, Sequence
 from pathlib import Path
@@ -157,7 +158,7 @@ class FlextInfraModReplacements:
             if coordinates.failure:
                 return r[p.Infra.SemanticFilePlan].from_failure(coordinates)
             replacements.append(coordinates.value)
-        updated = cls._apply_replacements(before.content, replacements, path)
+        updated = cls._apply_replacements(before.content, replacements)
         if updated.failure:
             return r[p.Infra.SemanticFilePlan].from_failure(updated)
         candidate = (
@@ -290,21 +291,30 @@ class FlextInfraModReplacements:
     def _apply_replacements(
         content: bytes,
         replacements: Sequence[tuple[int, int, bytes]],
-        path: Path,
     ) -> p.Result[bytes]:
-        """Apply one path's replacements back-to-front, rejecting overlaps.
+        """Apply one path's replacements back-to-front, electing nested ranges.
+
+        A rule can match a node inside another rule's matched call (a facade
+        member inside a rewritten command). The outermost edit is elected for
+        the pass and the nested one is left to the next iteration, which
+        re-scans the rewritten source; crossing ranges stay a real conflict.
 
         Returns:
             The resulting updated content.
 
         """
+        elected: list[tuple[int, int, bytes]] = []
+        for start, end, replacement in sorted(
+            set(replacements), key=lambda item: (item[0], -item[1])
+        ):
+            if all(
+                end <= kept_start or start >= kept_end
+                for kept_start, kept_end, _ in elected
+            ):
+                elected.append((start, end, replacement))
         updated = content
-        boundary = len(updated)
-        for start, end, replacement in sorted(replacements, reverse=True):
-            if end > boundary:
-                return r[bytes].fail(f"ast-grep replacements overlap: {path}")
+        for start, end, replacement in sorted(elected, reverse=True):
             updated = updated[:start] + replacement + updated[end:]
-            boundary = start
         return r[bytes].ok(updated)
 
     @classmethod
@@ -331,19 +341,37 @@ class FlextInfraModReplacements:
         )
         # A rewrite that introduces a family letter binds it from the provider
         # of the module's other letters before normalization judges it.
+        relative = path.relative_to(root).parts
+        root_package = (
+            relative[1] if relative[0] == c.Infra.DEFAULT_SRC_DIR else relative[0]
+        )
         candidate = u.Infra.bind_sibling_letters(
-            candidate.decode(c.DEFAULT_ENCODING)
+            candidate.decode(c.DEFAULT_ENCODING),
+            package=root_package,
+        ).encode(c.DEFAULT_ENCODING)
+        # An unqualified facade member is read from the subpackage that
+        # publishes it, resolved inside this checkout only.
+        candidate = u.Infra.bind_module_members(
+            candidate.decode(c.DEFAULT_ENCODING),
+            checkout_root=root,
+            root_package=root_package,
         ).encode(c.DEFAULT_ENCODING)
         if exact_replacements:
             final: p.Result[str] = r[str].ok(candidate.decode(c.DEFAULT_ENCODING))
             ast.parse(final.value, filename=str(path))
         else:
-            normalized = u.Infra.normalize_source(
-                root,
-                path,
-                candidate.decode(c.DEFAULT_ENCODING),
-                before_source=before.decode(c.DEFAULT_ENCODING),
-            )
+            try:
+                normalized = u.Infra.normalize_source(
+                    root,
+                    path,
+                    candidate.decode(c.DEFAULT_ENCODING),
+                    before_source=before.decode(c.DEFAULT_ENCODING),
+                )
+            except SyntaxError as exc:
+                return r[bytes].fail(
+                    f"normalized candidate is not Python: {path}: {exc}",
+                    error_data={c.Infra.MOD_FAILURE_MODULE_KEY: str(path)},
+                )
             if normalized.failure:
                 return r[bytes].fail(
                     normalized.error or "normalization failed",
@@ -362,10 +390,26 @@ class FlextInfraModReplacements:
                 path, root, gates=(c.Infra.LINT,), source=final.value
             ),
         )
-        if introduced:
+        # A fix can introduce the name a follow-up generator rule binds in the
+        # next pass (the secrets import beside its first use): only a name the
+        # rewrite itself introduced is deferred, and the final fixed point is
+        # still judged.
+        pattern = r"[A-Za-z_][A-Za-z0-9_]*"
+        introduced_names = frozenset(
+            re.findall(pattern, candidate.decode(c.DEFAULT_ENCODING))
+        ) - frozenset(re.findall(pattern, before.decode(c.DEFAULT_ENCODING)))
+        blocking = tuple(
+            line
+            for lines in introduced.values()
+            for line in lines
+            if not (
+                (missing := re.search(r"Undefined name `(\w+)`", line))
+                and missing.group(1) in introduced_names
+            )
+        )
+        if blocking:
             return r[bytes].fail(
-                f"mod introduced Ruff findings in {path}: "
-                + "\n".join(line for lines in introduced.values() for line in lines),
+                f"mod introduced Ruff findings in {path}: " + "\n".join(blocking),
                 error_data={c.Infra.MOD_FAILURE_MODULE_KEY: str(path)},
             )
         return r[bytes].ok(final.value.encode(c.DEFAULT_ENCODING))
