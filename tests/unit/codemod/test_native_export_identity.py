@@ -18,7 +18,7 @@ class TestsFlextInfraNativeExportIdentity:
     def test_declared_wrapper_matches_consumed_member_identity(
         tmp_path: Path,
     ) -> None:
-        """The qualified declaration and a consumer's spelling compare equal."""
+        """A declaration republishes the identity a consumer's spelling names."""
         sources = {
             "native.py": "def build() -> None: ...\ndef other() -> None: ...\n",
             "facade.py": (
@@ -39,8 +39,10 @@ class TestsFlextInfraNativeExportIdentity:
             )
             scope = tm.not_none(module.get_scope())
             declared = u.Infra.qualified_name(project, "facade.Facade.Build")
+            republished = u.Infra.republished_name(declared)
             consumed = tm.not_none(u.Infra.expression_name(scope, "Facade.Build"))
             other = tm.not_none(u.Infra.expression_name(scope, "Facade.Other"))
-            tm.ok(u.Infra.same_name(declared, consumed))
-            tm.ok(u.Infra.same_name(consumed, declared))
-            tm.fail(u.Infra.same_name(declared, other))
+            tm.ok(u.Infra.same_name(republished, consumed))
+            tm.ok(u.Infra.same_name(consumed, republished))
+            tm.fail(u.Infra.same_name(republished, other))
+            tm.fail(u.Infra.same_name(declared, consumed))
