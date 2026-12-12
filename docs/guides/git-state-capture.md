@@ -106,7 +106,11 @@ integration tip. Each keeps the rule its own operation needs:
   publication, integration ancestry and the disposition of local receipts.
   Cache directories tagged by their producer and Python bytecode with its source
   are regenerable. Other ignored files must be preserved outside the checkout
-  before retirement. Native Git requires force for a superproject with submodules
+  before retirement. Callers can opt in to byte-identical peer copies, external
+  links with surviving targets, and declared derived files in the root checkout.
+  The owner classifies them in its original ignored inventory before changing
+  anything. An independent repository remains a blocker even inside a declared
+  runtime directory. Native Git requires force for a superproject with submodules
   after every initialized checkout passes the same preflight.
 
 Automated lane publication (`u.Infra.git_publish_lane`, used by `make

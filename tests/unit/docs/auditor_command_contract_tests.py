@@ -318,11 +318,13 @@ class TestsFlextInfraAuditorCommandContract:
         tm.that(attached.value[0][1], eq=member / "docs/guides/using-demo.md")
         tm.that(
             attached.value[0][2],
-            eq=u.Infra.docs_sanitize_internal_anchor_links(
-                u.Infra.docs_project_guide_content(
-                    guide.read_text(encoding=c.DEFAULT_ENCODING),
-                    member_scope.name,
-                    guide.name,
+            eq=u.Infra.docs_sealed_guide_projection(
+                u.Infra.docs_sanitize_internal_anchor_links(
+                    u.Infra.docs_project_guide_content(
+                        guide.read_text(encoding=c.DEFAULT_ENCODING),
+                        member_scope.name,
+                        guide.name,
+                    ),
                 ),
             ),
         )
@@ -340,3 +342,46 @@ class TestsFlextInfraAuditorCommandContract:
             own = u.Infra.docs_project_guides_artifacts(scope, repository_root=root)
             tm.ok(own)
             tm.that(own.value, eq=())
+
+    @staticmethod
+    def test_standalone_guide_projection_fails_closed_on_hand_edit(
+        command_contract_scope: p.Infra.DocScope,
+    ) -> None:
+        """A standalone checkout verifies each owned projection's digest."""
+        root = command_contract_scope.path
+        projection = root / "docs/guides/testing.md"
+        projection.parent.mkdir(parents=True)
+        sealed = u.Infra.docs_sealed_guide_projection(
+            u.Infra.docs_project_guide_content(
+                "# Testing\n\nWorkspace guidance.\n",
+                command_contract_scope.name,
+                projection.name,
+            ),
+        )
+        u.write_file(projection, sealed)
+        tm.ok(
+            u.Infra.docs_project_guides_artifacts(
+                command_contract_scope, repository_root=root
+            )
+        )
+
+        u.write_file(projection, sealed + "\nHand-edited guidance.\n")
+        tm.fail(
+            u.Infra.docs_project_guides_artifacts(
+                command_contract_scope, repository_root=root
+            ),
+            has=projection.as_posix(),
+        )
+
+        unsealed = u.Infra.docs_project_guide_content(
+            "# Testing\n\nWorkspace guidance.\n",
+            command_contract_scope.name,
+            projection.name,
+        )
+        u.write_file(projection, unsealed)
+        tm.fail(
+            u.Infra.docs_project_guides_artifacts(
+                command_contract_scope, repository_root=root
+            ),
+            has="recorded=None",
+        )
