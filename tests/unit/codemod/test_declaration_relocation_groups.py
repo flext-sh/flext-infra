@@ -144,9 +144,8 @@ class TestsFlextInfraDeclarationRelocationGroups:
                         "assert build().count == 3; assert VALUE == 'before'"
                     ),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(
-                    env={"PYTHONPATH": str(package.parent) + ":" + str(root)}
+                m.Cli.RunRequest(
+                    cwd=root, env={"PYTHONPATH": str(package.parent) + ":" + str(root)}
                 ),
             )
         )
@@ -209,8 +208,8 @@ class TestsFlextInfraDeclarationRelocationGroups:
                         "{'count': 4}"
                     ),
                 ),
-                cwd=candidate_root,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    cwd=candidate_root,
                     env={
                         "PYTHONPATH": str(
                             candidate_root / package.parent.relative_to(root)
@@ -262,10 +261,7 @@ class TestsFlextInfraDeclarationRelocationGroups:
                             "assert build().count == 3"
                         ),
                     ),
-                    cwd=root,
-                    options=m.Cli.ProcessOptions(
-                        env={"PYTHONPATH": str(package.parent)}
-                    ),
+                    m.Cli.RunRequest(cwd=root, env={"PYTHONPATH": str(package.parent)}),
                 )
             )
             tm.ok(u.Cli.process_succeeded(original.outcome))
@@ -551,9 +547,8 @@ class TestsFlextInfraDeclarationRelocationGroups:
                         "{'value': 'consumer'}).value == 'consumer'"
                     ),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(
-                    env={"PYTHONPATH": str(target.parent.parent.parent)}
+                m.Cli.RunRequest(
+                    cwd=root, env={"PYTHONPATH": str(target.parent.parent.parent)}
                 ),
             ),
         )
@@ -641,9 +636,8 @@ class TestsFlextInfraDeclarationRelocationGroups:
                         "else:\n    tm.reject('invalid payload accepted')\n"
                     ),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(
-                    env={"PYTHONPATH": str(target.parent.parent.parent)},
+                m.Cli.RunRequest(
+                    cwd=root, env={"PYTHONPATH": str(target.parent.parent.parent)}
                 ),
             ),
         )
