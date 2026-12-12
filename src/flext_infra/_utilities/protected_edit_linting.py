@@ -1778,6 +1778,9 @@ class FlextInfraUtilitiesProtectedEditLinting:
         snapshots_by_path: MutableMapping[
             Path, t.Infra.LintSnapshot[p.Infra.LintGateResult]
         ] = {}
+        share = FlextInfraUtilitiesBase.bounded_pool_share(
+            config.Infra.codegen.lint_snapshot_workers, items=len(ordered_paths)
+        )
         with FlextInfraUtilitiesBase.bounded_pool(
             config.Infra.codegen.lint_snapshot_workers, items=len(ordered_paths)
         ) as pool:
@@ -1787,7 +1790,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
                     path,
                     workspace,
                     gates=gates,
-                    remaining=pool.share,
+                    remaining=share,
                 ): path
                 for path in ordered_paths
             }
