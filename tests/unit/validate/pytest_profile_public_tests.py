@@ -578,10 +578,7 @@ class TestsFlextInfraPytestProfile:
                             c.Infra.PYTEST_ENV_REPOSITORY_ROOT: str(
                                 runner.repository_root
                             ),
-                            c.Infra.PYTEST_ENV_TARGET: str(runner.target),
-                            c.Infra.PYTEST_ENV_TARGET_SELECTION: str(target),
-                            c.Infra.PYTEST_ENV_REPORTS: str(runner.reports),
-                        },
+                        }
                     ),
                 ),
             ),
@@ -694,10 +691,7 @@ class TestsFlextInfraPytestProfile:
                             c.Infra.PYTEST_ENV_REPOSITORY_ROOT: str(
                                 runner.repository_root
                             ),
-                            c.Infra.PYTEST_ENV_TARGET: str(runner.target),
-                            c.Infra.PYTEST_ENV_TARGET_SELECTION: str(target),
-                            c.Infra.PYTEST_ENV_REPORTS: str(runner.reports),
-                        },
+                        }
                     ),
                 ),
             ),

@@ -154,14 +154,14 @@ class TestsFlextInfraRopeContractBindings:
                 "{'kind': 'ready'}}).model_dump_json())\n"
             ),
         )
-        options = m.Cli.ProcessOptions(env={"PYTHONPATH": str(path.parent.parent)})
+        request = m.Cli.RunRequest(
+            cwd=workspace.repository_root,
+            env={"PYTHONPATH": str(path.parent.parent)},
+        )
         before = tm.ok(
             infra_subprocess.run(
                 command,
-                m.Cli.RunRequest.model_validate({
-                    **dict(options),
-                    "cwd": workspace.repository_root,
-                }),
+                request,
             ).map(lambda output: output.stdout.strip())
         )
         rules = tuple(
@@ -175,10 +175,7 @@ class TestsFlextInfraRopeContractBindings:
         after = tm.ok(
             infra_subprocess.run(
                 command,
-                m.Cli.RunRequest.model_validate({
-                    **dict(options),
-                    "cwd": workspace.repository_root,
-                }),
+                request,
             ).map(lambda output: output.stdout.strip())
         )
         tm.that(after, eq=before)

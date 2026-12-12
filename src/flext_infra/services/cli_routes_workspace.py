@@ -83,6 +83,7 @@ class FlextInfraWorkspaceRoutes:
             result = u.Cli.run(
                 params.argv,
                 m.Cli.RunRequest(
+                    check=False,
                     cwd=params.repository_root,
                     output=c.Cli.ProcessOutputMode.INHERIT,
                 ),
@@ -308,6 +309,7 @@ class FlextInfraWorkspaceRoutes:
         outcome = u.Cli.run(
             (c.Infra.MAKE, "-C", str(root), c.Infra.MAKE_TARGET_CONVERGE_ALL),
             m.Cli.RunRequest(
+                check=False,
                 cwd=root,
                 timeout=(
                     config.Infra.gate_admission.converge.budget_seconds

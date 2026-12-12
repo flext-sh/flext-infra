@@ -55,6 +55,7 @@ class TestsFlextInfraMiseToolchainRepair:
                     **dict(options),
                     "cwd": tmp_path,
                     "timeout": c.Infra.TIMEOUT_LONG,
+                    "check": False,
                 }),
             ),
         )
@@ -138,6 +139,7 @@ class TestsFlextInfraMiseToolchainRepair:
                     **dict(options),
                     "cwd": tmp_path,
                     "timeout": c.Infra.TIMEOUT_LONG,
+                    "check": False,
                 }),
             ),
         )

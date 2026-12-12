@@ -5,8 +5,11 @@
 # owner. The six deprecated variants (`run_raw`, `run_checked`, `run_live`,
 # `capture`, `run_bytes`, `run_to_file`) are thin pass-throughs that flext-cli
 # keeps for a one-week window; each builds one `m.Cli.RunRequest` and one result
-# adapter. This rule rewrites every call site to that exact request, so the
-# rewritten call has the behavior of the pass-through it replaces:
+# adapter. A seventh shape is the deprecated legacy keywords of `run` itself
+# (`cwd=`, `timeout=`, `capture=`, `options=`): it builds the same request from
+# the same keywords and keeps the result unchanged. This rule rewrites every
+# call site to that exact request, so the rewritten call has the behavior of the
+# pass-through it replaces:
 #
 #   variant       RunRequest extras                         result adapter
 #   run_raw       check=False                               none
@@ -15,19 +18,21 @@
 #   capture       none (TEXT, check)                        .map(stdout.strip())
 #   run_bytes     check=False, output=BYTES                 .map(CommandBytesOutput)
 #   run_to_file   check=False, output=FILE                  .map(outcome)
+#   run (legacy)  none (check and TEXT are the defaults)     none
 #
-# The caller keywords (`cwd=`, `timeout=`, `output_file=` and the launch fields
-# of a literal `options=m.Cli.ProcessOptions(...)`) move into the request: the
-# RunRequest inherits every ProcessOptions field, so the literal is unwrapped.
+# The caller keywords (`cwd=`, `timeout=`, `output_file=`, `capture=` and
+# `options=`) move into the request: the RunRequest inherits every
+# ProcessOptions field, so `options` is spread with `**dict(...)`.
 # The variants differ only by those two small tables, so they are one rule over
 # chained `replace` transforms of the method name, never six clones.
 #
 # Only the shapes that `cli-run-variant-rewritable` proves equivalent are
 # rewritten; the detection complement below reports every other call of a
-# variant (positional `cwd`/`timeout`, splats, `capture=`, a non-literal
-# `options`, comments, an unbound `u`) as an error with no fix. Unbound `m` and
-# `c` names the rewrite introduces are bound by the import-header stage of the
-# same `make mod` fixed point.
+# deprecated shape (positional `cwd`/`timeout`, splats, `capture=`, a
+# non-literal `options`, `request=` beside a legacy keyword, comments, an
+# unbound `u`) as an error with no fix. Unbound `m` and `c` names the rewrite
+# introduces are bound by the import-header stage of the same `make mod` fixed
+# point.
 id: rewire-cli-run-variants
 language: python
 severity: error
@@ -37,41 +42,71 @@ files:
   - "examples/**/*.py"
   - "scripts/**/*.py"
 rewriters:
-  - id: unwrap-process-options
-    # Each direct launch field of the literal options is emitted as its own
-    # keyword (never the options wrapper, whose argument-list text would carry
-    # the trailing comma into the request and produce `...,, ...`). Nested
-    # keywords inside a field value (a call in `env=`) are not direct children
-    # of the ProcessOptions argument list and stay untouched.
+  # `options` is spread into the request: `RunRequest` inherits every
+  # `ProcessOptions` field, and `dict(options)` is the same field mapping the
+  # deprecated pass-through performs before validating the request. A spread is
+  # one node, so a following rewritten keyword never collides with a trailing
+  # comma kept from the options literal.
+  - id: merge-process-options
     rule:
       kind: keyword_argument
-      pattern: $KEYWORD
-      inside:
-        kind: argument_list
-        stopBy: neighbor
-        inside:
-          kind: call
-          stopBy: neighbor
-          has:
-            field: function
-            pattern: m.Cli.ProcessOptions
-          inside:
-            kind: keyword_argument
-            stopBy: neighbor
-            has:
-              field: name
-              regex: "^options$"
-            inside:
-              kind: argument_list
-              stopBy: neighbor
-              inside:
-                matches: cli-run-variant-call
-                stopBy: neighbor
-    fix: $KEYWORD
+      all:
+        - has:
+            field: name
+            regex: "^options$"
+        - has:
+            field: value
+            pattern: $OPTIONS
+    constraints:
+      OPTIONS:
+        not:
+          kind: "none"
+    fix: "**dict($OPTIONS)"
+  # `capture` is the stream mode the RunRequest spells as `output`: both
+  # explicit booleans and a runtime boolean keep their exact branch.
+  - id: capture-enabled
+    rule:
+      kind: keyword_argument
+      all:
+        - has:
+            field: name
+            regex: "^capture$"
+        - has:
+            field: value
+            kind: "true"
+    fix: "output=c.Cli.ProcessOutputMode.TEXT"
+  - id: capture-disabled
+    rule:
+      kind: keyword_argument
+      all:
+        - has:
+            field: name
+            regex: "^capture$"
+        - has:
+            field: value
+            kind: "false"
+    fix: "output=c.Cli.ProcessOutputMode.INHERIT"
+  - id: capture-conditional
+    rule:
+      kind: keyword_argument
+      all:
+        - has:
+            field: name
+            regex: "^capture$"
+        - has:
+            field: value
+            pattern: $CAPTURE
+    constraints:
+      CAPTURE:
+        not:
+          any:
+            - kind: "true"
+            - kind: "false"
+    fix: "output=(c.Cli.ProcessOutputMode.TEXT if ($CAPTURE) else c.Cli.ProcessOutputMode.INHERIT)"
   # `rewrite` emits only the nodes a rewriter matched, so every other keyword of
   # the call is carried over verbatim by this identity rewriter. Only the direct
   # keywords of the variant call qualify: keywords nested inside a value (the
-  # launch fields of the unwrapped options included) are never touched.
+  # fields of a spread options included) are never touched.
   - id: keep-call-keyword
     rule:
       kind: keyword_argument
@@ -96,11 +131,11 @@ rule:
     - matches: cli-run-variant-rewritable
 constraints:
   VARIANT:
-    regex: "^(?:run_raw|run_checked|run_live|capture|run_bytes|run_to_file)$"
+    regex: "^(?:run_raw|run_checked|run_live|capture|run_bytes|run_to_file|run)$"
 transform:
   REQUEST_ARGUMENTS:
     rewrite:
-      rewriters: [unwrap-process-options, keep-call-keyword]
+      rewriters: [merge-process-options, capture-enabled, capture-disabled, capture-conditional, keep-call-keyword]
       source: $$$ARGUMENTS
       joinBy: ", "
   EXTRA_RAW:
@@ -126,12 +161,12 @@ transform:
   REQUEST_EXTRA:
     replace:
       source: $EXTRA_FILE
-      replace: "^(?:run_checked|capture)$"
+      replace: "^(?:run_checked|capture|run)$"
       by: ""
   ADAPTER_PLAIN:
     replace:
       source: $VARIANT
-      replace: "^(?:run_raw|run_live)$"
+      replace: "^(?:run_raw|run_live|run)$"
       by: ""
   ADAPTER_CHECKED:
     replace:
@@ -155,14 +190,15 @@ transform:
       by: ".map(lambda output: m.Cli.CommandBytesOutput.model_validate({'stdout': output.stdout_bytes, 'stderr': output.stderr_bytes, 'outcome': output.outcome, 'duration': output.duration}))"
 fix: u.Cli.run($COMMAND, m.Cli.RunRequest($REQUEST_EXTRA$REQUEST_ARGUMENTS))$RESULT_ADAPTER
 message: >-
-  `u.Cli.$VARIANT` is a deprecated pass-through of `u.Cli.run`: build one
+  `u.Cli.$VARIANT` is a deprecated process-execution surface: build one
   `m.Cli.RunRequest` and call `u.Cli.run(cmd, request)`.
 metadata:
   enforce: [ENFORCE-129]
 ---
-# Detection complement of the rewrite above: every call of a deprecated variant
-# that `cli-run-variant-rewritable` does not prove equivalent keeps its text and
-# is reported for its owner, who builds the `m.Cli.RunRequest` by hand.
+# Detection complement of the rewrite above: every deprecated call (a variant or
+# a legacy-keyword `run`) that `cli-run-variant-rewritable` does not prove
+# equivalent keeps its text and is reported for its owner, who builds the
+# `m.Cli.RunRequest` by hand.
 id: rewire-cli-run-variants-unrewritable
 language: python
 severity: error
@@ -178,8 +214,9 @@ rule:
         matches: cli-run-variant-rewritable
 message: >-
   A deprecated `u.Cli` process variant call whose shape cannot be rewritten
-  mechanically (positional `cwd`/`timeout`, splat, `capture=`, non-literal
-  `options`, a comment in the call, or `u` not bound): build the
+  mechanically (positional `cwd`/`timeout`, splat, `options=None`, a
+  `request=` beside a legacy keyword, a comment in the call, or `u` not
+  bound): build the
   `m.Cli.RunRequest` and call `u.Cli.run(cmd, request)`.
 metadata:
   enforce: [ENFORCE-129]

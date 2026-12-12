@@ -24,12 +24,6 @@ valid:
   outcome = u.Cli.run_raw(command, **launch)
 - |
   from flext_cli import u
-  outcome = u.Cli.capture(command, capture=False)
-- |
-  from flext_cli import u
-  outcome = u.Cli.run_checked(command, options=launch_options)
-- |
-  from flext_cli import u
   outcome = u.Cli.run_raw(
       command,
       # kept: a comment inside the call has no argument to move with
@@ -37,11 +31,26 @@ valid:
   )
 - |
   from flext_cli import u
-  outcome = u.Cli.run_raw(command, cwd=root, options=m.Cli.ProcessOptions(**launch))
+  outcome = u.Cli.run_to_file(command, target, cwd=root)
+- |
+  # the canonical surface: no legacy keyword, already one request
+  from flext_cli import m, u
+  outcome = u.Cli.run(command)
+  outcome = u.Cli.run(command, request)
+  outcome = u.Cli.run(command, m.Cli.RunRequest(cwd=root))
 - |
   from flext_cli import u
-  outcome = u.Cli.run_to_file(command, target, cwd=root)
+  outcome = u.Cli.run(command, root)
+- |
+  from flext_cli import u
+  outcome = u.Cli.run(command, cwd=root, request=request)
 invalid:
+- |
+  from flext_cli import u
+  outcome = u.Cli.capture(command, capture=False)
+- |
+  from flext_cli import u
+  outcome = u.Cli.run(command, capture=False)
 - |
   from flext_cli import u
   outcome = u.Cli.run_raw(command, cwd=root)
