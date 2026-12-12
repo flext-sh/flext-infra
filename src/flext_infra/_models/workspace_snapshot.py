@@ -154,6 +154,10 @@ class FlextInfraModelsWorkspaceSnapshot:
         initializer_aliases: t.Port[dict[Path, dict[str, str]]] = m.Field(
             exclude=True, description="Aliases each initializer publishes"
         )
+        provider_aliases: t.Port[dict[str, frozenset[str]]] = m.Field(
+            exclude=True,
+            description="One-letter runtime aliases each provided package publishes",
+        )
         receiver_bindings: t.Port[dict[tuple[Path, str], Path | None]] = m.Field(
             exclude=True, description="Module each source binds a facade letter from"
         )
