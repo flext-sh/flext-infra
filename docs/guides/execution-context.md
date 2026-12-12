@@ -35,6 +35,7 @@ Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 - [Setup orchestration and shared capabilities](#setup-orchestration-and-shared-capabilities)
 - [Mise toolchain](#mise-toolchain)
   - [Self-Managed Mise and Reality Proof (mise-proof)](#self-managed-mise-and-reality-proof-mise-proof)
+  - [Member guide projections](#member-guide-projections)
   - [Generation Staging, Transaction Journals, and Modernization](#generation-staging-transaction-journals-and-modernization)
 - [SonarCloud exclusions](#sonarcloud-exclusions)
 - [Bootstrap credentials](#bootstrap-credentials)
@@ -3777,11 +3778,11 @@ before effects. The page changes only with the root title, the guide set or that
 reference, so a root body change publishes nothing in members. The page is final
 before sealing: its body is wrapped at the member's configured Markdown width and its
 managed table of contents is already in place, so later normalization and the Markdown
-gates change no byte and the recorded digest stays valid. An attached member regenerates from the workspace source. A
-standalone checkout has no workspace source, so `make check` verifies each owned
-projection against its recorded digest instead: a hand-edited or unsealed
-projection fails closed and names the file. Guidance belongs in the workspace
-source, followed by regeneration from the workspace root.
+gates change no byte and the recorded digest stays valid. An attached member
+regenerates from the workspace source. A standalone checkout has no workspace source,
+so `make check` verifies each owned projection against its recorded digest instead: a
+hand-edited or unsealed projection fails closed and names the file. Guidance belongs
+in the workspace source, followed by regeneration from the workspace root.
 
 ### Generation Staging, Transaction Journals, and Modernization
 
