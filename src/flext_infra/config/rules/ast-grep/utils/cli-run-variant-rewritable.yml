@@ -10,11 +10,14 @@
 #   re-joins the arguments and would drop or reorder them;
 # - `capture=` becomes the `output` stream mode (TEXT when enabled, INHERIT
 #   when disabled, the same branch when it is a runtime boolean); `options=`
-#   moves into the request
-#   because RunRequest inherits every ProcessOptions field - a literal
-#   `m.Cli.ProcessOptions(...)` made only of keywords (or empty) is unwrapped
-#   field by field, and any other expression is spread with `**dict(...)`,
-#   the same field mapping the deprecated pass-through performs;
+#   moves into the request because RunRequest inherits every ProcessOptions
+#   field - a literal `m.Cli.ProcessOptions(...)` made only of keywords (or
+#   empty) is unwrapped field by field and `options=None` carries no field;
+#   any other expression may be `None` at runtime, where a `**dict(...)` spread
+#   raises, so it stays with the detection complement;
+# - no multi-line string inside the call, because ast-grep re-indents every
+#   line of a multi-line metavariable to the fix position, which would change
+#   the bytes of a triple-quoted string;
 # - a `request=` keyword beside a legacy one is refused at runtime already
 #   (`u.Cli.run` accepts the request or the legacy keywords, never both), so
 #   the rewrite leaves it to the detection complement.
@@ -52,6 +55,30 @@ rule:
                   - has:
                       field: name
                       regex: "^request$"
+              - all:
+                  - kind: keyword_argument
+                  - has:
+                      field: name
+                      regex: "^options$"
+                  - not:
+                      has:
+                        field: value
+                        any:
+                          - kind: "none"
+                          - all:
+                              - pattern: m.Cli.ProcessOptions($$$FIELDS)
+                              - not:
+                                  has:
+                                    field: arguments
+                                    has:
+                                      nthChild: "n+1"
+                                      not:
+                                        kind: keyword_argument
+    - not:
+        has:
+          stopBy: end
+          kind: string
+          regex: "\\n"
     - inside:
         kind: module
         stopBy: end
