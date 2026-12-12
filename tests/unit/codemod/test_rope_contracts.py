@@ -17,7 +17,7 @@ from types import MappingProxyType
 from typing import get_protocol_members
 
 from flext_infra import transformers
-from tests import c, m, p, t, tm, u
+from tests import c, config, m, p, t, tm, u
 
 pytestmark = c.Tests.MARK.slow
 
@@ -134,22 +134,14 @@ class TestsFlextInfraRopeContractCatalog:
     def test_pydantic_field_facade_transfer_preserves_runtime_and_refuses_conflicts(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
     ) -> None:
-        """Preview the Core Field transfer with native identity and no source writes."""
+        """Reuse a satisfying facade, transfer other spellings, refuse shadowing."""
         workspace, path = rope_contract_consumer
-        source = (
-            "from typing import Annotated\n"
-            "from flext_core import m\n"
-            "from flext_infra import u\n"
-            "# Retained model-field metadata.\n"
-            "class Payload(m.BaseModel):\n"
-            "    value: Annotated[str, u.Field(min_length=2, description='Retained')]\n"
-            "evidence = (Payload(value='ok').model_dump_json(), "
-            "Payload.model_json_schema())\n"
-        )
+        # A Rope wildcard binds exactly one AST node and call arity is matched
+        # exactly, so the pattern spells the keyword metadata it transfers.
         rule = m.Infra.RopeContractRule(
             id="consumer-core-pydantic-field-facade",
-            pattern="${field}(${arguments})",
-            goal="u.Field(${arguments})",
+            pattern="${field}(min_length=${length}, description=${description})",
+            goal="u.Field(min_length=${length}, description=${description})",
             arguments={
                 "field": "name=flext_core._models.pydantic.FlextModelsPydantic.Field"
             },
@@ -158,29 +150,70 @@ class TestsFlextInfraRopeContractCatalog:
                 "u.Field": "flext_core._models.pydantic.FlextModelsPydantic.Field"
             },
         )
-        path.write_text(source, encoding=c.DEFAULT_ENCODING)
+        goal = rule.goal.replace("${length}", "2").replace(
+            "${description}", "'Retained'"
+        )
+        local, member = goal.partition("(")[0].split(".")
+        template = (
+            "from typing import Annotated\n"
+            "from flext_core import m\n"
+            "{prelude}"
+            "# Retained model-field metadata.\n"
+            "class Payload(m.BaseModel):\n"
+            "    value: Annotated[str, {call}]\n"
+            "evidence = (Payload(value='ok').model_dump_json(), "
+            "Payload.model_json_schema())\n"
+        )
+        # A richer facade already republishing the destination is kept as is.
+        satisfied = template.format(
+            prelude="from flext_infra import u\nother = u.empty\n", call=goal
+        )
+        path.write_text(satisfied, encoding=c.DEFAULT_ENCODING)
         before = runpy.run_path(str(path))["evidence"]
+        tm.that(
+            tm.ok(u.Infra.plan_contract_rules(workspace, {path: satisfied}, (rule,))),
+            empty=True,
+        )
+        tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=satisfied)
+        tm.that(runpy.run_path(str(path))["evidence"], eq=before)
+        # Another binding of the same declaration is moved to the destination.
+        spelling = goal.replace(f"{local}.{member}", f"m.{member}", 1)
+        source = template.format(prelude="", call=spelling)
+        path.write_text(source, encoding=c.DEFAULT_ENCODING)
+        tm.that(runpy.run_path(str(path))["evidence"], eq=before)
         edits = tm.ok(u.Infra.plan_contract_rules(workspace, {path: source}, (rule,)))
         tm.that(len(edits), eq=1)
+        tm.that(edits[0].file_path, eq=path)
         updated = edits[0].updated_source
-        tm.that(updated, contains="from flext_core import u")
-        tm.fail("from flext_infra import u" in updated)
+        tm.that(updated, contains=goal)
+        tm.fail(spelling in updated)
         tm.that(updated, contains="# Retained model-field metadata.")
         path.write_text(updated, encoding=c.DEFAULT_ENCODING)
-        tm.that(runpy.run_path(str(path))["evidence"], eq=before)
+        namespace = runpy.run_path(str(path))
+        tm.that(namespace["evidence"], eq=before)
+        tm.that(
+            getattr(namespace[local], member) is getattr(namespace["m"], member),
+            eq=True,
+        )
         tm.that(
             tm.ok(u.Infra.plan_contract_rules(workspace, {path: updated}, (rule,))),
             empty=True,
         )
-        conflicting = source.replace(
-            "class Payload(m.BaseModel):",
-            "other = u.empty\nclass Payload(m.BaseModel):",
-        )
+        # The destination's local name bound to another identity is refused.
         with u.Tests.raises(
             ValueError,
             match=rf"{rule.id}: destination u\.Field is shadowed",
         ):
-            u.Infra.plan_contract_rules(workspace, {path: conflicting}, (rule,))
+            u.Infra.plan_contract_rules(
+                workspace,
+                {
+                    path: template.format(
+                        prelude=f"import string as {local}\nother = {local}.digits\n",
+                        call=spelling,
+                    )
+                },
+                (rule,),
+            )
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=updated)
 
     @staticmethod
@@ -587,8 +620,18 @@ class TestsFlextInfraRopeContractCatalog:
             "    arguments: {}\n",
             encoding=c.DEFAULT_ENCODING,
         )
-        with u.Tests.raises(ValueError, match="duplicate Rope contract rule"):
+        with u.Tests.raises(ValueError) as raised:
             u.Infra.declared_contract_rules(tmp_path)
+        packaged_catalogue = (
+            config.ssot_config_dir().parent / c.Infra.CODEMOD_ROPE_CONTRACTS_RELPATH
+        )
+        message = str(raised.value)
+        tm.that(
+            message,
+            has=f"duplicate Rope contract rule identities: {packaged.id}",
+        )
+        tm.that(message, has=str(packaged_catalogue))
+        tm.that(message, has=str(overlay))
 
     @staticmethod
     @c.Tests.MARK.parametrize("asynchronous", [False, True])

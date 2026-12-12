@@ -52,6 +52,10 @@ class FlextInfraConstantsRelease:
         r"^Merge pull request #\d+\b",
     )
     "GitHub's default merge subject, which carries no release information."
+    PULL_REQUEST_TEST_MERGE_SUBJECT_RE: ClassVar[t.RegexPattern] = re.compile(
+        r"^Merge [0-9a-f]+ into [0-9a-f]+$",
+    )
+    "The synthetic merge CI checks out for a pull request; it lands nothing."
     TAG_FORMAT: ClassVar[str] = "v{version}"
     RELEASE_BRANCH: ClassVar[str] = "release/next"
     "One bot-owned lane per repository; the open release pull request lives here."

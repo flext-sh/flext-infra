@@ -18,7 +18,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Annotated, override
 
-from flext_infra import FlextInfraProjectSelectionServiceBase, c, config, m, p, t, u
+from flext_infra import FlextInfraProjectSelectionServiceBase, c, m, p, t, u
 from flext_infra.workspace import FlextInfraWorkspaceDetector
 
 
@@ -67,7 +67,30 @@ class FlextInfraExtraPathsManager(
             Path(path).parts[0] for path in self.analysis_exclusions if Path(path).parts
         )
 
-    def _search_path_set(self, *, project_dir: Path) -> t.Infra.StrSet:
+    @staticmethod
+    def pyrefly_path_rules(project_dir: Path) -> p.Infra.PyreflyConfigPathRulesConfig:
+        """Return the Pyrefly path rules the project's tooling layers resolve.
+
+        The packaged catalog is only the base layer: a repository declares its
+        own env dirs and search roots in its tooling configuration.
+
+        Returns:
+            The repository-resolved Pyrefly path rules.
+
+        """
+        return (
+            u.Infra
+            .load_tooling_inputs(project_dir)
+            .unwrap()
+            .document.tools.pyrefly.path_rules
+        )
+
+    def _search_path_set(
+        self,
+        *,
+        project_dir: Path,
+        rules: p.Infra.PyreflyConfigPathRulesConfig,
+    ) -> t.Infra.StrSet:
         """Return the unordered shared search roots, minus the ordered ones.
 
         A shared root counts when it exists on disk or when the active codegen
@@ -77,7 +100,6 @@ class FlextInfraExtraPathsManager(
             The unordered shared search roots, minus the ordered ones.
 
         """
-        rules = config.Infra.tooling.tools.pyrefly.path_rules
         paths: t.Infra.StrSet = {
             relative_path
             for relative_path in rules.project_shared_search_paths
@@ -104,7 +126,7 @@ class FlextInfraExtraPathsManager(
             The resulting ``Sequence[str]``.
 
         """
-        rules = config.Infra.tooling.tools.pyrefly.path_rules
+        rules = self.pyrefly_path_rules(project_dir)
         source_root = rules.source_dir
         # Why: the project root closes the chain for
         # cross-tree imports. `scripts/` is a checked env dir and owns
@@ -117,7 +139,7 @@ class FlextInfraExtraPathsManager(
         has_project_root = (project_dir / root_path).is_dir()
         # Analysis inclusion does not create another import identity.
         # Additional search roots come only from the declared path rules.
-        paths = self._search_path_set(project_dir=project_dir)
+        paths = self._search_path_set(project_dir=project_dir, rules=rules)
         has_source_root = (
             project_dir / source_root
         ).is_dir() or source_root in self.generated_python_roots
@@ -128,7 +150,12 @@ class FlextInfraExtraPathsManager(
             ordered.insert(0, source_root)
         return tuple(ordered)
 
-    def _included_pyrefly_env_dirs(self, *, project_dir: Path) -> Sequence[str]:
+    def _included_pyrefly_env_dirs(
+        self,
+        *,
+        project_dir: Path,
+        rules: p.Infra.PyreflyConfigPathRulesConfig,
+    ) -> Sequence[str]:
         """Return the declared env dirs whose Python sources pyrefly analyzes.
 
         The one declared set behind both pyrefly project-includes and the
@@ -140,7 +167,6 @@ class FlextInfraExtraPathsManager(
             The resulting ``Sequence[str]``.
 
         """
-        rules = config.Infra.tooling.tools.pyrefly.path_rules
         discovered_python_roots = set(
             u.Infra.discover_python_dirs(
                 project_dir,
@@ -166,14 +192,13 @@ class FlextInfraExtraPathsManager(
             The resulting ``Sequence[str]``.
 
         """
+        rules = self.pyrefly_path_rules(project_dir)
         includes: t.Infra.StrSet = set(
             self.pyrefly_include_globs(
-                self._included_pyrefly_env_dirs(project_dir=project_dir),
+                self._included_pyrefly_env_dirs(project_dir=project_dir, rules=rules),
             ),
         )
-        if not is_root or (
-            not config.Infra.tooling.tools.pyrefly.path_rules.workspace_include_children
-        ):
+        if not is_root or not rules.workspace_include_children:
             return sorted(includes)
         for child in sorted(project_dir.iterdir()):
             if not child.is_dir() or not (child / c.PYPROJECT_FILENAME).exists():

@@ -18,7 +18,7 @@ pytestmark = c.Tests.MARK.slow
 
 
 class TestsFlextInfraWorkspaceRootSetupSubmodules:
-    """Prove root submodule setup initializes once and never repairs."""
+    """Prove root submodule setup initializes and syncs clean members only."""
 
     @staticmethod
     def _git_stdout(repository: Path, *args: str) -> str:
@@ -364,6 +364,53 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
         # touched: setup only initializes gitlinks Git reports as uninitialized.
         tm.ok(u.Cli.process_succeeded(process.outcome))
         tm.that(self._git_state(child), eq=("conflict", state[1]))
+
+    def test_setup_moves_a_clean_member_to_its_gitlink_and_refuses_a_dirty_one(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """A clean member at another commit moves; a dirty one fails loud."""
+        rendered = self._render_repository_root_makefile(tmp_path)
+        workspace = self._create_uninitialized_workspace(tmp_path, rendered)
+        env = os.environ.copy()
+        env["GIT_ALLOW_PROTOCOL"] = "file"
+        env["MISE_TRUSTED_CONFIG_PATHS"] = str(workspace)
+        initialized = self._run_setup(workspace, env)
+        tm.that(
+            u.Cli.process_succeeded(initialized.outcome),
+            eq=True,
+            msg=initialized.stdout + initialized.stderr,
+        )
+        child = workspace / "flext-core"
+        gitlink = self._git_stdout(workspace, "rev-parse", "HEAD:flext-core")
+        tm.ok(
+            u.Cli.run(
+                [c.Infra.GIT, "switch", "-c", "lane"], m.Cli.RunRequest(cwd=child)
+            ).map(lambda _: True)
+        )
+        (child / "lane.txt").write_text("lane work\n", encoding="utf-8")
+        u.Tests.commit_git_changes(child, "lane work")
+        lane_head = self._git_stdout(child, "rev-parse", "HEAD")
+
+        moved = self._run_setup(workspace, env)
+
+        tm.ok(u.Cli.process_succeeded(moved.outcome), msg=moved.stderr)
+        tm.that(self._git_state(child), eq=("", gitlink))
+        tm.that(self._git_stdout(child, "rev-parse", "lane"), eq=lane_head)
+
+        tm.ok(
+            u.Cli.run([c.Infra.GIT, "switch", "lane"], m.Cli.RunRequest(cwd=child)).map(
+                lambda _: True
+            )
+        )
+        (child / "lane.txt").write_text("unsaved work\n", encoding="utf-8")
+
+        refused = self._run_setup(workspace, env)
+
+        tm.that(refused.outcome.raw_return_code, ne=0)
+        tm.that(refused.stderr, has="local changes")
+        tm.that(self._git_state(child), eq=("lane", lane_head))
+        tm.that((child / "lane.txt").read_text(encoding="utf-8"), eq="unsaved work\n")
 
     def test_setup_refuses_relocated_git_index(self, tmp_path: Path) -> None:
         """A relocated index is refused before any gitlink is materialized."""

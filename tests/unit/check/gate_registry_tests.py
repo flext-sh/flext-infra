@@ -71,11 +71,17 @@ class TestsFlextInfraGateRegistry:
             if (gate_cls := registry.get(gate_id)) is not None and gate_cls.can_fix
         }
         # The fix phase of `make check` owns every mutating check-gate EXCEPT
-        # the fmt-owned formatters (single pass: one operation per tool per phase).
+        # the fmt-owned formatters (single pass: one operation per tool per phase)
+        # and the upg-owned resolution-metadata repairs (ADR-030: only `make upg`
+        # changes requirements, in the pass that locks).
         fmt_owned = set(config.Infra.codegen.make.fmt_gates)
+        upg_owned = set(c.Infra.UPG_REPAIR_GATE_IDS)
         tm.that(
-            set(config.Infra.codegen.make.check_gates_fixable), eq=mutating - fmt_owned
+            set(config.Infra.codegen.make.check_gates_fixable),
+            eq=mutating - fmt_owned - upg_owned,
         )
+        tm.ok(upg_owned <= mutating)
+        tm.ok(c.Infra.DEPS in upg_owned)
         tm.ok(fmt_owned & set(c.Infra.CANONICAL_GATE_IDS) <= mutating)
         tm.ok(fmt_owned <= mutating)
         # `format` applies only in the formatting phase of `make check`; the

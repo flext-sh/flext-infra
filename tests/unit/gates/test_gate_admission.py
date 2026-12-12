@@ -113,6 +113,8 @@ class TestsFlextInfraGateAdmission:
         environment: dict[str, str],
         name: str,
         root: Path,
+        *,
+        invocation_root: Path | None = None,
     ) -> p.Cli.ManagedProcess:
         """Start one held gate whose ticket repository is ``root``.
 
@@ -132,7 +134,7 @@ class TestsFlextInfraGateAdmission:
                     TestsFlextInfraGateAdmissionHolder.Mode.HOLD,
                     "3600",
                 ],
-                cwd=Path.cwd(),
+                cwd=invocation_root or Path.cwd(),
                 options=m.Cli.ProcessOptions(
                     env=environment,
                     remove_env_keys=[
@@ -211,6 +213,56 @@ class TestsFlextInfraGateAdmission:
                     continue
                 if process.poll() is None:
                     (root / f"{gate}.release").write_text("", encoding="utf-8")
+                tm.ok(process.wait(timeout=_WAIT_SECONDS))
+
+    @classmethod
+    @pytest.mark.slow
+    def test_conflict_blocked_head_does_not_stall_an_unrelated_workspace(
+        cls,
+        tmp_path: Path,
+    ) -> None:
+        """A batch writer blocks its own hook while an unrelated hook proceeds."""
+        (tmp_path / ".mise.toml").write_text("[tools]\n", encoding="utf-8")
+        environment = {
+            **cls._environment(tmp_path, "normal"),
+            "PYTHONPATH": str(Path.cwd()),
+            "RUNTIME_ROOT": str(tmp_path),
+        }
+        workspace = tmp_path / "workspace"
+        unrelated = tmp_path / "unrelated"
+        workspace.mkdir()
+        unrelated.mkdir()
+        writer = c.Infra.GATE_ADMISSION_GENERATION
+        hook = c.Infra.GATE_ADMISSION_CHECK_COMMIT
+        processes = [
+            (
+                workspace,
+                writer,
+                cls._gate_in(environment, writer, workspace, invocation_root=tmp_path),
+            )
+        ]
+        try:
+            cls._await(workspace / f"{writer}.started", processes[0][2])
+            blocked = cls._gate_in(
+                environment, hook, workspace, invocation_root=tmp_path
+            )
+            processes.append((workspace, hook, blocked))
+            cls._await_waiting(tmp_path, blocked)
+            independent = cls._gate_in(
+                environment, hook, unrelated, invocation_root=tmp_path
+            )
+            processes.append((unrelated, hook, independent))
+
+            cls._await(unrelated / f"{hook}.started", independent)
+            tm.that((workspace / f"{hook}.started").exists(), eq=False)
+            (unrelated / f"{hook}.release").write_text("", encoding="utf-8")
+            (workspace / f"{writer}.release").write_text("", encoding="utf-8")
+            cls._await(workspace / f"{hook}.started", blocked)
+        finally:
+            for project, gate, process in processes:
+                if process.poll() is None:
+                    (project / f"{gate}.release").write_text("", encoding="utf-8")
+            for _, _, process in processes:
                 tm.ok(process.wait(timeout=_WAIT_SECONDS))
 
     @classmethod
