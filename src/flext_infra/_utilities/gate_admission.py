@@ -17,7 +17,8 @@ hot-host wait and still honor their class and workspace limits (ADR-032
 amendment 2026-12-12). A waiter fails typed (``TimeoutError``) after
 its class's declared admission wait, naming each holder and the hot reason. An
 expired or missing pressure snapshot never makes the host hot: it logs one
-WARNING per snapshot.
+WARNING per snapshot, except on a CI runner, which has no host-budget owner
+and does not consult the snapshot (ADR-032 amendment 2026-12-12).
 A full-weight run that succeeded in a checkout is refused before it queues
 while its declared repeat window is open.
 
@@ -98,7 +99,10 @@ class FlextInfraUtilitiesGateAdmission:
         2026-12-12); capacity, holders and workspace conflicts still apply.
         An expired or missing snapshot never blocks (operator decision
         2026-12-10): it logs one WARNING per snapshot (path and mtime,
-        recorded in ``root``).
+        recorded in ``root``), never with an exception traceback. A CI runner
+        has no host-budget owner: without an explicit snapshot override the
+        snapshot is not consulted there, so its absence logs nothing (ADR-032
+        amendment 2026-12-12); the load ceiling still applies.
 
         Returns:
             The reason the host is hot, or ``None``.
@@ -113,6 +117,8 @@ class FlextInfraUtilitiesGateAdmission:
         if load > config.Infra.execution_budget.load_per_cpu_ceiling:
             return f"host load {load:.2f} per CPU"
         override = u.Cli.process_env().get(c.Infra.GATE_ADMISSION_PRESSURE_FILE_ENV)
+        if override is None and cls._ci_runner():
+            return None
         if override is None:
             path = cls._state_home() / config.Infra.codegen.make.admission.pressure_file
         else:
@@ -125,8 +131,12 @@ class FlextInfraUtilitiesGateAdmission:
             stamp = path.stat().st_mtime_ns
             raw = path.read_bytes()
         except FileNotFoundError:
+            stamp, raw = 0, None
+        # Warned outside the handler: the log pipeline attaches an active
+        # exception as a traceback, and an absence is a state, not an error.
+        if raw is None:
             cls._warn_once(
-                root, f"{path} 0", f"host pressure snapshot {path} is missing"
+                root, f"{path} {stamp}", f"host pressure snapshot {path} is missing"
             )
             return None
         try:
@@ -571,12 +581,13 @@ class FlextInfraUtilitiesGateAdmission:
                 raise SystemExit(c.Infra.GATE_ADMISSION_REFUSED_EXIT_CODE)
 
     @staticmethod
-    def _repeat_exempt() -> bool:
-        """Report whether a CI runner or the pre-push hook runs this gate.
+    def _ci_runner() -> bool:
+        """Report whether this gate runs on a CI runner.
+
+        A CI runner is a dedicated host with no host-budget owner.
 
         Returns:
-            ``True`` for the declared CI token, a remote runner, or prek's
-            pre-push stage.
+            ``True`` for the declared CI token or a remote runner.
 
         """
         env = u.Cli.process_env()
@@ -584,7 +595,18 @@ class FlextInfraUtilitiesGateAdmission:
         return (
             env.get(ci.variable) == ci.value
             or env.get(ci.remote_variable) == ci.remote_value
-            or env.get(c.Infra.GATE_REPEAT_HOOK_STAGE_ENV)
+        )
+
+    @classmethod
+    def _repeat_exempt(cls) -> bool:
+        """Report whether a CI runner or the pre-push hook runs this gate.
+
+        Returns:
+            ``True`` on a CI runner or in prek's pre-push stage.
+
+        """
+        return cls._ci_runner() or (
+            u.Cli.process_env().get(c.Infra.GATE_REPEAT_HOOK_STAGE_ENV)
             == c.Infra.GATE_REPEAT_EXEMPT_HOOK_STAGE
         )
 

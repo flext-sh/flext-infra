@@ -1,7 +1,7 @@
 # Execution context
 
 <!--
-Revision 2026-12-12.1 supersedes 2026-12-09.4.
+Revision 2026-12-12.2 supersedes 2026-12-12.1.
 Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 -->
 
@@ -3347,7 +3347,11 @@ prefix for these verbs.
   `$XDG_STATE_HOME`; `FLEXT_GATE_ADMISSION_PRESSURE_FILE` only overrides it, and the
   Makefile exports it only when the file exists. An expired or missing snapshot never
   makes the host hot: it logs one WARNING per snapshot (path and mtime, recorded in
-  the `pressure-warned` marker of the queue directory). A snapshot that exists but is
+  the `pressure-warned` marker of the queue directory), without an exception
+  traceback. A CI runner (`CI=Y` or `GITHUB_ACTIONS=true`) has no host-budget
+  owner: without an explicit `FLEXT_GATE_ADMISSION_PRESSURE_FILE` the snapshot is
+  not consulted there and its absence logs nothing (FLEXT ADR-032 amendment
+  2026-12-12); the load ceiling still applies. A snapshot that exists but is
   corrupt or half-written fails loud (`ValueError` naming its path). A waiter that
   has not been admitted after `admission_wait_seconds` (operator decision: the
   timeout is kept) fails with a
