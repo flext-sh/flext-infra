@@ -21,6 +21,8 @@ from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import pytest
+
 from flext_infra import FlextInfraConfig
 from tests import c, m, p, tm, u
 from tests.fixtures import TestsFlextInfraGateAdmissionHolder
@@ -124,6 +126,7 @@ def _hook_marker(admission_class: str | None) -> Mapping[str, str | None]:
     """
     variable = FlextInfraConfig.fetch_global().Infra.codegen.make.admission
     return {variable.hook_admission.variable: admission_class}
+
 
 @c.Tests.MARK.usefixtures("queue")
 class TestsFlextInfraGateAdmissionBudget:

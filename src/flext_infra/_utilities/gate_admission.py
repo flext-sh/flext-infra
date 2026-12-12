@@ -717,8 +717,11 @@ class FlextInfraUtilitiesGateAdmission:
                         else f"gate admission ticket {ticket.name} was reclaimed"
                     )
                     raise RuntimeError(msg) from (renewals[0] if renewals else None)
-                live = cls._sweep(root, own=ticket)
-                mine = cls._read(ticket)
+                live = tuple(
+                    m.Infra.GateTicket.model_validate(entry)
+                    for entry in cls._sweep(root, own=ticket)
+                )
+                mine = m.Infra.GateTicket.model_validate(cls._read(ticket))
                 kind = cls.gate_admission_ticket_class(mine.gate)
                 holders, waiting = cls._class_queue(live, kind)
                 hot = cls.gate_admission_hot(root)
