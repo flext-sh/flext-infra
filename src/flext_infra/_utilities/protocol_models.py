@@ -5863,7 +5863,9 @@ class FlextInfraUtilitiesModelsProtocol:
                 TypeError: A required callable annotation is absent.
 
             """
-            projected = copy.deepcopy(method)
+            # Only new attributes are assigned on the projection; the shared
+            # tree is never mutated, so a shallow copy is the whole need.
+            projected = copy.copy(method)
             decorators = self._source_method_decorators(method, scope)
             if decorators is None:
                 return None
