@@ -92,15 +92,6 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
                 ),
             ),
         )
-        jobs = u.Cli.json_as_mapping(guard["jobs"])
-        job = u.Cli.json_as_mapping(jobs["release-plan"])
-        actions = [
-            u.Cli.json_as_mapping(step).get("uses")
-            for step in u.Cli.json_as_sequence(job["steps"])
-        ]
-        cache = config.Infra.codegen.github_actions["cache"]
-        tm.that(actions, has=f"{cache.repository}/restore@{cache.version}")
-        tm.that(actions, lacks=f"{cache.repository}/save@{cache.version}")
         guard_events = u.Cli.json_as_mapping(guard[c.ParserBooleanToken.ON])
         tm.that(
             u.Cli.json_as_sequence(
@@ -338,16 +329,20 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
         tm.that(
             save["if"],
             has=[
-                "always()",
-                "!cancelled()",
+                "success()",
+                "github.event_name == 'push'",
+                "github.ref_type == 'branch'",
+                "github.workflow_ref == format(",
+                "/.github/workflows/ci.yml@",
+                "inputs.ref == ''",
+                "github.ref_name == 'integration/cache-consumer'",
+                "github.ref_name == github.event.repository.default_branch",
                 "steps.tool-cache.outcome == 'success'",
                 "steps.tool-cache.outputs.cache-hit != 'true'",
                 "steps.tool-cache.outputs.cache-primary-key != ''",
-                "github.event_name == 'workflow_dispatch'",
             ],
         )
-        # A PR-scoped entry is visible to no other ref: pull requests restore only.
-        tm.that(save["if"], lacks=["success()", "pull_request"])
+        tm.that(save["if"], lacks=["always()", "pull_request", "workflow_dispatch"])
         tm.that(save_inputs["path"], eq=restore_inputs["path"])
         cache_action = spec.github_actions["cache"]
         tm.that(

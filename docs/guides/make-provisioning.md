@@ -1,6 +1,6 @@
 # Make provisioning and inventory
 
-Revision 2026-12-12.2 · 2026-12-12 · Marlon Costa <marlon.costa@datacosmos.com.br> · Datacosmos
+Revision 2026-12-12.3 · 2026-12-12 · Marlon Costa <marlon.costa@datacosmos.com.br> · Datacosmos
 
 This is the producer change record for the [FLEXT integration runbook](https://github.com/flext-sh/flext/pull/829).
 It applies to outputs rendered from this revision. A member still pinned to
@@ -18,7 +18,7 @@ another Infra revision retains its previous behavior. See the
 | Setup and lock publication | `templates/project/base/submodule_setup_recipe.j2` | One shared Git reader. A missing manifest means no members. The upgrade root still participates. Preserve initialized and excluded checkouts. |
 | Runtime ownership | `templates/project/base/runtime_context_recipe.j2` | Batch path lookup for Make and direnv. Prove physical identity. Keep runtime attachment separate from the upgrade participation flag. |
 | Installation | `config/codegen.yaml`, `templates/project/base/Makefile.j2` and generated `.envrc` | Keep acquisition separate from activation. Reconcile the selected runtime once per install recipe with frozen inputs. Keep the dependency update in the upgrade path. |
-| Release guard | `templates/project/base/.github/workflows/release-plan.yml.j2` | Restore the existing key and run the guard on PRs. The removed save step was ineligible on this event. No measured upload or billing reduction follows from its removal. |
+| Release guard | `templates/project/base/.github/workflows/release-plan.yml.j2` | Restore the existing key and run the guard on PRs. Reuse the upstream restore-only policy from PR 3130. Preserve deferred bytecode only for hosted release metadata jobs. |
 
 Regenerate projections at the producer. Do not patch individual generated
 Makefiles. Keep custom actions in the supported local extension. The direct
@@ -91,6 +91,14 @@ a record-safe transport through Git, Make, the shell and the native reader.
 ## Evidence and reproducibility
 
 Base [3c2b376](https://github.com/flext-sh/flext-infra/commit/3c2b376fc7bc43f5fcc7cfe18699eab9075e948b).
+The [integration update](https://github.com/flext-sh/flext-infra/pull/3130)
+at [9ee49fd](https://github.com/flext-sh/flext-infra/commit/9ee49fd65f17b9041aaebfcd2aa5725df59179e7)
+already supplies the restore-only release guard and the cache writer tests.
+Keep those upstream files unchanged. Repeat the probes against this base.
+The timing sample below predates the integration update.
+A second 31-pair help sample after that update measured 32.36 and 16.56 ms.
+All six hosted and self-hosted bytecode cases matched the upstream policy
+in both rendered contexts. The release guard remained byte-identical.
 Local Linux probes used GNU Make 4.4.1, Git 2.56.1 and uv 0.13.13.
 Jinja with a reconstructed Infra context reproduced the previous Makefile,
 direnv file and release guard byte for byte before rendering the changes.
@@ -146,7 +154,7 @@ and a detached linked worktree. Keep the approval tests on real platforms.
   Reserve ordinary `make upg` for an authorized dependency change in a
   disposable lane. It can change locks and member manifests.
 
-The regression tests live in `tests/unit/codegen/`.
+The regression tests, including the existing cache and bytecode tests, live in `tests/unit/codegen/`.
 
 | Contract | Files |
 | --- | --- |
@@ -154,7 +162,7 @@ The regression tests live in `tests/unit/codegen/`.
 | Inherited environment and recovery | `makefile_bootstrap_soundness_tests.py`, `test_codegen_make_environment.py`, `test_codegen_setup_submodules.py` |
 | Attached runtime | `test_codegen_make_member_runtime.py` |
 | Initialization and publication | `test_workspace_root_setup_submodules.py`, `mise_lock_publish_tests.py` |
-| Restore-only release guard | `test_ci_integration_branch_triggers.py` |
+| Hosted bytecode and cache writer | `toolchain_make_tests.py`, `test_ci_tool_cache_reuse.py`, `test_ci_integration_branch_triggers.py` |
 
 ## Promotion and reversal
 
@@ -183,6 +191,8 @@ the failed report and never discard unrelated work or remove a shared cache.
   and [cache behavior](https://docs.astral.sh/uv/concepts/cache/).
 - [Mise lockfiles](https://mise.jdx.dev/dev-tools/mise-lock.html) and
   [GitHub cache access](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching).
+- 2026-12-12.3 · Marlon Costa · Reused the integrated cache policy, removed
+  duplicate producer changes and kept the hosted bytecode conditions.
 - 2026-12-12.2 · Marlon Costa · Added mixed-goal scheduling, normalized
   flags, attached checkout discovery and repeated the measurements.
 - 2026-12-12.1 · Marlon Costa · Recorded the producer changes, bounded

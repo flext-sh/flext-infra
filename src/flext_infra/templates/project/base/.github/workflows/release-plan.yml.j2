@@ -67,5 +67,4 @@ jobs:
         env:
           PR_TITLE: {% raw %}${{ github.event.pull_request.title }}{% endraw %}
         run: make release-plan
-{#- Pull requests can only restore trusted tool caches. #}
   # End SECTION: release-plan job
