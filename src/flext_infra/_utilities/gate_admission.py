@@ -5,13 +5,9 @@ A ticket's owner holds an exclusive liveness lock for its whole life, so a
 dead owner frees its slot the moment any waiter looks, and a live owner is
 never reclaimed while its heartbeat, renewed for the whole declared budget,
 is younger than that budget; an older heartbeat marks a hung owner, which a
-waiter expires and sweeps. Admission is FIFO per workspace within each
-admission class (ADR-032 amendment 2026-12-10): a head blocked by a workspace
-conflict never stalls other workspaces, waiters of one workspace keep their
-order, and a second live ticket of the same gate and repository is refused at
-enqueue. The classes are ``batch`` (every route but the commit hook's) and
-``interactive`` (the commit hook's commit-stage check and its tests), each
-with its own declared
+waiter expires and sweeps. Admission is FIFO within a workspace within each admission
+class: ``batch`` (every route but the commit hook's) and ``interactive`` (the
+commit hook's commit-stage check and its tests), each with its own declared
 capacity, so batch convergence never occupies a commit-hook slot and a batch
 route never takes one (ADR-032 amendment 2026-12-11). While the host load per
 host CPU is above the execution budget ceiling, or the host-pressure level the
@@ -21,7 +17,8 @@ hot-host wait and still honor their class and workspace limits (ADR-032
 amendment 2026-12-12). A waiter fails typed (``TimeoutError``) after
 its class's declared admission wait, naming each holder and the hot reason. An
 expired or missing pressure snapshot never makes the host hot: it logs one
-WARNING per snapshot.
+WARNING per snapshot, except on a CI runner, which has no host-budget owner
+and does not consult the snapshot (ADR-032 amendment 2026-12-12).
 A full-weight run that succeeded in a checkout is refused before it queues
 while its declared repeat window is open.
 
@@ -102,7 +99,10 @@ class FlextInfraUtilitiesGateAdmission:
         2026-12-12); capacity, holders and workspace conflicts still apply.
         An expired or missing snapshot never blocks (operator decision
         2026-12-10): it logs one WARNING per snapshot (path and mtime,
-        recorded in ``root``).
+        recorded in ``root``), never with an exception traceback. A CI runner
+        has no host-budget owner: without an explicit snapshot override the
+        snapshot is not consulted there, so its absence logs nothing (ADR-032
+        amendment 2026-12-12); the load ceiling still applies.
 
         Returns:
             The reason the host is hot, or ``None``.
@@ -117,6 +117,8 @@ class FlextInfraUtilitiesGateAdmission:
         if load > config.Infra.execution_budget.load_per_cpu_ceiling:
             return f"host load {load:.2f} per CPU"
         override = u.Cli.process_env().get(c.Infra.GATE_ADMISSION_PRESSURE_FILE_ENV)
+        if override is None and cls._ci_runner():
+            return None
         if override is None:
             path = cls._state_home() / config.Infra.codegen.make.admission.pressure_file
         else:
@@ -129,8 +131,12 @@ class FlextInfraUtilitiesGateAdmission:
             stamp = path.stat().st_mtime_ns
             raw = path.read_bytes()
         except FileNotFoundError:
+            stamp, raw = 0, None
+        # Warned outside the handler: the log pipeline attaches an active
+        # exception as a traceback, and an absence is a state, not an error.
+        if raw is None:
             cls._warn_once(
-                root, f"{path} 0", f"host pressure snapshot {path} is missing"
+                root, f"{path} {stamp}", f"host pressure snapshot {path} is missing"
             )
             return None
         try:
@@ -575,12 +581,13 @@ class FlextInfraUtilitiesGateAdmission:
                 raise SystemExit(c.Infra.GATE_ADMISSION_REFUSED_EXIT_CODE)
 
     @staticmethod
-    def _repeat_exempt() -> bool:
-        """Report whether a CI runner or the pre-push hook runs this gate.
+    def _ci_runner() -> bool:
+        """Report whether this gate runs on a CI runner.
+
+        A CI runner is a dedicated host with no host-budget owner.
 
         Returns:
-            ``True`` for the declared CI token, a remote runner, or prek's
-            pre-push stage.
+            ``True`` for the declared CI token or a remote runner.
 
         """
         env = u.Cli.process_env()
@@ -588,7 +595,18 @@ class FlextInfraUtilitiesGateAdmission:
         return (
             env.get(ci.variable) == ci.value
             or env.get(ci.remote_variable) == ci.remote_value
-            or env.get(c.Infra.GATE_REPEAT_HOOK_STAGE_ENV)
+        )
+
+    @classmethod
+    def _repeat_exempt(cls) -> bool:
+        """Report whether a CI runner or the pre-push hook runs this gate.
+
+        Returns:
+            ``True`` on a CI runner or in prek's pre-push stage.
+
+        """
+        return cls._ci_runner() or (
+            u.Cli.process_env().get(c.Infra.GATE_REPEAT_HOOK_STAGE_ENV)
             == c.Infra.GATE_REPEAT_EXEMPT_HOOK_STAGE
         )
 
@@ -723,15 +741,7 @@ class FlextInfraUtilitiesGateAdmission:
         lease: tuple[threading.Event, list[BaseException]],
         wait_seconds: float,
     ) -> m.Infra.GateTicket:
-        """Wait in per-workspace FIFO order until a slot is free for this ticket.
-
-        ``mine`` is admitted when its class has a free slot, the host is not
-        hot, it has no workspace conflict with any holder, and every waiter
-        ahead of it is blocked by a workspace conflict (with a holder or an
-        earlier waiter) and does not conflict with ``mine`` (ADR-032 amendment
-        2026-12-10). A blocked head never stalls other workspaces, waiters of
-        one workspace keep their order, and the blocked head enters first once
-        its holder leaves.
+        """Wait in FIFO order until a slot is free for this ticket.
 
         ``lease`` is the owner's heartbeat state: the reclaimed event and the
         renewal failures.
@@ -767,33 +777,41 @@ class FlextInfraUtilitiesGateAdmission:
                     == c.Infra.SETUP_PRE_COMMIT_STAGE
                     else cls.gate_admission_hot(root)
                 )
-                position, conflict, passed = cls._workspace_order(
-                    mine, live.values(), waiting
+                # Workspace conflicts read every holder, whatever its class.
+                admitted = tuple(
+                    record for record in live.values() if record.admitted_at
+                )
+                blocked = next(
+                    (
+                        record
+                        for record in admitted
+                        if cls._workspace_conflict(mine, record)
+                    ),
+                    None,
                 )
                 if (
-                    conflict is None
-                    and hot is None
+                    hot is None
                     and len(holders) < cls._class_capacity(kind)
+                    and blocked is None
+                    and cls._may_pass_blocked_waiters(mine, waiting, admitted)
                 ):
-                    if passed:
-                        u.Cli.emit_raw(
-                            f"gate admission: {mine.gate} admitted ahead of "
-                            f"workspace-blocked {passed}\n",
-                            error=True,
-                        )
-                    elif reported:
+                    if reported:
                         u.Cli.emit_raw(
                             f"gate admission: {mine.gate} admitted\n", error=True
                         )
                     return cls._grant(ticket, mine)
+                position = [record.sequence for record in waiting].index(mine.sequence)
             state = (
                 f"gate admission: {mine.gate} waiting, position {position + 1} "
                 f"in the {kind} class, capacity {cls._class_capacity(kind)}, "
                 "holders: "
                 + ", ".join(cls._holder_label(record) for record in holders)
                 + ("" if hot is None else f"; {hot} above the admission ceiling")
-                + (conflict or "")
-                + (f"; workspace-blocked ahead: {passed}" if passed else "")
+                + (
+                    ""
+                    if blocked is None
+                    else f"; workspace conflict with {cls._holder_label(blocked)}"
+                )
             )
             if state != reported:
                 u.Cli.emit_raw(f"{state}\n", error=True)
@@ -918,6 +936,32 @@ class FlextInfraUtilitiesGateAdmission:
             f"{mine.repository}; holder ages: {ages})"
         )
 
+    @classmethod
+    def _may_pass_blocked_waiters(
+        cls,
+        mine: m.Infra.GateTicket,
+        waiting: Sequence[m.Infra.GateTicket],
+        admitted: Sequence[m.Infra.GateTicket],
+    ) -> bool:
+        """Allow an unrelated waiter past an earlier workspace conflict.
+
+        Returns:
+            True when every earlier waiter in this class remains blocked
+            and its workspace does not conflict with this waiter.
+
+        """
+        earlier: list[m.Infra.GateTicket] = []
+        for record in waiting:
+            if record.sequence == mine.sequence:
+                return True
+            if cls._workspace_conflict(mine, record) or not (
+                any(cls._workspace_conflict(record, holder) for holder in admitted)
+                or any(cls._workspace_conflict(record, other) for other in earlier)
+            ):
+                return False
+            earlier.append(record)
+        return False
+
     @staticmethod
     def _workspace_overlap(left: str, right: str) -> bool:
         """Whether two ticket repositories are the same checkout or nested.
@@ -957,60 +1001,6 @@ class FlextInfraUtilitiesGateAdmission:
         return cls._workspace_overlap(mine.repository, holder.repository)
 
     @classmethod
-    def _workspace_order(
-        cls,
-        mine: m.Infra.GateTicket,
-        live: Iterable[m.Infra.GateTicket],
-        waiting: Sequence[m.Infra.GateTicket],
-    ) -> tuple[int, str | None, str]:
-        """Place ``mine`` in its class's FIFO per workspace (ADR-032 item 3).
-
-        Workspace conflicts read every holder, whatever its class. A waiter
-        ahead of ``mine`` is passed only when a workspace conflict with a
-        holder or an earlier waiter blocks it and it does not conflict with
-        ``mine``; a waiter of an overlapping workspace is never passed.
-
-        Returns:
-            ``mine``'s FIFO position; ``None`` when the workspace order admits
-            it, otherwise why it does not (empty while an unblocked waiter is
-            ahead); and the labels of the workspace-blocked waiters it passes.
-
-        """
-        admitted = [record for record in live if record.admitted_at]
-        position = [record.sequence for record in waiting].index(mine.sequence)
-        ahead = waiting[:position]
-        blocked = next(
-            (record for record in admitted if cls._workspace_conflict(mine, record)),
-            None,
-        )
-        behind = next(
-            (record for record in ahead if cls._workspace_conflict(record, mine)),
-            None,
-        )
-        passed = [
-            record
-            for index, record in enumerate(ahead)
-            if not cls._workspace_conflict(record, mine)
-            and any(
-                cls._workspace_conflict(record, other)
-                for other in (*admitted, *ahead[:index])
-            )
-        ]
-        conflict = (
-            ""
-            if blocked is None
-            else f"; workspace conflict with {cls._holder_label(blocked)}"
-        ) + (
-            ""
-            if behind is None
-            else f"; behind {cls._holder_label(behind)} of its workspace"
-        )
-        labels = ", ".join(cls._holder_label(record) for record in passed)
-        if conflict or len(passed) < position:
-            return position, conflict, labels
-        return position, None, labels
-
-    @classmethod
     def _sweep(
         cls, root: Path, *, own: Path | None = None
     ) -> dict[Path, m.Infra.GateTicket]:
@@ -1022,8 +1012,7 @@ class FlextInfraUtilitiesGateAdmission:
         heartbeat is older than its run budget is hung: it is expired (see
         ``_expire_hung``) and its ticket is released by the sweep that finds its
         lock free. Lock files no flock holds, and no ticket owns, are deleted.
-        Must run under the queue lock. ``own`` is the caller's ticket, kept
-        without a liveness probe; an enqueue has none yet.
+        Must run under the queue lock.
 
         Returns:
             Live tickets keyed by path, including the caller's own.

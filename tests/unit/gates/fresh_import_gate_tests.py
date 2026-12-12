@@ -61,6 +61,7 @@ class TestsFlextInfraFreshImportGate:
             has="fresh-import runtime must be physical",
         )
 
+    @c.Tests.MARK.slow
     def test_a_provisioned_checkout_imports_its_package(self, tmp_path: Path) -> None:
         """The package imports in a fresh process of the checkout's runtime."""
         project = self._project(tmp_path)

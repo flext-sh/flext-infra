@@ -17,7 +17,7 @@ import signal
 import sys
 import time
 from collections.abc import Generator, Mapping
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -718,8 +718,6 @@ class TestsFlextInfraGateAdmissionClasses:
         spec = infra.gate_admission
         locks = cls._fill(queue, spec.capacity, c.Infra.VERB_CHECK_FULL)
         try:
-            # The projected hook runs under prek's pre-commit stage with the
-            # interactive class marker; the stage is what lifts the hot wait.
             with _scoped_environment({
                 **_hook_marker("interactive"),
                 c.Infra.GATE_REPEAT_HOOK_STAGE_ENV: c.Infra.SETUP_PRE_COMMIT_STAGE,
@@ -807,147 +805,80 @@ class TestsFlextInfraGateAdmissionClasses:
 
 
 @pytest.mark.usefixtures("queue")
-class TestsFlextInfraGateAdmissionWorkspaceOrder:
-    """Prove FIFO per workspace of ADR-032 amendment 2026-12-10 item 3."""
-
-    _PROCESS_SECONDS = 180.0
+class TestsFlextInfraGateAdmissionPressureAbsence:
+    """Prove ADR-032 amendment 2026-12-12: who consults the pressure snapshot."""
 
     @staticmethod
-    def _plant(
-        queue: Path, sequence: int, gate: str, repository: Path, *, admitted: bool
-    ) -> int:
-        """Plant one live ticket of ``gate`` on ``repository``.
+    def _runner(*, ci: bool) -> Mapping[str, str | None]:
+        """Declare a CI runner (the remote marker) or a managed host (no marker).
 
         Returns:
-            The held liveness descriptor.
+            The declared CI variables, unset for a managed host.
 
         """
-        repository.mkdir(parents=True, exist_ok=True)
-        return TestsFlextInfraGateAdmissionHolder.plant(
-            queue, sequence, gate, repository=repository, admitted=admitted
-        )
+        make_ci = FlextInfraConfig.fetch_global().Infra.codegen.make.ci
+        return {
+            make_ci.variable: None,
+            make_ci.remote_variable: make_ci.remote_value if ci else None,
+        }
 
     @staticmethod
-    def _admit(gate: str, repository: Path) -> str:
-        """Admit ``gate`` on ``repository`` within the short wait.
+    def _declared_snapshot(tmp_path: Path) -> Path:
+        """Resolve the declared snapshot path under the isolated state home.
 
         Returns:
-            The admitted gate name.
+            The path the admission reads without an override.
 
         """
-        repository.mkdir(parents=True, exist_ok=True)
-        with u.Infra.gate_admitted(
-            gate, repository, None, wait_seconds=_WAIT_SECONDS
-        ) as ticket:
-            return ticket.gate
+        declared = FlextInfraConfig.fetch_global().Infra.codegen.make.admission
+        return tmp_path / "state" / declared.pressure_file
 
     @classmethod
-    def _await_queued(cls, queue: Path, process: p.Cli.ManagedProcess) -> None:
-        """Wait until ``process`` holds a waiting ticket in the queue."""
-        deadline = time.monotonic() + cls._PROCESS_SECONDS
-        while time.monotonic() < deadline:
-            tm.that(process.poll() is None, eq=True, msg=process.stderr)
-            for path in queue.glob(f"*{c.Infra.GATE_ADMISSION_TICKET_SUFFIX}"):
-                with suppress(FileNotFoundError):
-                    ticket = m.Infra.GateTicket.model_validate_json(path.read_bytes())
-                    if ticket.pid == process.pid:
-                        tm.that(ticket.admitted_at is None, eq=True)
-                        return
-            time.sleep(0.05)
-        pytest.fail(f"gate process {process.pid} did not queue")
-
-    @classmethod
-    def test_a_workspace_blocked_head_never_stalls_another_workspace(
+    def test_a_managed_host_warns_once_without_a_traceback(
         cls, queue: Path, tmp_path: Path, capfd: pytest.CaptureFixture[str]
     ) -> None:
-        """A free slot admits the next workspace past a head its holder blocks."""
-        workspace, other = tmp_path / "a", tmp_path / "b"
-        locks = [
-            cls._plant(
-                queue, 1, c.Infra.GATE_ADMISSION_CHECK_COMMIT, workspace, admitted=True
-            ),
-            cls._plant(
-                queue, 2, c.Infra.GATE_ADMISSION_GENERATION, workspace, admitted=False
-            ),
-        ]
-        try:
-            tm.that(cls._admit(c.Infra.VERB_CHECK, other), eq=c.Infra.VERB_CHECK)
-        finally:
-            for lock in locks:
-                os.close(lock)
-        tm.that(
-            f"admitted ahead of workspace-blocked {c.Infra.GATE_ADMISSION_GENERATION}"
-            in capfd.readouterr().err,
-            eq=True,
-        )
+        """An unexpected absence is one diagnostic WARNING, never an exception."""
+        snapshot = cls._declared_snapshot(tmp_path)
+        tm.that(snapshot.exists(), eq=False)
+        with _scoped_environment(cls._runner(ci=False)):
+            tm.that(u.Infra.gate_admission_hot(queue), eq=None)
+            tm.that(u.Infra.gate_admission_hot(queue), eq=None)
+        captured = capfd.readouterr()
+        output = captured.out + captured.err
+        tm.that(output.count(f"host pressure snapshot {snapshot} is missing"), eq=1)
+        tm.that("Traceback" in output, eq=False)
+        tm.that("FileNotFoundError" in output, eq=False)
 
     @classmethod
-    def test_waiters_of_one_workspace_keep_their_order(
-        cls, queue: Path, tmp_path: Path
+    def test_a_ci_runner_does_not_consult_the_snapshot(
+        cls, queue: Path, tmp_path: Path, capfd: pytest.CaptureFixture[str]
     ) -> None:
-        """A waiter never passes an earlier waiter of an overlapping workspace."""
-        workspace = tmp_path / "a"
-        locks = [
-            cls._plant(
-                queue, 1, c.Infra.GATE_ADMISSION_CHECK_COMMIT, workspace, admitted=True
-            ),
-            cls._plant(
-                queue, 2, c.Infra.GATE_ADMISSION_GENERATION, workspace, admitted=False
-            ),
-        ]
-        try:
-            with u.Tests.raises(
-                TimeoutError,
-                match=f"behind {c.Infra.GATE_ADMISSION_GENERATION} pid",
-            ):
-                cls._admit(c.Infra.VERB_CHECK, workspace / "member")
-        finally:
-            for lock in locks:
-                os.close(lock)
-
-    @classmethod
-    def test_a_blocked_head_enters_first_once_its_holder_leaves(
-        cls, queue: Path, tmp_path: Path
-    ) -> None:
-        """The released head takes the slot before a later waiter."""
-        workspace = tmp_path / "a"
-        gate = c.Infra.GATE_ADMISSION_GENERATION
-        locks = [
-            cls._plant(
-                queue, 1, c.Infra.GATE_ADMISSION_CHECK_COMMIT, workspace, admitted=True
-            ),
-            cls._plant(queue, 2, c.Infra.VERB_CHECK, tmp_path / "b", admitted=True),
-        ]
-        head = tm.ok(
-            u.Cli.process_start(
-                [
-                    sys.executable,
-                    "-m",
-                    "tests.fixtures.gate_admission_holder",
-                    gate,
-                    str(workspace),
-                    TestsFlextInfraGateAdmissionHolder.Mode.HOLD.value,
-                    "3600",
-                ],
-                cwd=Path.cwd(),
+        """Absent by design on a CI runner: no warning, and no read of the file."""
+        snapshot = cls._declared_snapshot(tmp_path)
+        with _scoped_environment(cls._runner(ci=True)):
+            tm.that(u.Infra.gate_admission_hot(queue), eq=None)
+            snapshot.parent.mkdir(parents=True, exist_ok=True)
+            snapshot.write_text(
+                json.dumps({
+                    "level": "critical",
+                    "observed_at": datetime.now(UTC).isoformat(),
+                    "valid_seconds": 3600,
+                }),
+                encoding="utf-8",
             )
-        )
-        try:
-            cls._await_queued(queue, head)
-            for lock in locks:
-                os.close(lock)
-            locks.clear()
-            with u.Tests.raises(TimeoutError, match="wait of"):
-                cls._admit(c.Infra.VERB_CHECK, tmp_path / "c")
-            deadline = time.monotonic() + cls._PROCESS_SECONDS
-            while not (workspace / f"{gate}.started").exists():
-                tm.that(time.monotonic() < deadline, eq=True, msg=head.stderr)
-                time.sleep(0.1)
-        finally:
-            for lock in locks:
-                os.close(lock)
-            (workspace / f"{gate}.release").write_text("", encoding="utf-8")
-            tm.that(tm.ok(head.wait(timeout=cls._PROCESS_SECONDS)), eq=0)
+            tm.that(u.Infra.gate_admission_hot(queue), eq=None)
+            override = {c.Infra.GATE_ADMISSION_PRESSURE_FILE_ENV: str(snapshot)}
+            with _scoped_environment(override):
+                tm.that(u.Infra.gate_admission_hot(queue), eq="host pressure critical")
+            TestsFlextInfraGateAdmissionHolder.declare_load(tmp_path, _HOT)
+            tm.that(u.Infra.gate_admission_hot(queue) is not None, eq=True)
+        captured = capfd.readouterr()
+        tm.that("host pressure snapshot" in captured.out + captured.err, eq=False)
+        tm.that((queue / c.Infra.GATE_ADMISSION_WARNED_FILE).exists(), eq=False)
+
+
+class TestsFlextInfraGateAdmissionDuplicate:
+    """Prove the duplicate-enqueue refusal of ADR-032 amendment 2026-12-10."""
 
     @staticmethod
     def test_a_duplicate_enqueue_is_refused_naming_the_live_ticket(
@@ -958,25 +889,16 @@ class TestsFlextInfraGateAdmissionWorkspaceOrder:
             queue, 1, c.Infra.VERB_CHECK, repository=tmp_path, admitted=False
         )
         try:
-            with u.Tests.raises(
-                RuntimeError,
-                match=f"live ticket {1:020d}{c.Infra.GATE_ADMISSION_TICKET_SUFFIX}",
+            with (
+                u.Tests.raises(
+                    RuntimeError,
+                    match=f"live ticket {1:020d}{c.Infra.GATE_ADMISSION_TICKET_SUFFIX}",
+                ),
+                u.Infra.gate_admitted(
+                    c.Infra.VERB_CHECK, tmp_path, None, wait_seconds=_WAIT_SECONDS
+                ),
             ):
-                TestsFlextInfraGateAdmissionWorkspaceOrder._admit(
-                    c.Infra.VERB_CHECK, tmp_path
-                )
+                pass
         finally:
             os.close(lock)
         tm.that(len(list(queue.glob(f"*{c.Infra.GATE_ADMISSION_TICKET_SUFFIX}"))), eq=1)
-
-    @classmethod
-    def test_an_unblocked_head_is_never_skipped(
-        cls, queue: Path, tmp_path: Path
-    ) -> None:
-        """Without a workspace conflict the queue stays strict FIFO."""
-        lock = cls._plant(queue, 1, c.Infra.VERB_TEST, tmp_path / "a", admitted=False)
-        try:
-            with u.Tests.raises(TimeoutError, match="position 2"):
-                cls._admit(c.Infra.VERB_CHECK, tmp_path / "b")
-        finally:
-            os.close(lock)

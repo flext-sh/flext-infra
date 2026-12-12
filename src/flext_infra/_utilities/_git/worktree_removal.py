@@ -100,13 +100,23 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
             if raw.endswith("/"):
                 preserved.append(raw)  # Independent repositories are opaque.
                 continue
-            if declared_ignored is not None and declared_ignored(raw):
+            is_report = c.Infra.REPORTS_DIR_NAME in raw.split("/")
+            # Opted-in physical report links require the strict surviving-target
+            # proof even when a declaration covers their name or parent.
+            report_link = (
+                is_report and reference is not None and (root / raw).is_symlink()
+            )
+            if (
+                not report_link
+                and declared_ignored is not None
+                and declared_ignored(raw)
+            ):
                 declared += 1
                 continue
             path = root / raw
-            if c.Infra.REPORTS_DIR_NAME in raw.split("/"):
+            if is_report and not report_link:
                 preserved.append(raw)
-            elif path.suffix == ".pyc":
+            elif not is_report and path.suffix == ".pyc":
                 if (
                     not path.is_symlink()
                     and path.parent.name == c.Infra.DUNDER_PYCACHE
@@ -119,7 +129,7 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
                     bytecode += 1
                 else:
                     preserved.append(raw)
-            elif caches.intersection(path.parents):
+            elif not is_report and caches.intersection(path.parents):
                 cache += 1
             elif reference is not None and cls._retained_ignored(
                 path, reference / raw, removed_roots

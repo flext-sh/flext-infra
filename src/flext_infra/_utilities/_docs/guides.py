@@ -21,6 +21,7 @@ from flext_infra._utilities import (
 )
 from flext_infra._utilities._docs import (
     FlextInfraUtilitiesDocsCommandContract,
+    FlextInfraUtilitiesDocsContract,
     FlextInfraUtilitiesDocsGeneratePlan,
     FlextInfraUtilitiesDocsRender,
 )
@@ -166,29 +167,41 @@ class FlextInfraUtilitiesDocsGuides:
         content: str,
         project_name: str,
         guide_name: str,
+        guide_url: str,
+        *,
+        width: int,
     ) -> str:
-        """Render a member guide with explicit source and regeneration ownership.
+        """Render a member guide link page with explicit source ownership.
+
+        The member page never copies the workspace guide body: it carries the
+        ownership header, the member title and profile, and one link to the
+        branch-matched workspace guide (FLEXT ADR-010, member guide link pages).
+        The body is wrapped at the member's configured Markdown width and its
+        managed table of contents is final, so later normalization and the
+        Markdown gates find nothing to change (ADR-028 Decision 8).
 
         Returns:
             The resulting ``str``.
 
         """
-        lines = content.splitlines()
         title = Path(guide_name).stem.replace("_", " ").replace("-", " ").strip()
-        body_lines = lines
         heading = next(iter(u.Cli.markdown_headings(content)), None)
         if heading is not None:
             title = heading.text or title
-            body_lines = lines[heading.line :]
-        body = "\n".join(body_lines).lstrip()
-        header = (
+        body = u.Cli.markdown_wrap(
+            f"# {project_name} - {title}\n\n"
+            f"> Project profile: `{project_name}`\n\n"
+            "This guide is maintained once in the FLEXT workspace and is not "
+            "copied into members. Read it on the branch this project integrates "
+            f"on:\n\n[{title}]({guide_url})\n",
+            width,
+        )
+        return FlextInfraUtilitiesDocsContract.contract_update_toc(
             f"{c.Infra.DOCS_PROJECTION_MARKER}\n"
             f"<!-- Source of truth: `<workspace-root>/docs/guides/{guide_name}`; "
             "adjust that workspace source, never this member projection. -->\n\n"
-            f"# {project_name} - {title}\n\n"
-            f"> Project profile: `{project_name}`"
-        )
-        return f"{header}\n\n{body}".rstrip() + "\n"
+            f"{body}",
+        )[0]
 
     @staticmethod
     def docs_guide_projection_digest(content: str) -> tuple[str | None, str]:
@@ -358,7 +371,7 @@ class FlextInfraUtilitiesDocsGuides:
         workspace_root: Path,
         sources: Mapping[Path, str],
         destinations: Mapping[Path, str],
-        owned: set[Path],
+        width: int,
     ) -> p.Result[list[t.Infra.DocsRenderedArtifactTuple]]:
         """Render every canonical guide and drop retired owned projections.
 
@@ -369,6 +382,7 @@ class FlextInfraUtilitiesDocsGuides:
             ValueError: If issues.
 
         """
+        owned = cls._owned_destinations(destinations)
         loaded = FlextInfraUtilitiesProjectManagedArtifacts.load_codegen_inputs(
             workspace_root,
         )
@@ -406,6 +420,12 @@ class FlextInfraUtilitiesDocsGuides:
                 source,
                 scope.name,
                 source_path.name,
+                FlextInfraUtilitiesDocsRender.docs_governance_link(
+                    c.Infra.GITHUB_REPO_URL,
+                    f"{c.Infra.DIR_DOCS}/guides/{source_path.name}",
+                    governance_source=scope.governance_source,
+                ),
+                width=width,
             )
             artifacts.append((
                 scope.path,
@@ -426,6 +446,7 @@ class FlextInfraUtilitiesDocsGuides:
         scope: p.Infra.DocScope,
         *,
         repository_root: Path,
+        width: int,
     ) -> p.Result[tuple[t.Infra.DocsRenderedArtifactTuple, ...]]:
         """Plan root-owned guide projections from the canonical guides.
 
@@ -461,13 +482,12 @@ class FlextInfraUtilitiesDocsGuides:
         sources, destinations = cls._classified_guide_sources(
             source_root, destination_root, scope.declared_files
         )
-        owned = cls._owned_destinations(destinations)
         artifacts = cls._rendered_guide_artifacts(
             scope,
             workspace.value,
             sources,
             destinations,
-            owned,
+            width,
         )
         if artifacts.failure:
             return r[tuple[t.Infra.DocsRenderedArtifactTuple, ...]].from_failure(

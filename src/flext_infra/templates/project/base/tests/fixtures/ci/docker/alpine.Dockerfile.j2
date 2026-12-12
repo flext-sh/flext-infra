@@ -1,4 +1,4 @@
-{% from "docker_proof_macros.j2" import docker_header, docker_bootstrap_proof with context -%}
+{% from "docker_proof_macros.j2" import docker_header, docker_runner_user, docker_bootstrap_proof with context -%}
 {{ docker_header("alpine.Dockerfile.j2", "Alpine", " (musl, POSIX /bin/sh at runtime; bash installed for the project scripts).") }}
 FROM alpine:3.21
 
@@ -10,10 +10,11 @@ FROM alpine:3.21
 # libstdc++ is musl-specific: node links against libstdc++.so.6 at
 # runtime, so on Alpine it installs cleanly and then fails with "Error loading
 # shared library". Glibc images ship it in the base system.
+{{ docker_runner_user() }}
 RUN apk add --no-cache \
       bash build-base ca-certificates curl git make libstdc++ \
-    && addgroup -S runner \
-    && adduser -S -G runner runner
+    && addgroup -S "${RUNNER_USER}" \
+    && adduser -S -G "${RUNNER_USER}" "${RUNNER_USER}"
 # End SECTION: base packages
 
 {{ docker_bootstrap_proof('["/bin/bash", "-lc", "make help"]') }}

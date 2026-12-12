@@ -17,7 +17,7 @@ from libcst.metadata import (
     QualifiedNameSource,
 )
 
-from flext_infra import c, p, t
+from flext_infra import FlextInfraSyntaxTree, p, t
 
 if TYPE_CHECKING:
     from collections.abc import Container
@@ -27,14 +27,14 @@ class FlextInfraUtilitiesQualifiedNames:
     """Resolve lazy LibCST qualified-name metadata through its public visitor API."""
 
     @staticmethod
-    def lexical_root(node: t.Infra.Cst.CSTNode) -> t.Infra.Cst.CSTNode:
+    def lexical_root(node: t.Infra.SyntaxTree.CSTNode) -> t.Infra.SyntaxTree.CSTNode:
         """Return the lexical receiver underlying a dotted attribute expression.
 
         Returns:
             The leftmost receiver node.
 
         """
-        while isinstance(node, c.Infra.Cst.Attribute):
+        while isinstance(node, FlextInfraSyntaxTree.Attribute):
             node = node.value
         return node
 
@@ -75,45 +75,47 @@ class FlextInfraUtilitiesQualifiedNames:
         return frozenset(proven)
 
     @staticmethod
-    def dotted_name(node: t.Infra.Cst.BaseExpression | None) -> str | None:
+    def dotted_name(node: t.Infra.SyntaxTree.BaseExpression | None) -> str | None:
         """Return a static dotted name, or ``None`` for a dynamic expression.
 
         Returns:
             A static dotted name, or ``None`` for a dynamic expression.
 
         """
-        if isinstance(node, c.Infra.Cst.Name):
+        if isinstance(node, FlextInfraSyntaxTree.Name):
             return node.value
-        if isinstance(node, c.Infra.Cst.Attribute):
+        if isinstance(node, FlextInfraSyntaxTree.Attribute):
             parent = FlextInfraUtilitiesQualifiedNames.dotted_name(node.value)
             return f"{parent}.{node.attr.value}" if parent else None
         return None
 
     @staticmethod
     def without_exports(
-        value: t.Infra.Cst.BaseExpression,
+        value: t.Infra.SyntaxTree.BaseExpression,
         names: Container[str],
-    ) -> t.Infra.Cst.BaseExpression:
+    ) -> t.Infra.SyntaxTree.BaseExpression:
         """Drop ``names`` from a literal ``__all__`` list or tuple expression.
 
         Returns:
             The resulting ``cst.BaseExpression``.
 
         """
-        if not isinstance(value, c.Infra.Cst.List | c.Infra.Cst.Tuple):
+        if not isinstance(
+            value, FlextInfraSyntaxTree.List | FlextInfraSyntaxTree.Tuple
+        ):
             return value
         return value.with_changes(
             elements=tuple(
                 element
                 for element in value.elements
-                if not isinstance(element.value, c.Infra.Cst.SimpleString)
+                if not isinstance(element.value, FlextInfraSyntaxTree.SimpleString)
                 or not isinstance(element.value.evaluated_value, str)
                 or element.value.evaluated_value not in names
             ),
         )
 
     @staticmethod
-    def filter_exports[N: (t.Infra.Cst.Assign, t.Infra.Cst.AnnAssign)](
+    def filter_exports[N: (t.Infra.SyntaxTree.Assign, t.Infra.SyntaxTree.AnnAssign)](
         node: N,
         names: Container[str],
     ) -> N:
@@ -125,12 +127,12 @@ class FlextInfraUtilitiesQualifiedNames:
         """
         targets = (
             tuple(target.target for target in node.targets)
-            if isinstance(node, c.Infra.Cst.Assign)
+            if isinstance(node, FlextInfraSyntaxTree.Assign)
             else (node.target,)
         )
         if (
             len(targets) != 1
-            or not isinstance(targets[0], c.Infra.Cst.Name)
+            or not isinstance(targets[0], FlextInfraSyntaxTree.Name)
             or targets[0].value != "__all__"
             or node.value is None
         ):
@@ -141,10 +143,10 @@ class FlextInfraUtilitiesQualifiedNames:
 
     @staticmethod
     def normalized_import_aliases(
-        aliases: Sequence[t.Infra.Cst.ImportAlias],
+        aliases: Sequence[t.Infra.SyntaxTree.ImportAlias],
         *,
         parenthesized: bool,
-    ) -> tuple[t.Infra.Cst.ImportAlias, ...]:
+    ) -> tuple[t.Infra.SyntaxTree.ImportAlias, ...]:
         """Repair separators after import aliases were dropped or rewritten.
 
         Returns:
@@ -158,14 +160,15 @@ class FlextInfraUtilitiesQualifiedNames:
             else alias.with_changes(
                 comma=cst.Comma(whitespace_after=cst.SimpleWhitespace(" ")),
             )
-            if index < last_index and not isinstance(alias.comma, c.Infra.Cst.Comma)
+            if index < last_index
+            and not isinstance(alias.comma, FlextInfraSyntaxTree.Comma)
             else alias
             for index, alias in enumerate(aliases)
         )
 
     @staticmethod
     def rebinds_name_in_place(
-        parent: p.AttributeProbe, node: t.Infra.Cst.CSTNode
+        parent: p.AttributeProbe, node: t.Infra.SyntaxTree.CSTNode
     ) -> bool:
         """Return whether ``parent`` spells ``node`` as a binding, not a reference.
 
@@ -177,11 +180,11 @@ class FlextInfraUtilitiesQualifiedNames:
             Whether ``parent`` spells ``node`` as a binding, not a reference.
 
         """
-        if isinstance(parent, c.Infra.Cst.ImportAlias):
+        if isinstance(parent, FlextInfraSyntaxTree.ImportAlias):
             return True
-        if isinstance(parent, c.Infra.Cst.Attribute) and parent.attr is node:
+        if isinstance(parent, FlextInfraSyntaxTree.Attribute) and parent.attr is node:
             return True
-        return isinstance(parent, c.Infra.Cst.Arg) and parent.keyword is node
+        return isinstance(parent, FlextInfraSyntaxTree.Arg) and parent.keyword is node
 
     @classmethod
     def qualified_name_residue(
@@ -204,9 +207,9 @@ class FlextInfraUtilitiesQualifiedNames:
                 self.residue: set[str] = set()
 
             @override
-            def on_visit(self, node: t.Infra.Cst.CSTNode) -> bool:
+            def on_visit(self, node: t.Infra.SyntaxTree.CSTNode) -> bool:
                 names = tuple(self.get_metadata(QualifiedNameProvider, node, ()))
-                if isinstance(node, c.Infra.Cst.Attribute) and any(
+                if isinstance(node, FlextInfraSyntaxTree.Attribute) and any(
                     name.name in self.candidates for name in names
                 ):
                     names = tuple(
