@@ -11,8 +11,10 @@ commit hook's commit-stage check and its tests), each with its own declared
 capacity, so batch convergence never occupies a commit-hook slot and a batch
 route never takes one (ADR-032 amendment 2026-12-11). While the host load per
 host CPU is above the execution budget ceiling, or the host-pressure level the
-host-budget owner publishes is not normal, the host is hot and no waiter is
-admitted, even with no holder. A waiter fails typed (``TimeoutError``) after
+host-budget owner publishes is not normal, the host is hot and no batch
+waiter is admitted, even with no holder. Commit hooks are exempt from the
+hot-host wait and still honor their class and workspace limits (ADR-032
+amendment 2026-12-12). A waiter fails typed (``TimeoutError``) after
 its class's declared admission wait, naming each holder and the hot reason. An
 expired or missing pressure snapshot never makes the host hot: it logs one
 WARNING per snapshot.
@@ -31,7 +33,7 @@ import os
 import signal
 import threading
 import time
-from collections.abc import Generator, Sequence
+from collections.abc import Generator, Iterable, Sequence
 from contextlib import contextmanager, suppress
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -90,9 +92,13 @@ class FlextInfraUtilitiesGateAdmission:
         declared ``make.admission.pressure_file`` under the state home;
         ``FLEXT_GATE_ADMISSION_PRESSURE_FILE`` only overrides that path.
         A hot host admits
-        nobody, even with no holder, until the wait expires. An expired or
-        missing snapshot never blocks (operator decision 2026-12-10): it logs
-        one WARNING per snapshot (path and mtime, recorded in ``root``).
+        nobody, even with no holder, until the wait expires, except a run of
+        the projected pre-commit hook (``PREK_HOOK_STAGE=pre-commit``), which
+        ``_await_admission`` admits without this check (operator decision
+        2026-12-12); capacity, holders and workspace conflicts still apply.
+        An expired or missing snapshot never blocks (operator decision
+        2026-12-10): it logs one WARNING per snapshot (path and mtime,
+        recorded in ``root``).
 
         Returns:
             The reason the host is hot, or ``None``.
@@ -718,15 +724,20 @@ class FlextInfraUtilitiesGateAdmission:
                     )
                     raise RuntimeError(msg) from (renewals[0] if renewals else None)
                 live = cls._sweep(root, own=ticket)
-                mine = cls._read(ticket)
+                mine = live[ticket]
                 kind = cls.gate_admission_ticket_class(mine.gate)
-                holders, waiting = cls._class_queue(live, kind)
-                hot = cls.gate_admission_hot(root)
+                holders, waiting = cls._class_queue(live.values(), kind)
+                hot = (
+                    None
+                    if u.Cli.process_env().get(c.Infra.GATE_REPEAT_HOOK_STAGE_ENV)
+                    == c.Infra.SETUP_PRE_COMMIT_STAGE
+                    else cls.gate_admission_hot(root)
+                )
                 # Workspace conflicts read every holder, whatever its class.
                 blocked = next(
                     (
                         record
-                        for record in live
+                        for record in live.values()
                         if record.admitted_at
                         and FlextInfraUtilitiesGateAdmission._workspace_conflict(
                             mine, record
@@ -818,7 +829,7 @@ class FlextInfraUtilitiesGateAdmission:
     @classmethod
     def _class_queue(
         cls,
-        live: Sequence[m.Infra.GateTicket],
+        live: Iterable[m.Infra.GateTicket],
         kind: c.Infra.GateAdmissionClass,
     ) -> tuple[list[m.Infra.GateTicket], list[m.Infra.GateTicket]]:
         """Split the live tickets of one admission class.
@@ -920,7 +931,7 @@ class FlextInfraUtilitiesGateAdmission:
         return cls._workspace_overlap(mine.repository, holder.repository)
 
     @classmethod
-    def _sweep(cls, root: Path, *, own: Path) -> list[m.Infra.GateTicket]:
+    def _sweep(cls, root: Path, *, own: Path) -> dict[Path, m.Infra.GateTicket]:
         """Drop dead owners' tickets; return every remaining live ticket.
 
         The liveness lock is the only ownership proof: a ticket whose lock no
@@ -932,18 +943,21 @@ class FlextInfraUtilitiesGateAdmission:
         Must run under the queue lock.
 
         Returns:
-            The live tickets, including the caller's own.
+            Live tickets keyed by path, including the caller's own.
 
         """
-        live: list[m.Infra.GateTicket] = []
-        for ticket in sorted(root.glob(f"*{c.Infra.GATE_ADMISSION_TICKET_SUFFIX}")):
+        entries = tuple(root.iterdir())
+        suffix = c.Infra.GATE_ADMISSION_TICKET_SUFFIX
+        tickets = {path for path in entries if path.name.endswith(suffix)}
+        live: dict[Path, m.Infra.GateTicket] = {}
+        for ticket in sorted(tickets):
             record = cls._read(ticket)
             if ticket == own:
-                live.append(record)
+                live[ticket] = record
                 continue
             if cls._alive(ticket):
                 cls._expire_hung(ticket, record)
-                live.append(record)
+                live[ticket] = record
                 continue
             ticket.unlink()
             cls._liveness_path(ticket).unlink(missing_ok=True)
@@ -953,7 +967,7 @@ class FlextInfraUtilitiesGateAdmission:
                 "its owner no longer holds the liveness lock\n",
                 error=True,
             )
-        cls._sweep_orphans(root)
+        cls._sweep_orphans(entries, tickets)
         return live
 
     @staticmethod
@@ -1186,13 +1200,15 @@ class FlextInfraUtilitiesGateAdmission:
             os.close(descriptor)
 
     @classmethod
-    def _sweep_orphans(cls, root: Path) -> None:
+    def _sweep_orphans(cls, entries: Sequence[Path], tickets: set[Path]) -> None:
         """Delete lock files that no ticket owns and no flock holds."""
         liveness = c.Infra.GATE_ADMISSION_LIVENESS_SUFFIX
+        suffix = f"{c.Infra.GATE_ADMISSION_TICKET_SUFFIX}{liveness}"
         candidates = (
             path
-            for path in root.glob(f"*{c.Infra.GATE_ADMISSION_TICKET_SUFFIX}{liveness}")
-            if not path.with_name(path.name.removesuffix(liveness)).is_file()
+            for path in entries
+            if path.name.endswith(suffix)
+            and path.with_name(path.name.removesuffix(liveness)) not in tickets
         )
         for orphan in candidates:
             probe = cls._try_lock(orphan)
