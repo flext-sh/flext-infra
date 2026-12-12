@@ -125,7 +125,9 @@ class TestsFlextInfraCodegenHookConformance:
                 ),
             ),
         )
-        tm.ok(u.Cli.atomic_write_text_file(root / ".pre-commit-config.yaml", rendered))
+        hook_config = root / c.Infra.PRE_COMMIT_CONFIG_FILENAME
+        tm.ok(u.Cli.atomic_write_text_file(hook_config, rendered))
+        tm.that(u.Cli.yaml_load_mapping(hook_config)["fail_fast"], eq=True)
         expected = sum(
             1
             for step in make.workflow
