@@ -700,7 +700,11 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
                 tasks, snapshots, selected_pyproject=selected_pyproject
             )
         return tuple(
-            type(self).plan_repository_task(task, snapshots[task.repository.name])
+            type(self).plan_repository_task(
+                task,
+                snapshots[task.repository.name],
+                facts=self.state.lazy_init_plans,
+            )
             for task in tasks
         )
 
@@ -729,6 +733,7 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
                     update={"surface": c.Infra.CodegenConformSurface.LAZY_INIT}
                 ),
                 snapshots[task.repository.name],
+                facts=self.state.lazy_init_plans,
             )
             for task in tasks
         )
@@ -886,6 +891,7 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
                 outcome = type(self).plan_repository_task(
                     task.model_copy(update={"provider_plans": tuple(staged.values())}),
                     snapshots[task.repository.name],
+                    facts=self.state.lazy_init_plans,
                 )
                 staged.update((file.path, file) for file in outcome.files)
                 planned[outcome.repository] = outcome
@@ -1173,8 +1179,14 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
         cls,
         task: p.Infra.CodegenRepositoryPlanTask,
         snapshot: p.Infra.WorkspaceSnapshot,
+        *,
+        facts: dict[str, tuple[m.Infra.CodegenFilePlan, ...]] | None = None,
     ) -> p.Infra.CodegenRepositoryPlanOutcome:
         """Plan one repository; its first failure propagates with its traceback.
+
+        ``facts`` is the run-scoped facts ledger shared with every other
+        planning surface of the same invocation: a complete plan recorded for
+        the same input key is served verbatim instead of re-planned.
 
         Returns:
             The outcome of the repository planning task.
@@ -1187,7 +1199,7 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
             f"source_root={snapshot.engine.root.real_path} "
             f"surface={task.surface} role={task.repository.role.value}"
         )
-        outcome = cls._plan_repository_task(task, snapshot)
+        outcome = cls._plan_repository_task(task, snapshot, facts=facts)
         u.Cli.info(
             f"stage=repository state=end repository={task.repository.name} "
             f"surface={task.surface} elapsed={time.monotonic() - started:.3f}s "
@@ -1200,6 +1212,8 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
         cls,
         task: p.Infra.CodegenRepositoryPlanTask,
         snapshot: p.Infra.WorkspaceSnapshot,
+        *,
+        facts: dict[str, tuple[m.Infra.CodegenFilePlan, ...]] | None = None,
     ) -> p.Infra.CodegenRepositoryPlanOutcome:
         """Plan one repository from its task over the run's one snapshot.
 
@@ -1221,6 +1235,7 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
                 provider_plans=task.provider_plans,
                 ports=task.ports,
                 snapshot=snapshot,
+                lazy_init_plans=(facts if facts is not None else {}),
             ),
         )
         resolved = planner._resolved_repository_root(

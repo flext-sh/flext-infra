@@ -630,7 +630,10 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
             raise RuntimeError(message)
         remembered = self.state.lazy_init_plans.get(
             FlextInfraCodegenLazyInit.facts_key(
-                roots=(root.resolve(),), module=None, scoped=True
+                roots=(root.resolve(),),
+                module=None,
+                scoped=True,
+                epoch=FlextInfraCodegenLazyInit.source_epoch(active),
             )
         )
         if selection is None and remembered is not None:

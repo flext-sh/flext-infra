@@ -230,7 +230,11 @@ class FlextInfraCodegenLazyInit(
             sorted({root.resolve() for root in self.project_scope_roots or ()})
         ) or (workspace,)
         key = FlextInfraCodegenLazyInit.facts_key(
-            roots=roots, module=self.module, scoped=scoped, overlay=facts_overlay
+            roots=roots,
+            module=self.module,
+            scoped=scoped,
+            overlay=facts_overlay,
+            epoch="" if snapshot is None else self.source_epoch(snapshot),
         )
         recorded = None if self.facts is None else self.facts.get(key)
         if recorded is not None:
@@ -355,20 +359,41 @@ class FlextInfraCodegenLazyInit(
         return result_type.ok(files)
 
     @staticmethod
+    def source_epoch(snapshot: p.Infra.WorkspaceSnapshot) -> str:
+        """Return the content epoch of the run snapshot's captured sources.
+
+        The snapshot authenticates every source it reads by exact digest, and a
+        rebase replaces the entries of paths the run itself wrote. Hashing those
+        recorded digests names the exact source state a plan was computed from,
+        so a facts ledger keyed by it never serves a result of an earlier epoch.
+
+        Returns:
+            The digest identifying the snapshot's current source state.
+
+        """
+        payload = "\n".join(
+            f"{path.as_posix()}:{source.digest}"
+            for path, source in sorted(snapshot.sources.items())
+        )
+        return u.Cli.sha256_bytes(payload.encode(c.DEFAULT_ENCODING))
+
+    @staticmethod
     def facts_key(
         *,
         roots: Sequence[Path],
         module: str | None,
         scoped: bool,
         overlay: str = "",
+        epoch: str = "",
     ) -> str:
         """Stable ledger key of one lazy-init planning input state.
 
-        The key names everything the planner reads besides the snapshot: the
-        resolved roots, the elected module, whether planning is scoped, and the
-        content digest of the candidate overlay bound over the source view.
-        Two calls with the same key observe the same sources, so their plans
-        are the same plans.
+        The key names everything the planner reads: the resolved roots, the
+        elected module, whether planning is scoped, the content digest of the
+        candidate overlay bound over the source view, and the source epoch of
+        the run's snapshot. Two calls with the same key observe the same
+        sources, so their plans are the same plans; a rebase that changes any
+        captured source advances the epoch and retires every earlier entry.
 
         Returns:
             The digest identifying one planning input state.
@@ -379,6 +404,7 @@ class FlextInfraCodegenLazyInit(
             f"module={module or ''}",
             f"scoped={scoped}",
             f"overlay={overlay}",
+            f"epoch={epoch}",
         ))
         return u.Cli.sha256_bytes(payload.encode(c.DEFAULT_ENCODING))
 
