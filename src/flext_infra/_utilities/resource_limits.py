@@ -6,9 +6,10 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
 
-from flext_infra import config, p, settings
+from flext_infra import c, config, p, settings
 
 
 class FlextInfraUtilitiesResourceLimits:
@@ -28,6 +29,17 @@ class FlextInfraUtilitiesResourceLimits:
         return FlextInfraUtilitiesResourceLimits.external_cache_directory(
             config.Infra.codegen.make.ruff_cache,
         )
+
+    @staticmethod
+    def native_tool_thread_environment() -> Mapping[str, str]:
+        """Bound every native tool's threads by the declared per-verb ceiling.
+
+        Returns:
+            Each native thread knob mapped to the ``native-tool-threads`` value.
+
+        """
+        ceiling = str(config.Infra.tooling.native_tool_threads)
+        return dict.fromkeys(c.Infra.NATIVE_TOOL_THREAD_ENVIRONMENT_VARIABLES, ceiling)
 
     @staticmethod
     def external_cache_directory(
