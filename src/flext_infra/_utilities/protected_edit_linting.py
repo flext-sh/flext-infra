@@ -30,7 +30,6 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesLintRecipes,
     FlextInfraUtilitiesProcess,
     FlextInfraUtilitiesProjectManagedArtifacts,
-    FlextInfraUtilitiesResourceLimits,
 )
 from flext_infra._utilities._git import (
     FlextInfraUtilitiesGitMutationScope,
@@ -587,7 +586,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
             (str(executable), c.Infra.CHECK, "--show-settings", str(path)),
             m.Cli.RunRequest(
                 cwd=cls._command_cwd(path, path.parent),
-                env=cls._ruff_environment(),
+                env=cls._command_env(),
                 remove_env_keys=cls._COMMAND_ENV_REMOVE_KEYS,
                 timeout=cls._gate_deadline(),
             ),
@@ -909,21 +908,6 @@ class FlextInfraUtilitiesProtectedEditLinting:
         return u.Cli.json_pick_str(finding, "name"), row, detail
 
     @classmethod
-    def _ruff_environment(cls) -> Mapping[str, str]:
-        """Run Ruff with the gate environment and the shared external cache.
-
-        Returns:
-            The lint environment carrying the shared external Ruff cache.
-
-        """
-        return {
-            **cls._command_env(),
-            c.Infra.RUFF_CACHE_ENVIRONMENT_VARIABLE: str(
-                FlextInfraUtilitiesResourceLimits.ruff_cache_directory()
-            ),
-        }
-
-    @classmethod
     def ruff_files(
         cls, arguments: Sequence[str], paths: Sequence[Path]
     ) -> p.Result[bool]:
@@ -949,7 +933,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
                 ),
                 m.Cli.RunRequest(
                     cwd=project,
-                    env=cls._ruff_environment(),
+                    env=cls._command_env(),
                     remove_env_keys=cls._COMMAND_ENV_REMOVE_KEYS,
                     timeout=cls._gate_deadline(),
                 ),
@@ -982,7 +966,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
             f"normalize: ruff {arguments[0]} settings source="
             f"{'staged' if settings else 'none'} project={command_cwd} path={path}"
         ).unwrap()
-        environment = cls._ruff_environment()
+        environment = cls._command_env()
         executed = u.Cli.run(
             (
                 *cls._workspace_tool_command(c.Infra.RUFF),
@@ -1634,7 +1618,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
             )
         environment = dict(cls._command_env())
         if tool_name == c.Infra.RUFF:
-            environment = dict(cls._ruff_environment())
+            environment = dict(cls._command_env())
         run_result = u.Cli.run(
             cmd,
             m.Cli.RunRequest(

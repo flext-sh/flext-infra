@@ -21,18 +21,6 @@ class TestsFlextInfraTypeGates:
     """The selected project's actual findings determine acceptance."""
 
     @staticmethod
-    def test_omitted_ruff_policy_is_rejected() -> None:
-        """A governed Make policy requires an explicit typed Ruff cache."""
-        configured = config.Infra.codegen.make
-        with u.Tests.raises(ValueError, match="ruff_cache"):
-            m.Infra.MakeSpec.model_validate(
-                configured.model_dump(
-                    exclude={"ruff_cache"},
-                    exclude_computed_fields=True,
-                ),
-            )
-
-    @staticmethod
     @c.Tests.MARK.parametrize(
         "field",
         [

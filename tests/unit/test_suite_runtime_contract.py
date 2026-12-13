@@ -22,7 +22,7 @@ class TestsFlextInfraSuiteRuntimeContract:
     def test_unrequested_suite_fixtures_reach_the_body(tmp_path: Path) -> None:
         """Cache home is pytest-owned, CI is cleared, publication is SCRATCH."""
         make = config.Infra.codegen.make
-        cache_home = u.Infra.env_value(make.ruff_cache.data_home_environment_variable)
+        cache_home = u.Infra.env_value(c.Infra.CacheHomeEnvironment.DATA_HOME.value)
         tm.that(
             Path(cache_home).is_relative_to(tmp_path.parent),
             eq=True,
