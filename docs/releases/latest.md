@@ -12,6 +12,11 @@
 
 ## Pull requests since last release
 
+- fix(codemod): align rule tests with the detected kind and physical sources (#3238)
+- fix(codegen): preservar TOML e concluir manutenção declarada (#3235)
+- fix(git): centralizar leitura de publicações de checkpoints (#3236)
+- fix(git): recuperar checkpoints publicados sem alterar o checkout (#3232)
+- chore(wip): flext-s2ugf.3.5 work-in-progress (#3234)
 - fix(codegen): preservar autoria dev e normalizar matriz privada (#3231)
 - chore(wip): flext-29dim work-in-progress save (#3233)
 - perf(pytest): adotar kq8x3 no dono utilitário com ganho medido (#3229)

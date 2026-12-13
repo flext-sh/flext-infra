@@ -7,7 +7,9 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from collections.abc import Sequence
+from difflib import SequenceMatcher
 from pathlib import Path
+from typing import cast
 
 from flext_cli import u
 from packaging.requirements import Requirement
@@ -379,29 +381,71 @@ class FlextInfraUtilitiesPyprojectOverlay:
                 },
             }
 
+    @staticmethod
+    def _align_overlay_dev_items(
+        array: t.Cli.TomlArray,
+        current: Sequence[str | p.Infra.DependencyGroupInclude],
+        expected: Sequence[str | p.Infra.DependencyGroupInclude],
+    ) -> None:
+        """Keep native occurrences while applying the overlay's ordered values."""
+        before = tuple(
+            (True, item) if isinstance(item, str) else (False, item.include_group)
+            for item in current
+        )
+        after = tuple(
+            (True, item) if isinstance(item, str) else (False, item.include_group)
+            for item in expected
+        )
+        for action, start, end, first, last in reversed(
+            SequenceMatcher(a=before, b=after, autojunk=False).get_opcodes()
+        ):
+            if action == "equal":
+                continue
+            del array[start:end]
+            for item in reversed(expected[first:last]):
+                array.insert(
+                    start,
+                    item
+                    if isinstance(item, str)
+                    else item.model_dump(mode="json", by_alias=True),
+                )
+
     @classmethod
     def _repair_overlay_dev_provenance(
         cls,
         document: t.Cli.TomlDocument,
+        payload: t.JsonMapping,
     ) -> None:
-        """Repair inherited tags while untagged arrays keep their native trivia."""
+        """Remove owned occurrences before synchronization can move their metadata."""
         requirements = FlextInfraUtilitiesPyprojectRequirements
         groups = u.Cli.toml_table_child(document, c.Infra.DEPENDENCY_GROUPS)
         if groups is None:
             return
+        expected = u.Cli.toml_mapping_child(payload, c.Infra.DEPENDENCY_GROUPS) or {}
         for group in (str(c.Infra.DEV), c.Infra.DependencyGroup.CODEGEN):
-            normalized_group = requirements.dependency_group_name(groups, str(group))
-            comments = u.Cli.toml_array_item_comments(groups, normalized_group)
-            if any(
-                comment.removeprefix("#").strip() == c.Infra.MEMBER_DEV_PROVENANCE
-                for comment in comments
-            ):
-                custom = requirements.read_dependency_group(groups, normalized_group)
-                cls.sync_member_dev_provenance(
-                    document,
-                    custom=custom,
-                    group=normalized_group,
-                )
+            name = requirements.dependency_group_name(groups, str(group))
+            if name not in groups:
+                continue
+            comments = u.Cli.toml_array_item_comments(groups, name)
+            array = cast("t.Cli.TomlArray", u.Cli.toml_item_child(groups, name))
+            values = requirements.read_dependency_group(groups, name)
+            for index in reversed(range(len(values))):
+                if (
+                    isinstance(values[index], str)
+                    and comments[index].removeprefix("#").strip()
+                    == c.Infra.MEMBER_DEV_PROVENANCE
+                ):
+                    del array[index]
+            cls._align_overlay_dev_items(
+                array,
+                requirements.read_dependency_group(groups, name),
+                requirements.dependency_group_entries(
+                    expected.get(
+                        requirements.dependency_group_name(tuple(expected), str(group)),
+                        [],
+                    )
+                ),
+            )
 
     @classmethod
     def overlay_preserved(
@@ -472,8 +516,8 @@ class FlextInfraUtilitiesPyprojectOverlay:
         )
         if document.failure:
             return r[str].from_failure(document)
+        cls._repair_overlay_dev_provenance(document.value, merged)
         u.Cli.toml_sync_document_values(document.value, merged, prune=True)
-        cls._repair_overlay_dev_provenance(document.value)
         return r[str].ok(u.Cli.toml_dumps(document.value))
 
 

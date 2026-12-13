@@ -230,8 +230,7 @@ def _fixture(tmp_path: Path) -> tuple[Path, Path, Path, Path]:
     declared = project / c.Infra.CODEGEN_CONFIG_DIR / c.Infra.CODEGEN_CONFIG_FILENAME
     declared.parent.mkdir(parents=True, exist_ok=True)
     _ = declared.write_text(
-        "Infra:\n  codegen:\n    repository:\n"
-        f"      kind: {c.Infra.ProjectKind.INTERNAL_FLEXT.value}\n",
+        "Infra:\n  codegen:\n    repository: {}\n",
         encoding="utf-8",
     )
     u.Tests.provision_checkout(project)

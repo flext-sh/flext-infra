@@ -334,6 +334,11 @@ class FlextInfraProtocolsCodegenRender:
             ...
 
         @property
+        def infra_maintenance(self) -> bool:
+            """Enable the declared native CI maintenance jobs."""
+            ...
+
+        @property
         def docs_site_publish(self) -> bool:
             """Structural member projected from the owning model.
 

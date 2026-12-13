@@ -18,7 +18,7 @@ name: CI
 # workflow_call changes no direct-run behavior and declares the optional
 # cross-repo dependency-credential secret contract in workflow scope.
 "on":
-{%- if dist == "flext-infra" %}
+{%- if infra_maintenance %}
   issue_comment:
     types: [created]
 {%- endif %}
@@ -222,6 +222,6 @@ jobs:
 
 {%- include "_fragments/toolchain_cache_save.j2" %}
   # End SECTION: ci job
-{% if dist == "flext-infra" %}
+{% if infra_maintenance %}
 {% include "_fragments/infra_maintenance.j2" %}
 {% endif %}

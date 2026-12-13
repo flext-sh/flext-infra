@@ -308,6 +308,13 @@ class FlextInfraModelsCodegenRender(FlextInfraModelsCodegenLazyInit):
                 ),
             ),
         ] = False
+        infra_maintenance: Annotated[
+            bool,
+            m.Field(
+                default=False,
+                description="Enable the declared native CI maintenance jobs",
+            ),
+        ] = False
         docs_site_publish: Annotated[
             bool,
             m.Field(
