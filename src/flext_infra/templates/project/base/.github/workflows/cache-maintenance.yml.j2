@@ -12,7 +12,7 @@ name: Cache maintenance
 # of its ref after every save. This workflow covers what CI cannot see:
 # report lists every Actions cache; prune deletes duplicates per scope and
 # ref and pull-request entries unused for retention_days (closed PRs); purge
-# deletes every entry, so the next scheduled CI rewarms the shared caches.
+# deletes every entry. Run CI manually on the base to refill tool caches.
 "on":
   workflow_dispatch:
     inputs:

@@ -969,9 +969,6 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
                         )),
                     )
                 ),
-                "tool_cache_refresh_cron": (
-                    codegen.branch_policy.tool_cache_refresh_cron
-                ),
                 "python_version": (codegen.toolchain.python_version),
                 "github_actions": (codegen.github_actions),
                 "toolchain": (codegen.toolchain),
