@@ -522,22 +522,18 @@ Setup runs `uv sync --frozen` in place on the physical `.venv`
 (operator decision `operator-decision-2026-11-13-venv-sync-in-place`): uv creates
 or updates the environment from the shared uv cache with the configured link
 mode. The source policy and checked-in setup and project projections in this
-checkout select `copy` after native generation.
-uv's [`clone` fallback](https://github.com/astral-sh/uv/blob/0.13.9/crates/uv-fs/src/link.rs#L266-L281)
-tries hardlinks before copies. A later install from the same cache can therefore
-change an existing environment's `st_nlink` and `st_ctime_ns`. Copy mode keeps
-package inodes independent while preserving the shared cache and the existing
-setup timeout. The earlier `flext-r3rs4` measurement found about 1 GB copied per
-environment, twice per upgrade; native setup qualification must still establish
-that cost stays inside its declared bound.
+checkout select `clone` after native generation (operator decision 2026-12-13,
+superseding the copy default). Native reflinks share extents while keeping
+separate inodes on a supporting filesystem, including the shared btrfs cache.
+uv's [clone fallback](https://github.com/astral-sh/uv/blob/0.13.9/crates/uv-fs/src/link.rs#L266-L281)
+can use hardlinks before copies on other filesystems. Clone mode alone therefore
+does not establish inode isolation. Keep the shared cache and qualify setup
+against its existing timeout.
 
-A sync that already satisfies the lock changes nothing. This repair does not
-migrate existing environments; a no-op sync preserves their installed files.
-Fresh CI and bootstrap environments in this checkout are configured to use the
-adopted copy default; other checkouts still require native projection adoption.
-Migration of existing environments remains an open prerequisite for claiming their inode
-isolation. The environment-provisioning owner still needs to define and qualify
-that migration path.
+A sync that already satisfies the lock changes nothing. This decision does not
+retroactively migrate installed files. Fresh environments follow the configured
+clone default, and each checkout retains its own physical `.venv`. Existing
+environments must be qualified through their own native setup.
 No run stages, copies or exchanges a second environment. The editable binding,
 its environment-owned receipt and the real Python/console validation follow the
 sync. Setup leaves bytecode compilation to the first import in every execution
@@ -3379,8 +3375,9 @@ prefix for these verbs.
   the standard config layers. Every verb holds one ticket
   for its whole run: `make check` converges generation, repair and formatting inside
   the admitted check route, so the child `make` inherits the ticket. No recipe is ever
-  wrapped in a transient service or scope launcher: doing it is a grave offense (operator order
-  2026-12-08), so there is no cgroup scope, no `MemoryMax` and no `CPUQuota`; the
+  wrapped in a transient service or scope launcher. Doing it is a grave offense
+  under the operator order of 2026-12-08. There is no cgroup scope, no `MemoryMax`
+  and no `CPUQuota`. The
   Make admission prelude exports `PYTHON_CPU_COUNT` with the verb's declared CPUs and
   `u.Infra.process_cpus` reads it.
 - `u.Infra.pool_width`, `u.Infra.bounded_pool` and `u.Infra.worker_share` are the only
