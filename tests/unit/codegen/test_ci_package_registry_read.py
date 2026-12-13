@@ -49,14 +49,21 @@ class TestsFlextInfraCiPackageRegistryRead:
         """Test declared consumer ci job reads packages."""
         permissions = self._job_permissions(packages_read=True)
 
-        tm.that(permissions["ci"], eq={"contents": "read", "packages": "read"})
+        tm.that(
+            permissions["ci"],
+            eq={"actions": "write", "contents": "read", "packages": "read"},
+        )
 
     def test_undeclared_consumer_stays_contents_only(self) -> None:
-        """Test undeclared consumer stays contents only."""
+        """An undeclared consumer reads no packages.
+
+        Beyond contents, the proof job lists CI runs and the ci job manages
+        its own Actions caches (operator order 2026-12-13).
+        """
         permissions = self._job_permissions(packages_read=False)
 
-        for job_permissions in permissions.values():
-            tm.that(job_permissions, eq={"contents": "read"})
+        tm.that(permissions["proof"], eq={"actions": "read", "contents": "read"})
+        tm.that(permissions["ci"], eq={"actions": "write", "contents": "read"})
 
     def test_declared_consumer_docs_jobs_read_packages(self) -> None:
         """Docs generation resolves the same packages as the ci gates."""
@@ -106,7 +113,10 @@ class TestsFlextInfraCiPackageRegistryRead:
                     raise ValueError(msg)
         for name in ("candidate-ci", "version-ci"):
             tm.that(release[name], eq=required)
-        expected_ci_permissions: t.MutableJsonMapping = {"contents": "read"}
+        expected_ci_permissions: t.MutableJsonMapping = {
+            "actions": "write",
+            "contents": "read",
+        }
         if packages_read:
             expected_ci_permissions["packages"] = "read"
         tm.that(called["ci"], eq=expected_ci_permissions)

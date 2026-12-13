@@ -1118,7 +1118,7 @@ _builtin_setup_submodules:
 	clone_waves=$$(( ($$# + 1 - 1) / 1 )); \
 	GIT_TERMINAL_PROMPT=0 timeout --signal=TERM --kill-after=5s "$$(( clone_waves * 120 ))s" \
 		git --literal-pathspecs -C "$${root}" \
-		submodule update --init --checkout --depth 1 --jobs "1" -- "$$@"
+		submodule update --init --checkout --depth 1 --single-branch --jobs "1" -- "$$@"
 _builtin_setup_submodules: _builtin_require_workspace
 
 .PHONY: _builtin_require_interpreter

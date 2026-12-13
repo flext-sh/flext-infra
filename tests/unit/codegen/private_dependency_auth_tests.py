@@ -411,7 +411,8 @@ class TestsFlextInfraCodegenPrivateDependencyAuth:
             tm.that(
                 init.get("run"),
                 eq=(
-                    "git submodule update --init --recursive -- "
+                    "git submodule update --init --recursive --depth 1"
+                    " --single-branch --jobs 1 -- "
                     "apps/example-workspace apps/example-sibling"
                 ),
             )
