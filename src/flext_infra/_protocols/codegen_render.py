@@ -236,15 +236,6 @@ class FlextInfraProtocolsCodegenRender:
             ...
 
         @property
-        def tool_cache_refresh_cron(self) -> t.NonEmptyStr:
-            """Structural member projected from the owning model.
-
-            Cron schedule of the CI run that is the single tool-cache writer
-            (codegen branch_policy.tool_cache_refresh_cron).
-            """
-            ...
-
-        @property
         def has_devcontainer(self) -> bool:
             """Structural member projected from the owning model.
 

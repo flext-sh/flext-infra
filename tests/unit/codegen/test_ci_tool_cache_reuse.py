@@ -92,8 +92,8 @@ class TestsFlextInfraCiToolCacheReuse:
 
     @staticmethod
     @c.Tests.MARK.slow
-    def test_scheduled_base_ci_is_the_single_cache_writer() -> None:
-        """Only a scheduled or dispatched CI on the base saves the tool caches.
+    def test_only_manual_base_ci_writes_tool_caches() -> None:
+        """Only a manual CI run on the base saves the tool caches.
 
         Every such run saves, failed ones included (operator order
         2026-12-13); the next run validates what it restores. The analysis
@@ -114,11 +114,8 @@ class TestsFlextInfraCiToolCacheReuse:
         triggers = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
             document[c.ParserBooleanToken.ON]
         )
-        tm.that(triggers, lacks="push")
-        tm.that(
-            triggers["schedule"],
-            eq=[{"cron": codegen.branch_policy.tool_cache_refresh_cron}],
-        )
+        tm.that(triggers, has="workflow_dispatch")
+        tm.that(triggers, lacks=["push", "schedule"])
         cache = codegen.github_actions["cache"]
         steps = u.Tests.Ci.ci_job_steps(rendered)
         saves = [
@@ -134,16 +131,14 @@ class TestsFlextInfraCiToolCacheReuse:
             condition = " ".join(str(save["if"]).split())
             tm.that(condition.startswith("${{ always() && "), eq=True)
             tm.that(
-                condition, lacks=["success()", "!cancelled()", "'push'", "pull_request"]
+                condition,
+                lacks=["success()", "!cancelled()", "push", "pull_request", "schedule"],
             )
             workflow = f"{c.Infra.GITHUB_WORKFLOWS_RELATIVE_PATH}/ci.yml"
             tm.that(
                 condition,
                 has=[
-                    (
-                        "(github.event_name == 'schedule' || "
-                        "github.event_name == 'workflow_dispatch')"
-                    ),
+                    "github.event_name == 'workflow_dispatch'",
                     (
                         "github.workflow_ref == format('{0}/" + workflow + "@{1}', "
                         "github.repository, github.ref)"

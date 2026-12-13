@@ -9,7 +9,7 @@ name: CI
 # === SECTION: triggers (managed) ===
 # Source: CI policy — PR (non-draft) = blocking CI; a push to the integration
 # branch runs no CI (operator, 2026-12-06); draft and other branches = none;
-# the scheduled run on the default branch is the single tool-cache writer;
+# only manual CI on the integration or default branch writes tool caches;
 # workflow_call changes no direct-run behavior and declares the optional
 # cross-repo dependency-credential secret contract in workflow scope.
 "on":
@@ -19,11 +19,6 @@ name: CI
   # tests). The complete checker phase is the operator-reserved on-demand local
   # form and is never a CI step (operator 2026-12-01).
   workflow_dispatch: {}
-  # The base-branch run that refreshes the shared tool cache (config
-  # branch_policy.tool_cache_refresh_cron). GitHub runs a schedule on the
-  # latest commit of the default branch, whose caches every branch restores.
-  schedule:
-    - cron: "17 3 * * *"
   pull_request:
     branches:
       - main
@@ -404,13 +399,13 @@ jobs:
       # can download again (`uv cache prune --ci`), Mise drops tool versions no
       # config references (`mise prune`).
       - name: Prune tool caches before saving
-        if: ${{ always() && steps.approval-setup.outcome == 'success' && (steps.mise-cache.outcome == 'success' && steps.mise-cache.outputs.cache-hit != 'true' && steps.mise-cache.outputs.cache-primary-key != '' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref_type == 'branch' && github.workflow_ref == format('{0}/.github/workflows/ci.yml@{1}', github.repository, github.ref) && inputs.ref == '' && (github.ref_name == '0.12.0-dev' || github.ref_name == github.event.repository.default_branch) || steps.tool-cache.outcome == 'success' && steps.tool-cache.outputs.cache-hit != 'true' && steps.tool-cache.outputs.cache-primary-key != '' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref_type == 'branch' && github.workflow_ref == format('{0}/.github/workflows/ci.yml@{1}', github.repository, github.ref) && inputs.ref == '' && (github.ref_name == '0.12.0-dev' || github.ref_name == github.event.repository.default_branch)) }}
+        if: ${{ always() && steps.approval-setup.outcome == 'success' && (steps.mise-cache.outcome == 'success' && steps.mise-cache.outputs.cache-hit != 'true' && steps.mise-cache.outputs.cache-primary-key != '' && github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && github.workflow_ref == format('{0}/.github/workflows/ci.yml@{1}', github.repository, github.ref) && inputs.ref == '' && (github.ref_name == '0.12.0-dev' || github.ref_name == github.event.repository.default_branch) || steps.tool-cache.outcome == 'success' && steps.tool-cache.outputs.cache-hit != 'true' && steps.tool-cache.outputs.cache-primary-key != '' && github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && github.workflow_ref == format('{0}/.github/workflows/ci.yml@{1}', github.repository, github.ref) && inputs.ref == '' && (github.ref_name == '0.12.0-dev' || github.ref_name == github.event.repository.default_branch)) }}
         run: |
           uv cache prune --ci
           mise prune --yes
       - name: Save Mise tools
         id: save-mise-cache
-        if: ${{ always() && steps.mise-cache.outcome == 'success' && steps.mise-cache.outputs.cache-hit != 'true' && steps.mise-cache.outputs.cache-primary-key != '' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref_type == 'branch' && github.workflow_ref == format('{0}/.github/workflows/ci.yml@{1}', github.repository, github.ref) && inputs.ref == '' && (github.ref_name == '0.12.0-dev' || github.ref_name == github.event.repository.default_branch) }}
+        if: ${{ always() && steps.mise-cache.outcome == 'success' && steps.mise-cache.outputs.cache-hit != 'true' && steps.mise-cache.outputs.cache-primary-key != '' && github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && github.workflow_ref == format('{0}/.github/workflows/ci.yml@{1}', github.repository, github.ref) && inputs.ref == '' && (github.ref_name == '0.12.0-dev' || github.ref_name == github.event.repository.default_branch) }}
         uses: actions/cache/save@v6
         with:
           path: |
@@ -419,7 +414,7 @@ jobs:
           key: ${{ steps.mise-cache.outputs.cache-primary-key }}
       - name: Save tool caches
         id: save-tool-cache
-        if: ${{ always() && steps.tool-cache.outcome == 'success' && steps.tool-cache.outputs.cache-hit != 'true' && steps.tool-cache.outputs.cache-primary-key != '' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref_type == 'branch' && github.workflow_ref == format('{0}/.github/workflows/ci.yml@{1}', github.repository, github.ref) && inputs.ref == '' && (github.ref_name == '0.12.0-dev' || github.ref_name == github.event.repository.default_branch) }}
+        if: ${{ always() && steps.tool-cache.outcome == 'success' && steps.tool-cache.outputs.cache-hit != 'true' && steps.tool-cache.outputs.cache-primary-key != '' && github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && github.workflow_ref == format('{0}/.github/workflows/ci.yml@{1}', github.repository, github.ref) && inputs.ref == '' && (github.ref_name == '0.12.0-dev' || github.ref_name == github.event.repository.default_branch) }}
         uses: actions/cache/save@v6
         with:
           path: |
