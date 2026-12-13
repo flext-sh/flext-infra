@@ -91,7 +91,11 @@ class TestsFlextInfraInfraMain:
                 "--",
                 sys.executable,
                 "-c",
-                "import sys; print(sys.argv[1:]); sys.exit(37)",
+                (
+                    "import os, sys; print(sys.argv[1:]); "
+                    "sys.exit(37 if os.name == 'nt' or "
+                    "os.getsid(0) != os.getpid() else 1)"
+                ),
                 "--help",
                 "$HOME",
                 "two words",

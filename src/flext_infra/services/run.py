@@ -11,7 +11,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from flext_infra import c, config, m, u
+from flext_infra import config, m, u
 
 
 class FlextInfraRunService:
@@ -103,19 +103,20 @@ class FlextInfraRunService:
                 0,
                 max(os.getpriority(os.PRIO_PROCESS, 0), budget.nice_floor),
             )
-        result = u.Cli.run(
+        started = u.Cli.process_start(
             [*prefix, *command],
-            m.Cli.RunRequest(
-                env=env,
-                check=False,
-                inherit_stdin=True,
-                output=c.Cli.ProcessOutputMode.INHERIT,
-            ),
+            options=m.Cli.ProcessOptions(env=env),
+            capture=False,
+            start_new_session=False,
         )
-        if result.failure:
-            u.fatal(f"Cannot launch command: {result.error}")
+        if started.failure:
+            u.fatal(f"Cannot launch command: {started.error}")
             return 1
-        code = result.value.exit_code
+        status = started.value.wait()
+        if status.failure:
+            u.fatal(f"Cannot wait for command: {status.error}")
+            return 1
+        code = status.value
         if code:
             u.fatal(f"Command exited with status {code}")
         return code if code >= 0 else 128 - code
