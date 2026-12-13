@@ -55,15 +55,18 @@ override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(filter mod,
 override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(filter check,$(verb)),$(if $(filter primary,$(CHECK_PHASE))$(filter C,$(CI)),check,check-full),$(verb)))
 override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(and $(filter check-full,$(verb)),$(filter C,$(CI))),check,$(verb)))
 override ADMISSION_VERB := $(if $(word 2,$(ADMISSION_VERBS)),,$(ADMISSION_VERBS))
-override ADMISSION_MAX_PROCESSES := 2
+override ADMISSION_MAX_PROCESSES := 1
 override ADMISSION_PRESSURE_FILE := $(or $(filter /%,$(XDG_STATE_HOME)),$(HOME)/.local/state)/ai-hub/host-pressure.json
 ifneq ($(wildcard $(ADMISSION_PRESSURE_FILE)),)
 export FLEXT_GATE_ADMISSION_PRESSURE_FILE := $(ADMISSION_PRESSURE_FILE)
 endif
 export PYTHON_CPU_COUNT := $(ADMISSION_MAX_PROCESSES)
-# uv uses its install concurrency for package installation and bytecode workers.
-override export UV_CONCURRENT_INSTALLS := $(ADMISSION_MAX_PROCESSES)
 endif
+# Operator order 2026-12-13: uv and Mise never run in parallel, in every context.
+override export UV_CONCURRENT_INSTALLS := 1
+override export UV_CONCURRENT_DOWNLOADS := 1
+override export UV_CONCURRENT_BUILDS := 1
+override export MISE_JOBS := 1
 # End SECTION: host admission
 ifneq ($(strip $(MAKEFILES)),)
 $(error MAKEFILES makes the selected project Makefile ambiguous; invoke one project Makefile directly)
@@ -829,10 +832,10 @@ endef
 
 
 VERB_DESCRIPTION_setup := Install from the frozen locks, synchronize the physical environment and configure local integrations. For editable FLEXT distributions, set FLEXT to the workspace that provides them. This option is local only.
-VERB_ARGUMENTS_setup := FLEXT RECREATE
+VERB_ARGUMENTS_setup := FLEXT
 
-VERB_DESCRIPTION_upg := Resolve declared dependency and tool updates and publish their resolution metadata and locks.
-VERB_ARGUMENTS_upg :=
+VERB_DESCRIPTION_upg := Resolve declared dependency and tool updates and publish their resolution metadata and locks. Set UPG_PACKAGES to space-separated distribution names to upgrade only those packages.
+VERB_ARGUMENTS_upg := UPG_PACKAGES
 
 VERB_DESCRIPTION_mod := Refactor declared source structure through the shared pipeline and publish the complete coherent change; LAWS (ENFORCE ids) or RULES (rule ids) diagnose or repair one law (ADR-028 Decision 18 item 2).
 VERB_ARGUMENTS_mod := LAWS RULES
@@ -1106,31 +1109,17 @@ _builtin_setup_submodules:
 	done; \
 	if [ -n "$${moved}" ]; then \
 		set -- $${moved}; \
-		GIT_TERMINAL_PROMPT=0 timeout --signal=TERM --kill-after=5s "$$(( ($$# + 2 - 1) / 2 * 120 ))s" \
+		GIT_TERMINAL_PROMPT=0 timeout --signal=TERM --kill-after=5s "$$(( ($$# + 1 - 1) / 1 * 120 ))s" \
 			git --literal-pathspecs -C "$${root}" \
-			submodule update --checkout --jobs "2" -- "$$@"; \
+			submodule update --checkout --jobs "1" -- "$$@"; \
 	fi; \
 	if [ -z "$${absent}" ]; then exit 0; fi; \
 	set -- $${absent}; \
-	clone_waves=$$(( ($$# + 2 - 1) / 2 )); \
+	clone_waves=$$(( ($$# + 1 - 1) / 1 )); \
 	GIT_TERMINAL_PROMPT=0 timeout --signal=TERM --kill-after=5s "$$(( clone_waves * 120 ))s" \
 		git --literal-pathspecs -C "$${root}" \
-		submodule update --init --checkout --depth 1 --jobs "2" -- "$$@"
+		submodule update --init --checkout --depth 1 --jobs "1" -- "$$@"
 _builtin_setup_submodules: _builtin_require_workspace
-
-# Native Mise, not a shell parser, resolves the declared locked self entry.
-.PHONY: _builtin_require_mise
-_builtin_require_mise:
-	@set -eu; \
-	if [ ! -f "$(RUNTIME_ROOT)/.mise.toml" ]; then \
-		printf 'ERROR: missing project mise config %s; run make check\n' "$(RUNTIME_ROOT)/.mise.toml" >&2; \
-		exit 2; \
-	fi; \
-	if [ ! -f "$(RUNTIME_ROOT)/mise.lock" ]; then \
-		printf 'ERROR: missing %s/mise.lock; run make upg\n' "$(RUNTIME_ROOT)" >&2; \
-		exit 2; \
-	fi; \
-	$(MISE) --version
 
 .PHONY: _builtin_require_interpreter
 _builtin_require_interpreter: _builtin_require_workspace
