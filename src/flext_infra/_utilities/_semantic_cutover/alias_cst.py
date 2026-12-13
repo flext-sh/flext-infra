@@ -22,7 +22,7 @@ from libcst.metadata import (
     ScopeProvider,
 )
 
-from flext_infra import c, p, t
+from flext_infra import FlextInfraSyntaxTree, p, t
 from flext_infra._utilities import FlextInfraUtilitiesQualifiedNames
 
 
@@ -41,13 +41,13 @@ class FlextInfraUtilitiesSemanticCutoverAliasCst:
         def __init__(
             self,
             plan: p.Infra.CompatibilityAliasRewritePlan,
-            positions: Mapping[t.Infra.Cst.CSTNode, CodeRange],
+            positions: Mapping[t.Infra.SyntaxTree.CSTNode, CodeRange],
         ) -> None:
             self.plan = plan
             self.positions = positions
 
         def _qualified_names(
-            self, node: t.Infra.Cst.CSTNode
+            self, node: t.Infra.SyntaxTree.CSTNode
         ) -> frozenset[QualifiedName]:
             """Verify the lexical receiver before trusting dotted import metadata.
 
@@ -56,7 +56,7 @@ class FlextInfraUtilitiesSemanticCutoverAliasCst:
 
             """
             names = tuple(self.get_metadata(QualifiedNameProvider, node, ()))
-            if isinstance(node, c.Infra.Cst.Attribute) and any(
+            if isinstance(node, FlextInfraSyntaxTree.Attribute) and any(
                 name.name in self.plan.qualified_aliases
                 or any(
                     name.name == alias.rpartition(".")[0]
@@ -84,7 +84,7 @@ class FlextInfraUtilitiesSemanticCutoverAliasCst:
             return frozenset(names)
 
         def _alias_target(
-            self, node: t.Infra.Cst.Name | t.Infra.Cst.Attribute
+            self, node: t.Infra.SyntaxTree.Name | t.Infra.SyntaxTree.Attribute
         ) -> tuple[str, str] | None:
             """Require all possible bindings to agree before changing a reference.
 
@@ -98,7 +98,7 @@ class FlextInfraUtilitiesSemanticCutoverAliasCst:
             """
             names = self._qualified_names(node)
             if (
-                isinstance(node, c.Infra.Cst.Name)
+                isinstance(node, FlextInfraSyntaxTree.Name)
                 and node.value in self.plan.upstream_aliases
             ):
                 position = self.positions[node].start
@@ -129,7 +129,7 @@ class FlextInfraUtilitiesSemanticCutoverAliasCst:
                 and (
                     name.source is QualifiedNameSource.IMPORT
                     or (
-                        isinstance(node, c.Infra.Cst.Name)
+                        isinstance(node, FlextInfraSyntaxTree.Name)
                         and name.source is QualifiedNameSource.LOCAL
                         and name.name in self.plan.local_aliases
                     )
@@ -147,7 +147,9 @@ class FlextInfraUtilitiesSemanticCutoverAliasCst:
             return self._checked_target(node, targets.pop()), matched[0].name
 
         def _checked_target(
-            self, node: t.Infra.Cst.Name | t.Infra.Cst.Attribute, target: str
+            self,
+            node: t.Infra.SyntaxTree.Name | t.Infra.SyntaxTree.Attribute,
+            target: str,
         ) -> str:
             """Refuse a rename that would capture a different lexical destination.
 
@@ -159,7 +161,7 @@ class FlextInfraUtilitiesSemanticCutoverAliasCst:
                 ValueError: If another binding shadows the alias destination.
 
             """
-            if isinstance(node, c.Infra.Cst.Attribute):
+            if isinstance(node, FlextInfraSyntaxTree.Attribute):
                 # The rewritten receiver is a bare name: a non-import binding
                 # of it in the read's scope would capture the reference.
                 receiver = FlextInfraUtilitiesQualifiedNames.lexical_root(node)
@@ -202,7 +204,7 @@ class FlextInfraUtilitiesSemanticCutoverAliasCst:
             return target
 
         def _require_module_access(
-            self, node: t.Infra.Cst.Name | t.Infra.Cst.Attribute
+            self, node: t.Infra.SyntaxTree.Name | t.Infra.SyntaxTree.Attribute
         ) -> None:
             """Refuse opaque escapes of modules whose alias exports are retiring.
 
@@ -220,16 +222,22 @@ class FlextInfraUtilitiesSemanticCutoverAliasCst:
             if not retired:
                 return
             parent = self.get_metadata(ParentNodeProvider, node)
-            if isinstance(parent, c.Infra.Cst.ImportAlias | c.Infra.Cst.ImportFrom):
+            if isinstance(
+                parent,
+                FlextInfraSyntaxTree.ImportAlias | FlextInfraSyntaxTree.ImportFrom,
+            ):
                 return
-            if isinstance(parent, c.Infra.Cst.Attribute) and parent.value is node:
+            if (
+                isinstance(parent, FlextInfraSyntaxTree.Attribute)
+                and parent.value is node
+            ):
                 return
             call = (
                 self.get_metadata(ParentNodeProvider, parent)
-                if isinstance(parent, c.Infra.Cst.Arg)
+                if isinstance(parent, FlextInfraSyntaxTree.Arg)
                 else None
             )
-            if isinstance(call, c.Infra.Cst.Call) and call.args[0] is parent:
+            if isinstance(call, FlextInfraSyntaxTree.Call) and call.args[0] is parent:
                 reflectors = self._qualified_names(call.func)
                 if reflectors and all(
                     name.source
@@ -255,7 +263,8 @@ class FlextInfraUtilitiesSemanticCutoverAliasCst:
                         attribute.evaluated_value
                         if isinstance(
                             attribute,
-                            c.Infra.Cst.SimpleString | c.Infra.Cst.ConcatenatedString,
+                            FlextInfraSyntaxTree.SimpleString
+                            | FlextInfraSyntaxTree.ConcatenatedString,
                         )
                         else None
                     )
@@ -274,9 +283,9 @@ class FlextInfraUtilitiesSemanticCutoverAliasCst:
         @override
         def leave_Name(
             self,
-            original_node: t.Infra.Cst.Name,
-            updated_node: t.Infra.Cst.Name,
-        ) -> t.Infra.Cst.Name:
+            original_node: t.Infra.SyntaxTree.Name,
+            updated_node: t.Infra.SyntaxTree.Name,
+        ) -> t.Infra.SyntaxTree.Name:
 
             parent = self.get_metadata(ParentNodeProvider, original_node)
             if FlextInfraUtilitiesQualifiedNames.rebinds_name_in_place(
@@ -293,14 +302,16 @@ class FlextInfraUtilitiesSemanticCutoverAliasCst:
         @override
         def leave_Assign(
             self,
-            original_node: t.Infra.Cst.Assign,
-            updated_node: t.Infra.Cst.Assign,
-        ) -> t.Infra.Cst.BaseSmallStatement | t.Infra.Cst.RemovalSentinel:
+            original_node: t.Infra.SyntaxTree.Assign,
+            updated_node: t.Infra.SyntaxTree.Assign,
+        ) -> t.Infra.SyntaxTree.BaseSmallStatement | t.Infra.SyntaxTree.RemovalSentinel:
 
             if (
                 len(original_node.targets) == 1
-                and isinstance(original_node.targets[0].target, c.Infra.Cst.Name)
-                and isinstance(original_node.value, c.Infra.Cst.Name)
+                and isinstance(
+                    original_node.targets[0].target, FlextInfraSyntaxTree.Name
+                )
+                and isinstance(original_node.value, FlextInfraSyntaxTree.Name)
                 and self.plan.local_aliases.get(
                     original_node.targets[0].target.value,
                 )
@@ -315,9 +326,9 @@ class FlextInfraUtilitiesSemanticCutoverAliasCst:
         @override
         def leave_AnnAssign(
             self,
-            original_node: t.Infra.Cst.AnnAssign,
-            updated_node: t.Infra.Cst.AnnAssign,
-        ) -> t.Infra.Cst.BaseSmallStatement:
+            original_node: t.Infra.SyntaxTree.AnnAssign,
+            updated_node: t.Infra.SyntaxTree.AnnAssign,
+        ) -> t.Infra.SyntaxTree.BaseSmallStatement:
 
             del original_node
             return FlextInfraUtilitiesQualifiedNames.filter_exports(
@@ -328,17 +339,19 @@ class FlextInfraUtilitiesSemanticCutoverAliasCst:
         @override
         def leave_ImportFrom(
             self,
-            original_node: t.Infra.Cst.ImportFrom,
-            updated_node: t.Infra.Cst.ImportFrom,
-        ) -> t.Infra.Cst.BaseSmallStatement | t.Infra.Cst.RemovalSentinel:
+            original_node: t.Infra.SyntaxTree.ImportFrom,
+            updated_node: t.Infra.SyntaxTree.ImportFrom,
+        ) -> t.Infra.SyntaxTree.BaseSmallStatement | t.Infra.SyntaxTree.RemovalSentinel:
 
             rewrites = self.plan.import_aliases.get(
                 FlextInfraUtilitiesQualifiedNames.dotted_name(original_node.module)
                 or "",
             )
-            if not rewrites or isinstance(updated_node.names, c.Infra.Cst.ImportStar):
+            if not rewrites or isinstance(
+                updated_node.names, FlextInfraSyntaxTree.ImportStar
+            ):
                 return updated_node
-            retained: list[t.Infra.Cst.ImportAlias] = []
+            retained: list[t.Infra.SyntaxTree.ImportAlias] = []
             for imported in updated_node.names:
                 target = rewrites.get(
                     FlextInfraUtilitiesQualifiedNames.dotted_name(imported.name) or "",
@@ -358,9 +371,9 @@ class FlextInfraUtilitiesSemanticCutoverAliasCst:
         @override
         def leave_Attribute(
             self,
-            original_node: t.Infra.Cst.Attribute,
-            updated_node: t.Infra.Cst.Attribute,
-        ) -> t.Infra.Cst.BaseExpression:
+            original_node: t.Infra.SyntaxTree.Attribute,
+            updated_node: t.Infra.SyntaxTree.Attribute,
+        ) -> t.Infra.SyntaxTree.BaseExpression:
 
             self._require_module_access(original_node)
             matched = self._alias_target(original_node)
@@ -378,7 +391,9 @@ class FlextInfraUtilitiesSemanticCutoverAliasCst:
                 and self.plan.qualified_aliases.get(f"{root}.{alias}") == target
             ):
                 receiver = FlextInfraUtilitiesQualifiedNames.lexical_root(original_node)
-                if not isinstance(receiver, c.Infra.Cst.Name | c.Infra.Cst.Attribute):
+                if not isinstance(
+                    receiver, FlextInfraSyntaxTree.Name | FlextInfraSyntaxTree.Attribute
+                ):
                     return updated_node.with_changes(attr=cst.Name(target))
                 return cst.Attribute(value=receiver, attr=cst.Name(target))
             return updated_node.with_changes(attr=cst.Name(target))

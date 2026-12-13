@@ -12,6 +12,10 @@ from pathlib import Path
 from flext_infra.deps import FlextInfraDependencyDetectionService
 from tests import c, m, tm, u
 
+# Real detector discovery dominates this module; measured up to 2.12 s at
+# load5 38 against the 2 s ordinary budget (flext-0eqr6).
+pytestmark = c.Tests.MARK.slow
+
 
 class TestsFlextInfraDepsDetectorInit:
     """Test flext infra deps detector init behavior."""

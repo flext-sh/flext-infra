@@ -3,7 +3,7 @@ snapshots:
   "import libcst as cst\ndef leaf(node: cst.CSTNode) -> str: ...\n":
     fixed: |
       import libcst as cst
-      def leaf(node: t.Infra.Cst.CSTNode) -> str: ...
+      def leaf(node: t.Infra.SyntaxTree.CSTNode) -> str: ...
     labels:
     - source: cst.CSTNode
       style: primary
@@ -38,7 +38,7 @@ snapshots:
   "import libcst as cst\ndef leaf(node: cst.Name | None) -> cst.BaseExpression: ...\n":
     fixed: |
       import libcst as cst
-      def leaf(node: t.Infra.Cst.Name | None) -> cst.BaseExpression: ...
+      def leaf(node: t.Infra.SyntaxTree.Name | None) -> cst.BaseExpression: ...
     labels:
     - source: cst.Name
       style: primary

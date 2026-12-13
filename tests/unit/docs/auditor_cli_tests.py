@@ -16,6 +16,10 @@ if TYPE_CHECKING:
 
 from tests import t
 
+# Real auditor CLI work dominates this module; measured up to 2.06 s at
+# load5 55 against the 2 s ordinary budget (flext-0eqr6).
+pytestmark = c.Tests.MARK.slow
+
 
 class TestsFlextInfraAuditorCli:
     """Public entrypoint behavior for ``FlextInfraDocAuditor.main``."""

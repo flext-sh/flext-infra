@@ -45,6 +45,7 @@ from flext_infra._utilities._docs import FlextInfraUtilitiesDocsScopeState
 from flext_infra._utilities._git import FlextInfraUtilitiesGitignore
 from flext_infra._utilities._protocol_models import (
     FlextInfraUtilitiesModelsProtocolBootstrapSources,
+    FlextInfraUtilitiesModelsProtocolProjectionCache,
 )
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeAnalysis,
@@ -76,6 +77,7 @@ class _SourceFieldProjection:
 
 class FlextInfraUtilitiesModelsProtocol(
     FlextInfraUtilitiesModelsProtocolBootstrapSources,
+    FlextInfraUtilitiesModelsProtocolProjectionCache,
 ):
     """Own the existing projector while its native semantic cutover is completed."""
 
@@ -108,21 +110,33 @@ class FlextInfraUtilitiesModelsProtocol(
         are hidden from the projection that renders the sources, so no facade
         or export composes them.
 
+        An unchanged input set is served from the content-addressed
+        projection cache, which replays the projection's warnings.
+
         Returns:
             Relative protocol mirror sources and the relative modules to retire,
             or the source inventory failure.
 
         """
-        projection = cls._ModelProtocolProjection(
-            repository_root, source_project, package_name=package_name
-        )
-        return projection.sources().map(
-            lambda rendered: (
-                cls._with_mirror_package_initializers(
-                    rendered, repository_root, source_project
-                ),
-                projection.retired_projections,
+
+        def project() -> p.Result[
+            tuple[Mapping[Path, str], frozenset[Path], tuple[str, ...]]
+        ]:
+            projection = cls._ModelProtocolProjection(
+                repository_root, source_project, package_name=package_name
             )
+            return projection.sources().map(
+                lambda rendered: (
+                    cls._with_mirror_package_initializers(
+                        rendered, repository_root, source_project
+                    ),
+                    projection.retired_projections,
+                    tuple(projection.diagnostics),
+                )
+            )
+
+        return cls.cached_protocol_projection(
+            repository_root, source_project, package_name, project
         )
 
     @classmethod
@@ -362,6 +376,8 @@ class FlextInfraUtilitiesModelsProtocol(
             ] = {}
             # Generated protocol modules whose models are all gone.
             self.retired_projections: frozenset[Path] = frozenset()
+            # Warnings this projection emitted; a cache hit replays them.
+            self.diagnostics: list[str] = []
             self.source_protocol_rewrites: dict[
                 Path, tuple[p.Infra.SourceRewrite, ...]
             ] = {}
@@ -687,10 +703,12 @@ class FlextInfraUtilitiesModelsProtocol(
                         # does not expose has no projection owner; it is
                         # reported and skipped, never a reason to abort the
                         # whole census.
-                        u.Cli.warning(
+                        diagnostic = (
                             "protocol inventory skips a non-importable "
-                            f"model module: {model_module}",
+                            f"model module: {model_module}"
                         )
+                        self.diagnostics.append(diagnostic)
+                        u.Cli.warning(diagnostic)
                         continue
                     tree = ast.parse(
                         self.project.source_text(source_path), filename=str(source_path)
@@ -4476,10 +4494,14 @@ class FlextInfraUtilitiesModelsProtocol(
                             names = set()
                     for name in names & roots:
                         unbound.setdefault(name, self.source_module_names[id(tree)])
+            # A model this destination projects is a sibling contract of the
+            # same holder: its bare name is bound wherever the holder reads it.
+            projected = {node.name for node, _path, _tree in classes}
             unbound = {
                 name: module
                 for name, module in unbound.items()
-                if name not in self.source_family_classes
+                if name not in projected
+                and name not in self.source_family_classes
                 and name not in FlextInfraUtilitiesCodegenNamespace.facade_families()
             }
             if unbound:

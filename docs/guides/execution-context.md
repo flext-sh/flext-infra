@@ -1,7 +1,7 @@
 # Execution context
 
 <!--
-Revision 2026-12-12.1 supersedes 2026-12-09.4.
+Revision 2026-12-12.2 supersedes 2026-12-12.1.
 Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 -->
 
@@ -35,6 +35,7 @@ Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 - [Setup orchestration and shared capabilities](#setup-orchestration-and-shared-capabilities)
 - [Mise toolchain](#mise-toolchain)
   - [Self-Managed Mise and Reality Proof (mise-proof)](#self-managed-mise-and-reality-proof-mise-proof)
+  - [Member guide projections](#member-guide-projections)
   - [Generation Staging, Transaction Journals, and Modernization](#generation-staging-transaction-journals-and-modernization)
 - [SonarCloud exclusions](#sonarcloud-exclusions)
 - [Bootstrap credentials](#bootstrap-credentials)
@@ -450,8 +451,9 @@ Within one Make evaluation or direnv activation, the shared readers authenticate
 the physical project and its Git root once. The bootstrap reader receives that
 Git root; the runtime reader receives the bootstrap root already elected from
 the original submodule declaration. These are distinct inputs, not aliases for
-one assumed repository root. Each reader still removes inherited Git selectors
-in its own subshell while retaining credential configuration. Outside an
+one assumed repository root. Git lists its repository-local variable names
+once per evaluation. Each reader uses those names to remove inherited Git
+selectors in its own subshell while retaining credential configuration. Outside an
 authenticated source composition, native UV elects the workspace and must satisfy
 both Git-scope and project containment.
 Make transports the roots through its override variables; direnv assigns them
@@ -538,20 +540,9 @@ isolation. The environment-provisioning owner still needs to define and qualify
 that migration path.
 No run stages, copies or exchanges a second environment. The editable binding,
 its environment-owned receipt and the real Python/console validation follow the
-sync. Setup normally passes [`--compile-bytecode`](https://docs.astral.sh/uv/reference/cli/#uv-sync--compile-bytecode)
-so tests with deadlines avoid compiling dependencies on first import. GitHub-hosted
-Actions jobs defer compilation to the modules they actually import only when
-the repository, workflow path and job match one of these pairs.
-
-| Workflow in the current repository   | Job            |
-| ------------------------------------ | -------------- |
-| `.github/workflows/docs.yml`         | `docs-quality` |
-| `.github/workflows/release-plan.yml` | `release-plan` |
-| `.github/workflows/release.yml`      | `version`      |
-
-Local runs, self-hosted runners, test jobs and publication still precompile.
-The dependency selection and lock remain the same in all three exceptions.
-Measure setup and the following commands together to account for first imports.
+sync. Setup leaves bytecode compilation to the first import in every execution
+context. Measure setup and the commands that follow together to include the
+cost of those first imports.
 
 No sync targets a directory without its
 native environment marker or a Mise base interpreter. This contract supersedes the
@@ -2259,6 +2250,12 @@ The `make setup` contract includes approving the `.envrc` with `direnv allow`.
 Every generated `direnv` invocation, in Make and in `.envrc` publication, runs the
 executable the project's locked Mise toolchain resolves (`mise which direnv`), never
 a `direnv` found on the caller's `PATH`.
+An activated verb in a checkout that was never provisioned (its physical
+interpreter is absent, so its `.envrc` was never authorized) runs that checkout's
+own `make setup` before entering `direnv`. A fresh worktree's first verb, or its
+commit hook whose setup row ADR-038 decision 7 admits only for changed setup
+inputs, therefore never stops on a blocked `.envrc`; a provisioned checkout skips
+the step at once and CI provisions before its verbs.
 Make verbs declare their activation requirement in `make.verbs`; activation is
 required by default before handlers and hooks. Activated verbs with custom hooks
 share the public runner after environment validation. Verbs without activation
@@ -3092,6 +3089,12 @@ The import extractor's own coverage receipt must report a positive, unambiguous
 executed file count over all roots. Empty source trees and exclusions that prevent
 all execution therefore remain failures even when the native findings array is
 empty.
+The dependency repair changes requirement lists, which are resolution metadata,
+so only `make upg` runs it (`check run --gate-set upg`, over the freshly installed
+environment, before the non-upgrading relock of the same pass). The `make check`
+fix phase never selects it, and every check phase first runs the read-only
+`workspace verify-lock`, which names `make upg` when the lock is stale (FLEXT
+ADR-030 amendment 2026-12-12).
 Repairs receive the elected interpreter's import suppliers and its native lock
 through typed injection. Missing or ambiguous suppliers remain native findings;
 installed package names never establish applicability. Metadata election uses the
@@ -3160,6 +3163,12 @@ workspace and standalone modes. A generated member projection cannot omit a newl
 declared checkout. An absent management flag inherits participation; explicit values
 are parsed by Git's native boolean GET operation. A malformed value fails before
 provisioning and preserves Git's diagnostic; it never becomes an exclusion.
+Setup initializes every uninitialized governed gitlink and moves each clean governed
+member that `git submodule status` reports at another commit (`+`) to its recorded
+gitlink, so a new worktree or a merged integration tip needs no manual
+`git submodule update`. A member with tracked or untracked changes, or with a
+detached HEAD that no ref contains, fails setup loudly and stays untouched; a
+member on a branch keeps that branch and its commits.
 Run runtime actions through the root Make dispatcher. Its recipes use the
 setup-owned interpreter without selecting a member's lock for synchronization. Only
 setup provisions dependencies. A stale Git binding requires canonical
@@ -3342,12 +3351,16 @@ prefix for these verbs.
   deadline of the pytest runner.
 - While the 1-minute load per host CPU read from `load_source` is above
   `load_per_cpu_ceiling`, or the host-pressure level of the published snapshot is
-  not normal, the host is hot and no waiter is admitted, even with no holder. The
-  snapshot path resolves from `make.admission.pressure_file` under
+  not normal, the host is hot and no batch waiter is admitted, even with no
+  holder. The snapshot path resolves from `make.admission.pressure_file` under
   `$XDG_STATE_HOME`; `FLEXT_GATE_ADMISSION_PRESSURE_FILE` only overrides it, and the
   Makefile exports it only when the file exists. An expired or missing snapshot never
   makes the host hot: it logs one WARNING per snapshot (path and mtime, recorded in
-  the `pressure-warned` marker of the queue directory). A snapshot that exists but is
+  the `pressure-warned` marker of the queue directory), without an exception
+  traceback. A CI runner (`CI=Y` or `GITHUB_ACTIONS=true`) has no host-budget
+  owner: without an explicit `FLEXT_GATE_ADMISSION_PRESSURE_FILE` the snapshot is
+  not consulted there and its absence logs nothing (FLEXT ADR-032 amendment
+  2026-12-12); the load ceiling still applies. A snapshot that exists but is
   corrupt or half-written fails loud (`ValueError` naming its path). A waiter that
   has not been admitted after `admission_wait_seconds` (operator decision: the
   timeout is kept) fails with a
@@ -3380,8 +3393,10 @@ prefix for these verbs.
   `batch`. An interactive waiter counts only interactive holders and waiters, so
   batch convergence, full forms and mod never hold a commit; a batch waiter counts
   only batch holders, so it never takes an interactive slot, and a batch gate run
-  under the marker fails loud. Workspace conflicts and the hot-host rule still
-  read every holder. The interactive wait is `interactive.admission_wait_seconds`.
+  under the marker fails loud. Workspace conflicts still read every holder.
+  Projected commit hooks are exempt from the host-load and pressure-snapshot
+  wait. Their FIFO, capacity, workspace conflict checks and
+  `interactive.admission_wait_seconds` still apply.
 - The classes never raise the host total. Each admitted run is a Make verb whose
   pools and xdist workers are bounded by the CPUs the admission prelude exports
   (`make.admission.max_processes`, or a verb override), and the configuration load
@@ -3755,6 +3770,27 @@ Only successful resolution, installation and generation establish alignment.
 The platforms declared by `toolchain.mise_lockfile_platforms` compose the lock
 together with the platform of the machine running the upgrade, which Mise always
 includes.
+
+### Member guide projections
+
+The workspace owns `docs/guides`; a member never receives a copy of a root guide
+([FLEXT ADR-010, member guide link pages](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/010-unified-project-standardization-via-codegen.md#member-guide-link-pages-amended-2026-12-12),
+operator decision 2026-12-12). For each root `docs/guides/<name>.md` each member
+receives a short link-page projection whose first two lines name the regeneration
+route and the workspace source. Its third line records
+`Projection digest: sha256:<hex>`, the digest of the projection's bytes without that
+line. The body carries the member title and one link to
+`https://github.com/flext-sh/flext/blob/<ref>/docs/guides/<name>.md`, where `<ref>` is
+the governance reference the bundle captured for that scope; a scope without one fails
+before effects. The page changes only with the root title, the guide set or that
+reference, so a root body change publishes nothing in members. The page is final
+before sealing: its body is wrapped at the member's configured Markdown width and its
+managed table of contents is already in place, so later normalization and the Markdown
+gates change no byte and the recorded digest stays valid. An attached member
+regenerates from the workspace source. A standalone checkout has no workspace source,
+so `make check` verifies each owned projection against its recorded digest instead: a
+hand-edited or unsealed projection fails closed and names the file. Guidance belongs
+in the workspace source, followed by regeneration from the workspace root.
 
 ### Generation Staging, Transaction Journals, and Modernization
 
@@ -4659,13 +4695,13 @@ and in an ai-hub worktree at `origin/dev` 16282de80 bound with
 process counts come from `strace -f -e trace=execve,chdir`, with one count per child
 PID and the failed `PATH` probes excluded, and do not depend on load.
 
-| Operation | Wall | Dominant cost |
-| --- | --- | --- |
-| superproject `make setup`, fresh worktree | 33.1 s | uv sync of 32 members, hook refresh per member |
-| ai-hub `make setup` | 43.1 s | uv sync and editable rebind |
-| ai-hub `make setup FLEXT=<worktree>` | 51.9 s | editable rebuild of 7 FLEXT distributions |
-| `ai-hub --help` | 3.9 s | import: flext-infra `c/t/m/u` 1.2 s, ai-hub `m` 0.8 s, flext-cli 0.4 s |
-| `ai-hub wip status` | 9.8 s | 424 Git/forge processes, import 3.4 s, `ai_hub.api` 1.4 s |
+| Operation                                 | Wall   | Dominant cost                                                          |
+| ----------------------------------------- | ------ | ---------------------------------------------------------------------- |
+| superproject `make setup`, fresh worktree | 33.1 s | uv sync of 32 members, hook refresh per member                         |
+| ai-hub `make setup`                       | 43.1 s | uv sync and editable rebind                                            |
+| ai-hub `make setup FLEXT=<worktree>`      | 51.9 s | editable rebuild of 7 FLEXT distributions                              |
+| `ai-hub --help`                           | 3.9 s  | import: flext-infra `c/t/m/u` 1.2 s, ai-hub `m` 0.8 s, flext-cli 0.4 s |
+| `ai-hub wip status`                       | 9.8 s  | 424 Git/forge processes, import 3.4 s, `ai_hub.api` 1.4 s              |
 
 Import findings (cProfile and `-X importtime` of `ai-hub --help`): every process
 that touches a flext-infra letter builds about 2,300 Pydantic classes
@@ -4687,6 +4723,21 @@ separate. `ai-hub wip status` over the 40-checkout FLEXT family drops from 424 t
 301 processes; repeated same-directory commands drop from 101 to 38. The remaining
 repeats are 30 `git status --porcelain=2` spawned internally by one
 `git submodule status --recursive`, and paginated forge queries.
+
+Submodule paths: `git_submodule_paths` (consumed by ai-hub `wip_ports.submodule_paths`
+and the workspace-discovery scanner) previously ran `git submodule status --recursive`
+only to read paths. On the 31-member superproject that spawned 32 `submodule--helper`
+processes plus a `git status`, `rev-parse` and `describe` per member: 85 processes
+and 0.68 to 0.90 s (0.90 to 1.27 s under `strace`) at load 2.5 to 4.6. It now reads the index gitlinks with one
+`ls-files --stage -z` and maps them through `.gitmodules` with one `git config` per
+visited repository, descending only into initialized, unconflicted members that
+declare their own `.gitmodules`. The same call takes 6 processes (the interpreter,
+three GitPython `git version` probes, `ls-files` and `config`) and 0.016 to 0.021 s
+(0.020 to 0.063 s under `strace`).
+The facts are unchanged: a path is reported when its checkout carries `.git`, an
+unmapped gitlink fails as `git submodule status` fails, and the order is depth then
+text. `tests/unit/test_infra_git_submodule_paths.py` compares the result with Git's
+own recursive status on a real nested superproject.
 
 ### Candidate File-Effect Composition and Constant/Model Normalization
 
@@ -5221,7 +5272,11 @@ A reusable call passes `inputs.ref` and keeps its caller's
 matrix groups runs by workflow, event and ref without accessing a PR number.
 
 The shared `_fragments/toolchain_cache_paths.j2` manifest selects the immediate
-children of the uv and Mise directories before excluding `git-v*` and `shims`.
+children of the uv and Mise directories before excluding `git-v*` and `shims`,
+then re-selects `git-v*/db`: the locked Git objects stay cached for fixtures
+that materialize locked sources offline, while working-tree checkouts do not.
+A warm cache can install a locked Git dependency from its built wheel without
+fetching it, so the objects must travel with the cache.
 The [Actions cache resolver](https://github.com/actions/cache/blob/55cc8345863c7cc4c66a329aec7e433d2d1c52a9/dist/save-only/index.js#L43322)
 disables implicit descendants. Its [archive step](https://github.com/actions/cache/blob/55cc8345863c7cc4c66a329aec7e433d2d1c52a9/dist/save-only/index.js#L94082)
 passes the matched paths to tar. A matched parent would recursively archive even

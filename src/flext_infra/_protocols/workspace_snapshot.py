@@ -163,6 +163,10 @@ class FlextInfraProtocolsWorkspaceSnapshot:
 
         def source_owned(self, path: Path) -> bool: ...
 
+        def recorded_source_inputs(
+            self,
+        ) -> AbstractContextManager[t.Infra.RopeSourceInputs]: ...
+
         def rescan_sources(self) -> None: ...
 
         def source_query(

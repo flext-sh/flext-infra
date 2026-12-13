@@ -1,39 +1,10 @@
 <!-- AUTO-GENERATED FILE — regenerate through `make check` from the workspace root. -->
 <!-- Source of truth: `<workspace-root>/docs/guides/make-commands.md`; adjust that workspace source, never this member projection. -->
+<!-- Projection digest: sha256:28d3abee3241725b761dac9b87940d9b540609d38acd3af504f33be6bbe3cc06; a hand edit fails make check. -->
 
 # flext-infra - FLEXT Make Commands
 
-> Project profile: `flext-infra`
-
-<!-- Revision 2026-12-07.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
-
 <!-- TOC START -->
-
-- [Discover commands](#discover-commands)
-- [Architecture admission and acceptance](#architecture-admission-and-acceptance)
-- [Canonical workflow](#canonical-workflow)
-  - [Bootstrap and Member Lock Composition (ADR-030)](#bootstrap-and-member-lock-composition-adr-030)
-  - [Standard Lifecycle Sequence](#standard-lifecycle-sequence)
-  - [Submodule Initialization and Hook Dispatch](#submodule-initialization-and-hook-dispatch)
-  - [Release, Documentation, and Toolchain Contracts](#release-documentation-and-toolchain-contracts)
-- [Operation ownership](#operation-ownership)
-  - [Public Verb Matrix](#public-verb-matrix)
-  - [Profiling and Semantic Publication Boundaries](#profiling-and-semantic-publication-boundaries)
-  - [Conformance, Environment, and Runtime Bindings](#conformance-environment-and-runtime-bindings)
-- [Constants migration](#constants-migration)
-- [Verb single-pass contract](#verb-single-pass-contract)
-  - [Formatter and Repair Partitioning](#formatter-and-repair-partitioning)
-  - [Prerequisite and Full Check Execution](#prerequisite-and-full-check-execution)
-  - [Runtime Integrity and Report Receipts](#runtime-integrity-and-report-receipts)
-- [Markdown quality pipeline](#markdown-quality-pipeline)
-- [Test contract](#test-contract)
-- [Failure contract](#failure-contract)
-- [Scope and generation](#scope-and-generation)
-  - [Workspace vs. Member Scope Dispatch](#workspace-vs-member-scope-dispatch)
-  - [Scaffolding, Codemod Census, and Template Ownership](#scaffolding-codemod-census-and-template-ownership)
-  - [Convergence, Dirty Inputs, and Clean Rules](#convergence-dirty-inputs-and-clean-rules)
-  - [Worktree Registry](#worktree-registry)
-- [Related guides](#related-guides)
 
 <!-- TOC END -->
 
@@ -772,11 +743,10 @@ the request path.
 
 Worktree ADD creates the lane with the native Git operation, and REMOVE delegates
 to the clean, index and untracked preservation boundary without forcing removal.
+> Project profile: `flext-infra`
 
-## Related guides
+This guide is maintained once in the FLEXT workspace and is not copied into members.
+Read it on the branch this project integrates on:
 
-- Development
-- Testing
-- Getting started
-- Codemod Rules
-- [Infra Execution Context](https://github.com/flext-sh/flext-infra/blob/0.12.0-dev/docs/guides/execution-context.md)
+[FLEXT Make
+Commands](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/guides/make-commands.md)

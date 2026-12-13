@@ -80,19 +80,21 @@ class FlextInfraUtilitiesImportedNames:
             self.owner, old, self.new = identity
             self.identity = f"{self.owner}.{old}"
             self.member_target = member_target
-            self.guards: dict[t.Infra.Cst.If, t.Infra.Cst.If] = {}
-            self.guarded_imports: dict[t.Infra.Cst.If, CodemodContext] = {}
+            self.guards: dict[t.Infra.SyntaxTree.If, t.Infra.SyntaxTree.If] = {}
+            self.guarded_imports: dict[t.Infra.SyntaxTree.If, CodemodContext] = {}
 
         @override
         def leave_If(
-            self, original_node: t.Infra.Cst.If, updated_node: t.Infra.Cst.If
-        ) -> t.Infra.Cst.If:
+            self,
+            original_node: t.Infra.SyntaxTree.If,
+            updated_node: t.Infra.SyntaxTree.If,
+        ) -> t.Infra.SyntaxTree.If:
             self.guards[original_node] = updated_node
             return updated_node
 
         def apply_guarded_imports(
-            self, module: t.Infra.Cst.Module
-        ) -> t.Infra.Cst.Module:
+            self, module: t.Infra.SyntaxTree.Module
+        ) -> t.Infra.SyntaxTree.Module:
             """Use native import insertion within each original typing guard.
 
             Returns:
@@ -130,7 +132,7 @@ class FlextInfraUtilitiesImportedNames:
             return module
 
         def import_context(
-            self, node: t.Infra.Cst.Name | t.Infra.Cst.Attribute
+            self, node: t.Infra.SyntaxTree.Name | t.Infra.SyntaxTree.Attribute
         ) -> CodemodContext:
             """Retain the original import's native lexical typing boundary.
 
@@ -166,9 +168,9 @@ class FlextInfraUtilitiesImportedNames:
         @override
         def leave_Name(
             self,
-            original_node: t.Infra.Cst.Name,
-            updated_node: t.Infra.Cst.Name,
-        ) -> t.Infra.Cst.BaseExpression:
+            original_node: t.Infra.SyntaxTree.Name,
+            updated_node: t.Infra.SyntaxTree.Name,
+        ) -> t.Infra.SyntaxTree.BaseExpression:
             if self.member_target is not None:
                 return updated_node
             return self.retarget(original_node, updated_node, (self.owner, self.new))
@@ -176,9 +178,9 @@ class FlextInfraUtilitiesImportedNames:
         @override
         def leave_Attribute(
             self,
-            original_node: t.Infra.Cst.Attribute,
-            updated_node: t.Infra.Cst.Attribute,
-        ) -> t.Infra.Cst.BaseExpression:
+            original_node: t.Infra.SyntaxTree.Attribute,
+            updated_node: t.Infra.SyntaxTree.Attribute,
+        ) -> t.Infra.SyntaxTree.BaseExpression:
             if self.member_target is None:
                 return updated_node
             names = tuple(self.get_metadata(QualifiedNameProvider, original_node, ()))
@@ -200,10 +202,10 @@ class FlextInfraUtilitiesImportedNames:
 
         def retarget(
             self,
-            original_node: t.Infra.Cst.Name | t.Infra.Cst.Attribute,
-            updated_node: t.Infra.Cst.BaseExpression,
+            original_node: t.Infra.SyntaxTree.Name | t.Infra.SyntaxTree.Attribute,
+            updated_node: t.Infra.SyntaxTree.BaseExpression,
             target: tuple[str, str],
-        ) -> t.Infra.Cst.BaseExpression:
+        ) -> t.Infra.SyntaxTree.BaseExpression:
             names = tuple(self.get_metadata(QualifiedNameProvider, original_node, ()))
             if self.member_target is None and not any(
                 name.source is QualifiedNameSource.IMPORT and name.name == self.identity

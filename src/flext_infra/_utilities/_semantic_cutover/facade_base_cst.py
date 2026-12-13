@@ -13,7 +13,7 @@ from typing import override
 
 import libcst as cst
 
-from flext_infra import c, m, p, r, t
+from flext_infra import FlextInfraSyntaxTree, c, m, p, r, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesQualifiedNames,
     FlextInfraUtilitiesWorkspaceSnapshot,
@@ -49,7 +49,7 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBaseCst(
             self.depth = 0
 
         @override
-        def visit_ClassDef(self, node: t.Infra.Cst.ClassDef) -> bool:
+        def visit_ClassDef(self, node: t.Infra.SyntaxTree.ClassDef) -> bool:
             del node
             self.depth += 1
             return True
@@ -57,16 +57,16 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBaseCst(
         @override
         def leave_ClassDef(
             self,
-            original_node: t.Infra.Cst.ClassDef,
-            updated_node: t.Infra.Cst.ClassDef,
-        ) -> t.Infra.Cst.ClassDef:
+            original_node: t.Infra.SyntaxTree.ClassDef,
+            updated_node: t.Infra.SyntaxTree.ClassDef,
+        ) -> t.Infra.SyntaxTree.ClassDef:
             self.depth -= 1
             if self.depth or original_node.name.value != self.facade:
                 return updated_node
             return updated_node.with_changes(
                 bases=[
                     base.with_changes(value=cst.Name(self.owner))
-                    if isinstance(base.value, c.Infra.Cst.Name)
+                    if isinstance(base.value, FlextInfraSyntaxTree.Name)
                     and base.value.value == self.local
                     else base
                     for base in updated_node.bases
@@ -74,7 +74,7 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBaseCst(
             )
 
         @override
-        def visit_FunctionDef(self, node: t.Infra.Cst.FunctionDef) -> bool:
+        def visit_FunctionDef(self, node: t.Infra.SyntaxTree.FunctionDef) -> bool:
             del node
             self.depth += 1
             return True
@@ -82,9 +82,9 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBaseCst(
         @override
         def leave_FunctionDef(
             self,
-            original_node: t.Infra.Cst.FunctionDef,
-            updated_node: t.Infra.Cst.FunctionDef,
-        ) -> t.Infra.Cst.FunctionDef:
+            original_node: t.Infra.SyntaxTree.FunctionDef,
+            updated_node: t.Infra.SyntaxTree.FunctionDef,
+        ) -> t.Infra.SyntaxTree.FunctionDef:
             del original_node
             self.depth -= 1
             return updated_node
@@ -92,9 +92,9 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBaseCst(
         @override
         def leave_Name(
             self,
-            original_node: t.Infra.Cst.Name,
-            updated_node: t.Infra.Cst.Name,
-        ) -> t.Infra.Cst.Name:
+            original_node: t.Infra.SyntaxTree.Name,
+            updated_node: t.Infra.SyntaxTree.Name,
+        ) -> t.Infra.SyntaxTree.Name:
             # A private import alias is never rebound, so every read of it is
             # the parent class; the letter itself keeps its deferred reads.
             if (
@@ -108,15 +108,15 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBaseCst(
         @override
         def leave_ImportFrom(
             self,
-            original_node: t.Infra.Cst.ImportFrom,
-            updated_node: t.Infra.Cst.ImportFrom,
-        ) -> t.Infra.Cst.ImportFrom | t.Infra.Cst.RemovalSentinel:
+            original_node: t.Infra.SyntaxTree.ImportFrom,
+            updated_node: t.Infra.SyntaxTree.ImportFrom,
+        ) -> t.Infra.SyntaxTree.ImportFrom | t.Infra.SyntaxTree.RemovalSentinel:
 
             if (
                 self.depth
                 or original_node.relative
-                or isinstance(original_node.names, c.Infra.Cst.ImportStar)
-                or isinstance(updated_node.names, c.Infra.Cst.ImportStar)
+                or isinstance(original_node.names, FlextInfraSyntaxTree.ImportStar)
+                or isinstance(updated_node.names, FlextInfraSyntaxTree.ImportStar)
                 or FlextInfraUtilitiesQualifiedNames.dotted_name(
                     original_node.module,
                 )
@@ -135,20 +135,20 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBaseCst(
 
         def _retained_aliases(
             self,
-            original_node: t.Infra.Cst.ImportFrom,
-            updated_node: t.Infra.Cst.ImportFrom,
-        ) -> list[t.Infra.Cst.ImportAlias]:
+            original_node: t.Infra.SyntaxTree.ImportFrom,
+            updated_node: t.Infra.SyntaxTree.ImportFrom,
+        ) -> list[t.Infra.SyntaxTree.ImportAlias]:
             """Keep unrelated aliases and the owner-bound replacement.
 
             Returns:
                 The aliases retained in the rewritten ``from`` import.
 
             """
-            retained: list[t.Infra.Cst.ImportAlias] = []
+            retained: list[t.Infra.SyntaxTree.ImportAlias] = []
             if isinstance(
                 original_node.names,
-                c.Infra.Cst.ImportStar,
-            ) or isinstance(updated_node.names, c.Infra.Cst.ImportStar):
+                FlextInfraSyntaxTree.ImportStar,
+            ) or isinstance(updated_node.names, FlextInfraSyntaxTree.ImportStar):
                 return []
             for original, updated in zip(
                 original_node.names,
@@ -161,7 +161,7 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBaseCst(
                         original.asname.name,
                     )
                     if original.asname is not None
-                    and isinstance(original.asname.name, c.Infra.Cst.Name)
+                    and isinstance(original.asname.name, FlextInfraSyntaxTree.Name)
                     else name
                 )
                 if name != self.imported or bound != self.local:
@@ -178,17 +178,17 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBaseCst(
         @override
         def leave_AnnAssign(
             self,
-            original_node: t.Infra.Cst.AnnAssign,
-            updated_node: t.Infra.Cst.AnnAssign,
-        ) -> t.Infra.Cst.AnnAssign | t.Infra.Cst.Assign:
+            original_node: t.Infra.SyntaxTree.AnnAssign,
+            updated_node: t.Infra.SyntaxTree.AnnAssign,
+        ) -> t.Infra.SyntaxTree.AnnAssign | t.Infra.SyntaxTree.Assign:
             # An annotated rebind declares a variable; the letter must stay the
             # implicit alias of its facade class for annotations to resolve.
             if (
                 self.depth
-                or not isinstance(original_node.target, c.Infra.Cst.Name)
+                or not isinstance(original_node.target, FlextInfraSyntaxTree.Name)
                 or original_node.target.value
                 != (self.local if self.local_rebound else self.imported)
-                or not isinstance(original_node.value, c.Infra.Cst.Name)
+                or not isinstance(original_node.value, FlextInfraSyntaxTree.Name)
                 or original_node.value.value != self.facade
             ):
                 return updated_node

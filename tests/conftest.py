@@ -211,6 +211,7 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     # closure; pytest resolves the closure list itself at setup.
     suite_fixtures = (
         "suite_cache_home",
+        "suite_git_config_isolated",
         "suite_lazy_exports_resolved",
         "runner_ci_context_cleared",
     )

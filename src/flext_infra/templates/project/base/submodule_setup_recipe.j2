@@ -69,10 +69,14 @@ override GOVERNED_CHECKOUTS = $(GOVERNED_SUBMODULES); \
 # Source: template (submodule_setup_recipe.j2)
 # Computed: every checkout discovers governed paths from its own .gitmodules.
 #           An absent management flag participates; an explicit false does not.
-# Rule: setup INITIALIZES only governed gitlinks that `git submodule status`
-#       reports as uninitialized (leading `-`). An initialized checkout is never
-#       touched: its branch, HEAD, index, and local work stay as they are.
-#       No fetch, no recursion; nested gitlinks belong to their own setup.
+# Rule: setup INITIALIZES the governed gitlinks that `git submodule status`
+#       reports as uninitialized (leading `-`) and MOVES the clean ones it
+#       reports at another commit (leading `+`) to the recorded gitlink, so a
+#       new worktree or a merged tip needs no manual `git submodule update`.
+#       A member with tracked or untracked changes, or a detached HEAD that no
+#       ref contains, fails loud and is never touched: no work is discarded and
+#       a branch keeps its commits. No recursion; nested gitlinks belong to
+#       their own setup. Git fetches a recorded commit absent from the clone.
 # Free: no
 # End SECTION: submodule setup
 # Why: a no-op setup costs a constant number of Git processes: one read of
@@ -97,12 +101,31 @@ override GOVERNED_CHECKOUTS = $(GOVERNED_SUBMODULES); \
 		exit 2; \
 	fi; \
 	state=$$(git --literal-pathspecs -C "$${root}" submodule status -- $${managed}); \
-	absent=""; \
+	absent=""; moved=""; \
 	IFS="$${nl}"; \
 	for line in $${state}; do \
-		case "$${line}" in -*) absent="$${absent} $${line#* }" ;; esac; \
+		rest=$${line#* }; path=$${rest%% (*}; \
+		case "$${line}" in \
+			-*) absent="$${absent} $${path}" ;; \
+			+*) moved="$${moved} $${path}" ;; \
+		esac; \
 	done; \
 	IFS=' '; \
+	for path in $${moved}; do \
+		member="$${root}/$${path}"; \
+		if [ -n "$$(git -C "$${member}" status --porcelain)" ]; then \
+			printf 'ERROR: governed member has local changes; commit them or move it to its recorded gitlink yourself: %s\n' "$${path}" >&2; exit 2; \
+		fi; \
+		if ! git -C "$${member}" symbolic-ref -q HEAD >/dev/null && [ -z "$$(git -C "$${member}" for-each-ref --count=1 --contains HEAD)" ]; then \
+			printf 'ERROR: governed member HEAD is on no ref; preserve it on a branch first: %s\n' "$${path}" >&2; exit 2; \
+		fi; \
+	done; \
+	if [ -n "$${moved}" ]; then \
+		set -- $${moved}; \
+		GIT_TERMINAL_PROMPT=0 {{ timeout_command }} --signal=TERM --kill-after={{ timeout_kill_after_seconds }}s "$$(( ($$# + {{ submodule_jobs }} - 1) / {{ submodule_jobs }} * {{ submodule_timeout_seconds }} ))s" \
+			git --literal-pathspecs -C "$${root}" \
+			submodule update --checkout --jobs "{{ submodule_jobs }}" -- "$$@"; \
+	fi; \
 	if [ -z "$${absent}" ]; then exit 0; fi; \
 	set -- $${absent}; \
 	clone_waves=$$(( ($$# + {{ submodule_jobs }} - 1) / {{ submodule_jobs }} )); \

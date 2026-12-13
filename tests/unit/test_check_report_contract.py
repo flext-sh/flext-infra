@@ -18,6 +18,10 @@ from flext_infra import FlextInfraCli, config
 from flext_infra.gates import FlextInfraGatesPyrefly
 from tests import c, m, t, tm, u
 
+# Real check-report work dominates this module; measured 2.264 s at load5 55
+# against the 2 s ordinary budget (flext-0eqr6).
+pytestmark = c.Tests.MARK.slow
+
 if TYPE_CHECKING:
     from pathlib import Path
 

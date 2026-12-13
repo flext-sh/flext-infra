@@ -169,6 +169,8 @@ input, not permission to rewrite its version or widen its authority.
 The `deps` gate (deptry) fails any import the declared dependencies do not
 cover, at check time. Cure the repository's dependency declaration or its declared
 native source, never the consumer's import merely to hide the missing dependency.
+`make upg` applies the declaration repair and relocks in the same pass; `make check`
+never changes a requirement and fails on a lock that no longer matches them.
 
 ## Racing-lane merges
 

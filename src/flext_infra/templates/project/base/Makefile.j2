@@ -1,6 +1,6 @@
 {% from "submodule_setup_recipe.j2" import governed_checkouts, submodule_setup_recipe -%}
 {% from "tool_bootstrap_recipe.j2" import tool_bootstrap_recipe, uv_lock_resolution, direnv_allow_governed, mise_declared_reader, toml_projection_preflight, mise_lock_changed, mise_lock_publish -%}
-{% from "runtime_context_recipe.j2" import physical_file_reader, git_root_reader, bootstrap_root_reader, runtime_root_reader -%}
+{% from "runtime_context_recipe.j2" import physical_file_reader, git_local_env_names, git_root_reader, bootstrap_root_reader, runtime_root_reader -%}
 {% set direnv_tool = toolchain.tools | selectattr("name", "equalto", "direnv") | first -%}
 {% set uv_tool = toolchain.tools | selectattr("name", "equalto", "uv") | first %}
 {# ---- Shared command bases --------------------------------------------------
@@ -251,11 +251,15 @@ override export TESTS := $(value TESTS)
 # Source: authenticated physical Git boundary and governed native UV membership.
 # Discovery clears repository selectors inherited from recursive Make before
 # electing a new boundary. Git credential configuration remains unchanged.
-override GIT_DISCOVERY_ROOT := $(shell {{ git_root_reader('"$(MAKEFILE_ROOT)"', true) }})
+override GIT_LOCAL_ENV_KEYS := $(shell {{ git_local_env_names() }})
+ifneq ($(.SHELLSTATUS),0)
+$(error Cannot read Git repository-local environment variable names)
+endif
+override GIT_DISCOVERY_ROOT := $(shell {{ git_root_reader('"$(MAKEFILE_ROOT)"', '$(GIT_LOCAL_ENV_KEYS)', true) }})
 ifneq ($(.SHELLSTATUS),0)
 $(error Cannot authenticate the physical Git boundary for $(MAKEFILE_ROOT))
 endif
-override BOOTSTRAP_ROOT := $(shell {{ bootstrap_root_reader('"$(MAKEFILE_ROOT)"', '"$(GIT_DISCOVERY_ROOT)"', true) }})
+override BOOTSTRAP_ROOT := $(shell {{ bootstrap_root_reader('"$(MAKEFILE_ROOT)"', '"$(GIT_DISCOVERY_ROOT)"', '$(GIT_LOCAL_ENV_KEYS)', true) }})
 ifneq ($(.SHELLSTATUS),0)
 $(error Cannot resolve the physical bootstrap scope for $(MAKEFILE_ROOT))
 endif
@@ -278,7 +282,7 @@ override REPOSITORY_ROOT := $(BOOTSTRAP_ROOT)
 else ifneq ($(BOOTSTRAP_ROOT),$(PROJECT_ROOT))
 override REPOSITORY_ROOT := $(BOOTSTRAP_ROOT)
 else
-override REPOSITORY_ROOT := $(shell {{ runtime_root_reader('"$(MAKEFILE_ROOT)"', '"$(BOOTSTRAP_ROOT)"', uv_tool, make.native_environment_unset, mise_config_filename, true, reader_mise='"$(BOOTSTRAP_MISE)"') }})
+override REPOSITORY_ROOT := $(shell {{ runtime_root_reader('"$(MAKEFILE_ROOT)"', '"$(BOOTSTRAP_ROOT)"', '$(GIT_LOCAL_ENV_KEYS)', uv_tool, make.native_environment_unset, mise_config_filename, true, reader_mise='"$(BOOTSTRAP_MISE)"') }})
 ifneq ($(.SHELLSTATUS),0)
 $(error Cannot resolve the physical workspace for $(MAKEFILE_ROOT))
 endif
@@ -530,10 +534,9 @@ override PROJECT_FLEXT_INFRA := $(PROJECT_INFRA_RUN) -m flext_infra
 override UV_UPGRADE_ARGS = $(if $(strip $(UPG_PACKAGES)),$(foreach package,$(UPG_PACKAGES),--upgrade-package $(package)),--upgrade)
 
 # Setup checks native lock freshness without writing the lock. Native uv selects
-# every member's declared extras and groups, without copying dependency graphs,
-# and compiles the bytecode once, so the first import in a new lane never pays
-# the compilation inside a test's time limit.
-{% set setup_sync_arguments = ["--all-extras", "--all-groups", "--compile-bytecode", "--link-mode", uv_link_mode] %}
+# every member's declared extras and groups, without copying dependency graphs.
+# Python compiles bytecode on first import (operator decision 2026-12-12).
+{% set setup_sync_arguments = ["--all-extras", "--all-groups", "--link-mode", uv_link_mode] %}
 {% if make_profile == "workspace" %}{% set setup_sync_arguments = setup_sync_arguments + ["--all-packages"] %}{% endif %}
 {% if toolchain.native_isolation -%}
 override SETUP_SYNC_ARGS := {{ (setup_sync_arguments + ["--no-editable"]) | join(" ") }}
@@ -544,14 +547,6 @@ ifeq ($({{ make.ci.variable }}),{{ make.ci.value }})
 override SETUP_SYNC_ARGS := {{ (setup_sync_arguments + ["--no-editable"]) | join(" ") }}
 endif
 {%- endif %}
-
-# Hosted docs and release planning compile only the modules they import.
-# Test and publish jobs still precompile the complete environment.
-ifeq ($(GITHUB_ACTIONS)/$(RUNNER_ENVIRONMENT),true/github-hosted)
-ifneq ($(filter release-plan/$(GITHUB_REPOSITORY)/.github/workflows/release-plan.yml@% version/$(GITHUB_REPOSITORY)/.github/workflows/release.yml@% docs-quality/$(GITHUB_REPOSITORY)/.github/workflows/docs.yml@%,$(GITHUB_JOB)/$(GITHUB_WORKFLOW_REF)),)
-override SETUP_SYNC_ARGS := $(filter-out --compile-bytecode,$(SETUP_SYNC_ARGS))
-endif
-endif
 
 # Custom hooks are declared in CI too; load their selected physical Makefile.
 {{ makefile_custom_include.split()[0] }} $(CUSTOM_MAKEFILE_ESCAPED)
@@ -634,7 +629,7 @@ $({{ group }}_DISPATCH):
 	$(call RUN_PUBLIC,$@)
 {% endif %}
 {% if ns.active %}
-$({{ group }}_ACTIVATED): %: _builtin_require_workspace
+$({{ group }}_ACTIVATED): %: _builtin_require_provisioned
 	@printf '==> %s | project=%s | profile=%s\n' '$@' "$(PROJECT_ROOT)" '{{ make_profile }}'
 	+@$(if $(filter {{ make.ci.value }},$({{ make.ci.variable }})),$(MISE) -C "$(RUNTIME_ROOT)" exec -- $(SELF_MAKE) _activated-$@,$(DIRENV) exec "$(PROJECT_ROOT)" $(SELF_MAKE) _activated-$@)
 .PHONY: $(addprefix _activated-,$({{ group }}_ACTIVATED))
@@ -806,6 +801,16 @@ ifneq ($(MAKECMDGOALS),help)
 	fi
 endif
 
+# An activated verb in a checkout that was never provisioned (no physical
+# interpreter, hence no environment authorization) runs this checkout's own
+# setup first, so a fresh worktree's commit hook or first verb never stops on a
+# blocked .envrc. The commit hook's setup row stays filtered by setup inputs
+# (ADR-038 decision 7); a provisioned checkout skips this at once. CI always
+# provisions before its verbs.
+.PHONY: _builtin_require_provisioned
+_builtin_require_provisioned: _builtin_require_workspace
+	+@$(if $(filter {{ make.ci.value }},$({{ make.ci.variable }})),:,if [ ! -x "$(RUNTIME_PYTHON)" ]; then $(SELF_MAKE) setup; fi)
+
 # Operation prerequisites require only this checkout's physical interpreter.
 # The check engine's runtime-integrity gate owns environment provenance.
 _builtin_require_environment: _builtin_require_interpreter
@@ -851,7 +856,12 @@ _builtin_require_environment: _builtin_require_interpreter
 # governed member in .gitmodules order forms its own uv.lock, then this
 # project, whose lock is their composition. flext_infra writes the upg-owned
 # bounds from those locks, the locks record them without upgrading, and the
-# frozen installation follows. The lifecycle generates no projection.
+# frozen installation follows. Over that installation the resolution-metadata
+# repairs (`check run --gate-set upg`: the deps gate declaring direct imports
+# and aligning internal references) publish the requirement lists, and the
+# locks record them without upgrading before the final frozen installation:
+# `make check` never changes a requirement (FLEXT ADR-030 amendment
+# 2026-12-12). The lifecycle generates no other projection.
 .PHONY: _upg_toolchain _upg_lifecycle
 _upg_toolchain: _builtin_require_workspace
 	+@set -eu; \
@@ -894,6 +904,9 @@ _upg_lifecycle:
 	PATH="$$(dirname "$$mise_bin"):$$PATH" $(PROJECT_FLEXT_INFRA) deps cooldown-admission --repository-root "$(RUNTIME_ROOT)"; \
 	{{ uv_lock_resolution(true) }} \
 	PATH="$$(dirname "$$mise_bin"):$$PATH" $(PROJECT_FLEXT_INFRA) deps upg-bounds --repository-root "$(RUNTIME_ROOT)"; \
+	{{ uv_lock_resolution(false) }} \
+	$(INSTALL_RUNTIME_RECIPE); \
+	PATH="$$(dirname "$$mise_bin"):$$PATH" {{ check_run("upg", " --scope self --apply") }}; \
 	{{ uv_lock_resolution(false) }} \
 	$(INSTALL_RUNTIME_RECIPE); \
 	PATH="$$(dirname "$$mise_bin"):$$PATH" $(PROJECT_FLEXT_INFRA) deps verify-pin-convergence --repository-root "$(RUNTIME_ROOT)"; \
