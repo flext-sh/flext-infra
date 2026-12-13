@@ -88,6 +88,42 @@ class TestsFlextInfraPyprojectConformOverlayOwnership(
             eq=(requirement,),
         )
 
+    @c.Tests.MARK.parametrize("group", ["dev", "codegen"])
+    def test_overlay_keeps_authored_requirements_after_derived_slots(
+        self,
+        group: str,
+    ) -> None:
+        """Moving a CUSTOM value cannot transfer another item's generated tag."""
+        requirement = (
+            "fixture-kept @ git+https://example.invalid/fixture-kept.git@line"
+        )
+        header = (
+            '[project]\nname = "workspace"\nversion = "1.0.0"\n'
+            "[dependency-groups]\n"
+        )
+        template = f"{header}{group} = []\n"
+        source = (
+            f"{header}{group} = [\n"
+            '    "hypothesis>=6",\n'
+            '    "derived-old>=1", # flext: derived member environment\n'
+            f'    "{requirement}",\n'
+            "]\n"
+        )
+        expected = {"hypothesis>=6", requirement}
+        merged = tm.ok(u.Infra.overlay_preserved(template, source))
+        workspace = self._workspace()
+        conformed = self._conform(merged, workspace=workspace)
+        tm.that(
+            set(u.Tests.toml_strings_at(conformed, "dependency-groups", group)),
+            eq=expected,
+        )
+        repeated = tm.ok(u.Infra.overlay_preserved(template, conformed))
+        tm.that(
+            set(u.Tests.toml_strings_at(repeated, "dependency-groups", group)),
+            eq=expected,
+        )
+        tm.that(self._conform(repeated, workspace=workspace), eq=conformed)
+
     def test_overlay_preserves_custom_values_and_rederives_owned_members(
         self,
         tmp_path: Path,

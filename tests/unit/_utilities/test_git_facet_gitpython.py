@@ -725,6 +725,7 @@ class TestsFlextInfraGitFacet(_NativeGitHistory):
         tm.that(parents, length=3)
 
 
+@c.Tests.MARK.slow
 class TestsFlextInfraBranchRetirement(_NativeGitHistory):
     """Exercise branch retention while native Git writers contend."""
 
