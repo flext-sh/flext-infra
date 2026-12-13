@@ -131,10 +131,10 @@ Infra:
       - [ asyncio_default_fixture_loop_scope, function ]
       - [ python_files, [ "*_test.py", "*_tests.py", "test_*.py" ] ]
       - [ testpaths, [ tests ] ]
-      - [ minversion, "8.0" ]
+      - [ minversion, "9.1.1" ]
       - [ python_classes, [ "Test*" ] ]
-      - [ filterwarnings, [ error, "once::pytest.PytestAssertRewriteWarning" ] ]
-      - [ addopts, [ --benchmark-disable, --strict-markers, --markdown-docs, --durations=10 ] ]
+      - [ filterwarnings, [ error ] ]
+      - [ addopts, [ --benchmark-disable, --strict, --markdown-docs, --durations=10 ] ]
       - [ timeout, 20 ]
       # POSIX signal delivery fails the item loudly; the thread mechanism calls
       # os._exit(1) and silently kills the xdist worker. pytest-timeout falls
@@ -556,14 +556,8 @@ Infra:
         # generated reports, and local runtime state a second time. Executable
         # documentation and auxiliary surfaces remain covered by explicit tests
         # and their lint/Markdown gates rather than duplicate pytest discovery.
-        # pytest applies filterwarnings last-entry-wins; the conform phase +
-        # tomlsort alpha-sort filterwarnings, so any override MUST sort AFTER
-        # "error" to survive re-conform. Only module::/once:: sort after 'error'
-        # ('m'/'o' > 'e'); default::/always::/ignore:: get reordered before it and
-        # lose. flext-core's static-time enforcement is switched off (operator
-        # order 2026-10-25; it migrates to flext-infra's declarative rules), so
-        # no core enforcement warning category is filtered here; every other
-        # warning stays fatal.
+        # Keep native execution warnings fatal. Collection records warning events
+        # separately and rejects them before suite dispatch.
         standard-markers:
         - "smoke: public-interface smoke tests"
         - "unit: unit tests"
