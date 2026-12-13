@@ -279,15 +279,23 @@ class FlextInfraMaintenanceClean(s[int]):
         """
         lock_suffix = c.Infra.LOCK_FILE_SUFFIX
         database = codegen.make.testmon_cache.database_filename
+        relative = target.relative_to(root) if target.is_relative_to(root) else None
+        # Package locks live at the repository root (uv.lock, mise.lock). A lock
+        # a tool leaves inside a declared disposable directory belongs to that
+        # disposable owner: the sweep already holds the repository mutation lock,
+        # so no cooperating writer can be live there.
+        root_lock = relative is not None and (
+            len(relative.parts) == 1 and relative.name.endswith(lock_suffix)
+        )
         if (
-            not target.is_relative_to(root)
+            relative is None
             or target == root
-            or target.relative_to(root).parts[0] == c.Infra.GIT_WORKTREES_DIRNAME
+            or relative.parts[0] == c.Infra.GIT_WORKTREES_DIRNAME
+            or root_lock
             or any(
                 part in cls._protected_names(codegen)
-                or part.endswith(lock_suffix)
                 or part.startswith(f"{database}-")
-                for part in target.relative_to(root).parts
+                for part in relative.parts
             )
         ):
             msg = f"clean cannot retire protected ownership or runtime state: {target}"

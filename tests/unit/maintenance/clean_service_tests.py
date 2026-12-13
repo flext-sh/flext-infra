@@ -119,6 +119,25 @@ class TestsFlextInfraCleanService:
         tm.fail(trace.exists())
 
     @staticmethod
+    def test_apply_removes_a_stale_lock_inside_a_disposable_directory(
+        tmp_path: Path,
+    ) -> None:
+        """A tool lock inside a disposable owner belongs to that owner."""
+        u.Tests.initialize_git_repo(tmp_path)
+        TestsFlextInfraCleanService._gitignore_disposables(tmp_path)
+        reports = tmp_path / config.Infra.codegen.make.clean.root_dirs[0]
+        reports.mkdir()
+        (reports / "latest.txt.lock").write_bytes(b"")
+
+        result = FlextInfraMaintenanceClean(
+            repository_root=tmp_path,
+            apply_changes=True,
+        ).execute()
+
+        tm.ok(result.success)
+        tm.fail(reports.exists())
+
+    @staticmethod
     def test_apply_is_idempotent(tmp_path: Path) -> None:
         """A second sweep over the cleaned tree succeeds and removes nothing."""
         u.Tests.initialize_git_repo(tmp_path)
