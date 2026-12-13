@@ -431,13 +431,30 @@ class TestsFlextInfraReleaseCheckoutCredentials:
                 "needs.version.outputs.ref != needs.identity.outputs.ref }}"
             ),
         )
-        tm.that(version_ci["uses"], eq="./.github/workflows/ci.yml")
-        inputs = u.Cli.JSON_MAPPING_ADAPTER.validate_python(version_ci["with"])
-        tm.that(inputs["ref"], eq="${{ needs.version.outputs.ref }}")
-        tm.that("steps" not in version_ci)
+        tm.that("uses" in version_ci, eq=False)
+        permissions = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
+            version_ci["permissions"]
+        )
+        tm.that(permissions, eq={"actions": "write", "contents": "read"})
+        environment = u.Cli.JSON_MAPPING_ADAPTER.validate_python(version_ci["env"])
+        tm.that(environment["RELEASE_REF"], eq="${{ needs.version.outputs.ref }}")
+        tm.that(environment["RELEASE_BRANCH"], eq="${{ needs.version.outputs.branch }}")
+        steps = u.json_list_adapter().validate_python(version_ci["steps"])
+        dispatch = u.Cli.JSON_MAPPING_ADAPTER.validate_python(steps[0])
+        tm.that(
+            str(dispatch["run"]),
+            has=[
+                'test "${head}" = "${RELEASE_REF}"',
+                (
+                    'gh workflow run ci.yml --repo "${REPOSITORY}" '
+                    '--ref "${RELEASE_BRANCH}"'
+                ),
+            ],
+        )
         version = u.Cli.JSON_MAPPING_ADAPTER.validate_python(jobs["version"])
         outputs = u.Cli.JSON_MAPPING_ADAPTER.validate_python(version["outputs"])
         tm.that(outputs["ref"], eq="${{ steps.version.outputs.ref }}")
+        tm.that(outputs["branch"], eq="${{ steps.version.outputs.branch }}")
 
     @c.Tests.MARK.slow
     def test_reusable_ci_checks_requested_commit_with_canonical_gates(self) -> None:
