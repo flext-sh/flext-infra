@@ -6,7 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Literal
 
 from flext_infra import FlextInfraCli
@@ -118,6 +118,43 @@ class TestsFlextInfraDepsModernizerPackaging:
             c.Infra.CodegenConformMode.APPLY.value,
         ])
 
+    @staticmethod
+    def _assert_uv_cache_keys(manifest: str, package_root: PurePosixPath) -> None:
+        """Assert the uv cache keys follow sources and ignore written bytecode."""
+        # uv rebuilds a non-editable install only when a cache key changes, so
+        # the package sources are keys beside uv's own manifest defaults.
+        cache_keys = {
+            str(u.Tests.toml_mapping(entry)["file"])
+            for entry in u.Tests.toml_list(
+                u.Tests.toml_table_at(manifest, c.Infra.TOOL, "uv")["cache-keys"]
+            )
+        }
+        tm.that(
+            cache_keys,
+            eq={
+                *c.Infra.UV_PROJECT_CACHE_KEY_FILES,
+                *(
+                    f"{c.Infra.DEFAULT_SRC_DIR}/{pattern}"
+                    for pattern in c.Infra.UV_TREE_CACHE_KEY_GLOBS
+                ),
+            },
+        )
+        # Bytecode an import writes under the sources is no key, so running the
+        # package never makes uv rebuild its editable install; sources still are.
+        for path, keyed in (
+            (package_root / "__pycache__" / "m.cpython-313.pyc", False),
+            (package_root / "__pycache__" / "m.cpython-313-pytest-9.2.0.pyc", False),
+            (package_root / "m.py", True),
+            (package_root / "py.typed", True),
+            (package_root / "templates" / "x.j2", True),
+            (package_root / "abc", True),
+        ):
+            tm.that(
+                any(path.full_match(key) for key in cache_keys),
+                eq=keyed,
+                msg=str(path),
+            )
+
     @c.Tests.MARK.slow
     def test_conform_packages_every_declared_python_root(
         self,
@@ -196,19 +233,9 @@ class TestsFlextInfraDepsModernizerPackaging:
             u.Tests.toml_mapping(sdist["force-include"])[c.PYPROJECT_FILENAME],
             eq=c.PYPROJECT_FILENAME,
         )
-        # uv rebuilds a non-editable install only when a cache key changes, so
-        # the package sources are keys beside uv's own manifest defaults.
-        tm.that(
-            {
-                str(u.Tests.toml_mapping(entry)["file"])
-                for entry in u.Tests.toml_list(
-                    u.Tests.toml_table_at(manifest, c.Infra.TOOL, "uv")["cache-keys"]
-                )
-            },
-            eq={
-                *c.Infra.UV_PROJECT_CACHE_KEY_FILES,
-                f"{c.Infra.DEFAULT_SRC_DIR}/**",
-            },
+        self._assert_uv_cache_keys(
+            manifest,
+            PurePosixPath(c.Infra.DEFAULT_SRC_DIR, tm.not_none(primary_package)),
         )
 
         manifest_path = infra_git_repo / c.PYPROJECT_FILENAME

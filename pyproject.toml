@@ -563,7 +563,16 @@ file = "setup.py"
 file = "setup.cfg"
 
 [[tool.uv.cache-keys]]
-file = "src/**"
+file = "src/**/*[!c]"
+
+[[tool.uv.cache-keys]]
+file = "src/**/*[!y]c"
+
+[[tool.uv.cache-keys]]
+file = "src/**/*[!p]yc"
+
+[[tool.uv.cache-keys]]
+file = "src/**/*[!.]pyc"
 
 [[tool.uv.exclude-dependencies]]
 dependencies = ["flext-infra"]
