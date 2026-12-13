@@ -168,7 +168,10 @@ class TestsFlextInfraSetupIntegration:
         hooks.mkdir()
         u.Tests.git_run(root, "config", "core.hooksPath", str(hooks))
         hook = hooks / "pre-commit"
-        foreign = b"printf 'foreign\\n' > foreign-hook-ran\n"
+        foreign = (
+            b"printf 'foreign\\n' > foreign-hook-ran\n"
+            b"printf '%s\\n' \"${MISE_GLOBAL_CONFIG_FILE-}\" > foreign-mise-config\n"
+        )
         hook.write_bytes(c.Infra.SETUP_HOOK_SHEBANG + foreign)
         backup = hooks / "pre-commit.backup"
         backup.write_bytes(self._managed())
@@ -190,12 +193,41 @@ class TestsFlextInfraSetupIntegration:
         tm.ok(os.access(hook, os.X_OK))
         tm.fail(backup.exists())
         tm.that(retired.read_bytes(), eq=b"#!/bin/sh\nprintf retained\n")
-        executed = tm.ok(
-            u.Cli.run((str(hook),), m.Cli.RunRequest(check=False, cwd=root))
+        parent = root.parent / c.Infra.MISE_TOML_FILENAME
+        parent.write_text(
+            '[env]\nFLEXT_HOOK_PARENT = "untrusted"\n', encoding=c.DEFAULT_ENCODING
         )
-        tm.that(u.Cli.process_succeeded(executed.outcome), eq=True, msg=executed.stderr)
-        tm.that(executed.stdout, has=str(root))
+        host_config = tmp_path / "foreign mise.toml"
+        host_config.write_text("[invalid TOML\n", encoding=c.DEFAULT_ENCODING)
+        local_scope = {
+            c.Infra.MISE_CEILING_PATHS: str(tmp_path.parent),
+            "MISE_TRUSTED_CONFIG_PATHS": str(root / c.Infra.MISE_TOML_FILENAME),
+        }
+        for environment in (
+            local_scope,
+            {
+                **local_scope,
+                "MISE_CONFIG_DIR": str(tmp_path),
+                "MISE_GLOBAL_CONFIG_FILE": str(host_config),
+                "MISE_SYSTEM_CONFIG_FILE": str(host_config),
+                "MISE_SYSTEM_CONFIG_DIR": str(tmp_path),
+                "MISE_OVERRIDE_CONFIG_FILENAMES": str(host_config),
+                "MISE_ENV_FILE": str(host_config),
+                "MISE_NO_CONFIG": "1",
+            },
+        ):
+            executed = tm.ok(
+                u.Cli.run(
+                    (str(hook),),
+                    m.Cli.RunRequest(check=False, cwd=root, env=environment),
+                )
+            )
+            tm.that(
+                u.Cli.process_succeeded(executed.outcome), eq=True, msg=executed.stderr
+            )
+            tm.that(executed.stdout, has=str(root))
         tm.that((root / "foreign-hook-ran").read_text(), eq="foreign\n")
+        tm.that((root / "foreign-mise-config").read_text().strip(), eq=str(host_config))
 
         (root / "foreign-hook-ran").unlink()
         self._configuration(root, entry="false")
