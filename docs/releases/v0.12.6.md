@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- fix(runtime): authenticate UV from the requested project's manifest (#3244)
 - fix(make): propagate mise lock probe failures before bumping requests (#3243)
 - fix(codegen): retire legacy root ast-grep projections (#3242)
 - chore(codegen): converge Renovate projection in flext-infra itself (#3241)
