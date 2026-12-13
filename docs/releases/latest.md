@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- fix(maintenance): a tool lock inside a disposable owner belongs to that owner (#3223)
 - fix(validate): verify Core’s bootstrap installer when checking lazy exports (#3211)
 - fix(release): retain merged PRs after a superseded untagged release (#3210)
 - perf(infra): lazy cycle facts, one pass owners and the lazy config entry (#3136)
