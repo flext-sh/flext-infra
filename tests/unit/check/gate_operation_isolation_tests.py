@@ -19,6 +19,7 @@ class TestsFlextInfraGateOperationIsolation:
     """Observe actual Ruff failures and Markdown repair effects through the CLI."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("fail_fast", [False, True])
     def test_project_findings_preserve_declared_execution_policy(
         tmp_path: Path, *, fail_fast: bool

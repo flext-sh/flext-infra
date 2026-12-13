@@ -520,10 +520,11 @@ Infra:
           # still spawn `python -m` is what lowers the run now.
           dc-finan:
             workers: 4
-          # The measured ceiling for this suite; higher ceilings regressed the
-          # cold run because per-window dispatch overhead dominates.
+          # Two workers on the 2-vCPU agent execution budget (operator
+          # decision 2026-12-12 to reduce runner parallelism from 4; heavy
+          # cases carry slow). Serial execution exceeds the member suite clock.
           flext-infra:
-            workers: 4
+            workers: 2
           # flext-tests slow phase measured 2026-10-02 (load ~7, 20 cores):
           # 34 slow items, 89.4s of call time across 32 of them; every item
           # passes, but each pytester case boots a child pytest with the full
