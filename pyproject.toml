@@ -535,7 +535,7 @@ section_whitelines = 1
 whitelines = 1
 
 [tool.uv]
-link-mode = "copy"
+link-mode = "clone"
 override-dependencies = [
   "rope @ git+https://github.com/marlon-costa-dc/rope.git@fcfb49b1506c81e28635576017a9733a4b884b8d",
   "flext-cli @ git+https://github.com/flext-sh/flext-cli.git@0.12.0-dev",

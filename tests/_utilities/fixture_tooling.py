@@ -527,13 +527,10 @@ class TestsFlextInfraUtilitiesToolingFixture:
     ) -> p.Result[Path]:
         """Install one dependency closure once per session worker.
 
-        Each fixture environment used to receive its own copied installation
-        of the same closure: ``uv_link_mode`` is ``copy`` so installed inodes
-        stay independent of the uv cache, and on a filesystem without reflinks
-        every fixture duplicated the whole closure (about 157 MB per test).
-        The closure is now installed once into a physical environment owned by
-        the session allocation, keyed by the exact wheels and requirements, and
-        every fixture environment binds it as a site directory it never writes.
+        The session allocation owns one physical environment for the exact
+        wheels and requirements. Installation uses the configured uv link mode.
+        Each fixture environment binds that closure as a site directory it
+        never writes, avoiding repeated installation of the same dependencies.
 
         Returns:
             The closure environment, or the original installation failure.
