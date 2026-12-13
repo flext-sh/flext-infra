@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- fix(ci): remove the daily tool cache refresh from generated CI (#3225)
 - fix(release): include squash merges in the pull request history (#3224)
 - fix(maintenance): a tool lock inside a disposable owner belongs to that owner (#3223)
 - feat(maintenance): clean CHECK dry-run, memoized source scope, measured policy (#3222)
