@@ -139,14 +139,15 @@ jobs:
     timeout-minutes: 60
     outputs:
       ref: {% raw %}${{ steps.version.outputs.ref }}{% endraw %}
+      branch: {% raw %}${{ steps.version.outputs.branch }}{% endraw %}
     permissions:
       contents: write  # Push the release/next lane.
       pull-requests: write  # Open or update the release pull request.
     env:
       # GitHub standard: the built-in GITHUB_TOKEN with the declared job
       # permissions (contents: write, pull-requests: write) opens and updates
-      # the release pull request. version-ci validates its resulting HEAD
-      # directly: this token does not trigger pull-request or push workflows.
+      # the release pull request. version-ci dispatches CI on its branch so
+      # GitHub attaches the required check to the release commit.
       GH_TOKEN: {% raw %}${{ github.token }}{% endraw %}
 {%- if superproject %}
     defaults:
@@ -181,31 +182,37 @@ jobs:
         run: |
           set -euo pipefail
           make release-version
-          echo "ref=$(git rev-parse "HEAD^{commit}")" >> "${GITHUB_OUTPUT}"
+          ref="$(git rev-parse "HEAD^{commit}")"
+          branch="$(git symbolic-ref --short HEAD)"
+          printf 'ref=%s\nbranch=%s\n' "${ref}" "${branch}" >> "${GITHUB_OUTPUT}"
 
   version-ci:
-    name: Validate release pull request commit
+    name: Start CI for the release pull request
     needs: [identity, version]
     if: >-
       {% raw %}${{ !cancelled() && needs.identity.result == 'success' &&
           needs.version.result == 'success' && needs.version.outputs.ref != '' &&
           needs.version.outputs.ref != needs.identity.outputs.ref }}{% endraw %}
-    # The called CI lists runs (tree proof) and prunes its own caches.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       actions: write
-{% if dist == "flext-infra" %}
-      contents: write
-      pull-requests: read
-{% else %}
       contents: read
-{% endif %}
-{% if packages_read %}
-      packages: read
-{% endif %}
-    uses: ./.github/workflows/ci.yml
-    with:
-      ref: {% raw %}${{ needs.version.outputs.ref }}{% endraw %}
-    secrets: inherit
+    env:
+      GH_TOKEN: {% raw %}${{ github.token }}{% endraw %}
+      REPOSITORY: {% raw %}${{ github.repository }}{% endraw %}
+      RELEASE_REF: {% raw %}${{ needs.version.outputs.ref }}{% endraw %}
+      RELEASE_BRANCH: {% raw %}${{ needs.version.outputs.branch }}{% endraw %}
+    steps:
+      # A dispatched run attaches the native ci check to the release branch's
+      # HEAD. A reusable workflow retains its caller's SHA instead.
+      - name: Dispatch CI on the release branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          head="$(gh api "repos/${REPOSITORY}/git/ref/heads/${RELEASE_BRANCH}" --jq .object.sha)"
+          test "${head}" = "${RELEASE_REF}"
+          gh workflow run ci.yml --repo "${REPOSITORY}" --ref "${RELEASE_BRANCH}"
 
   publish:
     name: Tag, build and publish the release commit
