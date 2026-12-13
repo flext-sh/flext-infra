@@ -71,6 +71,57 @@ class FlextInfraUtilitiesGitStatePublication(
             raise ValueError(msg)
 
     @classmethod
+    def _state_read_publication(
+        cls,
+        root: Path,
+        reference: str,
+        remote: str,
+    ) -> p.Infra.GitWorktreeCheckpointPublication:
+        cls._state_checkpoint_reference(root, reference)
+        endpoint = cls._state_remote_url(root, remote)
+        advertised = cls._state_advertised(root, remote, reference).splitlines()
+        if len(advertised) != 1:
+            msg = f"remote must advertise exactly one checkpoint: {reference}"
+            raise ValueError(msg)
+        oid, separator, found = advertised[0].partition("\t")
+        if not oid or not separator or found != reference:
+            msg = f"invalid checkpoint advertisement: {reference}"
+            raise ValueError(msg)
+        publication = m.Infra.GitWorktreeCheckpointPublication(
+            remote_name=remote,
+            remote_url=endpoint,
+            checkpoint_ref=reference,
+            checkpoint_oid=oid,
+        )
+        cls._state_verify_remote(root, publication)
+        return publication
+
+    @classmethod
+    def git_read_worktree_checkpoint_publication(
+        cls,
+        repo_root: Path,
+        reference: str,
+        remote: str,
+    ) -> p.Result[p.Infra.GitWorktreeCheckpointPublication]:
+        """Read the exact checkpoint advertisement from its credential-free endpoint.
+
+        The receipt records the configured endpoint and advertised identity.
+        Recovery validates the captured content before publishing a local ref.
+        Reading preserves local references, index entries and working bytes.
+
+        Returns:
+            The advertised publication receipt or the original refusal.
+
+        """
+        try:
+            publication = cls._state_read_publication(repo_root, reference, remote)
+        except (GitCommandError, OSError, ValueError) as exc:
+            return r[p.Infra.GitWorktreeCheckpointPublication].fail(
+                str(exc), exception=exc
+            )
+        return r[p.Infra.GitWorktreeCheckpointPublication].ok(publication)
+
+    @classmethod
     def _state_verify_publication(
         cls,
         checkpoint: p.Infra.GitWorktreeStateCheckpoint,

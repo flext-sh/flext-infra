@@ -67,8 +67,19 @@ class TestsFlextInfraGitFetchWorktreeCheckpoint:
             index_path = source / index_path
         index = index_path.read_bytes()
 
+        refs = u.Tests.git_capture(source, "show-ref")
+        observed = tm.ok(
+            u.Infra.git_read_worktree_checkpoint_publication(
+                source, checkpoint.checkpoint_ref, publication.remote_name
+            )
+        )
+        tm.that(observed, eq=publication)
+        tm.that(u.Tests.git_capture(source, "show-ref"), eq=refs)
+        tm.that(index_path.read_bytes(), eq=index)
+        tm.that((source / "README.md").read_bytes(), eq=b"working\x00\xff")
+
         recovered = tm.ok(
-            u.Infra.git_fetch_worktree_checkpoint(checkpoint.snapshot, publication)
+            u.Infra.git_fetch_worktree_checkpoint(checkpoint.snapshot, observed)
         )
 
         tm.that(recovered, eq=checkpoint)
@@ -100,7 +111,7 @@ class TestsFlextInfraGitFetchWorktreeCheckpoint:
             f"reference={shlex.quote(publication.checkpoint_ref)}\n"
             f"head={shlex.quote(checkpoint.snapshot.head)}\n"
             'count=$(cat "$counter")\n'
-            'count=$((count + 1))\n'
+            "count=$((count + 1))\n"
             'printf "%s\\n" "$count" > "$counter"\n'
             'if [ "$count" -eq 2 ]; then\n'
             '  git --git-dir="$remote" update-ref "$reference" "$head"\n'
@@ -195,3 +206,57 @@ class TestsFlextInfraGitFetchWorktreeCheckpoint:
         tm.that(u.Tests.git_capture(source, "show-ref"), eq=refs)
         tm.that(index_path.read_bytes(), eq=index)
         tm.that((source / "README.md").read_bytes(), eq=working)
+
+    @c.Tests.MARK.parametrize(
+        ("conflict", "message"),
+        [
+            ("absent", "exactly one checkpoint"),
+            ("branch_ref", "dedicated non-branch Git reference"),
+            ("credentials", "must not embed credentials"),
+            ("push_endpoint", "one identical fetch and push endpoint"),
+        ],
+    )
+    def test_read_refuses_unproven_publications_without_changing_local_state(
+        self, tmp_path: Path, conflict: str, message: str
+    ) -> None:
+        """Remote identity failures preserve every local layer and reference."""
+        checkpoint, publication = self._published_checkpoint(tmp_path)
+        source = checkpoint.snapshot.repo_root
+        reference = checkpoint.checkpoint_ref
+        if conflict == "absent":
+            u.Tests.git_run(Path(publication.remote_url), "update-ref", "-d", reference)
+        elif conflict == "branch_ref":
+            reference = "refs/heads/forbidden"
+        elif conflict == "credentials":
+            u.Tests.git_run(
+                source,
+                "remote",
+                "set-url",
+                publication.remote_name,
+                "https://fixture:placeholder@example.invalid/fixture.git",
+            )
+        else:
+            u.Tests.git_run(
+                source,
+                "remote",
+                "set-url",
+                "--push",
+                publication.remote_name,
+                str(tmp_path / "different.git"),
+            )
+        refs = u.Tests.git_capture(source, "show-ref")
+        index_path = Path(
+            u.Tests.git_capture(source, "rev-parse", "--git-path", "index")
+        )
+        if not index_path.is_absolute():
+            index_path = source / index_path
+        index = index_path.read_bytes()
+
+        result = u.Infra.git_read_worktree_checkpoint_publication(
+            source, reference, publication.remote_name
+        )
+
+        tm.fail(result, has=message)
+        tm.that(u.Tests.git_capture(source, "show-ref"), eq=refs)
+        tm.that(index_path.read_bytes(), eq=index)
+        tm.that((source / "README.md").read_bytes(), eq=b"working\x00\xff")
