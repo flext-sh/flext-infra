@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     )
 
 
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager
 from typing import Literal, Protocol, Self, runtime_checkable
 
@@ -183,6 +183,12 @@ class FlextInfraProtocolsWorkspaceSnapshot:
             self,
             path: Path,
         ) -> Iterator[tuple[Path, list[str], list[str]]]: ...
+
+        def source_scope_inventory(
+            self,
+            directory: Path,
+            read: Callable[[Path], tuple[Path, ...]],
+        ) -> tuple[Path, ...]: ...
 
     @runtime_checkable
     class RopeProject(RopeModuleFinder, RopeSourceAccess, Protocol):
