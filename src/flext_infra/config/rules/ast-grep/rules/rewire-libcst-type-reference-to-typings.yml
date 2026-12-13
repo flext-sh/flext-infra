@@ -4,7 +4,7 @@
 # ValidationError): annotation positions read the typings alias
 # `t.Infra.SyntaxTree.<Name>` (a PEP 695 `type`), and runtime operands
 # (isinstance/issubclass) read the runtime class held by the syntax-tree lazy
-# entry, `FlextInfraSyntaxTree.<Name>`: the syntax tree is a heavy capability,
+# entry, `FlextInfraSyntaxTree.nodes.<Name>`: the syntax tree is a heavy capability,
 # so its runtime classes are a separate lazy export that no facade composes
 # (FLEXT ADR-018, no pre-discovery), named by capability (ADR-028 Decision 15)
 # and imported only by c/t/p/m/u implementation modules. Constructor and
@@ -115,10 +115,10 @@ rule:
 constraints:
   NAME:
     regex: "^[A-Z][A-Za-z0-9]*$"
-fix: FlextInfraSyntaxTree.$NAME
+fix: FlextInfraSyntaxTree.nodes.$NAME
 message: >-
   libcst class `cst.$NAME` as a runtime operand: read the runtime class
-  FlextInfraSyntaxTree.$NAME.
+  FlextInfraSyntaxTree.nodes.$NAME.
 ---
 id: rewire-typings-cst-runtime-operand-to-constants
 language: python
@@ -160,7 +160,7 @@ rule:
 constraints:
   NAME:
     regex: "^[A-Z][A-Za-z0-9]*$"
-fix: FlextInfraSyntaxTree.$NAME
+fix: FlextInfraSyntaxTree.nodes.$NAME
 message: >-
   Typings alias `t.Infra.SyntaxTree.$NAME` as a runtime operand: a `type` alias
-  is not a class; read the runtime class FlextInfraSyntaxTree.$NAME.
+  is not a class; read the runtime class FlextInfraSyntaxTree.nodes.$NAME.

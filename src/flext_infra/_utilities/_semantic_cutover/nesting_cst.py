@@ -375,7 +375,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
         declaration = next(
             item
             for item in wrapper.module.body
-            if isinstance(item, FlextInfraSyntaxTree.ClassDef)
+            if isinstance(item, FlextInfraSyntaxTree.nodes.ClassDef)
             and positions[item].start.line == node.lineno
         )
         member = declaration.body.body[0]
@@ -683,7 +683,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
             if Path(resource.real_path).name == "conftest.py"
             else frozenset(definitions),
             composition=not any(
-                isinstance(node, FlextInfraSyntaxTree.ClassDef)
+                isinstance(node, FlextInfraSyntaxTree.nodes.ClassDef)
                 and node.name.value == owner_name
                 for node in wrapper.module.body
             ),

@@ -66,7 +66,7 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBaseCst(
             return updated_node.with_changes(
                 bases=[
                     base.with_changes(value=cst.Name(self.owner))
-                    if isinstance(base.value, FlextInfraSyntaxTree.Name)
+                    if isinstance(base.value, FlextInfraSyntaxTree.nodes.Name)
                     and base.value.value == self.local
                     else base
                     for base in updated_node.bases
@@ -115,8 +115,10 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBaseCst(
             if (
                 self.depth
                 or original_node.relative
-                or isinstance(original_node.names, FlextInfraSyntaxTree.ImportStar)
-                or isinstance(updated_node.names, FlextInfraSyntaxTree.ImportStar)
+                or isinstance(
+                    original_node.names, FlextInfraSyntaxTree.nodes.ImportStar
+                )
+                or isinstance(updated_node.names, FlextInfraSyntaxTree.nodes.ImportStar)
                 or FlextInfraUtilitiesQualifiedNames.dotted_name(
                     original_node.module,
                 )
@@ -147,8 +149,8 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBaseCst(
             retained: list[t.Infra.SyntaxTree.ImportAlias] = []
             if isinstance(
                 original_node.names,
-                FlextInfraSyntaxTree.ImportStar,
-            ) or isinstance(updated_node.names, FlextInfraSyntaxTree.ImportStar):
+                FlextInfraSyntaxTree.nodes.ImportStar,
+            ) or isinstance(updated_node.names, FlextInfraSyntaxTree.nodes.ImportStar):
                 return []
             for original, updated in zip(
                 original_node.names,
@@ -161,7 +163,9 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBaseCst(
                         original.asname.name,
                     )
                     if original.asname is not None
-                    and isinstance(original.asname.name, FlextInfraSyntaxTree.Name)
+                    and isinstance(
+                        original.asname.name, FlextInfraSyntaxTree.nodes.Name
+                    )
                     else name
                 )
                 if name != self.imported or bound != self.local:
@@ -185,10 +189,10 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBaseCst(
             # implicit alias of its facade class for annotations to resolve.
             if (
                 self.depth
-                or not isinstance(original_node.target, FlextInfraSyntaxTree.Name)
+                or not isinstance(original_node.target, FlextInfraSyntaxTree.nodes.Name)
                 or original_node.target.value
                 != (self.local if self.local_rebound else self.imported)
-                or not isinstance(original_node.value, FlextInfraSyntaxTree.Name)
+                or not isinstance(original_node.value, FlextInfraSyntaxTree.nodes.Name)
                 or original_node.value.value != self.facade
             ):
                 return updated_node

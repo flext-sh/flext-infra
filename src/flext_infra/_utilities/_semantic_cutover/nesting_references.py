@@ -338,7 +338,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
                 TypeError: If unsupported import alias target.
 
             """
-            if not isinstance(asname.name, FlextInfraSyntaxTree.Name):
+            if not isinstance(asname.name, FlextInfraSyntaxTree.nodes.Name):
                 msg = f"unsupported import alias target: {type(asname.name).__name__}"
                 raise TypeError(msg)
             return asname.name.value
@@ -420,11 +420,11 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
         def visit_ImportFrom(self, node: t.Infra.SyntaxTree.ImportFrom) -> None:
 
             if (
-                isinstance(node.module, FlextInfraSyntaxTree.Name)
+                isinstance(node.module, FlextInfraSyntaxTree.nodes.Name)
                 and node.module.value == "__future__"
-                and not isinstance(node.names, FlextInfraSyntaxTree.ImportStar)
+                and not isinstance(node.names, FlextInfraSyntaxTree.nodes.ImportStar)
                 and any(
-                    isinstance(alias.name, FlextInfraSyntaxTree.Name)
+                    isinstance(alias.name, FlextInfraSyntaxTree.nodes.Name)
                     and alias.name.value == "annotations"
                     for alias in node.names
                 )
@@ -433,7 +433,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
             bindings = self.bindings_by_module.get(self._import_module(node), {})
             if not bindings:
                 return
-            if isinstance(node.names, FlextInfraSyntaxTree.ImportStar):
+            if isinstance(node.names, FlextInfraSyntaxTree.nodes.ImportStar):
                 self.wildcard_names.update(bindings)
 
         def _resolves_bare_after_nesting(
@@ -471,51 +471,75 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
                 node,
                 None,
             )
+            nodes = FlextInfraSyntaxTree.nodes
             while current is not None:
-                if isinstance(
-                    current,
-                    FlextInfraSyntaxTree.Annotation | FlextInfraSyntaxTree.TypeAlias,
-                ):
+                if isinstance(current, nodes.Annotation | nodes.TypeAlias):
                     in_annotation = True
-                elif isinstance(
-                    current,
-                    FlextInfraSyntaxTree.FunctionDef | FlextInfraSyntaxTree.Lambda,
-                ):
-                    # Decorators and defaults run in the enclosing scope; only
-                    # the body is a function scope. Annotations are tracked
-                    # separately because a nested class does not bind its name
-                    # for the undefined-name gate.
-                    if child is current.body or (
-                        in_annotation and self.future_annotations
-                    ):
-                        return False
-                elif isinstance(
-                    current,
-                    FlextInfraSyntaxTree.ListComp
-                    | FlextInfraSyntaxTree.SetComp
-                    | FlextInfraSyntaxTree.DictComp
-                    | FlextInfraSyntaxTree.GeneratorExp,
-                ):
-                    return False
-                elif (
-                    isinstance(current, FlextInfraSyntaxTree.ClassDef)
-                    and child is current.body
-                ):
-                    name = current.name.value
-                    if in_annotation and name in self.definitions:
-                        return False
-                    return name in self.definitions or name in set(
-                        self.definitions.values(),
+                else:
+                    verdict = self._enclosing_scope_verdict(
+                        current, child, in_annotation=in_annotation
                     )
-                elif isinstance(current, FlextInfraSyntaxTree.Module):
-                    # A moved module binding executes in the owner body.
-                    return (
-                        isinstance(child, FlextInfraSyntaxTree.BaseStatement)
-                        and self.member_name(child) in self.definitions
-                    )
+                    if verdict is not None:
+                        return verdict
                 child = current
                 current = self.get_metadata(ParentNodeProvider, current, None)
             return False
+
+        def _enclosing_scope_verdict(
+            self,
+            current: t.Infra.SyntaxTree.CSTNode,
+            child: t.Infra.SyntaxTree.CSTNode,
+            *,
+            in_annotation: bool,
+        ) -> bool | None:
+            """Decide the bare-name verdict at one enclosing node of the walk.
+
+            Returns:
+                The verdict when ``current`` decides the scope of the
+                reference that reached it through ``child``, else ``None`` to
+                keep walking outward.
+
+            """
+            nodes = FlextInfraSyntaxTree.nodes
+            if isinstance(current, nodes.FunctionDef | nodes.Lambda):
+                # Decorators and defaults run in the enclosing scope; only the
+                # body is a function scope. Annotations are tracked separately
+                # because a nested class does not bind its name for the
+                # undefined-name gate.
+                function_scope = child is current.body or (
+                    in_annotation and self.future_annotations
+                )
+                return False if function_scope else None
+            if isinstance(
+                current,
+                nodes.ListComp | nodes.SetComp | nodes.DictComp | nodes.GeneratorExp,
+            ):
+                return False
+            if isinstance(current, nodes.ClassDef) and child is current.body:
+                return self._class_body_keeps_bare_name(
+                    current.name.value, in_annotation=in_annotation
+                )
+            if isinstance(current, nodes.Module):
+                # A moved module binding executes in the owner body.
+                return (
+                    isinstance(child, nodes.BaseStatement)
+                    and self.member_name(child) in self.definitions
+                )
+            return None
+
+        def _class_body_keeps_bare_name(
+            self, name: str, *, in_annotation: bool
+        ) -> bool:
+            """Decide a reference that lands in the body of class ``name``.
+
+            Returns:
+                ``True`` when the class is the owner or a moved member and the
+                reference is not an annotation inside a class being nested.
+
+            """
+            if in_annotation and name in self.definitions:
+                return False
+            return name in self.definitions or name in set(self.definitions.values())
 
         def _single_binding(
             self,
@@ -528,19 +552,19 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
                 resolves to a type parameter or a non-binding shape.
 
             """
-            if not isinstance(original_node, FlextInfraSyntaxTree.BaseExpression):
+            if not isinstance(original_node, FlextInfraSyntaxTree.nodes.BaseExpression):
                 return None
             root = original_node
-            while isinstance(root, FlextInfraSyntaxTree.Attribute):
+            while isinstance(root, FlextInfraSyntaxTree.nodes.Attribute):
                 root = root.value
             if self._type_parameter_root(root):
                 return None
             current = self.get_metadata(ParentNodeProvider, original_node, None)
             while isinstance(
                 current,
-                FlextInfraSyntaxTree.Attribute
-                | FlextInfraSyntaxTree.ImportAlias
-                | FlextInfraSyntaxTree.AsName,
+                FlextInfraSyntaxTree.nodes.Attribute
+                | FlextInfraSyntaxTree.nodes.ImportAlias
+                | FlextInfraSyntaxTree.nodes.AsName,
             ):
                 current = self.get_metadata(ParentNodeProvider, current, None)
             if isinstance(current, FlextInfraSyntaxTree.IMPORT_TYPES):
@@ -571,7 +595,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
                 if lexical is None or not lexical[expression]:
                     msg = f"unresolved native wildcard nesting reference: {expression}"
                     raise ValueError(msg)
-            if actual is None and isinstance(root, FlextInfraSyntaxTree.Name):
+            if actual is None and isinstance(root, FlextInfraSyntaxTree.nodes.Name):
                 lexical = self.get_metadata(ScopeProvider, root, None)
                 if (
                     lexical is not None
@@ -585,7 +609,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
                     raise ValueError(msg)
 
         def _type_parameter_root(self, root: t.Infra.SyntaxTree.CSTNode) -> bool:
-            if not isinstance(root, FlextInfraSyntaxTree.Name):
+            if not isinstance(root, FlextInfraSyntaxTree.nodes.Name):
                 return False
             scope = self.get_metadata(ScopeProvider, root, None)
             # Native assignments distinguish type parameters from module aliases.
@@ -593,9 +617,9 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
                 isinstance(binding, Assignment)
                 and isinstance(
                     binding.node,
-                    FlextInfraSyntaxTree.TypeVar
-                    | FlextInfraSyntaxTree.TypeVarTuple
-                    | FlextInfraSyntaxTree.ParamSpec,
+                    FlextInfraSyntaxTree.nodes.TypeVar
+                    | FlextInfraSyntaxTree.nodes.TypeVarTuple
+                    | FlextInfraSyntaxTree.nodes.ParamSpec,
                 )
                 for binding in scope[root.value]
             )
@@ -616,18 +640,19 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
             if (
                 isinstance(
                     parent,
-                    FlextInfraSyntaxTree.ClassDef
-                    | FlextInfraSyntaxTree.FunctionDef
-                    | FlextInfraSyntaxTree.TypeAlias
-                    | FlextInfraSyntaxTree.TypeVar
-                    | FlextInfraSyntaxTree.TypeVarTuple
-                    | FlextInfraSyntaxTree.ParamSpec,
+                    FlextInfraSyntaxTree.nodes.ClassDef
+                    | FlextInfraSyntaxTree.nodes.FunctionDef
+                    | FlextInfraSyntaxTree.nodes.TypeAlias
+                    | FlextInfraSyntaxTree.nodes.TypeVar
+                    | FlextInfraSyntaxTree.nodes.TypeVarTuple
+                    | FlextInfraSyntaxTree.nodes.ParamSpec,
                 )
                 and parent.name is original_node
             ) or (
                 isinstance(
                     parent,
-                    FlextInfraSyntaxTree.AssignTarget | FlextInfraSyntaxTree.AnnAssign,
+                    FlextInfraSyntaxTree.nodes.AssignTarget
+                    | FlextInfraSyntaxTree.nodes.AnnAssign,
                 )
                 and parent.target is original_node
             ):
@@ -657,7 +682,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
             updated_node: t.Infra.SyntaxTree.ImportFrom,
         ) -> t.Infra.SyntaxTree.BaseSmallStatement | t.Infra.SyntaxTree.RemovalSentinel:
 
-            if isinstance(updated_node.names, FlextInfraSyntaxTree.ImportStar):
+            if isinstance(updated_node.names, FlextInfraSyntaxTree.nodes.ImportStar):
                 return updated_node
             aliases: list[t.Infra.SyntaxTree.ImportAlias] = []
             seen: set[tuple[str, str]] = set()
@@ -725,9 +750,9 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
 
         """
         targets: Sequence[t.Infra.SyntaxTree.BaseAssignTargetExpression] = ()
-        if isinstance(statement, FlextInfraSyntaxTree.AnnAssign):
+        if isinstance(statement, FlextInfraSyntaxTree.nodes.AnnAssign):
             targets = [statement.target]
-        elif isinstance(statement, FlextInfraSyntaxTree.Assign):
+        elif isinstance(statement, FlextInfraSyntaxTree.nodes.Assign):
             targets = [item.target for item in statement.targets]
         return tuple(targets)
 
@@ -742,19 +767,19 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
         if isinstance(node, FlextInfraSyntaxTree.DEFINITION_TYPES):
             return node.name.value
         if (
-            not isinstance(node, FlextInfraSyntaxTree.SimpleStatementLine)
+            not isinstance(node, FlextInfraSyntaxTree.nodes.SimpleStatementLine)
             or len(node.body) != 1
         ):
             return None
         statement = node.body[0]
-        if isinstance(statement, FlextInfraSyntaxTree.TypeAlias):
+        if isinstance(statement, FlextInfraSyntaxTree.nodes.TypeAlias):
             return statement.name.value
         targets = cls._assignment_targets(statement)
         if (
             len(targets) != 1
-            or not isinstance(targets[0], FlextInfraSyntaxTree.Name)
+            or not isinstance(targets[0], FlextInfraSyntaxTree.nodes.Name)
             or (
-                isinstance(statement, FlextInfraSyntaxTree.AnnAssign)
+                isinstance(statement, FlextInfraSyntaxTree.nodes.AnnAssign)
                 and statement.value is None
             )
         ):
