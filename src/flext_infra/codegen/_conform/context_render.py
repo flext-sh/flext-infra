@@ -295,10 +295,8 @@ class FlextInfraCodegenConformContextRender(FlextInfraCodegenConformPyprojectPol
             return r[p.Infra.MakeRenderContext].fail(str(exc), exception=exc)
         return r[p.Infra.MakeRenderContext].ok(
             m.Infra.MakeRenderContext.model_validate({
-                "pytest": (tooling.tools.pytest),
                 "release_verbs": (self._release_product_verbs(repository)),
                 "make": (codegen.make),
-                "timeout_exit_code": (c.Infra.PROCESS_TIMEOUT_EXIT_CODE),
                 "timeout_command": (c.Infra.TIMEOUT_COMMAND),
                 "timeout_kill_after_seconds": (c.Infra.TIMEOUT_KILL_AFTER_SECONDS),
                 "tooling_runtime": (tooling_runtime),
@@ -310,7 +308,6 @@ class FlextInfraCodegenConformContextRender(FlextInfraCodegenConformPyprojectPol
                 "ruff_delegated_rules": (delegated_rules),
                 "make_profile": (profile),
                 "workspace_cli_group": (c.Infra.CLI_GROUP_WORKSPACE),
-                "repository_root_rel": (self._repository_root_rel(workspace)),
                 "makefile_custom_include": (c.Infra.MAKEFILE_CUSTOM_INCLUDE),
                 "workspace_subprojects": (
                     tuple(item.path.as_posix() for item in workspace.subprojects)

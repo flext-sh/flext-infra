@@ -60,10 +60,6 @@ class FlextInfraModelsConfigContexts(FlextInfraModelsConfigRepository):
                 description="Declared package names and source roots for diagnostics"
             ),
         ]
-        pytest: Annotated[
-            FlextInfraModelsDepsToolConfig.PytestConfig,
-            m.Field(description="Typed pytest execution policy"),
-        ]
         environment_directory: Annotated[
             t.NonEmptyStr,
             m.Field(description="Runtime-root-local development environment"),
@@ -124,10 +120,6 @@ class FlextInfraModelsConfigContexts(FlextInfraModelsConfigRepository):
                     "only those present in the checkout"
                 ),
             ),
-        ]
-        repository_root_rel: Annotated[
-            t.NonEmptyStr,
-            m.Field(description="Relative workspace root path"),
         ]
         workspace_subprojects: Annotated[
             tuple[str, ...],
@@ -262,10 +254,6 @@ class FlextInfraModelsConfigContexts(FlextInfraModelsConfigRepository):
             t.NonEmptyStr,
             m.Field(description="CLI group that owns the workspace propagate route"),
         ]
-        timeout_exit_code: Annotated[
-            int,
-            m.Field(gt=0, description="Wall-time limiter timeout exit code"),
-        ]
         timeout_command: Annotated[
             t.NonEmptyStr,
             m.Field(description="Wall-time limiter executable"),
@@ -287,10 +275,6 @@ class FlextInfraModelsConfigContexts(FlextInfraModelsConfigRepository):
         make: Annotated[
             FlextInfraModelsConfigMake.MakeSpec,
             m.Field(description="Generated Make command contract"),
-        ]
-        timeout_exit_code: Annotated[
-            int,
-            m.Field(gt=0, description="Wall-time limiter timeout exit code"),
         ]
         timeout_command: Annotated[
             t.NonEmptyStr,
@@ -322,10 +306,6 @@ class FlextInfraModelsConfigContexts(FlextInfraModelsConfigRepository):
         ruff_delegated_rules: Annotated[
             t.StrTuple,
             m.Field(description="Native rules checked by elected canonical owners"),
-        ]
-        repository_root_rel: Annotated[
-            t.NonEmptyStr,
-            m.Field(description="Relative path to the declared workspace root"),
         ]
         makefile_custom_include: Annotated[
             str,

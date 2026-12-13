@@ -3229,8 +3229,8 @@ example the staged preview of `make check` loads the workspace layouts), so the 
 must not stop Git below the superproject; discovery from inside the member still ends
 at the member's own `.git`. A standalone checkout or linked worktree is its own
 `RUNTIME_ROOT`, so its ceiling stays at its own parent. The contract relies on
-`RUNTIME_ROOT` being a Git toplevel, which the renderer guarantees by rendering
-`REPOSITORY_ROOT_REL` as `.` (bead `flext-ce0q5`).
+`RUNTIME_ROOT` being a Git toplevel, which the generated runtime-root reader
+guarantees by resolving it with `git rev-parse --show-toplevel` (bead `flext-ce0q5`).
 
 An attached member remains governed by the superproject environment even when the
 superproject does not declare it as a native uv workspace member. Its own committed

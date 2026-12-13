@@ -1117,8 +1117,18 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         *,
         broken: bool,
     ) -> None:
-        """Public provisioning rejects borrowed runtimes before bootstrap or hooks."""
-        project, _ = u.Tests.render_make_environment(tmp_path, profile)
+        """Public provisioning rejects borrowed runtimes before bootstrap or hooks.
+
+        The workspace case renders the root that supplies flext-infra: a
+        member without a supplier is rejected earlier, by its own rule.
+        """
+        project, _ = u.Tests.render_make_environment(
+            tmp_path,
+            profile,
+            shape=u.Tests.MakeEnvironmentShape(project_name=c.Infra.PKG_ROOT)
+            if profile is c.Infra.MakeProfile.WORKSPACE
+            else None,
+        )
         environment = u.Infra.runtime_environment_dir(project)
         foreign = tmp_path / "foreign"
         if not broken:
