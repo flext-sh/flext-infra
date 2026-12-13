@@ -172,6 +172,11 @@ class FlextInfraProtocolsConfigContexts:
             ...
 
         @property
+        def provision_lock_path(self) -> t.NonEmptyStr:
+            """Host provision lock path relative to the per-user state home."""
+            ...
+
+        @property
         def mise_version(self) -> t.NonEmptyStr:
             """Declared mise release the running binary must match."""
             ...

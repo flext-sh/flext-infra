@@ -149,6 +149,14 @@ class FlextInfraModelsConfigContexts(FlextInfraModelsConfigRepository):
             t.NonEmptyStr,
             m.Field(description="Mise backend selector the mise.lock pin is read from"),
         ]
+        provision_lock_path: Annotated[
+            t.NonEmptyStr,
+            m.Field(
+                description=(
+                    "Host provision lock path relative to the per-user state home"
+                ),
+            ),
+        ]
         mise_version: Annotated[
             t.NonEmptyStr,
             m.Field(

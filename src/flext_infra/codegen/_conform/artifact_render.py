@@ -1132,6 +1132,10 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
                     tuple(item.path.as_posix() for item in workspace.subprojects)
                 ),
                 "uv_link_mode": (self.link_mode(target.repository, codegen.toolchain)),
+                "provision_lock_path": "/".join((
+                    *c.Infra.GATE_ADMISSION_STATE_PARTS,
+                    c.Infra.GATE_ADMISSION_PROVISION_LOCK,
+                )),
                 "mise_selector": (codegen.toolchain.mise_selector),
                 "mise_version": (codegen.toolchain.mise_version),
                 "mise_install_tools": ((

@@ -86,6 +86,8 @@ endif
 # The default phase is assigned before admission reads it, so a bare
 # `make check` is the primary form and never the gated check-full.
 CHECK_PHASE ?= primary
+# The per-user state home, derived exactly as the gate-admission owner does.
+override FLEXT_STATE_HOME := $(or $(XDG_STATE_HOME),$(HOME)/.local/state)
 ifeq ($(MAKELEVEL)$(filter {{ make.ci.value }},$({{ make.ci.variable }})),0)
 override ADMISSION_VERBS := $(or $(MAKECMDGOALS),$(.DEFAULT_GOAL),help)
 override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(filter mod,$(verb)),$(if $(strip $(RULES)$(LAWS)),mod,mod-full),$(verb)))
@@ -99,13 +101,21 @@ override ADMISSION_MAX_PROCESSES := {{ limits.max_processes }}
 endif
 {%- endfor %}
 {%- if make.admission.host_load_gate %}
-override ADMISSION_PRESSURE_FILE := $(or $(filter /%,$(XDG_STATE_HOME)),$(HOME)/.local/state)/{{ make.admission.pressure_file }}
+override ADMISSION_PRESSURE_FILE := $(FLEXT_STATE_HOME)/{{ make.admission.pressure_file }}
 ifneq ($(wildcard $(ADMISSION_PRESSURE_FILE)),)
 export FLEXT_GATE_ADMISSION_PRESSURE_FILE := $(ADMISSION_PRESSURE_FILE)
 endif
 {%- endif %}
 export PYTHON_CPU_COUNT := $(ADMISSION_MAX_PROCESSES)
 endif
+# Operator order 2026-12-13: one provisioning writer per host. setup and upg
+# hold the gate-admission state's provision lock for their whole operation;
+# a nested provisioning call (FLEXT_PROVISION_LOCK_HELD) runs inside the held
+# lock instead of waiting on itself. flock is the native util-linux/busybox
+# primitive, in the form both accept; its absence fails before any effect.
+override PROVISION_LOCK := $(FLEXT_STATE_HOME)/{{ provision_lock_path }}
+override PROVISION_LOCK_HELD = $(and $(findstring $(PROVISION_LOCK),$(FLEXT_PROVISION_LOCK_HELD)),$(findstring $(FLEXT_PROVISION_LOCK_HELD),$(PROVISION_LOCK)))
+override PROVISION_LOCKED = $(if $(PROVISION_LOCK_HELD),$(SELF_MAKE),lock='$(PROVISION_LOCK)'; if [ "$${lock#/}" = "$$lock" ]; then printf 'ERROR: the provision lock needs an absolute XDG_STATE_HOME or HOME; got %s\n' "$$lock" >&2; exit 2; fi; if ! command -v flock >/dev/null 2>&1; then printf 'ERROR: setup and upg serialize on flock from util-linux or busybox; it is not installed\n' >&2; exit 2; fi; mkdir -p "$${lock%/*}"; FLEXT_PROVISION_LOCK_HELD="$$lock" flock "$$lock" $(SELF_MAKE))
 # Operator order 2026-12-13: uv and Mise never run in parallel, in every context.
 override export UV_CONCURRENT_INSTALLS := 1
 override export UV_CONCURRENT_DOWNLOADS := 1
@@ -271,7 +281,7 @@ endif
 # When attached to a workspace (BOOTSTRAP_ROOT != PROJECT_ROOT), all verbs use
 # the workspace root so they share the workspace's .venv. Standalone checkouts
 # use the native uv workspace reader for non-setup/upg/help verbs.
-override BOOTSTRAP_VERBS := setup _setup_provision upg
+override BOOTSTRAP_VERBS := setup _setup_locked _setup_provision upg _upg_locked
 {% if not runtime_supplies_infra %}
 ifeq ($(PROJECT_ROOT),$(GIT_DISCOVERY_ROOT))
 # A member at its own Git root has no containing UV workspace to query.
@@ -678,8 +688,10 @@ override PROVISION_SIMULATED = $(strip $(foreach flag,n q t,$(findstring $(flag)
 # A fresh checkout is trusted before provisioning uses its Mise configuration.
 ifeq ($(PROJECT_ROOT),$(RUNTIME_ROOT))
 {% if runtime_supplies_infra %}
-.PHONY: _setup_trust _setup_provision
-_provision-setup: _setup_trust
+.PHONY: _setup_locked _setup_trust _setup_provision
+_provision-setup:
+	+@$(PROVISION_LOCKED) _setup_locked
+_setup_locked: _setup_trust
 	+@$(HOST_MISE_SCOPE) $(SELF_MAKE) _setup_provision
 _setup_trust: _builtin_require_workspace
 	+@set -eu; \
@@ -703,7 +715,10 @@ endif
 # operation to their physical workspace owner before resolving anything.
 ifeq ($(PROJECT_ROOT),$(RUNTIME_ROOT))
 {% if runtime_supplies_infra %}
-_provision-upg: _builtin_require_workspace _upg_toolchain
+.PHONY: _upg_locked
+_provision-upg:
+	+@$(PROVISION_LOCKED) _upg_locked
+_upg_locked: _builtin_require_workspace _upg_toolchain
 	+@$(SELF_MAKE) _upg_lifecycle
 {% endif %}
 else
