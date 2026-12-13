@@ -1022,9 +1022,10 @@ Infra:
       verbs:
       - name: setup
         description: Install from the frozen locks, synchronize the physical environment and configure local integrations. For editable FLEXT distributions, set FLEXT to the workspace that provides them. This option is local only.
-        arguments: [ FLEXT, RECREATE ]
+        arguments: [ FLEXT ]
       - name: upg
-        description: Resolve declared dependency and tool updates and publish their resolution metadata and locks.
+        description: Resolve declared dependency and tool updates and publish their resolution metadata and locks. Set UPG_PACKAGES to space-separated distribution names to upgrade only those packages.
+        arguments: [ UPG_PACKAGES ]
       - name: mod
         arguments: [ LAWS, RULES ]
         description: Refactor declared source structure through the shared pipeline and publish the complete coherent change; LAWS (ENFORCE ids) or RULES (rule ids) diagnose or repair one law (ADR-028 Decision 18 item 2).

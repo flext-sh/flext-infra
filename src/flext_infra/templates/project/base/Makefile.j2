@@ -775,20 +775,6 @@ _builtin-help:
 {{ submodule_setup_recipe("_builtin_setup_submodules", timeout_command, timeout_kill_after_seconds, make.submodule_timeout_seconds, make.submodule_jobs) }}
 _builtin_setup_submodules: _builtin_require_workspace
 
-# Native Mise, not a shell parser, resolves the declared locked self entry.
-.PHONY: _builtin_require_mise
-_builtin_require_mise:
-	@set -eu; \
-	if [ ! -f "$(RUNTIME_ROOT)/.mise.toml" ]; then \
-		printf 'ERROR: missing project mise config %s; run make check\n' "$(RUNTIME_ROOT)/.mise.toml" >&2; \
-		exit 2; \
-	fi; \
-	if [ ! -f "$(RUNTIME_ROOT)/mise.lock" ]; then \
-		printf 'ERROR: missing %s/mise.lock; run make upg\n' "$(RUNTIME_ROOT)" >&2; \
-		exit 2; \
-	fi; \
-	$(MISE) --version
-
 .PHONY: _builtin_require_interpreter
 _builtin_require_interpreter: _builtin_require_workspace
 # Documenting the interface (`make help`) must not require the interpreter it
