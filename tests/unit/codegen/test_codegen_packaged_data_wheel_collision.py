@@ -757,7 +757,9 @@ class TestsFlextInfraCodegenPackagedDataWheel:
                 TestsFlextInfraConformSupport.conform_in_workspace(request, workspace)
             )
             tm.ok((root / declared_file).is_file())
-            directory = Path(declared_file).parent.as_posix(…12 tokens truncated….toml_mapping(self._wheel_target(root)["sources"]).get(
+            directory = Path(declared_file).parent.as_posix()
+            tm.that(
+                u.Tests.toml_mapping(self._wheel_target(root)["sources"]).get(
                     directory
                 ),
                 eq=f"{project.package_name}/{directory}",
