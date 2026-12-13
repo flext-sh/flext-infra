@@ -172,6 +172,9 @@ $(PROJECT_FLEXT_INFRA) workspace authorize-environments --repository-root "$(PRO
 {% endif %}	"$$mise_reader" trust "{{ project_root }}/.mise.toml"; \
 {%- endmacro %}
 
+{#- Each lock operation is one parameterised define, expanded only through
+    `$(call ...)` with the reader as $(1) and the lock path or root as $(2);
+    no argument carries a comma. -#}
 {#- Syntax preflight of one committed TOML lock (a projection never
     merge-resolved by hand). The reader is the acquired Mise's own TOML parser
     (`mise fmt --stdin`), which depends on no lock, so even a corrupt mise.lock
@@ -179,18 +182,6 @@ $(PROJECT_FLEXT_INFRA) workspace authorize-environments --repository-root "$(PRO
     itself on an empty document; then exit 1 on the lock classifies it as
     invalid TOML: it is deleted so its native writer, which runs next in the
     same upgrade, regenerates it in full. Any other failure stops the upgrade. -#}
-{% macro toml_projection_preflight(reader, lock_path) -%}
-if [ -f {{ lock_path }} ]; then \
-		"{{ reader }}" fmt --stdin < /dev/null >/dev/null; \
-		if "{{ reader }}" fmt --stdin < {{ lock_path }} >/dev/null; then :; else \
-			lint_status=$$?; \
-			if [ "$$lint_status" -ne 1 ]; then exit "$$lint_status"; fi; \
-			printf 'upg: %s is not valid TOML; deleting it so its native writer regenerates it\n' {{ lock_path }}; \
-			rm -f {{ lock_path }}; \
-		fi; \
-	fi;
-{%- endmacro %}
-
 {#- Native Mise lock convergence for one lock root. `mise lock --upgrade` is
     the documented format migration (a version-3 lock becomes the current
     format) and recomputes every entry the checkout declares; on a converged
@@ -200,17 +191,39 @@ if [ -f {{ lock_path }} ]; then \
     single native `mise lock --bump` advances the declared requests. Mise owns
     checksums, URLs, platform tables and pruning, so no tool name is
     enumerated and no lock is read or repaired by this template. -#}
-{% macro mise_lock_changed(mise, lock_root, install_tools, mise_config_filename, platform_tools=none, bootstrap_root=none, mise_lock_filename="mise.lock") -%}
-{{ toml_projection_preflight(mise, lock_root ~ '/' ~ mise_lock_filename) }} \
-	"{{ mise }}" -C {{ lock_root }} lock --upgrade; \
-	if [ "$$("{{ mise }}" -C {{ lock_root }} lock --bump --dry-run --json)" != "[]" ]; then \
-		"{{ mise }}" -C {{ lock_root }} lock --bump; \
-		pending="$$("{{ mise }}" -C {{ lock_root }} lock --bump --dry-run --json)"; \
+{% macro mise_lock_defines(mise_lock_filename="mise.lock") -%}
+override define TOML_LOCK_PREFLIGHT
+if [ -f $(2) ]; then \
+		"$(1)" fmt --stdin < /dev/null >/dev/null; \
+		if "$(1)" fmt --stdin < $(2) >/dev/null; then :; else \
+			lint_status=$$?; \
+			if [ "$$lint_status" -ne 1 ]; then exit "$$lint_status"; fi; \
+			printf 'upg: %s is not valid TOML; deleting it so its native writer regenerates it\n' $(2); \
+			rm -f $(2); \
+		fi; \
+	fi;
+endef
+
+override define MISE_LOCK_CONVERGE
+$(call TOML_LOCK_PREFLIGHT,$(1),$(2)/{{ mise_lock_filename }}) \
+	"$(1)" -C $(2) lock --upgrade; \
+	if [ "$$("$(1)" -C $(2) lock --bump --dry-run --json)" != "[]" ]; then \
+		"$(1)" -C $(2) lock --bump; \
+		pending="$$("$(1)" -C $(2) lock --bump --dry-run --json)"; \
 		if [ "$$pending" != "[]" ]; then \
-			printf 'upg: %s: mise lock --bump left pending requests: %s\n' "{{ lock_root }}" "$$pending" >&2; \
+			printf 'upg: %s: mise lock --bump left pending requests: %s\n' "$(2)" "$$pending" >&2; \
 			exit 1; \
 		fi; \
 	fi;
+endef
+{%- endmacro %}
+
+{% macro toml_projection_preflight(reader, lock_path) -%}
+$(call TOML_LOCK_PREFLIGHT,{{ reader }},{{ lock_path }})
+{%- endmacro %}
+
+{% macro mise_lock_changed(mise, lock_root) -%}
+$(call MISE_LOCK_CONVERGE,{{ mise }},{{ lock_root }})
 {%- endmacro %}
 
 {#- Fleet lock publication. A member whose Mise manifest is byte-identical to
@@ -234,7 +247,7 @@ set -f; \
 			fi; \
 		else \
 			printf 'upg: %s: manifest differs from the root; resolving natively\n' "$$member"; \
-			{{ mise_lock_changed(mise, '"$$member"', none, mise_config_filename, none, none, mise_lock_filename) }} \
+			{{ mise_lock_changed(mise, '"$$member"') }} \
 		fi; \
 	done; \
 	set +f;
@@ -285,8 +298,7 @@ set -f; \
 	else bootstrap_git_status=$$?; fi;
 {%- endmacro %}
 
-{% macro tool_bootstrap_recipe(target, project_root, toolchain, install_tools, lifecycle, make, report_literal, report_relative_path) -%}
-{% set mise_selector = toolchain.mise_selector -%}
+{% macro mise_operation_defines(project_root, toolchain, install_tools) -%}
 # Shared native operations expand inside the caller's recipe and traps.
 override define MISE_ACQUISITION
 {{ mise_acquisition(project_root, toolchain) }}
@@ -304,6 +316,17 @@ override define MISE_INSTALL
 {{ mise_install(project_root, install_tools, locked=true, mise='"$$mise_reader"', platform_tools=toolchain.mise_platform_tools, credential_tools=toolchain.mise_credential_tools) }}
 endef
 
+override define MISE_STAGED_TRAP
+mise_stage=; bootstrap_status=0; \
+	trap 'bootstrap_status=$$?; trap - EXIT; \
+		$(MISE_STAGING_CLEANUP) \
+		exit "$${bootstrap_status}"' EXIT; \
+	trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM;
+endef
+{%- endmacro %}
+
+{% macro tool_bootstrap_recipe(target, project_root, toolchain, install_tools, lifecycle, make, report_literal, report_relative_path) -%}
+{% set mise_selector = toolchain.mise_selector -%}
 .PHONY: {{ target }}
 
 # The lifecycle invokes recursive make through mise, so preserve jobserver FDs.

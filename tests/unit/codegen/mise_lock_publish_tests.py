@@ -86,16 +86,15 @@ class TestsFlextInfraMiseLockPublish:
             shutil.copyfile(template_root / "base" / fragment, root / fragment)
         template = root / "publish.j2"
         template.write_text(
-            '{% from "tool_bootstrap_recipe.j2" import mise_lock_changed, '
-            "mise_lock_publish %}"
+            '{% from "tool_bootstrap_recipe.j2" import mise_lock_defines, '
+            "mise_lock_changed, mise_lock_publish %}"
             '{% from "submodule_setup_recipe.j2" import governed_checkouts %}'
             "PROJECT_ROOT := $(CURDIR)\n"
+            f"{{{{ mise_lock_defines('{c.Infra.MISE_LOCK_FILENAME}') }}}}\n"
             '{{ governed_checkouts("$(PROJECT_ROOT)") }}\n'
             "upg:\n"
             "\t+@set -eu; \\\n"
-            "\t{{ mise_lock_changed('\"' ~ mise ~ '\"', '\"$(PROJECT_ROOT)\"', "
-            f"none, '{c.Infra.MISE_TOML_FILENAME}', none, none, "
-            f"'{c.Infra.MISE_LOCK_FILENAME}') }}}} \\\n"
+            "\t{{ mise_lock_changed('\"' ~ mise ~ '\"', '\"$(PROJECT_ROOT)\"') }} \\\n"
             "\t{{ mise_lock_publish('\"' ~ mise ~ '\"', '$(PROJECT_ROOT)', "
             f"'{c.Infra.MISE_TOML_FILENAME}', '{c.Infra.MISE_LOCK_FILENAME}') }}}}\n",
             encoding=c.DEFAULT_ENCODING,

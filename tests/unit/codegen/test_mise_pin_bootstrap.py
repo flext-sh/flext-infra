@@ -783,8 +783,10 @@ class TestsFlextInfraMisePinBootstrap:
         template = tmp_path / "writer.j2"
         template.write_text(
             '{% from "tool_bootstrap_recipe.j2" import mise_acquisition, '
-            "mise_declared_reader, mise_lock_changed, mise_staging_cleanup %}"
+            "mise_declared_reader, mise_lock_changed, mise_lock_defines, "
+            "mise_staging_cleanup %}"
             "PROJECT_ROOT := $(CURDIR)\n"
+            "{{ mise_lock_defines() }}\n"
             "BOOTSTRAP_MISE := $(HOME)/.local/bin/mise\n"
             "upg:\n"
             "\t+@set -eu; \\\n"
@@ -794,9 +796,7 @@ class TestsFlextInfraMisePinBootstrap:
             '\t\texit "$${bootstrap_status}"\' EXIT; \\\n'
             '\t{{ mise_acquisition("$(PROJECT_ROOT)", toolchain) }} \\\n'
             '\t{{ mise_declared_reader("$(PROJECT_ROOT)", toolchain) }}\n'
-            "\t{{ mise_lock_changed('$$mise_reader', "
-            "'\"$(PROJECT_ROOT)\"', install_tools, "
-            f"'{c.Infra.MISE_TOML_FILENAME}') }}}}\n",
+            "\t{{ mise_lock_changed('$$mise_reader', '\"$(PROJECT_ROOT)\"') }}\n",
             encoding="utf-8",
         )
         recipe = tm.ok(

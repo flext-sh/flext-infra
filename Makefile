@@ -580,6 +580,37 @@ export MISE_LOCKED=1; \
 	"$$mise_reader" -C "$(PROJECT_ROOT)" install --yes "python" "github:jdx/mise" "uv" "github:direnv/direnv" "taplo" "aqua:ast-grep/ast-grep" "gitleaks" "aqua:boyter/scc" "github:qltysh/qlty" "github:kucherenko/jscpd" "github:microsoft/waza" "aqua:j178/prek" "gh" "github:marlon-costa-dc/beads" "github:rtk-ai/rtk";
 endef
 
+override define MISE_STAGED_TRAP
+mise_stage=; bootstrap_status=0; \
+	trap 'bootstrap_status=$$?; trap - EXIT; \
+		$(MISE_STAGING_CLEANUP) \
+		exit "$${bootstrap_status}"' EXIT; \
+	trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM;
+endef
+override define TOML_LOCK_PREFLIGHT
+if [ -f $(2) ]; then \
+		"$(1)" fmt --stdin < /dev/null >/dev/null; \
+		if "$(1)" fmt --stdin < $(2) >/dev/null; then :; else \
+			lint_status=$$?; \
+			if [ "$$lint_status" -ne 1 ]; then exit "$$lint_status"; fi; \
+			printf 'upg: %s is not valid TOML; deleting it so its native writer regenerates it\n' $(2); \
+			rm -f $(2); \
+		fi; \
+	fi;
+endef
+
+override define MISE_LOCK_CONVERGE
+$(call TOML_LOCK_PREFLIGHT,$(1),$(2)/mise.lock) \
+	"$(1)" -C $(2) lock --upgrade; \
+	if [ "$$("$(1)" -C $(2) lock --bump --dry-run --json)" != "[]" ]; then \
+		"$(1)" -C $(2) lock --bump; \
+		pending="$$("$(1)" -C $(2) lock --bump --dry-run --json)"; \
+		if [ "$$pending" != "[]" ]; then \
+			printf 'upg: %s: mise lock --bump left pending requests: %s\n' "$(2)" "$$pending" >&2; \
+			exit 1; \
+		fi; \
+	fi;
+endef
 .PHONY: _bootstrap_setup_tools
 
 # The lifecycle invokes recursive make through mise, so preserve jobserver FDs.
@@ -943,11 +974,7 @@ _setup_locked: _setup_trust
 	+@$(HOST_MISE_SCOPE) $(SELF_MAKE) _setup_provision
 _setup_trust: _builtin_require_workspace
 	+@set -eu; \
-	mise_stage=; bootstrap_status=0; \
-	trap 'bootstrap_status=$$?; trap - EXIT; \
-		$(MISE_STAGING_CLEANUP) \
-		exit "$${bootstrap_status}"' EXIT; \
-	trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM; \
+	$(MISE_STAGED_TRAP) \
 	$(MISE_ACQUISITION)
 _setup_provision: _bootstrap_setup_tools
 
@@ -1188,11 +1215,7 @@ _builtin_require_environment: _builtin_require_interpreter
 .PHONY: _upg_toolchain _upg_lifecycle
 _upg_toolchain: _builtin_require_workspace
 	+@set -eu; \
-	mise_stage=; bootstrap_status=0; \
-	trap 'bootstrap_status=$$?; trap - EXIT; \
-		$(MISE_STAGING_CLEANUP) \
-		exit "$${bootstrap_status}"' EXIT; \
-	trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM; \
+	$(MISE_STAGED_TRAP) \
 	$(MISE_NETWORK_ADMISSION) \
 	case " $(CUSTOM_DECLARED_TARGETS) " in \
 		*" pre-upg "*) $(SELF_MAKE) pre-upg ;; \
@@ -1207,33 +1230,8 @@ _upg_toolchain: _builtin_require_workspace
 	esac; \
 	"$$mise_reader" trust "$(PROJECT_ROOT)/.mise.toml"; \
 	uv_lock="$(RUNTIME_ROOT)/uv.lock"; \
-	if [ -f "$$uv_lock" ]; then \
-		"$$mise_reader" fmt --stdin < /dev/null >/dev/null; \
-		if "$$mise_reader" fmt --stdin < "$$uv_lock" >/dev/null; then :; else \
-			lint_status=$$?; \
-			if [ "$$lint_status" -ne 1 ]; then exit "$$lint_status"; fi; \
-			printf 'upg: %s is not valid TOML; deleting it so its native writer regenerates it\n' "$$uv_lock"; \
-			rm -f "$$uv_lock"; \
-		fi; \
-	fi; \
-	if [ -f "$(PROJECT_ROOT)"/mise.lock ]; then \
-		"$$mise_reader" fmt --stdin < /dev/null >/dev/null; \
-		if "$$mise_reader" fmt --stdin < "$(PROJECT_ROOT)"/mise.lock >/dev/null; then :; else \
-			lint_status=$$?; \
-			if [ "$$lint_status" -ne 1 ]; then exit "$$lint_status"; fi; \
-			printf 'upg: %s is not valid TOML; deleting it so its native writer regenerates it\n' "$(PROJECT_ROOT)"/mise.lock; \
-			rm -f "$(PROJECT_ROOT)"/mise.lock; \
-		fi; \
-	fi; \
-	"$$mise_reader" -C "$(PROJECT_ROOT)" lock --upgrade; \
-	if [ "$$("$$mise_reader" -C "$(PROJECT_ROOT)" lock --bump --dry-run --json)" != "[]" ]; then \
-		"$$mise_reader" -C "$(PROJECT_ROOT)" lock --bump; \
-		pending="$$("$$mise_reader" -C "$(PROJECT_ROOT)" lock --bump --dry-run --json)"; \
-		if [ "$$pending" != "[]" ]; then \
-			printf 'upg: %s: mise lock --bump left pending requests: %s\n' ""$(PROJECT_ROOT)"" "$$pending" >&2; \
-			exit 1; \
-		fi; \
-	fi; \
+	$(call TOML_LOCK_PREFLIGHT,$$mise_reader,"$$uv_lock") \
+	$(call MISE_LOCK_CONVERGE,$$mise_reader,"$(PROJECT_ROOT)") \
 	set -f; \
 	$(GOVERNED_CHECKOUTS); \
 	for checkout in $$checkouts; do \
@@ -1249,24 +1247,7 @@ _upg_toolchain: _builtin_require_workspace
 			fi; \
 		else \
 			printf 'upg: %s: manifest differs from the root; resolving natively\n' "$$member"; \
-			if [ -f "$$member"/mise.lock ]; then \
-		"$$mise_reader" fmt --stdin < /dev/null >/dev/null; \
-		if "$$mise_reader" fmt --stdin < "$$member"/mise.lock >/dev/null; then :; else \
-			lint_status=$$?; \
-			if [ "$$lint_status" -ne 1 ]; then exit "$$lint_status"; fi; \
-			printf 'upg: %s is not valid TOML; deleting it so its native writer regenerates it\n' "$$member"/mise.lock; \
-			rm -f "$$member"/mise.lock; \
-		fi; \
-	fi; \
-	"$$mise_reader" -C "$$member" lock --upgrade; \
-	if [ "$$("$$mise_reader" -C "$$member" lock --bump --dry-run --json)" != "[]" ]; then \
-		"$$mise_reader" -C "$$member" lock --bump; \
-		pending="$$("$$mise_reader" -C "$$member" lock --bump --dry-run --json)"; \
-		if [ "$$pending" != "[]" ]; then \
-			printf 'upg: %s: mise lock --bump left pending requests: %s\n' ""$$member"" "$$pending" >&2; \
-			exit 1; \
-		fi; \
-	fi; \
+			$(call MISE_LOCK_CONVERGE,$$mise_reader,"$$member") \
 		fi; \
 	done; \
 	set +f; \
