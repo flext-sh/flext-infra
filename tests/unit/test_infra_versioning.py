@@ -178,6 +178,36 @@ class TestsFlextInfraInfraVersioning:
         tm.fail(u.Infra.render_project_version("[project\n", "1.0.1"), has="invalid")
 
     @staticmethod
+    @c.Tests.MARK.parametrize("kind", ["editable", "virtual"])
+    def test_release_lock_plan_preserves_the_resolution(
+        tmp_path: Path, kind: str
+    ) -> None:
+        """Only the local root changes, including when a member shares its version."""
+        lock = tmp_path / c.Infra.UV_LOCK_FILENAME
+        member = (
+            '[[package]]\nname = "leaf"\nversion = "1.0.0"\n'
+            'source = { editable = "leaf" }\n'
+        )
+        root = (
+            '[[package]]\nname = "demo"\nversion = "1.0.0"\n'
+            f'source = {{ {kind} = "." }}\n'
+            'dependencies = [{ name = "leaf" }]\n'
+        )
+        original = member + root
+        lock.write_text(original, encoding="utf-8")
+        plan = tm.ok(u.Infra.release_lock_version_plan(tmp_path, "demo", "1.0.1"))
+        expected = member + root.replace('"1.0.0"', '"1.0.1"')
+        tm.that(plan.desired_content, eq=expected.encode())
+        tm.that(lock.read_text(encoding="utf-8"), eq=original)
+        tm.fail(
+            u.Infra.release_lock_version_plan(tmp_path, "leaf", "1.0.1"), has="root"
+        )
+        lock.write_text(original + root, encoding="utf-8")
+        tm.fail(
+            u.Infra.release_lock_version_plan(tmp_path, "demo", "1.0.1"), has="root"
+        )
+
+    @staticmethod
     def test_version_plan_publishes_through_shared_codegen_publisher(
         tmp_path: Path,
     ) -> None:

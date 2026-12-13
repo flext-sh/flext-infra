@@ -911,6 +911,13 @@ class TestsFlextInfraReleaseProtocol:
                 # flext-core caches the parsed pyproject per process; a warm cache
                 # holding the pre-stamp document must not leak into the projections.
                 tm.ok(u.Infra.read_project_metadata_result(workspace))
+                manifest = workspace / c.PYPROJECT_FILENAME
+                expected = tm.ok(
+                    u.Infra.render_project_version(
+                        manifest.read_text(encoding="utf-8"),
+                        c.Tests.RELEASE_VERSION_BASE,
+                    )
+                )
                 locks = tuple(
                     (workspace / name, (workspace / name).read_text(encoding="utf-8"))
                     for name in u.Tests.git_capture(
@@ -957,10 +964,31 @@ class TestsFlextInfraReleaseProtocol:
                         m.Cli.RunRequest(cwd=workspace),
                     ).map(lambda output: output.stdout.strip()),
                 )
-                tm.that(committed, has=[c.PYPROJECT_FILENAME, "docs/index.md"])
+                tm.that(manifest.read_text(encoding="utf-8"), eq=expected)
+                tm.that(
+                    committed,
+                    has=[
+                        c.PYPROJECT_FILENAME,
+                        c.Infra.UV_LOCK_FILENAME,
+                        "docs/index.md",
+                    ],
+                    lacks="Makefile",
+                )
                 for lock, before in locks:
-                    tm.that(lock.read_text(encoding="utf-8"), eq=before)
-                    tm.that(committed, lacks=lock.relative_to(workspace).as_posix())
+                    if lock == workspace / c.Infra.UV_LOCK_FILENAME:
+                        anchor = (
+                            f'name = "{c.Tests.WORKSPACE_PROJECT_NAME}"\nversion = '
+                        )
+                        expected_lock = before.replace(
+                            f'{anchor}"{c.Tests.RELEASE_VERSION_PRERELEASE}"',
+                            f'{anchor}"{c.Tests.RELEASE_VERSION_BASE}"',
+                            1,
+                        )
+                        tm.that(expected_lock, ne=before)
+                    else:
+                        expected_lock = before
+                        tm.that(committed, lacks=lock.relative_to(workspace).as_posix())
+                    tm.that(lock.read_text(encoding="utf-8"), eq=expected_lock)
                 tm.that(
                     (workspace / "docs" / "index.md").read_text(encoding="utf-8"),
                     has=f"- Version: `{c.Tests.RELEASE_VERSION_BASE}`",

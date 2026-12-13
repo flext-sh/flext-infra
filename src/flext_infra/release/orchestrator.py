@@ -7,10 +7,9 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Annotated, cast, override
+from typing import Annotated, override
 
 from flext_infra import c, m, p, r, t, u
-from flext_infra.codegen._conform import FlextInfraCodegenConformExecute
 from flext_infra.release import FlextInfraReleaseRelease
 
 
@@ -136,6 +135,44 @@ class FlextInfraReleaseOrchestrator(
             self.logger.info("release_version_pull_request", version=plan.value.next)
         return published
 
+    def _project_release_version(self, root: Path, version: str) -> p.Result[bool]:
+        """Publish the version, local lock identity and rendered docs together.
+
+        Releases must preserve the admitted dependencies and tooling. Full
+        conformance and dependency resolution belong to separate operations.
+
+        Returns:
+            The guarded publisher outcome or the original planning failure.
+
+        """
+        ports = self.codegen_conform_collaborators()
+        if ports is None:
+            return r[bool].fail("release requires the facade-wired docs planner")
+        metadata = u.Infra.read_project_metadata_result(root)
+        if metadata.failure:
+            return r[bool].from_failure(metadata)
+        name = metadata.value.project.name
+        manifest = u.Infra.project_version_plan(root, version)
+        if manifest.failure:
+            return r[bool].from_failure(manifest)
+        lock = u.Infra.release_lock_version_plan(root, name, version)
+        if lock.failure:
+            return r[bool].from_failure(lock)
+        planner = ports.docs_planner(
+            repository_root=root, projects=(name,), include_root=True
+        )
+        rendered = planner.prepare_bundle(declared_files=(manifest.value,)).flat_map(
+            planner.plan_files
+        )
+        if rendered.failure:
+            return r[bool].from_failure(rendered)
+        docs = tuple(
+            plan for plan in rendered.value if plan.path != manifest.value.path
+        )
+        return ports.file_publisher.publish_codegen_plans(
+            root, (manifest.value, lock.value, *docs)
+        ).map(lambda _: True)
+
     def _stamp_release(
         self,
         ctx: p.Infra.ReleasePhaseDispatchConfig,
@@ -143,30 +180,14 @@ class FlextInfraReleaseOrchestrator(
     ) -> p.Result[bool]:
         """Write the version SSOT, settle its projections, then the notes and body.
 
-        Ordering version -> generation -> notes makes each step a pure
-        function of the SSOT already on disk: generation settles pyproject.toml's
-        dependencies and every rendered projection (docs render the version),
-        and the packaged-project list the notes name is the settled tree's.
-        Locks remain unchanged; explicit ``make upg`` owns their resolution.
-        A rerun against an unchanged SSOT regenerates identical bytes.
-
         Returns:
             The resulting ``p.Result[bool]``.
 
         """
         root = ctx.repository_root
-        stamped = u.Infra.replace_project_version(root, plan.next)
+        stamped = self._project_release_version(root, plan.next)
         if stamped.failure:
             return stamped
-        settled = FlextInfraCodegenConformExecute.execute_request(
-            m.Infra.CodegenGenerateRequest(
-                root=root,
-                scope=c.Infra.CodegenConformScope.ALL,
-            ),
-            execution_context=cast(p.Infra.CodegenExecutionContext, self),
-        )
-        if settled.failure:
-            return r[bool].from_failure(settled)
         projects = u.Infra.resolve_projects(root, ctx.project_names)
         if projects.failure:
             return r[bool].from_failure(projects)
