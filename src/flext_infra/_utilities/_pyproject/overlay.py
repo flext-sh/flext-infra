@@ -380,6 +380,30 @@ class FlextInfraUtilitiesPyprojectOverlay:
             }
 
     @classmethod
+    def _repair_overlay_dev_provenance(
+        cls,
+        document: t.Cli.TomlDocument,
+    ) -> None:
+        """Repair inherited tags while untagged arrays keep their native trivia."""
+        requirements = FlextInfraUtilitiesPyprojectRequirements
+        groups = u.Cli.toml_table_child(document, c.Infra.DEPENDENCY_GROUPS)
+        if groups is None:
+            return
+        for group in (str(c.Infra.DEV), c.Infra.DependencyGroup.CODEGEN):
+            normalized_group = requirements.dependency_group_name(groups, str(group))
+            comments = u.Cli.toml_array_item_comments(groups, normalized_group)
+            if any(
+                comment.removeprefix("#").strip() == c.Infra.MEMBER_DEV_PROVENANCE
+                for comment in comments
+            ):
+                custom = requirements.read_dependency_group(groups, normalized_group)
+                cls.sync_member_dev_provenance(
+                    document,
+                    custom=custom,
+                    group=normalized_group,
+                )
+
+    @classmethod
     def overlay_preserved(
         cls,
         rendered: str,
@@ -449,23 +473,7 @@ class FlextInfraUtilitiesPyprojectOverlay:
         if document.failure:
             return r[str].from_failure(document)
         u.Cli.toml_sync_document_values(document.value, merged, prune=True)
-        # Repair only inherited tags; untagged arrays keep their native trivia.
-        requirements = FlextInfraUtilitiesPyprojectRequirements
-        groups = u.Cli.toml_table_child(document.value, c.Infra.DEPENDENCY_GROUPS)
-        if groups is not None:
-            for group in (str(c.Infra.DEV), c.Infra.DependencyGroup.CODEGEN):
-                group = requirements.dependency_group_name(groups, str(group))
-                comments = u.Cli.toml_array_item_comments(groups, group)
-                if any(
-                    comment.removeprefix("#").strip() == c.Infra.MEMBER_DEV_PROVENANCE
-                    for comment in comments
-                ):
-                    custom = requirements.read_dependency_group(groups, group)
-                    cls.sync_member_dev_provenance(
-                        document.value,
-                        custom=custom,
-                        group=group,
-                    )
+        cls._repair_overlay_dev_provenance(document.value)
         return r[str].ok(u.Cli.toml_dumps(document.value))
 
 
