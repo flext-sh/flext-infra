@@ -1,6 +1,6 @@
 # Durable Git state capture
 
-<!-- Revision 2026-11-28.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-12-13.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
 <!-- TOC START -->
 
@@ -69,11 +69,27 @@ additions are removed from the source index without attempting to restore a none
 HEAD path. Checkpoint references remain reachable after cleanup and lane retirement, so
 staged-only content survives Git garbage collection.
 
+Retirement callers pass `GitWorktreeRetirementRequest` to the existing cleanup
+operation's optional `retirement` argument. The request carries the registration
+source and the same ignored-file policy used for final removal. Under the source,
+save-destination and registration-source leases, cleanup verifies the checkpoint,
+live publication, saved commit and captured source, then consumes fresh retirement
+preflight before its first file or index effect. Registration must still identify an
+unlocked linked worktree. Every initialized nested repository, ignored path and
+private commit must satisfy the removal owner's existing preservation contract.
+Root changes outside the captured paths also refuse cleanup. The captured
+scope may still be dirty. An earlier public preflight is observational and cannot
+authorize cleanup after these conditions change. Ordinary scoped capture cleanup
+without `retirement` keeps its existing contract, including primary worktrees and
+unrelated files. Final removal still verifies the complete clean state.
+
 Transitions acquire the canonical Git-root codegen journal lease and use guarded
 physical file and symlink operations with per-entry content and identity checks.
 Cooperative writers must use that same lease. This is not an atomic filesystem
 transaction against arbitrary external writers; detected drift fails while the durable
 checkpoint remains available for recovery.
+The leases cover the selected roots. They do not lock the worktree registry or remote
+refs against writers that do not participate in those leases.
 
 The unscoped `git_copy_worktree_state` remains a copy primitive for existing generation
 transactions: it preflights a pristine sibling at the same HEAD and applies separate

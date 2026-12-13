@@ -249,6 +249,7 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
         accept_retained_ignored: bool = False,
         declared_ignored: Callable[[str], bool] | None = None,
         allow_dirty_root: bool = False,
+        cleanup_paths: tuple[Path, ...] | None = None,
     ) -> p.Result[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]]:
         """Inspect working bytes and nested repositories without index refresh.
 
@@ -279,12 +280,25 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
                     GIT_OPTIONAL_LOCKS=c.ParserBooleanToken.ZERO
                 ),
             ):
+                scoped_cleanup = (
+                    not relative and allow_dirty_root and cleanup_paths is not None
+                )
+                pathspecs = (
+                    tuple(
+                        f":(top,literal,exclude){path.as_posix()}"
+                        for path in cleanup_paths
+                    )
+                    if scoped_cleanup and cleanup_paths is not None
+                    else ()
+                )
                 dirty = repo.git.status(
                     "--porcelain",
                     "--untracked-files=all",
                     "--ignore-submodules=none",
+                    "--",
+                    *pathspecs,
                 )
-                if dirty and (relative or not allow_dirty_root):
+                if dirty and (relative or not allow_dirty_root or scoped_cleanup):
                     scope = "nested submodule" if relative else "worktree"
                     return r[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]].fail(
                         f"dirty {scope}: {root}"
@@ -336,11 +350,14 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
         accept_retained_ignored: bool = False,
         declared_ignored: Callable[[str], bool] | None = None,
         allow_dirty_root: bool = False,
+        cleanup_paths: tuple[Path, ...] | None = None,
     ) -> p.Result[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]]:
         """Inspect retirement guards without changing files, index or registration.
 
         A caller preparing a separately guarded dirty-state cleanup may inspect
-        its root with ``allow_dirty_root``. Nested dirty repositories, private
+        its root with ``allow_dirty_root``. With ``cleanup_paths``, only that
+        captured root scope may be dirty; other changes still refuse retirement.
+        Nested dirty repositories, private
         ignored bytes and unretained commits still refuse retirement. This
         inspection grants no discard authority. The removal operation always
         repeats the complete clean-state checks.
@@ -360,6 +377,7 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
                 accept_retained_ignored=accept_retained_ignored,
                 declared_ignored=declared_ignored,
                 allow_dirty_root=allow_dirty_root,
+                cleanup_paths=cleanup_paths,
             )
         except GitCommandError as exc:
             return receipts.fail(str(exc), exception=exc)
