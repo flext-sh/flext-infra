@@ -4,7 +4,7 @@ id: rewire-typings-cst-runtime-operand-to-constants
 valid:
   - |
     def leaf(node: t.Infra.SyntaxTree.Name) -> str: ...
-  - ok = isinstance(node, FlextInfraSyntaxTree.Name)
+  - ok = isinstance(node, FlextInfraSyntaxTree.nodes.Name)
 # `invalid` MUST match: a typings alias used as a runtime operand.
 invalid:
   - ok = isinstance(node, t.Infra.SyntaxTree.Name)

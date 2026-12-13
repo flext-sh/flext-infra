@@ -1,7 +1,9 @@
 id: rewire-typings-cst-runtime-operand-to-constants
 snapshots:
   "ok = isinstance(node, t.Infra.SyntaxTree.List | t.Infra.SyntaxTree.Tuple)":
-    fixed: ok = isinstance(node, FlextInfraSyntaxTree.List | t.Infra.SyntaxTree.Tuple)
+    fixed: >-
+      ok = isinstance(node, FlextInfraSyntaxTree.nodes.List |
+      t.Infra.SyntaxTree.Tuple)
     labels:
     - source: t.Infra.SyntaxTree.List
       style: primary
@@ -24,7 +26,7 @@ snapshots:
       start: 22
       end: 72
   "ok = isinstance(node, t.Infra.SyntaxTree.Name)":
-    fixed: ok = isinstance(node, FlextInfraSyntaxTree.Name)
+    fixed: ok = isinstance(node, FlextInfraSyntaxTree.nodes.Name)
     labels:
     - source: t.Infra.SyntaxTree.Name
       style: primary
