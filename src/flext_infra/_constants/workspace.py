@@ -140,6 +140,19 @@ class FlextInfraConstantsWorkspace:
         "setup.cfg",
     )
     "uv's ordinary project cache-key files, retained when keys are declared."
+    UV_TREE_CACHE_KEY_GLOBS: ClassVar[tuple[str, ...]] = (
+        "**/*[!c]",
+        "**/*[!y]c",
+        "**/*[!p]yc",
+        "**/*[!.]pyc",
+    )
+    """Every file of a keyed tree except Python bytecode (``*.pyc``).
+
+    uv's ``glob`` crate has no negation, so the four suffix classes spell
+    "not ending in ``.pyc``". A bare ``**`` also keys ``__pycache__``: every
+    import or pytest run that writes bytecode would make uv rebuild the
+    editable member on its next sync.
+    """
     HATCH_BUILD_TABLE: ClassVar[str] = "hatch.build"
     "Tool-relative pyproject table holding the Hatch build hooks and targets."
     UV_CACHE_KEYS_TABLE: ClassVar[str] = "uv.cache-keys"

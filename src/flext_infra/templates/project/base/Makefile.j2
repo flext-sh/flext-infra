@@ -1,5 +1,5 @@
 {% from "submodule_setup_recipe.j2" import governed_checkouts, submodule_setup_recipe -%}
-{% from "tool_bootstrap_recipe.j2" import tool_bootstrap_recipe, uv_lock_resolution, direnv_allow_governed, mise_declared_reader, toml_projection_preflight, mise_lock_changed, mise_lock_publish -%}
+{% from "tool_bootstrap_recipe.j2" import mise_operation_defines, mise_lock_defines, tool_bootstrap_recipe, uv_lock_resolution, direnv_allow_governed, mise_declared_reader, toml_projection_preflight, mise_lock_changed, mise_lock_publish -%}
 {% from "runtime_context_recipe.j2" import physical_file_reader, git_local_env_names, git_root_reader, bootstrap_root_reader, runtime_root_reader -%}
 {% set direnv_tool = toolchain.tools | selectattr("name", "equalto", "direnv") | first -%}
 {% set uv_tool = toolchain.tools | selectattr("name", "equalto", "uv") | first %}
@@ -62,6 +62,9 @@ override {{ make.ci.variable }} := {{ make.ci.pre_commit_value }}
 else ifeq ($(PREK_HOOK_STAGE),pre-push)
 override {{ make.ci.variable }} := {{ make.ci.local_value }}
 endif
+# The one CI predicate: nonempty only in the CI context. Deferred, so every
+# consumer reads the context variable as it stands at its own expansion.
+override IN_CI = $(filter {{ make.ci.value }},$({{ make.ci.variable }}))
 # A phase inherited from the caller's environment never selects the complete
 # check in a natively detected CI or hook context; check-full passes its phase
 # on the private submake's command line, which this does not touch.
@@ -88,7 +91,7 @@ endif
 CHECK_PHASE ?= primary
 # The per-user state home, derived exactly as the gate-admission owner does.
 override FLEXT_STATE_HOME := $(or $(XDG_STATE_HOME),$(HOME)/.local/state)
-ifeq ($(MAKELEVEL)$(filter {{ make.ci.value }},$({{ make.ci.variable }})),0)
+ifeq ($(MAKELEVEL)$(IN_CI),0)
 override ADMISSION_VERBS := $(or $(MAKECMDGOALS),$(.DEFAULT_GOAL),help)
 override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(filter mod,$(verb)),$(if $(strip $(RULES)$(LAWS)),mod,mod-full),$(verb)))
 override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(filter check,$(verb)),$(if $(filter primary,$(CHECK_PHASE))$(filter {{ make.ci.pre_commit_value }},$({{ make.ci.variable }})),check,check-full),$(verb)))
@@ -195,10 +198,8 @@ $(eval export GIT_CONFIG_KEY_$(GIT_CONFIG_ALLOW_INDEX))
 $(eval export GIT_CONFIG_VALUE_$(GIT_CONFIG_ALLOW_INDEX))
 
 # === SECTION: project identity (managed) ===
-# Source: config:dist / config:make_profile / config:repository_root_rel / config:uv_link_mode
-PROJECT_NAME := {{ dist }}
+# Source: config:make_profile
 MAKE_PROFILE := {{ make_profile }}
-REPOSITORY_ROOT_REL := {{ repository_root_rel }}
 # === SECTION: workspace subprojects (managed) ===
 # Source: config:workspace_subprojects (list), config:workspace_repositories (list)
 # Computed: traversal projects observed members; provisioning reads local .gitmodules.
@@ -211,21 +212,6 @@ WORKSPACE_SUBPROJECTS :={% for subproject in workspace_subprojects %} {{ subproj
 # unconsumed variable is ignored.
 export CHECK_PHASE MARKER
 PYTEST_REPORTS_DIR := {{ make.testmon_cache.reports_directory }}
-override PYTEST_RUN_TIMEOUT_SECONDS := {{ pytest.run_timeout_seconds }}
-override PYTEST_TERMINATION_GRACE_SECONDS := {{ pytest.termination_grace_seconds }}
-override PYTEST_TIMEOUT_EXIT_CODE := {{ timeout_exit_code }}
-override PYTEST_ENFORCEMENT_PLUGIN := {{ pytest.enforcement_plugin }}
-override PYTEST_PROGRESS_ARGS :={% for item in pytest.progress_args %} {{ item }}{% endfor %}
-override PYTEST_REPORT_ARGS :={% for item in pytest.report_args %} {{ item }}{% endfor %}
-override PYTEST_DIAG_ARGS :={% for item in pytest.diagnostic_args %} {{ item }}{% endfor %}
-override PYTEST_PARALLEL_WORKERS := {{ pytest.parallel_workers }}
-override PYTEST_PARALLEL_WORKER_MEMORY_GB := {{ pytest.parallel_worker_memory_gb }}
-override PYTEST_PARALLEL_DISTRIBUTION := {{ pytest.parallel_distribution }}
-override PYTEST_LOADSCOPE_REORDER := {{ pytest.loadscope_reorder | lower }}
-override PYTEST_PARALLEL_SCHEDULE_CHUNK := {{ pytest.parallel_schedule_chunk }}
-override PYTEST_PROFILE_SORT := {{ pytest.profile_sort }}
-override PYTEST_PROFILE_LIMIT := {{ pytest.profile_limit }}
-override PROCESS_TIMEOUT_COMMAND := {{ timeout_command }}
 override export FLEXT_PYTEST_REPORTS_RAW := $(value PYTEST_REPORTS_DIR)
 # End SECTION: public boundary
 
@@ -466,6 +452,8 @@ override UV_PROJECT_ENVIRONMENT := $(RUNTIME_VENV)
 override VIRTUAL_ENV := $(RUNTIME_VENV)
 override PATH := $(RUNTIME_BIN):$(SANITIZED_CALLER_PATH)
 unexport UV {{ make.native_environment_unset | join(" ") }}
+# Native tool invocations run without the same caller-owned variables.
+override NATIVE_ENV_UNSET := env{% for variable in make.native_environment_unset %} -u {{ variable }}{% endfor %}
 export FLEXT_INFRA_PYTHON UV_PROJECT_ENVIRONMENT VIRTUAL_ENV PATH RUNTIME_ROOT
 
 # Tool provisioning belongs to setup and upgrade, never to generation: upgrade
@@ -473,6 +461,8 @@ export FLEXT_INFRA_PYTHON UV_PROJECT_ENVIRONMENT VIRTUAL_ENV PATH RUNTIME_ROOT
 # so `make upg` acquires Mise, repairs and relocks the Mise locks, and installs
 # the locked toolchain (_upg_toolchain) before any stage resolves through it.
 TOOL_BOOTSTRAP_LIFECYCLE := _setup_native_prepare
+{{ mise_operation_defines("$(PROJECT_ROOT)", toolchain, mise_install_tools) }}
+{{ mise_lock_defines(mise_lock_filename) }}
 {{ tool_bootstrap_recipe("_bootstrap_setup_tools", "$(PROJECT_ROOT)", toolchain, mise_install_tools, "$(SELF_MAKE) $(TOOL_BOOTSTRAP_LIFECYCLE)", make, bootstrap_report_shell_literal, bootstrap_report_relative_path) }}
 _bootstrap_setup_tools: _builtin_require_workspace
 
@@ -508,7 +498,7 @@ INSTALL_RUNTIME_RECIPE = set -eu; \
 	mise_bin="$(MISE)"; \
 	$(RESOLVE_DESIRED_PYTHON); \
 	$(call TARGET_ENVIRONMENT,$(RUNTIME_VENV)); \
-	env{% for variable in make.native_environment_unset %} -u {{ variable }}{% endfor %} UV_PROJECT_ENVIRONMENT="$$install_environment" $(UV) sync --frozen --project "$(RUNTIME_ROOT)" --python "$$desired_python" --no-python-downloads $(SETUP_SYNC_ARGS); \
+	$(NATIVE_ENV_UNSET) UV_PROJECT_ENVIRONMENT="$$install_environment" $(UV) sync --frozen --project "$(RUNTIME_ROOT)" --python "$$desired_python" --no-python-downloads $(SETUP_SYNC_ARGS); \
 	if [ -n "$(strip $(FLEXT))" ]; then \
 		if [ "$({{ make.ci.variable }})" = "{{ make.ci.value }}" ]; then printf 'ERROR[setup] local editable sources are forbidden in CI\n' >&2; exit 2; fi; \
 		(cd "$(FLEXT)"; $(UV) pip install --no-config --python "$$install_python" --no-deps --link-mode {{ uv_link_mode }} --requirement "{{ bootstrap_requirements }}"); \
@@ -516,7 +506,7 @@ INSTALL_RUNTIME_RECIPE = set -eu; \
 		$(UV) pip install --python "$$install_python" --no-deps --link-mode {{ uv_link_mode }} --editable "$(RUNTIME_ROOT)"; \
 {%- endif %}
 	fi; \
-	PATH="$$(dirname "$$mise_bin"):$$PATH" env{% for variable in make.native_environment_unset %} -u {{ variable }}{% endfor %} $(INSTALL_FLEXT_INFRA) {{ workspace_cli_group }} flext-editable --repository-root "$(RUNTIME_ROOT)" --candidate-environment "$$install_environment"$(if $(strip $(FLEXT)), --flext-root "$(FLEXT)"); \
+	PATH="$$(dirname "$$mise_bin"):$$PATH" $(NATIVE_ENV_UNSET) $(INSTALL_FLEXT_INFRA) {{ workspace_cli_group }} flext-editable --repository-root "$(RUNTIME_ROOT)" --candidate-environment "$$install_environment"$(if $(strip $(FLEXT)), --flext-root "$(FLEXT)"); \
 	$(VERIFY_ENVIRONMENT); \
 	printf 'setup: %s synchronized with uv.lock\n' "$$install_target"
 
@@ -542,7 +532,7 @@ _builtin_require_workspace:
 # workspace or creating a dependency-resolution file during a runtime command.
 override UV_RUN = env -u VIRTUAL_ENV -u UV_PROJECT -u PROJECT_ROOT PATH="$(RUNTIME_BIN):$$PATH" PYTHONPATH="$(PROJECT_ROOT)/src" $(UV) run --directory "$(PROJECT_ROOT)" --no-project --python "$(RUNTIME_PYTHON)"
 # Native locked workspace membership owns control imports, never caller overlays.
-override PROJECT_INFRA_RUN = env{% for variable in make.native_environment_unset %} -u {{ variable }}{% endfor %} "$(FLEXT_INFRA_PYTHON)"
+override PROJECT_INFRA_RUN = $(NATIVE_ENV_UNSET) "$(FLEXT_INFRA_PYTHON)"
 override PROJECT_FLEXT_INFRA := $(PROJECT_INFRA_RUN) -m flext_infra
 override UV_UPGRADE_ARGS = $(if $(strip $(UPG_PACKAGES)),$(foreach package,$(UPG_PACKAGES),--upgrade-package $(package)),--upgrade)
 
@@ -551,15 +541,7 @@ override UV_UPGRADE_ARGS = $(if $(strip $(UPG_PACKAGES)),$(foreach package,$(UPG
 # Python compiles bytecode on first import (operator decision 2026-12-12).
 {% set setup_sync_arguments = ["--all-extras", "--all-groups", "--link-mode", uv_link_mode] %}
 {% if make_profile == "workspace" %}{% set setup_sync_arguments = setup_sync_arguments + ["--all-packages"] %}{% endif %}
-{% if toolchain.native_isolation -%}
-override SETUP_SYNC_ARGS := {{ (setup_sync_arguments + ["--no-editable"]) | join(" ") }}
-{% else -%}
-override SETUP_SYNC_ARGS := {{ setup_sync_arguments | join(" ") }}
-
-ifeq ($({{ make.ci.variable }}),{{ make.ci.value }})
-override SETUP_SYNC_ARGS := {{ (setup_sync_arguments + ["--no-editable"]) | join(" ") }}
-endif
-{%- endif %}
+override SETUP_SYNC_ARGS := {{ setup_sync_arguments | join(" ") }}{% if toolchain.native_isolation %} --no-editable{% else %}$(if $(IN_CI), --no-editable){% endif %}
 
 # Custom hooks are declared in CI too; load their selected physical Makefile.
 {{ makefile_custom_include.split()[0] }} $(CUSTOM_MAKEFILE_ESCAPED)
@@ -644,7 +626,7 @@ $({{ group }}_DISPATCH):
 {% if ns.active %}
 $({{ group }}_ACTIVATED): %: _builtin_require_provisioned
 	@printf '==> %s | project=%s | profile=%s\n' '$@' "$(PROJECT_ROOT)" '{{ make_profile }}'
-	+@$(if $(filter {{ make.ci.value }},$({{ make.ci.variable }})),$(MISE) -C "$(RUNTIME_ROOT)" exec -- $(SELF_MAKE) _activated-$@,$(DIRENV) exec "$(PROJECT_ROOT)" $(SELF_MAKE) _activated-$@)
+	+@$(if $(IN_CI),$(MISE) -C "$(RUNTIME_ROOT)" exec -- $(SELF_MAKE) _activated-$@,$(DIRENV) exec "$(PROJECT_ROOT)" $(SELF_MAKE) _activated-$@)
 .PHONY: $(addprefix _activated-,$({{ group }}_ACTIVATED))
 ifneq ($(strip $({{ group }}_DIRECT)),)
 $(addprefix _activated-,$({{ group }}_DIRECT)): _activated-%: _builtin-%
@@ -695,18 +677,14 @@ _setup_locked: _setup_trust
 	+@$(HOST_MISE_SCOPE) $(SELF_MAKE) _setup_provision
 _setup_trust: _builtin_require_workspace
 	+@set -eu; \
-	mise_stage=; bootstrap_status=0; \
-	trap 'bootstrap_status=$$?; trap - EXIT; \
-		$(MISE_STAGING_CLEANUP) \
-		exit "$${bootstrap_status}"' EXIT; \
-	trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM; \
+	$(MISE_STAGED_TRAP) \
 	$(MISE_ACQUISITION)
 _setup_provision: _bootstrap_setup_tools
 {% endif %}
 else
 _provision-setup: _builtin_require_workspace
 	+@"$(SELF_MAKE_EXECUTABLE)" --no-print-directory -C "$(RUNTIME_ROOT)" -f "$(RUNTIME_ROOT)/Makefile" setup
-	@$(if $(filter {{ make.ci.value }},$({{ make.ci.variable }})),:,$(DIRENV) allow "$(PROJECT_ROOT)")
+	@$(if $(IN_CI),:,$(DIRENV) allow "$(PROJECT_ROOT)")
 endif
 
 # Upgrade relocks Mise and provisions the locked toolchain, then resolves
@@ -756,15 +734,16 @@ _setup_lifecycle: _builtin_require_workspace
 		{{ make.ci.value }}:*) ;; \
 		*" pre-setup "*) $(SELF_MAKE) pre-setup ;; \
 	esac; \
-	$(if $(filter {{ make.ci.value }},$({{ make.ci.variable }})),,{{ direnv_allow_governed() }};) \
-	$(if $(filter {{ make.ci.value }},$({{ make.ci.variable }})),$(SELF_MAKE) _setup_activated,$(DIRENV) exec "$(PROJECT_ROOT)" $(SELF_MAKE) _setup_activated)
+	$(if $(IN_CI),,{{ direnv_allow_governed() }};) \
+	$(if $(IN_CI),$(SELF_MAKE) _setup_activated,$(DIRENV) exec "$(PROJECT_ROOT)" $(SELF_MAKE) _setup_activated)
 
 # Setup installs UV's frozen resolution; Mise completes missing native tool
 # pins during provisioning. Required input and installation failures terminate
 # immediately. Generation and upgrade own their respective repairs. Quality gates
 # remain separate operations and no failure selects another producer or source.
 .PHONY: _setup_activated
-# Check owns quality verdicts after provisioning.
+# Setup never generates or mutates project source: check owns source
+# generation and quality verdicts after provisioning.
 _setup_activated:
 	+@set -eu; \
 	case " $(CUSTOM_DECLARED_TARGETS) " in \
@@ -813,20 +792,11 @@ endif
 # provisions before its verbs.
 .PHONY: _builtin_require_provisioned
 _builtin_require_provisioned: _builtin_require_workspace
-	+@$(if $(filter {{ make.ci.value }},$({{ make.ci.variable }})),:,if [ ! -x "$(RUNTIME_PYTHON)" ]; then $(SELF_MAKE) setup; fi)
+	+@$(if $(IN_CI),:,if [ ! -x "$(RUNTIME_PYTHON)" ]; then $(SELF_MAKE) setup; fi)
 
 # Operation prerequisites require only this checkout's physical interpreter.
 # The check engine's runtime-integrity gate owns environment provenance.
 _builtin_require_environment: _builtin_require_interpreter
-
-# === SECTION: setup environment (managed) ===
-# Source: computed (MAKE_PROFILE routing)
-# Setup provisions tooling and the native project's declared dependencies.
-# It never generates or mutates project source; `make check` owns source generation.
-# The lifecycle above owns the single native toolchain installation.
-# Attached members delegate publicly before entering it; there is no second
-# private installer or alternative source-selection pipeline.
-# End SECTION: setup environment
 
 # Upgrade always cures, even when the tree, environment or locks are broken
 # (tracker memories operator-ruling-2026-10-02-repair-never-deadlocks and
@@ -869,11 +839,7 @@ _builtin_require_environment: _builtin_require_interpreter
 .PHONY: _upg_toolchain _upg_lifecycle
 _upg_toolchain: _builtin_require_workspace
 	+@set -eu; \
-	mise_stage=; bootstrap_status=0; \
-	trap 'bootstrap_status=$$?; trap - EXIT; \
-		$(MISE_STAGING_CLEANUP) \
-		exit "$${bootstrap_status}"' EXIT; \
-	trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM; \
+	$(MISE_STAGED_TRAP) \
 	$(MISE_NETWORK_ADMISSION) \
 	case " $(CUSTOM_DECLARED_TARGETS) " in \
 		*" pre-upg "*) $(SELF_MAKE) pre-upg ;; \
@@ -882,7 +848,7 @@ _upg_toolchain: _builtin_require_workspace
 	{{ mise_declared_reader("$(PROJECT_ROOT)", toolchain) }}
 	uv_lock="$(RUNTIME_ROOT)/{{ uv_lock_filename }}"; \
 	{{ toml_projection_preflight('$$mise_reader', '"$$uv_lock"') }} \
-	{{ mise_lock_changed('$$mise_reader', '"$(PROJECT_ROOT)"', mise_install_tools, mise_config_filename, toolchain.mise_platform_tools, '"$(PROJECT_ROOT)"', mise_lock_filename) }} \
+	{{ mise_lock_changed('$$mise_reader', '"$(PROJECT_ROOT)"') }} \
 	{{ mise_lock_publish('$$mise_reader', '$(PROJECT_ROOT)', mise_config_filename, mise_lock_filename) }} \
 	$(MISE_INSTALL) \
 	printf 'upg: locks classified, Mise locks current, locked toolchain provisioned\n'
@@ -917,7 +883,7 @@ _upg_lifecycle:
 	case " $(CUSTOM_DECLARED_TARGETS) " in \
 		*" post-upg "*) $(SELF_MAKE) post-upg ;; \
 	esac; \
-	$(if $(filter {{ make.ci.value }},$({{ make.ci.variable }})),:,PATH="$$(dirname "$$mise_bin"):$$PATH" {{ direnv_allow_governed() }})
+	$(if $(IN_CI),:,PATH="$$(dirname "$$mise_bin"):$$PATH" {{ direnv_allow_governed() }})
 
 # Lock resolves a changed dependency declaration (a newly declared requirement)
 # into the UV locks and keeps every pin they already hold; only upg moves a pin.
@@ -1024,7 +990,7 @@ _builtin_gen_all: _builtin_require_interpreter
 		if [ "$$root" != "$(PROJECT_ROOT)" ] || [ "$(strip $({{ make.ci.variable }}))" = "{{ make.ci.value }}" ] || [ -n "$${FLEXT_INFRA_CHECK_CONVERGE:-}" ]; then scope=self; fi; \
 		$(if $(GEN_PROFILE),FLEXT_INFRA_PROFILE=$(GEN_PROFILE) ,)FLEXT_INFRA_PROFILE_OUTPUT="$$root/{{ make.generation_profile_path }}" $(PROJECT_FLEXT_INFRA) codegen generate --root "$$root" --scope "$$scope"; \
 	fi; \
-	$(if $(filter {{ make.ci.value }},$({{ make.ci.variable }})),:,{{ direnv_allow_governed() }})
+	$(if $(IN_CI),:,{{ direnv_allow_governed() }})
 
 # Structural rewrites run one theme at a time (ADR-028 Decision 18 item 2):
 # LAWS selects ENFORCE law ids. One RULES id selects a concrete owner; multiple

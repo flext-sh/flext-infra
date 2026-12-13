@@ -476,6 +476,7 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
                 exports={},
                 bindings={},
                 initializer_aliases={},
+                provider_aliases={},
                 receiver_bindings={},
                 facade_paths={},
                 pyproject_texts={},

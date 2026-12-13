@@ -69,11 +69,6 @@ class FlextInfraProtocolsConfigContexts:
             ...
 
         @property
-        def pytest(self) -> FlextInfraProtocolsDepsToolConfig.PytestConfig:
-            """Typed pytest execution policy."""
-            ...
-
-        @property
         def environment_directory(self) -> t.NonEmptyStr:
             """Runtime-root-local development environment."""
             ...
@@ -140,11 +135,6 @@ class FlextInfraProtocolsConfigContexts:
             Configured analyzer directories; the Makefile keeps only those present
             in the checkout.
             """
-            ...
-
-        @property
-        def repository_root_rel(self) -> t.NonEmptyStr:
-            """Relative workspace root path."""
             ...
 
         @property
@@ -264,11 +254,6 @@ class FlextInfraProtocolsConfigContexts:
             ...
 
         @property
-        def timeout_exit_code(self) -> int:
-            """Wall-time limiter timeout exit code."""
-            ...
-
-        @property
         def timeout_command(self) -> t.NonEmptyStr:
             """Wall-time limiter executable."""
             ...
@@ -290,11 +275,6 @@ class FlextInfraProtocolsConfigContexts:
         @property
         def make(self) -> FlextInfraProtocolsConfigMake.MakeSpec:
             """Generated Make command contract."""
-            ...
-
-        @property
-        def timeout_exit_code(self) -> int:
-            """Wall-time limiter timeout exit code."""
             ...
 
         @property
@@ -337,11 +317,6 @@ class FlextInfraProtocolsConfigContexts:
         @property
         def ruff_delegated_rules(self) -> t.StrTuple:
             """Native rules checked by elected canonical owners."""
-            ...
-
-        @property
-        def repository_root_rel(self) -> t.NonEmptyStr:
-            """Relative path to the declared workspace root."""
             ...
 
         @property
