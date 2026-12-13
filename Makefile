@@ -41,8 +41,8 @@ endif
 # Source: config:make.admission (ADR-032 host admission and run limits)
 # On the shared host (never on a CI runner) PYTHON_CPU_COUNT sizes Python
 # worker pools to max_processes CPUs. Operator order 2026-12-08: no verb,
-# recipe or $(shell) is ever wrapped in `systemd-run --user`; wrapping one is
-# a grave offense, so this section owns no SHELL or .SHELLFLAGS override. No
+# recipe or $(shell) is ever wrapped in a transient service or scope launcher;
+# wrapping one is a grave offense, so this section owns no SHELL or .SHELLFLAGS override. No
 # verb refuses on load: heavy routes wait in the per-host FIFO gate queue
 # (ADR-032), pointed at the ADR-0044 host pressure snapshot when it exists, and
 # every other verb always starts; a mod without RULES or LAWS is the full form,
