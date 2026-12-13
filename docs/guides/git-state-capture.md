@@ -12,7 +12,12 @@
 `u.Infra` owns scoped WIP capture. Callers select literal repository-relative paths in
 `m.Infra.GitWorktreeStateRequest`; directories include their tracked and nonignored
 untracked descendants. An empty path tuple captures nothing. Nested repositories retain
-independent capture ownership.
+independent capture ownership. A nested repository the parent does not declare is
+already independently captured when it has no index, working or untracked changes and
+its HEAD is reachable from a remote-tracking ref of its own `origin`; the parent capture
+leaves it out entirely, so no checkpoint tree, apply or cleanup touches it. Any other
+nested repository (dirty, without `origin`, or with HEAD unreachable from it) fails the
+capture until it is captured independently.
 
 `git_is_inside_work_tree` asks native `rev-parse --is-inside-work-tree` at the
 requested directory. Discovering its repository does not make Git control storage
