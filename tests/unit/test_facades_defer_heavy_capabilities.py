@@ -62,6 +62,19 @@ class TestsFlextInfraFacadesDeferHeavyCapabilities:
         )
         tm.that(self._run(script), eq="[]\n")
 
+    def test_installed_pytest_plugin_keeps_utilities_facade_unloaded(self) -> None:
+        """Loading the native plugin registration leaves the facade untouched."""
+        name = u.Infra.pytest_plugin_name(u.Infra.pytest_addoption.__module__)
+        script = (
+            "import sys\n"
+            "from importlib.metadata import entry_points\n"
+            f"plugin, = entry_points(name={name!r},"
+            f" group={c.Infra.PYTEST_PLUGIN_ENTRY_POINT_GROUP!r})\n"
+            "plugin.load()\n"
+            "print('flext_infra.utilities' in sys.modules)\n"
+        )
+        tm.that(self._run(script), eq="False\n")
+
     def test_libcst_lazy_entry_resolves_the_library_objects(self) -> None:
         """First access loads libcst; aliases and operands are its own classes."""
         script = (

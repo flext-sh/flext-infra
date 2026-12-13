@@ -106,7 +106,7 @@ class TestsFlextInfraMarkdownModule:
                     "-p",
                     config.Infra.tooling.tools.pytest.enforcement_plugin,
                     "-p",
-                    "flext_infra._pytest.collection",
+                    u.Infra.pytest_plugin_name(u.Infra.pytest_addoption.__module__),
                 ),
                 m.Cli.RunRequest(
                     check=False,

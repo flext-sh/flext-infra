@@ -9,12 +9,31 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from importlib.metadata import entry_points
+
 import pytest
 from flext_core import FlextTypingNativeExport
+
+from flext_infra import c
 
 
 class FlextInfraUtilitiesPytest:
     """pytest functions published under ``u.Infra.Pytest``."""
+
+    @staticmethod
+    def pytest_plugin_name(module: str) -> str:
+        """Resolve a module's unique installed pytest entry-point name.
+
+        Returns:
+            The name pytest accepts through its native plugin loader.
+
+        """
+        (plugin,) = (
+            entry
+            for entry in entry_points(group=c.Infra.PYTEST_PLUGIN_ENTRY_POINT_GROUP)
+            if entry.module == module
+        )
+        return plugin.name
 
     class Pytest:
         """pytest functions; flext-tests inherits them.
