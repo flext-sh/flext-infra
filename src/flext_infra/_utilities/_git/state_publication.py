@@ -51,6 +51,26 @@ class FlextInfraUtilitiesGitStatePublication(
         )
 
     @classmethod
+    def _state_verify_remote(
+        cls,
+        root: Path,
+        publication: p.Infra.GitWorktreeCheckpointPublication,
+    ) -> None:
+        if (
+            cls._state_remote_url(root, publication.remote_name)
+            != publication.remote_url
+        ):
+            msg = "checkpoint remote endpoint changed since publication"
+            raise ValueError(msg)
+        if cls._state_advertised(
+            root, publication.remote_name, publication.checkpoint_ref
+        ).splitlines() != [
+            f"{publication.checkpoint_oid}\t{publication.checkpoint_ref}"
+        ]:
+            msg = "remote no longer advertises the retained checkpoint"
+            raise ValueError(msg)
+
+    @classmethod
     def _state_verify_publication(
         cls,
         checkpoint: p.Infra.GitWorktreeStateCheckpoint,
@@ -63,22 +83,7 @@ class FlextInfraUtilitiesGitStatePublication(
         ):
             msg = "publication receipt belongs to a different checkpoint"
             raise ValueError(msg)
-        root = checkpoint.snapshot.repo_root
-        if (
-            cls._state_remote_url(root, publication.remote_name)
-            != publication.remote_url
-        ):
-            msg = "checkpoint remote endpoint changed since publication"
-            raise ValueError(msg)
-        if cls._state_advertised(
-            root,
-            publication.remote_name,
-            checkpoint.checkpoint_ref,
-        ).splitlines() != [
-            f"{checkpoint.worktree_commit}\t{checkpoint.checkpoint_ref}",
-        ]:
-            msg = "remote no longer advertises the retained checkpoint"
-            raise ValueError(msg)
+        cls._state_verify_remote(checkpoint.snapshot.repo_root, publication)
 
     @classmethod
     def _state_publish(
@@ -112,6 +117,63 @@ class FlextInfraUtilitiesGitStatePublication(
             )
         cls._state_verify_publication(checkpoint, publication)
         return publication
+
+    @classmethod
+    def git_fetch_worktree_checkpoint(
+        cls,
+        snapshot: p.Infra.GitWorktreeStateSnapshot,
+        publication: p.Infra.GitWorktreeCheckpointPublication,
+    ) -> p.Result[p.Infra.GitWorktreeStateCheckpoint]:
+        """Recover a retained checkpoint ref after proving its exact captured content.
+
+        Fetching objects leaves source files and index intact. The reference is
+        created by compare-and-swap only after native checkpoint validation.
+        An existing reference must already identify the retained object.
+
+        Returns:
+            The authenticated checkpoint or the original refusal.
+
+        """
+        result = r[p.Infra.GitWorktreeStateCheckpoint]
+        root = snapshot.repo_root
+        reference = publication.checkpoint_ref
+        oid = publication.checkpoint_oid
+        try:
+            with cls.state_leases((root,)):
+                cls._state_require_original(snapshot)
+                cls._state_checkpoint_reference(root, reference)
+                cls._state_verify_remote(root, publication)
+                repo = cls._repo(root)
+                local = {
+                    name: value
+                    for name, _, value in (
+                        line.partition("\t")
+                        for line in repo.git.for_each_ref(
+                            "--format=%(refname)%09%(objectname)", reference
+                        ).splitlines()
+                    )
+                }
+                if reference in local and local[reference] != oid:
+                    msg = "local checkpoint reference belongs to a different capture"
+                    raise ValueError(msg)
+                repo.git.fetch(
+                    "--no-tags",
+                    "--no-prune",
+                    "--recurse-submodules=no",
+                    "--no-write-fetch-head",
+                    "--refmap=",
+                    publication.remote_name,
+                    reference,
+                )
+                checkpoint = cls._state_checkpoint_at(snapshot, reference, oid)
+                cls._state_validate_checkpoint_content(checkpoint)
+                cls._state_require_original(snapshot)
+                if reference not in local:
+                    repo.git.update_ref("--no-deref", reference, oid, "")
+                cls._state_verify_publication(checkpoint, publication)
+        except (GitCommandError, OSError, ValueError) as exc:
+            return result.fail(str(exc), exception=exc)
+        return result.ok(checkpoint)
 
     @classmethod
     def git_publish_worktree_checkpoint(
