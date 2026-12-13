@@ -146,9 +146,6 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
                     "make_profile": make_profile,
                     "repository_branch": repository_branch,
                     "ci_trigger_branches": ci_trigger_branches,
-                    "tool_cache_refresh_cron": (
-                        codegen.branch_policy.tool_cache_refresh_cron
-                    ),
                     "system_packages": overrides.system_packages,
                     "packages_read": overrides.packages_read,
                     "docs_site_publish": overrides.docs_site_publish,

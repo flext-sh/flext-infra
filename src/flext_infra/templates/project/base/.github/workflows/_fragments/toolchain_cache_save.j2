@@ -1,9 +1,9 @@
 {% from "_fragments/toolchain_cache_paths.j2" import cache_scopes, cache_prefix, cache_paths with context %}
 {#- Cache lifecycle (operator order 2026-12-13): every run saves, pruned to
     what the next run needs, and never accumulates superseded entries.
-    - Mise and tool caches are lock-keyed and written by the scheduled or
-      dispatched CI on the integration or default branch only, so pull
-      requests never duplicate them. Mise state also feeds the tool cache.
+    - Mise and tool caches are lock-keyed and written by manual CI on
+      the integration or default branch only, so pull requests never
+      duplicate them. Mise state also feeds the tool cache.
     - Analysis state is per commit and every run of every ref writes it.
     - A failed run saves too: the next run validates what it restores.
     - A cache that a failed setup had restored is evicted, so the next run
@@ -11,7 +11,7 @@
     The manual cache-maintenance workflow reports, prunes or purges the rest. #}
 {%- set setup_id = ci_check.setup_id %}
 {%- set same_repository = "(github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)" %}
-{%- set tool_writer = "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref_type == 'branch' && github.workflow_ref == format('{0}/.github/workflows/ci.yml@{1}', github.repository, github.ref) && inputs.ref == '' && (github.ref_name == '" ~ repository_branch ~ "' || github.ref_name == github.event.repository.default_branch)" %}
+{%- set tool_writer = "github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && github.workflow_ref == format('{0}/.github/workflows/ci.yml@{1}', github.repository, github.ref) && inputs.ref == '' && (github.ref_name == '" ~ repository_branch ~ "' || github.ref_name == github.event.repository.default_branch)" %}
 {%- macro saves(scope) -%}
 steps.{{ scope }}.outcome == 'success' && steps.{{ scope }}.outputs.cache-hit != 'true' && steps.{{ scope }}.outputs.cache-primary-key != ''{% if scope != "analysis-cache" %} && {{ tool_writer }}{% endif %}
 {%- endmacro %}

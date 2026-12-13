@@ -85,16 +85,6 @@ class FlextInfraModelsConfigProvider:
                 ),
             ),
         ]
-        tool_cache_refresh_cron: Annotated[
-            t.NonEmptyStr,
-            m.Field(
-                description=(
-                    "POSIX cron schedule of the generated CI run on the default "
-                    "branch, the single writer of the shared tool cache; pull "
-                    "requests only restore it."
-                ),
-            ),
-        ]
         preservation_ref_namespaces: Annotated[
             tuple[t.NonEmptyStr, ...],
             m.Field(

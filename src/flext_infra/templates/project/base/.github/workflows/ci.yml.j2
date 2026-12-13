@@ -14,7 +14,7 @@ name: CI
 # === SECTION: triggers (managed) ===
 # Source: CI policy — PR (non-draft) = blocking CI; a push to the integration
 # branch runs no CI (operator, 2026-12-06); draft and other branches = none;
-# the scheduled run on the default branch is the single tool-cache writer;
+# only manual CI on the integration or default branch writes tool caches;
 # workflow_call changes no direct-run behavior and declares the optional
 # cross-repo dependency-credential secret contract in workflow scope.
 "on":
@@ -26,11 +26,6 @@ name: CI
   # tests). The complete checker phase is the operator-reserved on-demand local
   # form and is never a CI step (operator 2026-12-01).
   workflow_dispatch: {}
-  # The base-branch run that refreshes the shared tool cache (config
-  # branch_policy.tool_cache_refresh_cron). GitHub runs a schedule on the
-  # latest commit of the default branch, whose caches every branch restores.
-  schedule:
-    - cron: "{{ tool_cache_refresh_cron }}"
   pull_request:
     branches:
 {%- for branch in ci_trigger_branches %}
