@@ -152,35 +152,37 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
         tm.that(len(default.rules), gt=len(selected.rules))
         tm.that(explicit_none, eq=default)
 
-    class TestsDependabotCooldown:
-        """Prove the supply-chain cooldown projected into Dependabot."""
+    class TestsRenovateCooldown:
+        """Prove the supply-chain cooldown projected into Renovate."""
 
         @staticmethod
         @c.Tests.MARK.slow
-        def test_dependabot_applies_the_fleet_cooldown_everywhere(
+        def test_renovate_applies_the_fleet_cooldown_everywhere(
             rendered_project: Path,
         ) -> None:
-            """Every ecosystem entry carries the one configured cooldown."""
+            """The generated Renovate config carries the one configured cooldown."""
             root = rendered_project
             days = config.Infra.codegen.toolchain.dependency_cooldown_days
 
-            document = u.Cli.yaml_load_mapping(root / ".github" / "dependabot.yml")
-            updates = u.Cli.JSON_LIST_ADAPTER.validate_python(document["updates"])
-            ecosystems = {
-                str(
-                    u.Cli.JSON_MAPPING_ADAPTER.validate_python(item)[
-                        "package-ecosystem"
-                    ]
+            tm.that((root / ".github" / "dependabot.yml").exists(), eq=False)
+            document = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
+                tm.ok(
+                    u.Cli.json_loads(
+                        (root / ".github" / "renovate.json").read_text(
+                            encoding="utf-8",
+                        ),
+                    ),
+                ),
+            )
+            tm.that(document["minimumReleaseAge"], eq=f"{days} days")
+            rules = [
+                u.Cli.JSON_MAPPING_ADAPTER.validate_python(item)
+                for item in u.Cli.JSON_LIST_ADAPTER.validate_python(
+                    document["packageRules"],
                 )
-                for item in updates
-            }
-            tm.that(ecosystems, eq={"github-actions", "pip"})
-            for item in updates:
-                update = u.Cli.JSON_MAPPING_ADAPTER.validate_python(item)
-                cooldown = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
-                    update["cooldown"]
-                )
-                tm.that(cooldown["default-days"], eq=days)
+            ]
+            groups = {str(rule["groupName"]) for rule in rules if "groupName" in rule}
+            tm.that(groups, eq={"github-actions", "python"})
 
         @staticmethod
         @c.Tests.MARK.slow
@@ -209,12 +211,12 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
 
         @staticmethod
         @c.Tests.MARK.slow
-        def test_dependabot_cooldown_skips_forks_and_local_projects() -> None:
-            """Git-referenced requirements are excluded from pip cooldowns only.
+        def test_renovate_cooldown_skips_forks_and_local_projects() -> None:
+            """Git-referenced requirements opt out of the Renovate cooldown only.
 
-            Forks and local projects never enter the supply-chain cooldown; the
-            exclusion rides the pip entries, while every entry keeps the one
-            configured default-days.
+            Forks and local projects never enter the supply-chain cooldown; one
+            packageRule exempts exactly them, while the config keeps the one
+            configured minimumReleaseAge.
             """
             excluded = ("example-fork", "example-local")
             spec = u.CodegenTestSupport.Ci.workflow_spec(
@@ -232,26 +234,25 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
             days = config.Infra.codegen.toolchain.dependency_cooldown_days
             template = (
                 Path(__file__).resolve().parents[3]
-                / "src/flext_infra/templates/project/base/.github/dependabot.yml.j2"
+                / "src/flext_infra/templates/project/base/.github/renovate.json.j2"
             )
             rendered = u.Cli.template_render(template, spec)
             tm.ok(rendered)
             rendered_text: str = rendered.value
             document = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
-                tm.ok(u.Cli.yaml_parse(rendered_text)),
+                tm.ok(u.Cli.json_loads(rendered_text)),
             )
-            updates = u.Cli.JSON_LIST_ADAPTER.validate_python(document["updates"])
-            tm.that(len(updates), eq=3)
-            for item in updates:
-                update = u.Cli.JSON_MAPPING_ADAPTER.validate_python(item)
-                cooldown = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
-                    update["cooldown"]
+            tm.that(document["minimumReleaseAge"], eq=f"{days} days")
+            rules = [
+                u.Cli.JSON_MAPPING_ADAPTER.validate_python(item)
+                for item in u.Cli.JSON_LIST_ADAPTER.validate_python(
+                    document["packageRules"],
                 )
-                tm.that(cooldown["default-days"], eq=days)
-                if update["package-ecosystem"] == "pip":
-                    tm.that(list(excluded), eq=cooldown["exclude"])
-                else:
-                    tm.that(cooldown, lacks="exclude")
+            ]
+            exempt = [rule for rule in rules if "minimumReleaseAge" in rule]
+            tm.that(len(exempt), eq=1)
+            tm.that(exempt[0]["matchPackageNames"], eq=list(excluded))
+            tm.that(exempt[0]["minimumReleaseAge"], eq=None)
 
     @staticmethod
     @c.Tests.MARK.slow

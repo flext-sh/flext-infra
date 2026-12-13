@@ -1624,7 +1624,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         profile = target.make_profile
         planned: list[p.Infra.CodegenFilePlan] = []
         # The pyproject plans first: renders that derive from its requirements
-        # (the dependabot cooldown exclusion) read the planned bytes.
+        # (the Renovate cooldown exemption) read the planned bytes.
         for managed in sorted(
             codegen.managed_file_specs,
             key=lambda item: item.path != Path(c.PYPROJECT_FILENAME),
