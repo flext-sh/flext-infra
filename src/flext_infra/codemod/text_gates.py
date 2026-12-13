@@ -698,7 +698,10 @@ class FlextInfraModTextGateEngine:
                 f"text source include escapes repository: {escaped[0]}",
             )
         paths = sorted({
-            path for pattern in patterns for path in root.glob(str(pattern))
+            path
+            for pattern in patterns
+            for path in root.glob(str(pattern))
+            if path.is_file()
         })
         aliased = [path for path in paths if not cls._physical_source(path)]
         if aliased:
