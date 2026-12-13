@@ -99,6 +99,7 @@ class TestsProtocolCrossModuleAlias:
         return projected
 
     @classmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("referenced", [False, True])
     def test_alias_targets_owner_protocol_at_fixed_point(
         cls,

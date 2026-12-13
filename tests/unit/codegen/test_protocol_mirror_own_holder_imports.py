@@ -57,6 +57,7 @@ class TestsProtocolMirrorOwnHolderImports:
             )
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_source_model_holder_import_is_not_retained(cls, tmp_path: Path) -> None:
         """A model importing the holder its mirror declares projects no self-import."""
         root, package = u.Tests.create_lazy_init_workspace(
@@ -95,6 +96,7 @@ class TestsProtocolMirrorOwnHolderImports:
         tm.ok(f"{holder}.Entry" in generated)
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_nested_package_mirror_does_not_import_its_holder(
         cls, tmp_path: Path
     ) -> None:

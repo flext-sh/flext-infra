@@ -18,6 +18,7 @@ class TestsFlextInfraProtocolOrganization:
     """Exercise classification, movement and a fresh real consumer together."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_public_make_selects_facade_components(
         tmp_path: Path,
         native_consumer: p.Tests.NativeConsumer,
@@ -96,6 +97,7 @@ class TestsFlextInfraProtocolOrganization:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("published", [False, True])
     def test_model_inventory_resolves_existing_or_planned_protocol_owner(
         tmp_path: Path,
@@ -173,6 +175,7 @@ class TestsFlextInfraProtocolOrganization:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("nested", [False, True])
     @c.Tests.MARK.parametrize("narrowing", [False, True])
     def test_mixed_holder_preserves_public_names_and_recursive_contracts(

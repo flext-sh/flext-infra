@@ -68,6 +68,7 @@ class TestsFlextInfraCodegenLazyInitService:
         return service, result, init_path, original_init
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_execute_applies_only_selected_root_artifact_set(
         tmp_path: Path,
     ) -> None:
@@ -118,6 +119,7 @@ class TestsFlextInfraCodegenLazyInitService:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_selected_root_reads_its_own_declared_public_contract(
         tmp_path: Path,
     ) -> None:
@@ -167,6 +169,7 @@ class TestsFlextInfraCodegenLazyInitService:
         tm.that(unrelated_init.read_bytes(), eq=unrelated_before)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_root_publishes_own_modules_and_child_packages_only(
         tmp_path: Path,
     ) -> None:
@@ -205,6 +208,7 @@ class TestsFlextInfraCodegenLazyInitService:
         tm.that(generated_services, contains="FlextTestsDbtServiceBase")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_target_plans_private_children_without_writing_them(
         tmp_path: Path,
     ) -> None:
@@ -251,6 +255,7 @@ class TestsFlextInfraCodegenLazyInitService:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_explicit_wrapper_target_generates_only_that_initializer(
         tmp_path: Path,
     ) -> None:
@@ -287,6 +292,7 @@ class TestsFlextInfraCodegenLazyInitService:
         tm.that(u.Tests.lazy_init_effects(planned), eq=(str(examples_init),))
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_explicit_tests_target_generates_only_facade_exports(
         tmp_path: Path,
     ) -> None:
@@ -338,6 +344,7 @@ class TestsFlextInfraCodegenLazyInitService:
         tm.that(child_generated, contains="install_lazy_exports")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_check_mode_is_read_only_and_reports_drift(tmp_path: Path) -> None:
         """Check reports missing generated artifacts as a failure without writing."""
         service, result, init_path, original_init = (
@@ -349,6 +356,7 @@ class TestsFlextInfraCodegenLazyInitService:
         expect_read_only_drift(service, result, init_path, original_init)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_dry_run_is_read_only_even_when_apply_is_requested(
         tmp_path: Path,
     ) -> None:
@@ -364,6 +372,7 @@ class TestsFlextInfraCodegenLazyInitService:
         expect_read_only_drift(service, result, init_path, original_init)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_second_check_is_byte_idempotent(tmp_path: Path) -> None:
         """A check after apply succeeds and preserves the generated initializer."""
         repository_root, _, init_path, apply_service = u.Tests.lazy_init_scenario(
@@ -385,6 +394,7 @@ class TestsFlextInfraCodegenLazyInitService:
         tm.that(init_path.read_bytes(), eq=generated_init)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_unknown_target_fails_without_workspace_fallback(
         tmp_path: Path,
     ) -> None:
@@ -400,6 +410,7 @@ class TestsFlextInfraCodegenLazyInitService:
         tm.that(init_path.read_bytes(), eq=original_init)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_ambiguous_target_fails_without_writing_either_project(
         tmp_path: Path,
     ) -> None:
@@ -447,6 +458,7 @@ class TestsFlextInfraCodegenLazyInitService:
     # generation, not per rendered template. Applied initializers must still be
     # Ruff-clean regardless of where the check executes.
     @staticmethod
+    @c.Tests.MARK.slow
     def test_applied_initializer_passes_batched_ruff_check(
         tmp_path: Path,
     ) -> None:
@@ -477,6 +489,7 @@ class TestsFlextInfraCodegenLazyInitService:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("width_offset", [-1, 0, 1])
     def test_export_tuple_is_formatter_stable_at_line_width(
         tmp_path: Path,
@@ -530,6 +543,7 @@ class TestsFlextInfraCodegenLazyInitService:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_test_tier_initializers_are_formatter_stable(
         tmp_path: Path,
     ) -> None:
@@ -597,6 +611,7 @@ class TestsFlextInfraCodegenLazyInitService:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_execute_command_rejects_publication_outside_conform(
         tmp_path: Path,
     ) -> None:
@@ -637,6 +652,7 @@ class TestsFlextInfraCodegenLazyInitService:
     # like flext-ldif, ban parent-relative imports in their own Ruff
     # config). Check and apply must now agree and neither may error.
     @staticmethod
+    @c.Tests.MARK.slow
     def test_nested_package_consuming_only_inherited_root_alias(
         tmp_path: Path,
     ) -> None:
@@ -693,6 +709,7 @@ class TestsFlextInfraCodegenLazyInitService:
     # never write a new initializer, drop the child from the parent inventory
     # in the same pass, and a following check must be a byte fixed point.
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "directory_name", ["typing", "done-check", "class", "123"]
     )
@@ -750,6 +767,7 @@ class TestsFlextInfraCodegenLazyInitService:
         tm.that(u.Tests.lazy_init_effects(check_service.plan_files()), eq=())
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_shared_facts_ledger_serves_recorded_plan_verbatim(
         tmp_path: Path,
     ) -> None:

@@ -21,6 +21,7 @@ class TestsFlextInfraModernizerPackagedManifest:
     """Exercise declared data through the public modernizer and generator."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_modernization_replaces_authored_build_targets(
         infra_git_repo: Path,
     ) -> None:

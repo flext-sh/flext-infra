@@ -35,6 +35,7 @@ class TestsFlextInfraRenameCampaignMod:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_repository_owner_declares_the_compat_alias_cutover(
         infra_project_root: Path,
     ) -> None:

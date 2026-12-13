@@ -29,6 +29,7 @@ class TestsFlextInfraLazyInitProcessing:
             encoding=c.DEFAULT_ENCODING,
         )
 
+    @c.Tests.MARK.slow
     def test_apply_generates_inline_lazy_public_root(self, tmp_path: Path) -> None:
         """Generate the sole PEP 562 initializer at the production root."""
         repository_root, package_root = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -49,6 +50,7 @@ class TestsFlextInfraLazyInitProcessing:
         compile(content, "__init__.py", "exec")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_check_only_reports_drift_without_writing(tmp_path: Path) -> None:
         """Report initializer drift while preserving every source byte."""
         _, _, init_path, service = u.Tests.lazy_init_scenario(tmp_path)
@@ -60,6 +62,7 @@ class TestsFlextInfraLazyInitProcessing:
         tm.that(u.Tests.lazy_init_effects(result), has=str(init_path))
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_regeneration_follows_renamed_module_without_renaming_class(
         tmp_path: Path,
     ) -> None:
@@ -103,6 +106,7 @@ class TestsFlextInfraLazyInitProcessing:
         tm.that(u.Tests.lazy_init_effects(service.plan_files()), empty=True)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_every_nested_level_is_lazy_formatted_and_idempotent(
         tmp_path: Path,
     ) -> None:
@@ -187,6 +191,7 @@ class TestsFlextInfraLazyInitProcessing:
         tm.that(after, eq=before)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_manual_private_initializer_exports_survive_adoption(
         tmp_path: Path,
     ) -> None:

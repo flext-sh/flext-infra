@@ -16,6 +16,7 @@ class TestsFlextInfraCiToolCacheReuse:
     """A cold tool cache must not be recomputed on every run."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_ci_reuses_and_saves_the_declared_tool_caches() -> None:
         """Test ci reuses and saves the declared tool caches."""
         spec = u.Tests.Ci.workflow_spec(
@@ -90,6 +91,7 @@ class TestsFlextInfraCiToolCacheReuse:
         tm.that(steps[-1], eq=named["Prune superseded caches"])
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_scheduled_base_ci_is_the_single_cache_writer() -> None:
         """Only a scheduled or dispatched CI on the base saves the tool caches.
 
@@ -155,6 +157,7 @@ class TestsFlextInfraCiToolCacheReuse:
             )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "workflow",
         ["docs.yml.j2", "release-plan.yml.j2", "release.yml.j2"],

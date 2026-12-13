@@ -14,6 +14,7 @@ class TestsFlextInfraPytestTimeoutConfig:
     """Prove the operator caps and relational policy at the typed SSOT."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("distribution", ["load", "loadscope"])
     @c.Tests.MARK.parametrize("reorder", [False, True])
     def test_native_scheduling_policy_round_trips(
@@ -37,6 +38,7 @@ class TestsFlextInfraPytestTimeoutConfig:
         tm.that(round_tripped, eq=configured)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_reordering_refuses_string_coercion() -> None:
         """A text flag cannot silently become an execution policy boolean."""
         policy = config.Infra.tooling.tools.pytest
@@ -47,6 +49,7 @@ class TestsFlextInfraPytestTimeoutConfig:
             type(policy).model_validate(payload)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_policy_round_trips_through_its_production_model() -> None:
         """Test policy round trips through its production model."""
         policy = config.Infra.tooling.tools.pytest
@@ -58,6 +61,7 @@ class TestsFlextInfraPytestTimeoutConfig:
         tm.that(round_tripped, eq=policy)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         (
             "slow_timeout_seconds",
@@ -97,6 +101,7 @@ class TestsFlextInfraPytestTimeoutConfig:
         tm.that(round_tripped, eq=arbitrary_policy)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "field",
         ["slow-timeout-seconds", "run-timeout-seconds", "termination-grace-seconds"],
@@ -111,6 +116,7 @@ class TestsFlextInfraPytestTimeoutConfig:
             type(policy).model_validate(payload)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("field", "over_budget"),
         [
@@ -130,6 +136,7 @@ class TestsFlextInfraPytestTimeoutConfig:
             type(policy).model_validate(payload)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_long_execution_budget_is_admitted_by_the_operator_caps() -> None:
         """A long slow item and its run wall stay inside the declared caps."""
         policy = config.Infra.tooling.tools.pytest
@@ -149,6 +156,7 @@ class TestsFlextInfraPytestTimeoutConfig:
         tm.ok(admitted.slow_timeout_seconds < admitted.run_timeout_seconds)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_ci_must_not_exclude_slow_items() -> None:
         """The slow marker increases the item budget without excluding the item."""
         policy = config.Infra.tooling.tools.pytest
@@ -158,6 +166,7 @@ class TestsFlextInfraPytestTimeoutConfig:
             type(policy).model_validate(payload)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         c.MergeStrategy.OVERRIDE,
         [
@@ -183,6 +192,7 @@ class TestsFlextInfraPytestTimeoutConfig:
             type(policy).model_validate(payload)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_run_budget_exceeds_the_derived_suite_stop_reserve() -> None:
         """A run budget at the reserve (item windows + grace) is unrepresentable.
 
@@ -200,6 +210,7 @@ class TestsFlextInfraPytestTimeoutConfig:
             type(policy).model_validate(payload)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_slow_budget_is_declared_and_bounded_by_the_run_wall() -> None:
         """Only explicitly slow items carry a narrow item budget."""
         policy = config.Infra.tooling.tools.pytest
@@ -207,6 +218,7 @@ class TestsFlextInfraPytestTimeoutConfig:
         tm.ok(policy.slow_timeout_seconds < policy.run_timeout_seconds)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_slow_budget_is_a_hard_typed_boundary() -> None:
         """A slow budget outside the aggregate run wall is unrepresentable."""
         policy = config.Infra.tooling.tools.pytest
@@ -219,6 +231,7 @@ class TestsFlextInfraPytestTimeoutConfig:
             type(policy).model_validate(payload)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_project_run_budget_overrides_are_rejected() -> None:
         """A project cannot replace the single declared invocation budget."""
         policy = config.Infra.tooling.tools.pytest
@@ -234,6 +247,7 @@ class TestsFlextInfraPytestTimeoutConfig:
             type(policy).model_validate(payload)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_progress_policy_cannot_hide_item_names() -> None:
         """Test progress policy cannot hide item names."""
         policy = config.Infra.tooling.tools.pytest
@@ -247,6 +261,7 @@ class TestsFlextInfraPytestTimeoutConfig:
             type(policy).model_validate(payload)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "argument",
         [

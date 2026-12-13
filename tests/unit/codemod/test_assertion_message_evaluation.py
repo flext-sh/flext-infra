@@ -19,6 +19,7 @@ class TestsFlextInfraAssertionMessageEvaluation:
     """Formatted messages retain Python's conditional evaluation."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_rewrite_preserves_lazy_message_evaluation(
         fixture_tree: p.Tests.FixtureTree,
     ) -> None:

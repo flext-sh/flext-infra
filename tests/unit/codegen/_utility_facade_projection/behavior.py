@@ -20,6 +20,7 @@ from tests.unit.codegen._utility_facade_projection.publication import (
 class UtilityFacadeBehavior(UtilityFacadePublication):
     """Exercise behavior relocation and public facade dispatch."""
 
+    @c.Tests.MARK.slow
     def test_moved_service_retires_its_utility_composition(
         self,
         tmp_path: Path,
@@ -189,6 +190,7 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
             )
         return proposed
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("relation", ["isolated", "inherited", "foreign-only"])
     def test_behavior_owners_follow_the_imported_package_lineage(
         self,
@@ -290,6 +292,7 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
         tm.that(output.stdout, has="scoped")
 
+    @c.Tests.MARK.slow
     def test_shadowed_t_with_competing_owners_is_not_a_migration(
         self,
         tmp_path: Path,
@@ -313,6 +316,7 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
         self._converged_projection(root, sources, relocated=False)
         tm.that(consumer.read_text(encoding="utf-8"), eq=sources[consumer])
 
+    @c.Tests.MARK.slow
     def test_existing_contextual_u_call_keeps_facade_dispatch(
         self,
         tmp_path: Path,
@@ -357,6 +361,7 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
         )
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("runtime_source", "facade_source", "closing_checks", "relocation_fragments"),
         [
@@ -503,6 +508,7 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
         tm.that(u.Cli.process_succeeded(result.outcome), eq=True, msg=result.stderr)
         tm.that(result.stdout, has="rejected")
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("runtime_source", "facade_source"),
         [
@@ -581,6 +587,7 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
         tm.that(output.stdout, has="nested")
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("alias", ["leaf", "u\u0301"])
     def test_aliased_owner_projection_preserves_unicode_and_lexical_scopes(
         self,
@@ -671,6 +678,7 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
         )
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("conflict", ["unpublished", "shadowing"])
     def test_behavior_cutover_rejects_unavailable_destination_without_mutation(
         self,

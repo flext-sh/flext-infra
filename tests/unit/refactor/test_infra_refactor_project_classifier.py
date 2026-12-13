@@ -43,6 +43,7 @@ class TestsFlextInfraRefactorInfraRefactorProjectClassifier:
         pyproject_path = project_root / c.PYPROJECT_FILENAME
         pyproject_path.write_text(content.strip() + "\n", encoding="utf-8")
 
+    @c.Tests.MARK.slow
     def test_classify_reads_internal_dependencies_from_pep621(
         self,
         tmp_path: Path,
@@ -65,6 +66,7 @@ class TestsFlextInfraRefactorInfraRefactorProjectClassifier:
 
         tm.that(classification.project_kind, eq="platform")
 
+    @c.Tests.MARK.slow
     def test_classify_reads_internal_dependencies_from_poetry(
         self,
         tmp_path: Path,

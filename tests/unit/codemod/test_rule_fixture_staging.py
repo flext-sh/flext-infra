@@ -16,6 +16,7 @@ class TestsFlextInfraModRuleFixtureStaging:
     """Fixture staging follows sgconfig declarations, never the owning checkout."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("with_utils", [False, True])
     @c.Tests.MARK.parametrize("regenerate_snapshots", [False, True])
     def test_staging_copies_declared_trees_without_traversing_checkout(
@@ -78,6 +79,7 @@ class TestsFlextInfraModRuleFixtureStaging:
         tm.that((staged / c.GIT_DIR_NAME).exists(), truth=False)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("declaration", [".", "../outside", "/outside"])
     def test_staging_rejects_owner_wide_or_escaping_declarations(
         tmp_path: Path,
@@ -102,6 +104,7 @@ class TestsFlextInfraModRuleFixtureStaging:
         tm.that(staged.exists(), truth=False)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("linked_directory", [False, True])
     def test_staging_rejects_declared_symlinks_before_copying(
         tmp_path: Path,

@@ -34,6 +34,7 @@ class TestsFlextInfraExtendedConfigFixerErrors:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("pyproject", "name"),
         [
@@ -56,6 +57,7 @@ class TestsFlextInfraExtendedConfigFixerErrors:
 
     @staticmethod
     @c.Tests.MARK.usefixtures("selected_project")
+    @c.Tests.MARK.slow
     def test_run_returns_verbose_messages_for_selected_project(
         tmp_path: Path,
     ) -> None:
@@ -73,6 +75,7 @@ class TestsFlextInfraExtendedConfigFixerErrors:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_run_dry_run_preserves_file_while_reporting_fixes(
         tmp_path: Path,
         selected_project: Path,

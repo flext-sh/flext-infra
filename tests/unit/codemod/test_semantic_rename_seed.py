@@ -19,6 +19,7 @@ class TestsFlextInfraSemanticRenameSeed:
     """Source campaigns never weaken the explicit rename artifact contract."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_package_preview_expands_files_modes_and_cross_root_consumers(
         tmp_path: Path,
     ) -> None:
@@ -81,6 +82,7 @@ class TestsFlextInfraSemanticRenameSeed:
         tm.fail(target.exists())
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "conflict", ["payload", "directory", "module", "child", "empty"]
     )
@@ -136,6 +138,7 @@ class TestsFlextInfraSemanticRenameSeed:
         tm.ok(initializer.exists())
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_native_rename_artifact_round_trips_and_rejects_consumer_drift(
         tmp_path: Path,
     ) -> None:
@@ -207,6 +210,7 @@ class TestsFlextInfraSemanticRenameSeed:
         tm.ok(u.Cli.atomic_verify_binary_file_states((originals[0], state)))
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_empty_rename_is_rejected_at_construction_json_and_builder(
         tmp_path: Path,
     ) -> None:
@@ -237,6 +241,7 @@ class TestsFlextInfraSemanticRenameSeed:
             )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_missing_selected_identity_is_not_an_empty_campaign(tmp_path: Path) -> None:
         """The first inventory exception escapes instead of dropping selections."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)

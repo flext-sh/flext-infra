@@ -21,6 +21,7 @@ class TestsFlextInfraTypeGates:
     """The selected project's actual findings determine acceptance."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "field",
         [
@@ -258,6 +259,7 @@ class TestsFlextInfraTypeGates:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "gate_class",
         [
@@ -280,6 +282,7 @@ class TestsFlextInfraTypeGates:
         tm.that(result.result.errors, truth=True)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "gate_class",
         [FlextInfraGatesPyrefly],
@@ -301,6 +304,7 @@ class TestsFlextInfraTypeGates:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("payload", ["", " ", "not JSON", "{}", "[]", "null"])
     @c.Tests.MARK.parametrize(
         "report_model",
@@ -315,12 +319,14 @@ class TestsFlextInfraTypeGates:
             report_model.model_validate_json(payload, strict=True)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_pyrefly_empty_native_report() -> None:
         """Test pyrefly empty native report."""
         report = m.Infra.PyreflyReport.model_validate_json('{"errors":[]}', strict=True)
         tm.that(report.errors, truth=False)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_checker_does_not_run_type_gates_on_content_only_project(
         real_python_package: Path,
     ) -> None:

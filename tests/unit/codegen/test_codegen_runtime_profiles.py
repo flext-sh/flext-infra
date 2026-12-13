@@ -248,6 +248,7 @@ class TestsFlextInfraCodegenRuntimeProfiles:
             tm.that(path.read_bytes(), eq=content)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_custom_policy_can_be_explicitly_disabled() -> None:
         """An empty preservation policy still elects only the rendered requirements."""
         rendered = '[project]\nname = "sample"\ndependencies = ["owned>=2"]\n'
@@ -261,6 +262,7 @@ class TestsFlextInfraCodegenRuntimeProfiles:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("invalid", ['["external>=1", 42]', '"external>=1"'])
     def test_invalid_custom_requirements_are_not_discarded(invalid: str) -> None:
         """Composition rejects malformed arrays rather than filtering their entries."""

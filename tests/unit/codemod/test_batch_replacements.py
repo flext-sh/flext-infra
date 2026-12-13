@@ -144,6 +144,7 @@ class TestsFlextInfraBatchReplacements:
             entries=(finding,),
         )
 
+    @c.Tests.MARK.slow
     def test_utf8_replacements_use_engine_byte_offsets(self, tmp_path: Path) -> None:
         """Test utf8 replacements use engine byte offsets."""
         root = u.Tests.git_repository(tmp_path)
@@ -153,6 +154,7 @@ class TestsFlextInfraBatchReplacements:
         tm.ok(codemod.FlextInfraModReplacements.publish(root, report))
         tm.that(path.read_bytes(), eq=original.replace(b"before", b"after"))
 
+    @c.Tests.MARK.slow
     def test_removed_references_leave_no_type_only_import_scaffold(
         self,
         tmp_path: Path,
@@ -216,6 +218,7 @@ class TestsFlextInfraBatchReplacements:
         )
         tm.that(output.stdout, has="survives")
 
+    @c.Tests.MARK.slow
     def test_generator_findings_remain_visible_and_unmodified(
         self,
         tmp_path: Path,
@@ -336,6 +339,7 @@ class TestsFlextInfraBatchReplacements:
             generated.read_bytes(), eq=sources["generated"].encode(c.DEFAULT_ENCODING)
         )
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "changed",
         [b'value = "before"\n\n', b'value = "third-party"\n'],
@@ -359,6 +363,7 @@ class TestsFlextInfraBatchReplacements:
         tm.ok(codemod.FlextInfraModReplacements.publish(root, report))
         tm.that(path.read_bytes(), eq=changed)
 
+    @c.Tests.MARK.slow
     def test_missing_actionable_snapshot_is_rejected(self, tmp_path: Path) -> None:
         """Test missing actionable snapshot is rejected."""
         root = u.Tests.git_repository(tmp_path)
@@ -368,6 +373,7 @@ class TestsFlextInfraBatchReplacements:
         invalid = report.model_copy(update={"entries": (finding,)})
         tm.fail(codemod.FlextInfraModReplacements.publish(root, invalid))
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("original", "replacement", "accepted"),
         [
@@ -405,6 +411,7 @@ class TestsFlextInfraBatchReplacements:
             tm.that(result.error, has="F821")
             tm.that(path.read_bytes(), eq=original)
 
+    @c.Tests.MARK.slow
     def test_one_regressive_rule_rejects_the_whole_candidate(
         self, tmp_path: Path
     ) -> None:
@@ -429,6 +436,7 @@ class TestsFlextInfraBatchReplacements:
         tm.that(bad.read_bytes(), eq=bad_before)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_emptied_statement_publishes_formatter_clean_file(
         tmp_path: Path,
     ) -> None:
@@ -510,6 +518,7 @@ class TestsFlextInfraBatchReplacements:
         tm.that(path.read_bytes(), eq=published)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("seeded", [True, False])
     def test_admit_judges_seed_created_module_against_seed_bytes(
         tmp_path: Path, *, seeded: bool

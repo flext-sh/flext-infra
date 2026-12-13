@@ -84,6 +84,7 @@ class TestsFlextInfraWorktreeRegistryIdentity:
             ).map(lambda _: True),
         )
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("absolute", [False, True])
     def test_linked_submodule_authenticates_its_configured_primary(
         self, tmp_path: Path, *, absolute: bool
@@ -133,6 +134,7 @@ class TestsFlextInfraWorktreeRegistryIdentity:
             eq=registry_before,
         )
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("attached", [False, True])
     def test_member_lane_uses_its_governing_superproject_declaration(
         self, tmp_path: Path, *, attached: bool
@@ -192,6 +194,7 @@ class TestsFlextInfraWorktreeRegistryIdentity:
         path.parent.mkdir(exist_ok=True)
         tm.ok(u.Cli.yaml_dump(path, {"Infra": {"codegen": dict(delta)}}))
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("has_own_declaration", [False, True])
     def test_declared_branch_ignores_unconsumed_policy(
         self, tmp_path: Path, *, has_own_declaration: bool
@@ -218,6 +221,7 @@ class TestsFlextInfraWorktreeRegistryIdentity:
         if not has_own_declaration:
             tm.fail(u.Infra.resolve_integration_branch(root), has="integration_branch")
 
+    @c.Tests.MARK.slow
     def test_published_policy_requires_the_exact_declared_ref(
         self, tmp_path: Path
     ) -> None:
@@ -243,6 +247,7 @@ class TestsFlextInfraWorktreeRegistryIdentity:
             eq=explicit,
         )
 
+    @c.Tests.MARK.slow
     def test_follow_superproject_uses_parents_branch_declaration(
         self, tmp_path: Path
     ) -> None:
@@ -269,6 +274,7 @@ class TestsFlextInfraWorktreeRegistryIdentity:
         )
         tm.that(tm.ok(u.Infra.resolve_integration_branch(linked)), eq=branch)
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "defect",
         [
@@ -317,6 +323,7 @@ class TestsFlextInfraWorktreeRegistryIdentity:
         tm.ok(linked.is_dir())
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("bare", [False, True])
     def test_regular_and_bare_registries_preserve_native_identity(
         tmp_path: Path, *, bare: bool

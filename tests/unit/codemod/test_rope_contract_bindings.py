@@ -21,6 +21,7 @@ class TestsFlextInfraRopeContractBindings:
     """Prove lexical identity and execution order without publishing unsafe edits."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("carrier", ["model", "function"])
     @c.Tests.MARK.parametrize(
         ("imports", "metadata", "variant"),
@@ -111,6 +112,7 @@ class TestsFlextInfraRopeContractBindings:
         tm.that(runpy.run_path(str(path))["evidence"], eq=before)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_imported_type_and_metadata_aliases_protect_discriminator(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
         infra_subprocess: p.Cli.CommandRunner,
@@ -225,6 +227,7 @@ class TestsFlextInfraRopeContractBindings:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "statement",
         [
@@ -306,6 +309,7 @@ class TestsFlextInfraRopeContractBindings:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "source",
         [
@@ -339,6 +343,7 @@ class TestsFlextInfraRopeContractBindings:
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "source",
         [
@@ -372,6 +377,7 @@ class TestsFlextInfraRopeContractBindings:
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "rope_contract_consumer",
         u.Tests.contract_rule_targets("pydantic-defaulted-field-metadata"),
@@ -461,6 +467,7 @@ class TestsFlextInfraRopeContractBindings:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "rope_contract_consumer",
         u.Tests.contract_rule_targets("pydantic-defaulted-field-metadata"),
@@ -524,6 +531,7 @@ class TestsFlextInfraRopeContractBindings:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "rope_contract_consumer",
         u.Tests.contract_rule_targets("pydantic-defaulted-field-metadata"),
@@ -575,6 +583,7 @@ class TestsFlextInfraRopeContractBindings:
                 runpy.run_path(str(path))
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "rope_contract_consumer",
         u.Tests.contract_rule_targets("pydantic-required-field-metadata"),
@@ -633,6 +642,7 @@ class TestsFlextInfraRopeContractBindings:
         tm.that(runpy.run_path(str(path))["evidence"], eq=before)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_unset_private_annotation_preserves_native_descriptor_behavior(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
     ) -> None:
@@ -655,6 +665,7 @@ class TestsFlextInfraRopeContractBindings:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_native_metadata_admission_preserves_nonfields_and_homonyms(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
     ) -> None:
@@ -689,6 +700,7 @@ class TestsFlextInfraRopeContractBindings:
         tm.that(runpy.run_path(str(path))["evidence"], eq=before)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "rope_contract_consumer",
         [
@@ -722,6 +734,7 @@ class TestsFlextInfraRopeContractBindings:
         tm.that(runpy.run_path(str(path))["evidence"], eq=before)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_shadowed_dictionary_constructor_retains_its_own_contract(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
     ) -> None:
@@ -750,6 +763,7 @@ class TestsFlextInfraRopeContractBindings:
         tm.ok(runpy.run_path(str(path))["evidence"])
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "rope_contract_consumer",
         [

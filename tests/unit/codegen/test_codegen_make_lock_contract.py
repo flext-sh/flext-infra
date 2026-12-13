@@ -18,6 +18,7 @@ class TestsFlextInfraCodegenMakeLockContract:
     """A conform publication never rewrites the committed lock inputs."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_conform_publication_preserves_committed_lock_graph(
         tmp_path: Path,
     ) -> None:

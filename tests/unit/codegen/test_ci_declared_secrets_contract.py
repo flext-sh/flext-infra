@@ -93,6 +93,7 @@ class TestsFlextInfraCiDeclaredSecretsContract:
                         referenced.add(tail.split("}", maxsplit=1)[0].strip())
         return referenced
 
+    @c.Tests.MARK.slow
     def test_secret_accesses_are_declared_optional_workflow_call_inputs(
         self,
         tmp_path: Path,

@@ -17,6 +17,7 @@ class TestsNativeReferenceEpoch:
     """Native container traversal preserves source and declaration change guards."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "defect",
         [
@@ -97,6 +98,7 @@ class TestsNativeReferenceEpoch:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_nested_native_operands_retain_distinct_source_owners(
         real_python_package: t.DirectoryPath,
     ) -> None:

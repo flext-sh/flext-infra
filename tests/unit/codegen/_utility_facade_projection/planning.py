@@ -20,6 +20,7 @@ from tests.unit.codegen._utility_facade_projection.publication import (
 class UtilityFacadePlanning(UtilityFacadePublication):
     """Exercise source election, future owners and projection planning."""
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "exports",
         [
@@ -166,6 +167,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
                 )
         return facade_plans
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("scope", ["single", "independent", "collision"])
     def test_future_exposure_uses_planned_owners(
         self, tmp_path: Path, scope: str
@@ -294,6 +296,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
         tm.that(output.stdout.strip(), eq=expected_stdout)
         return rendered
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("import_statement", "consumer_name"),
         [
@@ -417,6 +420,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
         )
         tm.that(u.Cli.process_succeeded(result.outcome), eq=True, msg=result.stderr)
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("member_path", ["provider", "libraries/provider"])
     def test_declared_workspace_import_resolves_without_adopting_foreign_owner(
         self,
@@ -520,6 +524,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
         tm.that(u.Cli.process_succeeded(result.outcome), eq=True, msg=result.stderr)
         tm.that(result.stdout.strip(), eq="identities-proven")
 
+    @c.Tests.MARK.slow
     def test_unresolved_consumer_import_remains_a_consumer_failure(
         self,
         tmp_path: Path,
@@ -560,6 +565,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
         )
         tm.that(consumer.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
+    @c.Tests.MARK.slow
     def test_inherited_aggregator_keeps_one_behavior_owner(
         self, tmp_path: Path
     ) -> None:
@@ -623,6 +629,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
         tm.that(output.stdout.strip(), eq="read")
         tm.that(facade.read_text(), eq=rendered)
 
+    @c.Tests.MARK.slow
     def test_rejects_competing_declared_owners(self, tmp_path: Path) -> None:
         """Fail loud, naming both publishers, when two claim one public name."""
         _, package = u.Tests.create_lazy_init_workspace(
@@ -657,6 +664,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
             tm.that(error, has=f"{package.name}.{family.directory}.{module}")
         tm.that(facade.read_text(), eq=original)
 
+    @c.Tests.MARK.slow
     def test_rejects_competing_inherited_namespaces(self, tmp_path: Path) -> None:
         """Reject an ambiguous facade without dropping either declaration body."""
         _, package = u.Tests.create_lazy_init_workspace(
@@ -685,6 +693,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
             tm.that(error, has=namespace)
         tm.that(facade.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
+    @c.Tests.MARK.slow
     def test_unmaterialized_family_projects_executable_owner_composition(
         self,
         tmp_path: Path,
@@ -762,6 +771,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
             cwd=root,
         )
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("virtual", [False, True])
     def test_rejects_owners_without_a_public_facade(
         self, tmp_path: Path, *, virtual: bool
@@ -789,6 +799,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
             )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("present", [False, True])
     def test_empty_owner_directory_needs_no_facade(
         tmp_path: Path, *, present: bool
@@ -802,6 +813,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
             (package / family.directory).mkdir()
         tm.that(u.Infra.render_utility_facade(package), eq=None)
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "consumer_source",
         ["def invalid(:\n", "class TestInvalid(\n"],
@@ -840,6 +852,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
         )
         tm.that(consumer.read_text(encoding=c.DEFAULT_ENCODING), eq=consumer_source)
 
+    @c.Tests.MARK.slow
     def test_stale_projected_base_order_is_regenerated_from_owner_ancestry(
         self,
         tmp_path: Path,
@@ -884,6 +897,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
             msg=f"Initial projection: {rendered!r}\nRepeated projection: {repeated!r}",
         )
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("generated", [True, False])
     def test_initializer_ownership_controls_consumer_parsing(
         self,
@@ -917,6 +931,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
                 u.Infra.render_utility_facade(package)
         tm.that(initializer.read_text(), eq=conflicted)
 
+    @c.Tests.MARK.slow
     def test_facade_without_local_owners_is_complete(self, tmp_path: Path) -> None:
         """A pure re-export facade with no owners directory needs no projection."""
         package = tmp_path / "src" / "flext_sample"
@@ -924,6 +939,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
 
         tm.that(u.Infra.render_utility_facade(package), eq=None)
 
+    @c.Tests.MARK.slow
     def test_rejects_unsupported_facade_base_expression(self, tmp_path: Path) -> None:
         """Reject a statically unresolvable base, naming its expression."""
         package = tmp_path / "src" / "flext_sample"
@@ -956,6 +972,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
             has="owner_factory",
         )
 
+    @c.Tests.MARK.slow
     def test_nested_namespace_owner_is_never_also_composed_whole(
         self,
         tmp_path: Path,
@@ -997,6 +1014,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
             tm.not_none(u.Infra.render_utility_facade(package, family="c")), eq=rendered
         )
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("owner_name", ["FlextSampleTypes", "CompleteTypeOwner"])
     def test_type_facade_imports_its_owner_through_the_family_package(
         self,
@@ -1088,6 +1106,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
         tm.that(output.stdout.strip(), eq="str")
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("bases", "exports"),
         [

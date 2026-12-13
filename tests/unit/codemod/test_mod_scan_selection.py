@@ -18,6 +18,7 @@ class TestsFlextInfraModScanSelection:
     """Exercise actual native findings through the public scanner boundary."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_native_selection_respects_binding_and_collision(
         mod_workspace: Path,
     ) -> None:

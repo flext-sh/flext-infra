@@ -80,6 +80,7 @@ class TestsFlextInfraCodegenProjectNewValidation:
             apply_changes=True,
         )
 
+    @c.Tests.MARK.slow
     def test_whitespace_flext_ref_is_rejected_without_effects(
         self,
         tmp_path: Path,
@@ -95,6 +96,7 @@ class TestsFlextInfraCodegenProjectNewValidation:
         tm.fail(service.execute(), has="must declare a branch or ref")
         tm.that(TestsFlextInfraConformSupport.project_tree(root), eq=before)
 
+    @c.Tests.MARK.slow
     def test_hostless_flext_url_is_rejected_without_effects(
         self,
         tmp_path: Path,
@@ -113,6 +115,7 @@ class TestsFlextInfraCodegenProjectNewValidation:
         tm.fail(service.execute(), has="must name a host and repository path")
         tm.that(TestsFlextInfraConformSupport.project_tree(root), eq=before)
 
+    @c.Tests.MARK.slow
     def test_unparseable_origin_is_rejected_without_effects(
         self,
         tmp_path: Path,
@@ -125,6 +128,7 @@ class TestsFlextInfraCodegenProjectNewValidation:
         tm.that(TestsFlextInfraConformSupport.project_tree(root), eq=before)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_ssh_origin_canonicalizes_to_https() -> None:
         """The declared origin is stored in its canonical HTTPS form."""
         repository = u.Tests.repository_ref(config.Infra.name)
@@ -136,6 +140,7 @@ class TestsFlextInfraCodegenProjectNewValidation:
         tm.that(canonical.value, eq=repository.url)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_surrounding_whitespace_is_stripped_before_validation() -> None:
         """A padded but valid URL validates to the same canonical form."""
         padded = f"  {u.Tests.repository_ref(config.Infra.name).url}  "
@@ -144,6 +149,7 @@ class TestsFlextInfraCodegenProjectNewValidation:
         tm.that(canonical.value, eq=u.Tests.repository_ref(config.Infra.name).url)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_pathless_url_is_rejected() -> None:
         """A URL naming only a host carries no repository identity."""
         origin = urlsplit(u.Tests.repository_ref(config.Infra.name).url)

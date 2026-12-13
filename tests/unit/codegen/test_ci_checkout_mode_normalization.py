@@ -14,6 +14,7 @@ class TestsFlextInfraCiCheckoutModeNormalization:
     """Runner umask 002 checks out 0664; canonical Mise artifacts demand 0o644."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_ci_job_normalizes_checkout_modes_before_gates() -> None:
         """Test ci job normalizes checkout modes before gates."""
         spec = u.Tests.Ci.workflow_spec(

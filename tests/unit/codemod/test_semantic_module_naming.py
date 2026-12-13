@@ -18,6 +18,7 @@ class TestsFlextInfraSemanticModuleNaming:
     """Derive split-module names from native evidence or fail closed."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("suffix", ["_parts", "_part"])
     def test_package_policy_precedes_modules_and_defers_descendants(
         tmp_path: Path, suffix: str
@@ -53,6 +54,7 @@ class TestsFlextInfraSemanticModuleNaming:
         tm.ok(not destination.exists())
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("name", ["_parts", "_part", "_domain_part01", "_part_2"])
     def test_package_policy_reports_unresolved_semantic_grouping(
         tmp_path: Path, name: str
@@ -72,6 +74,7 @@ class TestsFlextInfraSemanticModuleNaming:
         tm.ok(source.is_file())
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_module_policy_preserves_prefix_beside_package_data_directory(
         tmp_path: Path,
     ) -> None:
@@ -91,6 +94,7 @@ class TestsFlextInfraSemanticModuleNaming:
         tm.ok(source.is_file())
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("name", ["_behavior_part.py", "behavior_parts.py"])
     def test_module_policy_removes_unnumbered_split_suffix(
         tmp_path: Path, name: str
@@ -108,6 +112,7 @@ class TestsFlextInfraSemanticModuleNaming:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("name", ["_part01.py", "behavior_part_2.py", "_parts.py"])
     def test_module_policy_reports_unresolved_semantic_grouping(
         tmp_path: Path, name: str
@@ -125,6 +130,7 @@ class TestsFlextInfraSemanticModuleNaming:
         tm.ok(source.is_file())
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("declaration", "replacement"),
         [
@@ -163,6 +169,7 @@ class TestsFlextInfraSemanticModuleNaming:
         tm.that(consumer.read_text(), eq=imported)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "declarations",
         [
@@ -186,6 +193,7 @@ class TestsFlextInfraSemanticModuleNaming:
         tm.that(source.read_text(), eq=declarations)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("methods", "replacement"),
         [
@@ -212,6 +220,7 @@ class TestsFlextInfraSemanticModuleNaming:
         tm.that(source.read_text(), eq=original)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "sources",
         [

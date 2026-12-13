@@ -128,6 +128,7 @@ class TestsMakeBootstrapPublication:
         u.Cli.emit_raw(outcome.stderr)
         return outcome
 
+    @c.Tests.MARK.slow
     def test_workspace_bootstrap_keeps_every_actual_root_checkable(
         self,
         tmp_path: Path,
@@ -164,6 +165,7 @@ class TestsMakeBootstrapPublication:
             eq=True,
         )
 
+    @c.Tests.MARK.slow
     def test_native_metadata_inventory_separates_installs_from_editable_sources(
         self,
         tmp_path: Path,
@@ -209,6 +211,7 @@ class TestsMakeBootstrapPublication:
             eq=True,
         )
 
+    @c.Tests.MARK.slow
     def test_workspace_bootstrap_rejects_duplicate_installed_metadata(
         self,
         tmp_path: Path,
@@ -243,6 +246,7 @@ class TestsMakeBootstrapPublication:
         tm.ok(result.outcome.raw_return_code != 0)
         tm.that(result.stderr + result.stdout, has="expected=1 actual=2")
 
+    @c.Tests.MARK.slow
     def test_workspace_bootstrap_rejects_a_foreign_metadata_prefix(
         self,
         tmp_path: Path,
@@ -266,6 +270,7 @@ class TestsMakeBootstrapPublication:
         tm.ok(result.outcome.raw_return_code != 0)
         tm.that(result.stderr + result.stdout, has="outside the elected environment")
 
+    @c.Tests.MARK.slow
     def test_member_failure_cannot_publish_completed_workspace_coverage(
         self,
         tmp_path: Path,
@@ -288,6 +293,7 @@ class TestsMakeBootstrapPublication:
             foreign.read_text(encoding=c.DEFAULT_ENCODING), eq="# authored fixture\n"
         )
 
+    @c.Tests.MARK.slow
     def test_workspace_bootstrap_rejects_an_editable_from_another_checkout(
         self,
         tmp_path: Path,
@@ -326,6 +332,7 @@ class TestsMakeBootstrapPublication:
         tm.ok(result.outcome.raw_return_code != 0)
         tm.that(result.stderr + result.stdout, has="direct_url mismatch")
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("hosted", [False, True])
     def test_hosted_election_is_independent_of_the_gate_partition(
         self,

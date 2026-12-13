@@ -39,6 +39,7 @@ class TestsFlextInfraModelRoleAdmission:
         return partitions
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "project_name",
         [
@@ -172,6 +173,7 @@ class TestsFlextInfraModelRoleAdmission:
         tm.that(before, eq=["native-model-contracts-preserved"])
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_model_family_admission_keeps_other_family_diagnostics(
         declaration_workspace: tuple[Path, Path],
     ) -> None:

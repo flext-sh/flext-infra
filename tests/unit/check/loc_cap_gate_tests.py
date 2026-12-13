@@ -44,11 +44,13 @@ class TestsFlextInfraLocCapGate:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_gate_identity() -> None:
         """Test gate identity."""
         tm.that(FlextInfraGatesLocCap.gate_id, eq="loc-cap")
         tm.fail(FlextInfraGatesLocCap.can_fix)
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("code_lines", "passed"),
         [(config.Infra.codegen.loc_cap.max_lines + 50, False), (1, True)],
@@ -70,6 +72,7 @@ class TestsFlextInfraLocCapGate:
         tm.that(len(flagged), eq=0 if passed else 1)
         tm.ok(all(path.endswith("sample.py") for path in flagged))
 
+    @c.Tests.MARK.slow
     def test_generated_source_tree_is_outside_the_cap(self, tmp_path: Path) -> None:
         """A tracked generated-source module never counts against the cap.
 
@@ -94,6 +97,7 @@ class TestsFlextInfraLocCapGate:
         tm.ok(result.result.passed)
         tm.that(result.issues, eq=())
 
+    @c.Tests.MARK.slow
     def test_unavailable_scanner_is_not_silenced(self, tmp_path: Path) -> None:
         """Test unavailable scanner is not silenced."""
         project = self.gate_project(tmp_path, code_lines=1)
@@ -109,6 +113,7 @@ class TestsFlextInfraLocCapGate:
             u.Tests.run_gate_check(FlextInfraGatesLocCap, tmp_path, project)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "payload",
         [
@@ -137,6 +142,7 @@ class TestsFlextInfraLocCapGate:
             m.Infra.SccReport.model_validate_json(payload, strict=True)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("payload", ["[]", '[{"Name":"Python","Files":[]}]'])
     def test_scc_boundary_accepts_valid_empty_collections(payload: str) -> None:
         """Empty scanner collections differ from absent or malformed output."""
@@ -144,6 +150,7 @@ class TestsFlextInfraLocCapGate:
 
         tm.that(tuple(file for group in report.root for file in group.files), eq=())
 
+    @c.Tests.MARK.slow
     def test_generated_header_is_read_relative_to_scanned_project(
         self,
         tmp_path: Path,
@@ -173,6 +180,7 @@ class TestsFlextInfraLocCapGate:
         )
         tm.that(scanned_paths, has=module)
 
+    @c.Tests.MARK.slow
     def test_invalid_source_encoding_is_not_a_generated_header_fallback(
         self,
         tmp_path: Path,

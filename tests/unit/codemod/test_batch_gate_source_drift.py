@@ -53,6 +53,7 @@ class TestsFlextInfraBatchGateSourceDrift:
                 "[tool.ruff.lint]\nselect = ['F401', 'F821']\n",
             )
 
+    @c.Tests.MARK.slow
     def test_recounted_defers_drifted_class_without_actionable_count(
         self,
         tmp_path: Path,

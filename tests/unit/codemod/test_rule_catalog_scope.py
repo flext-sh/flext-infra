@@ -144,6 +144,7 @@ class TestsFlextInfraRuleCatalogScope:
         tm.that(selected.read_text(encoding=c.DEFAULT_ENCODING), eq="owned(7)\n")
         tm.that(excluded.read_text(encoding=c.DEFAULT_ENCODING), eq="only(7)\n")
 
+    @c.Tests.MARK.slow
     def test_parameterized_utility_keeps_argument_captures_and_formal_shadow(
         self, prepared_catalog_checkout: tuple[Path, Path]
     ) -> None:

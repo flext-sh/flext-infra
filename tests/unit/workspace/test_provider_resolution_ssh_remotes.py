@@ -32,6 +32,7 @@ class TestsFlextInfraProviderResolutionAcceptsSshRemotes:
             ).map(lambda _: True),
         )
 
+    @c.Tests.MARK.slow
     def test_ssh_origin_resolves(self, tmp_path: Path) -> None:
         """A plain SSH origin is the same repository as its HTTPS form."""
         organization = u.Tests.provider().organization
@@ -45,6 +46,7 @@ class TestsFlextInfraProviderResolutionAcceptsSshRemotes:
 
         tm.that(spec.repository.name, eq="ssh-origin")
 
+    @c.Tests.MARK.slow
     def test_ssh_host_alias_origin_resolves(self, tmp_path: Path) -> None:
         """A deploy-key Host alias is not a different owner.
 
@@ -62,6 +64,7 @@ class TestsFlextInfraProviderResolutionAcceptsSshRemotes:
 
         tm.that(spec.repository.name, eq="alias-origin")
 
+    @c.Tests.MARK.slow
     def test_organization_not_alias_names_the_provider(self, tmp_path: Path) -> None:
         """Accepting SSH must not make the organization stop discriminating.
 

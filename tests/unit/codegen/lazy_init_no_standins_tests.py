@@ -28,6 +28,7 @@ class TestsFlextInfraLazyInitNoStandins:
     )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_generated_initializer_is_a_pure_map_installed_last(
         tmp_path: Path,
     ) -> None:
@@ -47,6 +48,7 @@ class TestsFlextInfraLazyInitNoStandins:
         tm.that(content, lacks="public_exports")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_generated_all_literal_equals_the_lazy_map_keys(tmp_path: Path) -> None:
         """``__all__`` is a literal tuple of the ``_LAZY_IMPORTS`` keys, same order."""
         repository_root, package_root = u.Tests.demo_lazy_init_workspace(tmp_path)
@@ -76,6 +78,7 @@ class TestsFlextInfraLazyInitNoStandins:
             tm.that(content, lacks=banned)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_generator_refuses_a_removed_lazy_name() -> None:
         """Emitted text or a keyword naming a removed name raises, never ships."""
         refuse = u.Infra.lazy_init_refuse_removed
@@ -87,6 +90,7 @@ class TestsFlextInfraLazyInitNoStandins:
         refuse('_LAZY_IMPORTS = {"Public": ".owner"}\n')
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_generator_refuses_the_public_exports_keyword() -> None:
         """The removed ``public_exports`` keyword is refused, never emitted."""
         tm.that(c.Infra.LAZY_REMOVED_NAMES, has="public_exports")
@@ -97,6 +101,7 @@ class TestsFlextInfraLazyInitNoStandins:
             )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_module_export_renders_as_path_and_empty_attribute() -> None:
         """A module export is ``(path, "")``; a member export stays a plain string."""
         rendered = u.Infra.lazy_init_mapping({

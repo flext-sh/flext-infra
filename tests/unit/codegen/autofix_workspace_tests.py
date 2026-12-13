@@ -116,6 +116,7 @@ class TestsFlextInfraCodegenAutofixWorkspace:
         tm.ok("external-project" not in project_names)
         tm.that(project_names, has="test-proj")
 
+    @c.Tests.MARK.slow
     def test_project_without_src_returns_empty(self, tmp_path: Path) -> None:
         """Test project without src returns empty."""
         project = tmp_path / "no-src-proj"

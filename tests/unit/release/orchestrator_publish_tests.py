@@ -21,6 +21,7 @@ class TestsFlextInfraReleasePublish:
     """Behavior contract for the public release publish phase."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_dry_run_verifies_the_receipt_without_effects(tmp_path: Path) -> None:
         """Receipt validation preserves the artifacts produced by a real build."""
         workspace, report = u.Tests.create_tagged_release_build(tmp_path)
@@ -35,6 +36,7 @@ class TestsFlextInfraReleasePublish:
             tm.that(path.read_bytes(), eq=content)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_tampered_artifact_is_refused(tmp_path: Path) -> None:
         """An artifact whose bytes no longer match the receipt never leaves."""
         workspace, report = u.Tests.create_tagged_release_build(tmp_path)
@@ -47,6 +49,7 @@ class TestsFlextInfraReleasePublish:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_member_sources_remain_bound_after_head_and_wip_advance(
         tmp_path: Path,
     ) -> None:
@@ -75,6 +78,7 @@ class TestsFlextInfraReleasePublish:
             )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_retargeted_tag_refuses_receipt_before_remote_effects(
         tmp_path: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -104,6 +108,7 @@ class TestsFlextInfraReleasePublish:
         tm.that(output.out + output.err, has="release source commit differs from tag")
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("digest", [None, "sha256:" + "a" * 64])
     def test_native_asset_inventory_accepts_nullable_digest(digest: str | None) -> None:
         """GitHub's absent native digest remains explicit, not a verified hash."""
@@ -117,6 +122,7 @@ class TestsFlextInfraReleasePublish:
         tm.that(inventory.assets[0].digest, eq=digest)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_missing_receipt_is_refused(tmp_path: Path) -> None:
         """Publishing without a build receipt has nothing attested to upload."""
         workspace = u.Tests.create_release_workspace(tmp_path)
@@ -127,6 +133,7 @@ class TestsFlextInfraReleasePublish:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_index_request_cannot_override_policy(
         tmp_path: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -295,6 +302,7 @@ class TestsFlextInfraReleaseDraftIdentity:
     """The publish phase re-reads a draft identity until GitHub reports it."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_draft_identity_is_re_read_until_github_reports_it(
         tmp_path: Path,
     ) -> None:
@@ -315,6 +323,7 @@ class TestsFlextInfraReleaseDraftIdentity:
         tm.that(forge.release_reads, eq=3)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_missing_draft_identity_exhausts_the_retry_budget(
         tmp_path: Path,
     ) -> None:
@@ -335,6 +344,7 @@ class TestsFlextInfraReleaseDraftIdentity:
         tm.that(forge.release_reads, eq=6)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("draft", [True, False])
     def test_existing_release_is_completed_without_a_new_draft(
         tmp_path: Path,

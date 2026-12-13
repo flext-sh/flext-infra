@@ -24,6 +24,7 @@ class TestsFlextInfraFamilyTypeReferences:
     """Exercise the real Rope graph for generic bases and deferred annotations."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("protocol_imported", [False, True])
     def test_nested_result_regions_publish_one_native_protocol_cutover(
         tmp_path: Path,
@@ -108,6 +109,7 @@ class TestsFlextInfraFamilyTypeReferences:
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("source", "expected"),
         [
@@ -180,6 +182,7 @@ class TestsFlextInfraFamilyTypeReferences:
             )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "source",
         [
@@ -224,6 +227,7 @@ class TestsFlextInfraFamilyTypeReferences:
             )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("label", ["é", "payload; kept"])
     def test_semicolon_members_keep_values_and_uninitialized_annotations(
         tmp_path: Path, label: str
@@ -314,6 +318,7 @@ class TestsFlextInfraFamilyTypeReferences:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_quoted_types_follow_symbols_without_rewriting_literal_homonyms(
         tmp_path: Path,
     ) -> None:

@@ -44,6 +44,7 @@ class TestsFlextInfraCodemodTypeSetRules:
             )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_every_spelling_of_a_declared_set_reads_its_constant(
         tmp_path: Path, infra_project_root: Path
     ) -> None:
@@ -72,6 +73,7 @@ class TestsFlextInfraCodemodTypeSetRules:
         tm.that(rewritten, has=heavy)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_a_set_no_constant_declares_and_the_constants_family_stay(
         tmp_path: Path, infra_project_root: Path
     ) -> None:

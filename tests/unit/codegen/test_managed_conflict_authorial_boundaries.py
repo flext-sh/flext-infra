@@ -13,6 +13,7 @@ class TestsFlextInfraManagedConflictAuthorialBoundaries:
     """Prove recovery cannot discard authored headers or hide invalid source."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("side", ["current", "incoming", "ancestor"])
     def test_explicit_parent_header_remains_outside_the_declared_owner(
         side: str,
@@ -46,6 +47,7 @@ class TestsFlextInfraManagedConflictAuthorialBoundaries:
         tm.fail(result, has="outside owner-declared TOML sections")
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("empty_side", ["current", "incoming"])
     def test_empty_branch_keeps_legitimate_managed_removal(empty_side: str) -> None:
         """A genuinely empty branch does not declare or change a parent table."""
@@ -67,6 +69,7 @@ class TestsFlextInfraManagedConflictAuthorialBoundaries:
         tm.that(u.Cli.toml_mapping_from_text(recovered), none=False)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("delimiter", "closed_in_comment"),
         [('"""', False), ("'''", False), ('"', True), ("'", True)],
@@ -98,6 +101,7 @@ class TestsFlextInfraManagedConflictAuthorialBoundaries:
         tm.that(result.exception, none=False)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_valid_managed_array_preserves_an_embedded_header_lookalike() -> None:
         """A native nested array cannot change the surrounding table ownership."""
         spec = tm.ok(u.Infra.pyproject_managed_file())
@@ -117,6 +121,7 @@ class TestsFlextInfraManagedConflictAuthorialBoundaries:
         tm.that(u.Cli.toml_mapping_from_text(recovered), none=False)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_incomplete_managed_array_retains_the_original_native_failure() -> None:
         """An unfinished value cannot prove that an apparent header starts a table."""
         spec = tm.ok(u.Infra.pyproject_managed_file())
@@ -133,6 +138,7 @@ class TestsFlextInfraManagedConflictAuthorialBoundaries:
         tm.that(result.exception, none=False)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_regeneration_preserves_authored_temporal_values() -> None:
         """Native TOML dates and times stay outside the JSON projection contract."""
         spec = tm.ok(u.Infra.pyproject_managed_file())
@@ -151,6 +157,7 @@ class TestsFlextInfraManagedConflictAuthorialBoundaries:
         tm.that(tm.ok(u.Infra.pyproject_regeneration_source(source)), eq=authored)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("temporal_side", ["current", "incoming", "ancestor"])
     def test_conflict_recovery_accepts_native_temporal_values(
         temporal_side: str,
@@ -179,6 +186,7 @@ class TestsFlextInfraManagedConflictAuthorialBoundaries:
         tm.that(u.Cli.toml_parse_text(recovered), none=False)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("layout", ["inline", "aot", "fragmented"])
     def test_conflict_recovery_reads_native_temporal_container_paths(
         layout: str,

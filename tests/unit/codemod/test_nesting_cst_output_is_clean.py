@@ -54,6 +54,7 @@ class TestsFlextInfraNestingCutoverOutput:
 
         return tm.ok(planned)[0].updated_source
 
+    @c.Tests.MARK.slow
     def test_emitted_source_carries_no_blank_line_with_indentation(
         self,
         tmp_path: Path,
@@ -67,6 +68,7 @@ class TestsFlextInfraNestingCutoverOutput:
 
         tm.that(indented_blanks, empty=True)
 
+    @c.Tests.MARK.slow
     def test_emitted_source_keeps_docstrings_at_their_new_depth(
         self,
         tmp_path: Path,

@@ -33,6 +33,7 @@ class TestsFlextInfraCodegenFilePlanState:
             tm.reject(state.error)
         return state.value
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("content", [b"", b'name = "demo"\n', b"\xff\n"])
     def test_equal_binary_content_is_not_drift(
         self,
@@ -50,6 +51,7 @@ class TestsFlextInfraCodegenFilePlanState:
 
         tm.that(differs, eq=False)
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("content", "desired_content"),
         [
@@ -77,6 +79,7 @@ class TestsFlextInfraCodegenFilePlanState:
 
         tm.that(differs, eq=True)
 
+    @c.Tests.MARK.slow
     def test_mode_delta_differs_even_with_equal_content(self, tmp_path: Path) -> None:
         """Test mode delta differs even with equal content."""
         before = self._observed_state(tmp_path, content=b'name = "demo"\n')
@@ -90,6 +93,7 @@ class TestsFlextInfraCodegenFilePlanState:
         tm.that(drifted, eq=True)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_absent_file_is_not_an_empty_file(tmp_path: Path) -> None:
         """Test absent file is not an empty file."""
         state = u.Cli.atomic_read_binary_file_state(
@@ -112,6 +116,7 @@ class TestsFlextInfraCodegenFilePlanState:
             truth=False,
         )
 
+    @c.Tests.MARK.slow
     def test_empty_file_requires_deletion(self, tmp_path: Path) -> None:
         """Test empty file requires deletion."""
         before = self._observed_state(tmp_path, content=b"")
@@ -124,6 +129,7 @@ class TestsFlextInfraCodegenFilePlanState:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "content", [b"", b"def load() -> bytes: ...\n", b"invalid [\n"]
     )
@@ -147,6 +153,7 @@ class TestsFlextInfraCodegenFilePlanState:
         tm.that(tuple(tmp_path.iterdir()), eq=(target,))
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_stub_retirement_uses_the_real_absent_state(tmp_path: Path) -> None:
         """The publication law permits guarded removal, not empty stub replacement."""
         target = tmp_path / "boundary.pyi"
@@ -164,6 +171,7 @@ class TestsFlextInfraCodegenFilePlanState:
         tm.that(target.exists(), eq=False)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_retirement_removes_only_the_parents_it_emptied(tmp_path: Path) -> None:
         """Deleted projections leave no empty parent; shared parents remain."""
         kept = tmp_path / "retired" / "kept.txt"
@@ -186,6 +194,7 @@ class TestsFlextInfraCodegenFilePlanState:
         tm.that(tmp_path.is_dir(), eq=True)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("name", ["py.typed", "typings.py", "protocols.py"])
     def test_legitimate_typing_surfaces_remain_publishable(
         tmp_path: Path,
@@ -213,6 +222,7 @@ class TestsFlextInfraCodegenFilePlanState:
         )
         tm.that(target.read_bytes(), eq=content)
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("content", "desired_content"),
         [
@@ -249,6 +259,7 @@ class TestsFlextInfraCodegenFilePlanState:
         tm.that(report, has="diff_truncated=false")
         tm.that(report, lacks="mode-only drift")
 
+    @c.Tests.MARK.slow
     def test_drift_report_names_mode_only_delta(self, tmp_path: Path) -> None:
         """Test drift report names mode only delta."""
         before = self._observed_state(tmp_path, content=b'name = "demo"\n')
@@ -265,6 +276,7 @@ class TestsFlextInfraCodegenFilePlanState:
         tm.that(report, has="mode-only drift")
         tm.that(report, has="desired=0o755")
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "limit, completeness, rendered_lines",
         [(4, "diff_truncated=true limit=4", 0), (100, "diff_truncated=false", 20)],
@@ -295,6 +307,7 @@ class TestsFlextInfraCodegenFilePlanState:
         tm.that(report.count("+b'rendered\\n'"), eq=rendered_lines)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("retire", [False, True])
     def test_drift_report_distinguishes_absence_from_empty_bytes(
         tmp_path: Path, *, retire: bool
@@ -321,6 +334,7 @@ class TestsFlextInfraCodegenFilePlanState:
         tm.that(report, lacks="mode-only drift")
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("limit", [0, -1])
     def test_drift_report_rejects_non_positive_limit(limit: int) -> None:
         """Test drift report rejects non positive limit."""

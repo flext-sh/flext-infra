@@ -158,6 +158,7 @@ class TestsFlextInfraCodegenConfigLifecycle:
         return root
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_generated_config_keeps_settings_independent(
         installed_generated_config: Path,
     ) -> None:
@@ -359,6 +360,7 @@ print(
         tm.that(process.stdout, has="generated config: frozen YAML")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_initializer_no_op_publishes_observable_request_proof(
         installed_artifact_consumer: Path,
     ) -> None:
@@ -430,6 +432,7 @@ print(
         tm.ok(u.Cli.atomic_verify_binary_file_states(before))
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("target_exists", [False, True])
     def test_directed_initializer_uses_literal_mapping_when_proxy_is_banned(
         tmp_path: Path,

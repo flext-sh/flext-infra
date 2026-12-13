@@ -71,6 +71,7 @@ class TestsFlextInfraMiseToolchainRepair:
         return tmp_path, reader, legacy_version, options
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_platform_repair_migrates_a_native_legacy_lock(
         legacy_mise_workspace: tuple[Path, Path, int, m.Cli.ProcessOptions],
     ) -> None:
@@ -150,6 +151,7 @@ class TestsFlextInfraMiseToolchainRepair:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_dry_run_verifies_without_replacing_the_native_installation() -> None:
         """The shared execution mode retains the selected binary's identity."""
         root = tm.ok(
@@ -215,6 +217,7 @@ class TestsFlextInfraMiseToolchainRepair:
         tm.that(after, eq=before)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("selected", [False, True])
     def test_invalid_selection_fails_before_installation(
         tmp_path: Path,

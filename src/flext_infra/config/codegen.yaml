@@ -974,14 +974,17 @@ Infra:
       - { verb: tests, contexts: [ local ] }
       - { verb: build, contexts: [ local ] }
       bootstrap_bin_dir: .bin
-      # Artifacts `make clean` removes. Read by Makefile.j2 for the cache
-      # sweep and the root-level directory/file lists.
+      # Artifacts `make clean` removes, declared once for every project:
+      # cache directory names anywhere in the tree, root-only directories and
+      # files, and trace/profile filename globs. CHECK=1 reports the selection
+      # without removing anything.
       clean:
         cache_dirs:
         - __pycache__
         - .pytest_cache
         - .ruff_cache
         - .pyrefly_cache
+        - .mypy_cache
         - .benchmarks
         - .hypothesis
         # Incremental analysis state CI carries between runs: restored by
@@ -1053,7 +1056,8 @@ Infra:
       - name: build
         description: Build local distribution and documentation artifacts without publishing them.
       - name: clean
-        description: Remove only declared disposable resources owned by the selected target.
+        arguments: [ CHECK ]
+        description: Remove only declared disposable resources owned by the selected target; CHECK=1 reports the selection without removing.
       custom_handler_profile_overrides: {}
       # Every declared built-in and project checking gate is active in
       # make check (tracker memory operator-ruling-2026-10-09-gate-baseline-0122);

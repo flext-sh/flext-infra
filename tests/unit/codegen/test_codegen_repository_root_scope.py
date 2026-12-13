@@ -23,6 +23,7 @@ class TestsFlextInfraCodegenRepositoryRootScope:
     """Tests for ``FlextInfraCodegenRepositoryRootScope``."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("project_name", "authored_root"),
         [("flext-alpha", "automation"), ("flext-beta", "quality_tools")],
@@ -130,6 +131,7 @@ class TestsFlextInfraCodegenRepositoryRootScope:
         tm.that(sentinel.read_text(encoding="utf-8"), eq=original)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_conform_owns_repository_root_makefile() -> None:
         """The single Makefile render entry includes the workspace profile."""
         makefile_entries = tuple(
@@ -141,6 +143,7 @@ class TestsFlextInfraCodegenRepositoryRootScope:
         tm.that(makefile_entries[0].profiles, has=c.Infra.MakeProfile.WORKSPACE)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_repository_root_projection_uses_workspace_profile(tmp_path: Path) -> None:
         """The workspace profile binds one local CLI process per gate verb."""
         repository = u.Tests.repository_ref("workspace-fixture")

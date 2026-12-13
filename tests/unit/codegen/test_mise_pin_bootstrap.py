@@ -175,6 +175,7 @@ class TestsFlextInfraMisePinBootstrap:
         shutil.copy2(tm.not_none(shutil.which("mise")), bootstrap / "mise")
         return tmp_path
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("git_metadata", [False, True])
     def test_setup_preserves_a_missing_self_pin(
         self, missing_mise_lock_project: Path, *, git_metadata: bool
@@ -222,6 +223,7 @@ class TestsFlextInfraMisePinBootstrap:
             tm.ok(report.candidate_read_exit_code != 0)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("enabled", [False, True])
     def test_mise_settings_follow_typed_policy_without_global_locking(
         *, enabled: bool
@@ -262,6 +264,7 @@ class TestsFlextInfraMisePinBootstrap:
         tm.fail("tool_config" in document)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_native_http_source_options_survive_the_public_toml_consumer() -> None:
         """Typed backend inputs round-trip without table scope swallowing tools."""
         toolchain = config.Infra.codegen.toolchain
@@ -479,6 +482,7 @@ class TestsFlextInfraMisePinBootstrap:
         tm.that(output, lacks="Cannot resolve the physical workspace")
         tm.that(output, has="failed: offline mode is enabled")
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("pin", "acquires"),
         [("installed", False), ("2000.1.1", False), ("9999.1.1", True)],
@@ -659,6 +663,7 @@ class TestsFlextInfraMisePinBootstrap:
         )
         tm.that(u.Tests.toml_mapping(entry[host_key]), has="checksum")
 
+    @c.Tests.MARK.slow
     def test_lock_stage_skips_tools_the_checkout_does_not_declare(
         self,
         tmp_path: Path,
@@ -1039,6 +1044,7 @@ class TestsFlextInfraMisePinBootstrap:
         return sources
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_git_mirrors_use_native_uv_cache(
         tmp_path: Path,
         provisioned_git_mirrors: tuple[tuple[str, str, str], ...],
@@ -1071,6 +1077,7 @@ chmod +x "$MISE_INSTALL_PATH"
 INSTALLER
 """
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("home_name", ["home", "home with spaces"])
     def test_acquisition_publishes_the_staged_binary(
         self, tmp_path: Path, home_name: str
@@ -1149,6 +1156,7 @@ INSTALLER
         tm.that(sorted(entry.name for entry in bin_dir.iterdir()), eq=["mise"])
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("data_name", ["data", "data with spaces"])
     def test_install_tags_the_shims_parent_as_one_path(
         tmp_path: Path, data_name: str

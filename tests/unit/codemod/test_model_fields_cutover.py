@@ -22,6 +22,7 @@ class TestsFlextInfraModelFieldsCutover:
     """Migration preserves rejection semantics and reaches a stable source."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "access",
         [
@@ -89,6 +90,7 @@ class TestsFlextInfraModelFieldsCutover:
         tm.that(outcome.stderr, eq="")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_ambiguous_rejection_keeps_the_source_untouched(
         tmp_path: Path,
     ) -> None:
@@ -111,6 +113,7 @@ class TestsFlextInfraModelFieldsCutover:
         tm.that(path.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_conflicting_guard_binding_is_not_overwritten(tmp_path: Path) -> None:
         """Test conflicting guard binding is not overwritten."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -131,6 +134,7 @@ class TestsFlextInfraModelFieldsCutover:
         tm.fail(result, has="conflicts with a local binding")
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "declaration",
         [
@@ -164,6 +168,7 @@ class TestsFlextInfraModelFieldsCutover:
         tm.fail(result)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "body",
         [
@@ -197,6 +202,7 @@ class TestsFlextInfraModelFieldsCutover:
         tm.fail(result)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_runtime_protocol_fields_are_port_wrapped_and_validate(
         tmp_path: Path,
     ) -> None:
@@ -259,6 +265,7 @@ class TestsFlextInfraModelFieldsCutover:
         tm.that(outcome.stderr, eq="")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_inherited_local_model_fields_are_port_wrapped(tmp_path: Path) -> None:
         """The source classifier follows imported local bases through mixins."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -298,6 +305,7 @@ class TestsFlextInfraModelFieldsCutover:
         tm.that(repeated, empty=True)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_annotated_value_model_protocol_fields_are_port_wrapped(
         tmp_path: Path,
     ) -> None:
@@ -352,6 +360,7 @@ class TestsFlextInfraModelFieldsCutover:
         tm.that(repeated, empty=True)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_runtime_model_outside_models_tree_is_port_wrapped(
         tmp_path: Path,
     ) -> None:

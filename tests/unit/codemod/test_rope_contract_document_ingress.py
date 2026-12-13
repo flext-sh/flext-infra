@@ -20,6 +20,7 @@ class TestsFlextInfraRopeContractDocumentIngress:
     """Separate source values from validated operational provenance."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_document_origin_is_separate_from_json_values(tmp_path: Path) -> None:
         """Typed catalog ownership never becomes a node in the parsed document."""
         document: t.JsonMapping = {
@@ -54,6 +55,7 @@ class TestsFlextInfraRopeContractDocumentIngress:
         tm.that(type(rows[0]["phase"]), eq=str)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_document_requires_its_elected_origin() -> None:
         """A document cannot elect its own root or omit operational provenance."""
         document: t.JsonMapping = {
@@ -89,6 +91,7 @@ class TestsFlextInfraRopeContractDocumentIngress:
             )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_ordinary_json_keeps_its_declared_path_contract(tmp_path: Path) -> None:
         """The document context does not alter ordinary JSON/Python model APIs."""
         document: dict[str, t.JsonValue] = {

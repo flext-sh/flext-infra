@@ -65,6 +65,7 @@ class TestsFlextInfraTemplateFormatterFixedPoint:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_standalone_pyproject_does_not_declare_empty_workspace(
         tmp_path: Path,
     ) -> None:
@@ -77,6 +78,7 @@ class TestsFlextInfraTemplateFormatterFixedPoint:
         tm.that(rendered, has="[project]")
         tm.that(rendered, lacks="[tool.uv.workspace]")
 
+    @c.Tests.MARK.slow
     def test_dependabot_render_has_one_terminal_newline(self) -> None:
         """Test dependabot render has one terminal newline."""
         empty = tm.ok(
@@ -99,6 +101,7 @@ class TestsFlextInfraTemplateFormatterFixedPoint:
         for rendered in (empty, populated):
             tm.ok(rendered.endswith("\n") and not rendered.endswith("\n\n"))
 
+    @c.Tests.MARK.slow
     def test_dependabot_projects_devcontainers_only_when_one_exists(self) -> None:
         """Test dependabot projects devcontainers only when one exists."""
         without = tm.ok(
@@ -119,6 +122,7 @@ class TestsFlextInfraTemplateFormatterFixedPoint:
         for rendered in (without, with_devcontainer):
             tm.that(rendered, has="package-ecosystem: pip")
 
+    @c.Tests.MARK.slow
     def test_lazy_root_installs_its_own_literal_map_without_public_exports(
         self,
     ) -> None:
@@ -135,6 +139,7 @@ class TestsFlextInfraTemplateFormatterFixedPoint:
         tm.that(rendered, lacks="public_exports")
         tm.that(rendered, lacks="MappingProxyType")
 
+    @c.Tests.MARK.slow
     def test_lazy_root_preserves_module_documentation(self) -> None:
         """A package propagates exports without declaring a namespace class."""
         context = self._empty_root_render()

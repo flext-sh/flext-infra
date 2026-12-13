@@ -122,6 +122,7 @@ class TestsFlextInfraEnvironmentPthPaths:
             tm.that(tm.fail(result), has="CI artifact exposes an external source path")
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("case", "accepted"),
         [("inside", True), ("outside", False), ("cycle", False)],
@@ -155,6 +156,7 @@ class TestsFlextInfraEnvironmentPthPaths:
             tm.that(tm.fail(result), has="CI artifact exposes an external source path")
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("route", "accepted"),
         [
@@ -213,6 +215,7 @@ class TestsFlextInfraEnvironmentPthPaths:
             tm.that(tm.fail(result), has="CI artifact records an external path hook")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_path_hooks_reject_nul_entries(tmp_path: Path) -> None:
         """Reject invalid literal paths in an existing recorded hook."""
         environment = u.Infra.runtime_environment_dir(tmp_path, runtime_root=tmp_path)
@@ -228,6 +231,7 @@ class TestsFlextInfraEnvironmentPthPaths:
         tm.that(tm.fail(result), has="CI artifact exposes an external source path")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_native_inventory_omits_nul_record_paths(tmp_path: Path) -> None:
         """Keep native metadata filtering of paths no filesystem can contain."""
         environment = u.Infra.runtime_environment_dir(tmp_path, runtime_root=tmp_path)

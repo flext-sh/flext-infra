@@ -153,6 +153,7 @@ class TestsFlextInfraPortableRewireCohorts:
         return sources
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("depth", [0, 2])
     @c.Tests.MARK.parametrize("reverse", [False, True])
     @c.Tests.MARK.parametrize("homonymous", [False, True])

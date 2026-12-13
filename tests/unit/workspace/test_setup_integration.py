@@ -156,6 +156,7 @@ class TestsFlextInfraSetupIntegration:
             )
         return member
 
+    @c.Tests.MARK.slow
     def test_native_prek_preserves_foreign_sections_and_stops_on_failure(
         self, tmp_path: Path
     ) -> None:
@@ -237,6 +238,7 @@ class TestsFlextInfraSetupIntegration:
             time.sleep(0.05)
         return False
 
+    @c.Tests.MARK.slow
     def test_validator_binds_runner_lifetime_to_the_hook(self, tmp_path: Path) -> None:
         """Terminating the hook terminates the runner instead of orphaning it."""
         root = self._checkout(tmp_path)
@@ -271,6 +273,7 @@ class TestsFlextInfraSetupIntegration:
         finally:
             release.touch()
 
+    @c.Tests.MARK.slow
     def test_installed_hook_binds_validator_lifetime(self, tmp_path: Path) -> None:
         """Hook termination reaches the validator with and without foreign sections."""
         root = self._checkout(tmp_path)
@@ -321,6 +324,7 @@ class TestsFlextInfraSetupIntegration:
             finally:
                 release.touch()
 
+    @c.Tests.MARK.slow
     def test_missing_prek_refuses_installation_without_provisioning(
         self, tmp_path: Path
     ) -> None:
@@ -372,6 +376,7 @@ class TestsFlextInfraSetupIntegration:
         installs = mise_data / "installs"
         tm.fail(installs.exists() or installs.is_symlink())
 
+    @c.Tests.MARK.slow
     def test_absent_validator_retires_only_managed_sections(
         self, tmp_path: Path
     ) -> None:
@@ -406,6 +411,7 @@ class TestsFlextInfraSetupIntegration:
         tm.fail((mise_data / "installs").exists())
 
     @c.Tests.MARK.usefixtures("restore_logging")
+    @c.Tests.MARK.slow
     def test_closed_log_sink_preserves_failure_and_published_hooks(
         self, tmp_path: Path
     ) -> None:
@@ -457,6 +463,7 @@ class TestsFlextInfraSetupIntegration:
         tm.ok(cause.__traceback__ is not None)
         tm.that(hook.read_bytes(), eq=c.Infra.SETUP_HOOK_SHEBANG + foreign)
 
+    @c.Tests.MARK.slow
     def test_pre_push_uses_the_invoking_worktree_and_replays_stdin(
         self, tmp_path: Path
     ) -> None:
@@ -496,6 +503,7 @@ class TestsFlextInfraSetupIntegration:
         tm.that((sibling / "invoked-worktree").read_text().strip(), eq=str(sibling))
         tm.fail((root / "received-hook-stdin").exists())
 
+    @c.Tests.MARK.slow
     def test_missing_checkout_is_refused_before_hook_effects(
         self, tmp_path: Path
     ) -> None:
@@ -524,6 +532,7 @@ class TestsFlextInfraSetupIntegration:
         tm.ok(hook.is_file())
         tm.fail((root / "absent").exists())
 
+    @c.Tests.MARK.slow
     def test_direnv_authorizes_non_python_members_with_spaces(
         self, tmp_path: Path
     ) -> None:
@@ -568,6 +577,7 @@ class TestsFlextInfraSetupIntegration:
         )
         tm.that(refused.outcome.raw_return_code, ne=0)
 
+    @c.Tests.MARK.slow
     def test_hook_filesystem_failure_is_not_reported_as_success(
         self, tmp_path: Path
     ) -> None:
@@ -581,6 +591,7 @@ class TestsFlextInfraSetupIntegration:
         tm.ok(hook.is_dir())
         tm.that(process.stderr, has="pre-commit")
 
+    @c.Tests.MARK.slow
     def test_remote_runner_has_no_local_integration_effects(
         self, tmp_path: Path
     ) -> None:
@@ -595,6 +606,7 @@ class TestsFlextInfraSetupIntegration:
         tm.fail((root / ".git" / "hooks" / "pre-commit").exists())
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_qualification_refusal_preserves_original_cause(tmp_path: Path) -> None:
         """An invalid receipt returns its original refusal without setup effects."""
         root = tmp_path / "checkout"
