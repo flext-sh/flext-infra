@@ -1,13 +1,5 @@
 # Release v0.12.6
 
-<!-- TOC START -->
-
-- [Scope](#scope)
-- [Projects impacted](#projects-impacted)
-- [Pull requests since last release](#pull-requests-since-last-release)
-
-<!-- TOC END -->
-
 ## Scope
 
 - Release version: 0.12.6
@@ -20,6 +12,7 @@
 
 ## Pull requests since last release
 
+- fix(codegen): preservar TOML e concluir manutenção declarada (#3235)
 - fix(git): centralizar leitura de publicações de checkpoints (#3236)
 - fix(git): recuperar checkpoints publicados sem alterar o checkout (#3232)
 - chore(wip): flext-s2ugf.3.5 work-in-progress (#3234)
