@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- fix(validate): verify Core’s bootstrap installer when checking lazy exports (#3211)
 - fix(release): retain merged PRs after a superseded untagged release (#3210)
 - perf(infra): lazy cycle facts, one pass owners and the lazy config entry (#3136)
 - perf(ci): reuse locked Mise installs across Python dependency changes (#3209)
