@@ -9,12 +9,13 @@
   - [Verification sequence](#verification-sequence)
   - [Selecting the provisioning regressions](#selecting-the-provisioning-regressions)
   - [Runtime and profile controls](#runtime-and-profile-controls)
+- [Hosted tool cache boundaries](#hosted-tool-cache-boundaries)
 - [Promotion and reversal](#promotion-and-reversal)
 - [Sources and revision history](#sources-and-revision-history)
 
 <!-- TOC END -->
 
-Revision 2026-12-12.8 · 2026-12-12 · Marlon Costa <marlon.costa@datacosmos.com.br> · Datacosmos
+Revision 2026-12-13.1 · 2026-12-13 · Marlon Costa <marlon.costa@datacosmos.com.br> · Datacosmos
 
 This is the producer change record for the [FLEXT integration runbook](https://github.com/flext-sh/flext/pull/829).
 It applies to outputs rendered from this revision. A member still pinned to
@@ -297,6 +298,32 @@ module's bytecode, the check-before-sync variant left it absent. The
 single compiled sync restored it. Keep these tradeoffs separate from
 end-to-end workflow measurements.
 
+## Hosted tool cache boundaries
+
+The shared workflow fragments separate Mise from the Python cache. Both
+keys include the runner OS and architecture. Mise depends on `mise.lock`
+and `.mise.toml`. The Python key also tracks the Python version, `uv.lock`
+and `pyproject.toml`. Changing only Python dependencies can now reuse
+the Mise installation. An interpreter change invalidates both caches.
+
+CI, Docs, Release and Release plan restore exact keys only. Each cold
+scope still runs through normal provisioning. Only successful direct CI
+on the integration or default branch can save a missing scope, on the
+schedule or a manual run without a ref override. Never warm a cache by
+publishing from a PR, a release or a reusable invocation.
+
+Expect two lookups and a cold first run after the migration. Compare
+restore plus setup time, archive bytes and per-scope hits for matching
+runner images. Recheck the end-to-end duration and gate coverage. Retain
+the split only where avoided installs justify the extra request. Leave
+previous keys to expire under the repository retention policy.
+
+Adopt the reviewed producer through the consumer's local
+`make upg UPG_PACKAGES=flext-infra` path where available. Run `make setup`,
+`make check` and `make tests` and review the generated diff before merging.
+Align any authored cache readers with the consumer's actual pin. The
+manifest and writer tests live in `test_ci_tool_cache_reuse.py`.
+
 ## Promotion and reversal
 
 First integrate a verified producer revision. Then align the consuming
@@ -324,6 +351,8 @@ the failed report and never discard unrelated work or remove a shared cache.
   and [cache behavior](https://docs.astral.sh/uv/concepts/cache/).
 - [Mise lockfiles](https://mise.jdx.dev/dev-tools/mise-lock.html) and
   [GitHub cache access](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching).
+- 2026-12-13.1 · Marlon Costa <marlon.costa@datacosmos.com.br> · Split
+  hosted tool caches by lock inputs and documented consumer rollout.
 - 2026-12-12.8 · Marlon Costa · Verified session paths against the elected
   root without repeated repository discovery in the test.
 - 2026-12-12.7 · Marlon Costa · Isolated runner detection inside tests

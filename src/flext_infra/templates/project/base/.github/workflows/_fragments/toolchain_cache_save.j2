@@ -1,21 +1,23 @@
-
-      - name: Save tool caches
-        # One writer per cache scope: the scheduled or dispatched CI on the
-        # integration or default branch, after every gate is green. Pull
-        # requests run no save and the integration push runs no CI. A reusable
-        # invocation inherits its caller's event and workflow reference.
-        # success() is false after any failed earlier step, setup and declared
-        # post-steps included, so a failed run never publishes a cache.
+{% from "_fragments/toolchain_cache_paths.j2" import cache_scopes, cache_paths with context %}
+      # One writer per cache scope: the scheduled or dispatched CI on the
+      # integration or default branch, after every gate is green. Pull
+      # requests run no save and the integration push runs no CI. A reusable
+      # invocation inherits its caller's event and workflow reference.
+      # success() is false after any failed earlier step, setup and declared
+      # post-steps included, so a failed run never publishes a cache.
+{%- for scope, label in cache_scopes %}
+      - name: Save {{ label }}
         if: >-
           {% raw %}${{ success() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
               github.ref_type == 'branch' &&
               github.workflow_ref == format('{0}/.github/workflows/ci.yml@{1}', github.repository, github.ref) &&
               inputs.ref == '' &&
               (github.ref_name == '{% endraw %}{{ repository_branch }}{% raw %}' || github.ref_name == github.event.repository.default_branch) &&
-              steps.tool-cache.outcome == 'success' && steps.tool-cache.outputs.cache-hit != 'true' &&
-              steps.tool-cache.outputs.cache-primary-key != '' }}{% endraw %}
+              steps.{% endraw %}{{ scope }}{% raw %}.outcome == 'success' && steps.{% endraw %}{{ scope }}{% raw %}.outputs.cache-hit != 'true' &&
+              steps.{% endraw %}{{ scope }}{% raw %}.outputs.cache-primary-key != '' }}{% endraw %}
         uses: {{ github_actions["cache"].repository }}/save@{{ github_actions["cache"].version }}
         with:
           path: |
-{% include "_fragments/toolchain_cache_paths.j2" %}
-          key: {% raw %}${{ steps.tool-cache.outputs.cache-primary-key }}{% endraw %}
+{{ cache_paths(scope) }}
+          key: {% raw %}${{ steps.{% endraw %}{{ scope }}{% raw %}.outputs.cache-primary-key }}{% endraw %}
+{%- endfor %}
