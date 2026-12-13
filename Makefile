@@ -53,7 +53,7 @@ endif
 # `make check` is the primary form and never the gated check-full.
 CHECK_PHASE ?= primary
 # The per-user state home, derived exactly as the gate-admission owner does.
-override FLEXT_STATE_HOME := $(or $(XDG_STATE_HOME),$(HOME)/.local/state)
+override FLEXT_STATE_HOME := $(or $(value XDG_STATE_HOME),$(value HOME)/.local/state)
 ifeq ($(MAKELEVEL)$(IN_CI),0)
 override ADMISSION_VERBS := $(or $(MAKECMDGOALS),$(.DEFAULT_GOAL),help)
 override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(filter mod,$(verb)),$(if $(strip $(RULES)$(LAWS)),mod,mod-full),$(verb)))
@@ -72,9 +72,9 @@ endif
 # a nested provisioning call (FLEXT_PROVISION_LOCK_HELD) runs inside the held
 # lock instead of waiting on itself. flock is the native util-linux/busybox
 # primitive, in the form both accept; its absence fails before any effect.
-override PROVISION_LOCK := $(FLEXT_STATE_HOME)/flext/gate-admission/v1/provision.lock
-override PROVISION_LOCK_HELD = $(and $(findstring $(PROVISION_LOCK),$(FLEXT_PROVISION_LOCK_HELD)),$(findstring $(FLEXT_PROVISION_LOCK_HELD),$(PROVISION_LOCK)))
-override PROVISION_LOCKED = $(if $(PROVISION_LOCK_HELD),$(SELF_MAKE),lock='$(PROVISION_LOCK)'; if [ "$${lock#/}" = "$$lock" ]; then printf 'ERROR: the provision lock needs an absolute XDG_STATE_HOME or HOME; got %s\n' "$$lock" >&2; exit 2; fi; if ! command -v flock >/dev/null 2>&1; then printf 'ERROR: setup and upg serialize on flock from util-linux or busybox; it is not installed\n' >&2; exit 2; fi; mkdir -p "$${lock%/*}"; FLEXT_PROVISION_LOCK_HELD="$$lock" flock "$$lock" $(SELF_MAKE))
+override export PROVISION_LOCK := $(FLEXT_STATE_HOME)/flext/gate-admission/v1/provision.lock
+override PROVISION_LOCK_HELD = $(and $(findstring $(PROVISION_LOCK),$(value FLEXT_PROVISION_LOCK_HELD)),$(findstring $(value FLEXT_PROVISION_LOCK_HELD),$(PROVISION_LOCK)))
+override PROVISION_LOCKED = $(if $(PROVISION_LOCK_HELD),$(SELF_MAKE),lock="$$PROVISION_LOCK"; if [ "$${lock#/}" = "$$lock" ]; then printf 'ERROR: the provision lock needs an absolute XDG_STATE_HOME or HOME; got %s\n' "$$lock" >&2; exit 2; fi; if ! command -v flock >/dev/null 2>&1; then printf 'ERROR: setup and upg serialize on flock from util-linux or busybox; it is not installed\n' >&2; exit 2; fi; mkdir -p "$${lock%/*}"; FLEXT_PROVISION_LOCK_HELD="$$lock" flock "$$lock" $(SELF_MAKE))
 # Operator order 2026-12-13: uv and Mise never run in parallel, in every context.
 override export UV_CONCURRENT_INSTALLS := 1
 override export UV_CONCURRENT_DOWNLOADS := 1

@@ -1,7 +1,7 @@
 # Execution context
 
 <!--
-Revision 2026-12-13.1 supersedes 2026-12-12.2.
+Revision 2026-12-13.2 supersedes 2026-12-13.1.
 Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 -->
 
@@ -2922,10 +2922,9 @@ dependency hierarchy. Workspace `make upg` still processes every member in one p
 (operator ruling 2026-10-25): members in `.gitmodules` order,
 then the root (uv documents that `--upgrade` implies `--refresh`). No clean-tree,
 branch, gitlink or editable-HEAD-versus-lock preflight blocks native development,
-generation, installation or upgrade. The composition mechanism is a design whose
-verification questions are settled but
-whose implementation is pending (ADR-030 "Proposed design"); the running upgrade
-still relocks the root workspace in one native `uv lock --upgrade`. CI installs
+generation, installation or upgrade. The native `uv_lock_resolution` macro in
+`src/flext_infra/templates/project/base/tool_bootstrap_recipe.j2` resolves each
+governed member with a `pyproject.toml`, then the root. CI installs
 frozen locks and never relocks (tracker memory
 `operator-ruling-2026-10-24-ci-frozen-homologated-locks`); in the ADR-030 target,
 root CI installs the composed root lock, member CI the member's own committed lock,
