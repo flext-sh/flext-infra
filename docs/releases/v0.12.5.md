@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- chore(lanes): preservar a ancestralidade de 25 lanes triadas (#3226)
 - fix(ci): remove the daily tool cache refresh from generated CI (#3225)
 - fix(release): include squash merges in the pull request history (#3224)
 - fix(maintenance): a tool lock inside a disposable owner belongs to that owner (#3223)
