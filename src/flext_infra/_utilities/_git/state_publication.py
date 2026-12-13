@@ -119,6 +119,48 @@ class FlextInfraUtilitiesGitStatePublication(
         return publication
 
     @classmethod
+    def _state_fetch_checkpoint(
+        cls,
+        snapshot: p.Infra.GitWorktreeStateSnapshot,
+        publication: p.Infra.GitWorktreeCheckpointPublication,
+    ) -> p.Infra.GitWorktreeStateCheckpoint:
+        root = snapshot.repo_root
+        reference = publication.checkpoint_ref
+        oid = publication.checkpoint_oid
+        cls._state_require_original(snapshot)
+        cls._state_checkpoint_reference(root, reference)
+        cls._state_verify_remote(root, publication)
+        repo = cls._repo(root)
+        local = {
+            name: value
+            for name, _, value in (
+                line.partition("\t")
+                for line in repo.git.for_each_ref(
+                    "--format=%(refname)%09%(objectname)", reference
+                ).splitlines()
+            )
+        }
+        if reference in local and local[reference] != oid:
+            msg = "local checkpoint reference belongs to a different capture"
+            raise ValueError(msg)
+        repo.git.fetch(
+            "--no-tags",
+            "--no-prune",
+            "--recurse-submodules=no",
+            "--no-write-fetch-head",
+            "--refmap=",
+            publication.remote_name,
+            reference,
+        )
+        checkpoint = cls._state_checkpoint_at(snapshot, reference, oid)
+        cls._state_validate_checkpoint_content(checkpoint)
+        cls._state_require_original(snapshot)
+        if reference not in local:
+            repo.git.update_ref("--no-deref", reference, oid, "")
+        cls._state_verify_publication(checkpoint, publication)
+        return checkpoint
+
+    @classmethod
     def git_fetch_worktree_checkpoint(
         cls,
         snapshot: p.Infra.GitWorktreeStateSnapshot,
@@ -135,42 +177,9 @@ class FlextInfraUtilitiesGitStatePublication(
 
         """
         result = r[p.Infra.GitWorktreeStateCheckpoint]
-        root = snapshot.repo_root
-        reference = publication.checkpoint_ref
-        oid = publication.checkpoint_oid
         try:
-            with cls.state_leases((root,)):
-                cls._state_require_original(snapshot)
-                cls._state_checkpoint_reference(root, reference)
-                cls._state_verify_remote(root, publication)
-                repo = cls._repo(root)
-                local = {
-                    name: value
-                    for name, _, value in (
-                        line.partition("\t")
-                        for line in repo.git.for_each_ref(
-                            "--format=%(refname)%09%(objectname)", reference
-                        ).splitlines()
-                    )
-                }
-                if reference in local and local[reference] != oid:
-                    msg = "local checkpoint reference belongs to a different capture"
-                    raise ValueError(msg)
-                repo.git.fetch(
-                    "--no-tags",
-                    "--no-prune",
-                    "--recurse-submodules=no",
-                    "--no-write-fetch-head",
-                    "--refmap=",
-                    publication.remote_name,
-                    reference,
-                )
-                checkpoint = cls._state_checkpoint_at(snapshot, reference, oid)
-                cls._state_validate_checkpoint_content(checkpoint)
-                cls._state_require_original(snapshot)
-                if reference not in local:
-                    repo.git.update_ref("--no-deref", reference, oid, "")
-                cls._state_verify_publication(checkpoint, publication)
+            with cls.state_leases((snapshot.repo_root,)):
+                checkpoint = cls._state_fetch_checkpoint(snapshot, publication)
         except (GitCommandError, OSError, ValueError) as exc:
             return result.fail(str(exc), exception=exc)
         return result.ok(checkpoint)
