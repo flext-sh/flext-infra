@@ -305,6 +305,10 @@ jobs:
         env:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           MAKE_CONTRACTS: >-
+            tests/unit/codegen/test_ci_infra_maintenance.py
+            tests/unit/codegen/private_dependency_auth_tests.py::TestsFlextInfraCodegenPrivateDependencyAuth::test_setup_jobs_scope_the_minted_token_to_declared_repositories
+            tests/unit/test_pyproject_conform_overlay_ownership.py
+            tests/unit/test_pyproject_dependency_groups.py
             tests/unit/codegen/makefile_bootstrap_soundness_tests.py::TestsFlextInfraMakefileBootstrapSoundness::test_every_native_sync_clears_the_caller_environment
             tests/unit/codegen/mise_lock_publish_tests.py::TestsFlextInfraMiseLockPublish::test_publication_honors_git_boolean_without_touching_excluded_lock
             tests/unit/codegen/test_codegen_make_environment.py::TestsFlextInfraCodegenMakeEnvironment::test_derived_workspace_paths_ignore_foreign_redirection
@@ -319,6 +323,15 @@ jobs:
           set -f
           set -- Makefile .envrc .github/ci-custom-post-steps.yml
           set -- "$@" src/flext_infra/codegen/_conform/scaffold_plan.py
+          set -- "$@" src/flext_infra/templates/project/base/.github/workflows/_fragments/infra_maintenance.j2
+          set -- "$@" src/flext_infra/templates/project/base/.github/workflows/_fragments/private_dependency_auth.j2
+          set -- "$@" src/flext_infra/templates/project/base/.github/workflows/_fragments/private_dependency_token.j2
+          set -- "$@" src/flext_infra/templates/project/base/.github/workflows/_fragments/private_dependency_git_auth.j2
+          set -- "$@" src/flext_infra/templates/project/base/.github/workflows/ci.yml.j2
+          set -- "$@" src/flext_infra/codegen/_conform/artifact_render.py
+          set -- "$@" src/flext_infra/_models/_config/artifact.py
+          set -- "$@" src/flext_infra/_models/codegen_render.py src/flext_infra/config/codegen.yaml
+          set -- "$@" src/flext_infra/_utilities/_pyproject/overlay.py
           set -- "$@" tests/unit/codegen/_utility_facade_projection/planning.py
           for node in $MAKE_CONTRACTS; do set -- "$@" "${node%%::*}"; done
           if git diff --quiet "$PR_BASE" HEAD -- "$@"; then
@@ -340,7 +353,7 @@ jobs:
             tests/unit/validate/pytest_markdown_module_tests.py
         run: |
           set -f
-          set -- src/flext_infra/_pytest
+          set -- pyproject.toml .github/ci-custom-post-steps.yml src/flext_infra/_pytest
           set -- "$@" src/flext_infra/_utilities/pytest_plugin.py
           set -- "$@" src/flext_infra/_utilities/pytest_surface.py
           set -- "$@" src/flext_infra/pytest.py src/flext_infra/utilities.py
@@ -354,6 +367,72 @@ jobs:
             if [ "$result" -ne 1 ]; then exit "$result"; fi
           fi
           make tests TESTS="$PYTEST_CONTRACTS"
+      - name: Verify native protocol projection convergence
+        if: ${{ success() && github.event_name == 'pull_request' }}
+        timeout-minutes: 10
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          targets=(
+            src/flext_infra/_protocols/_config/artifact.py
+            src/flext_infra/_protocols/codegen_render.py
+            src/flext_infra/_protocols/census.py
+          )
+          owners=(
+            src/flext_infra/_models/_config/artifact.py
+            src/flext_infra/_models/codegen_render.py
+            src/flext_infra/_models/census.py
+            src/flext_infra/_utilities/protocol_models.py
+            src/flext_infra/_utilities/_protocol_models
+            .github/ci-custom-post-steps.yml
+          )
+          if git diff --quiet "$PR_BASE" HEAD -- "${targets[@]}" "${owners[@]}"; then
+            echo "Protocol projection inputs unchanged"
+            exit 0
+          else
+            result=$?
+            if [[ "$result" -ne 1 ]]; then exit "$result"; fi
+          fi
+          result=0
+          .venv/bin/python - "${targets[@]}" <<'PY' || result=$?
+          import hashlib
+          import sys
+          from pathlib import Path
+
+          from flext_infra import u
+
+          root = Path.cwd()
+          targets = tuple(Path(value) for value in sys.argv[1:])
+          snapshots = []
+          for passage in range(3):
+              with u.Infra.facade_source_project(root) as binding:
+                  projected = u.Infra.protocol_model_sources_from_source(
+                      root, binding[0], package_name="flext_infra"
+                  ).unwrap()
+              for relative in targets:
+                  source = projected[relative]
+                  if passage < 2:
+                      u.Cli.atomic_write_text_file(root / relative, source).unwrap()
+                  elif (root / relative).read_bytes() != source.encode():
+                      raise RuntimeError(f"Native protocol drift in {relative}")
+              snapshots.append(tuple((root / path).read_bytes() for path in targets))
+          if snapshots[0] != snapshots[1]:
+              raise RuntimeError("Native protocol generation did not converge")
+          for relative, content in zip(targets, snapshots[1], strict=True):
+              print(f"{relative} sha256={hashlib.sha256(content).hexdigest()}")
+          print("Two native generations and read-only parity passed")
+          PY
+          git --no-pager diff HEAD -- "${targets[@]}"
+          if [[ "$result" -ne 0 ]]; then exit "$result"; fi
+          exclusions=()
+          for path in "${targets[@]}"; do
+            exclusions+=(":(top,literal,exclude)$path")
+          done
+          git diff --exit-code HEAD -- . "${exclusions[@]}"
+          git diff --cached --exit-code
+          test -z "$(git ls-files --others --exclude-standard)"
+          git diff --exit-code HEAD -- "${targets[@]}"
       # A manual dispatch is the explicit opt-in for the full native test
       # inventory. The complete checker phase is the operator-reserved
       # on-demand local form and never runs in CI (operator 2026-12-01).
@@ -496,6 +575,7 @@ jobs:
   # End SECTION: ci job
 
 
+
   infra-maintenance:
     if: >-
       ${{ github.event_name == 'issue_comment' && github.event.issue.pull_request &&
@@ -505,6 +585,8 @@ jobs:
       contents: read
       pull-requests: read
     runs-on: ubuntu-latest
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
     outputs:
       operation: ${{ steps.admit.outputs.operation }}
       sha: ${{ steps.admit.outputs.sha }}
@@ -544,16 +626,16 @@ jobs:
         if: ${{ steps.admit.outputs.operation == 'maintain' }}
         run: |
           set -euo pipefail
-          for component in makefile pyproject; do
+          for component in makefile pyproject mise-config; do
             .venv/bin/flext-infra codegen generate --root "$PWD" --scope self --what "$component"
           done
           make upg
           make setup
           make check
-          git diff --exit-code -- . ':!Makefile' ':!pyproject.toml' ':!uv.lock' ':!mise.lock'
+          git diff --exit-code -- . ':!Makefile' ':!pyproject.toml' ':!.mise.toml' ':!uv.lock' ':!mise.lock'
           test -z "$(git ls-files --others --exclude-standard)"
           mkdir "$RUNNER_TEMP/native-output"
-          cp Makefile pyproject.toml uv.lock mise.lock "$RUNNER_TEMP/native-output/"
+          cp Makefile pyproject.toml .mise.toml uv.lock mise.lock "$RUNNER_TEMP/native-output/"
 
       - name: Generate and qualify locked projections
         if: ${{ steps.admit.outputs.operation == 'generate' }}
@@ -628,6 +710,9 @@ jobs:
           for path in "${outputs[@]}"; do
             if [[ -f "$path" && ! -L "$path" ]]; then
               [[ "$(stat --format='%a' -- "$path")" == 644 ]]
+              if [[ -z "$(git status --porcelain=v1 --untracked-files=all -- ":(top,literal)$path")" ]]; then
+                continue
+              fi
               jq -Rs --arg path "$path" '{path:$path,mode:"100644",type:"blob",content:.}' "$path"
             else
               [[ ! -e "$path" && ! -L "$path" ]]
@@ -638,11 +723,57 @@ jobs:
             fi
           done | jq -s . > "$RUNNER_TEMP/native-output/tree.json"
 
+      - name: Export bounded native bytes for connector publication
+        env:
+          OPERATION: ${{ steps.admit.outputs.operation }}
+          PARENT_SHA: ${{ steps.admit.outputs.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$PARENT_SHA" ]]
+          base=$(git rev-parse "$PARENT_SHA^{tree}")
+          if [[ "$OPERATION" == maintain ]]; then
+            for path in Makefile pyproject.toml .mise.toml uv.lock mise.lock; do
+              test -f "$RUNNER_TEMP/native-output/$path" && test ! -L "$RUNNER_TEMP/native-output/$path" || exit 1
+              jq -Rs --arg path "$path" '{path:$path,mode:"100644",type:"blob",content:.}' "$RUNNER_TEMP/native-output/$path"
+            done | jq -s --arg base "$base" '{base_tree:$base,tree:.}' > "$RUNNER_TEMP/native-output/payload.json"
+          else
+            [[ "$OPERATION" == generate ]]
+            jq --arg base "$base" '{base_tree:$base,tree:.}' "$RUNNER_TEMP/native-output/tree.json" > "$RUNNER_TEMP/native-output/payload.json"
+          fi
+          python3 - "$RUNNER_TEMP/native-output/payload.json" "$PARENT_SHA" "$OPERATION" <<'PY'
+          import base64
+          import hashlib
+          import json
+          import sys
+          from pathlib import Path
+
+          path = Path(sys.argv[1])
+          if path.is_symlink() or not path.is_file():
+              raise ValueError("Native output must be a regular JSON file")
+          if not 0 < path.stat().st_size <= 8 * 1024 * 1024:
+              raise ValueError("Native output exceeds the 8 MiB publication bound")
+          data = path.read_bytes()
+          json.loads(data)
+          chunk_size = 6144
+          chunks = (len(data) + chunk_size - 1) // chunk_size
+          print(json.dumps({"native_output": {
+              "parent": sys.argv[2], "operation": sys.argv[3],
+              "sha256": hashlib.sha256(data).hexdigest(),
+              "size": len(data), "chunks": chunks,
+          }}))
+          for index in range(chunks):
+              chunk = data[index * chunk_size:(index + 1) * chunk_size]
+              print(json.dumps({"native_output_chunk": {
+                  "index": index, "base64": base64.b64encode(chunk).decode("ascii"),
+              }}))
+          PY
+
       - uses: actions/upload-artifact@v7
         with:
           name: native-output
           path: ${{ runner.temp }}/native-output/
           if-no-files-found: error
+          include-hidden-files: true
           overwrite: true
 
   prepare-maintenance-commit:
@@ -669,7 +800,7 @@ jobs:
           gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n native-output -D native
           base=$(gh api "$api/git/commits/$parent" --jq .tree.sha)
           if [[ "$OPERATION" == maintain ]]; then
-            for path in Makefile pyproject.toml uv.lock mise.lock; do
+            for path in Makefile pyproject.toml .mise.toml uv.lock mise.lock; do
               test -f "native/$path" && test ! -L "native/$path" || exit 1
               jq -Rs --arg path "$path" '{path:$path,mode:"100644",type:"blob",content:.}' "native/$path"
             done | jq -s --arg base "$base" '{base_tree:$base,tree:.}' > tree.json
@@ -684,6 +815,37 @@ jobs:
                 ((has("content") and (.content | type == "string") and (has("sha") | not)) or
                  (has("sha") and .sha == null and (has("content") | not))))' native/tree.json
             jq --arg base "$base" '{base_tree:$base,tree:.}' native/tree.json > tree.json
+          fi
+          python3 - "tree.json" "$parent" "$OPERATION" <<'PY'
+          import base64
+          import hashlib
+          import json
+          import sys
+          from pathlib import Path
+
+          path = Path(sys.argv[1])
+          if path.is_symlink() or not path.is_file():
+              raise ValueError("Native output must be a regular JSON file")
+          if not 0 < path.stat().st_size <= 8 * 1024 * 1024:
+              raise ValueError("Native output exceeds the 8 MiB publication bound")
+          data = path.read_bytes()
+          json.loads(data)
+          chunk_size = 6144
+          chunks = (len(data) + chunk_size - 1) // chunk_size
+          print(json.dumps({"native_output": {
+              "parent": sys.argv[2], "operation": sys.argv[3],
+              "sha256": hashlib.sha256(data).hexdigest(),
+              "size": len(data), "chunks": chunks,
+          }}))
+          for index in range(chunks):
+              chunk = data[index * chunk_size:(index + 1) * chunk_size]
+              print(json.dumps({"native_output_chunk": {
+                  "index": index, "base64": base64.b64encode(chunk).decode("ascii"),
+              }}))
+          PY
+          if jq -e '.tree | any(.[]; .path | startswith(".github/workflows/"))' tree.json > /dev/null; then
+            echo "Native workflow outputs require connector publication for parent $parent" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
           fi
           tree=$(gh api "$api/git/trees" --input tree.json --jq .sha)
           if [[ "$tree" == "$base" ]]; then

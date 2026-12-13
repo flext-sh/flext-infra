@@ -70,6 +70,7 @@ class TestsFlextInfraCodegenPrivateDependencyAuth:
         ).model_copy(
             update={
                 "private_dependency_auth": auth,
+                "infra_maintenance": template == "ci.yml.j2" and not attached,
                 "superproject": cls._SUPERPROJECT if attached else None,
             },
         )

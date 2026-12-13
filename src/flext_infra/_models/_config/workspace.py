@@ -219,9 +219,7 @@ class FlextInfraModelsConfigWorkspace:
 
         @m.field_validator("deferred_instances")
         @classmethod
-        def _warn_deferred_instances(
-            cls, values: tuple[str, ...]
-        ) -> tuple[str, ...]:
+        def _warn_deferred_instances(cls, values: tuple[str, ...]) -> tuple[str, ...]:
             """Report the removed key once per declaration.
 
             Returns:

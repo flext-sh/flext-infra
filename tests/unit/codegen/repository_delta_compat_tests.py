@@ -23,9 +23,7 @@ class TestsFlextInfraRepositoryDeltaCompat:
                 "deferred_instances": ["config", "settings"],
             })
         tm.that(
-            any(
-                issubclass(item.category, DeprecationWarning) for item in caught
-            ),
+            any(issubclass(item.category, DeprecationWarning) for item in caught),
             eq=True,
         )
         with catch_warnings():
@@ -39,10 +37,6 @@ class TestsFlextInfraRepositoryDeltaCompat:
             simplefilter("always")
             m.Infra.RepositoryDeltaSpec.model_validate({})
         tm.that(
-            [
-                item
-                for item in caught
-                if issubclass(item.category, DeprecationWarning)
-            ],
+            [item for item in caught if issubclass(item.category, DeprecationWarning)],
             eq=[],
         )
