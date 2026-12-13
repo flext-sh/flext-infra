@@ -213,13 +213,17 @@ class TestsFlextInfraCodegenMakeUpgrade:
         )
         tools = tmp_path / "path-without-flock"
         tools.mkdir()
-        for directory in os.environ["PATH"].split(os.pathsep):
+        unavailable = tmp_path / "unavailable-bin"
+        unavailable.mkdir()
+        (unavailable / "missing-tool").symlink_to(tmp_path / "missing-tool")
+        directories = [str(unavailable)] * 2 + os.environ["PATH"].split(os.pathsep)
+        for directory in directories:
             source = Path(directory)
             if not source.is_dir():
                 continue
             for entry in source.iterdir():
                 target = tools / entry.name
-                if entry.name != "flock" and not target.exists():
+                if entry.name != "flock" and not target.exists(follow_symlinks=False):
                     target.symlink_to(entry)
         before = {path: path.lstat().st_mtime_ns for path in root.rglob("*")}
         result = tm.ok(

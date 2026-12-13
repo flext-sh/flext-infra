@@ -15,7 +15,7 @@
 
 <!-- TOC END -->
 
-Revision 2026-12-13.2 · 2026-12-13 · Marlon Costa <marlon.costa@datacosmos.com.br> · Datacosmos
+Revision 2026-12-13.3 · 2026-12-13 · Marlon Costa <marlon.costa@datacosmos.com.br> · Datacosmos
 
 This is the producer change record for the [FLEXT integration runbook](https://github.com/flext-sh/flext/pull/829).
 It applies to outputs rendered from this revision. A member still pinned to
@@ -209,8 +209,8 @@ the Makefile and CI workflow, then reached a second generation with zero writes.
 Ruff and Pyrefly reported zero errors. The six selected lock and simulation
 cases passed in 47.83 s with zero runtime warnings under the strict pytest
 policy. The eight existing configuration-invalidation cases also passed
-(116.99 s); that result proves the recorder, not the distinct 49-case
-deduplication proposal below.
+(116.99 s); that result proves the recorder. The distinct 49-case
+deduplication experiment below qualifies the actual consumers.
 
 The actual commit then exposed an unscoped lookup in the installed Git hook:
 Mise tried to read an untrusted parent checkout before starting prek. The owner
@@ -222,6 +222,14 @@ installed hook must be refreshed through `make setup` before retrying the commit
 The next native setup rebuilt and installed the local distribution without the
 cross-filesystem hardlink warning after placing `UV_CACHE_DIR` on the workspace
 filesystem. It refreshed the installed hook through the public lifecycle.
+
+The [first hosted run of PR 3246](https://github.com/flext-sh/flext-infra/actions/runs/49176666815/job/151279703008)
+passed 972 primary cases and both hook contracts, but exposed a pre-existing
+fixture defect before Make ran: repeated PATH entries containing a dangling
+symlink made `Path.exists()` report absence and attempted a second creation.
+The fixture now checks the directory entry without following symlinks. It
+includes a real dangling link in a repeated directory, so this input is covered
+on every host. The missing-flock rejection and no-effects assertion remain.
 
 The generation regressions, including cache and bytecode cases, live in
 `tests/unit/codegen/`. The installed-hook contracts live in
@@ -418,11 +426,48 @@ receipt, cache layer or wrapper.
 
 The audit of base `39382653` found 13 repeated overlay cases in the same
 [CI job](https://github.com/flext-sh/flext-infra/actions/runs/49135296831/job/151147600866).
-The additional Make selection also includes 36 fast dependency-group cases;
+The additional Make selection also included 36 fast dependency-group cases;
 those 36 did not repeat in that run. Treat 49 as the potentially overlapping
 population, not a fixed saving per run. The public configuration-invalidation
 test in `pytest_runner_public_tests.py` exercises the existing recorder; a
 selection change still needs evidence for the actual consumers it removes.
+
+The follow-up used the native pre-commit suite as its warm baseline: 972 cases,
+including all 49 from `test_pyproject_conform_overlay_ownership.py` (13) and
+`test_pyproject_dependency_groups.py` (36), with complete accounting and zero
+warnings. A read-only Testmon snapshot recorded all 49 against
+`.testmondata-config/Infra.codegen.scaffold.sha256`, not the whole YAML file.
+It also recorded 156 consumers of the scaffold receipt and 52 of the owner
+YAML file, with nine in both sets: 199 distinct consumers. The unchanged root
+overlay has the same 52 readers and adds no cases to that union. Receipts track
+three-level sections: changing `retired_dev` invalidates other scaffold
+consumers too. This is the recorded dependency set, not a claim of minimal
+semantic coverage for that single nested field.
+
+The experiment added only `flext-testmon-invalidation-probe` to
+`src/flext_infra/config/codegen.yaml` at
+`Infra.codegen.scaffold.project.retired_dev`, then invoked normal `make tests`.
+The same environment (`toolchain-335cadf5adb3-e5b2bb45-1fc6939a`) selected and
+executed exactly those 199 recorded node IDs, including all 49 cases and both
+retirement parameters. The other 773 eligible tests were deselected. There
+were no errors, failures, warnings or skips; accounting was complete. Suite
+time was 23.53 s; total command time was 48.58 s. The execution uses
+`--testmon-noselect` only to freeze the manifest already selected by collection.
+
+The temporary item was removed without resetting Testmon. The source returned
+byte for byte to SHA-256
+`48c5e9cda8d435f08db699677b5c315cfd0e11786a7595bf8fe0a39361f0d902`.
+HEAD, control-file hashes, installed-package fingerprint and the environment
+record remained unchanged. The baseline capture-start SHA predates the local
+commit; comparison used the actual checkout and file hashes, not that field
+as a candidate identity. No third test pass was needed to establish selection.
+
+This evidence permits removing the two fast modules from the additional
+selection while keeping them in the primary suite. The affected post-step
+shrinks from 87 to 38 parameter cases, with all slow lock and hook contracts
+retained. That removes 49 forced additional executions when the step runs; it
+does not establish a fixed time or monetary saving. This qualification covers
+the observed leaf and environment, not every possible configuration change.
 
 The candidate-ref and cross-ref eviction rows describe verified source
 relationships, not observed incidents or completed fixes. Keep their execution
@@ -459,6 +504,9 @@ the failed report and never discard unrelated work or remove a shared cache.
   [configuration discovery](https://mise.jdx.dev/configuration.html#how-config-files-combine),
   [ceiling paths](https://mise.jdx.dev/configuration/settings.html#ceiling-paths) and
   [GitHub cache access](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching).
+- 2026-12-13.3 · Marlon Costa <marlon.costa@datacosmos.com.br> · Qualify
+  native invalidation before removing 49 repeated fast cases; repair the
+  missing-flock fixture for repeated dangling symlinks exposed by hosted CI.
 - 2026-12-13.2 · Marlon Costa <marlon.costa@datacosmos.com.br> · Preserve
   literal provision-lock paths, distinguish process and host serialization,
   scope the generated Git hook to its invoking checkout, and reconcile

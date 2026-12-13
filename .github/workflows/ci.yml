@@ -297,7 +297,7 @@ jobs:
       # where `if: failure()` can observe the verb they diagnose.
       # Copyright (c) 2026 Datacosmos. All rights reserved.
       # SPDX-License-Identifier: MIT
-      # Revision 2026-12-13.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
+      # Revision 2026-12-13.2; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
       # Keep slow Make contracts out of the general lane. Reuse this job's
       # checkout and tools for the affected PRs only.
       - name: Verify changed Make provisioning contracts
@@ -307,8 +307,6 @@ jobs:
           MAKE_CONTRACTS: >-
             tests/unit/codegen/test_ci_infra_maintenance.py
             tests/unit/codegen/private_dependency_auth_tests.py::TestsFlextInfraCodegenPrivateDependencyAuth::test_setup_jobs_scope_the_minted_token_to_declared_repositories
-            tests/unit/test_pyproject_conform_overlay_ownership.py
-            tests/unit/test_pyproject_dependency_groups.py
             tests/unit/codegen/makefile_bootstrap_soundness_tests.py::TestsFlextInfraMakefileBootstrapSoundness::test_every_native_sync_clears_the_caller_environment
             tests/unit/codegen/mise_lock_publish_tests.py::TestsFlextInfraMiseLockPublish::test_publication_honors_git_boolean_without_touching_excluded_lock
             tests/unit/codegen/test_codegen_make_environment.py::TestsFlextInfraCodegenMakeEnvironment::test_derived_workspace_paths_ignore_foreign_redirection
