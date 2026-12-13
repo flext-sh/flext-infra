@@ -188,16 +188,22 @@ class FlextInfraGatesDirenv(FlextInfraGates):
         project_dir: Path,
         ctx: p.Infra.GateContext,
     ) -> tuple[bool, Sequence[p.Infra.Issue]]:
-        """Pass only on a zero-exit activation.
+        """Pass only on a zero-exit activation; fail with one actionable line.
 
         Returns:
             The resulting ``tuple[bool, Sequence[p.Infra.Issue]]``.
 
         """
-        _ = project_dir, ctx
+        _ = ctx
         if u.Cli.process_succeeded(result.outcome):
             return True, ()
-        detail = result.stderr.strip() or result.stdout.strip() or "direnv exec failed"
+        lines = [
+            line.strip()
+            for line in (result.stderr.strip() or result.stdout.strip()).splitlines()
+            if c.Infra.DIRENV_EXIT_STATUS_LINE not in line
+        ]
+        cause = lines[-1] if lines else "no diagnostic output"
+        detail = f"direnv exec {project_dir} true failed: {cause}"
         return (
             False,
             (

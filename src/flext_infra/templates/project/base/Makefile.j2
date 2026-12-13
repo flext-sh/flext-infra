@@ -155,9 +155,11 @@ $(error Resolution and member propagation are forbidden in CI)
 endif
 endif
 
-# The executed Mise is the pinned release inside Mise's own data directory
-# (toolchain.mise_bootstrap); the shared ~/.local/bin/mise belongs to another
-# owner and is never read or written here (flext-s2ugf.2.5).
+# The pinned release inside Mise's own data directory (toolchain.mise_bootstrap)
+# is the acquisition target; the shared ~/.local/bin/mise belongs to another
+# owner and is never written here (flext-s2ugf.2.5). MISE_READER runs that
+# pinned release when installed, else the host Mise, so a repository pinned
+# older or newer than the host coexists with it (flext-l4owf).
 ifeq ($(OS),Windows_NT)
 override MISE_DATA_ROOT := $(shell cygpath --unix "$(or $(MISE_DATA_DIR),$({{ toolchain.mise_bootstrap.windows_data_env }})/{{ toolchain.mise_bootstrap.data_dir_name }})")
 override BOOTSTRAP_MISE := $(MISE_DATA_ROOT)/{{ toolchain.mise_bootstrap_binary }}.exe
@@ -165,6 +167,7 @@ else
 override MISE_DATA_ROOT := $(or $(MISE_DATA_DIR),$(or $(XDG_DATA_HOME),$(HOME)/{{ toolchain.mise_bootstrap.posix_data_home }})/{{ toolchain.mise_bootstrap.data_dir_name }})
 override BOOTSTRAP_MISE := $(MISE_DATA_ROOT)/{{ toolchain.mise_bootstrap_binary }}
 endif
+override MISE_READER = "$$(if [ -x "$(BOOTSTRAP_MISE)" ]; then printf '%s\n' "$(BOOTSTRAP_MISE)"; elif command -v mise; then :; else printf 'ERROR: no Mise found: pin %s is not installed and none is on PATH; run make setup\n' "$(BOOTSTRAP_MISE)" >&2; exit 2; fi)"
 
 # Git 2.38+ refuses the local file protocol uv uses to materialize its cached
 # git checkouts (`git clone --no-hardlinks <uv cache db> <checkout>`). Admit it
@@ -280,7 +283,7 @@ override REPOSITORY_ROOT := $(BOOTSTRAP_ROOT)
 else ifneq ($(BOOTSTRAP_ROOT),$(PROJECT_ROOT))
 override REPOSITORY_ROOT := $(BOOTSTRAP_ROOT)
 else
-override REPOSITORY_ROOT := $(shell {{ runtime_root_reader('"$(MAKEFILE_ROOT)"', '"$(BOOTSTRAP_ROOT)"', '$(GIT_LOCAL_ENV_KEYS)', uv_tool, make.native_environment_unset, mise_config_filename, true, reader_mise='"$(BOOTSTRAP_MISE)"') }})
+override REPOSITORY_ROOT := $(shell {{ runtime_root_reader('"$(MAKEFILE_ROOT)"', '"$(BOOTSTRAP_ROOT)"', '$(GIT_LOCAL_ENV_KEYS)', uv_tool, make.native_environment_unset, mise_config_filename, true, reader_mise='$(MISE_READER)', pinned_mise='"$(BOOTSTRAP_MISE)"') }})
 ifneq ($(.SHELLSTATUS),0)
 $(error Cannot resolve the physical workspace for $(MAKEFILE_ROOT))
 endif
@@ -345,9 +348,9 @@ RUFF_PATHS = $(shell for directory in {{ analyzer_roots | join(' ') }}; do if [ 
 # === SECTION: project tool owner (managed) ===
 # Source: the repository's declared Mise toolchain, provisioned by make setup.
 # Native Mise interprets the lock and resolves each declared executable. The
-# owned acquisition binary, never host PATH, starts that read-only selection;
-# activation and its authorization therefore never depend on a host direnv.
-override MISE = "$$(set -eu; mise_path="$$("$(BOOTSTRAP_MISE)" -C "$(RUNTIME_ROOT)" which mise)"; if [ "$${OS:-}" = Windows_NT ]; then cygpath --unix "$$mise_path"; else printf '%s\n' "$$mise_path"; fi)"
+# MISE_READER (the pinned release, else the host Mise) starts that read-only
+# selection by absolute path; activation never depends on a host direnv.
+override MISE = "$$(set -eu; mise_path=$(MISE_READER); if [ "$$mise_path" = "$(BOOTSTRAP_MISE)" ]; then mise_path="$$("$$mise_path" -C "$(RUNTIME_ROOT)" which mise)"; fi; if [ "$${OS:-}" = Windows_NT ]; then cygpath --unix "$$mise_path"; else printf '%s\n' "$$mise_path"; fi)"
 override UV = "$$(set -eu; uv_mise=$(MISE); uv_path="$$("$$uv_mise" -C "$(RUNTIME_ROOT)" which "{{ uv_tool.version_probe.binary }}")"; if [ "$${OS:-}" = Windows_NT ]; then cygpath --unix "$$uv_path"; else printf '%s\n' "$$uv_path"; fi)"
 override DIRENV = "$$(set -eu; direnv_mise=$(MISE); direnv_path="$$("$$direnv_mise" -C "$(RUNTIME_ROOT)" which "{{ direnv_tool.version_probe.binary }}")"; if [ "$${OS:-}" = Windows_NT ]; then cygpath --unix "$$direnv_path"; else printf '%s\n' "$$direnv_path"; fi)"
 CALLER_PATH := $(PATH)
@@ -835,7 +838,8 @@ _builtin_require_environment: _builtin_require_interpreter
 #      is deleted so its native writer regenerates it;
 #   3. the root lock converges once natively: `mise lock --upgrade` migrates
 #      the format and completes every entry, and `mise lock --bump` runs only
-#      when the native `[]` preview reports a request change;
+#      for the requests whose cooldown-visible newest (`mise latest`) is newer
+#      than their locked version: a lock beats the cooldown;
 #   4. each governed member whose Mise manifest is byte-identical to the root's
 #      receives that exact lock, so one resolution serves the fleet; a member
 #      with a different manifest resolves natively on its own and is reported;

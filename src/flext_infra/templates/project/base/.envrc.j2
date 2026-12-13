@@ -25,8 +25,8 @@ PROJECT_ROOT="${PROJECT_ROOT%/*}"
 PROJECT_ROOT="$(cd "${PROJECT_ROOT}" && pwd -P)" || return $?
 # The shared native reader authenticates Git scope and asks governed UV about
 # membership. Activation observes the reader; it never provisions it.
-# The executed Mise is the pinned release in Mise's own data directory
-# (toolchain.mise_bootstrap); ~/.local/bin/mise belongs to another owner.
+# The executed Mise is this repo's pinned release when installed, else the host
+# mise; either version coexists with any other repo's (flext-l4owf).
 # Resolved once, before workspace discovery: the native reader, the bootstrap
 # binary and the host shims share one data root. MISE_DATA_DIR therefore comes
 # from the caller's environment, as Mise itself reads it; .envrc.local is
@@ -37,6 +37,20 @@ if [[ "${OS:-}" == Windows_NT ]]; then
 else
   mise_data_root="${MISE_DATA_DIR:-${XDG_DATA_HOME:-${HOME}/{{ toolchain.mise_bootstrap.posix_data_home }}}/{{ toolchain.mise_bootstrap.data_dir_name }}}"
   bootstrap_mise="${mise_data_root}/{{ toolchain.mise_bootstrap_binary }}"
+fi
+# A repo pin older or newer than the host mise coexists (operator 2026-12-12,
+# flext-l4owf): an uninstalled pin falls back to the host mise, never an error.
+# Only an installed pin is taken off PATH after activation; the host mise stays.
+pinned_mise_dir=""
+if [[ -x "${bootstrap_mise}" ]]; then
+  pinned_mise_dir="${bootstrap_mise%/*}"
+else
+  host_mise="$(type -P mise)" || {
+    log_error "no Mise found: pin ${bootstrap_mise} is not installed and none is on PATH; run make setup"
+    return 1
+  }
+  bootstrap_mise="${host_mise}"
+  unset host_mise
 fi
 # Native mise.exe does not convert POSIX environment paths: on Windows the
 # exported data root is the Windows form of the same directory, while the
@@ -124,15 +138,13 @@ mise_environment="$(
   export MISE_CONFIG_DIR="${RUNTIME_ROOT}/.mise"
   export MISE_GLOBAL_CONFIG_FILE="${MISE_CONFIG_DIR}/config.toml"
   export MISE_SYSTEM_CONFIG_DIR="${MISE_CONFIG_DIR}"
-  mise_active="$(MISE_LOCKED=1 "${bootstrap_mise}" -C "${RUNTIME_ROOT}" tool "{{ toolchain.mise_selector }}" --active)" || exit $?
-  mise_binary="$(MISE_LOCKED=1 "${bootstrap_mise}" -C "${RUNTIME_ROOT}" which mise)" || exit $?
-  if [[ "${OS:-}" == Windows_NT ]]; then
-    mise_binary="$(cygpath --unix "${mise_binary}")" || exit $?
-  fi
-  MISE_LOCKED=1 "${mise_binary}" -C "${RUNTIME_ROOT}" env --shell bash
+  # This repo's own resolved mise, by absolute path; a lagging lock never fails.
+  MISE_LOCKED=0 "${bootstrap_mise}" -C "${RUNTIME_ROOT}" env --shell bash
 )" || return $?
 eval "${mise_environment}"
-unset mise_environment host_shims
+# This repo's mise never leads PATH for other repos or subprocesses.
+[[ -z "${pinned_mise_dir}" ]] || PATH_rm "${pinned_mise_dir}"
+unset mise_environment host_shims pinned_mise_dir
 # The project registry belongs to the native environment evaluation above.
 unset MISE_CONFIG_DIR MISE_GLOBAL_CONFIG_FILE MISE_SYSTEM_CONFIG_DIR
 # End SECTION: mise activation

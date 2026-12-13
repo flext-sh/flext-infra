@@ -1,8 +1,7 @@
 {#- The official installer owns acquisition, platform and checksum handling, and
     places Mise at its default $(BOOTSTRAP_MISE), shared by every checkout. It
     runs when that executable is absent or, under a pinned mise_version, older
-    than the pin (the committed min_version would make it refuse every later
-    command); a newer one is kept. A present executable's version failure stops
+    than the pin; a newer one is kept. A present executable's version failure stops
     acquisition with its native status. It reads the checkout's config through
     the Makefile's MISE_TRUSTED_CONFIG_PATHS and never writes the trust store.
     The POSIX installer deletes its target before extracting, so it installs
@@ -110,8 +109,11 @@ $(PROJECT_FLEXT_INFRA) workspace authorize-environments --repository-root "$(PRO
 {%- endfor %}
 {%- endmacro %}
 
-{% macro mise_install(project_root, install_tools, mise, locked=true, platform_tools=none, credential_tools=none) -%}
-	export MISE_LOCKED={{ "1" if locked else "0" }}; \
+{#- The committed lock is used where it pins a tool; a lagging or incomplete
+    lock never fails an install, the tool resolves normally. Only `make upg`
+    relocks (mise_lock_changed). -#}
+{% macro mise_install(project_root, install_tools, mise, platform_tools=none, credential_tools=none) -%}
+	export MISE_LOCKED=0; \
 	bootstrap_stage=tool-install; \
 	mise_shims_parent="$$(dirname "$(MISE_SHIMS_DIR)")"; \
 	mkdir -p "$${mise_shims_parent}"; \
@@ -126,7 +128,8 @@ $(PROJECT_FLEXT_INFRA) workspace authorize-environments --repository-root "$(PRO
 
 {#- Setup never writes a lock: the committed mise.lock is the only authority.
     The self-managed entry is provisioned from that pin, and a lock that pins
-    none stops before provisioning with the upgrade remedy. The resolved reader
+    none, or whose install fails, stops before provisioning with the retry
+    and upgrade remedies. The resolved reader
     must report the release that lock pins; a genuine release that does not is
     replaced from that same pin before any tool install or lifecycle. That
     reader then trusts the checkout itself: a newer acquisition Mise records
@@ -134,23 +137,23 @@ $(PROJECT_FLEXT_INFRA) workspace authorize-environments --repository-root "$(PRO
     replaces the reader's entry whenever it trusts. -#}
 {% macro mise_locked_reader(project_root, toolchain) -%}
 	bootstrap_stage=lock-pin; \
-	if MISE_LOCKED=1 "$(BOOTSTRAP_MISE)" -C "{{ project_root }}" install --yes "{{ toolchain.mise_selector }}"; then :; else \
-		printf 'ERROR: mise.lock pins no usable {{ toolchain.mise_selector }} release for this tree; run make upg\n' >&2; \
+	if "$(BOOTSTRAP_MISE)" -C "{{ project_root }}" install --yes "{{ toolchain.mise_selector }}"; then :; else \
+		printf 'ERROR: install of the locked {{ toolchain.mise_selector }} release failed; retry make setup, or run make upg to advance the pins\n' >&2; \
 		exit 2; \
 	fi; \
-	mise_pin="$$(MISE_LOCKED=1 "$(BOOTSTRAP_MISE)" -C "{{ project_root }}" tool "{{ toolchain.mise_selector }}" --active)"; \
+	mise_pin="$$("$(BOOTSTRAP_MISE)" -C "{{ project_root }}" tool "{{ toolchain.mise_selector }}" --active)"; \
 	if [ -z "$$mise_pin" ]; then \
 		printf 'ERROR: mise.lock pins no active {{ toolchain.mise_selector }} release for this tree; run make upg\n' >&2; \
 		exit 2; \
 	fi; \
-	mise_reader="$$(MISE_LOCKED=1 "$(BOOTSTRAP_MISE)" -C "{{ project_root }}" which mise)"; \
+	mise_reader="$$("$(BOOTSTRAP_MISE)" -C "{{ project_root }}" which mise)"; \
 	if [ "$${OS:-}" = Windows_NT ]; then mise_reader="$$(cygpath --unix "$$mise_reader")"; fi; \
 	bootstrap_stage=release-verification; \
 	case "$$(MISE_LOCKFILE=0 "$$mise_reader" --version)" in \
 		"$$mise_pin "*) : ;; \
 		*) printf 'setup: installed Mise %s does not report the locked %s; re-provisioning the pinned release\n' "$$mise_reader" "$$mise_pin"; \
-			MISE_LOCKED=1 "$(BOOTSTRAP_MISE)" -C "{{ project_root }}" install --force --yes "{{ toolchain.mise_selector }}"; \
-			mise_reader="$$(MISE_LOCKED=1 "$(BOOTSTRAP_MISE)" -C "{{ project_root }}" which mise)"; \
+			"$(BOOTSTRAP_MISE)" -C "{{ project_root }}" install --force --yes "{{ toolchain.mise_selector }}"; \
+			mise_reader="$$("$(BOOTSTRAP_MISE)" -C "{{ project_root }}" which mise)"; \
 			if [ "$${OS:-}" = Windows_NT ]; then mise_reader="$$(cygpath --unix "$$mise_reader")"; fi; \
 			case "$$(MISE_LOCKFILE=0 "$$mise_reader" --version)" in \
 				"$$mise_pin "*) : ;; \
@@ -169,7 +172,14 @@ $(PROJECT_FLEXT_INFRA) workspace authorize-environments --repository-root "$(PRO
 		"{{ toolchain.mise_version }} "*) : ;; \
 		*) printf 'ERROR: the resolved Mise reader %s does not report the declared {{ toolchain.mise_version }}; run make upg\n' "$$mise_reader" >&2; exit 2 ;; \
 	esac; \
-{% endif %}	"$$mise_reader" trust "{{ project_root }}/.mise.toml"; \
+{% endif %}	{#- Relocking runs the newest available Mise: a pin older than the config
+	    it must read never deadlocks its own upgrade. -#}
+	if host_mise="$$(command -v mise)" && [ "$$host_mise" != "$$mise_reader" ]; then \
+		host_release="$$(MISE_LOCKFILE=0 "$$host_mise" --version)"; host_release="$${host_release%% *}"; \
+		reader_release="$$(MISE_LOCKFILE=0 "$$mise_reader" --version)"; reader_release="$${reader_release%% *}"; \
+		if [ "$$(printf '%s\n%s\n' "$$reader_release" "$$host_release" | sort -V | tail -n 1)" != "$$reader_release" ]; then mise_reader="$$host_mise"; fi; \
+	fi; \
+	"$$mise_reader" trust "{{ project_root }}/.mise.toml"; \
 {%- endmacro %}
 
 {#- Syntax preflight of one committed TOML lock (a projection never
@@ -194,18 +204,27 @@ if [ -f {{ lock_path }} ]; then \
 {#- Native Mise lock convergence for one lock root. `mise lock --upgrade` is
     the documented format migration (a version-3 lock becomes the current
     format) and recomputes every entry the checkout declares; on a converged
-    lock it downloads nothing. `--bump --dry-run --json` prints exactly `[]`
-    when no request would move (a documented native result compared for
-    equality, never parsed), and only then is the write skipped; otherwise a
-    single native `mise lock --bump` advances the declared requests. Mise owns
-    checksums, URLs, platform tables and pruning, so no tool name is
-    enumerated and no lock is read or repaired by this template. -#}
+    lock it downloads nothing. A lock beats the cooldown (operator
+    2026-12-13): `minimum_release_age` only filters the new version a bump
+    selects, so a request whose locked version (`mise tool --active`) is not
+    older than its cooldown-visible newest (`mise latest`) is no bump, and
+    native `mise lock --bump` runs only for the requests that move: asked for
+    every request, it warns on each lock newer than the cooldown window. Mise
+    owns checksums, URLs, platform tables and pruning, so no lock is read or
+    repaired by this template. -#}
 {% macro mise_lock_changed(mise, lock_root, install_tools, mise_config_filename, platform_tools=none, bootstrap_root=none, mise_lock_filename="mise.lock") -%}
 {{ toml_projection_preflight(mise, lock_root ~ '/' ~ mise_lock_filename) }} \
 	"{{ mise }}" -C {{ lock_root }} lock --upgrade; \
-	if [ "$$("{{ mise }}" -C {{ lock_root }} lock --bump --dry-run --json)" != "[]" ]; then \
-		"{{ mise }}" -C {{ lock_root }} lock --bump; \
-		pending="$$("{{ mise }}" -C {{ lock_root }} lock --bump --dry-run --json)"; \
+	locked_requests="$$("{{ mise }}" -C {{ lock_root }} ls --current --no-global --json)"; \
+	bump_tools="$$(printf '%s\n' "$$locked_requests" | sed -n 's/^  "\(.*\)": \[$$/\1/p' | while read -r tool; do \
+		locked="$$("{{ mise }}" -C {{ lock_root }} tool "$$tool" --active)" || exit $$?; \
+		request="$$("{{ mise }}" -C {{ lock_root }} tool "$$tool" --requested)" || exit $$?; \
+		newest="$$("{{ mise }}" -C {{ lock_root }} latest "$$tool@$$request")" || exit $$?; \
+		if [ "$$newest" != "$$locked" ] && [ "$$(printf '%s\n%s\n' "$$locked" "$$newest" | sort -V | tail -n 1)" = "$$newest" ]; then printf '%s\n' "$$tool"; fi; \
+	done)"; \
+	if [ -n "$$bump_tools" ]; then \
+		"{{ mise }}" -C {{ lock_root }} lock --bump $$bump_tools; \
+		pending="$$("{{ mise }}" -C {{ lock_root }} lock --bump --dry-run --json $$bump_tools)"; \
 		if [ "$$pending" != "[]" ]; then \
 			printf 'upg: %s: mise lock --bump left pending requests: %s\n' "{{ lock_root }}" "$$pending" >&2; \
 			exit 1; \
@@ -301,7 +320,7 @@ override define MISE_NETWORK_ADMISSION
 endef
 
 override define MISE_INSTALL
-{{ mise_install(project_root, install_tools, locked=true, mise='"$$mise_reader"', platform_tools=toolchain.mise_platform_tools, credential_tools=toolchain.mise_credential_tools) }}
+{{ mise_install(project_root, install_tools, mise='"$$mise_reader"', platform_tools=toolchain.mise_platform_tools, credential_tools=toolchain.mise_credential_tools) }}
 endef
 
 .PHONY: {{ target }}
@@ -313,7 +332,7 @@ endef
 	$(MISE_NETWORK_ADMISSION) \
 	{{ mise_locked_reader(project_root, toolchain) }}
 	$(MISE_INSTALL) \
-	mise_active="$$(MISE_LOCKED=1 "$${mise_reader}" -C "{{ project_root }}" tool "{{ mise_selector }}" --active)"; \
+	mise_active="$$("$${mise_reader}" -C "{{ project_root }}" tool "{{ mise_selector }}" --active)"; \
 	mise_binary="$${mise_reader}"; \
 	{#- A hosted runner hands later steps only the GITHUB_PATH entries. They are
 	    the installed tool directories, as the local activation (.envrc) puts

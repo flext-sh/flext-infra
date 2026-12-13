@@ -14,11 +14,9 @@
 # `latest`; only `make upg` bumps them: native `mise lock --bump --dry-run
 # --json` names the tools whose version changed, and only those are locked into
 # the committed mise.lock. Setup installs the committed locks and never writes
-# them; a lock whose self entry is missing stops setup with the upgrade remedy.
-{% if mise_version != "latest" %}
-# The pinned release is the floor of the shared acquisition executable.
-min_version = "{{ mise_version }}"
-{% endif %}
+# them; a lagging or incomplete lock never blocks: the tool resolves normally.
+# No version floor is rendered: every repository runs only its own resolved Mise
+# by absolute path, so no Mise reads a floor written for another release.
 # === SECTION: settings (managed) ===
 # Source: config:codegen.toolchain.mise_lockfile / mise_activate_aggressive / mise_lockfile_platforms /
 #         dependency_cooldown_days (one fleet supply-chain cooldown, operator 2026-10-01)

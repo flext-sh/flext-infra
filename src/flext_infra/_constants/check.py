@@ -583,6 +583,8 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
 
     SCC_BINARY: ClassVar[str] = "scc"
     CLI_DIRENV: ClassVar[str] = "direnv"
+    DIRENV_EXIT_STATUS_LINE: ClassVar[str] = "direnv: error exit status"
+    "Generic trailer direnv prints after a failing .envrc; never the cause."
     SCC_PYTHON_LANG: ClassVar[str] = "Python"
     "scc language key the 200-LOC cap enforces; "
     "templates (.j2/.mk), schemas (.json), and config (.yml/.toml) are not modules."

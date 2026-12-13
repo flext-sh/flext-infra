@@ -493,8 +493,7 @@ class TestsFlextInfraMisePinBootstrap:
     ) -> None:
         """An installed acquisition Mise older than the pin is re-acquired.
 
-        The committed min_version makes an older Mise refuse every later
-        command, so only absence or an older release runs the installer; a
+        Only absence or an older release runs the installer; a
         release at or above the pin is kept. The installer download is routed
         to a closed local port, so re-acquisition fails loudly at curl instead
         of reaching the network.

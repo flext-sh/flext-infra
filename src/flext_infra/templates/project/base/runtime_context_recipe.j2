@@ -101,7 +101,11 @@ printf '%s\n' "{{ d }}{project_root}"
 
 {# The bootstrap root is the prior reader's admitted result, which can differ
    from both the project's Git root and the native UV workspace elected below. #}
-{% macro runtime_root_reader(project_root, bootstrap_root, git_local_keys, uv_tool, native_environment_unset, mise_config_filename, make_syntax=false, reader_mise=none) -%}
+{# reader_mise is this repo's resolved Mise: the pinned release when installed,
+   else the host Mise. Only the pinned release (pinned_mise) resolves its
+   declared self entry with `which mise`; the host Mise is used as it is, so a
+   repo pinned older or newer than the host never fails (flext-l4owf). #}
+{% macro runtime_root_reader(project_root, bootstrap_root, git_local_keys, uv_tool, native_environment_unset, mise_config_filename, make_syntax=false, reader_mise=none, pinned_mise=none) -%}
 {% set d = "$$" if make_syntax else "$" -%}
 {{ git_environment_context(git_local_keys, make_syntax) }} \
 project_root={{ project_root }}; \
@@ -116,13 +120,15 @@ MISE_CEILING_PATHS="{{ d }}(dirname "{{ d }}{reader_root}")"; \
 MISE_AUTO_INSTALL=0; \
 MISE_OVERRIDE_CONFIG_FILENAMES="{{ mise_config_filename }}"; \
 export MISE_CONFIG_DIR MISE_SYSTEM_CONFIG_DIR MISE_GLOBAL_CONFIG_FILE MISE_CEILING_PATHS MISE_AUTO_INSTALL MISE_OVERRIDE_CONFIG_FILENAMES; \
-reader_mise={{ reader_mise }}; \
-reader_mise="{{ d }}(MISE_LOCKED=1 "{{ d }}{reader_mise}" -C "{{ d }}{reader_root}" which mise)"; \
+reader_mise={{ reader_mise }} || exit 2; \
+{% if pinned_mise -%}
+if [ "{{ d }}{reader_mise}" = {{ pinned_mise }} ]; then reader_mise="{{ d }}("{{ d }}{reader_mise}" -C "{{ d }}{reader_root}" which mise)"; fi; \
+{% endif -%}
 if [ "{{ d }}{OS:-}" = Windows_NT ]; then reader_mise="{{ d }}(cygpath --unix "{{ d }}{reader_mise}")"; fi; \
 if [ "{{ d }}{reader_root}" != "{{ d }}{project_root}" ]; then \
 	owner="{{ d }}{reader_root}"; \
 else \
-	uv_binary="{{ d }}(MISE_LOCKED=1 "{{ d }}{reader_mise}" -C "{{ d }}{reader_root}" which "{{ uv_tool.version_probe.binary }}")"; \
+	uv_binary="{{ d }}("{{ d }}{reader_mise}" -C "{{ d }}{reader_root}" which "{{ uv_tool.version_probe.binary }}")"; \
 	if [ "{{ d }}{OS:-}" = Windows_NT ]; then uv_binary="{{ d}}(cygpath --unix "{{ d}}{uv_binary}")"; fi; \
 	if [ ! -x "{{ d}}{uv_binary}" ]; then printf 'ERROR: native workspace reader is not provisioned; run make setup\n' >&2; exit 2; fi; \
 	owner="{{ d }}("{{ d }}{uv_binary}" workspace dir --project "{{ d }}{project_root}")"; \
