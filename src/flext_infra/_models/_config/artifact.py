@@ -716,6 +716,10 @@ class FlextInfraModelsConfigArtifact(
                 ),
             ),
         ]
+        ci_infra_maintenance: Annotated[
+            tuple[t.NonEmptyStr, ...],
+            m.Field(description="Distributions with explicit native CI maintenance"),
+        ]
         docs_site_unpublished: Annotated[
             tuple[t.NonEmptyStr, ...],
             m.Field(

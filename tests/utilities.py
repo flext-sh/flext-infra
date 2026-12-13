@@ -148,6 +148,7 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
                     "ci_trigger_branches": ci_trigger_branches,
                     "system_packages": overrides.system_packages,
                     "packages_read": overrides.packages_read,
+                    "infra_maintenance": dist in codegen.ci_infra_maintenance,
                     "docs_site_publish": overrides.docs_site_publish,
                     "python_version": codegen.toolchain.python_version,
                     "github_actions": codegen.github_actions,
