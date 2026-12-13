@@ -16,6 +16,8 @@ if TYPE_CHECKING:
 
 from tests import t
 
+pytestmark = c.Tests.MARK.slow
+
 
 class TestsFlextInfraAuditorCli:
     """Public entrypoint behavior for ``FlextInfraDocAuditor.main``."""
@@ -26,6 +28,7 @@ class TestsFlextInfraAuditorCli:
         tm.that(FlextInfraCli.infra_main(["docs", "audit", "--help"]), eq=0)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_auditor_main_writes_reports_for_selected_project(
         tmp_path: Path,
     ) -> None:

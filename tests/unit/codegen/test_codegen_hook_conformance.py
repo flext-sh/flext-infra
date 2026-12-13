@@ -291,6 +291,39 @@ class TestsFlextInfraCodegenHookConformance:
         tm.that(entry, lacks=['"$FLEXT"', ".venv/bin", "rumdl"])
 
     @staticmethod
+    def test_empty_workflow_renders_a_valid_empty_hook_list(
+        tmp_path: Path,
+    ) -> None:
+        """An empty workflow renders ``hooks: []``, never a null hook list.
+
+        pre-commit rejects a null ``hooks`` value, which blocked every consumer
+        commit when no workflow step targeted the enabled stage.
+        """
+        make = config.Infra.codegen.make.model_copy(update={"workflow": ()})
+        hook_config = tmp_path / c.Infra.PRE_COMMIT_CONFIG_FILENAME
+        tm.ok(
+            u.Cli.atomic_write_text_file(
+                hook_config,
+                tm.ok(
+                    u.Cli.template_render(
+                        _HOOK_TEMPLATE,
+                        m.Infra.MakeWorkflowRenderSpec(
+                            dist="flext-demo",
+                            make=make,
+                        ),
+                    ),
+                ),
+            ),
+        )
+        repositories = u.Cli.json_as_sequence(
+            u.Cli.yaml_load_mapping(hook_config)["repos"],
+        )
+        hooks = u.Cli.json_as_sequence(
+            u.Cli.json_as_mapping(repositories[0])["hooks"],
+        )
+        tm.that(hooks, eq=())
+
+    @staticmethod
     def test_commit_hook_runs_setup_only_for_dependency_inputs(
         tmp_path: Path,
     ) -> None:

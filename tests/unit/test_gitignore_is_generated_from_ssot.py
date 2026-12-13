@@ -40,6 +40,7 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
         """
         return u.Tests.is_tracked_under(rendered, relative_path)
 
+    @c.Tests.MARK.slow
     def test_every_managed_file_survives_the_ignore_policy(self) -> None:
         """No committed managed artifact is ignored by the shipped policy.
 
