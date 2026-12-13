@@ -269,9 +269,7 @@ class TestsArtifactRuntime:
         )
         synced = tm.ok(
             u.Cli.run(
-                # uv compiles the consumer's bytecode in parallel at install;
-                # otherwise every probe process compiles it serially on import.
-                [uv, "sync", "--frozen", "--no-default-groups", "--compile-bytecode"],
+                [uv, "sync", "--frozen", "--no-default-groups"],
                 m.Cli.RunRequest.model_validate(
                     {**dict(consumer_options), "cwd": consumer},
                 ),

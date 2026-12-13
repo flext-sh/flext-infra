@@ -22,14 +22,14 @@
 - Keywords: `automation`, `codegen`, `flext`, `infrastructure`, `tooling`
 - Main facades: `FlextInfraConfig`, `FlextInfraSettings`, `FlextInfra`,
   `FlextInfraServiceBase`, `FlextInfraProjectSelectionServiceBase`, `FlextInfraCli`,
-  `FlextInfraFlextInfraConfig`, `FlextInfraFlextInfraConform` (+14 more)
+  `FlextInfraFlextInfraConfig`, `FlextInfraFlextInfraConform` (+15 more)
 - Alias exports: `s`, `c`, `m`, `p`, `t`, `u`, `d`, `e`, `h`, `r`, `x`
 - Public symbol exports: `FlextInfraConfig`, `config`, `FlextInfraSettings`, `settings`,
   `FlextInfra`, `infra`, `FlextInfraServiceBase`,
   `FlextInfraProjectSelectionServiceBase`, `FlextInfraCli`, `FlextInfraFlextInfraConfig`
-  (+15 more)
+  (+16 more)
 - Exported module shortcuts: *none*
-- Generated module pages: `22`
+- Generated module pages: `23`
 
 ## Next Pages
 
