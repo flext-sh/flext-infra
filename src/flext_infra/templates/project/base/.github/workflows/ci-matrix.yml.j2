@@ -45,7 +45,7 @@ jobs:
     env:
       GITHUB_TOKEN: {% raw %}${{ github.token }}{% endraw %}
     strategy:
-      fail-fast: false
+      fail-fast: true
       matrix:
         distro: [ubuntu, debian, fedora, alpine, arch]
     steps:

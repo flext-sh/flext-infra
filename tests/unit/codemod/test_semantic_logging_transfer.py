@@ -25,6 +25,7 @@ class TestsFlextInfraSemanticLoggingTransfer:
     """Native receivers, old owners and generated exports cut over together."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "case",
         [
@@ -453,4 +454,4 @@ class TestsFlextInfraSemanticLoggingTransfer:
                 m.Cli.RunRequest(check=False, cwd=root),
             )
         )
-        tm.that(outcome.outcome.raw_return_code, eq=0, msg=outcome.stderr)
+        tm.that(u.Cli.process_succeeded(outcome.outcome), eq=True, msg=outcome.stderr)

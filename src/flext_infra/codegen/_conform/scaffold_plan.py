@@ -10,9 +10,10 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import override
 
-from flext_infra import c, deps, m, p, r, settings, u
+from flext_infra import c, m, p, r, settings, u
 from flext_infra.codegen import FlextInfraCodegenLazyInit, FlextInfraCodegenScaffolder
 from flext_infra.codegen._conform import FlextInfraCodegenConformExistingPlan
+from flext_infra.deps import FlextInfraPyprojectModernizer
 
 
 class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan):
@@ -243,7 +244,7 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
                 or entry.destination in required_data_destinations
             )
         )
-        modernizer = deps.FlextInfraPyprojectModernizer(
+        modernizer = FlextInfraPyprojectModernizer(
             repository_root=root,
             skip_check=True,
             managed_artifacts=u.Infra.empty_snapshot().resolution,
@@ -553,13 +554,17 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
             return result_type.ok(planned)
         with self._source_view(root, declared_files=planned) as source_project:
             tooling = render_inputs.tooling_runtime
-            render_inputs.tooling_runtime = self.planned_source_tooling(
-                render_inputs, planned, source_project=source_project
+            planned_inputs = render_inputs.model_copy(
+                update={
+                    "tooling_runtime": self.planned_source_tooling(
+                        render_inputs, planned, source_project=source_project
+                    ),
+                }
             )
-            if render_inputs.tooling_runtime is tooling:
+            if planned_inputs.tooling_runtime is tooling:
                 return result_type.ok(planned)
             context = self._project_render_context(
-                render_inputs,
+                planned_inputs,
                 planned_data_files=tuple(
                     destination for _, destination in scaffold_entries
                 ),
@@ -569,7 +574,7 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
             final = self._scaffold_entry_plan(
                 entry=pyproject_entry,
                 destination=c.PYPROJECT_FILENAME,
-                render_inputs=render_inputs,
+                render_inputs=planned_inputs,
                 context=context.value,
                 planned_manifests=self._candidate_manifests(planned),
             )

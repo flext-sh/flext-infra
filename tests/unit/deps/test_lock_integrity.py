@@ -105,6 +105,7 @@ class TestsFlextInfraDepsLockIntegrity:
         return NativeFailureRunner(), calls, native_failure, reader
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_repair_preserves_the_first_native_failure(
         governed_mise_workspace: tuple[Path, Path],
         failed_mise_writer: tuple[
@@ -150,6 +151,7 @@ class TestsFlextInfraDepsLockIntegrity:
         tm.that({path: path.read_bytes() for path in locks}, eq=before)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_repair_admits_every_root_before_invoking_the_writer(
         governed_mise_workspace: tuple[Path, Path],
         failed_mise_writer: tuple[
@@ -186,6 +188,7 @@ class TestsFlextInfraDepsLockIntegrity:
         tm.that(missing.exists(), eq=False)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_repair_uses_the_runtime_mise_scope_for_reader_and_writer(
         governed_mise_workspace: tuple[Path, Path],
         failed_mise_writer: tuple[
@@ -350,11 +353,13 @@ class TestsFlextInfraDepsLockIntegrity:
         error = tm.fail(self._verifier(tmp_path).execute())
         tm.that(error, has=c.Infra.MISE_LOCK_FILENAME)
 
+    @c.Tests.MARK.slow
     def test_missing_locks_fail_loud(self, tmp_path: Path) -> None:
         """A repository root without any committed generated lock fails loud."""
         error = tm.fail(self._verifier(tmp_path).execute())
         tm.that(error, has="missing committed generated lock")
 
+    @c.Tests.MARK.slow
     def test_root_lock_does_not_replace_the_selected_view(self, tmp_path: Path) -> None:
         """A parent's locks cannot replace the selected checkout's missing lock."""
         for filename in (c.Infra.MISE_LOCK_FILENAME, c.Infra.UV_LOCK_FILENAME):
@@ -392,6 +397,7 @@ class TestsFlextInfraDepsLockIntegrity:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_verify_pin_convergence_fails_on_divergent_shas(tmp_path: Path) -> None:
         """Divergent Git SHAs across two governed uv.lock files fail loudly."""
         sha_a = "a" * 40

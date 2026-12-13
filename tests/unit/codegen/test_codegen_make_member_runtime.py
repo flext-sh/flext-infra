@@ -253,6 +253,7 @@ class TestsFlextInfraCodegenMakeMemberRuntime:
             )
         return process
 
+    @c.Tests.MARK.slow
     def test_local_mise_data_dir_cannot_move_the_data_root(
         self,
         tmp_path: Path,
@@ -275,6 +276,7 @@ class TestsFlextInfraCodegenMakeMemberRuntime:
         tm.that(u.Cli.process_succeeded(process.outcome), eq=False)
         tm.that(process.stderr, has="MISE_DATA_DIR")
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("linked", [False, True])
     def test_checkout_without_superproject_owns_its_runtime(
         self,
@@ -318,6 +320,7 @@ class TestsFlextInfraCodegenMakeMemberRuntime:
         if linked:
             tm.that(u.Infra.runtime_environment_dir(runtime_reader).exists(), eq=False)
 
+    @c.Tests.MARK.slow
     def test_submodule_member_resolves_the_workspace_runtime(
         self,
         tmp_path: Path,
@@ -352,6 +355,7 @@ class TestsFlextInfraCodegenMakeMemberRuntime:
                 eq=str(u.Infra.runtime_environment_dir(member, runtime_root=workspace)),
             )
 
+    @c.Tests.MARK.slow
     def test_ambiguous_attachment_rejects_the_runtime(
         self, tmp_path: Path, runtime_reader: Path
     ) -> None:
@@ -373,6 +377,7 @@ class TestsFlextInfraCodegenMakeMemberRuntime:
         tm.that(process.outcome.raw_return_code, eq=2)
         tm.that(process.stderr, has="ambiguous attached member")
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("attached", [False, True])
     def test_uv_exclusion_retains_declared_runtime_ownership(
         self, tmp_path: Path, runtime_reader: Path, *, attached: bool
@@ -410,6 +415,7 @@ class TestsFlextInfraCodegenMakeMemberRuntime:
                 eq=before,
             )
 
+    @c.Tests.MARK.slow
     def test_attached_member_upg_delegates_to_the_runtime_root(
         self,
         tmp_path: Path,
@@ -446,6 +452,7 @@ class TestsFlextInfraCodegenMakeMemberRuntime:
         )
         tm.that(process.stdout, has=marker)
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("linked", [False, True])
     @c.Tests.MARK.parametrize("attached", [False, True])
     def test_direnv_resolves_the_make_runtime_environment(

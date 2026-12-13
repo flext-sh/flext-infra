@@ -11,11 +11,16 @@ from pathlib import Path
 from flext_infra.workspace import FlextInfraWorkspaceDetector
 from tests import c, m, p, tm, u
 
+# Real workspace-ledger work dominates this module; measured up to 2.08 s at
+# load5 55 against the 2 s ordinary budget (flext-0eqr6).
+pytestmark = c.Tests.MARK.slow
+
 
 class TestsFlextInfraWorkspaceMemberLedgerIdentity:
     """Prove parent and member identities remain in their own coordinates."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("root_requires_activation", [False, True])
     @c.Tests.MARK.parametrize("member_requires_activation", [False, True])
     def test_manifest_load_preserves_each_activation_requirement(
@@ -118,6 +123,7 @@ class TestsFlextInfraWorkspaceMemberLedgerIdentity:
         )
         return member, parent
 
+    @c.Tests.MARK.slow
     def test_parent_preserves_member_commands_and_git_coordinates(
         self,
         tmp_path: Path,
@@ -156,6 +162,7 @@ class TestsFlextInfraWorkspaceMemberLedgerIdentity:
         tm.that(reference.script_dispatch, eq=dispatch)
         tm.that(workspace.repository.extra_verbs, empty=True)
 
+    @c.Tests.MARK.slow
     def test_parent_rejects_invalid_member_command_declaration(
         self,
         tmp_path: Path,
@@ -172,6 +179,7 @@ class TestsFlextInfraWorkspaceMemberLedgerIdentity:
             has="extra_verbs",
         )
 
+    @c.Tests.MARK.slow
     def test_submodule_self_load_accepts_an_independent_ledger(
         self,
         tmp_path: Path,
@@ -186,6 +194,7 @@ class TestsFlextInfraWorkspaceMemberLedgerIdentity:
         tm.that(beads.workspace, eq="member-workspace")
         tm.that(beads.database, eq="member-database")
 
+    @c.Tests.MARK.slow
     def test_submodule_self_load_accepts_config_only_ledger(
         self,
         tmp_path: Path,
@@ -196,6 +205,7 @@ class TestsFlextInfraWorkspaceMemberLedgerIdentity:
         workspace = self._member_ledger_identity(member)
         tm.that(tm.not_none(workspace.beads).workspace, eq="member-workspace")
 
+    @c.Tests.MARK.slow
     def test_submodule_self_load_rejects_a_divergent_linked_identity(
         self,
         tmp_path: Path,

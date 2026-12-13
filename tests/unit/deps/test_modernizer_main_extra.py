@@ -11,8 +11,7 @@ from io import StringIO
 from traceback import extract_tb
 from typing import TYPE_CHECKING
 
-from flext_infra import config
-from flext_infra.cli import FlextInfraCli
+from flext_infra import FlextInfraCli, config
 from flext_infra.deps import FlextInfraPyprojectModernizer
 from tests import c, m, p, t, tm, u
 
@@ -24,6 +23,7 @@ class TestsFlextInfraDepsModernizerMainExtra:
     """Validate edge cases through the public modernizer API."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("content", "expected"),
         [
@@ -46,6 +46,7 @@ class TestsFlextInfraDepsModernizerMainExtra:
         tm.that(modernizer.run(), eq=expected)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_audit_returns_zero_after_workspace_is_canonical(
         modernizer_workspace: Path,
     ) -> None:
@@ -66,6 +67,7 @@ class TestsFlextInfraDepsModernizerMainExtra:
 
     @staticmethod
     @c.Tests.MARK.usefixtures("restore_logging")
+    @c.Tests.MARK.slow
     def test_run_fails_when_selected_project_has_invalid_toml(
         modernizer_workspace_with_projects: Path,
     ) -> None:
@@ -129,6 +131,7 @@ class TestsFlextInfraDepsModernizerMainExtra:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("trace", [False, True], ids=("normal", "trace"))
     @c.Tests.MARK.usefixtures("restore_logging")
     def test_cli_rejects_invalid_selected_project_without_aborting(
@@ -245,6 +248,7 @@ class TestsFlextInfraDepsModernizerMainExtra:
             tm.that(path.read_bytes(), eq=before)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_run_scopes_default_audit_to_root_without_external_siblings(
         tmp_path: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -286,6 +290,7 @@ class TestsFlextInfraDepsModernizerMainExtra:
         tm.that(output, lacks="not in the subpath")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_conform_source_preserves_taplo_process_error(tmp_path: Path) -> None:
         """Return the exact formatter process failure from the public conform path."""
         # A governed tree carries the Mise declaration with its lock; the

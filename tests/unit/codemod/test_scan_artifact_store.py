@@ -18,6 +18,7 @@ class TestsFlextInfraScanArtifactStore:
     """Identical scanner bytes from two projects share one stored artifact."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_identical_project_outputs_report_one_artifact(tmp_path: Path) -> None:
         """Test identical project outputs report one artifact."""
         root = u.Tests.git_repository(tmp_path)

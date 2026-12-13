@@ -19,6 +19,7 @@ class TestsFlextInfraDepsCooldownAdmission:
     """Only the bounds ``[tool.flext.upg]`` names follow the lock."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_record_bounds_follows_the_lock_once(tmp_path: Path) -> None:
         """Owned floor and pin take the locked version; authored lines stay."""
         u.Tests.initialize_git_repo(tmp_path)

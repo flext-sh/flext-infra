@@ -18,6 +18,7 @@ class TestsFlextInfraLiteralEnums:
     """Prove enum identities and wire behavior through the public phase."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("imports", "qualifier"),
         [
@@ -114,6 +115,7 @@ class TestsFlextInfraLiteralEnums:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_literal_homonym_does_not_acquire_enum_semantics(
         constants_workspace: tuple[Path, Path],
         constant_candidate: t.Tests.SourceCandidate,
@@ -142,6 +144,7 @@ class TestsFlextInfraLiteralEnums:
         constant_candidate(sources, ())
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("case", ["shadowed", "ambiguous"])
     def test_competing_enum_bindings_fail_before_publication(
         constants_workspace: tuple[Path, Path],

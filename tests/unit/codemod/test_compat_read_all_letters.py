@@ -76,6 +76,7 @@ class TestsFlextInfraCodemodCompatReadAllLetters:
             tm.ok(u.Cli.atomic_write_text_file(path, content))
         return root, package / "consumer.py", package_name
 
+    @c.Tests.MARK.slow
     def test_marked_pass_through_is_admitted_utility_storage(
         self, tmp_path: Path
     ) -> None:
@@ -97,6 +98,7 @@ class TestsFlextInfraCodemodCompatReadAllLetters:
                     eq=True,
                 )
 
+    @c.Tests.MARK.slow
     def test_compat_rule_rewires_the_utilities_read_to_models(
         self, tmp_path: Path
     ) -> None:
@@ -123,6 +125,7 @@ class TestsFlextInfraCodemodCompatReadAllLetters:
             ],
         )
 
+    @c.Tests.MARK.slow
     def test_marked_read_is_reported_and_rewired_to_its_owner(
         self, tmp_path: Path
     ) -> None:
@@ -145,6 +148,7 @@ class TestsFlextInfraCodemodCompatReadAllLetters:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_marker_read_skips_a_class_without_annotation_source() -> None:
         """A C-implemented class in an ancestry carries no compat marker.
 

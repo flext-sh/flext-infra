@@ -22,6 +22,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
     """Only eligible external holders receive a path-derived native rename."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("type_import", "type_export", "public_exports", "deferred_exports"),
         [
@@ -298,6 +299,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
         return root, package
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("deferred", [False, True], ids=["eager", "deferred"])
     @c.Tests.MARK.parametrize(
         ("installer_import", "installer_call"),
@@ -367,6 +369,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("initializer_source", "refusal", "import_installer"),
         [
@@ -712,6 +715,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
             tm.that(path.read_bytes(), eq=source.encode(c.DEFAULT_ENCODING))
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_external_model_rename_preserves_literal_shared_by_another_project(
         tmp_path: Path,
     ) -> None:

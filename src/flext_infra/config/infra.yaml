@@ -78,7 +78,7 @@ Infra:
   # interactive slot and a commit-hook run never waits behind a batch holder.
   # Host budget arithmetic, validated at load (require_admitted_runs_inside_
   # budget): (capacity 1 + interactive.capacity 1) admitted runs x
-  # make.admission.max_processes 2 CPUs per run = 4 <= execution_budget
+  # make.admission.max_processes 1 CPU per run = 2 <= execution_budget
   # max_parallel 4; capacity is never raised to buy latency.
   # when the host-budget owner publishes high or critical pressure or the host
   # load per CPU is above the execution-budget ceiling the host is hot and no

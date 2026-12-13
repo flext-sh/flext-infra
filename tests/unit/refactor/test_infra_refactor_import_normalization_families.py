@@ -28,6 +28,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
     """Family, tier, and layer-zero rules observed through ``normalize_source``."""
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_script_stage_uses_its_inherited_facades_at_runtime(
         cls, tmp_path: Path
     ) -> None:
@@ -82,6 +83,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
         )
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_family_keeps_upstream_own_letter(cls, tmp_path: Path) -> None:
         """A family package keeps its own letter from the upstream namespace."""
         project, package = cls._project(tmp_path)
@@ -103,6 +105,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
         tm.ok(result, eq=source)
 
     @classmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("local_alias", ["tm", "u", "payload_models"])
     @c.Tests.MARK.parametrize("imported_name", ["m", "FlextTestsModels"])
     def test_renamed_model_letter_preserves_public_payload_identity(
@@ -196,6 +199,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
         tm.ok(u.Cli.process_succeeded(result.outcome))
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_leaf_object_routes_through_lazy_package(cls, tmp_path: Path) -> None:
         """A leaf-module object binds through the package that publishes it."""
         project, package = cls._project(tmp_path)
@@ -219,6 +223,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
         tm.that(normalized, lacks="demo_pkg._models.record")
 
     @classmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("reexport", [True, False])
     def test_published_package_binding_preserves_provider_identity(
         cls,
@@ -282,6 +287,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
         tm.ok(u.Cli.process_succeeded(result.outcome))
 
     @classmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("base_binding", ["module", "direct", "alias", "generic"])
     def test_exception_factory_mro_reexports_have_one_terminal_owner(
         cls,
@@ -343,6 +349,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
         )
 
     @classmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("same_package", [False, True])
     def test_unpublished_name_rejects_competing_descendant_declarations(
         cls,
@@ -371,6 +378,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
             )
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_tier_long_letter_forms_collapse_to_tier_root(
         cls,
         tmp_path: Path,
@@ -427,6 +435,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
         tm.that(normalized, lacks="TestsDemoUtilities")
 
     @classmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("namespace", ["primary_pkg", "secondary_pkg"])
     @c.Tests.MARK.parametrize(
         "relative",
@@ -556,6 +565,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
         tm.that(outcome.stderr, eq="")
 
     @classmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("namespace", ["checks", "verification"])
     @c.Tests.MARK.parametrize("distinct", [False, True])
     @c.Tests.MARK.parametrize("guarded", [False, True])
@@ -640,6 +650,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
         tm.that(outcome.stderr, eq="")
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_settings_config_modules_keep_upstream_contracts(
         cls,
         tmp_path: Path,
@@ -697,6 +708,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
         tm.that(outcome.stderr, eq="")
 
     @classmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("role", sorted(c.Infra.IMPORT_LAW_LAYER_ZERO_ROOTS))
     @c.Tests.MARK.parametrize(
         "statement",
@@ -722,6 +734,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
         )
 
     @classmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("role", sorted(c.Infra.IMPORT_LAW_LAYER_ZERO_ROOTS))
     @c.Tests.MARK.parametrize(
         "source",
@@ -750,6 +763,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
         )
 
     @classmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("role", sorted(c.Infra.IMPORT_LAW_LAYER_ZERO_ROOTS))
     def test_layer_zero_role_uses_architecture_not_substring(cls, role: str) -> None:
         """A domain configuration name cannot override its enclosing family."""
@@ -765,6 +779,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
             )
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_family_base_routes_its_own_letter_to_the_declaring_sibling(
         cls, tmp_path: Path
     ) -> None:
@@ -812,6 +827,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
         tm.that(repaired, has="DemoProtocolsResults.Record")
 
     @classmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("letter", sorted(u.Infra.facade_families()))
     @c.Tests.MARK.parametrize("guarded", [False, True])
     def test_family_rejects_own_facade_but_preserves_private_assembly(
@@ -844,6 +860,7 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
         )
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_nearest_tier_reexport_is_a_fixed_point(cls, tmp_path: Path) -> None:
         """A concrete object uses its nearest package's lazy publication."""
         project, _ = cls._project(tmp_path)

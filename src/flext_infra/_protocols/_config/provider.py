@@ -86,15 +86,6 @@ class FlextInfraProtocolsConfigProvider:
             ...
 
         @property
-        def tool_cache_refresh_cron(self) -> t.NonEmptyStr:
-            """Structural member projected from the owning model.
-
-            POSIX cron schedule of the generated CI run on the default branch, the
-            single writer of the shared tool cache; pull requests only restore it.
-            """
-            ...
-
-        @property
         def preservation_ref_namespaces(self) -> tuple[t.NonEmptyStr, ...]:
             """Structural member projected from the owning model.
 

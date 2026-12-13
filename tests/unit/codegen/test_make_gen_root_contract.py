@@ -8,9 +8,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import config, m
+from flext_infra import config
 from flext_infra.workspace import FlextInfraWorkspaceDetector
-from tests import c, infra, tm, u
+from tests import c, infra, m, tm, u
 
 pytestmark = c.Tests.MARK.slow
 
@@ -19,6 +19,7 @@ class TestsFlextInfraMakeGenRootContract:
     """Native Testmon owns tests; generation stays inside the workspace."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_test_verbs_declare_no_manual_file_selector() -> None:
         """The typed catalog exposes no per-file selector for tests."""
         verbs = {verb.name: verb for verb in config.Infra.codegen.make.verbs}
@@ -110,6 +111,7 @@ class TestsFlextInfraMakeGenRootContract:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_typed_root_selection_admits_workspace_and_declared_members(
         tmp_path: Path,
     ) -> None:
@@ -130,6 +132,7 @@ class TestsFlextInfraMakeGenRootContract:
             )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_generation_admits_topology_before_requiring_an_interpreter(
         tmp_path: Path,
     ) -> None:
@@ -208,6 +211,7 @@ class TestsFlextInfraMakeGenRootContract:
         return root / name
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_election_admits_a_governed_attached_member_only(tmp_path: Path) -> None:
         """A declared attached member with its own project and lock is a root.
 
@@ -246,6 +250,7 @@ class TestsFlextInfraMakeGenRootContract:
         tm.ok(root.resolve() not in elected)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_generation_rejects_an_unlocked_declared_member(tmp_path: Path) -> None:
         """A declared member without its own lock is rejected by the service."""
         root = u.Tests.WorktreeFixture.governed_workspace(tmp_path, "unlocked-ws")

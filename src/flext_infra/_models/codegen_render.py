@@ -202,15 +202,6 @@ class FlextInfraModelsCodegenRender(FlextInfraModelsCodegenLazyInit):
                 description="Ordered, deduplicated blocking CI branches",
             ),
         ] = ()
-        tool_cache_refresh_cron: Annotated[
-            t.NonEmptyStr,
-            m.Field(
-                description=(
-                    "Cron schedule of the CI run that is the single tool-cache "
-                    "writer (codegen branch_policy.tool_cache_refresh_cron)"
-                ),
-            ),
-        ]
         has_devcontainer: Annotated[
             bool,
             m.Field(
@@ -625,7 +616,7 @@ class FlextInfraModelsCodegenRender(FlextInfraModelsCodegenLazyInit):
             ),
         )
         publications: Mapping[str, str] = m.Field(
-            default_factory=dict[str, str],
+            default_factory=dict,
             description=(
                 "Generic member class publications and their ``Part.Name``"
                 " expressions (python/mypy#22457)."

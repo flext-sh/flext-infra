@@ -44,6 +44,7 @@ class TestsFlextInfraCodemodTypeSetRules:
             )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_every_spelling_of_a_declared_set_reads_its_constant(
         tmp_path: Path, infra_project_root: Path
     ) -> None:
@@ -55,8 +56,8 @@ class TestsFlextInfraCodemodTypeSetRules:
         """
         source = tmp_path / "consumer.py"
         heavy = (
-            "b = isinstance(node, (FlextInfraSyntaxTree.FunctionDef,"
-            " FlextInfraSyntaxTree.ClassDef))"
+            "b = isinstance(node, (FlextInfraSyntaxTree.nodes.FunctionDef,"
+            " FlextInfraSyntaxTree.nodes.ClassDef))"
         )
         source.write_text(
             "import ast\n\n"
@@ -72,6 +73,7 @@ class TestsFlextInfraCodemodTypeSetRules:
         tm.that(rewritten, has=heavy)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_a_set_no_constant_declares_and_the_constants_family_stay(
         tmp_path: Path, infra_project_root: Path
     ) -> None:

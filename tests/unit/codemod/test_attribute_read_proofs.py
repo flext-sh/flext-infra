@@ -80,6 +80,7 @@ class TestsFlextInfraAttributeReadProofs:
         return result.stdout
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_native_transfer_preserves_real_handler_behavior(tmp_path: Path) -> None:
         """The moved method executes with its real handler and command metadata."""
         root, package, consumer, destination = (
@@ -115,6 +116,7 @@ class TestsFlextInfraAttributeReadProofs:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_custom_metaclass_getter_refuses_before_rope_changes(
         tmp_path: Path,
     ) -> None:

@@ -16,9 +16,11 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import pytest
-
 from tests import c, m, p, r, tm, u
+
+# Real publication-lane work dominates this module; measured up to 3.37 s at
+# load5 55 against the 2 s ordinary budget (flext-0eqr6).
+pytestmark = c.Tests.MARK.slow
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
@@ -106,6 +108,7 @@ class TestsFlextInfraReleasePublicationLane:
             self.LANE,
         ).strip()
 
+    @c.Tests.MARK.slow
     def test_lane_publishes_from_a_clean_base(
         self,
         tmp_path: Path,
@@ -131,6 +134,7 @@ class TestsFlextInfraReleasePublicationLane:
             )
             tm.that(gh_log.exists(), eq=True)
 
+    @c.Tests.MARK.slow
     def test_body_beyond_github_ceiling_fails_before_publication(
         self,
         tmp_path: Path,
@@ -151,7 +155,8 @@ class TestsFlextInfraReleasePublicationLane:
             tm.that(self._published(tmp_path), eq="")
             tm.fail(gh_log.exists())
 
-    @pytest.mark.parametrize(
+    @c.Tests.MARK.slow
+    @c.Tests.MARK.parametrize(
         ("open_numbers", "expected"),
         [
             ("", "pr create"),
@@ -191,6 +196,7 @@ class TestsFlextInfraReleasePublicationLane:
                 tm.that(calls, has=expected)
                 tm.that(calls, lacks="pr view")
 
+    @c.Tests.MARK.slow
     def test_dirty_checkout_is_refused(self, tmp_path: Path) -> None:
         """A lane never absorbs changes it did not produce, nor runs its producer."""
         with self._lane(tmp_path) as (repo, request, gh_log):
@@ -205,6 +211,7 @@ class TestsFlextInfraReleasePublicationLane:
             tm.fail(u.Tests.git_ref_exists(repo, f"refs/heads/{self.LANE}"))
             tm.fail(gh_log.exists())
 
+    @c.Tests.MARK.slow
     def test_checkout_off_its_base_is_refused(self, tmp_path: Path) -> None:
         """A lane starts only from the branch its pull request targets."""
         with self._lane(tmp_path) as (repo, request, gh_log):
@@ -218,6 +225,7 @@ class TestsFlextInfraReleasePublicationLane:
             tm.fail(u.Tests.git_ref_exists(repo, f"refs/heads/{self.LANE}"))
             tm.fail(gh_log.exists())
 
+    @c.Tests.MARK.slow
     def test_failed_production_publishes_nothing(self, tmp_path: Path) -> None:
         """The first failure of the producing step ends the lane unpushed."""
         with self._lane(tmp_path) as (_repo, request, gh_log):
@@ -240,7 +248,8 @@ class TestsFlextInfraReleasePublicationLane:
         (repo / name).write_text("base\n", encoding="utf-8")
         u.Tests.commit_git_changes(repo, "advance the base")
 
-    @pytest.mark.parametrize(
+    @c.Tests.MARK.slow
+    @c.Tests.MARK.parametrize(
         ("attributes", "published"),
         [("-merge linguist-generated", True), ("", False)],
     )

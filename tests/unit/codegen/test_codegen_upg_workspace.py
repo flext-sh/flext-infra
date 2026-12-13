@@ -129,6 +129,7 @@ class TestsFlextInfraCodegenUpgWorkspace:
         u.Tests.commit_git_changes(root, "Declare additional governed member")
         return root / added.path
 
+    @c.Tests.MARK.slow
     def test_upg_materializes_member_before_resolving_workspace_lock(
         self,
         tmp_path: Path,

@@ -10,7 +10,7 @@ import sys
 import sysconfig
 from pathlib import Path
 
-from flext_infra import workspace
+from flext_infra.workspace import FlextInfraBindingService
 from tests import c, tm, u
 
 pytestmark = c.Tests.MARK.slow
@@ -68,16 +68,18 @@ class TestsFlextInfraWorktreeBinding:
             / c.Infra.PromotedSelector.VENV_PYTHON
         )
 
+    @c.Tests.MARK.slow
     def test_binding_rejects_foreign_interpreter(self, tmp_path: Path) -> None:
         """A valid supplier cannot redirect installation to the running agent."""
         consumer = self._consumer(tmp_path)
-        result = workspace.FlextInfraBindingService.consumer_marker_environment(
+        result = FlextInfraBindingService.consumer_marker_environment(
             consumer_root=consumer,
             python=Path(sys.executable),
         )
         tm.ok(result.failure)
         tm.that(result.error or "", has="must belong to the consumer")
 
+    @c.Tests.MARK.slow
     def test_consumer_markers_match_the_actual_interpreter(
         self,
         tmp_path: Path,
@@ -85,7 +87,7 @@ class TestsFlextInfraWorktreeBinding:
         """Marker selection uses full consumer interpreter facts."""
         consumer = self._consumer(tmp_path)
         facts = tm.ok(
-            workspace.FlextInfraBindingService.consumer_marker_environment(
+            FlextInfraBindingService.consumer_marker_environment(
                 consumer_root=consumer,
                 python=self._python(consumer),
             ),
@@ -104,6 +106,7 @@ class TestsFlextInfraWorktreeBinding:
             none=True,
         )
 
+    @c.Tests.MARK.slow
     def test_package_observation_accepts_the_declared_candidate_environment(
         self,
         tmp_path: Path,
@@ -113,7 +116,7 @@ class TestsFlextInfraWorktreeBinding:
         environment = u.Infra.runtime_environment_dir(consumer)
 
         observed = tm.ok(
-            workspace.FlextInfraBindingService.consumer_package_environment(
+            FlextInfraBindingService.consumer_package_environment(
                 consumer_root=consumer,
                 python=self._python(consumer),
                 packages=(),

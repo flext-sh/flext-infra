@@ -19,6 +19,7 @@ class TestsFlextInfraCodegenWorkspaceMemberGroup:
     """Tests for ``FlextInfraCodegenWorkspaceMemberGroup``."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_physical_runtime_verbs_do_not_reinstall_the_declared_graph(
         tmp_path: Path,
     ) -> None:

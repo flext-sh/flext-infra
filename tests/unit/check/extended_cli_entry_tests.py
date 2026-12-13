@@ -11,6 +11,10 @@ from pathlib import Path
 from flext_infra import FlextInfraCli
 from tests import c, tm, u
 
+# Real check-pipeline entry work dominates this module; measured up to 2.31 s
+# at load5 38 against the 2 s ordinary budget (flext-0eqr6).
+pytestmark = c.Tests.MARK.slow
+
 
 class TestsFlextInfraExtendedCliEntry:
     """Tests for the check CLI entry points."""
@@ -53,6 +57,7 @@ class TestsFlextInfraExtendedCliEntry:
         return workspace
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_empty_workspace_errors(tmp_path: Path) -> None:
         """Test empty workspace errors."""
         tm.that(
@@ -66,6 +71,7 @@ class TestsFlextInfraExtendedCliEntry:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_run_without_projects_evaluates_only_the_repository(
         cli_workspace: Path,
     ) -> None:
@@ -118,6 +124,7 @@ class TestsFlextInfraExtendedCliEntry:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_with_projects_failure(cli_workspace: Path) -> None:
         """Test with projects failure."""
         workspace = cli_workspace
@@ -138,11 +145,13 @@ class TestsFlextInfraExtendedCliEntry:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_check_main_routes_real_help() -> None:
         """Test check main routes real help."""
         tm.that(FlextInfraCli.infra_main(["check", "run", "--help"]), eq=0)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_fix_pyrefly_config_routes_real_help() -> None:
         """Test fix pyrefly config routes real help."""
         tm.that(
@@ -150,6 +159,7 @@ class TestsFlextInfraExtendedCliEntry:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_run_cli_anchors_relative_reports_dir_at_repository_root(
         tmp_path: Path,
         cli_workspace: Path,

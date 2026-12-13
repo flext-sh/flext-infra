@@ -10,6 +10,8 @@ from typing import TYPE_CHECKING
 
 from tests import c, m, tm, u
 
+# Real docs-builder scope work dominates this module; measured 2.069 s at
+# load5 55 against the 2 s ordinary budget (flext-0eqr6).
 pytestmark = c.Tests.MARK.slow
 
 if TYPE_CHECKING:

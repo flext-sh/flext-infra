@@ -45,6 +45,7 @@ class TestsFlextInfraModRuleExpectedReceipt:
             ),
         )
 
+    @c.Tests.MARK.slow
     def test_scan_fails_loud_when_the_count_drifts_from_the_receipt(
         self,
         mod_workspace: Path,
@@ -70,6 +71,7 @@ class TestsFlextInfraModRuleExpectedReceipt:
                 "--check",
             ])
 
+    @c.Tests.MARK.slow
     def test_a_matching_receipt_does_not_block_the_scan(
         self,
         mod_workspace: Path,

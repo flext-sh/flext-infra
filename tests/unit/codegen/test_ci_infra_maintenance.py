@@ -20,6 +20,7 @@ class TestsFlextInfraCiInfraMaintenance:
         / "src/flext_infra/templates/project/base/.github/workflows/ci.yml.j2"
     )
 
+    @c.Tests.MARK.slow
     def test_consumer_rerun_downloads_the_producer_artifact(self) -> None:
         """A rerun of the consumer job reads the artifact its producer uploaded."""
         spec = u.CodegenTestSupport.Ci.workflow_spec(
@@ -38,6 +39,7 @@ class TestsFlextInfraCiInfraMaintenance:
         tm.that(rendered, lacks="run_attempt")
         tm.that(rendered, lacks="RUN_ATTEMPT")
 
+    @c.Tests.MARK.slow
     def test_generation_runs_after_setup_publishes_tool_paths(self) -> None:
         """Generation receives tool directories published by an earlier step."""
         spec = u.CodegenTestSupport.Ci.workflow_spec(
@@ -72,6 +74,7 @@ class TestsFlextInfraCiInfraMaintenance:
             msg="GITHUB_PATH becomes available only in a later workflow step",
         )
 
+    @c.Tests.MARK.slow
     def test_generation_and_upgrade_keep_distinct_effect_contracts(self) -> None:
         """An exact-head generation request never enters dependency resolution."""
         spec = u.CodegenTestSupport.Ci.workflow_spec(
@@ -148,6 +151,7 @@ class TestsFlextInfraCiInfraMaintenance:
             eq=True,
         )
 
+    @c.Tests.MARK.slow
     def test_publication_job_accepts_data_and_never_advances_a_ref(self) -> None:
         """The writer admits projection data after the read-only producer succeeds."""
         spec = u.CodegenTestSupport.Ci.workflow_spec(

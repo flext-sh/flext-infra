@@ -23,6 +23,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceEnforcer:
     """Behavior contract for test_infra_refactor_namespace_enforcer."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_selected_module_normalizes_alias_without_rewriting_sibling(
         tmp_path: Path,
     ) -> None:
@@ -54,6 +55,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceEnforcer:
         tm.that(sibling.read_bytes(), eq=before)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_unknown_module_fails_before_repair(tmp_path: Path) -> None:
         """An unresolved selector cannot silently expand to the whole project."""
         workspace, _project, pkg = u.Tests.namespace_workspace(tmp_path)
@@ -68,6 +70,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceEnforcer:
         tm.that(target.read_bytes(), eq=source)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_namespace_enforcer_apply_moves_manual_protocol_to_protocols_file(
         tmp_path: Path,
     ) -> None:
@@ -104,6 +107,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceEnforcer:
         tm.that(protocols_source, has="from typing import Protocol")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_namespace_enforcer_apply_moves_typing_aliases_to_the_domain_typings_module(
         tmp_path: Path,
     ) -> None:
@@ -182,6 +186,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceEnforcer:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_namespace_enforcer_keeps_active_sources_beyond_declared_scan_dirs(
         tmp_path: Path,
     ) -> None:
@@ -213,6 +218,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceEnforcer:
         tm.that(alias_file.read_text(encoding="utf-8"), eq=alias_source)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_namespace_enforcer_includes_discovered_python_tiers(
         tmp_path: Path,
     ) -> None:
@@ -238,6 +244,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceEnforcer:
         tm.ok(report.projects[0].relocation_findings > 0)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_namespace_enforcer_apply_keeps_script_shebang_when_adding_future(
         tmp_path: Path,
     ) -> None:
@@ -260,6 +267,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceEnforcer:
         tm.that(rewritten_lines, has="from __future__ import annotations")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_namespace_enforcer_apply_inserts_future_after_single_line_module_docstring(
         tmp_path: Path,
     ) -> None:
@@ -289,6 +297,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceEnforcer:
         tm.ok(future_index < import_index)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_namespace_enforcer_does_not_rewrite_indented_import_aliases(
         tmp_path: Path,
     ) -> None:
@@ -309,6 +318,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceEnforcer:
         tm.that(service_source, has="    from flext_core import System")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_namespace_enforcer_does_not_rewrite_multiline_import_alias_blocks(
         tmp_path: Path,
     ) -> None:
@@ -338,6 +348,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceEnforcer:
         tm.that(module_source, has="SHARED = FlextInfraConstantsSharedInfra")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_namespace_enforcer_apply_is_idempotent_on_the_second_pass(
         tmp_path: Path,
     ) -> None:
@@ -380,6 +391,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceEnforcer:
         """Report receipts and report-mode findings of the namespace enforcer."""
 
         @staticmethod
+        @c.Tests.MARK.slow
         def test_namespace_enforcer_publishes_the_report_receipt(
             tmp_path: Path,
         ) -> None:
@@ -402,6 +414,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceEnforcer:
             tm.that(result.failure, eq=published["has_violations"])
 
         @staticmethod
+        @c.Tests.MARK.slow
         def test_namespace_enforcer_report_mode_fails_on_findings_after_publishing(
             tmp_path: Path,
         ) -> None:
@@ -439,6 +452,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceEnforcer:
             tm.ok(published["has_violations"])
 
         @staticmethod
+        @c.Tests.MARK.slow
         def test_namespace_enforcer_reports_detection_only_findings_separately(
             tmp_path: Path,
         ) -> None:
@@ -469,6 +483,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceEnforcer:
             tm.ok((pkg / "_protocols" / "service.py").exists())
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_namespace_enforcer_apply_clears_the_pending_relocations(
         tmp_path: Path,
     ) -> None:
@@ -496,6 +511,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceEnforcer:
         tm.ok((pkg / "_protocols" / "service.py").exists())
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_namespace_enforcer_invalid_declaration_fails_before_any_effect(
         tmp_path: Path,
     ) -> None:
@@ -532,6 +548,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceEnforcer:
         tm.fail((healthy_pkg / "_protocols" / "service.py").exists())
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_namespace_enforcer_render_text_reports_the_totals(
         tmp_path: Path,
     ) -> None:
@@ -567,6 +584,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceEnforcer:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_namespace_report_retains_full_catalog_and_zero_count_rows(
         tmp_path: Path,
     ) -> None:
@@ -609,6 +627,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceEnforcer:
         tm.that((pkg / "service.py").read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_namespace_apply_publishes_cross_rule_regression_after_relocation(
         tmp_path: Path,
     ) -> None:

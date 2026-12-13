@@ -78,6 +78,7 @@ class TestsFlextInfraMiseCredentialTools:
         })
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_secret_bound_tool_is_declared_and_projected(cls) -> None:
         """The tool stays a declared, locked key and projects its variable."""
         toolchain = cls._toolchain(cls._entry())
@@ -87,6 +88,7 @@ class TestsFlextInfraMiseCredentialTools:
         tm.that(toolchain.tool_keys[cls.TOOL], eq=cls.SELECTOR)
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_declared_toolchain_has_no_dormant_tool_without_declaration(cls) -> None:
         """Only an explicit credential declaration makes a tool secret-bound."""
         toolchain = config.Infra.codegen.toolchain
@@ -99,6 +101,7 @@ class TestsFlextInfraMiseCredentialTools:
         tm.that(set(toolchain.mise_credential_tools) & undeclared, eq=set())
 
     @classmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("variable", ["lower_case", "1LEADING_DIGIT", "A-B"])
     def test_malformed_credential_variable_fails_the_load(cls, variable: str) -> None:
         """A credential name that is not an environment variable is refused."""
@@ -106,6 +109,7 @@ class TestsFlextInfraMiseCredentialTools:
             cls._toolchain(cls._entry(credential_environment=variable))
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_dependent_of_a_secret_bound_tool_must_share_its_variable(cls) -> None:
         """An always-installed tool cannot depend on a dormant one."""
         dependent = cls._entry(
@@ -119,6 +123,7 @@ class TestsFlextInfraMiseCredentialTools:
             cls._toolchain(cls._entry(), dependent)
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_dormant_credentials_follow_the_variable(cls) -> None:
         """Empty or absent variables leave the tool dormant; a value executes it."""
         toolchain = cls._toolchain(cls._entry())
@@ -176,6 +181,7 @@ class TestsFlextInfraMiseCredentialTools:
         return toolchain
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_setup_reports_a_dormant_tool_not_executed(cls, tmp_path: Path) -> None:
         """An empty variable keeps the key out of the install and blocks nothing."""
         toolchain = cls._install_project(tmp_path)
@@ -202,6 +208,7 @@ class TestsFlextInfraMiseCredentialTools:
         tm.that(installed, has=toolchain.mise_selector)
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_setup_installs_the_tool_when_its_variable_is_set(
         cls, tmp_path: Path
     ) -> None:

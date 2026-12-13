@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
@@ -20,6 +21,7 @@ class TestsFlextInfraRopeSnapshot:
     """Validate the closed snapshot inventory against governed entry files."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_import_snapshot_keeps_each_relative_owner(tmp_path: Path) -> None:
         """Identical declarations keep distinct suppliers in the real import graph."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -51,6 +53,7 @@ class TestsFlextInfraRopeSnapshot:
                 tm.that(supplied_resource.real_path, eq=str(owner))
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_native_observation_evidence_is_validated_and_independent() -> None:
         """Each capture owns its evidence and rejects incomplete bindings."""
         first = m.Infra.NativeObservationContext(paths=())
@@ -74,6 +77,7 @@ class TestsFlextInfraRopeSnapshot:
             })
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_governance_projection_alias_is_not_a_python_source(tmp_path: Path) -> None:
         """Agent projections never become source inputs through provider aliases."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -94,6 +98,7 @@ class TestsFlextInfraRopeSnapshot:
             )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_python_source_alias_remains_rejected(tmp_path: Path) -> None:
         """Ignoring governance projections never admits aliases in project code."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -109,6 +114,7 @@ class TestsFlextInfraRopeSnapshot:
             tuple(project.get_python_files())
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("external", [False, True])
     @c.Tests.MARK.parametrize("planned", [False, True])
     def test_declared_plan_overlays_without_touching_the_physical_source(
@@ -151,6 +157,7 @@ class TestsFlextInfraRopeSnapshot:
         tm.ok(u.Cli.atomic_verify_binary_file_states((original,)))
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_source_view_retains_native_provider_epoch_and_rejects_live_edit(
         tmp_path: Path,
     ) -> None:
@@ -203,6 +210,26 @@ class TestsFlextInfraRopeCandidateViews:
     """Validate nested native candidate bindings and their retained witnesses."""
 
     @staticmethod
+    @c.Tests.MARK.slow
+    def test_facade_sources_refresh_on_same_stamp_replacement(tmp_path: Path) -> None:
+        """A replaced file may retain its size, modification time and CRLF."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        source = package / "provider.py"
+        source.write_bytes(b"value = 1\r\n")
+        original = source.stat()
+        with u.Infra.facade_source_project(root) as (project, sources):
+            tm.that(sources[source], eq=project.source_text(source))
+
+        replacement = package / "replacement.tmp"
+        replacement.write_bytes(b"value = 2\r\n")
+        os.utime(replacement, ns=(original.st_atime_ns, original.st_mtime_ns))
+        replacement.replace(source)
+        with u.Infra.facade_source_project(root) as (project, sources):
+            tm.that(sources[source], eq="value = 2\r\n")
+            tm.that(sources[source], eq=project.source_text(source))
+
+    @staticmethod
+    @c.Tests.MARK.slow
     def test_candidate_binding_reuses_native_project_and_unchanged_module(
         tmp_path: Path,
     ) -> None:
@@ -249,6 +276,7 @@ class TestsFlextInfraRopeCandidateViews:
             )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_planned_override_preserves_bound_foreign_candidate(tmp_path: Path) -> None:
         """An owned override retains its provider candidate and entry witnesses."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -317,6 +345,7 @@ class TestsFlextInfraRopeCandidateViews:
         tm.that(foreign.read_bytes(), eq=foreign_physical)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_nested_candidate_binding_restores_parent_after_consumer_failure(
         tmp_path: Path,
     ) -> None:
@@ -368,6 +397,7 @@ class TestsFlextInfraRopeCandidateViews:
         tm.that(source.read_bytes(), eq=physical)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_candidate_membership_refreshes_negative_lookup_and_virtual_directory(
         tmp_path: Path,
     ) -> None:
@@ -411,6 +441,7 @@ class TestsFlextInfraRopeCandidateViews:
         tm.that(folder.exists(), eq=False)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_candidate_source_roots_refresh_inferred_provider_and_restore_it(
         tmp_path: Path,
     ) -> None:
@@ -451,6 +482,7 @@ class TestsFlextInfraRopeCandidateViews:
                     tm.that(supplied.real_path, eq=str(expected))
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_planned_reintroduction_preserves_retired_source_mode(
         tmp_path: Path,
     ) -> None:
@@ -500,6 +532,7 @@ class TestsFlextInfraRopeCandidateViews:
             tm.ok(u.Cli.atomic_verify_binary_file_states((before,)))
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_candidate_retirement_hides_only_the_logical_source(tmp_path: Path) -> None:
         """A retirement removes native lookup without deleting the physical file."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -532,6 +565,7 @@ class TestsFlextInfraRopeCandidateViews:
             tm.that(project.source_bytes(source), eq=content)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_candidate_rejects_conflicting_witness_without_overwriting_live_edit(
         tmp_path: Path,
     ) -> None:
@@ -565,6 +599,7 @@ class TestsFlextInfraRopeCandidateViews:
         tm.that(source.read_bytes(), eq=foreign)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("declared", [False, True])
     def test_lazy_planning_reads_both_overlay_routes(
         tmp_path: Path, *, declared: bool
@@ -616,6 +651,7 @@ class TestsFlextInfraRopeCandidateViews:
                 tm.ok(u.Cli.atomic_verify_binary_file_states((original,)))
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_native_lazy_ancestry_reads_unpublished_declared_source(
         native_consumer: p.Tests.NativeConsumer,
         tmp_path: Path,
@@ -660,6 +696,7 @@ tm.that(source.exists(), eq=False)
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_module_lookup_uses_declared_source_roots(tmp_path: Path) -> None:
         """Unrelated root packages never expand live or snapshot import roots."""
         repository_root, package_root = u.Tests.create_lazy_init_workspace(
@@ -706,6 +743,7 @@ tm.that(source.exists(), eq=False)
                 snapshot.close()
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("root_name", config.Infra.source_scan.roots)
     def test_declared_package_root_keeps_qualified_imports(
         tmp_path: Path,
@@ -725,6 +763,7 @@ tm.that(source.exists(), eq=False)
             tm.that(resource.real_path, eq=str(module_path))
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_snapshot_serves_project_root_entry_module(tmp_path: Path) -> None:
         """A governed root conftest.py joins the closed inventory from disk.
 
@@ -759,6 +798,7 @@ tm.that(source.exists(), eq=False)
                 snapshot.close()
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_overlay_lists_planned_children_beside_live_entries(
         tmp_path: Path,
     ) -> None:
@@ -788,6 +828,7 @@ tm.that(source.exists(), eq=False)
         tm.that((package / "fresh").exists(), eq=False)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_snapshot_admits_proposal_for_an_absent_source(tmp_path: Path) -> None:
         """A proposal for an absent path is visible only inside the view."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -805,6 +846,7 @@ tm.that(source.exists(), eq=False)
                 snapshot.close()
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_snapshot_rejects_sources_outside_the_project(tmp_path: Path) -> None:
         """A path outside the workspace root never enters the overlaid view."""
         repository_root, package_root = u.Tests.create_lazy_init_workspace(

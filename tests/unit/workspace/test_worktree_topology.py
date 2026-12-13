@@ -17,6 +17,7 @@ pytestmark = c.Tests.MARK.slow
 class TestsFlextInfraWorktreeTopology(u.Tests.WorktreeFixture):
     """Group cohesive worktree behavior."""
 
+    @c.Tests.MARK.slow
     def test_update_merges_the_requested_base_with_an_explicit_merge_commit(
         self,
         tmp_path: Path,
@@ -83,6 +84,7 @@ class TestsFlextInfraWorktreeTopology(u.Tests.WorktreeFixture):
         tm.that(parents, length=3)
         tm.that(parents, has=base)
 
+    @c.Tests.MARK.slow
     def test_child_lane_nests_under_its_epic_container(self, tmp_path: Path) -> None:
         """A child lane is namespaced by the epic lane that owns it.
 

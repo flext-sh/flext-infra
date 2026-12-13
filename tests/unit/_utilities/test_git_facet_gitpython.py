@@ -12,6 +12,10 @@ from pathlib import Path
 
 from tests import c, m, tm, u
 
+# Real Git subprocesses dominate this module; measured up to 2.13 s at load5 38
+# against the 2 s ordinary budget (flext-0eqr6).
+pytestmark = c.Tests.MARK.slow
+
 
 class _NativeGitHistory:
     """Observe and create commits in disposable repositories."""

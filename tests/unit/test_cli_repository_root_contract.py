@@ -13,6 +13,10 @@ from flext_infra.codegen import FlextInfraCodegenConform
 from flext_infra.services import FlextInfraCliRouteService
 from tests import c, m, t, tm, u
 
+# Real CLI route and help rendering dominates this module; measured up to
+# 6.59 s at load5 55 against the 2 s ordinary budget (flext-0eqr6).
+pytestmark = c.Tests.MARK.slow
+
 
 class TestsFlextInfraCliRepositoryRootContract:
     """Tests for ``FlextInfraCliRepositoryRootContract``."""

@@ -12,6 +12,13 @@ from pathlib import Path
 from flext_infra import FlextInfraGitService
 from tests import c, m, tm, u
 
+# Real Git subprocesses dominate every case: the removal receipt measured
+# 0.64 s at load5 14 (junit), the slowest cases 1.4-1.6 s, and two setups
+# alone reached 2.17-2.34 s, over the 2 s ordinary limit (flext-0eqr6). The
+# whole module is slow-marked because the overrun follows load variance, not
+# one case.
+pytestmark = c.Tests.MARK.slow
+
 
 class TestsFlextInfraGitFacetWorktreeStatus:
     """Exercise status, ancestry, and worktree removal on real repositories."""
@@ -257,10 +264,12 @@ class TestsFlextInfraGitFacetWorktreeStatus:
 
     @staticmethod
     @c.Tests.MARK.parametrize("ignored", [False, True])
+    @c.Tests.MARK.parametrize("preflight", [False, True])
     def test_remove_clean_worktree_refuses_dirty_nested_submodule(
         git_nested_submodule_lane: tuple[Path, Path],
         *,
         ignored: bool,
+        preflight: bool,
     ) -> None:
         repository, lane = git_nested_submodule_lane
         (lane / "member" / "nested" / "dirty.txt").write_text(
@@ -268,7 +277,13 @@ class TestsFlextInfraGitFacetWorktreeStatus:
             encoding="utf-8",
         )
 
-        result = u.Infra.git_remove_clean_worktree(repository, lane)
+        result = (
+            u.Infra.git_preflight_worktree_removal(
+                repository, lane, allow_dirty_root=True
+            )
+            if preflight
+            else u.Infra.git_remove_clean_worktree(repository, lane)
+        )
 
         tm.fail(result, has="ignored file" if ignored else "dirty nested submodule")
         tm.that(lane.is_dir(), truth=True)

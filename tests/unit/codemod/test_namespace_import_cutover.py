@@ -15,6 +15,7 @@ class TestsFlextInfraTestNamespaceImportCutover:
     """Rewrites every import-law violation through the public planner."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_direct_first_party_import_moves_to_tests_namespace(
         tmp_path: Path,
     ) -> None:
@@ -30,6 +31,7 @@ class TestsFlextInfraTestNamespaceImportCutover:
         tm.that(updated, lacks="from flext_core import")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_deep_first_party_import_moves_to_tests_namespace(
         tmp_path: Path,
     ) -> None:
@@ -45,6 +47,7 @@ class TestsFlextInfraTestNamespaceImportCutover:
         tm.that(updated, lacks="from flext_core.lazy import")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_tests_submodule_import_moves_to_tests_root(tmp_path: Path) -> None:
         """A direct tests submodule import moves to the namespace root."""
         updated = u.Tests.semantic_cutover_source(
@@ -58,6 +61,7 @@ class TestsFlextInfraTestNamespaceImportCutover:
         tm.that(updated, lacks="from tests.constants import")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_relative_import_moves_to_tests_namespace(tmp_path: Path) -> None:
         """A relative import becomes an absolute tests import."""
         updated = u.Tests.semantic_cutover_source(
@@ -71,6 +75,7 @@ class TestsFlextInfraTestNamespaceImportCutover:
         tm.that(updated, lacks="from . import")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_non_canonical_alias_is_stripped_and_references_renamed(
         tmp_path: Path,
     ) -> None:
@@ -88,6 +93,7 @@ class TestsFlextInfraTestNamespaceImportCutover:
         tm.that(updated, lacks="tc.Tests")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_plain_import_moves_to_canonical_namespace_alias(
         tmp_path: Path,
     ) -> None:
@@ -105,6 +111,7 @@ class TestsFlextInfraTestNamespaceImportCutover:
         tm.that(updated, lacks="core_module")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_imports_merge_into_one_canonical_statement(tmp_path: Path) -> None:
         """Every targeted import merges into one sorted tests import."""
         updated = u.Tests.semantic_cutover_source(
@@ -119,6 +126,7 @@ class TestsFlextInfraTestNamespaceImportCutover:
         tm.that(updated.count("from tests import"), eq=1)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_meta_import_machinery_is_never_rewritten(tmp_path: Path) -> None:
         """The declared import-machinery area keeps its probes."""
         planned = u.Tests.semantic_cutover_plan(

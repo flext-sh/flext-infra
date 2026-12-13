@@ -19,6 +19,7 @@ class TestsFlextInfraRootArtifactOwnership:
     """Prove codegen config is the sole root-artifact ownership catalog."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_envrc_template_covers_every_repository_profile() -> None:
         """Every generated repository owns the same direnv activation contract."""
         entry = next(
@@ -30,6 +31,7 @@ class TestsFlextInfraRootArtifactOwnership:
         tm.that(set(entry.profiles), eq=set(c.Infra.MakeProfile))
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_governed_artifacts_have_one_explicit_policy() -> None:
         """Test governed artifacts have one explicit policy."""
         configured = config.Infra.codegen.managed_file_specs
@@ -52,6 +54,7 @@ class TestsFlextInfraRootArtifactOwnership:
             tm.that(owned.policy, eq="full")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_every_packaged_github_template_is_declared() -> None:
         """Keep the packaged GitHub tree and typed render manifest bijective."""
         template_root = (
@@ -76,6 +79,7 @@ class TestsFlextInfraRootArtifactOwnership:
         tm.that(physical, eq=declared)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_github_managed_owner_must_be_full() -> None:
         """Reject weaker policies for every config-declared GitHub artifact.
 
@@ -106,6 +110,7 @@ class TestsFlextInfraRootArtifactOwnership:
             type(spec).model_validate(payload)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_conform_uses_one_fixed_point_plan(infra_git_repo: Path) -> None:
         """Test conform uses one fixed point plan."""
         root = infra_git_repo

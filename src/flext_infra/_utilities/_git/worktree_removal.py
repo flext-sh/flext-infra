@@ -219,14 +219,11 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
     ) -> p.Result[Repo]:
         try:
             repo = cls._repo(source_root)
+            entries = cls._registered_worktree_entries(
+                repo.git.worktree(c.Action.LIST, "--porcelain"),
+            )
             entry = next(
-                (
-                    item
-                    for item in cls._registered_worktree_entries(
-                        repo.git.worktree(c.Action.LIST, "--porcelain"),
-                    )
-                    if item.path == worktree_root.resolve()
-                ),
+                (item for item in entries if item.path == worktree_root.resolve()),
                 None,
             )
         except GitCommandError as exc:
@@ -239,16 +236,19 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
         if entry is None or entry.locked:
             reason = "unregistered" if entry is None else "locked"
             return r[Repo].fail(f"{reason} worktree: {worktree_root}")
+        if entries and entry.path == entries[0].path:
+            return r[Repo].fail(f"not a linked worktree: {worktree_root}")
         return r[Repo].ok(repo)
 
     @classmethod
-    def _verify_worktree_clean(
+    def _verify_worktree_retirement(
         cls,
         source_root: Path,
         worktree_root: Path,
         *,
         accept_retained_ignored: bool = False,
         declared_ignored: Callable[[str], bool] | None = None,
+        allow_dirty_root: bool = False,
     ) -> p.Result[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]]:
         """Inspect working bytes and nested repositories without index refresh.
 
@@ -279,11 +279,12 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
                     GIT_OPTIONAL_LOCKS=c.ParserBooleanToken.ZERO
                 ),
             ):
-                if repo.git.status(
+                dirty = repo.git.status(
                     "--porcelain",
                     "--untracked-files=all",
                     "--ignore-submodules=none",
-                ):
+                )
+                if dirty and (relative or not allow_dirty_root):
                     scope = "nested submodule" if relative else "worktree"
                     return r[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]].fail(
                         f"dirty {scope}: {root}"
@@ -327,6 +328,48 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
         return r[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]].ok(tuple(receipts))
 
     @classmethod
+    def git_preflight_worktree_removal(
+        cls,
+        source_root: Path,
+        worktree_root: Path,
+        *,
+        accept_retained_ignored: bool = False,
+        declared_ignored: Callable[[str], bool] | None = None,
+        allow_dirty_root: bool = False,
+    ) -> p.Result[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]]:
+        """Inspect retirement guards without changing files, index or registration.
+
+        A caller preparing a separately guarded dirty-state cleanup may inspect
+        its root with ``allow_dirty_root``. Nested dirty repositories, private
+        ignored bytes and unretained commits still refuse retirement. This
+        inspection grants no discard authority. The removal operation always
+        repeats the complete clean-state checks.
+
+        Returns:
+            The balanced ignored-path receipts or the original refusal.
+
+        """
+        receipts = r[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]]
+        try:
+            registered = cls._preflight_clean_worktree(source_root, worktree_root)
+            if registered.failure:
+                return receipts.from_failure(registered)
+            return cls._verify_worktree_retirement(
+                source_root,
+                worktree_root,
+                accept_retained_ignored=accept_retained_ignored,
+                declared_ignored=declared_ignored,
+                allow_dirty_root=allow_dirty_root,
+            )
+        except GitCommandError as exc:
+            return receipts.fail(str(exc), exception=exc)
+        except (OSError, ValueError) as exc:
+            return receipts.fail(
+                f"failed to inspect worktree retirement: {exc}",
+                exception=exc,
+            )
+
+    @classmethod
     def git_remove_clean_worktree(
         cls,
         source_root: Path,
@@ -355,7 +398,7 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
             preflight = cls._preflight_clean_worktree(source_root, worktree_root)
             if preflight.failure:
                 return receipts.from_failure(preflight)
-            clean = cls._verify_worktree_clean(
+            clean = cls._verify_worktree_retirement(
                 source_root,
                 worktree_root,
                 accept_retained_ignored=accept_retained_ignored,

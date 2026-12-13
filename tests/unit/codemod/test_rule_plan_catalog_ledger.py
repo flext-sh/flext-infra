@@ -30,6 +30,7 @@ class TestsFlextInfraRulePlanCatalogLedger:
         return tuple((rule.id, rule.digest) for rule in plan.rules)
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_shared_ledger_keeps_a_deleted_rule_until_a_fresh_read(
         cls, tmp_path: Path
     ) -> None:

@@ -21,6 +21,7 @@ class TestsFlextInfraRopeImports:
     """Validate fail-fast behavior for Rope import utility wrappers."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_native_self_imports_preserve_recursive_protocol_hints(
         tmp_path: Path, native_consumer: p.Tests.NativeConsumer
     ) -> None:
@@ -72,6 +73,7 @@ class TestsFlextInfraRopeImports:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("statements", [False, True])
     def test_projected_syntax_error_retains_source_resource(
         tmp_path: Path, *, statements: bool
@@ -96,6 +98,7 @@ class TestsFlextInfraRopeImports:
         tm.that(source_path.read_text(encoding="utf-8"), eq=physical)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_projected_multiline_generics_preserve_import_source(
         tmp_path: Path,
     ) -> None:
@@ -144,6 +147,7 @@ class TestsFlextInfraRopeImports:
         tm.that(source_path.read_text(encoding="utf-8"), eq=physical)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_normalize_imports_removes_orphaned_imports_and_formats(
         tmp_path: Path,
     ) -> None:
@@ -184,6 +188,7 @@ class TestsFlextInfraRopeImports:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_normalize_imports_preserves_quoted_cast_types(
         tmp_path: Path,
     ) -> None:
@@ -217,6 +222,7 @@ class TestsFlextInfraRopeImports:
             )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("module_source", "expected_change"),
         [
@@ -266,6 +272,7 @@ class TestsFlextInfraRopeImports:
         tm.ok(result, eq=expected_change, is_=bool)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("module_source", "occurrence", "expected"),
         [

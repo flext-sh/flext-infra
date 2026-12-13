@@ -42,6 +42,7 @@ class TestsFlextInfraLazyInitFixtureSettingsCollision:
     """Private fixtures never widen the generated public root."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_root_excludes_private_fixtures_and_keeps_runtime_singletons(
         tmp_path: Path,
     ) -> None:
@@ -100,6 +101,7 @@ class TestsFlextInfraLazyInitFixtureSettingsCollision:
         compile(init_content, "__init__.py", "exec")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_private_fixture_never_displaces_declared_settings_singleton(
         tmp_path: Path,
     ) -> None:

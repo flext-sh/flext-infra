@@ -46,6 +46,7 @@ class TestsFlextInfraFacadeMemberConstraints:
     PACKAGE: str = "flext_core"
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_namespace_ancestor_keeps_publisher_and_member_owner(
         tmp_path: Path,
     ) -> None:
@@ -126,6 +127,7 @@ class TestsFlextInfraFacadeMemberConstraints:
         )
 
     @classmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("core_project", "module_name", "holder", "member", "kind"),
         [
@@ -208,6 +210,7 @@ class TestsFlextInfraFacadeMemberConstraints:
             )
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_value_origin_classification_preserves_declarations(
         cls, core_project: Path
     ) -> None:
@@ -234,6 +237,7 @@ class TestsFlextInfraFacadeMemberConstraints:
                 )
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_facade_strict_string_alias_keeps_its_annotation_owner(
         cls, core_project: Path
     ) -> None:
@@ -254,6 +258,7 @@ class TestsFlextInfraFacadeMemberConstraints:
             )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("name", ["expected_alias", "expected_family"])
     def test_optional_annotated_none_field_keeps_constant_kind(
         name: str, monkeypatch: t.Tests.MonkeyPatch
@@ -290,6 +295,7 @@ class TestsFlextInfraFacadeMemberConstraints:
         tm.that(sys.modules.get(module_name, sys), none=True)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("annotation_module", ["typing", "typing_extensions"])
     def test_annotated_classification_does_not_execute_metadata(
         tmp_path: Path, annotation_module: str
@@ -320,6 +326,7 @@ class TestsFlextInfraFacadeMemberConstraints:
             )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "declaration",
         [
@@ -394,6 +401,7 @@ class TestsFlextInfraFacadeMemberConstraints:
         return found
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_relocations_name_only_foreign_references(cls, core_project: Path) -> None:
         """Each census reference is a non-owner reference bound to its owner."""
         project = core_project
@@ -424,6 +432,7 @@ class TestsFlextInfraFacadeMemberConstraints:
                     tm.that(f"{owner}.{member}" in references, eq=False)
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_retirements_match_their_relocations(cls, core_project: Path) -> None:
         """Every retired name of the package is a relocated reference of its letter.
 
@@ -454,6 +463,7 @@ class TestsFlextInfraFacadeMemberConstraints:
         tm.that(retired - references, empty=True)
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_wrong_layer_names_are_unbound_by_their_owner(
         cls, core_project: Path
     ) -> None:
@@ -478,6 +488,7 @@ class TestsFlextInfraFacadeMemberConstraints:
                     tm.that(name in retirements.get(letter, ()), eq=False)
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_documents_scope_their_letter_family(cls, core_project: Path) -> None:
         """Every document lists only files of its declaring letter's family."""
         rules = cls._ownership_rules(core_project)
@@ -489,6 +500,7 @@ class TestsFlextInfraFacadeMemberConstraints:
                 tm.that(u.Infra.facade_family_of_source(relative), eq=letter)
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_derivation_is_a_fixed_point(cls, core_project: Path) -> None:
         """Two derivations publish identical rules and census."""
         first = cls._ownership_rules(core_project)

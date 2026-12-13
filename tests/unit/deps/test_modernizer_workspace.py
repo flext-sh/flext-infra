@@ -45,6 +45,7 @@ class TestsFlextInfraDepsModernizerWorkspace:
         tm.that(external_pyproject.read_text(encoding="utf-8"), eq=original)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_taplo_formats_toml_through_public_utility(tmp_path: Path) -> None:
         """Test taplo formats toml through public utility."""
         u.Tests.copy_tracked_mise_seeds(tmp_path)
@@ -82,6 +83,7 @@ class TestsFlextInfraDepsModernizerWorkspace:
         tm.that(reformatted, eq=formatted)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_taplo_uses_nearest_existing_root_for_scaffold_path(
         tmp_path: Path,
     ) -> None:
@@ -106,6 +108,7 @@ class TestsFlextInfraDepsModernizerWorkspace:
         tm.that(formatted, eq='name = "demo"\n')
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_taplo_refuses_to_format_without_a_committed_lock(tmp_path: Path) -> None:
         """Generation stays offline: an unpinned toolchain fails and names ``upg``."""
         u.Tests.copy_tracked_mise_seeds(tmp_path)
@@ -125,6 +128,7 @@ class TestsFlextInfraDepsModernizerWorkspace:
         tm.fail((tmp_path / c.Infra.MISE_LOCK_FILENAME).exists())
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("content", "exists", "expected"),
         [
@@ -149,6 +153,7 @@ class TestsFlextInfraDepsModernizerWorkspace:
         tm.that(log_entries, empty=True)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_repository_root_returns_explicit_path(tmp_path: Path) -> None:
         """Verify repository root returns explicit path."""
         explicit = tmp_path / "explicit"
@@ -157,6 +162,7 @@ class TestsFlextInfraDepsModernizerWorkspace:
         tm.that(str(result), eq=str(explicit.resolve()))
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_repository_root_fallback_returns_non_empty_path(
         tmp_path: Path,
     ) -> None:
@@ -167,6 +173,7 @@ class TestsFlextInfraDepsModernizerWorkspace:
         tm.that(str(result), ne="")
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("description", "sort_first"),
         [
@@ -252,6 +259,7 @@ class TestsFlextInfraDepsModernizerWorkspace:
         tm.that(list(payload)[: len(expected_order)], eq=list(expected_order))
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_main_applies_only_selected_projects(
         modernizer_workspace_with_projects: Path,
     ) -> None:
@@ -282,6 +290,7 @@ class TestsFlextInfraDepsModernizerWorkspace:
         tm.that(ignored_pyproject.read_text(encoding="utf-8"), has='name = "ignored"')
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_modernizer_selects_configured_member_by_declared_name(
         tmp_path: Path,
     ) -> None:
@@ -321,6 +330,7 @@ class TestsFlextInfraDepsModernizerWorkspace:
         tm.that(modernizer.run(), eq=0)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_modernizer_accepts_workspace_only_root_without_constraint_rewrite(
         tmp_path: Path,
     ) -> None:
@@ -354,6 +364,7 @@ class TestsFlextInfraDepsModernizerWorkspace:
         tm.that(modernizer.run(), eq=0)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_modernizer_rejects_ambiguous_configured_member_alias(
         tmp_path: Path,
     ) -> None:
@@ -398,6 +409,7 @@ class TestsFlextInfraDepsModernizerWorkspace:
         tm.that(exact.run(), eq=0)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("member_kind", ["absolute", "parent-relative", "symlink"])
     def test_modernizer_rejects_configured_members_outside_workspace(
         modernizer_workspace: Path,
@@ -433,6 +445,7 @@ class TestsFlextInfraDepsModernizerWorkspace:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("selector_kind", ["absolute", "parent-relative"])
     def test_modernizer_rejects_undeclared_project_paths(
         modernizer_workspace: Path,

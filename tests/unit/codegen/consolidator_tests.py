@@ -105,6 +105,7 @@ class TestsFlextInfraCodegenConsolidator:
         tm.ok(result)
         return self._consolidator_payload(result.value)
 
+    @c.Tests.MARK.slow
     def test_execute_scans_real_package_layout(self, tmp_path: Path) -> None:
         """Test execute scans real package layout."""
         repository_root, _, package_dir = self._consolidator_layout(tmp_path)
@@ -174,6 +175,7 @@ class TestsFlextInfraCodegenConsolidator:
         )
         return consumer_path
 
+    @c.Tests.MARK.slow
     def test_execute_apply_mode_replaces_literal_with_canonical_reference(
         self,
         tmp_path: Path,
@@ -196,6 +198,7 @@ class TestsFlextInfraCodegenConsolidator:
         tm.that(updated_source, has="VALUE = c.DEMO_VALUE")
         tm.that(updated_source, has="from flext_demo import c")
 
+    @c.Tests.MARK.slow
     def test_execute_apply_mode_resolves_class_nested_final(
         self,
         tmp_path: Path,
@@ -223,6 +226,7 @@ class TestsFlextInfraCodegenConsolidator:
             has="VALUE = c.Demo.DEMO_VALUE",
         )
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("wrapper_segment", ["infra", "scripts", "tests"])
     def test_execute_apply_mode_scans_wrapper_surfaces(
         self,
@@ -282,6 +286,7 @@ class TestsFlextInfraCodegenConsolidator:
         tm.that(len(payload.files), eq=1)
         tm.that(payload.files[0].status, eq="applied")
 
+    @c.Tests.MARK.slow
     def test_execute_dry_run_json_output(self, tmp_path: Path) -> None:
         """Test execute dry run json output."""
         repository_root = self._build_consolidator_workspace(tmp_path)

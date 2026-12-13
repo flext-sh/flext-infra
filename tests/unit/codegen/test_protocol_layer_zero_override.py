@@ -70,6 +70,7 @@ class TestsProtocolLayerZeroOverride:
         return root, package
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_override_shadows_inherited_layer_zero_model(cls, tmp_path: Path) -> None:
         """The overriding declaration is the only projected ``Endpoint``."""
         root, package = cls._workspace(tmp_path)

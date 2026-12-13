@@ -10,7 +10,8 @@ import sys
 from functools import partial
 from pathlib import Path
 
-from flext_infra import codemod, transformers
+from flext_infra.codemod import FlextInfraCodemodSemanticApply
+from flext_infra.transformers import FlextInfraTransformersSemantic
 from tests import c, m, p, r, t, tm, u
 
 pytestmark = c.Tests.MARK.slow
@@ -41,6 +42,7 @@ class TestsFlextInfraSemanticPublicationPlans:
             )
         return tuple(plans)
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("linked", [False, True])
     def test_changed_middle_identity_rejects_before_other_publications(
         self,
@@ -74,7 +76,7 @@ class TestsFlextInfraSemanticPublicationPlans:
             u.Cli.atomic_write_text_file(second.path, 'value = "concurrent"\n').unwrap()
         observed = second.path.read_bytes()
         tm.fail(
-            transformers.FlextInfraTransformersSemantic.publish_semantic_file_plans(
+            FlextInfraTransformersSemantic.publish_semantic_file_plans(
                 (first, second, third),
                 repository_root=mod_workspace,
             ),
@@ -83,6 +85,7 @@ class TestsFlextInfraSemanticPublicationPlans:
         tm.that(third.path.read_bytes(), eq=third.before.content)
         tm.that(second.path.read_bytes(), eq=observed)
 
+    @c.Tests.MARK.slow
     def test_semantic_publication_changes_authored_initializer(
         self,
         mod_workspace: Path,
@@ -108,7 +111,7 @@ class TestsFlextInfraSemanticPublicationPlans:
             "desired_mode": (before.mode),
         })
         published = tm.ok(
-            transformers.FlextInfraTransformersSemantic.publish_semantic_file_plans(
+            FlextInfraTransformersSemantic.publish_semantic_file_plans(
                 (plan,),
                 repository_root=mod_workspace,
             ),
@@ -131,6 +134,7 @@ class TestsFlextInfraSemanticPublicationPlans:
         )
         tm.ok(u.Cli.process_succeeded(consumer.outcome))
 
+    @c.Tests.MARK.slow
     def test_generated_later_plan_rejects_authored_earlier_plan(
         self,
         mod_workspace: Path,
@@ -155,7 +159,7 @@ class TestsFlextInfraSemanticPublicationPlans:
             },
         )
         tm.fail(
-            transformers.FlextInfraTransformersSemantic.publish_semantic_file_plans(
+            FlextInfraTransformersSemantic.publish_semantic_file_plans(
                 (first, generated),
                 repository_root=mod_workspace,
             ),
@@ -163,6 +167,7 @@ class TestsFlextInfraSemanticPublicationPlans:
         )
         tm.that(first.path.read_bytes(), eq=first.before.content)
 
+    @c.Tests.MARK.slow
     def test_none_content_preserves_the_file(self, mod_workspace: Path) -> None:
         """A plan with no desired content or mode preserves the file."""
         u.Tests.run_native_callable(self._scenario_none_content, mod_workspace)
@@ -174,7 +179,7 @@ class TestsFlextInfraSemanticPublicationPlans:
         noop = first.model_copy(update={"desired_content": None, "desired_mode": None})
         tm.that(
             tm.ok(
-                transformers.FlextInfraTransformersSemantic.publish_semantic_file_plans(
+                FlextInfraTransformersSemantic.publish_semantic_file_plans(
                     (noop,),
                     repository_root=mod_workspace,
                 ),
@@ -183,6 +188,7 @@ class TestsFlextInfraSemanticPublicationPlans:
         )
         tm.that(first.path.read_bytes(), eq=first.before.content)
 
+    @c.Tests.MARK.slow
     def test_real_formatter_rejects_later_source_before_any_publication(
         self,
         mod_workspace: Path,
@@ -208,12 +214,11 @@ class TestsFlextInfraSemanticPublicationPlans:
             for index, plan in enumerate(plans)
         )
         with u.Tests.raises(SyntaxError):
-            codemod.FlextInfraCodemodSemanticApply.publish_planned_edits(
-                mod_workspace, edits
-            )
+            FlextInfraCodemodSemanticApply.publish_planned_edits(mod_workspace, edits)
         for plan in plans:
             tm.that(plan.path.read_bytes(), eq=plan.before.content)
 
+    @c.Tests.MARK.slow
     def test_real_semantic_caller_commits_normalized_source_idempotently(
         self,
         mod_workspace: Path,
@@ -236,7 +241,7 @@ class TestsFlextInfraSemanticPublicationPlans:
             changes=("semantic normalization",),
         )
         tm.ok(
-            codemod.FlextInfraCodemodSemanticApply.publish_planned_edits(
+            FlextInfraCodemodSemanticApply.publish_planned_edits(
                 mod_workspace,
                 (edit,),
             )
@@ -248,7 +253,7 @@ class TestsFlextInfraSemanticPublicationPlans:
             update={"original_source": published, "updated_source": published},
         )
         tm.ok(
-            codemod.FlextInfraCodemodSemanticApply.publish_planned_edits(
+            FlextInfraCodemodSemanticApply.publish_planned_edits(
                 mod_workspace,
                 (repeated,),
             )
@@ -271,6 +276,7 @@ class TestsFlextInfraSemanticPublicationPlans:
             changes=("semantic creation",),
         )
 
+    @c.Tests.MARK.slow
     def test_creation_publishes_an_absent_destination(
         self,
         mod_workspace: Path,
@@ -278,12 +284,11 @@ class TestsFlextInfraSemanticPublicationPlans:
         """A ``None`` original creates the module when its destination is absent."""
         edit = self._creation(mod_workspace)
         tm.ok(
-            codemod.FlextInfraCodemodSemanticApply.publish_planned_edits(
-                mod_workspace, (edit,)
-            )
+            FlextInfraCodemodSemanticApply.publish_planned_edits(mod_workspace, (edit,))
         )
         tm.that(edit.file_path.read_text(), has='value = "created"')
 
+    @c.Tests.MARK.slow
     def test_creation_refuses_an_existing_destination(
         self,
         mod_workspace: Path,
@@ -292,13 +297,14 @@ class TestsFlextInfraSemanticPublicationPlans:
         edit = self._creation(mod_workspace)
         edit.file_path.write_text('value = "foreign"\n', encoding=c.DEFAULT_ENCODING)
         tm.fail(
-            codemod.FlextInfraCodemodSemanticApply.publish_planned_edits(
+            FlextInfraCodemodSemanticApply.publish_planned_edits(
                 mod_workspace, (edit,)
             ),
             has=str(edit.file_path),
         )
         tm.that(edit.file_path.read_text(), eq='value = "foreign"\n')
 
+    @c.Tests.MARK.slow
     def test_creation_refuses_a_destination_created_concurrently(
         self,
         mod_workspace: Path,
@@ -306,7 +312,7 @@ class TestsFlextInfraSemanticPublicationPlans:
         """A destination created after the absent snapshot never gets overwritten."""
         edit = self._creation(mod_workspace)
         tm.fail(
-            codemod.FlextInfraCodemodSemanticApply.publish_planned_edits(
+            FlextInfraCodemodSemanticApply.publish_planned_edits(
                 mod_workspace,
                 (edit,),
                 validator=partial(self._concurrent_creator, edit.file_path),

@@ -83,6 +83,7 @@ class TestsFlextInfraScriptDispatchMakefile:
             "aliases": [*aliases],
         }
 
+    @c.Tests.MARK.slow
     def test_header_declared_verbs_and_aliases_get_public_targets(
         self,
         tmp_path: Path,
@@ -128,6 +129,7 @@ class TestsFlextInfraScriptDispatchMakefile:
             ],
         )
 
+    @c.Tests.MARK.slow
     def test_script_dispatch_repo_routes_extra_verbs_and_normalizes_what(
         self,
         tmp_path: Path,
@@ -163,6 +165,7 @@ class TestsFlextInfraScriptDispatchMakefile:
         # Selectors reach the dispatcher as literal environment data.
         tm.that(rendered, has="override export WHAT := $(value WHAT)")
 
+    @c.Tests.MARK.slow
     def test_extra_verb_dispatch_target_is_emitted_exactly_once(
         self,
         tmp_path: Path,
@@ -197,6 +200,7 @@ class TestsFlextInfraScriptDispatchMakefile:
         tm.that(len(deploy_entries), eq=1)
         tm.that(observed.stderr, lacks="overriding recipe for target")
 
+    @c.Tests.MARK.slow
     def test_dispatch_routes_custom_what_before_allowlist(self, tmp_path: Path) -> None:
         """Custom ``_custom_<verb>`` handlers bypass the builtin allowlist.
 
@@ -215,6 +219,7 @@ class TestsFlextInfraScriptDispatchMakefile:
         tm.ok("_custom-$(1)" in rendered)
         tm.ok("_builtin-$(1)" in rendered)
 
+    @c.Tests.MARK.slow
     def test_repo_without_script_dispatch_omits_script_routing(
         self,
         tmp_path: Path,
@@ -229,6 +234,7 @@ class TestsFlextInfraScriptDispatchMakefile:
         tm.fail("tr '-' '_'" in rendered)
         tm.fail("scripts.dispatch" in rendered)
 
+    @c.Tests.MARK.slow
     def test_check_owns_generation_without_retired_public_verbs(
         self,
         tmp_path: Path,
@@ -293,6 +299,7 @@ class TestsFlextInfraScriptDispatchMakefile:
             for target in ("pre-check", "_custom-check", "post-check"):
                 tm.ok(re.fullmatch(policy.target_pattern, target) is not None)
 
+    @c.Tests.MARK.slow
     def test_check_convergence_preserves_gitlinks_and_staging(
         self,
         tmp_path: Path,
@@ -365,6 +372,7 @@ class TestsFlextInfraScriptDispatchMakefile:
         tm.that(u.Tests.git_capture(root, "ls-files", "--stage"), eq=staged)
         tm.that(u.Tests.git_capture(member, "ls-files", "--stage"), eq=member_staged)
 
+    @c.Tests.MARK.slow
     def test_work_lifecycle_is_not_projected(self, tmp_path: Path) -> None:
         """Gas City owns lanes; generated repositories expose no second lifecycle."""
         make_config = config.Infra.codegen.make
@@ -384,6 +392,7 @@ class TestsFlextInfraScriptDispatchMakefile:
         tm.that(rendered, lacks="_builtin_work_")
         tm.that(rendered, lacks="workspace work")
 
+    @c.Tests.MARK.slow
     def test_mod_profile_is_bound_to_the_selected_project(self, tmp_path: Path) -> None:
         """The public mod route passes its configured profile path to Infra."""
         rendered = self._render_root_makefile(
@@ -404,6 +413,7 @@ class TestsFlextInfraScriptDispatchMakefile:
             lacks="_builtin-profile-mod-report:",
         )
 
+    @c.Tests.MARK.slow
     def test_test_verbs_share_the_persistent_testmon_database(
         self,
         tmp_path: Path,
@@ -454,6 +464,7 @@ class TestsFlextInfraScriptDispatchMakefile:
     # engine's catalog was removed. The engine is consumer-agnostic: a consumer
     # declares extra_verbs/script_dispatch in its own typed repository input. The
     # generic capability stays covered by the fixture-driven cases below.
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "script_dispatch",
         [
@@ -486,6 +497,7 @@ class TestsFlextInfraScriptDispatchMakefile:
         env_dirs = " ".join(config.Infra.tooling.tools.pyrefly.path_rules.env_dirs)
         tm.ok(f"for directory in {env_dirs}; do" in rendered)
 
+    @c.Tests.MARK.slow
     def test_pytest_verbs_leave_basetemp_to_pytest(
         self,
         tmp_path: Path,

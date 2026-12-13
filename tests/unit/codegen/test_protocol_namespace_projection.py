@@ -21,6 +21,7 @@ class TestsFlextInfraProtocolNamespaceProjection:
     """Check namespace MRO and nested contracts through a fresh public import."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("nested", [False, True])
     @c.Tests.MARK.parametrize("aliased", [False, True])
     @c.Tests.MARK.parametrize("parameterized", [False, True])
@@ -238,6 +239,7 @@ class TestsFlextInfraProtocolNamespaceProjection:
         tm.that(checked.result.passed, eq=True, msg=checked.raw_output)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("family", ["p", "m"])
     @c.Tests.MARK.parametrize("conflict", ["renamed", "losing", "annotation"])
     @c.Tests.MARK.parametrize("annotated", [False, True])
@@ -309,6 +311,7 @@ class TestsFlextInfraProtocolNamespaceProjection:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("marker_base", [False, True])
     def test_alias_only_namespace_is_not_an_interface(
         native_consumer: p.Tests.NativeConsumer,
@@ -414,6 +417,7 @@ class TestsFlextInfraProtocolNamespaceProjection:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_override_alias_follows_native_c3_order(tmp_path: Path) -> None:
         """An alias that overrides the C3 owner stays; ``Generic`` is no part."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)

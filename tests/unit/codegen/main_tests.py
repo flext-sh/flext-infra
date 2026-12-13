@@ -19,10 +19,10 @@ from typing_extensions import TypeForm
 
 from flext_infra import FlextInfraCli, config
 from flext_infra.services import FlextInfraCliRouteService
-from tests import c, m, tm, u
+from tests import c, m, t, tm, u
 
 if TYPE_CHECKING:
-    import pytest
+    pass
 
 
 class TestsFlextInfraCodegenMain:
@@ -126,7 +126,7 @@ class TestsFlextInfraCodegenMain:
         @staticmethod
         @c.Tests.MARK.slow
         def test_check_mode(
-            real_git_repo: Path, capsys: pytest.CaptureFixture[str]
+            real_git_repo: Path, capsys: t.Tests.CaptureFixture[str]
         ) -> None:
             """Init check reports managed drift without mutating the repository."""
             repository = TestsFlextInfraCodegenMain.seed_pep621_identity(real_git_repo)
@@ -162,18 +162,21 @@ class TestsFlextInfraCodegenMain:
             tm.that(result, eq=0)
 
         @staticmethod
+        @c.Tests.MARK.slow
         def test_unknown_command() -> None:
             """main() with unknown command returns non-zero exit code."""
             result = FlextInfraCli.infra_main(["codegen", "unknown-command"])
             tm.that(result, ne=0)
 
         @staticmethod
+        @c.Tests.MARK.slow
         def test_no_command() -> None:
             """main() with no command returns non-zero exit code."""
             result = FlextInfraCli.infra_main(["codegen"])
             tm.that(result, ne=0)
 
         @staticmethod
+        @c.Tests.MARK.slow
         def test_init_rejects_nested_non_worktree_root(
             real_git_repo: Path,
         ) -> None:
@@ -196,6 +199,7 @@ class TestsFlextInfraCodegenMain:
         """Tests for the centralized process entrypoint."""
 
         @staticmethod
+        @c.Tests.MARK.slow
         def test_entry_point_returns_int(real_git_repo: Path) -> None:
             """main() returns an integer exit code."""
             result = FlextInfraCli.infra_main([
@@ -207,6 +211,7 @@ class TestsFlextInfraCodegenMain:
             tm.that(type(result).__name__, eq="int")
 
         @staticmethod
+        @c.Tests.MARK.slow
         def test_entry_point_via_sys_exit() -> None:
             """The root process entrypoint serves the route owner's declared help."""
             route = next(
@@ -266,6 +271,7 @@ class TestsFlextInfraCodegenMain:
         # Each public conform run spawns the real CLI; one behaviour per test keeps
         # every item inside the config-owned slow bound.
         @staticmethod
+        @c.Tests.MARK.slow
         def test_managed_conflict_check_leaves_live_bytes_unchanged(
             infra_git_repo: Path,
         ) -> None:
@@ -285,6 +291,7 @@ class TestsFlextInfraCodegenMain:
             tm.that(pyproject.read_bytes(), eq=before)
 
         @staticmethod
+        @c.Tests.MARK.slow
         def test_managed_conflict_is_published_atomically_to_a_fixed_point(
             infra_git_repo: Path,
         ) -> None:
@@ -356,6 +363,7 @@ class TestsFlextInfraCodegenMain:
             )
 
         @staticmethod
+        @c.Tests.MARK.slow
         def test_unknown_command_surfaces_root_cause_via_subprocess() -> None:
             """Unknown codegen subcommands must print the actual CLI failure."""
             # The child renders through the CLI console, which honours COLUMNS and

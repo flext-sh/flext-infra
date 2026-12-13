@@ -25,6 +25,7 @@ if TYPE_CHECKING:
 class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupport):
     """Modules elect one owner and their consumers follow the moved identities."""
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("stem", "source", "expected"),
         [
@@ -157,6 +158,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         tm.that(residue, eq={})
         compile(nested, str(module), "exec")
 
+    @c.Tests.MARK.slow
     def test_strict_test_prefix_renames_nested_and_function_local_consumers(
         self,
         tmp_path: Path,
@@ -234,6 +236,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         )
         tm.that(residue, eq={})
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("relative_module", "source", "errors"),
         [
@@ -308,6 +311,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
             tm.fail(result, has=error)
         tm.that(module.read_text(), eq=source)
 
+    @c.Tests.MARK.slow
     def test_strict_conftest_preserves_directory_scope_hooks_and_generator_teardown(
         self,
         tmp_path: Path,
@@ -388,6 +392,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         tm.that(before, eq=["setup", "before", "after", "before", "after", "teardown"])
         tm.that(residue, eq={})
 
+    @c.Tests.MARK.slow
     def test_strict_free_tests_collect_with_module_marks_and_xunit_teardown(
         self,
         tmp_path: Path,
@@ -450,6 +455,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         tm.that(before, eq=["True"])
         tm.that(residue, eq={})
 
+    @c.Tests.MARK.slow
     def test_strict_existing_instance_fixture_keeps_its_class_visibility(
         self,
         tmp_path: Path,
@@ -492,6 +498,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         tm.that(before, eq=["True"])
         tm.that(residue, eq={})
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("suppressed", [False, True])
     def test_strict_helper_prefix_does_not_invent_pytest_suites(
         self,
@@ -544,6 +551,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         )
         tm.that(residue, eq={})
 
+    @c.Tests.MARK.slow
     def test_strict_decorated_module_helper_is_never_collected(
         self, tmp_path: Path
     ) -> None:
@@ -602,6 +610,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         )
         tm.that(residue, eq={})
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("directory", ["", "scripts", "examples", "tests", "src"])
     @c.Tests.MARK.parametrize("stem", ["worker", "__main__"])
     def test_ordinary_entry_points_keep_runtime_behavior(
@@ -667,6 +676,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         tm.that(residue, eq={})
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("binding", "argument", "accepted"),
         [
@@ -703,6 +713,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         else:
             tm.fail(planned, has="unsupported module statements: If")
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("extra_class", ["", "\nclass _Record:\n    pass\n"])
     def test_ordinary_unique_owner_is_not_wrapped(
         self,
@@ -736,6 +747,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         tm.that(lines, eq=["value"])
         tm.that(residue, eq={})
 
+    @c.Tests.MARK.slow
     def test_root_modules_keep_distinct_native_binding_identities(
         self,
         tmp_path: Path,
@@ -768,6 +780,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         tm.that(after, eq=before)
         tm.that(residue, eq={})
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("wildcard", [False, True])
     def test_native_alias_identity_survives_shadowing_and_same_leaf_modules(
         self,
@@ -875,6 +888,8 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         )
         tm.that(residue, eq={})
 
+    @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("consumer_source", "error"),
         [
@@ -910,7 +925,6 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
             ),
         ],
     )
-    @staticmethod
     def test_native_nesting_rejects_unproven_binding_or_exposure(
         tmp_path: Path,
         consumer_source: str,
@@ -969,6 +983,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         for path, source in sources.items():
             tm.that(path.read_text(), eq=source)
 
+    @c.Tests.MARK.slow
     def test_initializer_remains_the_only_module_exemption(
         self,
         tmp_path: Path,

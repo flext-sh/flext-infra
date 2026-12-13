@@ -14,6 +14,10 @@ import pytest
 from flext_infra.docs import FlextInfraDocBuilder
 from tests import c, m, p, tm, u
 
+# Real docs-builder work dominates this module; measured up to 2.08 s at
+# load5 55 against the 2 s ordinary budget (flext-0eqr6).
+pytestmark = c.Tests.MARK.slow
+
 if TYPE_CHECKING:
     from pathlib import Path
 

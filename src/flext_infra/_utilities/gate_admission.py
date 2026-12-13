@@ -673,14 +673,36 @@ class FlextInfraUtilitiesGateAdmission:
         owner keeps its terminal session, so interactive Ctrl-C still reaches
         its group.
 
+        A second enqueue of the same gate for the same repository while a
+        live ticket exists is refused at once, naming that ticket (ADR-032
+        amendment 2026-12-10).
+
         Returns:
             The ticket path and its held liveness lock.
 
         Raises:
-            RuntimeError: If gate admission liveness lock is already held.
+            RuntimeError: If a live ticket of the same gate and repository
+                exists, or the gate admission liveness lock is already held.
 
         """
         with cls._queue_lock(root):
+            duplicate = next(
+                (
+                    record
+                    for record in cls._sweep(root).values()
+                    if record.gate == gate
+                    and Path(record.repository).resolve() == repository.resolve()
+                ),
+                None,
+            )
+            if duplicate is not None:
+                suffix = c.Infra.GATE_ADMISSION_TICKET_SUFFIX
+                msg = (
+                    f"gate admission: {gate} for {repository} already has live "
+                    f"ticket {duplicate.sequence:020d}{suffix} "
+                    f"({cls._holder_label(duplicate)}); a second enqueue is refused"
+                )
+                raise RuntimeError(msg)
             counter = root / c.Infra.GATE_ADMISSION_SEQUENCE_FILE
             sequence = (
                 int(counter.read_text(encoding=c.DEFAULT_ENCODING))
@@ -979,7 +1001,9 @@ class FlextInfraUtilitiesGateAdmission:
         return cls._workspace_overlap(mine.repository, holder.repository)
 
     @classmethod
-    def _sweep(cls, root: Path, *, own: Path) -> dict[Path, m.Infra.GateTicket]:
+    def _sweep(
+        cls, root: Path, *, own: Path | None = None
+    ) -> dict[Path, m.Infra.GateTicket]:
         """Drop dead owners' tickets; return every remaining live ticket.
 
         The liveness lock is the only ownership proof: a ticket whose lock no

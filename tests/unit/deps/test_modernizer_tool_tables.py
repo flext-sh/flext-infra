@@ -9,7 +9,6 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
-import pytest
 from typing_extensions import TypeForm
 
 from flext_infra import config
@@ -19,6 +18,10 @@ from flext_infra.deps.phases import (
     FlextInfraToolTablesPhase,
 )
 from tests import c, m, p, t, tm, u
+
+# Real pyproject modernization dominates this module; measured up to 3.11 s at
+# load5 55 against the 2 s ordinary budget (flext-0eqr6).
+pytestmark = c.Tests.MARK.slow
 
 
 class TestsFlextInfraDepsModernizerToolTables:
@@ -68,6 +71,7 @@ class TestsFlextInfraDepsModernizerToolTables:
             table = u.Tests.toml_mapping(table[segment])
         return table
 
+    @c.Tests.MARK.slow
     def test_pytest_table_replaces_policy_and_merges_extensions(
         self,
         tmp_path: Path,
@@ -134,6 +138,7 @@ class TestsFlextInfraDepsModernizerToolTables:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_projected_slow_timeout_key_is_registered_by_the_loaded_plugin(
         pytestconfig: t.Tests.Config,
     ) -> None:
@@ -147,6 +152,7 @@ class TestsFlextInfraDepsModernizerToolTables:
             truth=True,
         )
 
+    @c.Tests.MARK.slow
     def test_formatting_tables_mirror_policy(self, tmp_path: Path) -> None:
         """Render codespell, hatch, tomlsort, yamlfix, and vulture."""
         tooling = config.Infra.tooling
@@ -194,6 +200,7 @@ class TestsFlextInfraDepsModernizerToolTables:
             eq=u.Infra.native_tool_settings(tooling, "vulture")["min_confidence"],
         )
 
+    @c.Tests.MARK.slow
     def test_coverage_report_measures_without_a_floor(self, tmp_path: Path) -> None:
         """Keep reporting policy and drop a floor left by an older projection."""
         coverage = u.Infra.native_tool_settings(config.Infra.tooling, "coverage.report")
@@ -217,6 +224,7 @@ class TestsFlextInfraDepsModernizerToolTables:
             ),
         )
 
+    @c.Tests.MARK.slow
     def test_coverage_source_round_trips_arbitrary_config(self, tmp_path: Path) -> None:
         """Project an arbitrary configured coverage source without hardcoding it."""
         tooling = config.Infra.tooling
@@ -238,6 +246,7 @@ class TestsFlextInfraDepsModernizerToolTables:
             eq=list(arbitrary_source),
         )
 
+    @c.Tests.MARK.slow
     def test_deptry_first_party_contains_only_the_target_package(
         self,
         tmp_path: Path,
@@ -257,6 +266,7 @@ class TestsFlextInfraDepsModernizerToolTables:
             eq={"flext_sample"},
         )
 
+    @c.Tests.MARK.slow
     def test_deptry_includes_declared_repository_namespaces(
         self,
         tmp_path: Path,
@@ -294,6 +304,7 @@ class TestsFlextInfraDepsModernizerToolTables:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_first_party_uses_live_package_when_distribution_name_differs(
         tmp_path: Path,
     ) -> None:
@@ -310,6 +321,7 @@ class TestsFlextInfraDepsModernizerToolTables:
         namespaces = FlextInfraToolTablesPhase.first_party_namespaces(path=project_dir)
         tm.that(namespaces, has="demo_app", lacks="demo_distribution")
 
+    @c.Tests.MARK.slow
     def test_tables_are_idempotent(self, tmp_path: Path) -> None:
         """A second application over the converged payload changes nothing."""
         payload, first = self._applied(tmp_path)
@@ -323,7 +335,7 @@ class TestsFlextInfraDepsModernizerToolTables:
         tm.that(second, empty=True)
 
     @staticmethod
-    @pytest.mark.slow
+    @c.Tests.MARK.slow
     def test_modernizer_roots_and_members_converge_without_coverage_floor(
         tmp_path: Path,
     ) -> None:
@@ -445,6 +457,7 @@ class TestsFlextInfraDepsModernizerToolTables:
         )
         return project_dir
 
+    @c.Tests.MARK.slow
     def test_vulture_paths_filter_excluded_roots(self, tmp_path: Path) -> None:
         """A workspace-excluded production root leaves the dead-code scope.
 
@@ -467,6 +480,7 @@ class TestsFlextInfraDepsModernizerToolTables:
         paths = u.Tests.toml_strings(self._table(payload, "vulture")["paths"])
         tm.that(paths, lacks="scripts", has="src")
 
+    @c.Tests.MARK.slow
     def test_ruff_root_lists_filter_excluded_roots(self, tmp_path: Path) -> None:
         """Ruff root projections drop workspace-excluded trees.
 

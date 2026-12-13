@@ -22,6 +22,7 @@ class TestsFlextInfraCodemodOwnPackageScans:
         """Declared packages and source roles keep strict scan boundaries."""
 
         @staticmethod
+        @c.Tests.MARK.slow
         @c.Tests.MARK.parametrize("namespace", ["infra", "deployment_support"])
         @c.Tests.MARK.parametrize(
             ("consumer", "target", "expected"),
@@ -112,6 +113,7 @@ class TestsFlextInfraCodemodOwnPackageScans:
             tm.that(source.read_text(encoding="utf-8"), eq=content)
 
         @staticmethod
+        @c.Tests.MARK.slow
         @c.Tests.MARK.parametrize("with_utilities", [False, True])
         @c.Tests.MARK.parametrize("constructor", ["native", "m", "t"])
         def test_adapter_construction_excludes_only_native_layer_zero_calls(
@@ -186,6 +188,7 @@ class TestsFlextInfraCodemodOwnPackageScans:
                 tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=original[path])
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "case",
         [
@@ -308,6 +311,7 @@ class TestsFlextInfraCodemodOwnPackageScans:
         tm.that(target.read_text(encoding=c.DEFAULT_ENCODING), eq=candidate)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_namespace_alias_and_adapter_rules_pass_native_fixtures(
         mod_workspace: Path,
     ) -> None:
@@ -396,6 +400,7 @@ class TestsFlextInfraCodemodOwnPackageScans:
         tm.that(bool(report.entries), eq=producer and not module_import)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "dependencies",
         [None, (), ("pydantic; python_version < '0'",)],
@@ -428,6 +433,7 @@ class TestsFlextInfraCodemodOwnPackageScans:
             )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_declared_installed_runtime_package_is_a_runtime_module(
         tmp_path: Path,
     ) -> None:

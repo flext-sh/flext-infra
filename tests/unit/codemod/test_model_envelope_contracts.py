@@ -22,6 +22,7 @@ class TestsFlextInfraModelEnvelopeContracts:
     """Prove analyzer admission, native transformation and retained model identity."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_source_declaration_records_match_loaded_public_owners(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
     ) -> None:
@@ -228,6 +229,7 @@ class TestsFlextInfraModelEnvelopeContracts:
         tm.that(consumer.read_text(encoding=c.DEFAULT_ENCODING), eq=migrated)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "case",
         [

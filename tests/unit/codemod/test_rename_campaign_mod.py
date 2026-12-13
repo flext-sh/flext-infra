@@ -10,7 +10,8 @@ import sys
 from pathlib import Path
 from typing import override
 
-from flext_infra import FlextInfraCli, infra, services
+from flext_infra import FlextInfraCli, infra
+from flext_infra.services import FlextInfraCliModProgress, FlextInfraModHandlers
 from tests import c, m, p, t, tm, u
 
 
@@ -34,6 +35,7 @@ class TestsFlextInfraRenameCampaignMod:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_repository_owner_declares_the_compat_alias_cutover(
         infra_project_root: Path,
     ) -> None:
@@ -61,7 +63,7 @@ class TestsFlextInfraRenameCampaignMod:
             dry_run_mode=dry_run,
         )
         tm.fail(
-            infra.mod(request, services.FlextInfraCliModProgress()),
+            infra.mod(request, FlextInfraCliModProgress()),
             has="retains 1 occurrence(s)",
         )
         tm.ok(u.Cli.atomic_verify_binary_file_states((original,)))
@@ -140,7 +142,7 @@ class TestsFlextInfraRenameCampaignMod:
         failure = RuntimeError("rename progress output is unavailable")
         reports: list[p.Infra.ApplyRenamesReport] = []
 
-        class UnavailableProgress(services.FlextInfraCliModProgress):
+        class UnavailableProgress(FlextInfraCliModProgress):
             """Reject output after the native campaign produces its report."""
 
             @staticmethod
@@ -155,7 +157,7 @@ class TestsFlextInfraRenameCampaignMod:
             dry_run_mode=True,
         )
         with u.Tests.raises(RuntimeError) as caught:
-            services.FlextInfraModHandlers.mod(infra, request, UnavailableProgress())
+            FlextInfraModHandlers.mod(infra, request, UnavailableProgress())
 
         tm.ok(caught.value is failure)
         (report,) = reports
@@ -422,7 +424,7 @@ class TestsFlextInfraRenameCampaignMod:
         tm.fail(
             infra.prepare_mod(
                 m.Infra.ModCommand(repository_root=mod_workspace, rule_id=selector),
-                services.FlextInfraCliModProgress(),
+                FlextInfraCliModProgress(),
             ),
             has=expected,
         )
@@ -495,7 +497,7 @@ class TestsFlextInfraRenameCampaignMod:
                     encoding=c.DEFAULT_ENCODING,
                 )
         request = m.Infra.ModCommand(repository_root=mod_workspace, rule_id=selector)
-        progress = services.FlextInfraCliModProgress()
+        progress = FlextInfraCliModProgress()
         prepared = tm.ok(infra.prepare_mod(request, progress))
         target.write_text(
             target.read_text(encoding=c.DEFAULT_ENCODING) + suffix,

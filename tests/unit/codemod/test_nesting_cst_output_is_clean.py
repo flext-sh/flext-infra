@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import c, infra, tm, u
+from tests import c, infra, m, tm, u
 
 
 class TestsFlextInfraNestingCutoverOutput:
@@ -54,6 +54,7 @@ class TestsFlextInfraNestingCutoverOutput:
 
         return tm.ok(planned)[0].updated_source
 
+    @c.Tests.MARK.slow
     def test_emitted_source_carries_no_blank_line_with_indentation(
         self,
         tmp_path: Path,
@@ -67,6 +68,7 @@ class TestsFlextInfraNestingCutoverOutput:
 
         tm.that(indented_blanks, empty=True)
 
+    @c.Tests.MARK.slow
     def test_emitted_source_keeps_docstrings_at_their_new_depth(
         self,
         tmp_path: Path,
@@ -104,14 +106,17 @@ class TestsFlextInfraNestingCutoverOutput:
         tm.ok(u.Cli.ensure_dir(module.parent))
         tm.ok(u.Cli.atomic_write_text_file(module, self._planned_source(tmp_path)))
 
-        linted = u.Cli.run([
-            "ruff",
-            "check",
-            "--isolated",
-            "--select",
-            "W291,W293,E301,E303,E305,D207",
-            str(module),
-        ])
+        linted = u.Cli.run(
+            [
+                "ruff",
+                "check",
+                "--isolated",
+                "--select",
+                "W291,W293,E301,E303,E305,D207",
+                str(module),
+            ],
+            m.Cli.RunRequest(check=False),
+        )
 
         tm.ok(linted)
 

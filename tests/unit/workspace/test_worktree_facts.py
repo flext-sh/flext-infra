@@ -62,6 +62,7 @@ class TestsFlextInfraWorktreeFacts(u.Tests.WorktreeFixture):
         stamp = time.time() - age_days * 86400.0
         os.utime(path, (stamp, stamp))
 
+    @c.Tests.MARK.slow
     def test_sibling_and_tool_internal(self, tmp_path: Path) -> None:
         """Classification follows the policy patterns, not a hardcoded list."""
         repo = tmp_path / "agents"
@@ -80,6 +81,7 @@ class TestsFlextInfraWorktreeFacts(u.Tests.WorktreeFixture):
         )
         tm.that(actions, eq=())
 
+    @c.Tests.MARK.slow
     def test_stale_worktree_plans_deps_only(self, tmp_path: Path) -> None:
         """A stale worktree plans one contents-remove per real deps dir."""
         repo = tmp_path / "repo"
@@ -102,6 +104,7 @@ class TestsFlextInfraWorktreeFacts(u.Tests.WorktreeFixture):
         tm.that(actions[0].reclaim_bytes, eq=8)
         tm.ok(all("src.py" not in str(action.path) for action in actions))
 
+    @c.Tests.MARK.slow
     def test_fresh_worktree_plans_nothing(self, tmp_path: Path) -> None:
         """A fresh worktree is a fact without any planned action."""
         repo = tmp_path / "repo"
@@ -115,6 +118,7 @@ class TestsFlextInfraWorktreeFacts(u.Tests.WorktreeFixture):
         tm.that(actions, eq=())
         tm.fail(facts[0].retire_candidate)
 
+    @c.Tests.MARK.slow
     def test_same_worktree_registered_twice_is_deduped(self, tmp_path: Path) -> None:
         """One physical worktree yields one fact across repositories."""
         repo_a = tmp_path / "a"
@@ -128,6 +132,7 @@ class TestsFlextInfraWorktreeFacts(u.Tests.WorktreeFixture):
 
         tm.that(len(facts), eq=1)
 
+    @c.Tests.MARK.slow
     def test_broken_gitdir_is_skipped(self, tmp_path: Path) -> None:
         """A registry entry pointing nowhere is a report cell, not an error."""
         repo = tmp_path / "repo"
@@ -142,6 +147,7 @@ class TestsFlextInfraWorktreeFacts(u.Tests.WorktreeFixture):
         tm.that(facts, eq=())
         tm.that(actions, eq=())
 
+    @c.Tests.MARK.slow
     def test_symlinked_deps_dir_is_skipped(self, tmp_path: Path) -> None:
         """A linked deps dir names an outside target and is never reclaimed."""
         repo = tmp_path / "repo"
@@ -158,6 +164,7 @@ class TestsFlextInfraWorktreeFacts(u.Tests.WorktreeFixture):
         tm.that(facts[0].deps_bytes, eq=0)
         tm.that(actions, eq=())
 
+    @c.Tests.MARK.slow
     def test_registered_worktrees_are_deterministically_ordered(
         self,
         tmp_path: Path,
@@ -179,6 +186,7 @@ class TestsFlextInfraWorktreeFacts(u.Tests.WorktreeFixture):
             eq={"alpha-lane": "feature/alpha", "zulu-lane": "feature/zulu"},
         )
 
+    @c.Tests.MARK.slow
     def test_detached_head_yields_empty_branch(self, tmp_path: Path) -> None:
         """A registry without a symbolic HEAD reports an empty branch."""
         repo = tmp_path / "repo"
@@ -189,6 +197,7 @@ class TestsFlextInfraWorktreeFacts(u.Tests.WorktreeFixture):
         tm.that(len(entries), eq=1)
         tm.that(entries[0][1], eq="")
 
+    @c.Tests.MARK.slow
     def test_worktrees_report_carries_a_plan(self, tmp_path: Path) -> None:
         """The report wraps the facts and the plan-only stale-deps actions."""
         repo = tmp_path / "repo"

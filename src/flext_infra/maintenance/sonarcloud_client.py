@@ -35,10 +35,7 @@ class FlextInfraMaintenanceSonarcloudClient[TResult: t.JsonPayload](s[TResult]):
         """
         if settings.Infra.sonar_token is None:
             return r[t.SecretStr].ok(t.SecretStr(""))
-        validated = FlextInfraMaintenanceSonarcloudClient.required_token()
-        if validated.failure:
-            return r[t.SecretStr].from_failure(validated)
-        return r[t.SecretStr].ok(validated.value)
+        return FlextInfraMaintenanceSonarcloudClient.required_token()
 
     @staticmethod
     def required_token() -> p.Result[t.SecretStr]:

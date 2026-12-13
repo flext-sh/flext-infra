@@ -296,6 +296,7 @@ class TestsFlextInfraCodegenPrivateDependencyAuth:
                 eq=1,
             )
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("attached", [False, True])
     @c.Tests.MARK.parametrize(
         "template",
@@ -319,6 +320,7 @@ class TestsFlextInfraCodegenPrivateDependencyAuth:
         for index, job in enumerate(jobs):
             self._assert_token_scoped(tmp_path / f"job-{index}", job)
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "template",
         [
@@ -362,6 +364,7 @@ class TestsFlextInfraCodegenPrivateDependencyAuth:
                     tm.that(step.get("working-directory"), eq=".")
         tm.that(checked_out > 0)
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "template",
         [
@@ -411,7 +414,8 @@ class TestsFlextInfraCodegenPrivateDependencyAuth:
             tm.that(
                 init.get("run"),
                 eq=(
-                    "git submodule update --init --recursive -- "
+                    "git submodule update --init --recursive --depth 1"
+                    " --single-branch --jobs 1 -- "
                     "apps/example-workspace apps/example-sibling"
                 ),
             )
@@ -419,6 +423,7 @@ class TestsFlextInfraCodegenPrivateDependencyAuth:
             tm.that(steps.index(init) < steps.index(fetches[0]))
         tm.that(pinned > 0)
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "template",
         ["ci.yml.j2", "docs.yml.j2", "release-plan.yml.j2", "release.yml.j2"],

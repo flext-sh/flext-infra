@@ -22,6 +22,7 @@ class TestsFlextInfraPrivateImportCutover(
 ):
     """Exercise installed and declared re-export cutovers only through ``u.Infra``."""
 
+    @c.Tests.MARK.slow
     def test_earlier_semantic_move_retires_stale_preflight_import(
         self,
         tmp_path: Path,
@@ -89,6 +90,7 @@ class TestsFlextInfraPrivateImportCutover(
             path.write_text(source, encoding="utf-8")
         return dependency_sources
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("depth", [0, 2])
     def test_installed_facades_are_never_discovery_inputs(
         self,
@@ -127,6 +129,7 @@ class TestsFlextInfraPrivateImportCutover(
             tm.that(path.read_text(encoding="utf-8"), eq=source)
         tm.that(tuple(sources), eq=(consumer,))
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("declaration", "expected"),
         [
@@ -265,6 +268,7 @@ class TestsFlextInfraPrivateImportCutover(
         )
         return consumer, statement, sources
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("package_import", [False, True])
     @c.Tests.MARK.parametrize("root_export", [False, True])
     @c.Tests.MARK.parametrize("renamed", [False, True])
@@ -296,6 +300,7 @@ class TestsFlextInfraPrivateImportCutover(
         )
         tm.that(updated, lacks=statement)
 
+    @c.Tests.MARK.slow
     def test_declared_reexport_rename_keeps_an_unaliased_consumer_binding(
         self,
         tmp_path: Path,
@@ -313,6 +318,7 @@ class TestsFlextInfraPrivateImportCutover(
         tm.that(updated, has="from sample.api import PublicClient as Client")
         tm.that(updated, has="instance = Client()")
 
+    @c.Tests.MARK.slow
     def test_declared_reexport_retains_type_checking_boundary(
         self,
         tmp_path: Path,
@@ -332,6 +338,7 @@ class TestsFlextInfraPrivateImportCutover(
         )
         tm.that(updated, has="value: BoundClient")
 
+    @c.Tests.MARK.slow
     def test_unrelated_export_cycle_does_not_block_a_proven_public_import(
         self,
         tmp_path: Path,
@@ -346,6 +353,7 @@ class TestsFlextInfraPrivateImportCutover(
 
         tm.that(updated, has="from sample.api import Client as BoundClient")
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("case", ["unexposed", "homonym", "ambiguous", "shadowed"])
     def test_declared_export_resolution_rejects_unproven_or_ambiguous_targets(
         self,

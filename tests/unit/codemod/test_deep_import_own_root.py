@@ -21,6 +21,7 @@ class TestsFlextInfraCodemodDeepImportOwnRoot:
     """A package's own modules keep deep imports; other packages' modules move."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_rewrite_spares_own_top_package_and_moves_other_packages(
         tmp_path: Path,
     ) -> None:

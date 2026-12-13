@@ -152,6 +152,7 @@ if TYPE_CHECKING:
     from flext_infra._utilities.pytest_config_dependencies import (
         FlextInfraUtilitiesPytestConfigDependencies,
     )
+    from flext_infra._utilities.pytest_plugin import FlextInfraUtilitiesPytestPlugin
     from flext_infra._utilities.pytest_suite_stop import (
         FlextInfraUtilitiesPytestSuiteStop,
     )
@@ -162,7 +163,6 @@ if TYPE_CHECKING:
     from flext_infra._utilities.release import FlextInfraUtilitiesRelease
     from flext_infra._utilities.release_forge import FlextInfraUtilitiesReleaseForge
     from flext_infra._utilities.repository import FlextInfraUtilitiesRepository
-    from flext_infra._utilities.resource_limits import FlextInfraUtilitiesResourceLimits
     from flext_infra._utilities.rope import FlextInfraUtilitiesRope
     from flext_infra._utilities.runtime_owner import FlextInfraUtilitiesRuntimeOwner
     from flext_infra._utilities.script_metadata import FlextInfraUtilitiesScriptMetadata
@@ -261,6 +261,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesPytest": ".pytest_surface",
     "FlextInfraUtilitiesPytestCollection": ".pytest_collection",
     "FlextInfraUtilitiesPytestConfigDependencies": ".pytest_config_dependencies",
+    "FlextInfraUtilitiesPytestPlugin": ".pytest_plugin",
     "FlextInfraUtilitiesPytestSuiteStop": ".pytest_suite_stop",
     "FlextInfraUtilitiesPythonModel": ".python_model",
     "FlextInfraUtilitiesQualifiedNames": ".qualified_names",
@@ -272,7 +273,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesRelease": ".release",
     "FlextInfraUtilitiesReleaseForge": ".release_forge",
     "FlextInfraUtilitiesRepository": ".repository",
-    "FlextInfraUtilitiesResourceLimits": ".resource_limits",
     "FlextInfraUtilitiesRope": ".rope",
     "FlextInfraUtilitiesRuntimeOwner": ".runtime_owner",
     "FlextInfraUtilitiesScriptMetadata": ".script_metadata",
@@ -352,6 +352,7 @@ __all__ = (
     "FlextInfraUtilitiesPytest",
     "FlextInfraUtilitiesPytestCollection",
     "FlextInfraUtilitiesPytestConfigDependencies",
+    "FlextInfraUtilitiesPytestPlugin",
     "FlextInfraUtilitiesPytestSuiteStop",
     "FlextInfraUtilitiesPythonModel",
     "FlextInfraUtilitiesQualifiedNames",
@@ -363,7 +364,6 @@ __all__ = (
     "FlextInfraUtilitiesRelease",
     "FlextInfraUtilitiesReleaseForge",
     "FlextInfraUtilitiesRepository",
-    "FlextInfraUtilitiesResourceLimits",
     "FlextInfraUtilitiesRope",
     "FlextInfraUtilitiesRuntimeOwner",
     "FlextInfraUtilitiesScriptMetadata",

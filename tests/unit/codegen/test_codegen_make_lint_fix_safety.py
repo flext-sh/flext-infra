@@ -28,6 +28,7 @@ class TestsFlextInfraCodegenMakeLintFixSafety:
     """The mandatory unsafe lint-repair contract and its projection."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_lint_fix_requires_the_confirmed_unsafe_channel() -> None:
         """The declared baseline cannot silently disable its repair channel."""
         ruff = config.Infra.codegen.make.ruff
@@ -44,6 +45,7 @@ class TestsFlextInfraCodegenMakeLintFixSafety:
         tm.that(str(failure.value), has="operator law 2026-10-05")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_lint_fix_arguments_survive_typed_round_trip() -> None:
         """Typed JSON validation preserves the current SSOT repair arguments."""
         ruff = config.Infra.codegen.make.ruff

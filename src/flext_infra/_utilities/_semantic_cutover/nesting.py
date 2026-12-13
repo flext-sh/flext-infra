@@ -1196,7 +1196,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             if (
                 original_node.name.value != self.name
                 or self.positions[original_node].start.line != self.line
-                or not isinstance(body, FlextInfraSyntaxTree.IndentedBlock)
+                or not isinstance(body, FlextInfraSyntaxTree.nodes.IndentedBlock)
             ):
                 return updated_node
             # The contract follows the class docstring, which stays first.

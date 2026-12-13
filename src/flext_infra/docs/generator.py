@@ -32,7 +32,7 @@ class FlextInfraDocGenerator(
     @classmethod
     def execute_request(
         cls, request: p.Infra.DocsGenerateRequest
-    ) -> p.Result[m.Infra.DocsPhaseReports]:
+    ) -> p.Result[p.Infra.DocsPhaseReports]:
         """Expose one fixed-effect CLI request without inherited mode controls.
 
         Returns:
@@ -154,7 +154,7 @@ class FlextInfraDocGenerator(
     @override
     def execute(
         self,
-    ) -> p.Result[m.Infra.DocsPhaseReports]:
+    ) -> p.Result[p.Infra.DocsPhaseReports]:
         """Execute the configured docs generation flow.
 
         Returns:

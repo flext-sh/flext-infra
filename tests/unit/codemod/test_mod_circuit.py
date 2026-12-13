@@ -22,6 +22,7 @@ class TestsFlextInfraModCliRoute:
     """
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_jsonl_keeps_unicode_separators_inside_native_captures(
         mod_workspace: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -52,6 +53,7 @@ class TestsFlextInfraModCliRoute:
             )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_assert_rewrite_proves_matcher_binding_at_each_occurrence(
         mod_workspace: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -93,6 +95,7 @@ class TestsFlextInfraModCliRoute:
         tm.that(evidence.actionable, eq=1)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_workspace_rule_ownership_matches_member_scan(
         mod_workspace: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -187,6 +190,7 @@ class TestsFlextInfraModCliRoute:
         return exit_code, evidence, digest, console
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_receipt_is_complete_and_replaced_by_zero_scan(
         mod_workspace: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -277,6 +281,7 @@ class TestsFlextInfraModCliRoute:
         tm.that(second_console, lacks=first_digest)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_apply_preserves_generated_artifacts_and_rejects_missing_runtime(
         mod_workspace: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -320,6 +325,7 @@ class TestsFlextInfraModCliRoute:
         tm.that(console, lacks="Could not find name `lock`")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_apply_repeats_new_actionable_rule_cascades_until_fixed_point(
         mod_workspace: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -381,6 +387,7 @@ class TestsFlextInfraModCliRoute:
         tm.ok(updated.startswith("from __future__ import annotations"))
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_mod_rule_keeps_prefix_rule_ids_exact(mod_workspace: Path) -> None:
         """The public mod selector elects only its exact requested rule ID."""
         config_path = mod_workspace / c.Infra.CODEMOD_CONFIG_RELPATH
@@ -496,6 +503,7 @@ class TestsFlextInfraModCliRoute:
         tm.that(verified, eq=0)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_scan_aggregates_every_local_rule_and_accepts_hint(
         mod_workspace: Path,
     ) -> None:
@@ -571,6 +579,7 @@ class TestsFlextInfraModCliRoute:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_scan_rejects_byte_identical_declared_fix(
         mod_workspace: Path,
     ) -> None:
@@ -632,6 +641,7 @@ class TestsFlextInfraModCliRoute:
         tm.that(report.non_actionable_with_fix, gte=1)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_class_stem_admits_the_surface_prefix_nesting_derives(
         mod_workspace: Path,
     ) -> None:
@@ -682,6 +692,7 @@ class TestsFlextInfraModCliRoute:
         tm.that(flagged, eq={"tests/bare.py", "examples/helper.py"})
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_member_class_stems_match_root_and_local_scans(
         mod_workspace: Path,
     ) -> None:

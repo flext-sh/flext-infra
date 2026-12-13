@@ -20,6 +20,7 @@ class TestsFlextInfraCodegenCheckActivation:
     """Exercise the generated dispatcher with its real producer and activation."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_check_without_environment_fails_before_effects(tmp_path: Path) -> None:
         """A checkout that setup never provisioned stops before any hook."""
         root = u.Tests.infra_source_checkout(tmp_path)
@@ -38,6 +39,7 @@ class TestsFlextInfraCodegenCheckActivation:
         tm.that(envrc.read_text(encoding="utf-8"), eq=broken_activation)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_check_activates_once_and_orders_hooks(
         provisioned_infra_checkout: tuple[str, Path],
     ) -> None:
@@ -121,6 +123,7 @@ class TestsFlextInfraCodegenCheckActivation:
         tm.that(receipt.read_text().splitlines(), eq=expected)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "provisioned_infra_checkout", ["check-full-native"], indirect=True
     )

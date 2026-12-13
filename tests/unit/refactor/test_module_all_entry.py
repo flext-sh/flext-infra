@@ -40,6 +40,7 @@ class TestsFlextInfraModuleAllEntry:
         )
 
     @classmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "case",
         ("plain", "annotated-spacing", "multiline", "last-export"),
@@ -56,6 +57,7 @@ class TestsFlextInfraModuleAllEntry:
         tm.that(u.Infra.strip_module_all_entry(source, "beta"), eq=expected)
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_incomplete_annotation_keeps_later_exports(
         cls,
         fixture_tree: p.Tests.FixtureTree,

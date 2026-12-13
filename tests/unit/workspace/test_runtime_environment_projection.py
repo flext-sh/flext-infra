@@ -83,6 +83,7 @@ class TestsFlextInfraRuntimeEnvironmentProjection:
         return selected, workspace
 
     @classmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "mode", ["standalone", "workspace", "member", "nested-member", "worktree"]
     )

@@ -30,7 +30,9 @@ class TestsFlextInfraMiseLockPublish:
     UNRESOLVABLE_MANIFEST = (
         '[settings]\nlockfile = true\n[tools]\n"flext-absent-tool" = "1"\n'
     )
-    PRIOR_LOCK = "# prior member lock\n"
+    # A real prior-format lock: native Mise migrates it on `lock --upgrade`,
+    # while a comment-only file declares nothing and is left as it is.
+    PRIOR_LOCK = "lockfile_version = 3\n"
 
     @staticmethod
     def environment(root: Path) -> Mapping[str, str]:
@@ -86,16 +88,15 @@ class TestsFlextInfraMiseLockPublish:
             shutil.copyfile(template_root / "base" / fragment, root / fragment)
         template = root / "publish.j2"
         template.write_text(
-            '{% from "tool_bootstrap_recipe.j2" import mise_lock_changed, '
-            "mise_lock_publish %}"
+            '{% from "tool_bootstrap_recipe.j2" import mise_lock_defines, '
+            "mise_lock_changed, mise_lock_publish %}"
             '{% from "submodule_setup_recipe.j2" import governed_checkouts %}'
             "PROJECT_ROOT := $(CURDIR)\n"
+            f"{{{{ mise_lock_defines('{c.Infra.MISE_LOCK_FILENAME}') }}}}\n"
             '{{ governed_checkouts("$(PROJECT_ROOT)") }}\n'
             "upg:\n"
             "\t+@set -eu; \\\n"
-            "\t{{ mise_lock_changed('\"' ~ mise ~ '\"', '\"$(PROJECT_ROOT)\"', "
-            f"none, '{c.Infra.MISE_TOML_FILENAME}', none, none, "
-            f"'{c.Infra.MISE_LOCK_FILENAME}') }}}} \\\n"
+            "\t{{ mise_lock_changed('\"' ~ mise ~ '\"', '\"$(PROJECT_ROOT)\"') }} \\\n"
             "\t{{ mise_lock_publish('\"' ~ mise ~ '\"', '$(PROJECT_ROOT)', "
             f"'{c.Infra.MISE_TOML_FILENAME}', '{c.Infra.MISE_LOCK_FILENAME}') }}}}\n",
             encoding=c.DEFAULT_ENCODING,
@@ -108,6 +109,7 @@ class TestsFlextInfraMiseLockPublish:
         )
         (root / "Makefile").write_text(recipe, encoding=c.DEFAULT_ENCODING)
 
+    @c.Tests.MARK.slow
     def test_identical_member_receives_root_lock_and_differing_resolves(
         self,
         tmp_path: Path,
@@ -140,6 +142,7 @@ class TestsFlextInfraMiseLockPublish:
         staged = tmp_path.rglob(f".{c.Infra.MISE_LOCK_FILENAME}.publish.*")
         tm.that(list(staged), empty=True)
 
+    @c.Tests.MARK.slow
     def test_publication_honors_git_boolean_without_touching_excluded_lock(
         self, tmp_path: Path
     ) -> None:
@@ -181,6 +184,7 @@ class TestsFlextInfraMiseLockPublish:
             eq=self.PRIOR_LOCK,
         )
 
+    @c.Tests.MARK.slow
     def test_failed_member_resolution_preserves_its_prior_lock(
         self,
         tmp_path: Path,

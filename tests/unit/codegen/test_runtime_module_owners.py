@@ -18,6 +18,7 @@ class TestsFlextInfraRuntimeModuleOwners:
     """Resolve declarations through the same strict layers as generation."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "roles",
         [
@@ -57,6 +58,7 @@ class TestsFlextInfraRuntimeModuleOwners:
         tm.fail((tmp_path / "src").exists())
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_project_override_does_not_change_other_fleet_owners(
         tmp_path: Path,
     ) -> None:

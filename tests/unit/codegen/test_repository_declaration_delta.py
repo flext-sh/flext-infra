@@ -16,6 +16,7 @@ class TestsFlextInfraRepositoryDeclarationDelta:
     """Preserve own declarations without projecting another repository's facts."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("field", "value"),
         [
@@ -43,6 +44,7 @@ class TestsFlextInfraRepositoryDeclarationDelta:
             m.Infra.ProjectSpec.model_validate(payload)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("field", "value"),
         [
@@ -67,6 +69,7 @@ class TestsFlextInfraRepositoryDeclarationDelta:
         tm.that(project.model_dump()[field], eq=value)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_governance_profiles_retain_their_canonical_enum_identity(
         tmp_path: Path,
     ) -> None:
@@ -96,6 +99,7 @@ class TestsFlextInfraRepositoryDeclarationDelta:
                     tm.ok(declaration.codegen is codegen)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("read_only", [False, True])
     def test_own_declarations_survive_public_model_roundtrip(
         tmp_path: Path,
@@ -140,6 +144,7 @@ class TestsFlextInfraRepositoryDeclarationDelta:
         tm.that(portable.read_only, eq=read_only)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_own_policy_overlay_never_poisons_the_project_metadata(
         tmp_path: Path,
     ) -> None:
@@ -175,6 +180,7 @@ class TestsFlextInfraRepositoryDeclarationDelta:
         tm.ok(declaration.ci_enabled)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_foreign_members_do_not_change_own_declaration(
         tmp_path: Path,
     ) -> None:

@@ -13,6 +13,7 @@ class TestsFlextInfraModels:
     """Tests for ``FlextInfraModels``."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("end", [None, (12, 0)])
     def test_sarif_locations_preserve_optional_spans_and_related_order(
         end: tuple[int, int] | None,
@@ -45,6 +46,7 @@ class TestsFlextInfraModels:
         tm.that(published, has="relatedLocations")
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "region",
         [None, {}, {"startLine": 7}, {"startLine": 0, "startColumn": 0}],
@@ -116,6 +118,7 @@ class TestsFlextInfraModels:
     # _sample_issues via a throwaway instance was external private-member access
     # (ruff SLF001).
     @staticmethod
+    @c.Tests.MARK.slow
     def test_formatted_with_code() -> None:
         """Test m.Infra.Issue.formatted property with a code."""
         issue = m.Infra.Issue(
@@ -130,6 +133,7 @@ class TestsFlextInfraModels:
         tm.that(issue.formatted, contains="test.py:10:5")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_formatted_without_code() -> None:
         """Test m.Infra.Issue.formatted property without a code."""
         issue = m.Infra.Issue(
@@ -143,6 +147,7 @@ class TestsFlextInfraModels:
         tm.that(issue.formatted, contains="test.py:10:5")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_run_command_splits_csv_gate_in_sequence_payload() -> None:
         """Test run-command gate parsing for check workflows."""
         command = m.Infra.RunCommand.model_validate({
@@ -155,6 +160,7 @@ class TestsFlextInfraModels:
             eq=("lint", "format", "pyrefly", "security", "markdown"),
         )
 
+    @c.Tests.MARK.slow
     def test_total_findings_multiple_gates(self) -> None:
         """Every gate's findings add to the project total."""
         issue1, issue2, issue3 = self._sample_issues()
@@ -167,6 +173,7 @@ class TestsFlextInfraModels:
         tm.that(project.total_findings, eq=3)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_warning_findings_count_like_every_finding() -> None:
         """A warning that fails the gate is counted like any other finding.
 
@@ -193,6 +200,7 @@ class TestsFlextInfraModels:
         tm.fail(project.passed)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_passed_all_gates_pass() -> None:
         """Test _ProjectResult.passed when all gates pass."""
         exec1 = u.Tests.create_gate_execution("lint")
@@ -204,6 +212,7 @@ class TestsFlextInfraModels:
         tm.ok(project.passed)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_passed_one_gate_fails() -> None:
         """Test _ProjectResult.passed when one gate fails."""
         exec1 = u.Tests.create_gate_execution("lint")
@@ -214,6 +223,7 @@ class TestsFlextInfraModels:
         )
         tm.ok(not project.passed)
 
+    @c.Tests.MARK.slow
     def test_error_summary_with_multiple_projects_and_gates(self) -> None:
         """Test error summary reporting across multiple projects and gates."""
         issue1, issue2, issue3 = self._sample_issues()

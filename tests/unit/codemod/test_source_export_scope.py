@@ -18,6 +18,7 @@ class TestsFlextInfraSourceExportScope:
     """Exercise both export verdicts through the real public AST command."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("exported", [False, True])
     def test_suite_export_policy_preserves_source_publication(
         mod_workspace: Path,

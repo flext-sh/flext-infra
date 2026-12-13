@@ -49,6 +49,7 @@ class TestsFlextInfraWorkspaceMain:
             args.extend(argv)
         return FlextInfraCli.infra_main(args)
 
+    @c.Tests.MARK.slow
     def test_unattached_child_does_not_infer_workspace_from_ancestor(
         self,
         tmp_path: Path,
@@ -66,6 +67,7 @@ class TestsFlextInfraWorkspaceMain:
         tm.ok(result)
         tm.that(result.value, eq=c.Infra.MakeProfile.STANDALONE)
 
+    @c.Tests.MARK.slow
     def test_workspace_main_detect_accepts_explicit_repository_root(
         self,
         tmp_path: Path,
@@ -80,6 +82,7 @@ class TestsFlextInfraWorkspaceMain:
             eq=0,
         )
 
+    @c.Tests.MARK.slow
     def test_workspace_main_detect_runs_public_command(self, tmp_path: Path) -> None:
         """``workspace detect`` runs as a public CLI command."""
         project_root = tmp_path / "project"
@@ -93,6 +96,7 @@ class TestsFlextInfraWorkspaceMain:
 
         tm.that(exit_code, eq=0)
 
+    @c.Tests.MARK.slow
     def test_workspace_main_without_command_returns_failure(self) -> None:
         """Test workspace main without command returns failure."""
         tm.that(self._workspace_main([]), eq=1)

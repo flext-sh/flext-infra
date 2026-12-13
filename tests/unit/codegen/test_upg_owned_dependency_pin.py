@@ -91,6 +91,7 @@ class TestsFlextInfraUpgOwnedDependencyPin:
             ),
         )
 
+    @c.Tests.MARK.slow
     def test_generation_keeps_the_line_and_drops_override_pins(
         self,
         tmp_path: Path,
@@ -116,6 +117,7 @@ class TestsFlextInfraUpgOwnedDependencyPin:
         )
         tm.that((line.base_url, line.branch), eq=(self.PROVIDER, self.LINE))
 
+    @c.Tests.MARK.slow
     def test_explicit_commit_is_preserved_with_a_detected_line(
         self,
         tmp_path: Path,
@@ -141,6 +143,7 @@ class TestsFlextInfraUpgOwnedDependencyPin:
         tm.that(tm.ok(self._conform(rendered, line)), eq=rendered)
         tm.that(tm.ok(self._conform(source)), eq=rendered)
 
+    @c.Tests.MARK.slow
     def test_a_fully_pinned_projection_takes_the_line_from_the_manifest(
         self,
         tmp_path: Path,
@@ -170,6 +173,7 @@ class TestsFlextInfraUpgOwnedDependencyPin:
         )
         tm.that((line.base_url, line.branch), eq=(self.PROVIDER, self.LINE))
 
+    @c.Tests.MARK.slow
     def test_a_hand_authored_commit_fails_loudly(self, tmp_path: Path) -> None:
         """A commit in the manifest's flext_source is a pin beside uv.lock."""
         self._consumer(
@@ -186,6 +190,7 @@ class TestsFlextInfraUpgOwnedDependencyPin:
             has="never a commit",
         )
 
+    @c.Tests.MARK.slow
     def test_mixed_providers_remain_ambiguous(self, tmp_path: Path) -> None:
         """One family line: two providers on the same line still fail loudly."""
         source = self._consumer(tmp_path, self.LINE)
@@ -201,6 +206,7 @@ class TestsFlextInfraUpgOwnedDependencyPin:
             has="conflicting flext-* line sources",
         )
 
+    @c.Tests.MARK.slow
     def test_the_manifest_carries_no_revision_pins(self) -> None:
         """The retired manifest pin is rejected, never silently ignored."""
         retired = {

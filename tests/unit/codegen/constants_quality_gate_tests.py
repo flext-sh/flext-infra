@@ -36,6 +36,7 @@ class TestsFlextInfraConstantsCodegenQualityGate:
         tm.that(result, is_=int)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_json_format_exits_with_int(tmp_path: Path) -> None:
         """JSON mode returns an integer exit code."""
         u.Tests.initialize_git_repo(tmp_path)
@@ -50,6 +51,7 @@ class TestsFlextInfraConstantsCodegenQualityGate:
         tm.that(result, is_=int)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_text_format_exits_with_int(tmp_path: Path) -> None:
         """Text mode returns an integer exit code."""
         u.Tests.initialize_git_repo(tmp_path)
@@ -64,11 +66,13 @@ class TestsFlextInfraConstantsCodegenQualityGate:
         tm.that(result, is_=int)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_success_verdict_accepts_pass() -> None:
         """successful_verdict returns True for PASS."""
         tm.ok(FlextInfraGatesCodegenQuality.successful_verdict("PASS"))
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_success_verdict_rejects_conditional_pass() -> None:
         """successful_verdict returns False for removed conditional verdicts."""
         tm.that(
@@ -77,6 +81,7 @@ class TestsFlextInfraConstantsCodegenQualityGate:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_success_verdict_rejects_fail() -> None:
         """successful_verdict returns False for FAIL."""
         tm.ok(not FlextInfraGatesCodegenQuality.successful_verdict("FAIL"))

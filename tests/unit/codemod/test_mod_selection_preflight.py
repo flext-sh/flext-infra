@@ -8,9 +8,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import pytest
-
-from flext_infra import FlextInfraSettings, codemod, infra, services
+from flext_infra import FlextInfraSettings, infra
+from flext_infra.codemod import FlextInfraModTextGateEngine
+from flext_infra.services import FlextInfraCliModProgress, FlextInfraRefactorRoutes
 from tests import FlextInfraConfig, c, m, p, r, t, tm, u
 
 if TYPE_CHECKING:
@@ -59,6 +59,7 @@ class TestsFlextInfraModSelectionPreflight:
         return root, authored.rules[0].id
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_authored_rule_id_is_accepted(
         authored_selection: tuple[Path, str],
     ) -> None:
@@ -71,9 +72,10 @@ class TestsFlextInfraModSelectionPreflight:
         tm.ok(result)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_stale_health_ledger_never_refuses_a_write_mod(
         authored_selection: tuple[Path, str],
-        monkeypatch: pytest.MonkeyPatch,
+        monkeypatch: t.Tests.MonkeyPatch,
         tmp_path: Path,
     ) -> None:
         """Mod precedes the check, so a failed or stale check never refuses it."""
@@ -97,8 +99,8 @@ class TestsFlextInfraModSelectionPreflight:
             raise StopIteration
 
         monkeypatch.setattr(u.Infra, "gate_repeat_refuse", stop)
-        with pytest.raises(StopIteration):
-            services.FlextInfraRefactorRoutes.execute_mod(
+        with u.Tests.raises(StopIteration):
+            FlextInfraRefactorRoutes.execute_mod(
                 m.Infra.ModCommand(repository_root=root, rule_ids=(rule_id,))
             )
 
@@ -149,13 +151,14 @@ class TestsFlextInfraModSelectionPreflight:
         _, _, (operation,) = tm.ok(
             infra.prepare_mod(
                 m.Infra.ModCommand(repository_root=root, rule_id=generated),
-                services.FlextInfraCliModProgress(),
+                FlextInfraCliModProgress(),
                 require_valid_selection=True,
             )
         )
         tm.ok(operation[2])
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_public_dry_run_executes_valid_prepared_projects_and_aggregates_failures(
         tmp_path: Path,
     ) -> None:
@@ -177,7 +180,7 @@ class TestsFlextInfraModSelectionPreflight:
                 ("valid", valid, r[t.Infra.ModOperation].ok(inspect)),
             ),
         )
-        progress = services.FlextInfraCliModProgress()
+        progress = FlextInfraCliModProgress()
         result = infra.mod(request, progress, prepared=prepared)
         tm.fail(
             result,
@@ -205,7 +208,7 @@ class TestsFlextInfraModSelectionPreflight:
         original = "old-marker\n"
         guide.write_text(original, encoding=c.DEFAULT_ENCODING)
         request = m.Infra.ModCommand(repository_root=root, rule_id="change-marker")
-        progress = services.FlextInfraCliModProgress()
+        progress = FlextInfraCliModProgress()
         prepared = tm.ok(infra.prepare_mod(request, progress))
 
         for mismatch in (
@@ -230,6 +233,7 @@ class TestsFlextInfraModSelectionPreflight:
         tm.that(guide.read_text(encoding=c.DEFAULT_ENCODING), eq="new-marker\n")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_bound_text_catalogue_never_plans_a_member(
         modernizer_workspace_with_projects: Path,
     ) -> None:
@@ -250,7 +254,7 @@ class TestsFlextInfraModSelectionPreflight:
                 "old-marker\n", encoding=c.DEFAULT_ENCODING
             )
         catalog_inputs: list[p.Cli.AtomicFileState] = []
-        engine = codemod.FlextInfraModTextGateEngine
+        engine = FlextInfraModTextGateEngine
         tm.ok(engine.load_rules(root, catalogue_inputs=catalog_inputs))
         _report, plans = tm.ok(
             engine.plan(

@@ -20,6 +20,7 @@ from tests.unit.codegen._utility_facade_projection.owner_publication import (
 class UtilityFacadePublication(UtilityFacadeOwnerPublication):
     """Exercise public facade publication and native contract identities."""
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("family", ["u", "m"])
     @c.Tests.MARK.parametrize("departure", ["absent", "moved", "unpublished"])
     def test_departed_generated_owner_ignores_barrel_export_freshness(
@@ -123,6 +124,7 @@ class UtilityFacadePublication(UtilityFacadeOwnerPublication):
         )
         tm.ok(u.Cli.atomic_verify_binary_file_states(originals))
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "ownership",
         [
@@ -201,6 +203,7 @@ class UtilityFacadePublication(UtilityFacadeOwnerPublication):
             )
         tm.ok(u.Cli.atomic_verify_binary_file_states(originals))
 
+    @c.Tests.MARK.slow
     def test_owner_inheriting_a_sourceless_stdlib_module_orders_natively(
         self,
         tmp_path: Path,
@@ -266,6 +269,7 @@ class UtilityFacadePublication(UtilityFacadeOwnerPublication):
         tm.that(u.Cli.process_succeeded(result.outcome), eq=True, msg=result.stderr)
         tm.that(result.stdout.strip(), eq="['registry-value']")
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("multiline", [False, True])
     def test_protocol_annotation_projects_owner_and_converges(
         self,
@@ -366,6 +370,7 @@ class UtilityFacadePublication(UtilityFacadeOwnerPublication):
         )
         tm.that(u.Cli.process_succeeded(result.outcome), eq=True, msg=result.stderr)
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("multiline", [False, True])
     @c.Tests.MARK.parametrize("organizer_protocol", [False, True])
     @c.Tests.MARK.parametrize("import_alias", [False, True])
@@ -496,6 +501,7 @@ class UtilityFacadePublication(UtilityFacadeOwnerPublication):
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
         tm.that(output.stdout.strip(), eq="protocol-proven")
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("published", "actual"),
         [("AclAllow", "AclTarget"), ("RegistryBound", "ServerReference")],
@@ -570,6 +576,7 @@ class UtilityFacadePublication(UtilityFacadeOwnerPublication):
             has=(f"{published}: type[PayloadOwner.{actual}] = PayloadOwner.{actual}"),
         )
 
+    @c.Tests.MARK.slow
     def test_generated_empty_subclass_yields_to_declared_model_owner(
         self,
         native_consumer: p.Tests.NativeConsumer,
@@ -616,6 +623,7 @@ class UtilityFacadePublication(UtilityFacadeOwnerPublication):
             cwd=root,
         )
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("family", ["p", "m"])
     @c.Tests.MARK.parametrize("annotation", ["none", "matching", "unresolved"])
     def test_generated_contract_aliases_use_canonical_inherited_declarations(
@@ -724,6 +732,7 @@ class UtilityFacadePublication(UtilityFacadeOwnerPublication):
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_codegen_models_are_usable_through_the_composed_facade() -> None:
         """Consume both codegen families through the actual generated namespace."""
         context = m.Infra.ModuleSkeletonRenderContext(
@@ -738,6 +747,7 @@ class UtilityFacadePublication(UtilityFacadeOwnerPublication):
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_process_options_is_usable_through_the_inherited_public_model() -> None:
         """The real process producer exposes its payload through the model MRO."""
         payload = b"  process input\n"
@@ -751,6 +761,7 @@ class UtilityFacadePublication(UtilityFacadeOwnerPublication):
             eq=options,
         )
 
+    @c.Tests.MARK.slow
     def test_model_projection_preserves_inherited_family_order_at_runtime(
         self,
         tmp_path: Path,
@@ -822,6 +833,7 @@ class UtilityFacadePublication(UtilityFacadeOwnerPublication):
             tm.not_none(u.Infra.render_utility_facade(package, family="m")), eq=rendered
         )
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("family", ["p", "m"])
     @c.Tests.MARK.parametrize("compact", [False, True])
     @c.Tests.MARK.parametrize(
