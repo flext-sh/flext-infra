@@ -383,7 +383,7 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
     @staticmethod
     @c.Tests.MARK.slow
     def test_lints_recipe_runs_exactly_the_declared_gates(tmp_path: Path) -> None:
-        """The fast lints recipe passes exactly the typed declared gates, in order."""
+        """The fast lints recipe submits the declared gates in one invocation."""
         root, _ = u.Tests.render_make_environment(
             tmp_path, c.Infra.MakeProfile.STANDALONE
         )

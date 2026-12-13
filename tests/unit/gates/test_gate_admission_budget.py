@@ -875,3 +875,30 @@ class TestsFlextInfraGateAdmissionPressureAbsence:
         captured = capfd.readouterr()
         tm.that("host pressure snapshot" in captured.out + captured.err, eq=False)
         tm.that((queue / c.Infra.GATE_ADMISSION_WARNED_FILE).exists(), eq=False)
+
+
+class TestsFlextInfraGateAdmissionDuplicate:
+    """Prove the duplicate-enqueue refusal of ADR-032 amendment 2026-12-10."""
+
+    @staticmethod
+    def test_a_duplicate_enqueue_is_refused_naming_the_live_ticket(
+        queue: Path, tmp_path: Path
+    ) -> None:
+        """A second live ticket of one gate and repository is refused at once."""
+        lock = TestsFlextInfraGateAdmissionHolder.plant(
+            queue, 1, c.Infra.VERB_CHECK, repository=tmp_path, admitted=False
+        )
+        try:
+            with (
+                u.Tests.raises(
+                    RuntimeError,
+                    match=f"live ticket {1:020d}{c.Infra.GATE_ADMISSION_TICKET_SUFFIX}",
+                ),
+                u.Infra.gate_admitted(
+                    c.Infra.VERB_CHECK, tmp_path, None, wait_seconds=_WAIT_SECONDS
+                ),
+            ):
+                pass
+        finally:
+            os.close(lock)
+        tm.that(len(list(queue.glob(f"*{c.Infra.GATE_ADMISSION_TICKET_SUFFIX}"))), eq=1)
