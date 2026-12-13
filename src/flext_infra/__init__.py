@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from flext_infra.constants import FlextInfraConstants, c
     from flext_infra.cprofile import FlextInfraFlextInfraCprofile
     from flext_infra.git import FlextInfraGitService
+    from flext_infra.make_contract import FlextInfraConfigMakeContract
     from flext_infra.models import FlextInfraModels, m
     from flext_infra.preview import FlextInfraFlextInfraPreview
     from flext_infra.promoted import FlextInfraPromoted
@@ -52,6 +53,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfra": ".api",
     "FlextInfraCli": ".cli",
     "FlextInfraConfig": "._config",
+    "FlextInfraConfigMakeContract": ".make_contract",
     "FlextInfraConstants": ".constants",
     "FlextInfraFlextInfraConfig": ".config",
     "FlextInfraFlextInfraConform": ".conform",
@@ -98,6 +100,7 @@ __all__ = (
     "FlextInfra",
     "FlextInfraCli",
     "FlextInfraConfig",
+    "FlextInfraConfigMakeContract",
     "FlextInfraConstants",
     "FlextInfraFlextInfraConfig",
     "FlextInfraFlextInfraConform",

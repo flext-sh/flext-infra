@@ -20,7 +20,7 @@ from libcst.metadata import (
     ScopeProvider,
 )
 
-from flext_infra import t
+from flext_infra import FlextInfraSyntaxTree, t
 from flext_infra._utilities import FlextInfraUtilitiesQualifiedNames
 
 if TYPE_CHECKING:
@@ -104,12 +104,14 @@ class FlextInfraUtilitiesImportedNames:
             for guard, context in self.guarded_imports.items():
                 updated = self.guards[guard]
                 suite = updated.body
-                if isinstance(suite, cst.SimpleStatementSuite):
+                if isinstance(suite, FlextInfraSyntaxTree.nodes.SimpleStatementSuite):
                     statements = (cst.SimpleStatementLine(body=suite.body),)
                 else:
                     statements = tuple(
                         statement
-                        if isinstance(statement, cst.BaseCompoundStatement)
+                        if isinstance(
+                            statement, FlextInfraSyntaxTree.nodes.BaseCompoundStatement
+                        )
                         else cst.ensure_type(statement, cst.SimpleStatementLine)
                         for statement in cst.ensure_type(suite, cst.IndentedBlock).body
                     )
@@ -122,7 +124,10 @@ class FlextInfraUtilitiesImportedNames:
                         updated.with_changes(
                             body=(
                                 updated.body.with_changes(body=body.body)
-                                if isinstance(updated.body, cst.IndentedBlock)
+                                if isinstance(
+                                    updated.body,
+                                    FlextInfraSyntaxTree.nodes.IndentedBlock,
+                                )
                                 else cst.IndentedBlock(body=body.body)
                             )
                         ),
@@ -148,14 +153,14 @@ class FlextInfraUtilitiesImportedNames:
             if scope is None:
                 msg = "imported reference has no lexical scope"
                 raise ValueError(msg)
-            if not isinstance(root, cst.Name):
+            if not isinstance(root, FlextInfraSyntaxTree.nodes.Name):
                 return self.context
             for assignment in scope[root.value]:
                 if not isinstance(assignment, ImportAssignment):
                     continue
                 parent = assignment.node
                 while parent is not None:
-                    if isinstance(parent, cst.If) and any(
+                    if isinstance(parent, FlextInfraSyntaxTree.nodes.If) and any(
                         name.name == "typing.TYPE_CHECKING"
                         for name in self.get_metadata(
                             QualifiedNameProvider, parent.test, ()

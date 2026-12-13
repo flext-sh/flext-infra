@@ -12,9 +12,10 @@ from __future__ import annotations
 import os as _os
 from typing import ClassVar
 
-from flext_core import FlextSettings, m
+from flext_core import FlextSettings
 from pydantic_settings import SettingsConfigDict as PydanticSettingsConfigDict
 
+from flext_infra import m
 from flext_infra._models import FlextInfraModelsSettings
 
 

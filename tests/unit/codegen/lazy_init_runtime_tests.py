@@ -105,8 +105,7 @@ class TestsFlextInfraLazyInitRuntime:
                 tm.fail(bool(node.orelse))
                 tm.that(
                     all(
-                        isinstance(item, (ast.Import, ast.ImportFrom))
-                        for item in node.body
+                        isinstance(item, c.Infra.AST_IMPORT_TYPES) for item in node.body
                     ),
                     eq=True,
                 )

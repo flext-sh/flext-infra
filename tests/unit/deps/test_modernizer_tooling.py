@@ -14,7 +14,9 @@ from pathlib import Path
 
 from typing_extensions import TypeForm
 
-from flext_infra import FlextInfraConfig, check, config, deps
+from flext_infra import FlextInfraConfig, config
+from flext_infra.check import FlextInfraGateRegistry
+from flext_infra.deps import FlextInfraPyprojectModernizer
 from flext_infra.deps.phases import FlextInfraEnsureRuffConfigPhase
 from tests import c, m, p, t, tm, u
 
@@ -290,9 +292,7 @@ class TestsFlextInfraDepsModernizerTooling:
             },
         }
         original = deepcopy(options)
-        rendered = tm.ok(
-            deps.FlextInfraPyprojectModernizer.tooling_configuration(options)
-        )
+        rendered = tm.ok(FlextInfraPyprojectModernizer.tooling_configuration(options))
         tm.that(options, eq=original)
         tm.that(
             u.Tests.toml_table_at(
@@ -378,7 +378,7 @@ class TestsFlextInfraDepsModernizerTooling:
             )["ordered"],
             eq=ordered,
         )
-        modernizer = deps.FlextInfraPyprojectModernizer(
+        modernizer = FlextInfraPyprojectModernizer(
             repository_root=root,
             skip_comments=True,
             skip_check=True,
@@ -655,7 +655,7 @@ class TestsFlextInfraDepsModernizerTooling:
                 config.Infra.tooling, "ruff.lint", "extend-safe-fixes", list[str]
             ),
         )
-        delegated = check.FlextInfraGateRegistry.default().delegated_lint_rules(
+        delegated = FlextInfraGateRegistry.default().delegated_lint_rules(
             ruff_policy.lint.rule_owners,
             check_gates=codegen.make.check_gates_default,
             repair_gates=(

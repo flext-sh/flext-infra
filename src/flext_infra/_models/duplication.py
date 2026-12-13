@@ -33,17 +33,17 @@ class FlextInfraModelsDuplication:
         )
 
         min_lines: t.PositiveInt = m.Field(
-            c.Infra.JSCPD_MIN_LINES,
+            default=c.Infra.JSCPD_MIN_LINES,
             alias="min-lines",
             description="Minimum duplicated line count",
         )
         min_tokens: t.PositiveInt = m.Field(
-            c.Infra.JSCPD_MIN_TOKENS,
+            default=c.Infra.JSCPD_MIN_TOKENS,
             alias="min-tokens",
             description="Minimum duplicated token count",
         )
         threshold_percent: t.Percentage = m.Field(
-            c.Infra.JSCPD_THRESHOLD_PERCENT,
+            default=c.Infra.JSCPD_THRESHOLD_PERCENT,
             alias="threshold-percent",
             description="Maximum allowed duplication percentage",
         )

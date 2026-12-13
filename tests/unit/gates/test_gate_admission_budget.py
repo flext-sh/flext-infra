@@ -49,7 +49,7 @@ def _scoped_environment(values: Mapping[str, str | None]) -> Generator[None]:
                 os.environ[key] = value
 
 
-@pytest.fixture
+@u.Tests.fixture
 def queue(tmp_path: Path) -> Generator[Path]:
     """Isolate the admission queue in ``tmp_path`` and declare an idle host.
 
@@ -129,7 +129,7 @@ def _hook_marker(admission_class: str | None) -> Mapping[str, str | None]:
     return {variable.hook_admission.variable: admission_class}
 
 
-@pytest.mark.usefixtures("queue")
+@c.Tests.MARK.usefixtures("queue")
 class TestsFlextInfraGateAdmissionBudget:
     """Prove one run per host, the finite wait, safe holder expiry and the sweep."""
 
@@ -249,7 +249,7 @@ class TestsFlextInfraGateAdmissionBudget:
             time.sleep(0.05)
 
     @staticmethod
-    def _read_ticket(ticket: Path) -> m.Infra.GateTicket:
+    def _read_ticket(ticket: Path) -> p.Infra.GateTicket:
         """Read a ticket file.
 
         Returns:

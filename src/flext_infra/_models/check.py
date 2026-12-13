@@ -67,7 +67,7 @@ class FlextInfraModelsCheck:
             m.Field(description="Stop check gates after the first failure"),
         ] = c.Infra.CHECK_FAIL_FAST_DEFAULT
         gate_set: c.Infra.CheckGateSet = m.Field(
-            c.Infra.CheckGateSet.CHECK,
+            default=c.Infra.CheckGateSet.CHECK,
             alias="gate-set",
             description=(
                 "Gate inventory resolved at runtime when --gates is empty: "
@@ -89,7 +89,7 @@ class FlextInfraModelsCheck:
             ),
         ] = c.Infra.CodegenConformScope.SELF
         reports_dir: str = m.Field(
-            f"{c.Infra.REPORTS_DIR_NAME}/check",
+            default=f"{c.Infra.REPORTS_DIR_NAME}/check",
             alias="reports-dir",
             description="Base directory for unique invocation check reports",
         )
@@ -99,7 +99,9 @@ class FlextInfraModelsCheck:
             description="Enable check-only mode for supported tools",
         )
         ruff_args: str | None = m.Field(
-            None, alias="ruff-args", description="Extra arguments forwarded to Ruff"
+            default=None,
+            alias="ruff-args",
+            description="Extra arguments forwarded to Ruff",
         )
         file: Annotated[
             str | None,
@@ -108,7 +110,7 @@ class FlextInfraModelsCheck:
             ),
         ] = None
         report_output: Path | None = m.Field(
-            None,
+            default=None,
             alias="report-output",
             description="Absent invocation-owned typed summary destination",
         )
@@ -157,27 +159,27 @@ class FlextInfraModelsCheck:
             description="Artifact URI",
         )
         start_line: int | None = m.Field(
-            None,
+            default=None,
             validation_alias=m.AliasPath("physicalLocation", "region", "startLine"),
             description="Start line (1-based)",
         )
         start_column: int | None = m.Field(
-            None,
+            default=None,
             validation_alias=m.AliasPath("physicalLocation", "region", "startColumn"),
             description="Native start column",
         )
         end_line: int | None = m.Field(
-            None,
+            default=None,
             validation_alias=m.AliasPath("physicalLocation", "region", "endLine"),
             description="Native end line when supplied by the scanner",
         )
         end_column: int | None = m.Field(
-            None,
+            default=None,
             validation_alias=m.AliasPath("physicalLocation", "region", "endColumn"),
             description="Native end column when supplied by the scanner",
         )
         uri_base_id: str = m.Field(
-            "%SRCROOT%",
+            default="%SRCROOT%",
             validation_alias=m.AliasPath(
                 "physicalLocation",
                 "artifactLocation",
@@ -298,7 +300,7 @@ class FlextInfraModelsCheck:
             description="Gate error messages",
         )
         duration: float = m.Field(
-            0.0,
+            default=0.0,
             description="Duration in seconds",
             validate_default=True,
         )
@@ -358,7 +360,7 @@ class FlextInfraModelsCheck:
             )
         )
         raw_receipt: Path | None = m.Field(
-            None,
+            default=None,
             description="Durable verbatim native output published by the checker",
             validate_default=True,
         )
@@ -532,7 +534,7 @@ class FlextInfraModelsCheck:
             FlextInfraModelsCheck.SarifLocation,
             ...,
         ] = m.Field(
-            (),
+            default=(),
             validation_alias="relatedLocations",
             description="Native related source spans",
             validate_default=True,
@@ -572,7 +574,7 @@ class FlextInfraModelsCheck:
             description="Tool name",
         )
         information_uri: str = m.Field(
-            "",
+            default="",
             validation_alias=m.AliasPath("tool", "driver", "informationUri"),
             description="Tool documentation URL",
             validate_default=True,
@@ -708,13 +710,13 @@ class FlextInfraModelsCheck:
         )
 
         schema_uri: c.Infra.SarifSchema = m.Field(
-            c.Infra.SarifSchema.V2_1_0,
+            default=c.Infra.SarifSchema.V2_1_0,
             alias="$schema",
             description="SARIF schema URI",
             validate_default=True,
         )
         version: c.Infra.SarifVersion = m.Field(
-            c.Infra.SarifVersion.V2_1_0,
+            default=c.Infra.SarifVersion.V2_1_0,
             description="SARIF version",
             validate_default=True,
         )
@@ -726,7 +728,7 @@ class FlextInfraModelsCheck:
             description="SARIF runs",
         )
         properties: FlextInfraModelsCheck.CheckReportSummary | None = m.Field(
-            None,
+            default=None,
             description="Typed invocation targets and executions; absent is unknown",
         )
 

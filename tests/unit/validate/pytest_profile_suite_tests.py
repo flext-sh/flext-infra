@@ -10,7 +10,8 @@ import pstats
 from math import isfinite
 from pathlib import Path
 
-from flext_infra import config, validate
+from flext_infra import config
+from flext_infra.validate import FlextInfraCProfileReport, FlextInfraPytestRunner
 from tests import c, m, tm, u
 
 
@@ -106,10 +107,10 @@ class TestsFlextInfraPytestProfileSuite:
         # The class body runs on import, unlike its methods: this proves the
         # public runner was first imported while the parent profiler was active.
         tm.that(
-            validate.FlextInfraPytestRunner.__name__ in parent_stats.func_profiles,
+            FlextInfraPytestRunner.__name__ in parent_stats.func_profiles,
             truth=True,
         )
-        report = validate.FlextInfraCProfileReport(
+        report = FlextInfraCProfileReport(
             repository_root=project,
             profile=parent_profile,
             output=parent_profile.with_suffix(".txt"),

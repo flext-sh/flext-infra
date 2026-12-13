@@ -24,7 +24,8 @@ from datetime import UTC, datetime
 from enum import StrEnum, unique
 from pathlib import Path
 
-from flext_infra import FlextInfraConfig, c, config, m, u
+from flext_infra import FlextInfraConfig, config
+from tests import c, m, u
 
 
 class TestsFlextInfraGateAdmissionHolder:

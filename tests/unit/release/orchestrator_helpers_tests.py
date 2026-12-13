@@ -587,8 +587,8 @@ class TestsFlextInfraReleaseHelpers:
 
         # Why (flext-oftik class): builds a real artifact twice (uv build); the
         # SSOT slow budget (flext_slow_timeout_seconds) owns its ceiling.
-        @c.Tests.MARK.slow
         @staticmethod
+        @c.Tests.MARK.slow
         def test_collision_preserves_complete_existing_set(tmp_path: Path) -> None:
             """Fail on immutable collision without partial or temporary output."""
             project_name = "flext-a"

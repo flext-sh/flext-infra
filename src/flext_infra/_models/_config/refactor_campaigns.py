@@ -134,9 +134,9 @@ class FlextInfraModelsConfigRefactorCampaigns:
                 description="Stable public selector for a non-catalog mod owner",
             ),
         ]
-        kind: Literal["semantic", "callback"]
-        phase: str | None = None
-        callback: str | None = None
+        kind: Literal["semantic", "callback"] = m.Field(description="Kind.")
+        phase: str | None = m.Field(default=None, description="Phase.")
+        callback: str | None = m.Field(default=None, description="Callback.")
 
         @m.model_validator(mode="after")
         def validate_owner(self) -> Self:

@@ -9,7 +9,8 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from flext_infra import codemod, config, infra, workspace as workspace_api
+from flext_infra import config, infra, workspace as workspace_api
+from flext_infra.codemod import FlextInfraCodemodSemanticApply
 from tests import c, m, p, tm, u
 
 pytestmark = c.Tests.MARK.slow
@@ -215,7 +216,7 @@ class TestsFlextInfraPortableRewireCohorts:
             "'compose'))))\n",
             python_paths=(str(package.parent),),
         )
-        seed = tm.ok(codemod.FlextInfraCodemodSemanticApply.build_source_plan(producer))
+        seed = tm.ok(FlextInfraCodemodSemanticApply.build_source_plan(producer))
         return (
             producer,
             package,
@@ -282,7 +283,7 @@ class TestsFlextInfraPortableRewireCohorts:
         *,
         homonymous: bool,
         originals: Mapping[Path, p.Cli.AtomicFileState],
-    ) -> m.Infra.CodegenFilePlan:
+    ) -> p.Infra.CodegenFilePlan:
         facade = package / "protocols.py"
         destinations = {
             row.source_path.stem.removeprefix("old_").capitalize(): row
@@ -340,15 +341,13 @@ class TestsFlextInfraPortableRewireCohorts:
         plans = u.Infra.codegen_compose_file_plans(
             (*organization.files, *cleanup, facade_plan), ordered=True
         )
-        projected = tm.ok(
-            codemod.FlextInfraCodemodSemanticApply.compose_candidate(seed, plans)
-        )
+        projected = tm.ok(FlextInfraCodemodSemanticApply.compose_candidate(seed, plans))
         artifacts = tm.ok(
-            codemod.FlextInfraCodemodSemanticApply.rewire_artifact_file_plans(
+            FlextInfraCodemodSemanticApply.rewire_artifact_file_plans(
                 producer,
                 projected,
                 tm.ok(
-                    codemod.FlextInfraCodemodSemanticApply.protocol_rewire_intents(
+                    FlextInfraCodemodSemanticApply.protocol_rewire_intents(
                         producer, projected, organization.census
                     )
                 ),
@@ -373,7 +372,7 @@ class TestsFlextInfraPortableRewireCohorts:
         ):
             tm.fail(path.exists())
         artifact, driver = tm.ok(
-            codemod.FlextInfraCodemodSemanticApply.load_rename_artifact(
+            FlextInfraCodemodSemanticApply.load_rename_artifact(
                 receiver,
                 m.Infra.ModCommand(
                     repository_root=receiver, rename_plan=artifacts[0].path
@@ -394,7 +393,7 @@ class TestsFlextInfraPortableRewireCohorts:
                 ) as workspace,
             ):
                 replayed = tm.ok(
-                    codemod.FlextInfraCodemodSemanticApply.plan_rename_artifact(
+                    FlextInfraCodemodSemanticApply.plan_rename_artifact(
                         receiver, artifact, driver, workspace
                     )
                 )
@@ -408,9 +407,7 @@ class TestsFlextInfraPortableRewireCohorts:
             else:
                 tm.ok(consumer in replayed.candidate.updates)
                 tm.ok(
-                    codemod.FlextInfraCodemodSemanticApply.publish_candidate(
-                        receiver, replayed
-                    )
+                    FlextInfraCodemodSemanticApply.publish_candidate(receiver, replayed)
                 )
         tm.ok("contracts.Diamond" in consumer.read_text())
         for path in TestsFlextInfraPortableRewireCohorts._retired_paths(

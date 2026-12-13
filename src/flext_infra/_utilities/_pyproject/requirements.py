@@ -605,12 +605,7 @@ class FlextInfraUtilitiesPyprojectRequirements:
 
         """
         source_line = f"{head} @ {declared}"
-        parsed = FlextInfraUtilitiesGitRequirementSource.declared_git_source(
-            source_line
-        )
-        if parsed.failure:
-            return r[tuple[str, str]].from_failure(parsed)
-        return r[tuple[str, str]].ok(parsed.value)
+        return FlextInfraUtilitiesGitRequirementSource.declared_git_source(source_line)
 
     @staticmethod
     def _candidate_commit_override(

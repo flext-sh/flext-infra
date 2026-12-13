@@ -13,7 +13,7 @@ from pathlib import Path
 
 from git import GitCommandError, Repo, Submodule
 
-from flext_infra import c, m
+from flext_infra import c, m, p
 from flext_infra._utilities._git import (
     FlextInfraUtilitiesGitRepo,
     FlextInfraUtilitiesGitSemanticIdentity,
@@ -105,7 +105,7 @@ class FlextInfraUtilitiesGitScope(FlextInfraUtilitiesGitRepo):
         return str(Path(working_tree_dir).resolve())
 
     @classmethod
-    def git_binding_issues(cls, workspace_root: Path) -> tuple[m.Infra.Issue, ...]:
+    def git_binding_issues(cls, workspace_root: Path) -> tuple[p.Infra.Issue, ...]:
         """Report gitlink and member-head inconsistencies of a superproject.
 
         Returns:
@@ -135,7 +135,7 @@ class FlextInfraUtilitiesGitScope(FlextInfraUtilitiesGitRepo):
             return ()
         branch = None if repository.head.is_detached else repository.active_branch.name
         pinned_tree = repository.head.commit.tree
-        issues: list[m.Infra.Issue] = []
+        issues: list[p.Infra.Issue] = []
         for member in members:
             entry = pinned_tree[member]
             if not isinstance(entry, Submodule):
@@ -203,7 +203,7 @@ class FlextInfraUtilitiesGitScope(FlextInfraUtilitiesGitRepo):
         state: str,
         detail: str,
         severity: str = c.Infra.GateSeverity.ERROR,
-    ) -> m.Infra.Issue:
+    ) -> p.Infra.Issue:
         """Build the issue that names one binding edge and its repair route.
 
         Returns:

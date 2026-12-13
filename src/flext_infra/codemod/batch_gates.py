@@ -69,6 +69,10 @@ class FlextInfraModGateEngine(FlextInfraModGateScanner):
         Returns:
             The resulting ``p.Result[p.Infra.ModScanReport]``.
 
+        Raises:
+            AttributeError: If the utilities facade lacks the scan ruleset
+                owner; the message names the resolved facade and its MRO.
+
         """
         rules_by_id = {rule.id: rule for rule in plan.rules}
         root = root.resolve()
@@ -96,6 +100,12 @@ class FlextInfraModGateEngine(FlextInfraModGateScanner):
                     ruleset = u.Infra.codemod_stage_scan_ruleset(
                         u.Infra.project_plan(plan, project), stage
                     )
+                except AttributeError as exc:
+                    exc.add_note(
+                        f"utilities={u!r}; "
+                        f"mro={[base.__name__ for base in u.__mro__[:5]]}"
+                    )
+                    raise
                 except ValueError as exc:
                     reports.append(
                         cls.recounted(()).model_copy(

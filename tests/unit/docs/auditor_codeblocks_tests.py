@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from flext_infra.docs import FlextInfraDocAuditor
-from tests import c, m, tm, u
+from tests import c, m, p, tm, u
 
 # Real codeblock auditing over a materialized workspace dominates this module;
 # measured up to 2.09 s at load5 55 against the 2 s ordinary budget (flext-0eqr6).
@@ -246,7 +246,7 @@ class TestsFlextInfraAuditorCodeblocks:
         tm.that(issues, eq=[])
 
     @staticmethod
-    def _fence_scope(tmp_path: Path, body: str) -> m.Infra.DocScope:
+    def _fence_scope(tmp_path: Path, body: str) -> p.Infra.DocScope:
         """Write one Markdown document under ``docs/``.
 
         Returns:

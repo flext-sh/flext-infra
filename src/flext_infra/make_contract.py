@@ -29,4 +29,4 @@ class FlextInfraConfigMakeContract:
         return set(profiles) == set(required_profiles)
 
 
-__all__: list[str] = []
+__all__: list[str] = ["FlextInfraConfigMakeContract"]

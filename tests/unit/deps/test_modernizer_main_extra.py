@@ -11,8 +11,7 @@ from io import StringIO
 from traceback import extract_tb
 from typing import TYPE_CHECKING
 
-from flext_infra import config
-from flext_infra.cli import FlextInfraCli
+from flext_infra import FlextInfraCli, config
 from flext_infra.deps import FlextInfraPyprojectModernizer
 from tests import c, m, p, t, tm, u
 
