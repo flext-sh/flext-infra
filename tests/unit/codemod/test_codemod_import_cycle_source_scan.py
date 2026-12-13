@@ -24,6 +24,7 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
     """A source-scan-ignored tree is not a missing production module."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_managed_child_has_its_own_scan_targets(tmp_path: Path) -> None:
         """A declared child is governed but never scanned under its parent's rules."""
         root, member, package = u.Tests.namespace_workspace(
@@ -47,6 +48,7 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
         tm.that(child_targets, has=child_source.relative_to(member).as_posix())
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_import_graph_uses_governed_workspace_sources(tmp_path: Path) -> None:
         """Keep live roots and member cycles, never historical or foreign trees."""
         root, member, package = u.Tests.namespace_workspace(
@@ -88,6 +90,7 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
         tm.that(cycles["entry"], has="fleet_member.live")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_snapshot_graph_keeps_its_proposed_source_inventory(tmp_path: Path) -> None:
         """Live scan bounds never remove captured modules from semantic snapshots."""
         project = u.Tests.mk_project(
@@ -116,6 +119,7 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
         tm.that(graph[modules[entry.resolve()]], has=modules[dependency.resolve()])
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_legado_is_outside_the_scanned_import_graph(tmp_path: Path) -> None:
         """A source-scan-ignored legado module never becomes a graph node."""
         project = u.Tests.mk_project(
@@ -137,6 +141,7 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
         tm.that(graph, has="demo.live")
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("reuse_config", [False, True])
     def test_generated_source_tree_is_outside_the_scan_targets(
         tmp_path: Path,
@@ -174,6 +179,7 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
         tm.that(targets, lacks=generated.relative_to(project).as_posix())
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("git_project", [False, True])
     def test_active_sources_share_one_inventory(
         tmp_path: Path,
@@ -289,6 +295,7 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
             u.Infra.ast_grep_scan_targets(project, source_files=(outsiders[0],))
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_source_exclusions_remain_relative_to_the_selected_project(
         tmp_path: Path,
     ) -> None:
@@ -319,6 +326,7 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
 
     @staticmethod
     @c.Tests.MARK.skipif(os.name != "posix", reason="Requires POSIX named pipes")
+    @c.Tests.MARK.slow
     def test_special_files_do_not_enter_the_source_inventory(tmp_path: Path) -> None:
         """A Python suffix cannot turn a FIFO into a regular source file."""
         project = u.Tests.mk_project(
@@ -342,6 +350,7 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
                 tm.that(discovered, eq=(regular,))
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_unreadable_source_subtree_preserves_native_failure(tmp_path: Path) -> None:
         """Discovery cannot return a partial inventory after a native walk failure."""
         if os.name != "posix":
@@ -389,6 +398,7 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
             blocked.chmod(original_mode)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_namespace_declarations_do_not_suppress_active_source_findings(
         tmp_path: Path,
     ) -> None:

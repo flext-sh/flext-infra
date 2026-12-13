@@ -247,6 +247,7 @@ class TestsFlextInfraCiWorkflowCiRows:
         tm.that(check_steps[0].get("if"), eq=None)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("verb", [c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL])
     def test_ci_workflow_rejects_automatic_complete_checks(verb: str) -> None:
         """Neither complete check transport belongs in automatic fast CI."""

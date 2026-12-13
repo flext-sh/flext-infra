@@ -50,6 +50,7 @@ class TestsFlextInfraDepsDetectorMain:
         tm.that(root.name in report.projects, eq=True)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_main_reports_repository_failure(
         tmp_path: Path,
         capsys: t.Tests.CaptureFixture[str],

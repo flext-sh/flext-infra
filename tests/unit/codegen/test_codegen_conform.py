@@ -163,6 +163,7 @@ class TestsFlextInfraCodegenConform:
         return root, legacy
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_partial_repository_migration_preserves_declared_project_and_dispatch(
         partial_repository_declarations: tuple[Path, p.Infra.WorkspaceManifestSpec],
     ) -> None:
@@ -220,6 +221,7 @@ class TestsFlextInfraCodegenConform:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("field", ["project", "integration", "read_only"])
     def test_partial_repository_migration_rejects_explicit_conflicts(
         partial_repository_declarations: tuple[Path, p.Infra.WorkspaceManifestSpec],
@@ -315,6 +317,7 @@ class TestsFlextInfraCodegenConform:
         )
         return root, request, published, original
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("operation", "mode"),
         [
@@ -354,6 +357,7 @@ class TestsFlextInfraCodegenConform:
             )
         tm.that(custom.read_text(encoding=c.DEFAULT_ENCODING), eq=declaration)
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "scenario", ["concurrent-edit", "lazy-failure", "docs-failure"]
     )
@@ -408,6 +412,7 @@ class TestsFlextInfraCodegenConform:
         tm.that(published.read_bytes(), eq=foreign)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_pyproject_plan_preserves_authored_dependency_declarations(
         tmp_path: Path,
     ) -> None:

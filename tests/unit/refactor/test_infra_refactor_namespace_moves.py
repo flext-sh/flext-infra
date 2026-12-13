@@ -23,6 +23,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
     """Behavior contract for test_infra_refactor_namespace_moves."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("source_stem", ["parser", "_parser"])
     @c.Tests.MARK.parametrize("source_tier", ["src/example", "tests", "examples"])
     def test_family_relocation_targets_the_declaring_domain_in_each_family(
@@ -114,6 +115,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
         )
 
     @classmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("nested", [False, True])
     @c.Tests.MARK.parametrize("via_cli", [False, True])
     def test_exact_module_destination_preserves_mixed_contents_and_identity(
@@ -307,6 +309,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("both", [False, True])
     def test_move_module_command_requires_one_explicit_destination(
         tmp_path: Path, *, both: bool
@@ -342,6 +345,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
         tm.fail(target.exists())
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_exact_module_destination_rejects_occupied_package_owner(
         cls, tmp_path: Path
     ) -> None:
@@ -368,6 +372,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
             tm.that(state.path.read_bytes(), eq=state.content)
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_exact_module_destination_rejects_occupied_file_owner(
         cls, tmp_path: Path
     ) -> None:
@@ -388,6 +393,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
             tm.that(state.path.read_bytes(), eq=state.content)
 
     @classmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "destination", ["invalid-name.py", "class.py", "owner.txt", "__init__.py"]
     )
@@ -413,6 +419,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
             tm.that(state.path.read_bytes(), eq=state.content)
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_exact_module_destination_requires_complete_source_graph(
         cls, tmp_path: Path
     ) -> None:
@@ -435,6 +442,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
             tm.that(state.path.read_bytes(), eq=state.content)
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_exact_module_destination_rejects_new_package_before_publication(
         cls, tmp_path: Path
     ) -> None:
@@ -470,6 +478,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
             tm.that(state.path.read_bytes(), eq=state.content)
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_exact_module_destination_rejects_consumer_name_capture(
         cls, tmp_path: Path
     ) -> None:
@@ -497,6 +506,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
             tm.that(state.path.read_bytes(), eq=state.content)
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_snapshot_exposes_only_declared_virtual_nested_resources(
         cls,
         tmp_path: Path,
@@ -550,6 +560,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
             tm.that(state.path.read_bytes(), eq=state.content)
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_module_move_plan_is_observational_and_publishes_real_imports(
         cls,
         tmp_path: Path,
@@ -597,6 +608,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
         )
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_module_resource_move_keeps_existing_lazy_publications_importable(
         cls, tmp_path: Path
     ) -> None:
@@ -628,6 +640,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
         )
 
     @classmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "changed", ["source", "destination", "retirement", "witness"]
     )
@@ -689,6 +702,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
                 tm.that(state.path.read_bytes(), eq=state.content)
 
     @classmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("extra", "message"),
         [
@@ -721,6 +735,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
         tm.fail(target.parent.exists())
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_class_move_preview_leaves_absent_destination_uncreated(
         tmp_path: Path,
     ) -> None:
@@ -762,6 +777,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("apply", [False, True])
     def test_invalid_class_move_preserves_destination_absence(
         tmp_path: Path,
@@ -792,6 +808,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
         tm.that(source.read_text(encoding=c.DEFAULT_ENCODING), eq=original)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_class_move_plan_rejects_absent_owner_without_creating_it(
         tmp_path: Path,
     ) -> None:
@@ -822,6 +839,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
         tm.that(source.read_text(encoding=c.DEFAULT_ENCODING), eq=original)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("class_name", ["DeclaredOwner", "AnotherDeclaredOwner"])
     @c.Tests.MARK.parametrize("scenario_source", [False, True])
     def test_public_module_move_preserves_declarations_and_consumer_identity(

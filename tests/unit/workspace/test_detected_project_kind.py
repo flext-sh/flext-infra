@@ -17,6 +17,7 @@ class TestsFlextInfraDetectedProjectKind:
     """Exercise the public configuration boundary against real project inputs."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_dependency_change_updates_kind_without_yaml_changes(
         tmp_path: Path,
     ) -> None:
@@ -33,6 +34,7 @@ class TestsFlextInfraDetectedProjectKind:
         tm.that(after.sources, eq=before.sources)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_native_imports_identify_a_flext_consumer(tmp_path: Path) -> None:
         """Native source imports establish consumption independently of metadata."""
         u.Tests.write_native_resolution_project(tmp_path, "import-consumer")
@@ -49,6 +51,7 @@ class TestsFlextInfraDetectedProjectKind:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_owned_probe_ignores_unparseable_module(tmp_path: Path) -> None:
         """The imports-only probe treats a broken module as declaring nothing."""
         u.Tests.write_native_resolution_project(tmp_path, "broken-probe")
@@ -64,6 +67,7 @@ class TestsFlextInfraDetectedProjectKind:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_shared_source_project_fails_loud_on_unparseable_candidate(
         tmp_path: Path,
     ) -> None:
@@ -84,6 +88,7 @@ class TestsFlextInfraDetectedProjectKind:
             )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_composition_uses_child_dependency_facts(tmp_path: Path) -> None:
         """An ordinary workspace is governed when its composed child uses FLEXT."""
         u.Tests.write_native_resolution_project(tmp_path, "ordinary-workspace")
@@ -103,6 +108,7 @@ class TestsFlextInfraDetectedProjectKind:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_distinct_native_upstream_preserves_fork_governance(tmp_path: Path) -> None:
         """A third-party fork is proven by its actual native upstream identity."""
         u.Tests.write_native_resolution_project(tmp_path, "upstream-project")
@@ -215,6 +221,7 @@ class TestsFlextInfraDetectedProjectKind:
         tm.that(outside.read_text(encoding=c.DEFAULT_ENCODING), eq="external\n")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_native_text_retirement_publishes_once_and_preserves_other_fields(
         tmp_path: Path,
     ) -> None:

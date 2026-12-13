@@ -19,6 +19,7 @@ class TestsFlextInfraCodegenMakeVerbContract:
     pytestmark = c.Tests.MARK.slow
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_catalog_help_and_contracts_preserve_files(
         infra_git_repo: Path,
     ) -> None:
@@ -76,6 +77,7 @@ class TestsFlextInfraCodegenMakeVerbContract:
             )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_help_reads_the_unhooked_catalog_once(infra_git_repo: Path) -> None:
         """Plain help should never re-evaluate the project in a second Make."""
         root = infra_git_repo
@@ -116,6 +118,7 @@ class TestsFlextInfraCodegenMakeVerbContract:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("verb", "selector"),
         [
@@ -149,6 +152,7 @@ class TestsFlextInfraCodegenMakeVerbContract:
         tm.that(after, eq=before)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_disabled_selector_keeps_the_verb_executing(tmp_path: Path) -> None:
         """A disabled selector reaches the native environment prerequisite."""
         root, _ = u.Tests.render_make_environment(

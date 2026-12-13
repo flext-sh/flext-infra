@@ -22,6 +22,7 @@ class TestsFlextInfraDeclarationImportConsumers:
     """Keep real external utility behavior, aliases and lexical shadows."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("entrypoint", ["value", "forwarded"])
     def test_ordinary_static_calls_do_not_elect_delegation_descriptors(
         tmp_path: Path,
@@ -61,6 +62,7 @@ class TestsFlextInfraDeclarationImportConsumers:
         tm.ok(u.Cli.atomic_verify_binary_file_states((original,)))
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("binding", ["Service", "c"])
     def test_constants_phase_elects_native_roles_without_inventing_facades(
         tmp_path: Path,
@@ -106,6 +108,7 @@ class TestsFlextInfraDeclarationImportConsumers:
         tm.that((package / c.Infra.CONSTANTS_PY).exists(), eq=False)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("bootstrap_receiver", [False, True])
     def test_explicit_external_source_owner_keeps_consumer_intact(
         tmp_path: Path,
@@ -167,6 +170,7 @@ class TestsFlextInfraDeclarationImportConsumers:
         tm.that((receiver / c.PYPROJECT_FILENAME).exists(), eq=not bootstrap_receiver)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "declaration",
         [

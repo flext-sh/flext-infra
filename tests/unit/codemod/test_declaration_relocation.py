@@ -25,6 +25,7 @@ class TestsFlextInfraDeclarationRelocation:
     """Exercise real Rope bindings and preserve the original source inventory."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_catalog_owner_inside_the_workspace_owns_its_contract(
         tmp_path: Path,
     ) -> None:
@@ -48,6 +49,7 @@ class TestsFlextInfraDeclarationRelocation:
         tm.that(resolved, eq=owner)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("lazy", [False, True])
     @c.Tests.MARK.parametrize("consumer_name", ["_config.py", "_settings.py"])
     def test_settings_imports_do_not_promote_family_payload_to_layer_zero(
@@ -135,6 +137,7 @@ class TestsFlextInfraDeclarationRelocation:
         tm.ok(u.Cli.process_succeeded(result.outcome))
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_own_reexport_rebinds_to_its_real_external_provider(
         tmp_path: Path,
     ) -> None:
@@ -185,6 +188,7 @@ class TestsFlextInfraDeclarationRelocation:
         tm.that(result.stdout.strip(), eq="real-value")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_settings_imports_preserve_external_lazy_package(
         tmp_path: Path,
     ) -> None:
@@ -207,6 +211,7 @@ class TestsFlextInfraDeclarationRelocation:
         tm.that(consumer.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_settings_imports_do_not_evade_illegal_declaration_owners(
         tmp_path: Path,
     ) -> None:
@@ -239,6 +244,7 @@ class TestsFlextInfraDeclarationRelocation:
             tm.that(len(findings), eq=1)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("existing_imports", [False, True])
     def test_move_preserves_payloads_and_is_immutable_idempotent(
         tmp_path: Path,
@@ -340,6 +346,7 @@ class TestsFlextInfraDeclarationRelocation:
         tm.ok(u.Cli.process_succeeded(consumer.outcome))
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("body", "base"),
         [
@@ -374,6 +381,7 @@ class TestsFlextInfraDeclarationRelocation:
         tm.that(planned.value, empty=True)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_cycle_refuses_without_mutation(tmp_path: Path) -> None:
         """Test cycle refuses without mutation."""
         root, sources = TestsFlextInfraDeclarationRelocationSupport.seed(
@@ -393,6 +401,7 @@ class TestsFlextInfraDeclarationRelocation:
             tm.that(path.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_proposed_sources_not_disk_own_the_identity_snapshot(
         tmp_path: Path,
     ) -> None:
@@ -431,6 +440,7 @@ class TestsFlextInfraDeclarationRelocation:
             tm.that(path.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_local_destination_capture_refuses_without_mutation(tmp_path: Path) -> None:
         """Test local destination capture refuses without mutation."""
         root, sources = TestsFlextInfraDeclarationRelocationSupport.seed(tmp_path)
@@ -450,6 +460,7 @@ class TestsFlextInfraDeclarationRelocation:
             tm.that(path.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_quoted_field_dependency_is_transferred(tmp_path: Path) -> None:
         """Test quoted field dependency is transferred.
 
@@ -502,6 +513,7 @@ class TestsFlextInfraDeclarationRelocation:
             del sys.modules[spec.name]
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("dependency", "annotation", "shadow"),
         [

@@ -55,6 +55,7 @@ class TestsFlextInfraCodemodScanCacheContentKey:
         return root, consumer, selection
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_rescan_after_repair_reports_no_stale_finding(
         cls, duplicate_project: Path
     ) -> None:
@@ -82,6 +83,7 @@ class TestsFlextInfraCodemodScanCacheContentKey:
         tm.that(len(after.entries), eq=0)
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_scan_resolves_tools_from_the_invocation_not_the_scanned_root(
         cls, duplicate_project: Path
     ) -> None:
@@ -106,6 +108,7 @@ class TestsFlextInfraCodemodScanCacheContentKey:
         )
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_unchanged_rescan_hits_and_one_change_rescans_one_source(
         cls, duplicate_project: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:

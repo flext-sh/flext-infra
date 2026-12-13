@@ -25,12 +25,14 @@ class TestsFlextInfraPytestFailClosedConfig:
 
     @staticmethod
     @c.Tests.MARK.asyncio
+    @c.Tests.MARK.slow
     async def test_declared_async_provider_executes_coroutines() -> None:
         """Exercise the installed provider rather than merely registering a marker."""
         await asyncio.sleep(0)
         tm.ok(asyncio.current_task() is not None)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_phase_replaces_stale_collection_and_warning_policy(
         tmp_path: Path,
     ) -> None:

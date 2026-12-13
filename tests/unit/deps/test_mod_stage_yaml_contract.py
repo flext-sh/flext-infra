@@ -16,6 +16,7 @@ class TestsFlextInfraModStageYamlContract:
     """Exercise the real layered YAML loader without weakening strict values."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_packaged_stage_arrays_keep_their_declared_selections(
         tmp_path: Path,
     ) -> None:
@@ -28,6 +29,7 @@ class TestsFlextInfraModStageYamlContract:
             tm.that(type(stage.select), eq=tuple)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("field", ["shapes", "select"])
     @c.Tests.MARK.parametrize("value", ["not-an-array", 1])
     def test_non_array_stage_selections_remain_invalid(

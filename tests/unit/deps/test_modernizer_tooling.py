@@ -49,6 +49,7 @@ class TestsFlextInfraDepsModernizerTooling:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_native_settings_yaml_pairs_validate_as_tuples(
         tool_config_document: p.Infra.ToolConfigDocument,
     ) -> None:
@@ -64,6 +65,7 @@ class TestsFlextInfraDepsModernizerTooling:
                 tm.that(type(pair), eq=tuple)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("table", "key", "value"),
         [
@@ -95,6 +97,7 @@ class TestsFlextInfraDepsModernizerTooling:
         tm.fail(u.Infra.load_tooling_inputs(root), has="Local stub")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_stub_options_cannot_be_claimed_by_derived_settings(
         tool_config_document: p.Infra.ToolConfigDocument,
     ) -> None:
@@ -115,6 +118,7 @@ class TestsFlextInfraDepsModernizerTooling:
             m.Infra.ToolConfigDocument.model_validate(payload)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "path", ["typings/vendor", "vendor-stubs", "stubs", "src/site-packages/stubs"]
     )
@@ -147,6 +151,7 @@ class TestsFlextInfraDepsModernizerTooling:
         tm.fail(u.Infra.load_tooling_inputs(root), has="Local stub search roots")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_source_paths_and_installed_dependency_typing_are_preserved(
         tmp_path: Path,
         tool_config_document: p.Infra.ToolConfigDocument,
@@ -183,6 +188,7 @@ class TestsFlextInfraDepsModernizerTooling:
         tm.that(dict(validated.settings["pyrefly"])["search-path"], eq=paths)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("relative_to_project", [False, True])
     def test_member_tooling_paths_use_elected_root_not_process_cwd(
         tmp_path: Path,
@@ -229,6 +235,7 @@ class TestsFlextInfraDepsModernizerTooling:
             tm.fail(loaded, has="Local stub search roots")
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "pair",
         [[], ["option"], ["option", True, False], [1, True], ["", True], "ab"],
@@ -246,6 +253,7 @@ class TestsFlextInfraDepsModernizerTooling:
             _ = m.Infra.ToolConfigDocument.model_validate(payload)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_native_tool_configurations_round_trip_without_mutating_policy(
         tool_config_document: p.Infra.ToolConfigDocument,
     ) -> None:
@@ -275,6 +283,7 @@ class TestsFlextInfraDepsModernizerTooling:
         tm.that(tool_config_document.settings, eq=original)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_native_tooling_render_keeps_caller_nested_tables_unchanged() -> None:
         """Missing output tables never become mutations of the caller's tree."""
         options: Mapping[str, t.JsonMapping] = {
@@ -306,6 +315,7 @@ class TestsFlextInfraDepsModernizerTooling:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_native_markdown_render_does_not_mutate_the_shared_policy(
         tool_config_document: p.Infra.ToolConfigDocument,
     ) -> None:
@@ -323,6 +333,7 @@ class TestsFlextInfraDepsModernizerTooling:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_native_tool_configuration_rejects_an_undeclared_root(
         tool_config_document: p.Infra.ToolConfigDocument,
     ) -> None:
@@ -523,6 +534,7 @@ class TestsFlextInfraDepsModernizerTooling:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_typecheck_policy_keeps_tracked_surfaces_visible(
         tool_config_document: p.Infra.ToolConfigDocument,
     ) -> None:
@@ -565,6 +577,7 @@ class TestsFlextInfraDepsModernizerTooling:
             eq=True,
         )
 
+    @c.Tests.MARK.slow
     def test_ruff_phase_sets_expected_state(
         self,
         tmp_path: Path,
@@ -700,6 +713,7 @@ class TestsFlextInfraDepsModernizerTooling:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_project_cannot_declare_its_own_ruff_exemption(
         tmp_path: Path,
     ) -> None:

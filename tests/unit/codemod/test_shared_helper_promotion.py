@@ -139,6 +139,7 @@ class TestsFlextInfraSharedHelperPromotion:
             encoding="utf-8",
         )
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("reexport", [False, True])
     @c.Tests.MARK.parametrize("quoted_only", [False, True])
     @c.Tests.MARK.parametrize("lexical_collision", [False, True])
@@ -266,6 +267,7 @@ class TestsFlextInfraSharedHelperPromotion:
         tm.that(self._run(root, identity), eq="shared behavior")
         tm.ok(source.exists())
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("test_case", [False, True])
     def test_unused_helpers_and_real_test_cases_keep_their_declared_owner(
         self,
@@ -304,6 +306,7 @@ class TestsFlextInfraSharedHelperPromotion:
         for path, original in sources.items():
             tm.that(path.read_text(encoding="utf-8"), eq=original)
 
+    @c.Tests.MARK.slow
     def test_private_support_with_nested_behavior_moves_to_utilities(
         self,
         tmp_path: Path,
@@ -374,6 +377,7 @@ class TestsFlextInfraSharedHelperPromotion:
             eq="shared behavior",
         )
 
+    @c.Tests.MARK.slow
     def test_two_declared_utilities_owners_fail_without_changing_consumers(
         self,
         tmp_path: Path,
@@ -401,6 +405,7 @@ class TestsFlextInfraSharedHelperPromotion:
         for path, original in sources.items():
             tm.that(path.read_text(encoding="utf-8"), eq=original)
 
+    @c.Tests.MARK.slow
     def test_destination_import_of_the_moving_helper_is_replaced(
         self,
         tmp_path: Path,
@@ -445,6 +450,7 @@ class TestsFlextInfraSharedHelperPromotion:
         for path, original in sources.items():
             tm.that(path.read_text(encoding="utf-8"), eq=original)
 
+    @c.Tests.MARK.slow
     def test_destination_homonym_still_rejects_the_move(
         self,
         tmp_path: Path,

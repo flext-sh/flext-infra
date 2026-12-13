@@ -212,6 +212,7 @@ class TestsFlextInfraWorkspaceMemberPropagation:
         status = u.Tests.git_capture(member, "status", "--porcelain").strip()
         return current == u.Tests.integration_branch(member) and not status
 
+    @c.Tests.MARK.slow
     def test_changed_member_gets_one_lane_and_settled_member_nothing(
         self,
         tmp_path: Path,
@@ -263,6 +264,7 @@ class TestsFlextInfraWorkspaceMemberPropagation:
                 ),
             )
 
+    @c.Tests.MARK.slow
     def test_rerun_commits_nothing_new(
         self,
         tmp_path: Path,
@@ -286,6 +288,7 @@ class TestsFlextInfraWorkspaceMemberPropagation:
             tm.that(self._published(tmp_path, self.SETTLED), eq="")
             tm.ok(self._on_clean_base(root / self.CHANGED))
 
+    @c.Tests.MARK.slow
     def test_failing_member_stops_the_run(
         self,
         tmp_path: Path,
@@ -312,6 +315,7 @@ class TestsFlextInfraWorkspaceMemberPropagation:
                 tm.that(self._published(tmp_path, name), eq="")
             tm.fail(gh_log.exists())
 
+    @c.Tests.MARK.slow
     def test_external_consumer_lane_runs_its_own_verbs(
         self,
         tmp_path: Path,

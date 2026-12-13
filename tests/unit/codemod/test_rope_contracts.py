@@ -26,6 +26,7 @@ class TestsFlextInfraRopeContractCatalog:
     """Validate rule ownership, catalogue composition and public export retirement."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_native_source_module_matches_its_runtime_protocol(tmp_path: Path) -> None:
         """The real Rope module satisfies the provider port at runtime."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -46,6 +47,7 @@ class TestsFlextInfraRopeContractCatalog:
         tm.that(isinstance(module, p.Infra.RopeSourceModule), eq=True)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_provider_module_enters_source_binding_collector(tmp_path: Path) -> None:
         """Inventory a real flext-core provider through the typed source port.
 
@@ -99,6 +101,7 @@ class TestsFlextInfraRopeContractCatalog:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("source", "expected"),
         [
@@ -131,6 +134,7 @@ class TestsFlextInfraRopeContractCatalog:
             )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_pydantic_field_facade_transfer_preserves_runtime_and_refuses_conflicts(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
     ) -> None:
@@ -217,6 +221,7 @@ class TestsFlextInfraRopeContractCatalog:
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=updated)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_contract_scope_selects_exact_distribution_module_and_reaches_fixed_point(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
     ) -> None:
@@ -267,6 +272,7 @@ class TestsFlextInfraRopeContractCatalog:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_contract_scope_refuses_noncanonical_or_duplicate_targets() -> None:
         """Scope data is validated before it can widen a Rope planning pass."""
         with u.Tests.raises(m.ValidationError, match="canonical PEP 503"):
@@ -280,6 +286,7 @@ class TestsFlextInfraRopeContractCatalog:
             m.Infra.RopeContractScope(targets=(target, target))
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("operation", ["lower", "upper"])
     def test_semantic_dry_run_validates_the_real_staged_consumer_without_effects(
         tmp_path: Path, operation: str
@@ -339,6 +346,7 @@ class TestsFlextInfraRopeContractCatalog:
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("condition", "typing_guard"),
         [
@@ -381,6 +389,7 @@ class TestsFlextInfraRopeContractCatalog:
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_annotation_owner_preserves_existing_runtime_protocol(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
     ) -> None:
@@ -416,6 +425,7 @@ class TestsFlextInfraRopeContractCatalog:
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("source", "target_owner", "message"),
         [
@@ -481,6 +491,7 @@ class TestsFlextInfraRopeContractCatalog:
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_annotation_owner_catalog_rejects_model_typing() -> None:
         """Model destinations fail at catalogue admission, before Rope planning."""
         with u.Tests.raises(m.ValidationError, match="cannot produce model typing"):
@@ -493,6 +504,7 @@ class TestsFlextInfraRopeContractCatalog:
             )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("pattern", ["p.Cli.${member}", "${receiver}.${member}"])
     def test_annotation_owner_catalog_rejects_unbound_templates(pattern: str) -> None:
         """Protocol templates require scoped source and destination identities."""
@@ -507,6 +519,7 @@ class TestsFlextInfraRopeContractCatalog:
             )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_catalog_phases_roundtrip_and_reject_unknown_values(
         tmp_path: Path,
     ) -> None:
@@ -531,6 +544,7 @@ class TestsFlextInfraRopeContractCatalog:
                 m.Infra.RopeContractRule.model_validate(payload)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("field", ["operation", "phase", "scope_kinds"])
     def test_python_rules_reject_document_tokens_without_ingress_context(
         field: str,
@@ -553,6 +567,7 @@ class TestsFlextInfraRopeContractCatalog:
             m.Infra.RopeContractRule.model_validate(payload)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_repository_overlay_composes_after_packaged_rules(
         tmp_path: Path,
     ) -> None:
@@ -575,6 +590,7 @@ class TestsFlextInfraRopeContractCatalog:
         tm.that(loaded[-1].owner_root, eq=tmp_path.resolve())
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_workspace_loads_only_declared_member_overlays(tmp_path: Path) -> None:
         """One workspace catalogue discovers member policy without directory sweeps."""
         packaged = tuple(rule.id for rule in u.Infra.declared_contract_rules(tmp_path))
@@ -605,6 +621,7 @@ class TestsFlextInfraRopeContractCatalog:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_repository_overlay_cannot_redeclare_a_packaged_rule(
         tmp_path: Path,
     ) -> None:
@@ -634,6 +651,7 @@ class TestsFlextInfraRopeContractCatalog:
         tm.that(message, has=str(overlay))
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("asynchronous", [False, True])
     @c.Tests.MARK.parametrize(
         "rejected", ["", "callback", "prototype", "snapshot", "default", "decorator"]
@@ -805,6 +823,7 @@ class TestsFlextInfraRopeConstructorContracts:
     """Preserve constructor targets, injected ports and native adapter behavior."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("readonly", [False, True])
     @c.Tests.MARK.parametrize("chained", [False, True])
     def test_constructor_target_preserves_arguments_and_noncall_references(
@@ -890,6 +909,7 @@ class TestsFlextInfraRopeConstructorContracts:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_constructor_missing_port_proof_rejects_expanded_keywords(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
     ) -> None:
@@ -916,6 +936,7 @@ class TestsFlextInfraRopeConstructorContracts:
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "rope_contract_consumer",
         u.Tests.contract_rule_targets("pydantic-adapter-construction"),
@@ -945,6 +966,7 @@ class TestsFlextInfraRopeTypePositionContracts:
     """Distinguish quoted type references from Literal and Annotated payload data."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "rope_contract_consumer",
         u.Tests.contract_rule_targets("pydantic-empty-factory"),
@@ -980,6 +1002,7 @@ class TestsFlextInfraRopeTypePositionContracts:
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "rope_contract_consumer",
         u.Tests.contract_rule_targets("pydantic-annotated-empty-factory"),
@@ -1011,6 +1034,7 @@ class TestsFlextInfraRopeLoggingContracts:
     """Preserve logger identity, emission contracts and CLI diagnostic effects."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("declaration", "factory"),
         [
@@ -1088,6 +1112,7 @@ class TestsFlextInfraRopeLoggingContracts:
         tm.fail(declaration in updated)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "source",
         [
@@ -1183,6 +1208,7 @@ class TestsFlextInfraRopeLoggingContracts:
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "emission",
         [
@@ -1219,6 +1245,7 @@ class TestsFlextInfraRopeLoggingContracts:
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("factory_arguments", ["'contract.bound'", ""])
     def test_structlog_bound_context_and_stdout_are_not_collapsed(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, t.Infra.RopeSourcePath],
@@ -1277,6 +1304,7 @@ class TestsFlextInfraRopeLoggingContracts:
             handler.close()
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("implementation", ["_native_logging", "moved_logging"])
     def test_factory_contract_keeps_only_the_native_backend_unrewritten(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, t.Infra.RopeSourcePath],
@@ -1337,6 +1365,7 @@ class TestsFlextInfraRopeLoggingContracts:
         tm.that(edits[0].updated_source, contains="u.fetch_logger('consumer.backend')")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_logging_factory_keeps_live_imports_and_a_richer_utilities_facade(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, t.Infra.RopeSourcePath],
     ) -> None:
@@ -1368,6 +1397,7 @@ class TestsFlextInfraRopeLoggingContracts:
         tm.fail("from flext_core import u" in updated)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_logging_factory_refuses_a_shadowed_destination(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, t.Infra.RopeSourcePath],
     ) -> None:
@@ -1391,6 +1421,7 @@ class TestsFlextInfraRopeLoggingContracts:
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("literal", [True, False])
     def test_cli_result_error_retires_only_literal_verbose_flags(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, t.Infra.RopeSourcePath],
@@ -1456,6 +1487,7 @@ class TestsFlextInfraRopeLoggingContracts:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("expression", ["detail()", "settings.verbose", "verbose"])
     def test_cli_result_error_never_discards_authored_argument_evaluation(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, t.Infra.RopeSourcePath],
@@ -1484,6 +1516,7 @@ class TestsFlextInfraRopeExportRetirement:
     """Retire one runtime alias export through its native source region."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("source", "expected"),
         [
@@ -1515,6 +1548,7 @@ class TestsFlextInfraRopeExportRetirement:
             tm.that(u.Infra.remove_runtime_alias_export(module, alias="u"), eq=expected)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "source",
         [
@@ -1540,6 +1574,7 @@ class TestsFlextInfraRopeExportRetirement:
                 u.Infra.remove_runtime_alias_export(module, alias="u")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_export_retirement_keeps_an_explicit_empty_literal(tmp_path: Path) -> None:
         """Empty literal exports stay explicit, so unrelated statements stay intact."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)

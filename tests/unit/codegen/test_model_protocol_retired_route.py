@@ -17,6 +17,7 @@ class TestsModelProtocolRetiredRoute:
     """Route election when the projection retires a same-named authored port."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_retired_authored_protocol_never_owns_a_projected_annotation(
         tmp_path: Path,
     ) -> None:

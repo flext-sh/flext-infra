@@ -18,6 +18,7 @@ class TestsFlextInfraProtocolPublicRoutes:
     """Exercise complete published paths through the public census entrypoint."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_deep_routes_aliases_and_cycles(
         tmp_path: Path, native_consumer: p.Tests.NativeConsumer
     ) -> None:

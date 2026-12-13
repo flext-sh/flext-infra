@@ -18,6 +18,7 @@ class TestsFlextInfraProjectRuffArtifacts:
     """The real project configuration loader rejects retired Ruff catalogs."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "pattern", ["src/**", "tests/**", "scripts/**", "examples/**"]
     )

@@ -61,6 +61,7 @@ class TestsFlextInfraEnforcementCatalogGate:
         }
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_packaged_owners_derive_a_valid_catalog() -> None:
         """Every packaged claim is unique per owner and has an active owner."""
         catalog = tm.ok(u.Infra.enforcement_catalog())
@@ -91,6 +92,7 @@ class TestsFlextInfraEnforcementCatalogGate:
         tm.that(execution.issues, length=0)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_active_rule_claim_enters_the_catalog(tmp_path: Path) -> None:
         """A claim in an active rule's metadata is part of the derived catalog."""
         cls = TestsFlextInfraEnforcementCatalogGate
@@ -106,6 +108,7 @@ class TestsFlextInfraEnforcementCatalogGate:
         tm.that(("ENFORCE-900", "fixture-active", True) in claimed, eq=True)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_repeated_claim_fails_as_duplicate(tmp_path: Path) -> None:
         """An owner that claims the same law twice fails the derivation."""
         cls = TestsFlextInfraEnforcementCatalogGate
@@ -118,6 +121,7 @@ class TestsFlextInfraEnforcementCatalogGate:
         tm.that(error, has="claims it twice")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_claim_of_disabled_owner_fails_as_orphan(tmp_path: Path) -> None:
         """A law claimed only by a switched-off rule has no active owner."""
         cls = TestsFlextInfraEnforcementCatalogGate
@@ -137,6 +141,7 @@ class TestsFlextInfraEnforcementCatalogGate:
         tm.that(error, has="orphan")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_fix_rule_without_a_law_fails_with_its_id(tmp_path: Path) -> None:
         """A fix-bearing rule that claims no law exceeds the declared count."""
         cls = TestsFlextInfraEnforcementCatalogGate
@@ -153,6 +158,7 @@ class TestsFlextInfraEnforcementCatalogGate:
         tm.that(error, has="catalog produced 1")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_fix_rule_claiming_a_law_derives_the_catalog(tmp_path: Path) -> None:
         """A fix-bearing rule that claims its law leaves nothing unclaimed."""
         cls = TestsFlextInfraEnforcementCatalogGate
@@ -165,6 +171,7 @@ class TestsFlextInfraEnforcementCatalogGate:
         tm.that(owners, eq={"fixture-claimed-fix"})
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_accessor_prefix_util_projects_the_tooling_policy(
         tmp_path: Path,
     ) -> None:

@@ -20,6 +20,7 @@ class TestsFlextInfraCheckReportProgress:
     """Observe real native receipts and interrupted aggregate reports."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("include_security", [False, True])
     def test_failed_prerequisite_keeps_only_applicable_gates_pending(
         tmp_path: Path,

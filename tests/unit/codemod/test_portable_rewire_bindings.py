@@ -29,6 +29,7 @@ class TestsFlextInfraPortableBindingRewire:
     """Retired supplier modules do not prevent independent consumer rewiring."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "binding",
         [

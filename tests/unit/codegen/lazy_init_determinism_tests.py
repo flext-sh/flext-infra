@@ -21,6 +21,7 @@ class TestsFlextInfraLazyInitDeterminism:
     """
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_rendered_lazy_map_keys_are_canonically_ordered(
         tmp_path: Path,
     ) -> None:

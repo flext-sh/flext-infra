@@ -15,6 +15,7 @@ class TestsFlextInfraCodemodGeneratedModuleUtility:
     """A rule matching ``generated-module`` reaches generated files only."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_generated_module_utility_selects_only_generator_projections(
         tmp_path: Path,
     ) -> None:

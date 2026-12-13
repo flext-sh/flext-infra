@@ -145,6 +145,7 @@ class TestsFlextInfraLazyInitRuntime:
                 tm.ok(bool(u.Infra.public_export_names_source(native)))
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("immutable_name", ["MappingProxyType", "Immutable"])
     @c.Tests.MARK.parametrize(
         ("declarations", "mapping_argument"),
@@ -254,6 +255,7 @@ class TestsFlextInfraLazyInitRuntime:
         tm.that(u.Cli.process_succeeded(result.outcome), eq=True, msg=result.stderr)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("source", "expected"),
         [
@@ -295,6 +297,7 @@ class TestsFlextInfraLazyInitRuntime:
             )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_parent_drops_removed_child_from_its_lazy_map(tmp_path: Path) -> None:
         """A retired child initializer is deleted and leaves the parent exports."""
         repository, package = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -322,6 +325,7 @@ class TestsFlextInfraLazyInitRuntime:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "ownership",
         [
@@ -454,6 +458,7 @@ class TestsFlextInfraLazyInitRuntime:
         tm.that(u.Tests.run_lazy_init(repository), eq=0)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_upstream_attribute_base_stays_inherited(tmp_path: Path) -> None:
         """A namespace base reached through an installed upstream class is kept.
 
@@ -483,6 +488,7 @@ class TestsFlextInfraLazyInitRuntime:
         tm.that(rendered, has="FlextTestsModels.Tests")
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("family", ["c", "m"])
     def test_competing_declared_publishers_keep_their_exact_diagnostic(
         tmp_path: Path, family: Literal["c", "m"]
@@ -512,6 +518,7 @@ class TestsFlextInfraLazyInitRuntime:
             )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_explicit_hook_exports_follow_their_source_declaration(
         tmp_path: Path,
     ) -> None:

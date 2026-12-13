@@ -18,6 +18,7 @@ class TestsFlextInfraDeclarationPayload:
     """Exercise semantic identity and inherited declarations without source parsing."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_same_named_declarations_use_captured_occurrence(
         declaration_workspace: tuple[Path, Path],
     ) -> None:
@@ -56,6 +57,7 @@ class TestsFlextInfraDeclarationPayload:
         tm.that(path.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("definition", "accepted"),
         [
@@ -370,6 +372,7 @@ class TestsFlextInfraDeclarationPayload:
         tm.that(path.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("definition", "accepted"),
         [

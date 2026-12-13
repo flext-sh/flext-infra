@@ -95,6 +95,7 @@ class TestsSemanticExecutionRoles:
             )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "flags", [("-I",), ("-S",), ("-I", "-S"), ("-I", "-S", "-P")]
     )
@@ -112,6 +113,7 @@ class TestsSemanticExecutionRoles:
             )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_isolated_role_derives_the_native_interpreter_contract() -> None:
         """The actual producer gets both Python isolation/no-site protocol flags."""
         execution = m.Cli.PythonScriptExecution(

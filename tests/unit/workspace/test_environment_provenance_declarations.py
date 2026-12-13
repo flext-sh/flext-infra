@@ -23,6 +23,7 @@ pytestmark = c.Tests.MARK.slow
 class TestsFlextInfraWorkspaceEnvironmentProvenanceDeclarations:
     """Prove declaration, alias and descriptor identity against physical sources."""
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "layout", ["package", "namespace", "multiple", "hatch-sources"]
     )

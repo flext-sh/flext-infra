@@ -19,6 +19,7 @@ class TestsFlextInfraRenamePreflight:
     """Observe real native rename events without replacing publication owners."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("enum_value", [False, True])
     def test_target_override_rejects_the_campaign_before_text_publication(
         mod_workspace: Path,
@@ -64,6 +65,7 @@ class TestsFlextInfraRenamePreflight:
         tm.that(guide.read_text(), eq="Old\n")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_invalid_docstring_replacement_has_no_publication(
         mod_workspace: Path,
     ) -> None:

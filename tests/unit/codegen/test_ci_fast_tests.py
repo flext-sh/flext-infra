@@ -20,6 +20,7 @@ class TestsFlextInfraCiFastTests:
         / "src/flext_infra/templates/project/base/.github/workflows/ci.yml.j2"
     )
 
+    @c.Tests.MARK.slow
     def test_ci_approves_setup_check_and_tests_in_order(self) -> None:
         """Operator decision 2026-11-22: CI always runs the fast tests."""
         spec = u.CodegenTestSupport.Ci.workflow_spec(

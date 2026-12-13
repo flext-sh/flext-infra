@@ -29,6 +29,7 @@ class TestsFlextInfraWorkspaceChecker:
             yield
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_init_creates_instance(
         tmp_path: Path,
     ) -> None:
@@ -39,6 +40,7 @@ class TestsFlextInfraWorkspaceChecker:
         tm.that(checker, none=False)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_init_with_custom_repository_root(
         tmp_path: Path,
     ) -> None:
@@ -49,6 +51,7 @@ class TestsFlextInfraWorkspaceChecker:
         tm.that(checker, none=False)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_execute_returns_failure(
         tmp_path: Path,
     ) -> None:
@@ -63,6 +66,7 @@ class TestsFlextInfraWorkspaceChecker:
         tm.that(result.error, has="Use execute_command() directly")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_cli_returns_error_without_discovered_projects(
         tmp_path: Path,
     ) -> None:
@@ -76,6 +80,7 @@ class TestsFlextInfraWorkspaceChecker:
         tm.that(exit_code, eq=1)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_cli_requires_explicit_member_selection(tmp_path: Path) -> None:
         """An omitted selection checks only the repository root."""
         project_dir = u.Tests.mk_project(
@@ -131,6 +136,7 @@ class TestsFlextInfraWorkspaceChecker:
         tm.that(selected_exit_code, eq=0)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_resolve_gates_with_valid_gates(tmp_path: Path) -> None:
         """Test that resolve_gates normalizes valid gate names."""
         result = FlextInfraWorkspaceChecker(repository_root=tmp_path).resolve_gates([
@@ -141,6 +147,7 @@ class TestsFlextInfraWorkspaceChecker:
         tm.ok(result, eq=["lint", "pyrefly", "format"])
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_resolve_gates_rejects_a_repeated_gate(tmp_path: Path) -> None:
         """A gate named twice is an operator mistake, not something to absorb.
 
@@ -157,6 +164,7 @@ class TestsFlextInfraWorkspaceChecker:
         tm.that(result.error, has="duplicate gate 'lint'")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_resolve_gates_with_invalid_gate(tmp_path: Path) -> None:
         """Test that resolve_gates fails on invalid gate name."""
         result = FlextInfraWorkspaceChecker(repository_root=tmp_path).resolve_gates([
@@ -165,6 +173,7 @@ class TestsFlextInfraWorkspaceChecker:
         tm.fail(result)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_run_projects_creates_reports_dir(
         tmp_path: Path,
     ) -> None:
@@ -187,6 +196,7 @@ class TestsFlextInfraWorkspaceChecker:
         tm.ok(reports_dir.exists())
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_lint_returns_gate_result(
         tmp_path: Path,
     ) -> None:
@@ -206,6 +216,7 @@ class TestsFlextInfraWorkspaceChecker:
         tm.ok(result)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_format_returns_gate_result(
         tmp_path: Path,
     ) -> None:

@@ -338,6 +338,7 @@ class TestsFlextInfraCodegenCandidateBootstrap:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_current_repository_is_a_valid_relative_bootstrap_target() -> None:
         """Self recovery remains relative while invalid path inputs fail."""
         target = m.Infra.CandidateBootstrapTargetSpec.model_validate({
@@ -353,6 +354,7 @@ class TestsFlextInfraCodegenCandidateBootstrap:
                 })
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_empty_campaign_fails_loud(tmp_path: Path) -> None:
         """An empty typed list cannot produce a green no-op bootstrap.
 

@@ -74,6 +74,7 @@ class TestsFlextInfraGenRespectsInvocationScope:
             current = None
         return bodies
 
+    @c.Tests.MARK.slow
     def test_no_recipe_mixes_project_and_repository_roots(
         self,
         rendered_makefile: str,
@@ -100,6 +101,7 @@ class TestsFlextInfraGenRespectsInvocationScope:
         tm.that(project_scoped, has="_builtin_gen_all")
         tm.that(mixed, eq={})
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("members", [(), (_MEMBER,)])
     def test_gen_has_one_codegen_owner(
         self, tmp_path: Path, members: t.StrTuple

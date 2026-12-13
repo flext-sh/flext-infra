@@ -74,6 +74,7 @@ class TestsFlextInfraReadonlyNamespaceContract:
         return m.Infra.GateContext(repository_root=project, reports_dir=reports)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("write_branch", [False, True])
     def test_real_checker_proves_producer_compatibility_and_readonly_assignment(
         semantic_checker_context: p.Infra.GateContext, *, write_branch: bool
@@ -103,6 +104,7 @@ class TestsFlextInfraReadonlyNamespaceContract:
             tm.ok(any("read-only" in issue.message.lower() for issue in checked.issues))
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_protocol_getter_names_block_the_lint_gate(
         tmp_path: Path,
     ) -> None:

@@ -53,6 +53,7 @@ class TestsFlextInfraRepositoryBeadsIdentity:
         }
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_loads_typed_beads_identity_from_the_repository_itself(
         tmp_path: Path,
     ) -> None:
@@ -87,6 +88,7 @@ class TestsFlextInfraRepositoryBeadsIdentity:
         )
         tm.that(workspace.beads, eq=beads)
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "missing_field",
         ["version", "workspace", "database", "issue_prefix"],
@@ -106,6 +108,7 @@ class TestsFlextInfraRepositoryBeadsIdentity:
 
         tm.fail(result, has=missing_field)
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("field", "invalid_value"),
         [
@@ -138,6 +141,7 @@ class TestsFlextInfraRepositoryBeadsIdentity:
         tm.fail(result, has=field)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_workspace_members_inherit_a_single_ledger_identity(
         tmp_path: Path,
     ) -> None:

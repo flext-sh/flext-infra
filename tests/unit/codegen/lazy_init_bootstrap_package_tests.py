@@ -106,6 +106,7 @@ class TestsFlextInfraLazyInitBootstrapPackage:
         tm.that(output.stdout, has="declared bootstrap exports resolved")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_bootstrap_root_publishes_helpers_outside_lazy_mapping(
         tmp_path: Path,
     ) -> None:

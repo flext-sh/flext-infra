@@ -108,6 +108,7 @@ class TestsFlextInfraMiseLockPublish:
         )
         (root / "Makefile").write_text(recipe, encoding=c.DEFAULT_ENCODING)
 
+    @c.Tests.MARK.slow
     def test_identical_member_receives_root_lock_and_differing_resolves(
         self,
         tmp_path: Path,
@@ -140,6 +141,7 @@ class TestsFlextInfraMiseLockPublish:
         staged = tmp_path.rglob(f".{c.Infra.MISE_LOCK_FILENAME}.publish.*")
         tm.that(list(staged), empty=True)
 
+    @c.Tests.MARK.slow
     def test_publication_honors_git_boolean_without_touching_excluded_lock(
         self, tmp_path: Path
     ) -> None:
@@ -181,6 +183,7 @@ class TestsFlextInfraMiseLockPublish:
             eq=self.PRIOR_LOCK,
         )
 
+    @c.Tests.MARK.slow
     def test_failed_member_resolution_preserves_its_prior_lock(
         self,
         tmp_path: Path,

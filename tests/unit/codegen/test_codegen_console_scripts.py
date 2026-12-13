@@ -18,6 +18,7 @@ class TestsFlextInfraCodegenConsoleScripts:
     """The pyproject surface publishes every declared console script."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_declared_console_scripts_render_beside_the_default_script(
         tmp_path: Path,
     ) -> None:
@@ -71,6 +72,7 @@ class TestsFlextInfraCodegenConsoleScripts:
         tm.that(pyproject.read_bytes(), eq=conformed)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_console_script_target_rejects_a_non_entry_point_reference() -> None:
         """A target without module:attribute shape fails model validation."""
         with u.Tests.raises(m.ValidationError):

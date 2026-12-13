@@ -68,6 +68,7 @@ class TestsFlextInfraModelAliasRetirement:
         }
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("export_usage", [None, False, True])
     def test_public_planner_rewires_aliases_annotations_and_runtime_identity(
         tmp_path: Path,
@@ -155,6 +156,7 @@ class TestsFlextInfraModelAliasRetirement:
         )
         tm.ok(u.Cli.process_succeeded(result.outcome))
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "consumer",
         [
@@ -188,6 +190,7 @@ class TestsFlextInfraModelAliasRetirement:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_real_utility_behavior_is_not_an_alias_namespace(tmp_path: Path) -> None:
         """A method makes a utility owner legitimate, even beside model aliases."""
         root, original = TestsFlextInfraModelAliasRetirement._workspace(

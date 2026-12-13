@@ -17,6 +17,7 @@ class TestsFlextInfraModelsCodegenCensus:
     """Violation pattern and census report model contracts."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_named_groups_present() -> None:
         """Test named groups present."""
         match = c.Infra.VIOLATION_PATTERN.match(
@@ -27,6 +28,7 @@ class TestsFlextInfraModelsCodegenCensus:
             tm.that(set(match.groupdict()), eq={"rule", "module", "line", "message"})
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_model_fields() -> None:
         """Test model fields."""
         v = m.Infra.CensusViolation(
@@ -43,6 +45,7 @@ class TestsFlextInfraModelsCodegenCensus:
         tm.ok(v.fixable)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_empty_report() -> None:
         """Test empty report."""
         report = m.Infra.CensusReport(
@@ -57,6 +60,7 @@ class TestsFlextInfraModelsCodegenCensus:
         tm.that(report.violations, empty=True)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_report_with_mixed_violations() -> None:
         """Test report with mixed violations."""
         violations = [
@@ -92,6 +96,7 @@ class TestsFlextInfraModelsCodegenCensus:
         tm.that(report.fixable, eq=2)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_fix_context_factories_keep_accumulation_instance_local() -> None:
         """Fresh factory defaults isolate both violation lists and path sets."""
         first = m.Infra.FixContext()

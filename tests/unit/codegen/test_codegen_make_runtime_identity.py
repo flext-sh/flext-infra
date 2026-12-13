@@ -27,6 +27,7 @@ class TestsFlextInfraCodegenMakeRuntimeIdentity:
     """Host Mise configuration cannot replace a project's resolved executable."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_status_uses_locked_uv_without_loading_host_configuration(
         tmp_path: Path,
     ) -> None:
@@ -80,6 +81,7 @@ class TestsFlextInfraCodegenMakeRuntimeIdentity:
         tm.that(lock.read_bytes(), eq=lock_before)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "profile",
         [c.Infra.MakeProfile.STANDALONE, c.Infra.MakeProfile.WORKSPACE],
@@ -117,6 +119,7 @@ class TestsFlextInfraCodegenMakeRuntimeIdentity:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_activated_verb_never_selects_the_host_direnv(tmp_path: Path) -> None:
         """A public verb activates through the locked direnv, never host PATH."""
         root, _ = u.Tests.render_make_environment(
@@ -154,6 +157,7 @@ class TestsFlextInfraCodegenMakeRuntimeIdentity:
         tm.that(result.stdout, has="locked-direnv-activated")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_status_ignores_a_project_local_mise_override(
         tmp_path: Path,
     ) -> None:
@@ -199,6 +203,7 @@ class TestsFlextInfraCodegenMakeRuntimeIdentity:
         tm.that(lock.read_bytes(), eq=lock_before)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_status_reports_the_first_missing_declared_package(
         tmp_path: Path,
     ) -> None:
@@ -225,6 +230,7 @@ class TestsFlextInfraCodegenMakeRuntimeIdentity:
         tm.that(result.stderr, has=["ModuleNotFoundError", namespace])
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("operational_status", [0, 37])
     def test_nested_runtime_preserves_recipe_failure_and_owned_lock(
         tmp_path: Path, operational_status: int

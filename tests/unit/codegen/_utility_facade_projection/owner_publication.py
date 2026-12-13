@@ -291,6 +291,7 @@ class UtilityFacadeOwnerPublication:
         )
         tm.that(u.Cli.process_succeeded(result.outcome), eq=True, msg=result.stderr)
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("family", ["c", "m", "p", "u"])
     @c.Tests.MARK.parametrize("stale_base", [False, True])
     def test_explicit_class_bindings_preserve_authored_upstream_contract(
@@ -378,6 +379,7 @@ class UtilityFacadeOwnerPublication:
         )
         tm.that(u.Cli.process_succeeded(result.outcome), eq=True, msg=result.stderr)
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("family", ["c", "m", "p", "u"])
     @c.Tests.MARK.parametrize("mode", ["explicit", "aggregate", "generated"])
     def test_publication_selection_preserves_upstream_and_new_components(
@@ -485,6 +487,7 @@ class UtilityFacadeOwnerPublication:
             cwd=root,
         )
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("family", ["c", "t", "p", "m", "u"])
     @c.Tests.MARK.parametrize(
         "invalid",
@@ -552,6 +555,7 @@ class UtilityFacadeOwnerPublication:
             tm.that(projected.count(" import Owner\n"), eq=1)
             tm.that(projected, has="class PublicFacade:\n", lacks="class PublicFacade(")
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("family", ["c", "t", "m", "p", "u"])
     def test_unselected_inherited_sdk_contract_keeps_real_mro(
         self,
@@ -609,6 +613,7 @@ class UtilityFacadeOwnerPublication:
             cwd=root,
         )
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("header", ["plain", "protocol", "commented"])
     def test_long_protocol_owner_bases_are_canonical_before_publication(
         self,
@@ -709,6 +714,7 @@ class UtilityFacadeOwnerPublication:
         )
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
 
+    @c.Tests.MARK.slow
     def test_source_bootstrap_protocol_facade_reuses_canonical_holder_mro(
         self,
         tmp_path: Path,
@@ -775,6 +781,7 @@ class UtilityFacadeOwnerPublication:
             eq=rendered,
         )
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("length_delta", [0, 16])
     @c.Tests.MARK.parametrize("parenthesized", [False, True])
     def test_published_import_width_preserves_mro_and_lazy_exports(

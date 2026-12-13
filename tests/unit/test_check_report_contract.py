@@ -78,6 +78,7 @@ class TestsFlextInfraCheckReportContract:
         ])
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_sarif_report_validates_its_own_emitted_json() -> None:
         """Test sarif report validates its own emitted json."""
         report = m.Infra.SarifReport.model_validate({
@@ -135,6 +136,7 @@ class TestsFlextInfraCheckReportContract:
             })
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_public_check_preserves_native_diagnostic_levels_and_failure(
         tmp_path: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -227,6 +229,7 @@ class TestsFlextInfraCheckReportContract:
             eq=report,
         )
 
+    @c.Tests.MARK.slow
     def test_check_without_apply_leaves_sources_and_reports_findings(
         self,
         tmp_path: Path,
@@ -273,6 +276,7 @@ class TestsFlextInfraCheckReportContract:
             empty=False,
         )
 
+    @c.Tests.MARK.slow
     def test_check_with_apply_is_the_mutating_fix_path(self, tmp_path: Path) -> None:
         """Test check with apply is the mutating fix path."""
         project = self._project(tmp_path)
@@ -283,6 +287,7 @@ class TestsFlextInfraCheckReportContract:
         tm.that(self._sources(project), ne=before)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "invalid",
         ["", "../outside.py", "/outside.py", "./file.py", "a/../file.py", "missing.py"],
@@ -306,6 +311,7 @@ class TestsFlextInfraCheckReportContract:
         tm.fail(reports.exists())
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("parent_link", [False, True])
     def test_file_selection_refuses_symlink_ambiguity(
         tmp_path: Path,
@@ -337,6 +343,7 @@ class TestsFlextInfraCheckReportContract:
         tm.fail(reports.exists())
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("broken", [False, True])
     def test_public_file_check_uses_literal_scope_and_native_verdict(
         tmp_path: Path,
@@ -366,6 +373,7 @@ class TestsFlextInfraCheckReportContract:
         tm.that((selected.read_bytes(), sibling.read_bytes()), eq=before)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("gate", [None, "unregistered-fixture-gate"])
     def test_missing_or_unknown_file_gate_selection_is_not_acceptance(
         tmp_path: Path,
@@ -387,6 +395,7 @@ class TestsFlextInfraCheckReportContract:
         )
         tm.fail(reports.exists())
 
+    @c.Tests.MARK.slow
     def test_file_selection_uses_declared_member_context(
         self,
         tmp_path: Path,
@@ -432,6 +441,7 @@ class TestsFlextInfraCheckReportContract:
         tm.that(selected.read_bytes(), eq=before)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "mode",
         [

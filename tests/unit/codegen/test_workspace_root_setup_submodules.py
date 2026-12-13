@@ -195,6 +195,7 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
         )
         return checkout
 
+    @c.Tests.MARK.slow
     def test_generated_setup_orders_submodules_before_first_uv(
         self,
         tmp_path: Path,
@@ -212,6 +213,7 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
         )
         tm.that(rendered, lacks="systemd-run")
 
+    @c.Tests.MARK.slow
     def test_setup_discovers_an_absent_member_despite_stale_generated_membership(
         self,
         tmp_path: Path,
@@ -240,6 +242,7 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
             eq=(Path("flext-core"),),
         )
 
+    @c.Tests.MARK.slow
     def test_setup_treats_governed_paths_as_literals(self, tmp_path: Path) -> None:
         """A managed path must not select an excluded sibling through Git globbing."""
         workspace = self._create_uninitialized_workspace(
@@ -273,6 +276,7 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
         tm.ok((workspace / literal / c.PYPROJECT_FILENAME).is_file())
         tm.fail((workspace / "flext-core" / c.GIT_DIR_NAME).exists())
 
+    @c.Tests.MARK.slow
     def test_setup_rejects_malformed_management_before_provisioning(
         self,
         tmp_path: Path,
@@ -302,6 +306,7 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
         tm.ok(bool(process.stderr))
         tm.fail((workspace / "flext-core" / c.GIT_DIR_NAME).exists())
 
+    @c.Tests.MARK.slow
     def test_setup_rejects_repeated_management_before_initializing(
         self, tmp_path: Path
     ) -> None:
@@ -327,6 +332,7 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
         tm.that(process.stderr, has="submodule.flext-core.flext-managed")
         tm.fail((workspace / "flext-core" / c.GIT_DIR_NAME).exists())
 
+    @c.Tests.MARK.slow
     def test_make_setup_initializes_once_then_leaves_present_checkout_untouched(
         self,
         tmp_path: Path,
@@ -365,6 +371,7 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
         tm.ok(u.Cli.process_succeeded(process.outcome))
         tm.that(self._git_state(child), eq=("conflict", state[1]))
 
+    @c.Tests.MARK.slow
     def test_setup_moves_a_clean_member_to_its_gitlink_and_refuses_a_dirty_one(
         self,
         tmp_path: Path,
@@ -412,6 +419,7 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
         tm.that(self._git_state(child), eq=("lane", lane_head))
         tm.that((child / "lane.txt").read_text(encoding="utf-8"), eq="unsaved work\n")
 
+    @c.Tests.MARK.slow
     def test_setup_refuses_relocated_git_index(self, tmp_path: Path) -> None:
         """A relocated index is refused before any gitlink is materialized."""
         workspace = self._create_uninitialized_workspace(
@@ -430,6 +438,7 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
         tm.that(process.stderr, has="relocated Git index")
         tm.fail((workspace / "flext-core" / c.GIT_DIR_NAME).exists())
 
+    @c.Tests.MARK.slow
     def test_missing_submodule_origin_fails_without_materializing_checkout(
         self,
         tmp_path: Path,
@@ -461,6 +470,7 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
         tm.that(process.stdout + process.stderr, lacks=credential)
         tm.fail((workspace / "flext-core" / c.GIT_DIR_NAME).exists())
 
+    @c.Tests.MARK.slow
     def test_setup_environment_provisions_members_before_the_environment(
         self,
         tmp_path: Path,
@@ -492,6 +502,7 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
         tm.fail((workspace / "uv.lock").exists())
         tm.fail((u.Infra.runtime_environment_dir(workspace) / "pyvenv.cfg").is_file())
 
+    @c.Tests.MARK.slow
     def test_unexpected_git_probe_failure_preserves_cause(self, tmp_path: Path) -> None:
         """A failing submodule status probe propagates its own cause and code."""
         workspace = self._create_uninitialized_workspace(

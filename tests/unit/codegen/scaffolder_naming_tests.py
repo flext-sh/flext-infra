@@ -53,6 +53,7 @@ class TestsFlextInfraCodegenScaffolderNaming:
         """Generated topology modules compile and follow the naming contract."""
 
         @staticmethod
+        @c.Tests.MARK.slow
         @c.Tests.MARK.parametrize(
             ("with_all_modules", "validate"),
             [
@@ -129,6 +130,7 @@ class TestsFlextInfraCodegenScaffolderNaming:
             validate(target)
 
         @staticmethod
+        @c.Tests.MARK.slow
         def test_no_prefix_returns_empty_result(tmp_path: Path) -> None:
             """Skip generation when no package prefix is available."""
             project = tmp_path / "empty-project"

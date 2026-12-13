@@ -36,6 +36,7 @@ class TestsFlextInfraPromotedHeaderMigration:
         ])
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_rule_rewrites_every_retired_header_once(
         cls,
         mod_workspace: Path,

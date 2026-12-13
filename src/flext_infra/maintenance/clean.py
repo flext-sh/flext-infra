@@ -53,22 +53,31 @@ class FlextInfraMaintenanceClean(s[int]):
         Returns:
             The number of selected or removed resources.
 
+        Raises:
+            ValueError: When the repository has no native Git source inventory.
+
         """
         inputs = u.Infra.load_codegen_inputs(root).unwrap()
         codegen = inputs.spec
+        sources = u.Infra.git_source_scope_paths(root)
+        if sources is None:
+            msg = f"clean requires the target's native Git source inventory: {root}"
+            raise ValueError(msg)
+        members = tuple(
+            root / member.path
+            for member in u.Infra.git_submodule_declarations(root).unwrap()
+        )
         with u.Cli.file_changes_lock(u.Infra.mutation_lock_path(root).unwrap()):
-            directories, files = self._targets(root, codegen)
-            for directory in directories:
-                self._require_owned(root, directory.root.path, codegen)
+            directories, files = self._targets(root, codegen, sources, members)
+            if directories or files:
                 u.Cli.atomic_verify_binary_file_states(inputs.sources).unwrap()
+            for directory in directories:
                 if self.apply_changes:
                     u.Cli.info(f"clean: remove {directory.root.path.relative_to(root)}")
                     u.Cli.atomic_cleanup_physical_tree_guarded(directory).unwrap()
                 else:
                     u.Cli.info(f"clean: {directory.root.path.relative_to(root)}")
             for file in files:
-                self._require_owned(root, file.path, codegen)
-                u.Cli.atomic_verify_binary_file_states(inputs.sources).unwrap()
                 if self.apply_changes:
                     u.Cli.info(f"clean: remove {file.path.relative_to(root)}")
                     u.Cli.atomic_delete_binary_file_guarded(file).unwrap()
@@ -81,6 +90,8 @@ class FlextInfraMaintenanceClean(s[int]):
         cls,
         root: Path,
         codegen: p.Infra.CodegenConfigSpec,
+        sources: tuple[Path, ...],
+        members: tuple[Path, ...],
     ) -> tuple[
         tuple[p.Cli.AtomicPhysicalTreeManifest, ...],
         tuple[p.Cli.AtomicFileState, ...],
@@ -93,8 +104,6 @@ class FlextInfraMaintenanceClean(s[int]):
         """
         policy = codegen.make.clean
         cls._require_declarations(root, codegen)
-        declarations = u.Infra.git_submodule_declarations(root).unwrap()
-        members = tuple(root / member.path for member in declarations)
         protected = cls._protected_names(codegen)
         excluded = (*codegen.analysis_excluded_dirs, *codegen.source_scan_ignored)
         directories: list[p.Cli.AtomicPhysicalTreeManifest] = []
@@ -124,13 +133,15 @@ class FlextInfraMaintenanceClean(s[int]):
                     fnmatchcase(entry.name, pattern) for pattern in policy.trace_globs
                 )
                 if directory_target:
+                    cls._require_owned(root, path, codegen, sources, members)
                     directories.append(
                         cls._directory_manifest(
                             root, path, entry.kind, members, codegen
                         )
                     )
                 elif file_target:
-                    files.append(cls._file_state(root, path, entry.kind, codegen))
+                    cls._require_owned(root, path, codegen, sources, ())
+                    files.append(cls._file_state(path, entry.kind))
                 elif entry.kind == "directory" and not any(
                     fnmatchcase(entry.name, pattern) for pattern in excluded
                 ):
@@ -182,7 +193,6 @@ class FlextInfraMaintenanceClean(s[int]):
         if kind != "directory":
             msg = f"clean requires a physical disposable directory: {path}"
             raise ValueError(msg)
-        cls._require_owned(root, path, codegen)
         manifest = u.Cli.atomic_inventory_physical_tree(path).unwrap()
         for child in manifest.entries:
             cls._require_runtime_scope(root, child.path, codegen)
@@ -194,10 +204,8 @@ class FlextInfraMaintenanceClean(s[int]):
     @classmethod
     def _file_state(
         cls,
-        root: Path,
         path: Path,
         kind: str,
-        codegen: p.Infra.CodegenConfigSpec,
     ) -> p.Cli.AtomicFileState:
         """Authenticate one disposable regular file and capture its state.
 
@@ -211,7 +219,6 @@ class FlextInfraMaintenanceClean(s[int]):
         if kind != "file":
             msg = f"clean requires a regular disposable file: {path}"
             raise ValueError(msg)
-        cls._require_owned(root, path, codegen)
         return u.Cli.atomic_read_binary_file_state(path, required=True).unwrap()
 
     @staticmethod
@@ -239,6 +246,8 @@ class FlextInfraMaintenanceClean(s[int]):
         root: Path,
         target: Path,
         codegen: p.Infra.CodegenConfigSpec,
+        sources: tuple[Path, ...],
+        members: tuple[Path, ...],
     ) -> None:
         """Refuse source inputs, nested owners, locks and persistent test history.
 
@@ -248,15 +257,10 @@ class FlextInfraMaintenanceClean(s[int]):
 
         """
         cls._require_runtime_scope(root, target, codegen)
-        sources = u.Infra.git_source_scope_paths(root)
-        if sources is None:
-            msg = f"clean requires the target's native Git source inventory: {root}"
-            raise ValueError(msg)
         if any(source == target or source.is_relative_to(target) for source in sources):
             msg = f"clean target contains authored or unpublished source: {target}"
             raise ValueError(msg)
-        declarations = u.Infra.git_submodule_declarations(root).unwrap()
-        if any((root / member.path).is_relative_to(target) for member in declarations):
+        if any(member.is_relative_to(target) for member in members):
             msg = f"clean target contains a declared member: {target}"
             raise ValueError(msg)
 

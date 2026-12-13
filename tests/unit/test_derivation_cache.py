@@ -80,6 +80,7 @@ class TestsFlextInfraDerivationCache:
             u.Infra.derivation_release_identity("demo-dist", path=[str(tmp_path)])
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_key_authenticates_tool_and_configuration_bytes(tmp_path: Path) -> None:
         """Other tool bytes or configuration bytes are another key."""
         documents = tmp_path / "stage"

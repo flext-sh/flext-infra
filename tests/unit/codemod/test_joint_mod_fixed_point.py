@@ -57,6 +57,7 @@ class TestsFlextInfraJointModFixedPoint:
             "    replace: 'marker = dict()'\n",
         ).unwrap()
 
+    @c.Tests.MARK.slow
     def test_semantic_only_findings_are_applied_without_ast_rewrites(
         self,
         mod_workspace: Path,
@@ -83,6 +84,7 @@ class TestsFlextInfraJointModFixedPoint:
         tm.that(self._run(mod_workspace), eq=0)
         tm.that(sample.read_bytes(), eq=first)
 
+    @c.Tests.MARK.slow
     def test_module_end_relocation_closes_the_module_with_all(
         self,
         mod_workspace: Path,
@@ -112,6 +114,7 @@ class TestsFlextInfraJointModFixedPoint:
         tm.that(self._run(mod_workspace), eq=0)
         tm.that(sample.read_text(encoding="utf-8"), eq=first)
 
+    @c.Tests.MARK.slow
     def test_notice_relocation_closes_the_module_docstring(
         self,
         mod_workspace: Path,
@@ -141,6 +144,7 @@ class TestsFlextInfraJointModFixedPoint:
         tm.that(self._run(mod_workspace), eq=0)
         tm.that(sample.read_text(encoding="utf-8"), eq=first)
 
+    @c.Tests.MARK.slow
     def test_text_exposes_ast_work_and_both_converge_idempotently(
         self,
         mod_workspace: Path,
@@ -165,6 +169,7 @@ class TestsFlextInfraJointModFixedPoint:
         tm.that(self._run(mod_workspace), eq=0)
         tm.that(sample.read_bytes(), eq=first)
 
+    @c.Tests.MARK.slow
     def test_cross_phase_cycle_fails_without_a_fixed_point_claim(
         self,
         mod_workspace: Path,
@@ -186,6 +191,7 @@ class TestsFlextInfraJointModFixedPoint:
         tm.that(console, has="cross-phase cycle")
         tm.that(console, lacks="fixed point verified")
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("read_only_option", ["--dry-run", "--check"])
     def test_ast_apply_read_only_preserves_both_physical_sources(
         self,
@@ -238,6 +244,7 @@ class TestsFlextInfraJointModFixedPoint:
         tm.that(console, lacks="mechanical fixed point verified")
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("option", "value"),
         [

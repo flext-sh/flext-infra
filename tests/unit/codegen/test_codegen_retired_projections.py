@@ -19,6 +19,7 @@ class TestsFlextInfraCodegenRetiredProjections:
     """Exercise configured retirement through real plans and publication."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_retirement_evidence_preserves_literal_bytes() -> None:
         """Normalize the collection without changing any evidence payload."""
         evidence = ("  generated marker\nowner line\n", "unmarked legacy payload")
@@ -36,6 +37,7 @@ class TestsFlextInfraCodegenRetiredProjections:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "evidence",
         [
@@ -56,6 +58,7 @@ class TestsFlextInfraCodegenRetiredProjections:
             })
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("content", "expected_retirement"),
         [
@@ -134,6 +137,7 @@ class TestsFlextInfraCodegenRetiredProjections:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("relative_root", [False, True])
     def test_python_retirement_preserves_authored_and_foreign_sources(
         infra_git_repo: Path,

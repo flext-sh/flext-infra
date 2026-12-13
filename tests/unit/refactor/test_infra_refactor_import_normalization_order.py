@@ -50,6 +50,7 @@ class TestsFlextInfraRefactorImportNormalizationOrder(
         }
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_formatter_sorted_module_is_never_rewritten(
         cls, fixture_tree: p.Tests.FixtureTree, tmp_path: Path
     ) -> None:
@@ -66,6 +67,7 @@ class TestsFlextInfraRefactorImportNormalizationOrder(
         tm.ok(normalized, eq=source)
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_unsorted_module_takes_the_formatter_order(
         cls, fixture_tree: p.Tests.FixtureTree, tmp_path: Path
     ) -> None:

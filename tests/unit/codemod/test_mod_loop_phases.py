@@ -136,6 +136,7 @@ class TestsFlextInfraCodemodLoopPhases:
     """Behavior contract for test_mod_loop_phases."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_managed_scanner_keeps_resolution_outside_consumer_cwd(
         tmp_path: Path,
     ) -> None:
@@ -156,6 +157,7 @@ class TestsFlextInfraCodemodLoopPhases:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_namespace_phase_relocates_from_the_loop_scan(
         tmp_path: Path,
     ) -> None:
@@ -202,6 +204,7 @@ class TestsFlextInfraCodemodLoopPhases:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_accessor_phase_renames_only_origin_owned_occurrences(
         tmp_path: Path,
     ) -> None:
@@ -224,6 +227,7 @@ class TestsFlextInfraCodemodLoopPhases:
         tm.that(foreign_source, has=f"def {_SOURCE_NAME}(")
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("callback", [False, True])
     def test_accessor_candidate_closes_declaration_and_consumer(
         tmp_path: Path,
@@ -250,6 +254,7 @@ class TestsFlextInfraCodemodLoopPhases:
         tm.that(foreign.read_bytes(), eq=foreign_before)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("callback", [False, True])
     def test_accessor_rejection_precedes_both_shared_mutations(
         tmp_path: Path,
@@ -278,6 +283,7 @@ class TestsFlextInfraCodemodLoopPhases:
             tm.that(path.read_bytes(), eq=content)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("callback", [False, True])
     def test_protected_accessor_publication_returns_failure(
         tmp_path: Path,

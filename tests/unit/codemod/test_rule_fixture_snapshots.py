@@ -202,6 +202,7 @@ class TestsFlextInfraModRuleFixtureSnapshots:
         tm.that(names, eq=expected)
         tm.that(sample.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("relative_catalog", ["policy", "nested/native/policy"])
     def test_native_snapshots_follow_declared_catalog_root(
         self,
@@ -236,6 +237,7 @@ class TestsFlextInfraModRuleFixtureSnapshots:
             _ = ast.parse(fixed)
         tm.fail((tmp_path / c.Infra.CODEMOD_CONFIG_RELPATH).exists())
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "rule_id",
         [
@@ -499,6 +501,7 @@ class TestsFlextInfraModRuleFixtureSnapshots:
             tm.that(outcome.exit_code, eq=0, msg=outcome.stderr)
             tm.that(outcome.stderr, eq="")
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("collection", ["dict", c.Action.LIST])
     def test_typing_collection_fixes_preserve_runtime_values(
         self,
@@ -753,6 +756,7 @@ class TestsFlextInfraModRuleFixtureSnapshots:
         )
         return package, rule
 
+    @c.Tests.MARK.slow
     def test_selected_rule_preserves_unselected_owner_snapshots(
         self, tmp_path: Path
     ) -> None:
@@ -802,6 +806,7 @@ class TestsFlextInfraModRuleFixtureSnapshots:
         )
         tm.that(snapshot.read_bytes(), eq=before)
 
+    @c.Tests.MARK.slow
     def test_sibling_fixture_drift_never_blocks_a_selected_run(
         self, tmp_path: Path
     ) -> None:
@@ -840,6 +845,7 @@ class TestsFlextInfraModRuleFixtureSnapshots:
             FlextInfraModGateEngine.validate_rule_fixtures(tmp_path, (rule, other)),
         )
 
+    @c.Tests.MARK.slow
     def test_refresh_records_what_verification_then_accepts(
         self,
         tmp_path: Path,
@@ -880,6 +886,7 @@ class TestsFlextInfraModRuleFixtureSnapshots:
             empty=True,
         )
 
+    @c.Tests.MARK.slow
     def test_changed_rule_output_fails_verification_without_rewriting(
         self,
         tmp_path: Path,
@@ -911,6 +918,7 @@ class TestsFlextInfraModRuleFixtureSnapshots:
         tm.that(self._snapshot(tmp_path).read_text(encoding="utf-8"), has="qux(1)")
         tm.ok(FlextInfraModGateEngine.validate_rule_fixtures(tmp_path, (rule,)))
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("residue", ["removed-rule", "deleted-case"])
     def test_snapshot_residue_fails_verification_until_refreshed(
         self,

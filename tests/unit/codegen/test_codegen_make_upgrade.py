@@ -21,6 +21,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
     """Prove only ``upg`` resolves locks and setup preserves native lock inputs."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_help_parses_before_runtime_provisioning(
         generated_make_template: tuple[c.Infra.MakeProfile, Path],
     ) -> None:
@@ -37,6 +38,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
         tm.fail(environment.exists())
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("profile", list(c.Infra.MakeProfile))
     def test_nonexecuting_modes_leave_provisioning_untouched(
         tmp_path: Path,
@@ -107,6 +109,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
                 )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_setup_installs_dependencies_before_invoking_installed_infra(
         generated_make_template: tuple[c.Infra.MakeProfile, Path],
     ) -> None:
@@ -139,6 +142,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
             tm.that(positions, eq=sorted(positions))
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_requirement_repair_relocks_in_the_upgrade_pass(
         generated_make_template: tuple[c.Infra.MakeProfile, Path],
     ) -> None:
@@ -165,6 +169,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
             tm.that(body, lacks="--gate-set upg")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_legacy_lock_target_cannot_dispatch(
         generated_make_template: tuple[c.Infra.MakeProfile, Path],
     ) -> None:
@@ -183,6 +188,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
         tm.fail((project_root / c.Infra.ENVIRONMENT_DIRECTORY).exists())
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_no_generated_verb_prunes_host_wide_mise_tools(
         generated_make_template: tuple[c.Infra.MakeProfile, Path],
     ) -> None:
@@ -206,6 +212,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
         tm.that([line for line in mise_lines if " prune" in line], empty=True)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_environment_prerequisites_resolve_without_running_recipes(
         generated_make_template: tuple[c.Infra.MakeProfile, Path],
     ) -> None:

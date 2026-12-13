@@ -18,6 +18,7 @@ class TestsFlextInfraDocsScopeWorktree:
     """Contract for docs scope classification inside a linked-worktree lane."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_project_scope_uses_declared_name_inside_worktree_lane(
         tmp_path: Path,
     ) -> None:

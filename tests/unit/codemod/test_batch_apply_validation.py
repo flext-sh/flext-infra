@@ -350,6 +350,7 @@ class TestsFlextInfraCodemodBatchApplyValidation:
             tm.ok(service.execute())
             tm.that(sample.read_bytes(), eq=first)
 
+    @c.Tests.MARK.slow
     def test_allows_a_later_rule_enabled_by_a_prior_rewrite(
         self,
         tmp_path: Path,
@@ -360,6 +361,7 @@ class TestsFlextInfraCodemodBatchApplyValidation:
 
         FlextInfraCodemodBatchApply.validate_fix_match(before, after)
 
+    @c.Tests.MARK.slow
     def test_rejects_a_rewrite_that_introduces_its_own_rule_again(
         self,
         tmp_path: Path,
@@ -372,6 +374,7 @@ class TestsFlextInfraCodemodBatchApplyValidation:
             FlextInfraCodemodBatchApply.validate_fix_match(before, after)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_syntax_findings_exclude_engine_only_rules(
         tmp_path: Path,
     ) -> None:

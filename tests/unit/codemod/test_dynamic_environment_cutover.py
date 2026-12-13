@@ -21,6 +21,7 @@ pytestmark = c.Tests.MARK.slow
 class TestsFlextInfraDynamicEnvironmentCutover:
     """Preserve unset, empty, and populated values without default normalization."""
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("declared_owner_present", [False, True])
     def test_declared_settings_owner_is_required_without_legacy_fallback(
         self, tmp_path: Path, *, declared_owner_present: bool
@@ -138,6 +139,7 @@ class TestsFlextInfraDynamicEnvironmentCutover:
                 )
         tm.ok(u.Cli.atomic_verify_binary_file_states((original, before)))
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("value", [None, "", "literal value"])
     @c.Tests.MARK.parametrize("required", [False, True])
     def test_real_settings_consumer_preserves_lookup_contract(
@@ -215,6 +217,7 @@ class TestsFlextInfraDynamicEnvironmentCutover:
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
         tm.that(output.stdout, eq="" if mode == "missing-required" else f"{value!r}\n")
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "access",
         ["os.environ.get('STATIC_KEY')", "os.environ.get(unknown_key)"],

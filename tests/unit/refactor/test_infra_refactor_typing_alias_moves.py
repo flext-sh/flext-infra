@@ -56,6 +56,7 @@ class TestsFlextInfraRefactorInfraRefactorTypingAliasMoves:
         u.Tests.provision_checkout(project_root)
         return (project_root, package_root)
 
+    @c.Tests.MARK.slow
     def test_rewrite_manual_protocol_violations_uses_public_runtime_api(
         self,
         tmp_path: Path,
@@ -109,6 +110,7 @@ class TestsFlextInfraRefactorInfraRefactorTypingAliasMoves:
         tm.that(protocols_text, has="class External(Protocol):")
         tm.that(self._non_module_files(package_root), eq=())
 
+    @c.Tests.MARK.slow
     def test_rewrite_manual_typing_alias_violations_uses_public_runtime_api(
         self,
         tmp_path: Path,
@@ -153,6 +155,7 @@ class TestsFlextInfraRefactorInfraRefactorTypingAliasMoves:
         )
         tm.that(self._non_module_files(package_root), eq=())
 
+    @c.Tests.MARK.slow
     def test_typing_alias_move_keeps_class_publications_pep613(
         self,
         tmp_path: Path,
@@ -191,6 +194,7 @@ class TestsFlextInfraRefactorInfraRefactorTypingAliasMoves:
         tm.that(typings_text, lacks="type Published")
         tm.that(typings_text, has="type Payload = dict[str, int]")
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "declaration",
         [
@@ -261,6 +265,7 @@ class TestsFlextInfraRefactorInfraRefactorTypingAliasMoves:
         for path, source in sources.items():
             tm.that(path.read_text(encoding="utf-8"), eq=source)
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("existing_target", [False, True])
     def test_typing_alias_cutover_preserves_all_consumer_bindings(
         self,
@@ -326,6 +331,7 @@ class TestsFlextInfraRefactorInfraRefactorTypingAliasMoves:
             eq=["True"] * 9,
         )
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("ambiguous_binding", [False, True])
     def test_rejected_typing_alias_cutover_restores_every_source(
         self,
@@ -367,6 +373,7 @@ class TestsFlextInfraRefactorInfraRefactorTypingAliasMoves:
         for path, source in originals.items():
             tm.that(path.read_text(encoding="utf-8"), eq=source)
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "consumer_source",
         [
@@ -424,6 +431,7 @@ class TestsFlextInfraRefactorInfraRefactorTypingAliasMoves:
         tm.that(consumer.read_text(encoding="utf-8"), eq=consumer_source)
         tm.fail(package.joinpath("typings.py").exists())
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("exposes_alias", [False, True])
     def test_ancestor_star_import_uses_selected_export_identity(
         self,
@@ -471,6 +479,7 @@ class TestsFlextInfraRefactorInfraRefactorTypingAliasMoves:
         tm.that(consumer.read_text(encoding="utf-8"), eq=original)
         tm.fail(package.joinpath("typings.py").exists())
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("separator", ["\u2028", "\u2029", "\f"])
     def test_typing_alias_plan_preserves_physical_lines_and_import_comments(
         self,
@@ -523,6 +532,7 @@ class TestsFlextInfraRefactorInfraRefactorTypingAliasMoves:
             eq=["True"] * 3,
         )
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("mixed", [False, True])
     def test_non_ascii_inline_import_plan_preserves_bytes_or_rejects(
         self,
@@ -572,6 +582,7 @@ class TestsFlextInfraRefactorInfraRefactorTypingAliasMoves:
 
         tm.that(consumer.read_text(encoding="utf-8"), eq=original)
 
+    @c.Tests.MARK.slow
     def test_typing_alias_cutover_preserves_scoped_relative_imports(
         self,
         tmp_path: Path,
@@ -627,6 +638,7 @@ class TestsFlextInfraRefactorInfraRefactorTypingAliasMoves:
             eq=["True"] * 6,
         )
 
+    @c.Tests.MARK.slow
     def test_typing_alias_cutover_preserves_interleaved_binding_captures(
         self,
         tmp_path: Path,
@@ -663,6 +675,7 @@ class TestsFlextInfraRefactorInfraRefactorTypingAliasMoves:
             eq=["True"] * 3,
         )
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("moved_first", [False, True])
     def test_typing_alias_mixed_import_rejects_repeated_bound_names(
         self,
@@ -707,6 +720,7 @@ class TestsFlextInfraRefactorInfraRefactorTypingAliasMoves:
             eq=["True"],
         )
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("existing_target", [False, True])
     @c.Tests.MARK.parametrize(
         "consumer_source",
@@ -767,6 +781,7 @@ class TestsFlextInfraRefactorInfraRefactorTypingAliasMoves:
             tm.that(path.read_text(encoding="utf-8"), eq=source)
         tm.that(typings_file.exists(), eq=existing_target)
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("existing_target", [False, True])
     @c.Tests.MARK.parametrize(
         "mutation",
@@ -806,6 +821,7 @@ class TestsFlextInfraRefactorInfraRefactorTypingAliasMoves:
             tm.that(path.read_text(encoding="utf-8"), eq=original)
         tm.that(destination.exists(), eq=existing_target)
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("scoped", [False, True])
     def test_relative_target_binding_conflict_rejects_typing_alias_cutover(
         self,

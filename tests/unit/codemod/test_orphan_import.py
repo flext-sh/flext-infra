@@ -46,6 +46,7 @@ class TestsFlextInfraOrphanImport:
         return stripped
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("guard", ["TYPE_CHECKING", "typing.TYPE_CHECKING"])
     def test_guarded_import_survives_a_populated_block(
         tmp_path: Path, guard: str
@@ -67,6 +68,7 @@ class TestsFlextInfraOrphanImport:
         tm.that(TestsFlextInfraOrphanImport._strip(tmp_path, source), eq=source)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_multi_name_import_keeps_the_surviving_names(tmp_path: Path) -> None:
         """A populated guard block retains its whole multi-name import line."""
         source = (
@@ -81,6 +83,7 @@ class TestsFlextInfraOrphanImport:
         tm.that(TestsFlextInfraOrphanImport._strip(tmp_path, source), eq=source)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_orphan_import_drops_after_the_block_is_gone(tmp_path: Path) -> None:
         """An orphan import with no surviving guard block is stripped."""
         source = (
@@ -92,6 +95,7 @@ class TestsFlextInfraOrphanImport:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_empty_guard_block_and_its_import_disappear_together(
         tmp_path: Path,
     ) -> None:
@@ -110,6 +114,7 @@ class TestsFlextInfraOrphanImport:
         tm.that(stripped, has="from typing import ClassVar")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_ellipsis_guard_disappears_without_removing_other_guards(
         tmp_path: Path,
     ) -> None:

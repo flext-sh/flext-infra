@@ -19,6 +19,7 @@ class TestsFlextInfraDepsDetectionPipCheck:
     """A native UV verdict belongs to the selected physical environment."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("conflict", [False, True])
     def test_installed_package_requirements_determine_the_verdict(
         tmp_path: Path,
@@ -49,6 +50,7 @@ class TestsFlextInfraDepsDetectionPipCheck:
             tm.that("\n".join(lines), has=distribution)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_missing_environment_is_a_failure(tmp_path: Path) -> None:
         """An absent environment cannot report no conflicts."""
         tm.fail(
@@ -59,6 +61,7 @@ class TestsFlextInfraDepsDetectionPipCheck:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_unlaunchable_environment_is_a_failure(tmp_path: Path) -> None:
         """A broken interpreter preserves the native checker failure."""
         venv_bin = tmp_path / "venv" / "bin"
