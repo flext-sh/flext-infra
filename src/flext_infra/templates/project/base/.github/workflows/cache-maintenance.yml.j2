@@ -75,7 +75,7 @@ jobs:
           declare -A newest=()
           deleted=0
           # The listing is newest first, so the first entry of a scope wins.
-          while IFS=$'\t' read -r id ref key size accessed; do
+          while IFS=$'\t' read -r id ref key _size accessed; do
             [ -n "${id}" ] || continue
             scope="${ref} ${key%-*}"
             drop=false
