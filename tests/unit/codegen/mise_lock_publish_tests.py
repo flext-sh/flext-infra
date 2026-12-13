@@ -30,7 +30,9 @@ class TestsFlextInfraMiseLockPublish:
     UNRESOLVABLE_MANIFEST = (
         '[settings]\nlockfile = true\n[tools]\n"flext-absent-tool" = "1"\n'
     )
-    PRIOR_LOCK = "# prior member lock\n"
+    # A real prior-format lock: native Mise migrates it on `lock --upgrade`,
+    # while a comment-only file declares nothing and is left as it is.
+    PRIOR_LOCK = "lockfile_version = 3\n"
 
     @staticmethod
     def environment(root: Path) -> Mapping[str, str]:

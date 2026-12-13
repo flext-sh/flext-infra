@@ -453,7 +453,9 @@ class TestsFlextInfraMisePinBootstrap:
         present but the declared github:jdx/mise tool is not installed yet, and
         the _setup_provision rerun ran the native workspace reader first ("mise
         is not a mise bin", "Cannot resolve the physical workspace"). Offline
-        Mise stops the locked install at its first download.
+        Mise stops the locked install at its first download. The acquired
+        binary sits at the pinned release's own install path, so Mise counts
+        that release as installed and the first download is another tool's.
         """
         root, _ = u.Tests.render_make_environment(
             tmp_path, c.Infra.MakeProfile.STANDALONE
@@ -475,10 +477,7 @@ class TestsFlextInfraMisePinBootstrap:
 
         output = setup.stdout + setup.stderr
         tm.that(output, lacks="Cannot resolve the physical workspace")
-        tm.that(
-            output,
-            has=f"Failed to install {config.Infra.codegen.toolchain.mise_selector}@",
-        )
+        tm.that(output, has="failed: offline mode is enabled")
 
     @c.Tests.MARK.parametrize(
         ("pin", "acquires"),
