@@ -308,10 +308,11 @@ class TestsFlextInfraPyprojectConformOverlayOwnership(
             eq=("hypothesis>=6",),
         )
 
-    @staticmethod
+    @classmethod
     @c.Tests.MARK.parametrize("group", ["dev", "codegen"])
     @c.Tests.MARK.parametrize("include_floor", [False, True])
     def test_overlay_keeps_authored_trivia_beside_removed_derived_entries(
+        cls,
         group: str,
         *,
         include_floor: bool,
@@ -332,9 +333,10 @@ class TestsFlextInfraPyprojectConformOverlayOwnership(
             "]\n"
         )
         merged = tm.ok(u.Infra.overlay_preserved(template, source))
+        overlay_floors = floors if group == "codegen" else ()
         tm.that(
             u.Tests.toml_strings_at(merged, "dependency-groups", group),
-            eq=(*floors, "hypothesis>=6", requirement),
+            eq=(*overlay_floors, "hypothesis>=6", requirement),
         )
         tm.that(merged, has="'hypothesis>=6'")
         groups = tm.not_none(
@@ -345,7 +347,22 @@ class TestsFlextInfraPyprojectConformOverlayOwnership(
         )
         tm.that(
             u.Cli.toml_array_item_comments(groups, group),
-            eq=(*("" for _ in floors), marker, ""),
+            eq=(*("" for _ in overlay_floors), marker, ""),
         )
         repeated = tm.ok(u.Infra.overlay_preserved(template, merged))
         tm.that(repeated, eq=merged)
+        if group == "dev":
+            workspace = cls._workspace(role=cls._ROLE.STANDALONE)
+            conformed = tm.ok(
+                u.Infra.pyproject_conform(
+                    merged,
+                    workspace=workspace,
+                    required_dev_dependencies=floors,
+                    uv_resolution=cls._toolchain_resolution(),
+                    options=cls._conform_options(workspace),
+                )
+            )
+            tm.that(
+                set(u.Tests.toml_strings_at(conformed, "dependency-groups", group)),
+                eq={*floors, "hypothesis>=6", requirement},
+            )
