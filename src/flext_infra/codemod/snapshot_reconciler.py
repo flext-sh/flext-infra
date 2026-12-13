@@ -293,10 +293,10 @@ class FlextInfraCodemodSnapshotReconciler:
                 snapshot_dir.glob(f"*{c.Infra.CODEMOD_SNAPSHOT_SUFFIX}"),
             ):
                 rule_id = snapshot.name.removesuffix(c.Infra.CODEMOD_SNAPSHOT_SUFFIX)
-                if rule_ids is not None and rule_id not in rule_ids:
-                    continue
                 if rule_id not in active_rule_ids:
                     stale.append(f"{snapshot}: rule {rule_id} is not declared")
+                    continue
+                if rule_ids is not None and rule_id not in rule_ids:
                     continue
                 declared = invalid_cases.get(rule_id, frozenset())
                 stale.extend(
