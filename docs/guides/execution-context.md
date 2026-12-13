@@ -822,6 +822,15 @@ Each independent consumer keeps its own physical `.venv`; attached members share
 their containing workspace's environment. Native source declarations never lend a
 supplier's environment. Refuse symlinked or foreign environments and serialize
 effects on the same physical runtime without requiring unrelated WIP to stop.
+Generated `setup` and `upg` hold one provision lock per host user,
+`provision.lock` beside the gate-admission queue in the per-user state home,
+for their whole operation. A second provisioning invocation waits for it;
+a nested provisioning call inside the held lock runs without waiting on itself.
+uv and Mise run with one job, and setup clones absent gitlinks one at a time.
+Simulated runs (`-n`, `-q`, `-t`) never take the lock. The lock is taken with
+the native `flock` (util-linux or busybox); a host without it fails before any
+effect. No admitted gate route invokes provisioning, so the order is always
+provision lock first, gate admission second.
 
 Required consumer TOML is read through the canonical typed document reader. A
 syntax failure retains the native parser exception and exact declaration path;
@@ -3220,8 +3229,8 @@ example the staged preview of `make check` loads the workspace layouts), so the 
 must not stop Git below the superproject; discovery from inside the member still ends
 at the member's own `.git`. A standalone checkout or linked worktree is its own
 `RUNTIME_ROOT`, so its ceiling stays at its own parent. The contract relies on
-`RUNTIME_ROOT` being a Git toplevel, which the renderer guarantees by rendering
-`REPOSITORY_ROOT_REL` as `.` (bead `flext-ce0q5`).
+`RUNTIME_ROOT` being a Git toplevel, which the generated runtime-root reader
+guarantees by resolving it with `git rev-parse --show-toplevel` (bead `flext-ce0q5`).
 
 An attached member remains governed by the superproject environment even when the
 superproject does not declare it as a native uv workspace member. Its own committed
@@ -3370,7 +3379,7 @@ prefix for these verbs.
   the standard config layers. Every verb holds one ticket
   for its whole run: `make check` converges generation, repair and formatting inside
   the admitted check route, so the child `make` inherits the ticket. No recipe is ever
-  wrapped in `systemd-run --user`: doing it is a grave offense (operator order
+  wrapped in a transient service or scope launcher: doing it is a grave offense (operator order
   2026-12-08), so there is no cgroup scope, no `MemoryMax` and no `CPUQuota`; the
   Make admission prelude exports `PYTHON_CPU_COUNT` with the verb's declared CPUs and
   `u.Infra.process_cpus` reads it.
@@ -5282,23 +5291,30 @@ or complete run captures the elected runtime version before its first phase
 and verifies that version at each launch.
 Projects without this election keep the ordinary checkout database.
 
-The toolchain cache key combines the OS, Python runtime and content hash of
-`uv.lock`, `mise.lock`, `pyproject.toml` and `.mise.toml`. Only an exact match
-restores. The single writer is the green scheduled or dispatched CI run on the
-integration or default branch. GitHub runs a schedule on the latest commit of the
-default branch. Its cron comes from `branch_policy.tool_cache_refresh_cron` in
-`codegen.yaml`. On a miss, that run saves the primary key returned by restore.
-Pull requests, reusable invocations, Docs and Release only restore, and the
-integration push runs no CI. A pull request restores caches of its base branch
-and the default branch
-([dependency caching](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching)),
-so every scope has one writer and no PR-scoped copies of the same tools. The save
-condition starts with `success()`, never `always()` or `!cancelled()`. A failed
-restore, setup, gate or declared post-step, such as a project
-`uv cache prune --ci`, therefore publishes nothing. An existing key is immutable.
-A reusable call passes `inputs.ref` and keeps its caller's
-`github.workflow_ref`, so it cannot become a second writer. The dispatch-only
-matrix groups runs by workflow, event and ref without accessing a PR number.
+CI keeps three cache scopes, each keyed by OS, architecture and the content hash
+of `uv.lock`, `mise.lock`, `pyproject.toml` and `.mise.toml`; the tool and
+analysis keys add the Python runtime. The Mise and tool scopes restore only an
+exact key. Their writer is the scheduled or dispatched CI run on the integration
+or default branch; GitHub runs a schedule on the latest commit of the default
+branch, with the cron from `branch_policy.tool_cache_refresh_cron` in
+`codegen.yaml`. The analysis scope (`make.clean.analysis_cache_dirs`, the Testmon
+database and the configuration receipts) restores by lock-hash prefix and is
+saved by every CI run, pull requests included, under a key that ends with the
+tested revision. Docs and Release only restore. A pull request restores caches
+of its base branch and the default branch
+([dependency caching](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching)).
+
+Saves run under `always()`: a failed gate still publishes the state it reached,
+and the manual `cache-maintenance` workflow (report, prune or purge) owns any
+cleanup beyond the automatic steps. Before saving, a successful setup minimizes
+the tool caches with `uv cache prune --ci` and `mise prune --yes` on the
+disposable GitHub-hosted runner. A restored Testmon database that fails SQLite
+`PRAGMA quick_check` is deleted with the other analysis paths before any gate
+reads it. When setup fails on a restored tool or Mise cache, the job deletes
+that exact key so the next run starts cold. After saving, each scope deletes
+the older entries of the same ref whose key differs from the one just saved.
+An existing key is immutable. A reusable call passes `inputs.ref` and keeps its
+caller's `github.workflow_ref`, so it cannot become a second tool writer.
 
 The shared `_fragments/toolchain_cache_paths.j2` manifest selects the immediate
 children of the uv and Mise directories before excluding `git-v*` and `shims`,
@@ -5314,14 +5330,14 @@ shims. Preserve uv wheels, their extracted contents and relative links. Git
 history and working trees can dominate the archive for pinned Git dependencies.
 This filter changes the archive only. It never deletes files from a live cache.
 
-Check project post-steps before adopting the template. On Git-heavy projects
-verify [uv cache pruning](https://docs.astral.sh/uv/concepts/cache/) against a
-cold environment. `uv cache prune --ci` removes downloaded wheels and can discard
-extracted Git builds needed for offline reuse when clones are excluded. Measure
-with the locked uv version and the actual dependencies. A disposable runner
-can leave the cache intact or use ordinary `uv cache prune` for stale entries.
-Keep shared host caches outside project cleanup. Cache layout is an implementation
-detail of uv. Recheck the archive on a uv upgrade.
+`uv cache prune --ci` keeps wheels built from source, their metadata and the Git
+bucket, and removes downloaded pre-built wheels and unzipped built-wheel trees
+([uv cache](https://docs.astral.sh/uv/concepts/cache/)): a warm job downloads
+registry wheels again instead of restoring them. Offline tests run in the same
+job after setup, before the prune, so they still find every wheel. Measure restore
+plus setup time against a cold job with the locked uv version before changing
+this policy. Keep shared host caches outside project cleanup. Cache layout is an
+implementation detail of uv. Recheck the archive on a uv upgrade.
 
 Regenerate all workflows from the same producer revision with
 `flext-infra codegen conform --root . --what workflows --mode apply` and repeat

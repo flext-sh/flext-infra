@@ -774,8 +774,8 @@ Infra:
       # recipe's Python worker pools and is bounded by
       # execution_budget.max_parallel. overrides declares an explicit exception
       # per public verb.
-      # Operator order 2026-12-08: no recipe is ever wrapped in
-      # `systemd-run --user`; doing it is a grave offense, so there is no
+      # Operator order 2026-12-08: no recipe is ever wrapped in a transient
+      # service or scope launcher; doing it is a grave offense, so there is no
       # cgroup scope, no MemoryMax and no CPUQuota here.
       admission:
         # Operator 2026-11-19 (flext-lgbai): every real checkout keeps the

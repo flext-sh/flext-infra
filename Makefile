@@ -25,6 +25,9 @@ override CI := C
 else ifeq ($(PREK_HOOK_STAGE),pre-push)
 override CI := N
 endif
+# The one CI predicate: nonempty only in the CI context. Deferred, so every
+# consumer reads the context variable as it stands at its own expansion.
+override IN_CI = $(filter Y,$(CI))
 # A phase inherited from the caller's environment never selects the complete
 # check in a natively detected CI or hook context; check-full passes its phase
 # on the private submake's command line, which this does not touch.
@@ -38,8 +41,8 @@ endif
 # Source: config:make.admission (ADR-032 host admission and run limits)
 # On the shared host (never on a CI runner) PYTHON_CPU_COUNT sizes Python
 # worker pools to max_processes CPUs. Operator order 2026-12-08: no verb,
-# recipe or $(shell) is ever wrapped in `systemd-run --user`; wrapping one is
-# a grave offense, so this section owns no SHELL or .SHELLFLAGS override. No
+# recipe or $(shell) is ever wrapped in a transient service or scope launcher;
+# wrapping one is a grave offense, so this section owns no SHELL or .SHELLFLAGS override. No
 # verb refuses on load: heavy routes wait in the per-host FIFO gate queue
 # (ADR-032), pointed at the ADR-0044 host pressure snapshot when it exists, and
 # every other verb always starts; a mod without RULES or LAWS is the full form,
@@ -49,19 +52,29 @@ endif
 # The default phase is assigned before admission reads it, so a bare
 # `make check` is the primary form and never the gated check-full.
 CHECK_PHASE ?= primary
-ifeq ($(MAKELEVEL)$(filter Y,$(CI)),0)
+# The per-user state home, derived exactly as the gate-admission owner does.
+override FLEXT_STATE_HOME := $(or $(XDG_STATE_HOME),$(HOME)/.local/state)
+ifeq ($(MAKELEVEL)$(IN_CI),0)
 override ADMISSION_VERBS := $(or $(MAKECMDGOALS),$(.DEFAULT_GOAL),help)
 override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(filter mod,$(verb)),$(if $(strip $(RULES)$(LAWS)),mod,mod-full),$(verb)))
 override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(filter check,$(verb)),$(if $(filter primary,$(CHECK_PHASE))$(filter C,$(CI)),check,check-full),$(verb)))
 override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(and $(filter check-full,$(verb)),$(filter C,$(CI))),check,$(verb)))
 override ADMISSION_VERB := $(if $(word 2,$(ADMISSION_VERBS)),,$(ADMISSION_VERBS))
 override ADMISSION_MAX_PROCESSES := 1
-override ADMISSION_PRESSURE_FILE := $(or $(filter /%,$(XDG_STATE_HOME)),$(HOME)/.local/state)/ai-hub/host-pressure.json
+override ADMISSION_PRESSURE_FILE := $(FLEXT_STATE_HOME)/ai-hub/host-pressure.json
 ifneq ($(wildcard $(ADMISSION_PRESSURE_FILE)),)
 export FLEXT_GATE_ADMISSION_PRESSURE_FILE := $(ADMISSION_PRESSURE_FILE)
 endif
 export PYTHON_CPU_COUNT := $(ADMISSION_MAX_PROCESSES)
 endif
+# Operator order 2026-12-13: one provisioning writer per host. setup and upg
+# hold the gate-admission state's provision lock for their whole operation;
+# a nested provisioning call (FLEXT_PROVISION_LOCK_HELD) runs inside the held
+# lock instead of waiting on itself. flock is the native util-linux/busybox
+# primitive, in the form both accept; its absence fails before any effect.
+override PROVISION_LOCK := $(FLEXT_STATE_HOME)/flext/gate-admission/v1/provision.lock
+override PROVISION_LOCK_HELD = $(and $(findstring $(PROVISION_LOCK),$(FLEXT_PROVISION_LOCK_HELD)),$(findstring $(FLEXT_PROVISION_LOCK_HELD),$(PROVISION_LOCK)))
+override PROVISION_LOCKED = $(if $(PROVISION_LOCK_HELD),$(SELF_MAKE),lock='$(PROVISION_LOCK)'; if [ "$${lock#/}" = "$$lock" ]; then printf 'ERROR: the provision lock needs an absolute XDG_STATE_HOME or HOME; got %s\n' "$$lock" >&2; exit 2; fi; if ! command -v flock >/dev/null 2>&1; then printf 'ERROR: setup and upg serialize on flock from util-linux or busybox; it is not installed\n' >&2; exit 2; fi; mkdir -p "$${lock%/*}"; FLEXT_PROVISION_LOCK_HELD="$$lock" flock "$$lock" $(SELF_MAKE))
 # Operator order 2026-12-13: uv and Mise never run in parallel, in every context.
 override export UV_CONCURRENT_INSTALLS := 1
 override export UV_CONCURRENT_DOWNLOADS := 1
@@ -157,10 +170,8 @@ $(eval export GIT_CONFIG_KEY_$(GIT_CONFIG_ALLOW_INDEX))
 $(eval export GIT_CONFIG_VALUE_$(GIT_CONFIG_ALLOW_INDEX))
 
 # === SECTION: project identity (managed) ===
-# Source: config:dist / config:make_profile / config:repository_root_rel / config:uv_link_mode
-PROJECT_NAME := flext-infra
+# Source: config:make_profile
 MAKE_PROFILE := standalone
-REPOSITORY_ROOT_REL := .
 # === SECTION: workspace subprojects (managed) ===
 # Source: config:workspace_subprojects (list), config:workspace_repositories (list)
 # Computed: traversal projects observed members; provisioning reads local .gitmodules.
@@ -173,21 +184,6 @@ WORKSPACE_SUBPROJECTS :=
 # unconsumed variable is ignored.
 export CHECK_PHASE MARKER
 PYTEST_REPORTS_DIR := .reports/tests
-override PYTEST_RUN_TIMEOUT_SECONDS := 240
-override PYTEST_TERMINATION_GRACE_SECONDS := 10
-override PYTEST_TIMEOUT_EXIT_CODE := 124
-override PYTEST_ENFORCEMENT_PLUGIN := flext_tests.enforcement_plugin
-override PYTEST_PROGRESS_ARGS := --verbose --failed-first
-override PYTEST_REPORT_ARGS := -ra --durations=25 --durations-min=2.0 --tb=short
-override PYTEST_DIAG_ARGS := -rA --durations=0 --tb=long --showlocals
-override PYTEST_PARALLEL_WORKERS := 1
-override PYTEST_PARALLEL_WORKER_MEMORY_GB := 4
-override PYTEST_PARALLEL_DISTRIBUTION := load
-override PYTEST_LOADSCOPE_REORDER := true
-override PYTEST_PARALLEL_SCHEDULE_CHUNK := 1
-override PYTEST_PROFILE_SORT := cumulative
-override PYTEST_PROFILE_LIMIT := 50
-override PROCESS_TIMEOUT_COMMAND := timeout
 override export FLEXT_PYTEST_REPORTS_RAW := $(value PYTEST_REPORTS_DIR)
 # End SECTION: public boundary
 
@@ -308,7 +304,7 @@ endif
 # When attached to a workspace (BOOTSTRAP_ROOT != PROJECT_ROOT), all verbs use
 # the workspace root so they share the workspace's .venv. Standalone checkouts
 # use the native uv workspace reader for non-setup/upg/help verbs.
-override BOOTSTRAP_VERBS := setup _setup_provision upg
+override BOOTSTRAP_VERBS := setup _setup_locked _setup_provision upg _upg_locked
 
 ifneq ($(strip $(VERB_CONTRACT) $(filter $(BOOTSTRAP_VERBS),$(MAKECMDGOALS))),)
 override REPOSITORY_ROOT := $(BOOTSTRAP_ROOT)
@@ -519,6 +515,8 @@ override UV_PROJECT_ENVIRONMENT := $(RUNTIME_VENV)
 override VIRTUAL_ENV := $(RUNTIME_VENV)
 override PATH := $(RUNTIME_BIN):$(SANITIZED_CALLER_PATH)
 unexport UV MISE_PYTHON_UV_VENV_AUTO UV_PROJECT UV_WORKING_DIR UV_CONFIG_FILE UV_PROJECT_ENVIRONMENT UV_PYTHON UV_PYTHON_DOWNLOADS UV_NO_CONFIG UV_NO_SOURCES UV_NO_SOURCES_PACKAGE UV_NO_DEV UV_NO_GROUP UV_NO_DEFAULT_GROUPS UV_NO_EDITABLE UV_NO_INSTALL_PROJECT UV_NO_INSTALL_WORKSPACE UV_NO_INSTALL_LOCAL UV_FROZEN UV_LOCKED VIRTUAL_ENV PYTHONHOME PYTHONPATH PYTHONDONTWRITEBYTECODE
+# Native tool invocations run without the same caller-owned variables.
+override NATIVE_ENV_UNSET := env -u MISE_PYTHON_UV_VENV_AUTO -u UV_PROJECT -u UV_WORKING_DIR -u UV_CONFIG_FILE -u UV_PROJECT_ENVIRONMENT -u UV_PYTHON -u UV_PYTHON_DOWNLOADS -u UV_NO_CONFIG -u UV_NO_SOURCES -u UV_NO_SOURCES_PACKAGE -u UV_NO_DEV -u UV_NO_GROUP -u UV_NO_DEFAULT_GROUPS -u UV_NO_EDITABLE -u UV_NO_INSTALL_PROJECT -u UV_NO_INSTALL_WORKSPACE -u UV_NO_INSTALL_LOCAL -u UV_FROZEN -u UV_LOCKED -u VIRTUAL_ENV -u PYTHONHOME -u PYTHONPATH -u PYTHONDONTWRITEBYTECODE
 export FLEXT_INFRA_PYTHON UV_PROJECT_ENVIRONMENT VIRTUAL_ENV PATH RUNTIME_ROOT
 
 # Tool provisioning belongs to setup and upgrade, never to generation: upgrade
@@ -582,6 +580,37 @@ export MISE_LOCKED=1; \
 	"$$mise_reader" -C "$(PROJECT_ROOT)" install --yes "python" "github:jdx/mise" "uv" "github:direnv/direnv" "taplo" "aqua:ast-grep/ast-grep" "gitleaks" "aqua:boyter/scc" "github:qltysh/qlty" "github:kucherenko/jscpd" "github:microsoft/waza" "aqua:j178/prek" "gh" "github:marlon-costa-dc/beads" "github:rtk-ai/rtk";
 endef
 
+override define MISE_STAGED_TRAP
+mise_stage=; bootstrap_status=0; \
+	trap 'bootstrap_status=$$?; trap - EXIT; \
+		$(MISE_STAGING_CLEANUP) \
+		exit "$${bootstrap_status}"' EXIT; \
+	trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM;
+endef
+override define TOML_LOCK_PREFLIGHT
+if [ -f $(2) ]; then \
+		"$(1)" fmt --stdin < /dev/null >/dev/null; \
+		if "$(1)" fmt --stdin < $(2) >/dev/null; then :; else \
+			lint_status=$$?; \
+			if [ "$$lint_status" -ne 1 ]; then exit "$$lint_status"; fi; \
+			printf 'upg: %s is not valid TOML; deleting it so its native writer regenerates it\n' $(2); \
+			rm -f $(2); \
+		fi; \
+	fi;
+endef
+
+override define MISE_LOCK_CONVERGE
+$(call TOML_LOCK_PREFLIGHT,$(1),$(2)/mise.lock) \
+	"$(1)" -C $(2) lock --upgrade; \
+	if [ "$$("$(1)" -C $(2) lock --bump --dry-run --json)" != "[]" ]; then \
+		"$(1)" -C $(2) lock --bump; \
+		pending="$$("$(1)" -C $(2) lock --bump --dry-run --json)"; \
+		if [ "$$pending" != "[]" ]; then \
+			printf 'upg: %s: mise lock --bump left pending requests: %s\n' "$(2)" "$$pending" >&2; \
+			exit 1; \
+		fi; \
+	fi;
+endef
 .PHONY: _bootstrap_setup_tools
 
 # The lifecycle invokes recursive make through mise, so preserve jobserver FDs.
@@ -689,13 +718,13 @@ INSTALL_RUNTIME_RECIPE = set -eu; \
 	mise_bin="$(MISE)"; \
 	$(RESOLVE_DESIRED_PYTHON); \
 	$(call TARGET_ENVIRONMENT,$(RUNTIME_VENV)); \
-	env -u MISE_PYTHON_UV_VENV_AUTO -u UV_PROJECT -u UV_WORKING_DIR -u UV_CONFIG_FILE -u UV_PROJECT_ENVIRONMENT -u UV_PYTHON -u UV_PYTHON_DOWNLOADS -u UV_NO_CONFIG -u UV_NO_SOURCES -u UV_NO_SOURCES_PACKAGE -u UV_NO_DEV -u UV_NO_GROUP -u UV_NO_DEFAULT_GROUPS -u UV_NO_EDITABLE -u UV_NO_INSTALL_PROJECT -u UV_NO_INSTALL_WORKSPACE -u UV_NO_INSTALL_LOCAL -u UV_FROZEN -u UV_LOCKED -u VIRTUAL_ENV -u PYTHONHOME -u PYTHONPATH -u PYTHONDONTWRITEBYTECODE UV_PROJECT_ENVIRONMENT="$$install_environment" $(UV) sync --frozen --project "$(RUNTIME_ROOT)" --python "$$desired_python" --no-python-downloads $(SETUP_SYNC_ARGS); \
+	$(NATIVE_ENV_UNSET) UV_PROJECT_ENVIRONMENT="$$install_environment" $(UV) sync --frozen --project "$(RUNTIME_ROOT)" --python "$$desired_python" --no-python-downloads $(SETUP_SYNC_ARGS); \
 	if [ -n "$(strip $(FLEXT))" ]; then \
 		if [ "$(CI)" = "Y" ]; then printf 'ERROR[setup] local editable sources are forbidden in CI\n' >&2; exit 2; fi; \
 		(cd "$(FLEXT)"; $(UV) pip install --no-config --python "$$install_python" --no-deps --link-mode copy --requirement "requirements-infra.txt"); \
 		$(UV) pip install --python "$$install_python" --no-deps --link-mode copy --editable "$(RUNTIME_ROOT)"; \
 	fi; \
-	PATH="$$(dirname "$$mise_bin"):$$PATH" env -u MISE_PYTHON_UV_VENV_AUTO -u UV_PROJECT -u UV_WORKING_DIR -u UV_CONFIG_FILE -u UV_PROJECT_ENVIRONMENT -u UV_PYTHON -u UV_PYTHON_DOWNLOADS -u UV_NO_CONFIG -u UV_NO_SOURCES -u UV_NO_SOURCES_PACKAGE -u UV_NO_DEV -u UV_NO_GROUP -u UV_NO_DEFAULT_GROUPS -u UV_NO_EDITABLE -u UV_NO_INSTALL_PROJECT -u UV_NO_INSTALL_WORKSPACE -u UV_NO_INSTALL_LOCAL -u UV_FROZEN -u UV_LOCKED -u VIRTUAL_ENV -u PYTHONHOME -u PYTHONPATH -u PYTHONDONTWRITEBYTECODE $(INSTALL_FLEXT_INFRA) workspace flext-editable --repository-root "$(RUNTIME_ROOT)" --candidate-environment "$$install_environment"$(if $(strip $(FLEXT)), --flext-root "$(FLEXT)"); \
+	PATH="$$(dirname "$$mise_bin"):$$PATH" $(NATIVE_ENV_UNSET) $(INSTALL_FLEXT_INFRA) workspace flext-editable --repository-root "$(RUNTIME_ROOT)" --candidate-environment "$$install_environment"$(if $(strip $(FLEXT)), --flext-root "$(FLEXT)"); \
 	$(VERIFY_ENVIRONMENT); \
 	printf 'setup: %s synchronized with uv.lock\n' "$$install_target"
 
@@ -781,7 +810,7 @@ _builtin_require_workspace:
 # workspace or creating a dependency-resolution file during a runtime command.
 override UV_RUN = env -u VIRTUAL_ENV -u UV_PROJECT -u PROJECT_ROOT PATH="$(RUNTIME_BIN):$$PATH" PYTHONPATH="$(PROJECT_ROOT)/src" $(UV) run --directory "$(PROJECT_ROOT)" --no-project --python "$(RUNTIME_PYTHON)"
 # Native locked workspace membership owns control imports, never caller overlays.
-override PROJECT_INFRA_RUN = env -u MISE_PYTHON_UV_VENV_AUTO -u UV_PROJECT -u UV_WORKING_DIR -u UV_CONFIG_FILE -u UV_PROJECT_ENVIRONMENT -u UV_PYTHON -u UV_PYTHON_DOWNLOADS -u UV_NO_CONFIG -u UV_NO_SOURCES -u UV_NO_SOURCES_PACKAGE -u UV_NO_DEV -u UV_NO_GROUP -u UV_NO_DEFAULT_GROUPS -u UV_NO_EDITABLE -u UV_NO_INSTALL_PROJECT -u UV_NO_INSTALL_WORKSPACE -u UV_NO_INSTALL_LOCAL -u UV_FROZEN -u UV_LOCKED -u VIRTUAL_ENV -u PYTHONHOME -u PYTHONPATH -u PYTHONDONTWRITEBYTECODE "$(FLEXT_INFRA_PYTHON)"
+override PROJECT_INFRA_RUN = $(NATIVE_ENV_UNSET) "$(FLEXT_INFRA_PYTHON)"
 override PROJECT_FLEXT_INFRA := $(PROJECT_INFRA_RUN) -m flext_infra
 override UV_UPGRADE_ARGS = $(if $(strip $(UPG_PACKAGES)),$(foreach package,$(UPG_PACKAGES),--upgrade-package $(package)),--upgrade)
 
@@ -790,11 +819,7 @@ override UV_UPGRADE_ARGS = $(if $(strip $(UPG_PACKAGES)),$(foreach package,$(UPG
 # Python compiles bytecode on first import (operator decision 2026-12-12).
 
 
-override SETUP_SYNC_ARGS := --all-extras --all-groups --link-mode copy
-
-ifeq ($(CI),Y)
-override SETUP_SYNC_ARGS := --all-extras --all-groups --link-mode copy --no-editable
-endif
+override SETUP_SYNC_ARGS := --all-extras --all-groups --link-mode copy$(if $(IN_CI), --no-editable)
 
 # Custom hooks are declared in CI too; load their selected physical Makefile.
 -include $(CUSTOM_MAKEFILE_ESCAPED)
@@ -909,7 +934,7 @@ $(PROFILE_VERBS_DISPATCH):
 
 $(PROFILE_VERBS_ACTIVATED): %: _builtin_require_provisioned
 	@printf '==> %s | project=%s | profile=%s\n' '$@' "$(PROJECT_ROOT)" 'standalone'
-	+@$(if $(filter Y,$(CI)),$(MISE) -C "$(RUNTIME_ROOT)" exec -- $(SELF_MAKE) _activated-$@,$(DIRENV) exec "$(PROJECT_ROOT)" $(SELF_MAKE) _activated-$@)
+	+@$(if $(IN_CI),$(MISE) -C "$(RUNTIME_ROOT)" exec -- $(SELF_MAKE) _activated-$@,$(DIRENV) exec "$(PROJECT_ROOT)" $(SELF_MAKE) _activated-$@)
 .PHONY: $(addprefix _activated-,$(PROFILE_VERBS_ACTIVATED))
 ifneq ($(strip $(PROFILE_VERBS_DIRECT)),)
 $(addprefix _activated-,$(PROFILE_VERBS_DIRECT)): _activated-%: _builtin-%
@@ -942,23 +967,21 @@ override PROVISION_SIMULATED = $(strip $(foreach flag,n q t,$(findstring $(flag)
 # A fresh checkout is trusted before provisioning uses its Mise configuration.
 ifeq ($(PROJECT_ROOT),$(RUNTIME_ROOT))
 
-.PHONY: _setup_trust _setup_provision
-_provision-setup: _setup_trust
+.PHONY: _setup_locked _setup_trust _setup_provision
+_provision-setup:
+	+@$(PROVISION_LOCKED) _setup_locked
+_setup_locked: _setup_trust
 	+@$(HOST_MISE_SCOPE) $(SELF_MAKE) _setup_provision
 _setup_trust: _builtin_require_workspace
 	+@set -eu; \
-	mise_stage=; bootstrap_status=0; \
-	trap 'bootstrap_status=$$?; trap - EXIT; \
-		$(MISE_STAGING_CLEANUP) \
-		exit "$${bootstrap_status}"' EXIT; \
-	trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM; \
+	$(MISE_STAGED_TRAP) \
 	$(MISE_ACQUISITION)
 _setup_provision: _bootstrap_setup_tools
 
 else
 _provision-setup: _builtin_require_workspace
 	+@"$(SELF_MAKE_EXECUTABLE)" --no-print-directory -C "$(RUNTIME_ROOT)" -f "$(RUNTIME_ROOT)/Makefile" setup
-	@$(if $(filter Y,$(CI)),:,$(DIRENV) allow "$(PROJECT_ROOT)")
+	@$(if $(IN_CI),:,$(DIRENV) allow "$(PROJECT_ROOT)")
 endif
 
 # Upgrade relocks Mise and provisions the locked toolchain, then resolves
@@ -967,7 +990,10 @@ endif
 # operation to their physical workspace owner before resolving anything.
 ifeq ($(PROJECT_ROOT),$(RUNTIME_ROOT))
 
-_provision-upg: _builtin_require_workspace _upg_toolchain
+.PHONY: _upg_locked
+_provision-upg:
+	+@$(PROVISION_LOCKED) _upg_locked
+_upg_locked: _builtin_require_workspace _upg_toolchain
 	+@$(SELF_MAKE) _upg_lifecycle
 
 else
@@ -996,7 +1022,7 @@ SCRIPT_VERBS_DIRECT := $(filter-out $(SCRIPT_VERBS_HOOKED),$(SCRIPT_VERBS_ACTIVA
 
 $(SCRIPT_VERBS_ACTIVATED): %: _builtin_require_provisioned
 	@printf '==> %s | project=%s | profile=%s\n' '$@' "$(PROJECT_ROOT)" 'standalone'
-	+@$(if $(filter Y,$(CI)),$(MISE) -C "$(RUNTIME_ROOT)" exec -- $(SELF_MAKE) _activated-$@,$(DIRENV) exec "$(PROJECT_ROOT)" $(SELF_MAKE) _activated-$@)
+	+@$(if $(IN_CI),$(MISE) -C "$(RUNTIME_ROOT)" exec -- $(SELF_MAKE) _activated-$@,$(DIRENV) exec "$(PROJECT_ROOT)" $(SELF_MAKE) _activated-$@)
 .PHONY: $(addprefix _activated-,$(SCRIPT_VERBS_ACTIVATED))
 ifneq ($(strip $(SCRIPT_VERBS_DIRECT)),)
 $(addprefix _activated-,$(SCRIPT_VERBS_DIRECT)): _activated-%: _builtin-%
@@ -1025,15 +1051,16 @@ _setup_lifecycle: _builtin_require_workspace
 		Y:*) ;; \
 		*" pre-setup "*) $(SELF_MAKE) pre-setup ;; \
 	esac; \
-	$(if $(filter Y,$(CI)),,$(PROJECT_FLEXT_INFRA) workspace authorize-environments --repository-root "$(PROJECT_ROOT)";) \
-	$(if $(filter Y,$(CI)),$(SELF_MAKE) _setup_activated,$(DIRENV) exec "$(PROJECT_ROOT)" $(SELF_MAKE) _setup_activated)
+	$(if $(IN_CI),,$(PROJECT_FLEXT_INFRA) workspace authorize-environments --repository-root "$(PROJECT_ROOT)";) \
+	$(if $(IN_CI),$(SELF_MAKE) _setup_activated,$(DIRENV) exec "$(PROJECT_ROOT)" $(SELF_MAKE) _setup_activated)
 
 # Setup installs UV's frozen resolution; Mise completes missing native tool
 # pins during provisioning. Required input and installation failures terminate
 # immediately. Generation and upgrade own their respective repairs. Quality gates
 # remain separate operations and no failure selects another producer or source.
 .PHONY: _setup_activated
-# Check owns quality verdicts after provisioning.
+# Setup never generates or mutates project source: check owns source
+# generation and quality verdicts after provisioning.
 _setup_activated:
 	+@set -eu; \
 	case " $(CUSTOM_DECLARED_TARGETS) " in \
@@ -1141,20 +1168,11 @@ endif
 # provisions before its verbs.
 .PHONY: _builtin_require_provisioned
 _builtin_require_provisioned: _builtin_require_workspace
-	+@$(if $(filter Y,$(CI)),:,if [ ! -x "$(RUNTIME_PYTHON)" ]; then $(SELF_MAKE) setup; fi)
+	+@$(if $(IN_CI),:,if [ ! -x "$(RUNTIME_PYTHON)" ]; then $(SELF_MAKE) setup; fi)
 
 # Operation prerequisites require only this checkout's physical interpreter.
 # The check engine's runtime-integrity gate owns environment provenance.
 _builtin_require_environment: _builtin_require_interpreter
-
-# === SECTION: setup environment (managed) ===
-# Source: computed (MAKE_PROFILE routing)
-# Setup provisions tooling and the native project's declared dependencies.
-# It never generates or mutates project source; `make check` owns source generation.
-# The lifecycle above owns the single native toolchain installation.
-# Attached members delegate publicly before entering it; there is no second
-# private installer or alternative source-selection pipeline.
-# End SECTION: setup environment
 
 # Upgrade always cures, even when the tree, environment or locks are broken
 # (tracker memories operator-ruling-2026-10-02-repair-never-deadlocks and
@@ -1197,11 +1215,7 @@ _builtin_require_environment: _builtin_require_interpreter
 .PHONY: _upg_toolchain _upg_lifecycle
 _upg_toolchain: _builtin_require_workspace
 	+@set -eu; \
-	mise_stage=; bootstrap_status=0; \
-	trap 'bootstrap_status=$$?; trap - EXIT; \
-		$(MISE_STAGING_CLEANUP) \
-		exit "$${bootstrap_status}"' EXIT; \
-	trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM; \
+	$(MISE_STAGED_TRAP) \
 	$(MISE_NETWORK_ADMISSION) \
 	case " $(CUSTOM_DECLARED_TARGETS) " in \
 		*" pre-upg "*) $(SELF_MAKE) pre-upg ;; \
@@ -1216,33 +1230,8 @@ _upg_toolchain: _builtin_require_workspace
 	esac; \
 	"$$mise_reader" trust "$(PROJECT_ROOT)/.mise.toml"; \
 	uv_lock="$(RUNTIME_ROOT)/uv.lock"; \
-	if [ -f "$$uv_lock" ]; then \
-		"$$mise_reader" fmt --stdin < /dev/null >/dev/null; \
-		if "$$mise_reader" fmt --stdin < "$$uv_lock" >/dev/null; then :; else \
-			lint_status=$$?; \
-			if [ "$$lint_status" -ne 1 ]; then exit "$$lint_status"; fi; \
-			printf 'upg: %s is not valid TOML; deleting it so its native writer regenerates it\n' "$$uv_lock"; \
-			rm -f "$$uv_lock"; \
-		fi; \
-	fi; \
-	if [ -f "$(PROJECT_ROOT)"/mise.lock ]; then \
-		"$$mise_reader" fmt --stdin < /dev/null >/dev/null; \
-		if "$$mise_reader" fmt --stdin < "$(PROJECT_ROOT)"/mise.lock >/dev/null; then :; else \
-			lint_status=$$?; \
-			if [ "$$lint_status" -ne 1 ]; then exit "$$lint_status"; fi; \
-			printf 'upg: %s is not valid TOML; deleting it so its native writer regenerates it\n' "$(PROJECT_ROOT)"/mise.lock; \
-			rm -f "$(PROJECT_ROOT)"/mise.lock; \
-		fi; \
-	fi; \
-	"$$mise_reader" -C "$(PROJECT_ROOT)" lock --upgrade; \
-	if [ "$$("$$mise_reader" -C "$(PROJECT_ROOT)" lock --bump --dry-run --json)" != "[]" ]; then \
-		"$$mise_reader" -C "$(PROJECT_ROOT)" lock --bump; \
-		pending="$$("$$mise_reader" -C "$(PROJECT_ROOT)" lock --bump --dry-run --json)"; \
-		if [ "$$pending" != "[]" ]; then \
-			printf 'upg: %s: mise lock --bump left pending requests: %s\n' ""$(PROJECT_ROOT)"" "$$pending" >&2; \
-			exit 1; \
-		fi; \
-	fi; \
+	$(call TOML_LOCK_PREFLIGHT,$$mise_reader,"$$uv_lock") \
+	$(call MISE_LOCK_CONVERGE,$$mise_reader,"$(PROJECT_ROOT)") \
 	set -f; \
 	$(GOVERNED_CHECKOUTS); \
 	for checkout in $$checkouts; do \
@@ -1258,24 +1247,7 @@ _upg_toolchain: _builtin_require_workspace
 			fi; \
 		else \
 			printf 'upg: %s: manifest differs from the root; resolving natively\n' "$$member"; \
-			if [ -f "$$member"/mise.lock ]; then \
-		"$$mise_reader" fmt --stdin < /dev/null >/dev/null; \
-		if "$$mise_reader" fmt --stdin < "$$member"/mise.lock >/dev/null; then :; else \
-			lint_status=$$?; \
-			if [ "$$lint_status" -ne 1 ]; then exit "$$lint_status"; fi; \
-			printf 'upg: %s is not valid TOML; deleting it so its native writer regenerates it\n' "$$member"/mise.lock; \
-			rm -f "$$member"/mise.lock; \
-		fi; \
-	fi; \
-	"$$mise_reader" -C "$$member" lock --upgrade; \
-	if [ "$$("$$mise_reader" -C "$$member" lock --bump --dry-run --json)" != "[]" ]; then \
-		"$$mise_reader" -C "$$member" lock --bump; \
-		pending="$$("$$mise_reader" -C "$$member" lock --bump --dry-run --json)"; \
-		if [ "$$pending" != "[]" ]; then \
-			printf 'upg: %s: mise lock --bump left pending requests: %s\n' ""$$member"" "$$pending" >&2; \
-			exit 1; \
-		fi; \
-	fi; \
+			$(call MISE_LOCK_CONVERGE,$$mise_reader,"$$member") \
 		fi; \
 	done; \
 	set +f; \
@@ -1345,7 +1317,7 @@ _upg_lifecycle:
 	case " $(CUSTOM_DECLARED_TARGETS) " in \
 		*" post-upg "*) $(SELF_MAKE) post-upg ;; \
 	esac; \
-	$(if $(filter Y,$(CI)),:,PATH="$$(dirname "$$mise_bin"):$$PATH" $(PROJECT_FLEXT_INFRA) workspace authorize-environments --repository-root "$(PROJECT_ROOT)")
+	$(if $(IN_CI),:,PATH="$$(dirname "$$mise_bin"):$$PATH" $(PROJECT_FLEXT_INFRA) workspace authorize-environments --repository-root "$(PROJECT_ROOT)")
 
 # Lock resolves a changed dependency declaration (a newly declared requirement)
 # into the UV locks and keeps every pin they already hold; only upg moves a pin.
@@ -1451,7 +1423,7 @@ _builtin_gen_all: _builtin_require_interpreter
 		if [ "$$root" != "$(PROJECT_ROOT)" ] || [ "$(strip $(CI))" = "Y" ] || [ -n "$${FLEXT_INFRA_CHECK_CONVERGE:-}" ]; then scope=self; fi; \
 		$(if $(GEN_PROFILE),FLEXT_INFRA_PROFILE=$(GEN_PROFILE) ,)FLEXT_INFRA_PROFILE_OUTPUT="$$root/.reports/codegen/gen.pstats" $(PROJECT_FLEXT_INFRA) codegen generate --root "$$root" --scope "$$scope"; \
 	fi; \
-	$(if $(filter Y,$(CI)),:,$(PROJECT_FLEXT_INFRA) workspace authorize-environments --repository-root "$(PROJECT_ROOT)")
+	$(if $(IN_CI),:,$(PROJECT_FLEXT_INFRA) workspace authorize-environments --repository-root "$(PROJECT_ROOT)")
 
 # Structural rewrites run one theme at a time (ADR-028 Decision 18 item 2):
 # LAWS selects ENFORCE law ids. One RULES id selects a concrete owner; multiple

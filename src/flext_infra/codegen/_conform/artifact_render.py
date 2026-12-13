@@ -1079,7 +1079,6 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
             The resulting ``p.Result[p.Infra.MakefileRenderSpec]``.
 
         """
-        pytest = config.Infra.tooling.tools.pytest
         workspace_profile = target.make_profile is c.Infra.MakeProfile.WORKSPACE
         order = (
             u.Infra.workspace_dependency_order(target.root, workspace.subprojects)
@@ -1097,7 +1096,6 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
                 "bootstrap_report_relative_path": (
                     c.Infra.WORKSPACE_BOOTSTRAP_REPORT_RELATIVE_PATH
                 ),
-                "pytest": (pytest),
                 "release_verbs": (self._release_product_verbs(target.repository)),
                 "dist": (target.repository.distribution),
                 "infra_cli": (config.Infra.name),
@@ -1127,11 +1125,14 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
                     self._declared_environment_imports(target, workspace)
                 ),
                 "makefile_custom_include": (c.Infra.MAKEFILE_CUSTOM_INCLUDE),
-                "repository_root_rel": (self._repository_root_rel(workspace)),
                 "workspace_subprojects": (
                     tuple(item.path.as_posix() for item in workspace.subprojects)
                 ),
                 "uv_link_mode": (self.link_mode(target.repository, codegen.toolchain)),
+                "provision_lock_path": "/".join((
+                    *c.Infra.GATE_ADMISSION_STATE_PARTS,
+                    c.Infra.GATE_ADMISSION_PROVISION_LOCK,
+                )),
                 "mise_selector": (codegen.toolchain.mise_selector),
                 "mise_version": (codegen.toolchain.mise_version),
                 "mise_install_tools": ((
@@ -1166,7 +1167,6 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
                 "script_dispatch": (target.repository.script_dispatch),
                 "verb_groups": (target.repository.verb_groups),
                 "workspace_cli_group": (c.Infra.CLI_GROUP_WORKSPACE),
-                "timeout_exit_code": (c.Infra.PROCESS_TIMEOUT_EXIT_CODE),
                 "timeout_command": (c.Infra.TIMEOUT_COMMAND),
                 "timeout_kill_after_seconds": (c.Infra.TIMEOUT_KILL_AFTER_SECONDS),
             }),

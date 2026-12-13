@@ -155,9 +155,15 @@ class TestsFlextInfraCodegenMakeVerbs:
             ),
         )
         tm.that(makefile, has="_builtin_check_all: _builtin_require_environment")
-        # No projection enumerates a gate id: check asks the checker, which
-        # resolves the gate inventory from the typed Make spec at runtime.
-        tm.that(makefile, lacks="--gates")
+        # The check handler enumerates no gate id: it asks the checker, which
+        # resolves the gate inventory from the typed Make spec at runtime. The
+        # one gate list a projection carries is the configured `lints` subset.
+        gate_lists = tuple(line for line in makefile.splitlines() if "--gates" in line)
+        tm.that(gate_lists, length=1)
+        tm.that(
+            gate_lists[0],
+            has="--gates " + ",".join(config.Infra.codegen.make.lints_gates),
+        )
         check_invocations = tuple(
             line
             for line in makefile.splitlines()
