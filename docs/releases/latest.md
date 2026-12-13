@@ -1,16 +1,8 @@
-# Release v0.12.4
-
-<!-- TOC START -->
-
-- [Scope](#scope)
-- [Projects impacted](#projects-impacted)
-- [Pull requests since last release](#pull-requests-since-last-release)
-
-<!-- TOC END -->
+# Release v0.12.5
 
 ## Scope
 
-- Release version: 0.12.4
+- Release version: 0.12.5
 - Projects packaged: 2
 
 ## Projects impacted
