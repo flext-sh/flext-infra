@@ -152,6 +152,7 @@ if TYPE_CHECKING:
     from flext_infra._utilities.pytest_config_dependencies import (
         FlextInfraUtilitiesPytestConfigDependencies,
     )
+    from flext_infra._utilities.pytest_plugin import FlextInfraUtilitiesPytestPlugin
     from flext_infra._utilities.pytest_suite_stop import (
         FlextInfraUtilitiesPytestSuiteStop,
     )
@@ -260,6 +261,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesPytest": ".pytest_surface",
     "FlextInfraUtilitiesPytestCollection": ".pytest_collection",
     "FlextInfraUtilitiesPytestConfigDependencies": ".pytest_config_dependencies",
+    "FlextInfraUtilitiesPytestPlugin": ".pytest_plugin",
     "FlextInfraUtilitiesPytestSuiteStop": ".pytest_suite_stop",
     "FlextInfraUtilitiesPythonModel": ".python_model",
     "FlextInfraUtilitiesQualifiedNames": ".qualified_names",
@@ -350,6 +352,7 @@ __all__ = (
     "FlextInfraUtilitiesPytest",
     "FlextInfraUtilitiesPytestCollection",
     "FlextInfraUtilitiesPytestConfigDependencies",
+    "FlextInfraUtilitiesPytestPlugin",
     "FlextInfraUtilitiesPytestSuiteStop",
     "FlextInfraUtilitiesPythonModel",
     "FlextInfraUtilitiesQualifiedNames",

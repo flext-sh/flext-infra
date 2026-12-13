@@ -2845,6 +2845,11 @@ reading a gate identity does not load the pytest execution or collection owners.
 The producer declares the Markdown collection plugin as a runtime dependency
 because its shipped pytest collection implementation imports that plugin.
 
+The pytest entry-point hooks live with their utility owners. Loading the
+registered plugin leaves the full utilities facade uncomposed. Explicit plugin
+selection uses the installed entry-point name, including when automatic plugin
+loading is disabled.
+
 An associated project installs from the lock and physical environment of its native
 UV workspace within the authenticated Git scope, while still tracking its own
 `uv.lock` for standalone installs and frozen CI (see below). Its `make setup` and
