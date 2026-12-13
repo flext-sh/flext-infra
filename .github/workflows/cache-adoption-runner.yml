@@ -30,6 +30,8 @@ jobs:
           fetch-depth: 1
           submodules: false
           persist-credentials: false
+      - name: Fetch declared integration reference
+        run: git fetch --depth 1 origin refs/heads/0.12.0-dev:refs/remotes/origin/0.12.0-dev
       - name: Normalize checkout modes
         run: chmod -R go-w .
       - name: Install frozen project environment
