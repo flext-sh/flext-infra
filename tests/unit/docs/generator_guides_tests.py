@@ -87,6 +87,8 @@ class TestsFlextInfraDocsGeneratorGuides:
         published = destination.read_text(encoding="utf-8")
         tm.that(published, has=f"[Operations]({guide_url})")
         tm.that(published, lacks="Changed root body.")
+        # A standalone checkout verifies exactly the published bytes.
+        tm.ok(u.Infra.docs_verify_owned_guide_projections(destination.parent))
         fixed_point = u.Tests.plan_docs_bundle(generator)
         tm.that(
             any(u.Infra.codegen_file_requires_effect(plan) for plan in fixed_point),
@@ -268,15 +270,22 @@ class TestsFlextInfraDocsGeneratorGuides:
     def test_standalone_guides_never_read_parent_or_project_their_own_heading(
         tmp_path: Path,
     ) -> None:
-        """Standalone has no implicit umbrella context, even beside root guides."""
-        workspace = u.Tests.create_docs_workspace(tmp_path, project_names=("flext-a",))
+        """Standalone has no implicit umbrella context, even beside root guides.
+
+        A declared member is attached and projects its workspace guides; a
+        checkout nested in the workspace directory without that declaration
+        is standalone and owns its guides.
+        """
+        workspace = u.Tests.create_docs_workspace(tmp_path)
         (workspace / "docs/guides/operator.md").write_text(
             "# Parent\n",
             encoding="utf-8",
         )
-        project = workspace / "flext-a"
+        # The workspace runtime's UV answers that the nested checkout is no
+        # member of it.
+        u.Tests.copy_tracked_mise_seeds(workspace)
+        project = u.Tests.create_docs_workspace(workspace)
         guide = project / "docs/guides/operator.md"
-        guide.parent.mkdir(parents=True)
         guide.write_text("# Local\n\nKeep local content.\n", encoding="utf-8")
         generator = FlextInfraDocGenerator(repository_root=project)
 
