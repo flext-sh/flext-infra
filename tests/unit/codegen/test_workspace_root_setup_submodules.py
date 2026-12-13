@@ -208,7 +208,10 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
         jobs = config.Infra.codegen.make.submodule_jobs
         tm.that(
             rendered,
-            has=f'submodule update --init --checkout --depth 1 --single-branch --jobs "{jobs}"',
+            has=(
+                "submodule update --init --checkout --depth 1 "
+                f'--single-branch --jobs "{jobs}"'
+            ),
         )
         tm.that(rendered, lacks="systemd-run")
 
