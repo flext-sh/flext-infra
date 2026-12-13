@@ -12,6 +12,10 @@ from flext_infra import config
 from flext_infra.docs import FlextInfraDocAuditor
 from tests import c, m, tm, u
 
+# Real auditor policy work dominates this module; measured up to 2.08 s at
+# load5 55 against the 2 s ordinary budget (flext-0eqr6).
+pytestmark = c.Tests.MARK.slow
+
 if TYPE_CHECKING:
     from pathlib import Path
 

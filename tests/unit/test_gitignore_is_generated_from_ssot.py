@@ -16,6 +16,10 @@ from pathlib import Path
 from flext_infra import config
 from tests import c, tm, u
 
+# Real ignore-policy verification dominates this module; measured 2.058 s at
+# load5 55 against the 2 s ordinary budget (flext-0eqr6).
+pytestmark = c.Tests.MARK.slow
+
 
 class TestsFlextInfraGitignoreIsGeneratedFromSsot:
     """Tests for ``FlextInfraGitignoreIsGeneratedFromSsot``."""

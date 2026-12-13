@@ -16,6 +16,10 @@ import pytest
 
 from tests import c, tm, u
 
+# Real derivation-cache work dominates this module; measured 2.028 s at
+# load5 55 against the 2 s ordinary budget (flext-0eqr6).
+pytestmark = c.Tests.MARK.slow
+
 
 class TestsFlextInfraDerivationCache:
     """Release identity, atomic publication and miss on unreadable entries."""
