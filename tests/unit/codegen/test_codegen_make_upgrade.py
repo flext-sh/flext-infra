@@ -131,7 +131,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
             if profile is c.Infra.MakeProfile.WORKSPACE
             else None,
         )
-        state = tmp_path / "state"
+        state = tmp_path / 'state\'s "$dollar"'
         lock = state.joinpath(
             *c.Infra.GATE_ADMISSION_STATE_PARTS, c.Infra.GATE_ADMISSION_PROVISION_LOCK
         )

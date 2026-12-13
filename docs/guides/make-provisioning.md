@@ -15,7 +15,7 @@
 
 <!-- TOC END -->
 
-Revision 2026-12-13.1 · 2026-12-13 · Marlon Costa <marlon.costa@datacosmos.com.br> · Datacosmos
+Revision 2026-12-13.2 · 2026-12-13 · Marlon Costa <marlon.costa@datacosmos.com.br> · Datacosmos
 
 This is the producer change record for the [FLEXT integration runbook](https://github.com/flext-sh/flext/pull/829).
 It applies to outputs rendered from this revision. A member still pinned to
@@ -74,6 +74,18 @@ A hook generated dynamically outside that contract needs a separate test.
 6. Declare action-only helper targets phony. A file named like a helper must
    never suppress a requested build. Resolve Ruff directories only on demand.
    Repeated use by a custom recipe may still expand the directory probe again.
+7. Treat the absolute state directory as path data at both expansion boundaries:
+   GNU Make and the recipe shell. Preserve literal dollar signs when reading
+   environment variables, then export the derived lock path for a quoted shell
+   expansion. Do not interpolate a path into shell source. The same rule applies
+   to the inherited lock identity: nested provisioning must recognize the exact
+   path already held. Keep the native `flock` and existing failure policy.
+8. A generated Git hook resolves its toolchain in the invoking checkout's
+   Mise scope. Provisioning a worktree must not require trusting a parent
+   checkout or accepting an unrelated host tool declaration. Apply the native
+   scope before resolving prek, then keep the declared hook and its gates.
+   Repair this boundary in `workspace/setup_integration.py`; never bypass the
+   hook or grant trust to an unrelated parent to obtain a commit.
 
 ## Mixed goals and attached members
 
@@ -87,11 +99,12 @@ When a single invocation names several goals including setup or upgrade,
 conditionally serialize that Make process. A named prerequisite restriction
 would still permit sibling goals to overlap. Preserve explicit keep-going
 behavior. A single goal and unrelated multi-goal commands retain normal
-scheduling. This is local to one Make process. Concurrent shells, editors,
-worktrees sharing a Mise data directory and independent agents still need
-coordination before they write the same resource. Avoid mixing provisioning
-and checks in automated calls. In particular, updating dependencies is a
-separate authorized operation.
+scheduling. This restriction is local to one Make process. The separate native
+provision lock serializes `setup` and `upg` across cooperating shells and
+worktrees using the same state directory. It does not serialize arbitrary tools
+outside that protocol. A nested invocation retains the held lock identity and
+must not wait on itself. Avoid mixing provisioning and checks in automated calls.
+Updating dependencies remains a separate authorized operation.
 
 The bootstrap reader still asks Git for a superproject, reads paths with the
 existing configuration syntax and compares filesystem identity. It now reads
@@ -105,12 +118,18 @@ a record-safe transport through Git, Make, the shell and the native reader.
 
 ## Evidence and reproducibility
 
+The measurements below describe the 12 December baseline and its implemented
+changes. They do not measure the current complete lifecycle or establish a
+financial saving. In particular, the later removal of forced bytecode
+compilation changes the workload; do not reuse the compiled-sync timing as a
+current setup comparison.
+
 Base [3c2b376](https://github.com/flext-sh/flext-infra/commit/3c2b376fc7bc43f5fcc7cfe18699eab9075e948b).
 The [integration update](https://github.com/flext-sh/flext-infra/pull/3130)
 at [9ee49fd](https://github.com/flext-sh/flext-infra/commit/9ee49fd65f17b9041aaebfcd2aa5725df59179e7)
 already supplies the restore-only release guard and the cache writer tests.
-Keep those upstream files unchanged. Repeat the probes against this base.
-The timing sample below predates the integration update.
+The timing sample below predates that integration update; retain this revision
+when reproducing the historical comparison.
 A second 31-pair help sample after that update measured 32.36 and 16.56 ms.
 All six hosted and self-hosted bytecode cases matched the upstream policy
 in both rendered contexts. The release guard remained byte-identical.
@@ -169,7 +188,44 @@ and a detached linked worktree. Keep the approval tests on real platforms.
   Reserve ordinary `make upg` for an authorized dependency change in a
   disposable lane. It can change locks and member manifests.
 
-The regression tests, including the existing cache and bytecode tests, live in `tests/unit/codegen/`.
+For the provision lock, use an absolute state directory containing a space,
+apostrophe, double quote and literal dollar sign. Hold the exact native lock
+before invoking each public provisioning verb. Require the process to wait
+without changing the fixture; stop the waiter before releasing the lock. Check
+an inherited lock separately through real recursive Make, and retain the
+missing-`flock` negative control. Reuse the existing provisioning fixture so
+these inputs strengthen coverage without adding another test execution.
+
+At producer base `393826532a9167c5486fa97c1c2cc35a1b29f0b7`, both `setup` and
+`upg` returned 2 for the state component `state's "$dollar"`, with an
+unterminated shell quote before bootstrap. The candidate reached `flock` on
+the exact path; a separate `flock` → child Make → nested Make probe returned
+0 with identical state, lock and inherited identity. These Linux boundary
+probes used GNU Make 4.4.1 and util-linux 2.41.5. They do not establish a
+complete setup or platform coverage beyond that environment. Native producer
+generation, the existing regression cases and exact-head CI qualify delivery.
+On the lane incorporating integration `7889dc47`, native `make check` published
+the Makefile and CI workflow, then reached a second generation with zero writes.
+Ruff and Pyrefly reported zero errors. The six selected lock and simulation
+cases passed in 47.83 s with zero runtime warnings under the strict pytest
+policy. The eight existing configuration-invalidation cases also passed
+(116.99 s); that result proves the recorder, not the distinct 49-case
+deduplication proposal below.
+
+The actual commit then exposed an unscoped lookup in the installed Git hook:
+Mise tried to read an untrusted parent checkout before starting prek. The owner
+now renders its existing managed Mise policy into that lookup. The strengthened
+native hook case passed in 13.48 s with zero runtime warnings. It runs real prek
+with an untrusted parent and hostile inherited selectors, preserves the foreign
+section's original environment, and still blocks a failing declared hook. The
+installed hook must be refreshed through `make setup` before retrying the commit.
+The next native setup rebuilt and installed the local distribution without the
+cross-filesystem hardlink warning after placing `UV_CACHE_DIR` on the workspace
+filesystem. It refreshed the installed hook through the public lifecycle.
+
+The generation regressions, including cache and bytecode cases, live in
+`tests/unit/codegen/`. The installed-hook contracts live in
+`tests/unit/workspace/test_setup_integration.py`.
 
 | Contract                              | Files                                                                                                           |
 | ------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
@@ -187,6 +243,9 @@ certify a change to provisioning. The Infra project extension in
 one explicit selection of slow node IDs. Keep those IDs there when moving
 tests. The generated workflow mirrors the extension. Do not add new jobs,
 a second checkout or a second installation to execute this selection.
+The selection includes the existing host-lock wait, nested-lock,
+missing-`flock` and native hook-isolation cases. A green primary suite
+excludes these slow cases and cannot stand in for their execution.
 
 On a PR, compare the checked-out merge result with the event base SHA.
 Watch the rendered Makefile, direnv file, extension, scaffold planner,
@@ -306,17 +365,35 @@ and `.mise.toml`. The Python key also tracks the Python version, `uv.lock`
 and `pyproject.toml`. Changing only Python dependencies can now reuse
 the Mise installation. An interpreter change invalidates both caches.
 
-CI, Docs, Release and Release plan restore exact keys only. Each cold
-scope still runs through normal provisioning. Only successful direct CI
-on the integration or default branch can save a missing scope, on the
-schedule or a manual run without a ref override. Never warm a cache by
-publishing from a PR, a release or a reusable invocation.
+Mise and Python tool caches use exact keys. CI, Docs, Release and Release plan
+restore those scopes; a miss uses normal provisioning. Only direct manual CI
+on the integration or default branch, without a ref override, can save a
+missing tool scope. There is no scheduled writer. A failed run can still save
+reusable state under the declared `always()` conditions; setup success guards
+the native prune step. PRs, releases and reusable invocations do not publish
+these tool caches.
 
-Expect two lookups and a cold first run after the migration. Compare
-restore plus setup time, archive bytes and per-scope hits for matching
-runner images. Recheck the end-to-end duration and gate coverage. Retain
-the split only where avoided installs justify the extra request. Leave
-previous keys to expire under the repository retention policy.
+CI has a third, separate analysis scope. It contains the native analyzer and
+Testmon state, restores the newest compatible lock-key prefix and saves per
+commit. A SQLite `quick_check` verifies a restored Testmon database before use;
+native analysis still validates source changes. An analysis cache hit is not a
+proof that gates passed. Keep its writer policy distinct from tool-cache
+publication.
+
+Expect two tool lookups and, in CI, one analysis lookup. Compare restore plus
+setup time, archive bytes and per-scope hits for matching runner images.
+Recheck end-to-end duration and gate coverage. The current writer prunes
+superseded entries of each scope on its own ref after a successful save;
+manual cache maintenance owns wider cleanup. A setup failure alone does not
+identify which restored entry caused it, so cache invalidation needs separate
+causal evidence.
+
+Place a shared local uv cache on the same filesystem as the physical project
+environment. Across filesystems, uv cannot use its link optimization and copies
+files instead. Fix cache placement through native `UV_CACHE_DIR` configuration;
+do not force copy mode merely to hide the warning, clone caches per invocation,
+or remove a shared cache to make a run appear cold. Measure a real installation,
+not only an already-synchronized environment.
 
 Adopt the reviewed producer through the consumer's local
 `make upg UPG_PACKAGES=flext-infra` path where available. Run `make setup`,
@@ -325,6 +402,33 @@ Align any authored cache readers with the consumer's actual pin. The
 manifest and writer tests live in `test_ci_tool_cache_reuse.py`.
 
 ## Promotion and reversal
+
+Count useful work at the execution boundary. A smaller Makefile, shorter
+selector or successful cache restore does not by itself reduce cost while
+preserving correctness. Reuse the current owners before adding a selector,
+receipt, cache layer or wrapper.
+
+| Boundary                 | Existing owner                                                                 | Proof required before removing work                                                                                                                                                                |
+| ------------------------ | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Repeated test cases      | Native Testmon, configuration-dependency receipts and the project CI extension | Compare executed node IDs in the same job. After warming the database, change a consumed configuration leaf and require the affected tests to run. Preserve all cases and meaningful invalidation. |
+| Reused gate proof        | `ci_tree_proof.j2` and the workflow's candidate checkout                       | The proof must name the actual candidate tree and applicable gates. A caller-event SHA cannot prove a different explicit `inputs.ref`. Cache integrity is not gate evidence.                       |
+| Repeated inventory reads | `submodule_setup_recipe.j2` and `uv_lock_resolution`                           | Count Git/Mise starts within one unchanged phase. Reuse only after proving that the manifest, interpreter and declared inputs cannot change at the intervening boundary.                           |
+| Shared cache eviction    | `toolchain_cache_save.j2` and native GitHub cache maintenance                  | Identify the failing entry and its ref. A setup failure does not prove cache corruption; deletion by key without a ref can affect other refs.                                                      |
+| Consumer adoption        | Consumer locks, generated projections and the producer's integration SHA       | Upgrade through Make, regenerate, validate the consumer and compare its actual pin. Root-only CI is not evidence for every member.                                                                 |
+
+The audit of base `39382653` found 13 repeated overlay cases in the same
+[CI job](https://github.com/flext-sh/flext-infra/actions/runs/49135296831/job/151147600866).
+The additional Make selection also includes 36 fast dependency-group cases;
+those 36 did not repeat in that run. Treat 49 as the potentially overlapping
+population, not a fixed saving per run. The public configuration-invalidation
+test in `pytest_runner_public_tests.py` exercises the existing recorder; a
+selection change still needs evidence for the actual consumers it removes.
+
+The candidate-ref and cross-ref eviction rows describe verified source
+relationships, not observed incidents or completed fixes. Keep their execution
+evidence and disposition in the linked project record. Do not claim adoption
+from producer integration alone or repeat a published optimization already
+present at the consumer's pin.
 
 First integrate a verified producer revision. Then align the consuming
 workspace pin and its dependency inputs in a separate change. Regenerate all
@@ -343,14 +447,22 @@ the failed report and never discard unrelated work or remove a shared cache.
 ## Sources and revision history
 
 - [GNU Make execution modes](https://www.gnu.org/software/make/manual/make.pdf#page=123)
-  and [phony targets](https://www.gnu.org/software/make/manual/html_node/Phony-Targets.html).
+  and [phony targets](https://www.gnu.org/software/make/manual/html_node/Phony-Targets.html),
+  [unexpanded variable values](https://www.gnu.org/software/make/manual/html_node/Value-Function.html)
+  and [exported variables](https://www.gnu.org/software/make/manual/html_node/Variables_002fRecursion.html).
 - [Git config](https://git-scm.com/docs/git-config) and
   [submodule status and update](https://git-scm.com/docs/git-submodule).
 - [uv synchronization](https://docs.astral.sh/uv/concepts/projects/sync/),
   [environment settings](https://docs.astral.sh/uv/reference/environment/)
   and [cache behavior](https://docs.astral.sh/uv/concepts/cache/).
-- [Mise lockfiles](https://mise.jdx.dev/dev-tools/mise-lock.html) and
+- [Mise lockfiles](https://mise.jdx.dev/dev-tools/mise-lock.html),
+  [configuration discovery](https://mise.jdx.dev/configuration.html#how-config-files-combine),
+  [ceiling paths](https://mise.jdx.dev/configuration/settings.html#ceiling-paths) and
   [GitHub cache access](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching).
+- 2026-12-13.2 · Marlon Costa <marlon.costa@datacosmos.com.br> · Preserve
+  literal provision-lock paths, distinguish process and host serialization,
+  scope the generated Git hook to its invoking checkout, and reconcile
+  tool/analysis cache boundaries with the current producer.
 - 2026-12-13.1 · Marlon Costa <marlon.costa@datacosmos.com.br> · Split
   hosted tool caches by lock inputs and documented consumer rollout.
 - 2026-12-12.8 · Marlon Costa · Verified session paths against the elected

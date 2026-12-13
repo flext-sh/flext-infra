@@ -343,7 +343,7 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
             "-q",
             *self._plugin_policy_args(execution_mode=execution_mode),
             "--benchmark-disable",
-            "--strict-markers",
+            "--strict",
             *self._COLLECTION_TIMEOUT_OPTION,
             "-o",
             "filterwarnings=",

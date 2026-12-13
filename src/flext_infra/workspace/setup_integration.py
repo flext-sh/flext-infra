@@ -306,10 +306,28 @@ class FlextInfraWorkspaceSetupIntegration:
         # the prek that the invoking checkout's own mise.lock pins.
         validator = '"$flext_hook_root/' + c.Infra.GIT_HOOK_VALIDATOR_RELPATH + '"'
         quoted_stage = shlex.quote(stage)
+        # Render the existing policy relative to the invoking checkout; /
+        # supplies path suffixes here and never becomes a trusted runtime.
+        scope = u.Infra.managed_mise_process_options(Path("/"))
+        if scope.env is None:
+            msg = "setup: managed Mise scope has no environment"
+            raise ValueError(msg)
+        assignments: list[str] = []
+        for name, value in scope.env.items():
+            if name == c.Infra.MISE_CEILING_PATHS:
+                expression = '"$(dirname "$flext_hook_root")"'
+            elif value.startswith(os.sep):
+                expression = f'"$flext_hook_root"{shlex.quote(Path(value).as_posix())}'
+            else:
+                expression = shlex.quote(value)
+            assignments.append(f"{name}={expression}")
         resolve = (
             'flext_hook_root="$(git rev-parse --show-toplevel)" || exit\n'
-            f'PREK="$({shlex.quote(reader.as_posix())} -C "$flext_hook_root" '
-            f'which {c.Infra.SETUP_PREK_TOOL})" || exit\n'
+            'PREK="$(\n'
+            f"unset {shlex.join(scope.remove_env_keys)} || exit\n"
+            f"{' '.join(assignments)} {shlex.quote(reader.as_posix())} "
+            f'-C "$flext_hook_root" which {c.Infra.SETUP_PREK_TOOL}\n'
+            ')" || exit\n'
             "export PREK\n"
         )
         invocation = f'{validator} {quoted_stage} "$@"'
