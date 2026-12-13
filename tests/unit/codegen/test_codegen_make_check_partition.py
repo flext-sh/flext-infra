@@ -605,11 +605,14 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
     def test_ci_step_runs_only_after_its_required_steps(
         profile: c.Infra.MakeProfile,
     ) -> None:
-        """Each CI approval step is admitted only by its required steps' success.
+        """Each CI approval step runs only after its required steps succeeded.
 
-        The fleet CI runs setup and the primary check, neither of which
-        requires another step, so a configured CI phase that depends on the
-        primary check supplies the dependency the renderer must honour.
+        CI fails fast (operator order 2026-12-13): an approval step carries no
+        condition of its own, so it runs only when every earlier step
+        succeeded, and every required step renders before it. The fleet CI
+        runs setup and the primary check, neither of which requires another
+        step, so a configured CI phase that depends on the primary check
+        supplies the dependency the renderer must honour.
         """
         payload = config.Infra.codegen.make.model_dump(
             mode="json", exclude_computed_fields=True
@@ -646,18 +649,20 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
             repository_branch="integration/workflow-consumer",
             ci_trigger_branches=(),
         ).model_copy(update={"make": make})
-        steps = {
-            str(step.get("id", "")): str(step.get("if", ""))
-            for step in u.Tests.Ci.ci_job_steps(u.Tests.render_ci_workflow(spec))
+        rendered = u.Tests.Ci.ci_job_steps(u.Tests.render_ci_workflow(spec))
+        order = [str(step.get("id", "")) for step in rendered]
+        conditions = {
+            str(step.get("id", "")): str(step.get("if", "")) for step in rendered
         }
         required = [row for row in make.workflow if "ci" in row.contexts]
         tm.that([row for row in required if row.requires], empty=False)
         for row in required:
+            tm.that(conditions[f"approval-{row.identity}"], eq="")
             for prerequisite in row.requires:
                 if "ci" in prerequisite.contexts:
                     tm.that(
-                        steps[f"approval-{row.identity}"],
-                        has=f"steps.approval-{prerequisite.step}.outcome == 'success'",
+                        order.index(f"approval-{prerequisite.step}"),
+                        lt=order.index(f"approval-{row.identity}"),
                     )
 
     @staticmethod

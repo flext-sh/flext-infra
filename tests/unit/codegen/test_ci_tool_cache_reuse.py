@@ -31,6 +31,7 @@ class TestsFlextInfraCiToolCacheReuse:
             if isinstance(name, str):
                 named[name] = step
         cache = config.Infra.codegen.github_actions["cache"]
+        clean = config.Infra.codegen.make.clean
         manifests = {
             "Mise tools": (
                 "mise-cache",
@@ -39,10 +40,22 @@ class TestsFlextInfraCiToolCacheReuse:
             "tool caches": (
                 "tool-cache",
                 [
-                    *config.Infra.codegen.make.clean.cache_dirs,
+                    *(
+                        name
+                        for name in clean.cache_dirs
+                        if name not in clean.analysis_cache_dirs
+                    ),
                     "~/.cache/uv/*",
                     "!~/.cache/uv/git-v*",
                     "~/.cache/uv/git-v*/db",
+                ],
+            ),
+            "analysis caches": (
+                "analysis-cache",
+                [
+                    *clean.analysis_cache_dirs,
+                    config.Infra.codegen.make.testmon_cache.database_filename,
+                    config.Infra.codegen.make.testmon_cache.config_receipts_directory,
                 ],
             ),
         }
@@ -54,7 +67,14 @@ class TestsFlextInfraCiToolCacheReuse:
             tm.that(save["uses"], eq=f"{cache.repository}/save@{cache.version}")
             restore_with = u.Cli.json_as_mapping(restore["with"])
             save_with = u.Cli.json_as_mapping(save["with"])
-            tm.that(list(restore_with), lacks="restore-keys")
+            if scope == "analysis-cache":
+                # Analysis state is per commit, restored by its lock prefix.
+                tm.that(
+                    str(restore_with["key"]),
+                    has=str(restore_with["restore-keys"]).strip(),
+                )
+            else:
+                tm.that(list(restore_with), lacks="restore-keys")
             tm.that(str(restore_with["path"]).split(), eq=paths)
             tm.that(save_with["path"], eq=restore_with["path"])
             tm.that(
@@ -67,11 +87,16 @@ class TestsFlextInfraCiToolCacheReuse:
                 tm.that(key, lacks=["pyproject.toml", "uv.lock"])
             else:
                 tm.that(key, has=["pyproject.toml", "uv.lock", spec.python_version])
-        tm.that(steps[-1], eq=named["Save tool caches"])
+        tm.that(steps[-1], eq=named["Prune superseded caches"])
 
     @staticmethod
     def test_scheduled_base_ci_is_the_single_cache_writer() -> None:
-        """Only a green scheduled or dispatched CI on the base saves the cache."""
+        """Only a scheduled or dispatched CI on the base saves the tool caches.
+
+        Every such run saves, failed ones included (operator order
+        2026-12-13); the next run validates what it restores. The analysis
+        cache is per commit and saved by every run of every ref.
+        """
         codegen = config.Infra.codegen
         branch = codegen.branch_policy.integration_branch
         spec = u.Tests.Ci.workflow_spec(
@@ -99,12 +124,15 @@ class TestsFlextInfraCiToolCacheReuse:
             for step in steps
             if str(step.get("uses", "")).startswith(f"{cache.repository}/save@")
         ]
-        tm.that(len(saves), eq=2)
-        for scope, save in zip(("mise-cache", "tool-cache"), saves, strict=True):
+        tm.that(len(saves), eq=3)
+        analysis = " ".join(str(saves[-1]["if"]).split())
+        tm.that(analysis.startswith("${{ always() && "), eq=True)
+        tm.that(analysis, lacks=["github.event_name", "success()"])
+        for scope, save in zip(("mise-cache", "tool-cache"), saves[:2], strict=True):
             condition = " ".join(str(save["if"]).split())
-            tm.that(condition.startswith("${{ success() && "), eq=True)
+            tm.that(condition.startswith("${{ always() && "), eq=True)
             tm.that(
-                condition, lacks=["always()", "!cancelled()", "'push'", "pull_request"]
+                condition, lacks=["success()", "!cancelled()", "'push'", "pull_request"]
             )
             workflow = f"{c.Infra.GITHUB_WORKFLOWS_RELATIVE_PATH}/ci.yml"
             tm.that(
@@ -150,4 +178,48 @@ class TestsFlextInfraCiToolCacheReuse:
         cache = codegen.github_actions["cache"]
         tm.that(rendered, has=["id: mise-cache", "id: tool-cache"])
         tm.that(rendered, has=f"{cache.repository}/restore@{cache.version}")
-        tm.that(rendered, lacks=f"{cache.repository}/save@")
+        tm.that(rendered, lacks=[f"{cache.repository}/save@", "id: analysis-cache"])
+
+    @staticmethod
+    def test_ci_validates_evicts_and_prunes_its_caches() -> None:
+        """CI heals and bounds its caches without manual work.
+
+        A corrupt restored Testmon database is dropped before use, a cache a
+        failed setup restored is evicted, native pruning runs before saving
+        and superseded entries of the same ref are deleted after saving.
+        """
+        codegen = config.Infra.codegen
+        spec = u.Tests.Ci.workflow_spec(
+            dist="cache-lifecycle",
+            make_profile=c.Infra.MakeProfile.STANDALONE,
+            repository_branch=codegen.branch_policy.integration_branch,
+            ci_trigger_branches=(),
+        )
+        steps = u.Tests.Ci.ci_job_steps(u.Tests.render_ci_workflow(spec))
+        named = {str(step.get("name", "")): step for step in steps}
+        order = list(named)
+        validate = named["Validate analysis caches"]
+        tm.that(str(validate["run"]), has=["PRAGMA quick_check", "rm -rf"])
+        tm.that(
+            str(validate["run"]),
+            has=codegen.make.testmon_cache.database_filename,
+        )
+        evict = named["Evict caches that failed setup"]
+        tm.that(str(evict["if"]), has=["failure()", "outcome == 'failure'"])
+        tm.that(str(evict["run"]), has="actions/caches?key=")
+        prune = named["Prune tool caches before saving"]
+        tm.that(str(prune["run"]), has=["uv cache prune --ci", "mise prune --yes"])
+        superseded = named["Prune superseded caches"]
+        tm.that(str(superseded["run"]), has=["select(.key != ", "--method DELETE"])
+        tm.that(
+            order.index("Restore analysis caches"),
+            lt=order.index("Validate analysis caches"),
+        )
+        tm.that(
+            order.index("Evict caches that failed setup"),
+            lt=order.index("Save Mise tools"),
+        )
+        tm.that(
+            order.index("Save analysis caches"),
+            lt=order.index("Prune superseded caches"),
+        )

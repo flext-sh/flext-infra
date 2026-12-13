@@ -986,6 +986,11 @@ Infra:
         - .pyrefly_cache
         - .benchmarks
         - .hypothesis
+        # Incremental analysis state CI carries between runs: restored by
+        # prefix and saved after every green run (Pyrefly here, Testmon from
+        # testmon_cache), apart from the lock-keyed tool cache.
+        analysis_cache_dirs:
+        - .pyrefly_cache
         root_dirs:
         - build
         - dist
@@ -2417,6 +2422,13 @@ Infra:
             policy: full
         # The pull-request title guard owns `edited` in its own workflow, so a
         # title edit never cancels CI (ci.yml listens to no edits).
+        # Manual Actions cache maintenance (report, prune, purge).
+        .github/workflows/cache-maintenance.yml:
+          source: base/.github/workflows/cache-maintenance.yml.j2
+          profiles: [ workspace, standalone ]
+          ownership:
+            owner: codegen
+            policy: full
         .github/workflows/release-plan.yml:
           source: base/.github/workflows/release-plan.yml.j2
           requires_release_protocol: true
