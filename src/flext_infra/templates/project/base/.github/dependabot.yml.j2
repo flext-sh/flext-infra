@@ -11,6 +11,9 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     labels: [dependencies, github-actions]{{ cooldown }}
+    groups:
+      github-actions:
+        patterns: ["*"]
 {% if has_devcontainer %}
   - package-ecosystem: devcontainers
     directory: /
@@ -18,20 +21,21 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     labels: [dependencies, devcontainers]{{ cooldown }}
+    groups:
+      devcontainers:
+        patterns: ["*"]
 
 {% endif %}
   - package-ecosystem: pip
-    directory: /
+    directories:
+      - /
+{%- for repository in workspace_repositories if repository.package and repository.path != "." %}
+      - /{{ repository.path }}
+{%- endfor %}
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
     labels: [dependencies, python]{{ pip_cooldown }}
-{% for repository in workspace_repositories if repository.package and repository.path != "." %}
-
-  - package-ecosystem: pip
-    directory: /{{ repository.path }}
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 5
-    labels: [dependencies, python]{{ pip_cooldown }}
-{% endfor -%}
+    groups:
+      python:
+        patterns: ["*"]

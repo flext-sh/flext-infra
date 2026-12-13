@@ -102,6 +102,39 @@ class TestsFlextInfraTemplateFormatterFixedPoint:
             tm.ok(rendered.endswith("\n") and not rendered.endswith("\n\n"))
 
     @c.Tests.MARK.slow
+    def test_dependabot_groups_every_ecosystem_into_one_pull_request(self) -> None:
+        """Every member directory rides one grouped pip entry; no entry is split."""
+        repository = u.Tests.repository_ref("member", path=Path("member"))
+        rendered = tm.ok(
+            u.Cli.template_render(
+                self._TEMPLATES / ".github/dependabot.yml.j2",
+                self._workflow_spec(
+                    workspace_repositories=(repository,),
+                    has_devcontainer=True,
+                ),
+            ),
+        )
+        document = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
+            tm.ok(u.Cli.yaml_parse(rendered)),
+        )
+        updates = [
+            u.Cli.JSON_MAPPING_ADAPTER.validate_python(item)
+            for item in u.Cli.JSON_LIST_ADAPTER.validate_python(document["updates"])
+        ]
+        pip = [item for item in updates if item["package-ecosystem"] == "pip"]
+        tm.that(len(pip), eq=1)
+        tm.that(pip[0], lacks="directory")
+        tm.that(pip[0]["directories"], eq=["/", f"/{repository.path}"])
+        for update in updates:
+            groups = u.Cli.JSON_MAPPING_ADAPTER.validate_python(update["groups"])
+            tm.that(len(groups), eq=1)
+            (group,) = groups.values()
+            tm.that(
+                u.Cli.JSON_MAPPING_ADAPTER.validate_python(group)["patterns"],
+                eq=["*"],
+            )
+
+    @c.Tests.MARK.slow
     def test_dependabot_projects_devcontainers_only_when_one_exists(self) -> None:
         """Test dependabot projects devcontainers only when one exists."""
         without = tm.ok(
