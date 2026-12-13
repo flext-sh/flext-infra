@@ -21,7 +21,7 @@ from flext_cli import u
 from libcst.metadata import CodeRange, MetadataWrapper, PositionProvider
 from rope.base.fscommands import file_data_to_unicode
 
-from flext_infra import c, m, p, r, t
+from flext_infra import FlextInfraSyntaxTree, c, m, p, r, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
     FlextInfraUtilitiesPrivateImportFacades,
@@ -1180,7 +1180,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         def __init__(
             self,
             target: tuple[str, int],
-            positions: Mapping[t.Infra.Cst.CSTNode, CodeRange],
+            positions: Mapping[t.Infra.SyntaxTree.CSTNode, CodeRange],
         ) -> None:
             super().__init__()
             self.name, self.line = target
@@ -1189,14 +1189,14 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         @override
         def leave_ClassDef(
             self,
-            original_node: t.Infra.Cst.ClassDef,
-            updated_node: t.Infra.Cst.ClassDef,
-        ) -> t.Infra.Cst.ClassDef:
+            original_node: t.Infra.SyntaxTree.ClassDef,
+            updated_node: t.Infra.SyntaxTree.ClassDef,
+        ) -> t.Infra.SyntaxTree.ClassDef:
             body = updated_node.body
             if (
                 original_node.name.value != self.name
                 or self.positions[original_node].start.line != self.line
-                or not isinstance(body, c.Infra.Cst.IndentedBlock)
+                or not isinstance(body, FlextInfraSyntaxTree.IndentedBlock)
             ):
                 return updated_node
             # The contract follows the class docstring, which stays first.

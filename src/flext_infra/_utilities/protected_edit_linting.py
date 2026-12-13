@@ -9,6 +9,7 @@ from __future__ import annotations
 import ast
 import concurrent.futures
 import difflib
+import hashlib
 import json
 import os
 import re
@@ -526,6 +527,36 @@ class FlextInfraUtilitiesProtectedEditLinting:
                     if removed.failure:
                         return removed
         return r[bool].ok(value=True)
+
+    @classmethod
+    def normalize_python_identity(cls, path: Path) -> p.Result[str]:
+        """Digest every input ``normalize_python_text`` reads besides the source.
+
+        Those are the active environment's Ruff executable, the declared
+        repair and format surfaces, and the settings Ruff resolves for
+        ``path`` (an existing file whose owning configuration applies) under
+        the same environment, so a configuration-only change is a new digest.
+
+        Returns:
+            The hex digest of that normalizer, or Ruff's native failure.
+
+        """
+        executable = Path(cls._workspace_tool_command(c.Infra.RUFF)[0])
+        resolved = u.Cli.run(
+            (str(executable), c.Infra.CHECK, "--show-settings", str(path)),
+            m.Cli.RunRequest(
+                cwd=cls._command_cwd(path, path.parent),
+                env=cls._ruff_environment(),
+                remove_env_keys=cls._COMMAND_ENV_REMOVE_KEYS,
+                timeout=cls._gate_deadline(),
+            ),
+        )
+        if resolved.failure:
+            return r[str].from_failure(resolved)
+        hasher = hashlib.sha256(executable.read_bytes())
+        hasher.update(config.Infra.codegen.make.ruff.model_dump_json().encode())
+        hasher.update(resolved.value.stdout.encode())
+        return r[str].ok(hasher.hexdigest())
 
     @classmethod
     def normalize_python_text(

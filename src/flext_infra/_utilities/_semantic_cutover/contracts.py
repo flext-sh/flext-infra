@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ast
 import inspect
+from collections import Counter
 from collections.abc import (
     Callable,
     Iterator,
@@ -230,6 +231,7 @@ class FlextInfraUtilitiesSemanticContracts(
             ),
         )
         rules: MutableSequence[p.Infra.RopeContractRule] = []
+        origins: MutableMapping[str, MutableSequence[Path]] = {}
         for catalogue, owner_root in catalogues:
             declared, state = (
                 FlextInfraUtilitiesSemanticContracts._extend_declared_contract_rules(
@@ -246,12 +248,26 @@ class FlextInfraUtilitiesSemanticContracts(
                 signature_removals.extend(declared.signature_removals)
             if method_transfers is not None:
                 method_transfers.extend(declared.method_transfers)
-        ids = [rule.id for rule in rules]
-        ids.extend(addition.id for addition in signature_additions or ())
-        ids.extend(removal.id for removal in signature_removals or ())
-        ids.extend(transfer.id for transfer in method_transfers or ())
-        if len(ids) != len(set(ids)):
-            message = "duplicate Rope contract rule identities"
+            for identity in (
+                *(rule.id for rule in declared.rules),
+                *(item.id for item in declared.signature_additions),
+                *(item.id for item in declared.signature_removals),
+                *(item.id for item in declared.method_transfers),
+            ):
+                origins.setdefault(identity, []).append(catalogue)
+        counts = Counter((
+            *(rule.id for rule in rules),
+            *(addition.id for addition in signature_additions or ()),
+            *(removal.id for removal in signature_removals or ()),
+            *(transfer.id for transfer in method_transfers or ()),
+        ))
+        duplicates = sorted(identity for identity, count in counts.items() if count > 1)
+        if duplicates:
+            message = "duplicate Rope contract rule identities: " + "; ".join(
+                f"{identity} declared by "
+                + ", ".join(sorted(str(origin) for origin in origins.get(identity, ())))
+                for identity in duplicates
+            )
             raise ValueError(message)
         families = FlextInfraUtilitiesCodegenNamespace.facade_families()
         for rule in rules:

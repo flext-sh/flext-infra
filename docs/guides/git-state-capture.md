@@ -12,7 +12,12 @@
 `u.Infra` owns scoped WIP capture. Callers select literal repository-relative paths in
 `m.Infra.GitWorktreeStateRequest`; directories include their tracked and nonignored
 untracked descendants. An empty path tuple captures nothing. Nested repositories retain
-independent capture ownership.
+independent capture ownership. A nested repository the parent does not declare is
+already independently captured when it has no index, working or untracked changes and
+its HEAD is reachable from a remote-tracking ref of its own `origin`; the parent capture
+leaves it out entirely, so no checkpoint tree, apply or cleanup touches it. Any other
+nested repository (dirty, without `origin`, or with HEAD unreachable from it) fails the
+capture until it is captured independently.
 
 `git_is_inside_work_tree` asks native `rev-parse --is-inside-work-tree` at the
 requested directory. Discovering its repository does not make Git control storage
@@ -106,7 +111,15 @@ integration tip. Each keeps the rule its own operation needs:
   publication, integration ancestry and the disposition of local receipts.
   Cache directories tagged by their producer and Python bytecode with its source
   are regenerable. Other ignored files must be preserved outside the checkout
-  before retirement. Native Git requires force for a superproject with submodules
+  before retirement. Callers can opt in to byte-identical peer copies, external
+  links with surviving targets, and declared derived files in the root checkout.
+  With the retained-path opt-in, a physical report symlink is retained elsewhere
+  only when its target exists outside the retiring checkout and Git storage.
+  Broken links, links to retiring bytes, and undeclared regular reports require
+  preservation.
+  The owner classifies them in its original ignored inventory before changing
+  anything. An independent repository remains a blocker even inside a declared
+  runtime directory. Native Git requires force for a superproject with submodules
   after every initialized checkout passes the same preflight.
 
 Automated lane publication (`u.Infra.git_publish_lane`, used by `make

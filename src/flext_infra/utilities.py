@@ -17,6 +17,7 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesCodemod,
     FlextInfraUtilitiesCompatibilityAliasValidation,
     FlextInfraUtilitiesDeferredSelfReferenceRewrite,
+    FlextInfraUtilitiesDerivationCache,
     FlextInfraUtilitiesDocs,
     FlextInfraUtilitiesEnforcementCatalog,
     FlextInfraUtilitiesFacadeMembers,
@@ -122,6 +123,7 @@ class FlextInfraUtilities(FlextCliUtilities):
         FlextInfraUtilitiesTransformerHeader,
         FlextInfraWorktreeLifecycle,
         FlextInfraWorktreeProvisioning,
+        FlextInfraUtilitiesDerivationCache,
     ):
         """Infrastructure-domain utilities - all methods exposed directly."""
 

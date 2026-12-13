@@ -17,6 +17,10 @@ from tests.unit.codegen.pyproject_conform_support import (
     TestsFlextInfraPyprojectConformSupport,
 )
 
+# Real pyproject composition and TOML formatting dominate this module; measured
+# up to 2.09 s at load5 38 against the 2 s ordinary budget (flext-0eqr6).
+pytestmark = c.Tests.MARK.slow
+
 
 class TestsFlextInfraCodegenPyprojectConform(TestsFlextInfraPyprojectConformSupport):
     """Pyproject conformance: topology, metadata overlay and dev floors."""

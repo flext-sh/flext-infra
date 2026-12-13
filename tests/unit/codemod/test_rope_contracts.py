@@ -17,7 +17,7 @@ from types import MappingProxyType
 from typing import get_protocol_members
 
 from flext_infra import transformers
-from tests import c, m, p, t, tm, u
+from tests import c, config, m, p, t, tm, u
 
 pytestmark = c.Tests.MARK.slow
 
@@ -620,8 +620,18 @@ class TestsFlextInfraRopeContractCatalog:
             "    arguments: {}\n",
             encoding=c.DEFAULT_ENCODING,
         )
-        with u.Tests.raises(ValueError, match="duplicate Rope contract rule"):
+        with u.Tests.raises(ValueError) as raised:
             u.Infra.declared_contract_rules(tmp_path)
+        packaged_catalogue = (
+            config.ssot_config_dir().parent / c.Infra.CODEMOD_ROPE_CONTRACTS_RELPATH
+        )
+        message = str(raised.value)
+        tm.that(
+            message,
+            has=f"duplicate Rope contract rule identities: {packaged.id}",
+        )
+        tm.that(message, has=str(packaged_catalogue))
+        tm.that(message, has=str(overlay))
 
     @staticmethod
     @c.Tests.MARK.parametrize("asynchronous", [False, True])

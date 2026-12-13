@@ -177,7 +177,7 @@ class TestsFlextInfraCodemodModuleMemberImportHeader:
             "import flext_core\n\n\n"
             "class Probe:\n"
             '    """Probe."""\n\n'
-            "    member: flext_core.FlextLazyMember | None = None\n",
+            "    member: flext_core.FlextResult | None = None\n",
             encoding=c.DEFAULT_ENCODING,
         )
         catalog = TestsFlextInfraCodemodModuleMemberImportHeader._catalog(repository)
@@ -188,18 +188,18 @@ class TestsFlextInfraCodemodModuleMemberImportHeader:
     def test_provider_root_object_read_imports_the_name(
         provider_root_catalog: tuple[Path, Path],
     ) -> None:
-        """``flext_core.FlextLazyMember`` becomes ``FlextLazyMember`` from its root."""
+        """``flext_core.FlextResult`` becomes ``FlextResult`` from its root."""
         consumer, catalog = provider_root_catalog
         TestsFlextInfraCodemodModuleMemberImportHeader._scan(catalog, consumer)
         rewritten = consumer.read_text(encoding=c.DEFAULT_ENCODING)
         tm.that(
             rewritten,
             has=[
-                "from flext_core import FlextLazyMember\n",
-                "member: FlextLazyMember | None = None",
+                "from flext_core import FlextResult\n",
+                "member: FlextResult | None = None",
             ],
         )
-        tm.that(rewritten, lacks="flext_core.FlextLazyMember")
+        tm.that(rewritten, lacks="flext_core.FlextResult")
 
     @staticmethod
     @c.Tests.MARK.slow
@@ -293,6 +293,48 @@ class TestsFlextInfraCodemodModuleMemberImportHeader:
         consumer.write_text(source, encoding=c.DEFAULT_ENCODING)
         TestsFlextInfraCodemodModuleMemberImportHeader._apply(repository, package)
         tm.that(consumer.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
+
+    @staticmethod
+    @c.Tests.MARK.slow
+    def test_tests_tier_letter_never_falls_back_to_a_production_package(
+        project_tree: tuple[Path, Path],
+    ) -> None:
+        """A tests-tier letter binds only from its tier, never from production.
+
+        The tests package declares no ``u``/``c`` yet (agents before its tier
+        facades): binding them from ``flext_core`` would make ``c.Tests`` a
+        missing attribute and oscillate with ``test-utilities-tier-facade``,
+        which removes a production ``u`` from test modules. A production
+        module keeps the provider binding.
+        """
+        repository, package = project_tree
+        tests = repository / c.Infra.DIR_TESTS
+        tests.mkdir(exist_ok=True)
+        module = tests / "test_tier.py"
+        source = (
+            "from __future__ import annotations\n\n\n"
+            "@c.Tests.MARK.parametrize('value', [1])\n"
+            "def test_value(value: int) -> None:\n"
+            "    with u.Tests.raises(ValueError):\n"
+            "        raise ValueError(value)\n"
+        )
+        module.write_text(source, encoding=c.DEFAULT_ENCODING)
+        production = package / "uses_letters.py"
+        production.write_text(
+            "from __future__ import annotations\n\n\n"
+            "def probe() -> object:\n"
+            '    """Probe."""\n'
+            "    return u\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        catalog = TestsFlextInfraCodemodModuleMemberImportHeader._catalog(repository)
+        TestsFlextInfraCodemodModuleMemberImportHeader._scan(catalog, tests)
+        TestsFlextInfraCodemodModuleMemberImportHeader._scan(catalog, package)
+        tm.that(module.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
+        tm.that(
+            production.read_text(encoding=c.DEFAULT_ENCODING),
+            has="import u\n",
+        )
 
 
 __all__: list[str] = ["TestsFlextInfraCodemodModuleMemberImportHeader"]

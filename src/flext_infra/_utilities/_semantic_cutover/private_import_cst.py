@@ -14,7 +14,7 @@ from libcst.codemod import CodemodContext
 from libcst.codemod.visitors import AddImportsVisitor, RemoveImportsVisitor
 from libcst.metadata import MetadataWrapper, ParentNodeProvider, QualifiedNameProvider
 
-from flext_infra import c, p, t
+from flext_infra import FlextInfraSyntaxTree, p, t
 from flext_infra._utilities import FlextInfraUtilitiesQualifiedNames
 
 
@@ -34,16 +34,16 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImportCst:
         @override
         def leave_ImportFrom(
             self,
-            original_node: t.Infra.Cst.ImportFrom,
-            updated_node: t.Infra.Cst.ImportFrom,
+            original_node: t.Infra.SyntaxTree.ImportFrom,
+            updated_node: t.Infra.SyntaxTree.ImportFrom,
         ) -> (
-            t.Infra.Cst.BaseSmallStatement
-            | t.Infra.Cst.FlattenSentinel[t.Infra.Cst.BaseSmallStatement]
+            t.Infra.SyntaxTree.BaseSmallStatement
+            | t.Infra.SyntaxTree.FlattenSentinel[t.Infra.SyntaxTree.BaseSmallStatement]
         ):
 
             if original_node.relative or isinstance(
                 updated_node.names,
-                c.Infra.Cst.ImportStar,
+                FlextInfraSyntaxTree.ImportStar,
             ):
                 return updated_node
             dotted_name = FlextInfraUtilitiesQualifiedNames.dotted_name
@@ -53,7 +53,7 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImportCst:
                 for item in updated_node.names
             ):
                 return updated_node
-            statements: list[t.Infra.Cst.BaseSmallStatement] = []
+            statements: list[t.Infra.SyntaxTree.BaseSmallStatement] = []
             for imported in updated_node.names:
                 name = dotted_name(imported.name)
                 if name is None:
@@ -105,9 +105,9 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImportCst:
         @override
         def leave_Name(
             self,
-            original_node: t.Infra.Cst.Name,
-            updated_node: t.Infra.Cst.Name,
-        ) -> t.Infra.Cst.BaseExpression:
+            original_node: t.Infra.SyntaxTree.Name,
+            updated_node: t.Infra.SyntaxTree.Name,
+        ) -> t.Infra.SyntaxTree.BaseExpression:
             """Replace only names bound to one authenticated private identity.
 
             Returns:
@@ -148,7 +148,7 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImportCst:
             # the target path. Rewriting the base there appends the nested
             # segment a second time and yields `m.Metadata.Metadata`.
             if (
-                isinstance(parent, c.Infra.Cst.Attribute)
+                isinstance(parent, FlextInfraSyntaxTree.Attribute)
                 and parent.value is original_node
                 and target.startswith(f"{original_node.value}.")
                 and target.endswith(f".{parent.attr.value}")
@@ -159,9 +159,9 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImportCst:
         @override
         def leave_ImportFrom(
             self,
-            original_node: t.Infra.Cst.ImportFrom,
-            updated_node: t.Infra.Cst.ImportFrom,
-        ) -> t.Infra.Cst.BaseSmallStatement | t.Infra.Cst.RemovalSentinel:
+            original_node: t.Infra.SyntaxTree.ImportFrom,
+            updated_node: t.Infra.SyntaxTree.ImportFrom,
+        ) -> t.Infra.SyntaxTree.BaseSmallStatement | t.Infra.SyntaxTree.RemovalSentinel:
             """Remove cross-owner private bindings replaced by public facades.
 
             Returns:
@@ -181,7 +181,7 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImportCst:
                 for alias, package in self.plan.public_imports.items()
                 if package == module_name
             }
-            if isinstance(updated_node.names, c.Infra.Cst.ImportStar) or (
+            if isinstance(updated_node.names, FlextInfraSyntaxTree.ImportStar) or (
                 not removed and not canonical
             ):
                 return updated_node
@@ -214,8 +214,10 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImportCst:
 
         @override
         def leave_If(
-            self, original_node: t.Infra.Cst.If, updated_node: t.Infra.Cst.If
-        ) -> t.Infra.Cst.If:
+            self,
+            original_node: t.Infra.SyntaxTree.If,
+            updated_node: t.Infra.SyntaxTree.If,
+        ) -> t.Infra.SyntaxTree.If:
             """Populate the first explicit ``TYPE_CHECKING`` block.
 
             Returns:
@@ -227,11 +229,11 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImportCst:
             """
             if (
                 self.inserted
-                or not isinstance(original_node.test, c.Infra.Cst.Name)
+                or not isinstance(original_node.test, FlextInfraSyntaxTree.Name)
                 or original_node.test.value != "TYPE_CHECKING"
             ):
                 return updated_node
-            if not isinstance(updated_node.body, c.Infra.Cst.IndentedBlock):
+            if not isinstance(updated_node.body, FlextInfraSyntaxTree.IndentedBlock):
                 msg = "TYPE_CHECKING boundary must use an indented block"
                 raise TypeError(msg)
             grouped: MutableMapping[str, list[str]] = {}
@@ -255,12 +257,14 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImportCst:
 
         def __init__(self) -> None:
             self.removed = False
-            self.type_guards: set[t.Infra.Cst.If] = set()
+            self.type_guards: set[t.Infra.SyntaxTree.If] = set()
 
         @override
         def leave_If(
-            self, original_node: t.Infra.Cst.If, updated_node: t.Infra.Cst.If
-        ) -> t.Infra.Cst.If:
+            self,
+            original_node: t.Infra.SyntaxTree.If,
+            updated_node: t.Infra.SyntaxTree.If,
+        ) -> t.Infra.SyntaxTree.If:
             if any(
                 name.name == "typing.TYPE_CHECKING"
                 for name in self.get_metadata(
@@ -272,10 +276,10 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImportCst:
 
         def _prune(
             self,
-            statements: Sequence[t.Infra.Cst.BaseStatement],
+            statements: Sequence[t.Infra.SyntaxTree.BaseStatement],
         ) -> tuple[
-            tuple[t.Infra.Cst.BaseStatement, ...],
-            tuple[t.Infra.Cst.EmptyLine, ...],
+            tuple[t.Infra.SyntaxTree.BaseStatement, ...],
+            tuple[t.Infra.SyntaxTree.EmptyLine, ...],
         ]:
             """Return retained statements and any trailing preserved comments.
 
@@ -286,18 +290,19 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImportCst:
                 TypeError: If a statement cannot carry preserved leading lines.
 
             """
-            retained: list[t.Infra.Cst.BaseStatement] = []
-            pending: list[t.Infra.Cst.EmptyLine] = []
+            retained: list[t.Infra.SyntaxTree.BaseStatement] = []
+            pending: list[t.Infra.SyntaxTree.EmptyLine] = []
             for statement in statements:
                 if (
-                    isinstance(statement, c.Infra.Cst.If)
+                    isinstance(statement, FlextInfraSyntaxTree.If)
                     and statement in self.type_guards
                     and statement.orelse is None
-                    and isinstance(statement.body, c.Infra.Cst.IndentedBlock)
+                    and isinstance(statement.body, FlextInfraSyntaxTree.IndentedBlock)
                     and all(
-                        isinstance(line, c.Infra.Cst.SimpleStatementLine)
+                        isinstance(line, FlextInfraSyntaxTree.SimpleStatementLine)
                         and all(
-                            isinstance(item, c.Infra.Cst.Pass) for item in line.body
+                            isinstance(item, FlextInfraSyntaxTree.Pass)
+                            for item in line.body
                         )
                         for line in statement.body.body
                     )
@@ -308,7 +313,7 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImportCst:
                     if header.comment is not None:
                         pending.append(cst.EmptyLine(comment=header.comment))
                     for line in statement.body.body:
-                        if isinstance(line, c.Infra.Cst.SimpleStatementLine):
+                        if isinstance(line, FlextInfraSyntaxTree.SimpleStatementLine):
                             pending.extend(line.leading_lines)
                             if line.trailing_whitespace.comment is not None:
                                 pending.append(
@@ -323,8 +328,8 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImportCst:
                     if not isinstance(
                         statement,
                         (
-                            c.Infra.Cst.SimpleStatementLine,
-                            c.Infra.Cst.BaseCompoundStatement,
+                            FlextInfraSyntaxTree.SimpleStatementLine,
+                            FlextInfraSyntaxTree.BaseCompoundStatement,
                         ),
                     ):
                         msg = "statement cannot preserve exhausted guard comments"
@@ -338,8 +343,10 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImportCst:
 
         @override
         def leave_Module(
-            self, original_node: t.Infra.Cst.Module, updated_node: t.Infra.Cst.Module
-        ) -> t.Infra.Cst.Module:
+            self,
+            original_node: t.Infra.SyntaxTree.Module,
+            updated_node: t.Infra.SyntaxTree.Module,
+        ) -> t.Infra.SyntaxTree.Module:
             del original_node
             body, footer = self._prune(updated_node.body)
             return updated_node.with_changes(
@@ -349,9 +356,9 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImportCst:
         @override
         def leave_IndentedBlock(
             self,
-            original_node: t.Infra.Cst.IndentedBlock,
-            updated_node: t.Infra.Cst.IndentedBlock,
-        ) -> t.Infra.Cst.IndentedBlock:
+            original_node: t.Infra.SyntaxTree.IndentedBlock,
+            updated_node: t.Infra.SyntaxTree.IndentedBlock,
+        ) -> t.Infra.SyntaxTree.IndentedBlock:
             del original_node
             body, footer = self._prune(updated_node.body)
             return updated_node.with_changes(

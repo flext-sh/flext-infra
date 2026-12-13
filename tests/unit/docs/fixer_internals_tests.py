@@ -58,6 +58,7 @@ class TestsFlextInfraFixerInternals:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("separator", ["\n", "\n\n", "\n\n\n"])
     def test_fix_keeps_closing_fence_on_its_own_line(
         tmp_path: Path,
@@ -92,6 +93,7 @@ class TestsFlextInfraFixerInternals:
         tm.that(fixed, has="## After The Block")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_fix_updates_docs_readme_when_apply_is_enabled(
         tmp_path: Path,
     ) -> None:

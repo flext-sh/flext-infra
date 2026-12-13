@@ -775,7 +775,7 @@ class FlextInfraProtocolsConfigMake:
 
         @property
         def check_gates_fixable(self) -> tuple[str, ...]:
-            """Repair-capable gates outside the declared formatter operation."""
+            """Repair-capable gates outside the formatter and upgrade operations."""
             ...
 
         @property

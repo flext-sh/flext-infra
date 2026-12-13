@@ -143,15 +143,7 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
         if latest != c.Infra.TAG_FORMAT.format(version=current) and any(
             u.Infra.release_subject(subject, current) for subject in history
         ):
-            # The release commit is merged and awaits its tag: nothing to bump.
-            return r[p.Infra.ReleasePlan].ok(
-                m.Infra.ReleasePlan(
-                    current=current,
-                    next=current,
-                    bump=c.Infra.VersionBump.NONE,
-                    previous_tag=latest or None,
-                ),
-            )
+            return cls._untagged_release_plan(root, latest, current)
         final = u.Infra.finalize_version(current)
         if final.failure:
             return r[p.Infra.ReleasePlan].from_failure(final)
@@ -180,6 +172,83 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
                 ),
             )
         return cls._bump_plan(root, current, latest)
+
+    @classmethod
+    def _untagged_release_plan(
+        cls,
+        root: Path,
+        latest: str,
+        current: str,
+    ) -> p.Result[p.Infra.ReleasePlan]:
+        """Plan around a merged release commit whose tag does not exist.
+
+        Returns:
+            The awaiting-tag plan, or a patch past a superseded version.
+
+        """
+        superseded = cls._release_superseded(root, latest, current)
+        if superseded.failure:
+            return r[p.Infra.ReleasePlan].from_failure(superseded)
+        # Work landed after the untagged release commit: that version never
+        # shipped, so the next release steps past it. Otherwise the release
+        # commit awaits its tag and nothing is bumped.
+        bump = (
+            c.Infra.VersionBump.PATCH if superseded.value else c.Infra.VersionBump.NONE
+        )
+        return u.Infra.bump_version(current, bump).map(
+            lambda next_version: m.Infra.ReleasePlan(
+                current=current,
+                next=next_version,
+                bump=bump,
+                previous_tag=latest or None,
+            ),
+        )
+
+    @classmethod
+    def _release_superseded(
+        cls,
+        root: Path,
+        latest: str,
+        current: str,
+    ) -> p.Result[bool]:
+        """Whether work landed on the integration line after the release commit.
+
+        Only the first-parent line counts: CI's synthetic pull-request merge
+        carries the release commit off that line, or sits above it as a test
+        merge that lands nothing, and neither supersedes the release.
+
+        Returns:
+            True when a landed commit follows the untagged release commit.
+
+        """
+        log = u.Cli.run(
+            [
+                c.Infra.GIT,
+                "log",
+                "--first-parent",
+                cls._SUBJECT_BODY_FORMAT,
+                f"{latest}..{c.Infra.GIT_HEAD}" if latest else c.Infra.GIT_HEAD,
+            ],
+            m.Cli.RunRequest(cwd=root),
+        ).map(lambda output: cls._record_subjects(output.stdout.strip()))
+        if log.failure:
+            return r[bool].from_failure(log)
+        subjects = log.value
+        position = next(
+            (
+                index
+                for index, subject in enumerate(subjects)
+                if u.Infra.release_subject(subject, current)
+            ),
+            None,
+        )
+        return r[bool].ok(
+            position is not None
+            and any(
+                not c.Infra.PULL_REQUEST_TEST_MERGE_SUBJECT_RE.match(subject)
+                for subject in subjects[:position]
+            ),
+        )
 
     @classmethod
     def _tag_and_history(
