@@ -18,8 +18,8 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesIterationDirectory,
     FlextInfraUtilitiesProject,
     FlextInfraUtilitiesProjectManagedArtifacts,
+    FlextInfraUtilitiesRuntimeOwner,
 )
-from flext_infra._utilities.runtime_owner import FlextInfraUtilitiesRuntimeOwner
 
 if TYPE_CHECKING:
     from flext_infra import p
@@ -726,7 +726,13 @@ class FlextInfraUtilitiesProjectDiscovery(
             for artifact in config.Infra.codegen.artifacts
             if artifact.source_scan_ignore and not artifact.retired_typing_root
         ) | {c.Infra.GIT_DIR}
-        source_paths = cls._source_scope_paths(directory)
+        source_paths = (
+            cls._source_scope_paths(directory)
+            if source_project is None
+            else source_project.source_scope_inventory(
+                directory, cls._source_scope_paths
+            )
+        )
         source_containers = frozenset(
             parent
             for path in source_paths
@@ -803,6 +809,9 @@ class FlextInfraUtilitiesProjectDiscovery(
     def _source_scope_paths(directory: Path) -> tuple[Path, ...]:
         """Return the one source inventory every discovery of a scope shares.
 
+        A discovery bound to a run's native project asks that project, which
+        answers each scope once per frozen read-only pass
+        (``source_scope_inventory``); unbound discoveries read here directly.
         Git owns the inventory of a checkout. The generator materializes a
         candidate workspace beside the mutation lock, inside the repository Git
         directory, and validates it without a checkout of its own; that

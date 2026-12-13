@@ -15,6 +15,10 @@ from typing import TYPE_CHECKING
 
 from tests import c, tm, u
 
+# Real dependency-order work dominates this module; measured 2.012 s at
+# load5 55 against the 2 s ordinary budget (flext-0eqr6).
+pytestmark = c.Tests.MARK.slow
+
 if TYPE_CHECKING:
     from pathlib import Path
 

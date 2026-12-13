@@ -187,6 +187,40 @@ class TestsFlextInfraFreshImport:
         tm.that(report.passed, eq=True, msg=report.summary)
 
     @staticmethod
+    @c.Tests.MARK.parametrize("case", ["missing-map", "mapped", "shadow", "extra"])
+    def test_bootstrap_does_not_hide_eager_exports(
+        tmp_path: Path, suite_runtime_root: Path, case: str
+    ) -> None:
+        """Only the original installer outside a declared lazy map is bootstrap."""
+        root = c.Infra.LAZY_BOOTSTRAP_ROOT_PACKAGE
+        helper = c.Infra.LAZY_BOOTSTRAP_HELPERS[0]
+        owner = c.Infra.LAZY_BOOTSTRAP_MODULE
+        package = tmp_path / c.Infra.DEFAULT_SRC_DIR / root
+        package.mkdir(parents=True)
+        (package / f"{owner.rsplit('.', 1)[-1]}.py").write_text(
+            f"def {helper}(): pass\n", encoding=c.DEFAULT_ENCODING
+        )
+        declaration = {
+            "missing-map": "",
+            "mapped": f"_LAZY_IMPORTS = {{{helper!r}: {owner!r}}}\n",
+            "shadow": f"_LAZY_IMPORTS = {{}}\ndef {helper}(): pass\n",
+            "extra": "_LAZY_IMPORTS = {}\nvalue = 17\n__all__ += ('value',)\n",
+        }[case]
+        (package / c.Infra.INIT_PY).write_text(
+            f"from {owner} import {helper}\n__all__ = ({helper!r},)\n{declaration}",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        u.Tests.initialize_git_repo(tmp_path)
+        report = tm.ok(
+            FlextInfraValidateFreshImport(
+                repository_root=tmp_path, runtime_root=suite_runtime_root
+            ).build_report(packages=(root,))
+        )
+        tm.fail(report.passed)
+        blocked = "value" if case == "extra" else helper
+        tm.that(report.violations[0], has=f"pre-discovery bound [{blocked!r}]")
+
+    @staticmethod
     def test_flext_infra_imports_cleanly(
         v: FlextInfraValidateFreshImport,
     ) -> None:

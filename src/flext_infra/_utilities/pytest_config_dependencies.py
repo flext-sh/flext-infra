@@ -275,7 +275,8 @@ class FlextInfraUtilitiesPytestConfigDependencies:
                 )
                 fields = {name: frozenset({receipt}) for name, receipt in owned.items()}
                 reads[id(node)] = (fields, whole)
-                union_fields, union_whole = unions.get(type(node), ({}, frozenset()))
+                no_reads: t.Infra.ConfigLeafReads = ({}, frozenset())
+                union_fields, union_whole = unions.get(type(node), no_reads)
                 unions[type(node)] = (
                     {
                         name: union_fields.get(name, frozenset())

@@ -10,6 +10,10 @@ from pathlib import Path
 
 from tests import c, tm, u
 
+# Real codemod analysis dominates this module; measured up to 2.00 s at
+# load5 55 against the 2 s ordinary budget (flext-0eqr6).
+pytestmark = c.Tests.MARK.slow
+
 
 class TestsFlextInfraCodemodReverseImportLayers:
     """Exercise the public reverse-import rule renderer on a src layout."""

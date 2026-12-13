@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import codemod
+from flext_infra.codemod import FlextInfraCodemodSemanticApply
 from tests import c, tm, u
 
 pytestmark = c.Tests.MARK.slow
@@ -45,10 +45,8 @@ class TestsFlextInfraSemanticModuleNaming:
         service = package / "services"
         service.mkdir(exist_ok=True)
         (service / c.Infra.INIT_PY).write_text("", encoding=c.DEFAULT_ENCODING)
-        seed = tm.ok(codemod.FlextInfraCodemodSemanticApply.build_source_plan(root))
-        planned = tm.ok(
-            codemod.FlextInfraCodemodSemanticApply.plan_module_names(root, seed)
-        )
+        seed = tm.ok(FlextInfraCodemodSemanticApply.build_source_plan(root))
+        planned = tm.ok(FlextInfraCodemodSemanticApply.plan_module_names(root, seed))
         destination = owner / "_responsibility" / inner.name / source.name
         tm.that(planned.candidate.updates[destination], eq=source.read_text())
         tm.ok(service / c.Infra.INIT_PY not in planned.candidate.updates)
@@ -69,9 +67,9 @@ class TestsFlextInfraSemanticModuleNaming:
         directory.mkdir()
         source = directory / c.Infra.INIT_PY
         source.write_text("", encoding=c.DEFAULT_ENCODING)
-        seed = tm.ok(codemod.FlextInfraCodemodSemanticApply.build_source_plan(root))
+        seed = tm.ok(FlextInfraCodemodSemanticApply.build_source_plan(root))
         with u.Tests.raises(ValueError, match="unresolved semantic grouping") as caught:
-            codemod.FlextInfraCodemodSemanticApply.plan_module_names(root, seed)
+            FlextInfraCodemodSemanticApply.plan_module_names(root, seed)
         tm.ok(str(directory) in str(caught.value))
         tm.ok(source.is_file())
 
@@ -89,10 +87,8 @@ class TestsFlextInfraSemanticModuleNaming:
         data = package / "catalog"
         data.mkdir()
         (data / "entries.yaml").write_text("entries: []\n", encoding=c.DEFAULT_ENCODING)
-        seed = tm.ok(codemod.FlextInfraCodemodSemanticApply.build_source_plan(root))
-        planned = tm.ok(
-            codemod.FlextInfraCodemodSemanticApply.plan_module_names(root, seed)
-        )
+        seed = tm.ok(FlextInfraCodemodSemanticApply.build_source_plan(root))
+        planned = tm.ok(FlextInfraCodemodSemanticApply.plan_module_names(root, seed))
         tm.ok(package / "catalog.py" not in planned.candidate.updates)
         tm.ok(source not in planned.candidate.updates)
         tm.ok(source.is_file())
@@ -109,10 +105,8 @@ class TestsFlextInfraSemanticModuleNaming:
         u.Tests.provision_runtime_environment(root)
         source = package / name
         source.write_text("VALUE = 1\n", encoding=c.DEFAULT_ENCODING)
-        seed = tm.ok(codemod.FlextInfraCodemodSemanticApply.build_source_plan(root))
-        planned = tm.ok(
-            codemod.FlextInfraCodemodSemanticApply.plan_module_names(root, seed)
-        )
+        seed = tm.ok(FlextInfraCodemodSemanticApply.build_source_plan(root))
+        planned = tm.ok(FlextInfraCodemodSemanticApply.plan_module_names(root, seed))
         tm.that(
             planned.candidate.updates[package / "behavior.py"], eq=source.read_text()
         )
@@ -129,9 +123,9 @@ class TestsFlextInfraSemanticModuleNaming:
         u.Tests.provision_runtime_environment(root)
         source = package / name
         source.write_text("VALUE = 1\n", encoding=c.DEFAULT_ENCODING)
-        seed = tm.ok(codemod.FlextInfraCodemodSemanticApply.build_source_plan(root))
+        seed = tm.ok(FlextInfraCodemodSemanticApply.build_source_plan(root))
         with u.Tests.raises(ValueError, match="unresolved semantic grouping") as caught:
-            codemod.FlextInfraCodemodSemanticApply.plan_module_names(root, seed)
+            FlextInfraCodemodSemanticApply.plan_module_names(root, seed)
         tm.ok(str(source) in str(caught.value))
         tm.ok(source.is_file())
 
@@ -163,10 +157,8 @@ class TestsFlextInfraSemanticModuleNaming:
         consumer = package / "consumer.py"
         imported = f"from {package.name}.{source.stem} import {identity}\n"
         consumer.write_text(imported, encoding=c.DEFAULT_ENCODING)
-        seed = tm.ok(codemod.FlextInfraCodemodSemanticApply.build_source_plan(root))
-        planned = tm.ok(
-            codemod.FlextInfraCodemodSemanticApply.plan_module_names(root, seed)
-        )
+        seed = tm.ok(FlextInfraCodemodSemanticApply.build_source_plan(root))
+        planned = tm.ok(FlextInfraCodemodSemanticApply.plan_module_names(root, seed))
         tm.that(planned.candidate.updates[source], eq=None)
         tm.that(planned.candidate.updates[package / f"{replacement}.py"], eq=original)
         tm.that(
@@ -195,9 +187,9 @@ class TestsFlextInfraSemanticModuleNaming:
         u.Tests.provision_runtime_environment(root)
         source = package / "example_part_01.py"
         source.write_text(declarations, encoding=c.DEFAULT_ENCODING)
-        seed = tm.ok(codemod.FlextInfraCodemodSemanticApply.build_source_plan(root))
+        seed = tm.ok(FlextInfraCodemodSemanticApply.build_source_plan(root))
         with u.Tests.raises(ValueError, match="unresolved semantic grouping"):
-            codemod.FlextInfraCodemodSemanticApply.plan_module_names(root, seed)
+            FlextInfraCodemodSemanticApply.plan_module_names(root, seed)
         tm.that(source.read_text(), eq=declarations)
 
     @staticmethod
@@ -221,10 +213,8 @@ class TestsFlextInfraSemanticModuleNaming:
             f"    def {name}(self) -> None:\n        pass\n" for name in methods
         )
         source.write_text(original, encoding=c.DEFAULT_ENCODING)
-        seed = tm.ok(codemod.FlextInfraCodemodSemanticApply.build_source_plan(root))
-        planned = tm.ok(
-            codemod.FlextInfraCodemodSemanticApply.plan_module_names(root, seed)
-        )
+        seed = tm.ok(FlextInfraCodemodSemanticApply.build_source_plan(root))
+        planned = tm.ok(FlextInfraCodemodSemanticApply.plan_module_names(root, seed))
         tm.that(planned.candidate.updates[source], eq=None)
         tm.that(planned.candidate.updates[package / f"{replacement}.py"], eq=original)
         tm.that(source.read_text(), eq=original)
@@ -257,7 +247,7 @@ class TestsFlextInfraSemanticModuleNaming:
                 ),
                 encoding=c.DEFAULT_ENCODING,
             )
-        seed = tm.ok(codemod.FlextInfraCodemodSemanticApply.build_source_plan(root))
+        seed = tm.ok(FlextInfraCodemodSemanticApply.build_source_plan(root))
         with u.Tests.raises(ValueError, match="unresolved semantic grouping"):
-            codemod.FlextInfraCodemodSemanticApply.plan_module_names(root, seed)
+            FlextInfraCodemodSemanticApply.plan_module_names(root, seed)
         tm.ok(all((package / name).is_file() for name in sources))

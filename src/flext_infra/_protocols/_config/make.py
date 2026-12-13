@@ -13,10 +13,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 
 from flext_infra._constants import FlextInfraConstantsConfig
-from flext_infra._protocols._config import (
-    FlextInfraProtocolsConfigContract,
-    FlextInfraProtocolsConfigExternalCache,
-)
+from flext_infra._protocols._config import FlextInfraProtocolsConfigContract
 
 if TYPE_CHECKING:
     from flext_infra import c, t
@@ -67,22 +64,6 @@ class FlextInfraProtocolsConfigMake:
         @property
         def timeout_seconds(self) -> int:
             """Native module check wall-time limit."""
-            ...
-
-    @runtime_checkable
-    class RuffCacheSpec(
-        FlextInfraProtocolsConfigExternalCache.Directory[str], Protocol
-    ):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def data_home_environment_variable(self) -> str:
-            """XDG persistent cache-home variable."""
-            ...
-
-        @property
-        def user_home_environment_variable(self) -> str:
-            """User home variable for the XDG default."""
             ...
 
     @runtime_checkable
@@ -450,11 +431,6 @@ class FlextInfraProtocolsConfigMake:
         @property
         def check_report_output_environment_variable(self) -> str:
             """Invocation-owned checker report destination transport."""
-            ...
-
-        @property
-        def ruff_cache(self) -> FlextInfraProtocolsConfigMake.RuffCacheSpec:
-            """Shared external Ruff cache; Ruff keys its own entries."""
             ...
 
     @runtime_checkable

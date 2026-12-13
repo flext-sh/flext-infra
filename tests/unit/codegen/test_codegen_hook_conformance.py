@@ -10,8 +10,6 @@ import re
 import shlex
 from pathlib import Path
 
-import pytest
-
 from flext_infra import config, infra
 from flext_infra.codegen import FlextInfraCodegenConform
 from tests import c, m, p, tm, u
@@ -342,7 +340,7 @@ class TestsFlextInfraCodegenHookConformance:
 
     @staticmethod
     @c.Tests.MARK.slow
-    @pytest.mark.parametrize(
+    @c.Tests.MARK.parametrize(
         ("path", "expected"),
         [
             ("uv.lock", True),

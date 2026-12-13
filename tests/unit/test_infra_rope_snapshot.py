@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
@@ -207,6 +208,25 @@ class TestsFlextInfraRopeSnapshot:
 
 class TestsFlextInfraRopeCandidateViews:
     """Validate nested native candidate bindings and their retained witnesses."""
+
+    @staticmethod
+    @c.Tests.MARK.slow
+    def test_facade_sources_refresh_on_same_stamp_replacement(tmp_path: Path) -> None:
+        """A replaced file may retain its size, modification time and CRLF."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        source = package / "provider.py"
+        source.write_bytes(b"value = 1\r\n")
+        original = source.stat()
+        with u.Infra.facade_source_project(root) as (project, sources):
+            tm.that(sources[source], eq=project.source_text(source))
+
+        replacement = package / "replacement.tmp"
+        replacement.write_bytes(b"value = 2\r\n")
+        os.utime(replacement, ns=(original.st_atime_ns, original.st_mtime_ns))
+        replacement.replace(source)
+        with u.Infra.facade_source_project(root) as (project, sources):
+            tm.that(sources[source], eq="value = 2\r\n")
+            tm.that(sources[source], eq=project.source_text(source))
 
     @staticmethod
     @c.Tests.MARK.slow

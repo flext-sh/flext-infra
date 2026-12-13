@@ -9,7 +9,11 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from flext_infra import codegen, refactor
+from flext_infra.codegen import FlextInfraGatesCodegenQuality, FlextInfraStagedPackage
+from flext_infra.refactor import (
+    FlextInfraAccessorMigrationOrchestrator,
+    FlextInfraRefactorCensus,
+)
 
 if TYPE_CHECKING:
     from flext_infra import p
@@ -30,7 +34,7 @@ class FlextInfraPreviewWiring:
 
         """
         del repository_root
-        return codegen.FlextInfraStagedPackage()
+        return FlextInfraStagedPackage()
 
     def census(
         self: p.Infra.ModExecutionContext,
@@ -42,7 +46,7 @@ class FlextInfraPreviewWiring:
             The resulting ``p.Result[p.Infra.WorkspaceReport]``.
 
         """
-        return refactor.FlextInfraRefactorCensus.model_validate({
+        return FlextInfraRefactorCensus.model_validate({
             "workspace_factory": self.rope_workspace,
             "repository_root": request.repository_root,
             "selected_projects": request.projects,
@@ -64,7 +68,7 @@ class FlextInfraPreviewWiring:
             The resulting ``p.Result[p.Infra.AccessorMigrationReport]``.
 
         """
-        return refactor.FlextInfraAccessorMigrationOrchestrator.execute_payload(
+        return FlextInfraAccessorMigrationOrchestrator.execute_payload(
             request,
             source_preview=self.source_preview(request.repository_root),
         )
@@ -79,7 +83,7 @@ class FlextInfraPreviewWiring:
             The resulting ``p.Result[bool]``.
 
         """
-        return codegen.FlextInfraGatesCodegenQuality(
+        return FlextInfraGatesCodegenQuality(
             workspace_factory=self.rope_workspace,
             repository_root=request.repository_root,
             source_preview=self.source_preview(request.repository_root),

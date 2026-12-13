@@ -16,7 +16,6 @@ from flext_cli import m, t
 from flext_infra import c, p
 from flext_infra._constants import FlextInfraConstantsConfig
 from flext_infra._models._config import (
-    FlextInfraExternalCacheDirectorySpec,
     FlextInfraModelsConfigContract,
     FlextInfraModelsConfigMakeClean,
     FlextInfraModelsConfigMakeDocs,
@@ -95,21 +94,6 @@ class FlextInfraModelsConfigMake(
         timeout_seconds: Annotated[
             int, m.Field(gt=0, description="Native module check wall-time limit")
         ] = c.Infra.TIMEOUT_DEFAULT
-
-    class RuffCacheSpec(FlextInfraExternalCacheDirectorySpec.Directory[str]):
-        """External Ruff cache with the declared default environment keys."""
-
-        data_home_environment_variable: Annotated[
-            str,
-            m.Field(min_length=1, description="XDG persistent cache-home variable"),
-        ] = FlextInfraConstantsConfig.CacheHomeEnvironment.DATA_HOME.value
-        user_home_environment_variable: Annotated[
-            str,
-            m.Field(
-                min_length=1,
-                description="User home variable for the XDG default",
-            ),
-        ] = FlextInfraConstantsConfig.CacheHomeEnvironment.USER_HOME.value
 
     class MakeCiSpec(FlextInfraModelsConfigContract.ConfigContract):
         """The only permitted environment delta between local and CI execution."""
@@ -652,12 +636,6 @@ class FlextInfraModelsConfigMake(
                 description="Invocation-owned checker report destination transport",
             ),
         ]
-        ruff_cache: Annotated[
-            FlextInfraModelsConfigMake.RuffCacheSpec,
-            m.Field(
-                description="Shared external Ruff cache; Ruff keys its own entries"
-            ),
-        ]
 
     class MakeAdmissionOverrideSpec(FlextInfraModelsConfigContract.ConfigContract):
         """Explicit per-verb exception to the admission limits; unset keeps defaults."""
@@ -706,8 +684,8 @@ class FlextInfraModelsConfigMake(
         false renders a Makefile without the export, for fixture projects the
         test fabric builds inside an admitted verb.
 
-        Operator order 2026-12-08: no recipe is ever wrapped in
-        ``systemd-run --user``, so no cgroup bound is declared here.
+        Operator order 2026-12-08: no recipe is ever wrapped in a transient
+        service or scope launcher, so no cgroup bound is declared here.
         """
 
         host_load_gate: Annotated[

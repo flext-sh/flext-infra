@@ -12,6 +12,10 @@ import pytest
 
 from tests import c, infra, m, tm, u
 
+# Real refactor census work dominates this module; measured up to 2.03 s at
+# load5 55 against the 2 s ordinary budget (flext-0eqr6).
+pytestmark = c.Tests.MARK.slow
+
 if TYPE_CHECKING:
     from pathlib import Path
 

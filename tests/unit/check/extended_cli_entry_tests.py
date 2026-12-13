@@ -11,6 +11,10 @@ from pathlib import Path
 from flext_infra import FlextInfraCli
 from tests import c, tm, u
 
+# Real check-pipeline entry work dominates this module; measured up to 2.31 s
+# at load5 38 against the 2 s ordinary budget (flext-0eqr6).
+pytestmark = c.Tests.MARK.slow
+
 
 class TestsFlextInfraExtendedCliEntry:
     """Tests for the check CLI entry points."""

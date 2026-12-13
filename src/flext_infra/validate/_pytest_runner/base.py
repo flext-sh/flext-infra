@@ -13,8 +13,7 @@ from pathlib import Path
 from typing import Annotated, Self
 
 from flext_infra import c, m, p, s, settings, t, u
-from flext_infra._utilities import FlextInfraUtilitiesProjectManagedArtifacts
-from flext_infra.validate._pytest_runner.fixture import FlextInfraPytestFixtureElection
+from flext_infra.validate._pytest_runner import FlextInfraPytestFixtureElection
 
 
 class FlextInfraPytestRunnerBase(s[int]):
@@ -273,7 +272,7 @@ class FlextInfraPytestRunnerBase(s[int]):
             ValueError: If the repository tooling election fails.
 
         """
-        tooling = FlextInfraUtilitiesProjectManagedArtifacts.load_tooling_inputs(
+        tooling = u.Infra.load_tooling_inputs(
             repository_root,
         )
         if tooling.failure:

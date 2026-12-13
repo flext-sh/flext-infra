@@ -9,7 +9,6 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
-import pytest
 from typing_extensions import TypeForm
 
 from flext_infra import config
@@ -19,6 +18,10 @@ from flext_infra.deps.phases import (
     FlextInfraToolTablesPhase,
 )
 from tests import c, m, p, t, tm, u
+
+# Real pyproject modernization dominates this module; measured up to 3.11 s at
+# load5 55 against the 2 s ordinary budget (flext-0eqr6).
+pytestmark = c.Tests.MARK.slow
 
 
 class TestsFlextInfraDepsModernizerToolTables:
@@ -332,7 +335,6 @@ class TestsFlextInfraDepsModernizerToolTables:
         tm.that(second, empty=True)
 
     @staticmethod
-    @pytest.mark.slow
     @c.Tests.MARK.slow
     def test_modernizer_roots_and_members_converge_without_coverage_floor(
         tmp_path: Path,

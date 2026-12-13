@@ -740,6 +740,9 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
         Captures renew and the resolver epoch restarts as for a source-view
         transition; Rope's own validation then reports the changed resources.
         """
+        # Scope inventories are physical facts: a new epoch reads them again.
+        if self._frozen_scope_inventories is not None:
+            self._frozen_scope_inventories.clear()
         files = self.fscommands
         if not isinstance(files, self.OverlayFiles):
             return

@@ -174,19 +174,31 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         The Makefile exports ``VIRTUAL_ENV`` for its own commands; a staged
         sync that inherits it makes uv warn that the live environment does
         not match the stage it targets (flext-ptnlu). The unset list is the
-        configured ``make.native_environment_unset``, never a copy.
+        configured ``make.native_environment_unset``, never a copy. The sync
+        reaches it through the one ``NATIVE_ENV_UNSET`` prefix every native
+        child shares, so the prefix definition is checked once.
         """
         root, _ = u.Tests.render_make_environment(tmp_path, profile)
-        rendered = (root / c.Infra.MAKEFILE_FILENAME).read_text(
-            encoding=c.DEFAULT_ENCODING
+        lines = (
+            (root / c.Infra.MAKEFILE_FILENAME)
+            .read_text(encoding=c.DEFAULT_ENCODING)
+            .splitlines()
         )
         unset = "env" + "".join(
             f" -u {variable}"
             for variable in config.Infra.codegen.make.native_environment_unset
         )
-        syncs = [line for line in rendered.splitlines() if "$(UV) sync" in line]
+        prefix = "override NATIVE_ENV_UNSET :="
+        definitions = [line for line in lines if line.startswith(prefix)]
+        tm.that(len(definitions), eq=1)
+        tm.that(definitions[0].removeprefix(prefix).strip(), eq=unset)
+        syncs = [line for line in lines if "$(UV) sync" in line]
         tm.that(len(syncs), eq=1)
-        tm.that(syncs[0].split("$(UV) sync", 1)[0], has=unset, msg=syncs[0])
+        tm.that(
+            syncs[0].split("$(UV) sync", 1)[0],
+            has="$(NATIVE_ENV_UNSET)",
+            msg=syncs[0],
+        )
 
     @staticmethod
     def _reader_workspace_checkout(
@@ -1129,8 +1141,18 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         *,
         broken: bool,
     ) -> None:
-        """Public provisioning rejects borrowed runtimes before bootstrap or hooks."""
-        project, _ = u.Tests.render_make_environment(tmp_path, profile)
+        """Public provisioning rejects borrowed runtimes before bootstrap or hooks.
+
+        The workspace case renders the root that supplies flext-infra: a
+        member without a supplier is rejected earlier, by its own rule.
+        """
+        project, _ = u.Tests.render_make_environment(
+            tmp_path,
+            profile,
+            shape=u.Tests.MakeEnvironmentShape(project_name=c.Infra.PKG_ROOT)
+            if profile is c.Infra.MakeProfile.WORKSPACE
+            else None,
+        )
         environment = u.Infra.runtime_environment_dir(project)
         foreign = tmp_path / "foreign"
         if not broken:

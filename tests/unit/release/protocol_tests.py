@@ -185,6 +185,7 @@ class TestsFlextInfraReleaseProtocol:
     class TestsMaintenanceFinalization:
         """Explicit maintenance decisions do not reinterpret historical subjects."""
 
+        @staticmethod
         @c.Tests.MARK.slow
         @c.Tests.MARK.parametrize(
             ("scenario", "outcome"),
@@ -208,7 +209,6 @@ class TestsFlextInfraReleaseProtocol:
                 (("7.4.7rc2", "v7.4.6", "legacy merge subject"), ("7.4.7", True)),
             ],
         )
-        @staticmethod
         def test_explicit_patch_finalization_preserves_opaque_history(
             tmp_path: Path,
             scenario: tuple[str, str, str],
@@ -247,9 +247,9 @@ class TestsFlextInfraReleaseProtocol:
             tm.that(u.Tests.git_capture(workspace, "log", "--format=%H:%s"), eq=before)
             tm.ok(u.Infra.current_workspace_version(workspace), eq=current)
 
+        @staticmethod
         @c.Tests.MARK.slow
         @c.Tests.MARK.parametrize("tag", ["", "v7.4.6", "v7.4.5"])
-        @staticmethod
         def test_finalization_without_line_is_rejected_in_every_branch(
             tmp_path: Path,
             capsys: t.Tests.CaptureFixture[str],
@@ -854,7 +854,9 @@ class TestsFlextInfraReleaseProtocol:
         """
         workspace = u.Tests.create_release_workspace(tmp_path, version="0.12.1")
         u.Tests.checkout_integration(workspace)
+        u.Tests.merge_pull_request(workspace, "fix(core): already released")
         self._tag(workspace, "v0.12.1")
+        u.Tests.merge_pull_request(workspace, "fix(core): awaiting release")
         tm.ok(u.Infra.replace_project_version(workspace, "0.12.2"))
         subject = c.Infra.RELEASE_COMMIT_SUBJECT.format(version="0.12.2")
         tm.ok(
@@ -877,16 +879,33 @@ class TestsFlextInfraReleaseProtocol:
 
         tm.that(plan.next, eq="0.12.2")
         tm.that(plan.bump, eq=c.Infra.VersionBump.NONE)
+        tm.that(plan.merges, eq=())
         tm.fail(plan.releasable)
 
     @c.Tests.MARK.slow
+    @c.Tests.MARK.parametrize(
+        ("merge_title", "expected"),
+        [
+            ("", ("fix(core): awaiting release",)),
+            (
+                "feat(cli): later work",
+                ("feat(cli): later work", "fix(core): awaiting release"),
+            ),
+        ],
+    )
     def test_untagged_release_commit_with_later_work_is_superseded(
         self,
         tmp_path: Path,
+        merge_title: str,
+        expected: tuple[str, ...],
     ) -> None:
-        """Work landed after an untagged release commit steps past its version."""
+        """Keep only merges since the last tag, on both sides of the checkpoint."""
         workspace = self._untagged_release_workspace(tmp_path)
-        self._commit_merge_subject(workspace, "docs: later work on the line")
+        if merge_title:
+            u.Tests.merge_pull_request(workspace, merge_title)
+            u.Tests.merge_pull_request(workspace, "Merge abc123 into def456")
+        else:
+            self._commit_merge_subject(workspace, "docs: later work on the line")
 
         plan = self._planned_release(workspace)
 
@@ -894,6 +913,7 @@ class TestsFlextInfraReleaseProtocol:
         tm.that(plan.next, eq="0.12.3")
         tm.that(plan.bump, eq=c.Infra.VersionBump.PATCH)
         tm.that(plan.previous_tag, eq="v0.12.1")
+        tm.that(plan.merges, eq=expected)
         tm.ok(plan.releasable)
 
     class TestsReleaseLane:
@@ -916,6 +936,13 @@ class TestsFlextInfraReleaseProtocol:
                 # flext-core caches the parsed pyproject per process; a warm cache
                 # holding the pre-stamp document must not leak into the projections.
                 tm.ok(u.Infra.read_project_metadata_result(workspace))
+                manifest = workspace / c.PYPROJECT_FILENAME
+                expected = tm.ok(
+                    u.Infra.render_project_version(
+                        manifest.read_text(encoding="utf-8"),
+                        c.Tests.RELEASE_VERSION_BASE,
+                    )
+                )
                 locks = tuple(
                     (workspace / name, (workspace / name).read_text(encoding="utf-8"))
                     for name in u.Tests.git_capture(
@@ -962,10 +989,31 @@ class TestsFlextInfraReleaseProtocol:
                         m.Cli.RunRequest(cwd=workspace),
                     ).map(lambda output: output.stdout.strip()),
                 )
-                tm.that(committed, has=[c.PYPROJECT_FILENAME, "docs/index.md"])
+                tm.that(manifest.read_text(encoding="utf-8"), eq=expected)
+                tm.that(
+                    committed,
+                    has=[
+                        c.PYPROJECT_FILENAME,
+                        c.Infra.UV_LOCK_FILENAME,
+                        "docs/index.md",
+                    ],
+                    lacks="Makefile",
+                )
                 for lock, before in locks:
-                    tm.that(lock.read_text(encoding="utf-8"), eq=before)
-                    tm.that(committed, lacks=lock.relative_to(workspace).as_posix())
+                    if lock == workspace / c.Infra.UV_LOCK_FILENAME:
+                        anchor = (
+                            f'name = "{c.Tests.WORKSPACE_PROJECT_NAME}"\nversion = '
+                        )
+                        expected_lock = before.replace(
+                            f'{anchor}"{c.Tests.RELEASE_VERSION_PRERELEASE}"',
+                            f'{anchor}"{c.Tests.RELEASE_VERSION_BASE}"',
+                            1,
+                        )
+                        tm.that(expected_lock, ne=before)
+                    else:
+                        expected_lock = before
+                        tm.that(committed, lacks=lock.relative_to(workspace).as_posix())
+                    tm.that(lock.read_text(encoding="utf-8"), eq=expected_lock)
                 tm.that(
                     (workspace / "docs" / "index.md").read_text(encoding="utf-8"),
                     has=f"- Version: `{c.Tests.RELEASE_VERSION_BASE}`",

@@ -13,7 +13,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from flext_infra import config
-from tests import c, m, t, tm, u
+from tests import c, m, p, t, tm, u
 
 pytestmark = c.Tests.MARK.slow
 
@@ -26,7 +26,7 @@ class TestsFlextInfraCodegenProjectVerbAdmission:
     @staticmethod
     def _declare(
         tmp_path: Path,
-        extra_verbs: tuple[m.Infra.MakeVerbSpec, ...],
+        extra_verbs: tuple[p.Infra.MakeVerbSpec, ...],
         overrides: t.JsonMapping,
     ) -> Path:
         """Write one project layer declaring verbs and admission overrides.

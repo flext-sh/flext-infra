@@ -17,7 +17,9 @@ from functools import cache
 from pathlib import Path
 from tempfile import TemporaryDirectory, mkdtemp
 
-from flext_infra import r, u, validate, workspace
+from flext_infra import r, u
+from flext_infra.validate import FlextInfraPytestRunner
+from flext_infra.workspace import FlextInfraWorkspaceDetector
 from tests import c, config, m, p, t, tm
 from tests._utilities import (
     TestsFlextInfraUtilitiesGit,
@@ -39,7 +41,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
             profile_collection: bool = False,
             slow_phase: bool = False,
             target_selection: tuple[str, ...] = (),
-        ) -> validate.FlextInfraPytestRunner:
+        ) -> FlextInfraPytestRunner:
             """Bind a runner to its config-owned persistent cache and reports.
 
             Returns:
@@ -50,7 +52,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
             testmon_db = cached_runner_project / cache.database_filename
             tooling = u.Infra.load_tooling_inputs(cached_runner_project).unwrap()
             policy = tooling.document.tools.pytest
-            return validate.FlextInfraPytestRunner.model_validate({
+            return FlextInfraPytestRunner.model_validate({
                 "repository_root": cached_runner_project,
                 "tooling": tooling.document,
                 "ci_context": ci_context,
@@ -76,7 +78,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
         def declared_project_runner(
             project_root: Path,
             name: str,
-        ) -> validate.FlextInfraPytestRunner:
+        ) -> FlextInfraPytestRunner:
             """Declare the fixture identity before constructing its runner.
 
             Returns:
@@ -263,7 +265,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
         checkout = tm.not_none(u.Infra.project_root(Path(__file__))).resolve()
         source_root = cls.workspace_source_root(checkout)
         specification = tm.ok(
-            workspace.FlextInfraWorkspaceDetector.load_workspace_spec(source_root),
+            FlextInfraWorkspaceDetector.load_workspace_spec(source_root),
         )
         return {
             repository.distribution: (source_root / repository.path).resolve()

@@ -10,9 +10,9 @@ from collections.abc import Generator, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 
-from flext_infra import c, config, deps, m, p, r, t, u
+from flext_infra import c, config, m, p, r, t, u
 from flext_infra.codegen._conform import FlextInfraCodegenConformContextRender
-from flext_infra.deps import FlextInfraExtraPathsManager
+from flext_infra.deps import FlextInfraExtraPathsManager, FlextInfraPyprojectModernizer
 from flext_infra.deps.phases import FlextInfraToolTablesPhase
 
 
@@ -182,7 +182,7 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
         if first_party == isort.get(c.Infra.KNOWN_FIRST_PARTY_HYPHEN):
             return tooling
         isort[c.Infra.KNOWN_FIRST_PARTY_HYPHEN] = first_party
-        return (deps.FlextInfraPyprojectModernizer.tooling_context_from_payload)(
+        return (FlextInfraPyprojectModernizer.tooling_context_from_payload)(
             payload,
             project_kind=tooling.project_kind,
             tool_config=tool_config,
@@ -213,9 +213,7 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
         document = u.Cli.toml_read_document(
             render_inputs.target.root / c.PYPROJECT_FILENAME,
         )
-        if document.failure:
-            return r[tuple[str, ...]].from_failure(document)
-        return u.Infra.direct_source_names(document.value)
+        return document.flat_map(u.Infra.direct_source_names)
 
     @classmethod
     def compose_project_artifact(
@@ -1030,23 +1028,17 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
 
         """
         if destination == c.Infra.MAKEFILE_FILENAME:
-            makefile = self._makefile_render_spec(
+            return self._makefile_render_spec(
                 render_inputs.target,
                 render_inputs.workspace,
                 render_inputs.codegen,
                 tuple(render_inputs.managed_artifacts.resolution.artifacts.Mise.tools),
             )
-            if makefile.failure:
-                return r[p.BaseModel].from_failure(makefile)
-            return r[p.BaseModel].ok(makefile.value)
         if destination == c.Infra.CUSTOM_MAKE_FILENAME:
             # Existing repositories project custom routes from the same typed
             # Make contract as Makefile; they do not require scaffold-only
             # project metadata.
-            make_context = self.make_render_context(render_inputs)
-            if make_context.failure:
-                return r[p.BaseModel].from_failure(make_context)
-            return r[p.BaseModel].ok(make_context.value)
+            return self.make_render_context(render_inputs)
         return None
 
     def _project_or_pass_context(
@@ -1087,7 +1079,6 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
             The resulting ``p.Result[p.Infra.MakefileRenderSpec]``.
 
         """
-        pytest = config.Infra.tooling.tools.pytest
         workspace_profile = target.make_profile is c.Infra.MakeProfile.WORKSPACE
         order = (
             u.Infra.workspace_dependency_order(target.root, workspace.subprojects)
@@ -1105,7 +1096,6 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
                 "bootstrap_report_relative_path": (
                     c.Infra.WORKSPACE_BOOTSTRAP_REPORT_RELATIVE_PATH
                 ),
-                "pytest": (pytest),
                 "release_verbs": (self._release_product_verbs(target.repository)),
                 "dist": (target.repository.distribution),
                 "infra_cli": (config.Infra.name),
@@ -1135,11 +1125,14 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
                     self._declared_environment_imports(target, workspace)
                 ),
                 "makefile_custom_include": (c.Infra.MAKEFILE_CUSTOM_INCLUDE),
-                "repository_root_rel": (self._repository_root_rel(workspace)),
                 "workspace_subprojects": (
                     tuple(item.path.as_posix() for item in workspace.subprojects)
                 ),
                 "uv_link_mode": (self.link_mode(target.repository, codegen.toolchain)),
+                "provision_lock_path": "/".join((
+                    *c.Infra.GATE_ADMISSION_STATE_PARTS,
+                    c.Infra.GATE_ADMISSION_PROVISION_LOCK,
+                )),
                 "mise_selector": (codegen.toolchain.mise_selector),
                 "mise_version": (codegen.toolchain.mise_version),
                 "mise_install_tools": ((
@@ -1174,7 +1167,6 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
                 "script_dispatch": (target.repository.script_dispatch),
                 "verb_groups": (target.repository.verb_groups),
                 "workspace_cli_group": (c.Infra.CLI_GROUP_WORKSPACE),
-                "timeout_exit_code": (c.Infra.PROCESS_TIMEOUT_EXIT_CODE),
                 "timeout_command": (c.Infra.TIMEOUT_COMMAND),
                 "timeout_kill_after_seconds": (c.Infra.TIMEOUT_KILL_AFTER_SECONDS),
             }),

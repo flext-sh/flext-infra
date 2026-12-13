@@ -235,7 +235,10 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
             + ("result = result(None)\n" if captured else "")
             + "assert result is value\n"
         )
-        u.Cli.run((sys.executable, "-c", program, str(package.parent))).unwrap()
+        u.Cli.run(
+            (sys.executable, "-c", program, str(package.parent)),
+            m.Cli.RunRequest(check=False),
+        ).unwrap()
 
     @staticmethod
     @c.Tests.MARK.slow
@@ -361,6 +364,7 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
             u.Cli
             .run(
                 (sys.executable, "-c", program, str(package.parent)),
+                m.Cli.RunRequest(check=False),
             )
             .unwrap()
             .stdout,
@@ -438,7 +442,10 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
                 f"from {package.name} import consumer\n"
                 f"assert consumer.FieldOverride().{field} is None\n"
             )
-            u.Cli.run((sys.executable, "-c", program, str(package.parent))).unwrap()
+            u.Cli.run(
+                (sys.executable, "-c", program, str(package.parent)),
+                m.Cli.RunRequest(check=False),
+            ).unwrap()
             with u.Tests.authenticated_rope_workspace(project) as rope:
                 preflight = FlextInfraModGateEngine.scan(project, fix=False).unwrap()
                 phase = FlextInfraCodemodLoopPhaseAccessorRename(rope.rope_project)

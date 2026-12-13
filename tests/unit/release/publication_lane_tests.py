@@ -16,9 +16,11 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import pytest
-
 from tests import c, m, p, r, tm, u
+
+# Real publication-lane work dominates this module; measured up to 3.37 s at
+# load5 55 against the 2 s ordinary budget (flext-0eqr6).
+pytestmark = c.Tests.MARK.slow
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
@@ -154,7 +156,7 @@ class TestsFlextInfraReleasePublicationLane:
             tm.fail(gh_log.exists())
 
     @c.Tests.MARK.slow
-    @pytest.mark.parametrize(
+    @c.Tests.MARK.parametrize(
         ("open_numbers", "expected"),
         [
             ("", "pr create"),
@@ -247,7 +249,7 @@ class TestsFlextInfraReleasePublicationLane:
         u.Tests.commit_git_changes(repo, "advance the base")
 
     @c.Tests.MARK.slow
-    @pytest.mark.parametrize(
+    @c.Tests.MARK.parametrize(
         ("attributes", "published"),
         [("-merge linguist-generated", True), ("", False)],
     )

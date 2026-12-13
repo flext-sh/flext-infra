@@ -277,6 +277,52 @@ class FlextInfraUtilitiesVersioning:
         )
 
     @staticmethod
+    def expected_release_lock(
+        project_path: Path, name: str, version: str
+    ) -> p.Result[bytes]:
+        """Compute the only lock bytes a non-upgrading native release may publish.
+
+        Returns:
+            The expected bytes for comparison, without writing any file.
+
+        """
+        result = r[bytes]
+        root = project_path.resolve()
+        captured = u.Cli.atomic_read_binary_file_state(
+            root / c.Infra.UV_LOCK_FILENAME, required=True
+        )
+        if captured.failure:
+            return result.from_failure(captured)
+        before = captured.value
+        try:
+            document = u.Cli.toml_parse_text(
+                (before.content or b"").decode(c.DEFAULT_ENCODING)
+            )
+        except UnicodeError as exc:
+            return result.fail_op("read release lock", exc)
+        if document is None:
+            return result.fail("invalid uv.lock")
+        packages = u.Cli.toml_item_child(document, "package")
+        if not u.Cli.toml_is_aot(packages):
+            return result.fail("missing uv.lock package inventory")
+        local = tuple(
+            package
+            for package in packages
+            if u.Cli.toml_value(package, "source")
+            in ({"editable": "."}, {"virtual": "."})
+        )
+        if (
+            len(local) != 1
+            or u.Cli.toml_value(local[0], "name") != name
+            or not isinstance(u.Cli.toml_value(local[0], c.Infra.VERSION), str)
+        ):
+            return result.fail(
+                f"expected one versioned root package for {name} in uv.lock"
+            )
+        u.Cli.toml_sync_value(local[0], c.Infra.VERSION, version)
+        return result.ok(u.Cli.toml_dumps(document).encode(c.DEFAULT_ENCODING))
+
+    @staticmethod
     def replace_project_version(project_path: Path, version: str) -> p.Result[bool]:
         """Publish the same version plan through the existing boolean file API.
 

@@ -10,8 +10,8 @@ from collections.abc import Mapping, Sequence
 from functools import partial
 from pathlib import Path
 
-from flext_infra import c, check, config, m, p, r, t, u
-from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
+from flext_infra import c, config, m, p, r, t, u
+from flext_infra.check import FlextInfraGateRegistry
 from flext_infra.codegen._conform import FlextInfraCodegenConformPyprojectPolicy
 from flext_infra.deps.phases import FlextInfraEnsurePackagingPhase
 
@@ -137,7 +137,7 @@ class FlextInfraCodegenConformContextRender(FlextInfraCodegenConformPyprojectPol
                 },
             )
         toolchain = codegen.toolchain
-        return FlextInfraUtilitiesPyprojectConform.pyproject_conform(
+        return u.Infra.pyproject_conform(
             source,
             workspace=workspace,
             required_dev_dependencies=u.Infra.project_development_requirements(
@@ -282,7 +282,7 @@ class FlextInfraCodegenConformContextRender(FlextInfraCodegenConformPyprojectPol
             codegen,
         )
         try:
-            gates = check.FlextInfraGateRegistry.default()
+            gates = FlextInfraGateRegistry.default()
             delegated_rules = gates.delegated_lint_rules(
                 tooling.tools.ruff.lint.rule_owners,
                 check_gates=codegen.make.check_gates_default,
@@ -295,10 +295,8 @@ class FlextInfraCodegenConformContextRender(FlextInfraCodegenConformPyprojectPol
             return r[p.Infra.MakeRenderContext].fail(str(exc), exception=exc)
         return r[p.Infra.MakeRenderContext].ok(
             m.Infra.MakeRenderContext.model_validate({
-                "pytest": (tooling.tools.pytest),
                 "release_verbs": (self._release_product_verbs(repository)),
                 "make": (codegen.make),
-                "timeout_exit_code": (c.Infra.PROCESS_TIMEOUT_EXIT_CODE),
                 "timeout_command": (c.Infra.TIMEOUT_COMMAND),
                 "timeout_kill_after_seconds": (c.Infra.TIMEOUT_KILL_AFTER_SECONDS),
                 "tooling_runtime": (tooling_runtime),
@@ -310,7 +308,6 @@ class FlextInfraCodegenConformContextRender(FlextInfraCodegenConformPyprojectPol
                 "ruff_delegated_rules": (delegated_rules),
                 "make_profile": (profile),
                 "workspace_cli_group": (c.Infra.CLI_GROUP_WORKSPACE),
-                "repository_root_rel": (self._repository_root_rel(workspace)),
                 "makefile_custom_include": (c.Infra.MAKEFILE_CUSTOM_INCLUDE),
                 "workspace_subprojects": (
                     tuple(item.path.as_posix() for item in workspace.subprojects)
@@ -898,13 +895,10 @@ class FlextInfraCodegenConformContextRender(FlextInfraCodegenConformPyprojectPol
         resolved = self._resolved_render_project(render_inputs)
         if resolved.failure:
             return r[p.Infra.ProjectSpec].from_failure(resolved)
-        validated = self._validated_scaffold_project(
+        return self._validated_scaffold_project(
             resolved.value,
             render_inputs,
         )
-        if validated.failure:
-            return r[p.Infra.ProjectSpec].from_failure(validated)
-        return r[p.Infra.ProjectSpec].ok(validated.value)
 
     @staticmethod
     def _resolved_packaged_data(

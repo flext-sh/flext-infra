@@ -206,6 +206,9 @@ class FlextInfraUtilitiesCodemodNativePackage:
             ValueError: If an elected native initializer has no source resource.
 
         """
+        observed = snapshot.provider_aliases.get(package)
+        if observed is not None:
+            return observed
         module = FlextInfraUtilitiesRopeCore.package_initializer(
             snapshot.engine, package
         )
@@ -222,9 +225,11 @@ class FlextInfraUtilitiesCodemodNativePackage:
             project=snapshot.engine,
             pymodule=module,
         )
-        return frozenset(
+        aliases = frozenset(
             alias for alias in routes if len(alias) == 1 and alias.islower()
         )
+        snapshot.provider_aliases[package] = aliases
+        return aliases
 
     @classmethod
     def _codemod_installed_package_exports(

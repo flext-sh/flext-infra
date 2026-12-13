@@ -456,7 +456,9 @@ class TestsFlextInfraMisePinBootstrap:
         present but the declared github:jdx/mise tool is not installed yet, and
         the _setup_provision rerun ran the native workspace reader first ("mise
         is not a mise bin", "Cannot resolve the physical workspace"). Offline
-        Mise stops the locked install at its first download.
+        Mise stops the locked install at its first download. The acquired
+        binary sits at the pinned release's own install path, so Mise counts
+        that release as installed and the first download is another tool's.
         """
         root, _ = u.Tests.render_make_environment(
             tmp_path, c.Infra.MakeProfile.STANDALONE
@@ -478,10 +480,7 @@ class TestsFlextInfraMisePinBootstrap:
 
         output = setup.stdout + setup.stderr
         tm.that(output, lacks="Cannot resolve the physical workspace")
-        tm.that(
-            output,
-            has=f"Failed to install {config.Infra.codegen.toolchain.mise_selector}@",
-        )
+        tm.that(output, has="failed: offline mode is enabled")
 
     @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
@@ -788,8 +787,10 @@ class TestsFlextInfraMisePinBootstrap:
         template = tmp_path / "writer.j2"
         template.write_text(
             '{% from "tool_bootstrap_recipe.j2" import mise_acquisition, '
-            "mise_declared_reader, mise_lock_changed, mise_staging_cleanup %}"
+            "mise_declared_reader, mise_lock_changed, mise_lock_defines, "
+            "mise_staging_cleanup %}"
             "PROJECT_ROOT := $(CURDIR)\n"
+            "{{ mise_lock_defines() }}\n"
             "BOOTSTRAP_MISE := $(HOME)/.local/bin/mise\n"
             "upg:\n"
             "\t+@set -eu; \\\n"
@@ -799,9 +800,7 @@ class TestsFlextInfraMisePinBootstrap:
             '\t\texit "$${bootstrap_status}"\' EXIT; \\\n'
             '\t{{ mise_acquisition("$(PROJECT_ROOT)", toolchain) }} \\\n'
             '\t{{ mise_declared_reader("$(PROJECT_ROOT)", toolchain) }}\n'
-            "\t{{ mise_lock_changed('$$mise_reader', "
-            "'\"$(PROJECT_ROOT)\"', install_tools, "
-            f"'{c.Infra.MISE_TOML_FILENAME}') }}}}\n",
+            "\t{{ mise_lock_changed('$$mise_reader', '\"$(PROJECT_ROOT)\"') }}\n",
             encoding="utf-8",
         )
         recipe = tm.ok(

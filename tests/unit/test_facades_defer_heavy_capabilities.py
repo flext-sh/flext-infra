@@ -70,7 +70,7 @@ class TestsFlextInfraFacadesDeferHeavyCapabilities:
             "before = 'libcst' in sys.modules\n"
             "from flext_infra import FlextInfraSyntaxTree\n"
             "import libcst\n"
-            "print(before, FlextInfraSyntaxTree.Name is libcst.Name,\n"
+            "print(before, FlextInfraSyntaxTree.nodes.Name is libcst.Name,\n"
             "      t.Infra.SyntaxTree.Name.__value__ is libcst.Name,\n"
             "      FlextInfraSyntaxTree.DEFINITION_TYPES"
             " == (libcst.ClassDef, libcst.FunctionDef),\n"
