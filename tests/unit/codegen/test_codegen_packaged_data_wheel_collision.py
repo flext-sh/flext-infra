@@ -61,7 +61,7 @@ class TestsFlextInfraCodegenPackagedDataWheel:
 
     @staticmethod
     def _prepare_runtime(root: Path) -> None:
-        """Provision a physical runtime from the existing verified resolver lock."""
+        """Reuse the resolver's locked, noneditable CI artifacts offline."""
         _ = u.Tests.provision_runtime_environment(root)
         environment = u.Infra.runtime_environment_dir(root)
         tm.ok(
@@ -72,7 +72,15 @@ class TestsFlextInfraCodegenPackagedDataWheel:
         resolver = tm.ok(u.Infra.invocation_runtime_root(Path(__file__).parent))
         tm.ok(
             u.Cli.run(
-                ["uv", "sync", "--project", str(resolver), "--frozen", "--offline"],
+                [
+                    "uv",
+                    "sync",
+                    "--project",
+                    str(resolver),
+                    "--frozen",
+                    "--offline",
+                    "--no-editable",
+                ],
                 m.Cli.RunRequest(
                     cwd=root, env={"UV_PROJECT_ENVIRONMENT": str(environment)}
                 ),
@@ -749,9 +757,7 @@ class TestsFlextInfraCodegenPackagedDataWheel:
                 TestsFlextInfraConformSupport.conform_in_workspace(request, workspace)
             )
             tm.ok((root / declared_file).is_file())
-            directory = Path(declared_file).parent.as_posix()
-            tm.that(
-                u.Tests.toml_mapping(self._wheel_target(root)["sources"]).get(
+            directory = Path(declared_file).parent.as_posix(…12 tokens truncated….toml_mapping(self._wheel_target(root)["sources"]).get(
                     directory
                 ),
                 eq=f"{project.package_name}/{directory}",
