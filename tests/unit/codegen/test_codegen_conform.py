@@ -737,6 +737,14 @@ class TestsFlextInfraCodegenConform:
             ),
         ).map(lambda output: output.stdout.strip())
         tm.ok(process, eq="✅ pong")
+        runner = u.Tests.PytestRunner.runner_for(
+            root, target_selection=("tests/test_api.py",)
+        )
+        tm.that(tm.ok(runner.execute_file()), eq=c.Tests.ExitCode.OK.value)
+        tm.that(
+            u.Tests.PytestRunner.summary(root / runner.reports),
+            has="executed=2\n",
+        )
 
     @staticmethod
     @c.Tests.MARK.slow

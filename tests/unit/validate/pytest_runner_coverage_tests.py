@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import config
-from tests import c, m, tm, u
+from tests import c, config, m, tm, u
 
 
 class TestsFlextInfraPytestRunnerCoverage:
@@ -24,6 +23,18 @@ class TestsFlextInfraPytestRunnerCoverage:
         codegen = config.Infra.codegen
         cache = codegen.make.testmon_cache
         reports_root = cached_runner_project / cache.reports_directory
+        source = (
+            Path(__file__).resolve().parents[2]
+            / "fixtures"
+            / "pytest-branch-coverage"
+            / "consumer.py"
+        )
+        (
+            cached_runner_project
+            / c.Infra.DEFAULT_SRC_DIR
+            / "runner_sample"
+            / "__init__.py"
+        ).write_bytes(source.read_bytes())
         runner = u.Tests.PytestRunner.runner_for(cached_runner_project)
 
         exit_code = tm.ok(runner.execute_coverage())
@@ -33,6 +44,9 @@ class TestsFlextInfraPytestRunnerCoverage:
         coverage = reports_root / latest_name / "coverage.xml"
         tm.ok(coverage.is_file())
         tm.ok(coverage.stat().st_size > 0)
+        measured = tm.not_none(u.Infra.junit_report_root(coverage))
+        tm.that(measured.attrib["branches-valid"], eq="2")
+        tm.that(measured.attrib["branches-covered"], eq="1")
         summary_text = u.Tests.PytestRunner.summary(reports_root)
         tm.that(summary_text, has=["executed=1", "failed=0", "exit=0"])
         command = tm.ok(
@@ -55,6 +69,11 @@ class TestsFlextInfraPytestRunnerCoverage:
             eq=True,
         )
         tm.fail(tm.not_none(runner.testmon_db).exists())
+        # The same generated branch policy remains compatible with incremental
+        # Testmon: its recorder disables configuration and pytest-cov is absent.
+        incremental = u.Tests.PytestRunner.runner_for(cached_runner_project)
+        tm.that(tm.ok(incremental.execute()), eq=c.Tests.ExitCode.OK.value)
+        tm.ok(tm.not_none(incremental.testmon_db).is_file())
 
     @staticmethod
     @c.Tests.MARK.slow
