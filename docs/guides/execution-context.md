@@ -4739,6 +4739,34 @@ unmapped gitlink fails as `git submodule status` fails, and the order is depth t
 text. `tests/unit/test_infra_git_submodule_paths.py` compares the result with Git's
 own recursive status on a real nested superproject.
 
+Small-project conform (`codegen conform --scope self --mode apply` of the
+packaged-data wheel fixture, one package with five facade families): a conform
+called in-process by a test enters no host admission queue. `codegen conform` is
+not an admitted route under ADR-032 (only `codegen generate`, `refactor mod` and
+the `workspace check/tests` routes are); the stage the logs call `admission` is
+candidate admission (normalization, staged preview and the fresh-import probe).
+Each conform spawned 265 processes. Two of the repeats are now read once:
+
+- The Git source inventory of a scope (`git ls-files --cached --others`, with
+  its work-tree probe) was read for every discovery bound to the run's native
+  project: 24 inventories for two scopes. The native project answers each scope
+  once per frozen read-only pass (`source_scope_inventory`), beside its frozen
+  module elections, and reads again after `rescan_sources` starts a new physical
+  epoch. Discoveries without a bound project still read directly.
+- A new file's Ruff normalization listed E501 rows explicitly and then ran the
+  destination's lint selection only to look for E501 again. When the explicit
+  listing reported no row for the returned bytes, the second run is skipped; a
+  rewrite of existing bytes reuses the codes of its original bytes instead of
+  reading them twice.
+
+Measured over nine interleaved conforms each (host load 8 to 9, 4 vCPU): 265 to
+212 processes per conform, child CPU 1.88 s to 1.57 s and in-process CPU 6.11 s to
+5.88 s. Wall time at that load did not move measurably (10.5 s both): the in-process
+remainder dominates it. Its largest parts are the facade projection (Rope inference
+of the external providers' class bases for each of the five facades, about 3.5 s
+wall), the protocol model projection (1.2 s), template rendering (1.1 s) and the
+admission-stage Ruff normalization, which still runs three passes per new file.
+
 ### Candidate File-Effect Composition and Constant/Model Normalization
 
 The exhaustive-enum contract action resolves each reference through the installed

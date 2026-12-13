@@ -61,6 +61,8 @@ ifneq ($(wildcard $(ADMISSION_PRESSURE_FILE)),)
 export FLEXT_GATE_ADMISSION_PRESSURE_FILE := $(ADMISSION_PRESSURE_FILE)
 endif
 export PYTHON_CPU_COUNT := $(ADMISSION_MAX_PROCESSES)
+# uv uses its install concurrency for package installation and bytecode workers.
+override export UV_CONCURRENT_INSTALLS := $(ADMISSION_MAX_PROCESSES)
 endif
 # End SECTION: host admission
 ifneq ($(strip $(MAKEFILES)),)
