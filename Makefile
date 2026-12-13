@@ -602,7 +602,8 @@ endef
 override define MISE_LOCK_CONVERGE
 $(call TOML_LOCK_PREFLIGHT,$(1),$(2)/mise.lock) \
 	"$(1)" -C $(2) lock --upgrade; \
-	if [ "$$("$(1)" -C $(2) lock --bump --dry-run --json)" != "[]" ]; then \
+	pending="$$("$(1)" -C $(2) lock --bump --dry-run --json)"; \
+	if [ "$$pending" != "[]" ]; then \
 		"$(1)" -C $(2) lock --bump; \
 		pending="$$("$(1)" -C $(2) lock --bump --dry-run --json)"; \
 		if [ "$$pending" != "[]" ]; then \
