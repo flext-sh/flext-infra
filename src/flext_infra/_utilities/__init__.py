@@ -31,6 +31,9 @@ if TYPE_CHECKING:
     from flext_infra._utilities.dependency_requirements import (
         FlextInfraUtilitiesDependencyRequirements,
     )
+    from flext_infra._utilities.derivation_cache import (
+        FlextInfraUtilitiesDerivationCache,
+    )
     from flext_infra._utilities.discovery import FlextInfraUtilitiesDiscovery
     from flext_infra._utilities.docs import FlextInfraUtilitiesDocs
     from flext_infra._utilities.enforcement_catalog import (
@@ -206,6 +209,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesDependencies": ".dependencies",
     "FlextInfraUtilitiesDependency": ".dependency",
     "FlextInfraUtilitiesDependencyRequirements": ".dependency_requirements",
+    "FlextInfraUtilitiesDerivationCache": ".derivation_cache",
     "FlextInfraUtilitiesDiscovery": ".discovery",
     "FlextInfraUtilitiesDocs": ".docs",
     "FlextInfraUtilitiesEnforcementCatalog": ".enforcement_catalog",
@@ -296,6 +300,7 @@ __all__ = (
     "FlextInfraUtilitiesDependencies",
     "FlextInfraUtilitiesDependency",
     "FlextInfraUtilitiesDependencyRequirements",
+    "FlextInfraUtilitiesDerivationCache",
     "FlextInfraUtilitiesDiscovery",
     "FlextInfraUtilitiesDocs",
     "FlextInfraUtilitiesEnforcementCatalog",

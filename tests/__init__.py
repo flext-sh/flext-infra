@@ -86,6 +86,7 @@ if TYPE_CHECKING:
     )
     from flext_infra.codemod.loop import (
         FlextInfraCodemodLoopPhaseAccessorRename,
+        FlextInfraCodemodLoopPhaseCliRuntimeMigration,
         FlextInfraCodemodLoopPhaseDuplicateApply,
         FlextInfraCodemodLoopPhaseFacadeComponents,
         FlextInfraCodemodLoopPhaseImportNormalization,
@@ -269,6 +270,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraCodemodDuplicateApply": "flext_infra.codemod",
     "FlextInfraCodemodExtract": "flext_infra.codemod",
     "FlextInfraCodemodLoopPhaseAccessorRename": "flext_infra.codemod.loop",
+    "FlextInfraCodemodLoopPhaseCliRuntimeMigration": "flext_infra.codemod.loop",
     "FlextInfraCodemodLoopPhaseDuplicateApply": "flext_infra.codemod.loop",
     "FlextInfraCodemodLoopPhaseFacadeComponents": "flext_infra.codemod.loop",
     "FlextInfraCodemodLoopPhaseImportNormalization": "flext_infra.codemod.loop",
@@ -470,6 +472,7 @@ __all__ = (
     "FlextInfraCodemodDuplicateApply",
     "FlextInfraCodemodExtract",
     "FlextInfraCodemodLoopPhaseAccessorRename",
+    "FlextInfraCodemodLoopPhaseCliRuntimeMigration",
     "FlextInfraCodemodLoopPhaseDuplicateApply",
     "FlextInfraCodemodLoopPhaseFacadeComponents",
     "FlextInfraCodemodLoopPhaseImportNormalization",

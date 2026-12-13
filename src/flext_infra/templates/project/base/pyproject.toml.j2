@@ -125,6 +125,20 @@ path = {{ hatch_build_hook_path | tojson }}
 {% endif %}
 
 {{ hatch_target_declaration("wheel") }}
+{#- A packaged data path ships at <package>/<path> through a `sources` rewrite
+that adds a prefix, which Hatch's detected dev mode refuses for any path holding
+Python files ("Dev mode installations are unsupported when any path rewrite
+... changes a prefix"). The editable install then names its import roots
+explicitly: the source root, plus the repository root that holds the root
+namespace packages, exactly the directories detection would expose. #}
+{% if packaged_data_paths %}
+dev-mode-dirs = [
+  "src",
+{% if repository_namespace_packages %}
+  ".",
+{% endif %}
+]
+{% endif %}
 
 [tool.hatch.build.targets.wheel.sources]
 {{ ("src/" ~ package_name) | tojson }} = {{ package_name | tojson }}

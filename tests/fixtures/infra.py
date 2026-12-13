@@ -793,21 +793,8 @@ def mod_workspace(
         u.Tests.provision_scan_workspace(
             workspace,
             session_runtime=session_runtime,
+            requirements=(f"{c.Infra.PYREFLY}=={version(c.Infra.PYREFLY)}",),
         )
-    )
-    tm.ok(
-        u.Cli.run((
-            u.Tests.managed_uv(),
-            "pip",
-            "install",
-            "--offline",
-            "--no-deps",
-            "--link-mode",
-            config.Infra.codegen.toolchain.uv_link_mode,
-            "--python",
-            str(u.Infra.runtime_environment_dir(workspace)),
-            f"{c.Infra.PYREFLY}=={version(c.Infra.PYREFLY)}",
-        ), m.Cli.RunRequest(cwd=workspace)).map(lambda _: True)
     )
     return workspace
 

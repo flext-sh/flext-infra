@@ -11,6 +11,10 @@ from typing import TYPE_CHECKING
 
 from tests import c, infra, m, p, tm, u
 
+# Real Rope workspace object work dominates this module; measured 2.026 s at
+# load5 55 against the 2 s ordinary budget (flext-0eqr6).
+pytestmark = c.Tests.MARK.slow
+
 if TYPE_CHECKING:
     from pathlib import Path
 

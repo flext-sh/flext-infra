@@ -284,21 +284,14 @@ class TestsFlextInfraToolchainMake:
 
     @staticmethod
     @c.Tests.MARK.slow
-    def test_hosted_docs_and_release_metadata_defer_bytecode(tmp_path: Path) -> None:
-        """Match runner, workflow and job before deferring compilation."""
+    def test_setup_never_precompiles_bytecode(tmp_path: Path) -> None:
+        """Setup leaves bytecode to first import on every runner and job."""
         project = tmp_path / "project"
         TestsFlextInfraToolchainMake._render_project(project)
-        for runner, workflow, job, compile_now in (
-            ("github-hosted", "release-plan", "release-plan", False),
-            ("github-hosted", "release", "version", False),
-            ("github-hosted", "docs", "docs-quality", False),
-            ("github-hosted", "docs", "ci", True),
-            ("github-hosted", "ci", "docs-quality", True),
-            ("self-hosted", "docs", "docs-quality", True),
-            ("github-hosted", "release", "publish", True),
-            ("github-hosted", "ci", "ci", True),
-            ("github-hosted", "ci", "version", True),
-            ("self-hosted", "release", "version", True),
+        for runner, workflow, job in (
+            ("github-hosted", "docs", "docs-quality"),
+            ("github-hosted", "release", "publish"),
+            ("self-hosted", "ci", "ci"),
         ):
             output = tm.ok(
                 u.Cli.run(
@@ -323,5 +316,5 @@ class TestsFlextInfraToolchainMake:
                 for line in output.stdout.splitlines()
                 if line.startswith("SETUP_SYNC_ARGS := ")
             )
-            tm.that("--compile-bytecode" in args, eq=compile_now)
+            tm.that(args, lacks="--compile-bytecode")
             tm.that(args, has=["--all-groups", "--all-extras", "--no-editable"])
