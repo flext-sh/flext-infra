@@ -11,6 +11,10 @@ from pathlib import Path
 from flext_infra.gates import FlextInfraGatesRuffFormat
 from tests import c, m, tm, u
 
+# Real gate work under file locks dominates this module; measured up to 3.67 s
+# at load5 38 against the 2 s ordinary budget (flext-0eqr6).
+pytestmark = c.Tests.MARK.slow
+
 
 class TestsFlextInfraMutationLeases:
     """Public formatter behavior respects exact shared writer ownership."""
