@@ -684,8 +684,8 @@ class FlextInfraModelsConfigMake(
         false renders a Makefile without the export, for fixture projects the
         test fabric builds inside an admitted verb.
 
-        Operator order 2026-12-08: no recipe is ever wrapped in
-        ``systemd-run --user``, so no cgroup bound is declared here.
+        Operator order 2026-12-08: no recipe is ever wrapped in a transient
+        service or scope launcher, so no cgroup bound is declared here.
         """
 
         host_load_gate: Annotated[

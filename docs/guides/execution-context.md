@@ -3379,7 +3379,7 @@ prefix for these verbs.
   the standard config layers. Every verb holds one ticket
   for its whole run: `make check` converges generation, repair and formatting inside
   the admitted check route, so the child `make` inherits the ticket. No recipe is ever
-  wrapped in `systemd-run --user`: doing it is a grave offense (operator order
+  wrapped in a transient service or scope launcher: doing it is a grave offense (operator order
   2026-12-08), so there is no cgroup scope, no `MemoryMax` and no `CPUQuota`; the
   Make admission prelude exports `PYTHON_CPU_COUNT` with the verb's declared CPUs and
   `u.Infra.process_cpus` reads it.
