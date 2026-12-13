@@ -10,6 +10,10 @@ from pathlib import Path
 
 from tests import c, m, tm, u
 
+# Real codemod projection work dominates this module; measured up to 2.62 s at
+# load5 55 against the 2 s ordinary budget (flext-0eqr6).
+pytestmark = c.Tests.MARK.slow
+
 
 class TestsFlextInfraCodemodGeneratedModuleUtility:
     """A rule matching ``generated-module`` reaches generated files only."""

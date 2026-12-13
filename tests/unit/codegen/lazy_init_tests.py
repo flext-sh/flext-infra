@@ -16,6 +16,10 @@ from flext_infra import config
 from flext_infra.codegen import FlextInfraCodegenLazyInit
 from tests import c, tm, u
 
+# Real generation work dominates this module; measured up to 4.08 s at load5 38
+# against the 2 s ordinary budget (flext-0eqr6).
+pytestmark = c.Tests.MARK.slow
+
 if TYPE_CHECKING:
     from pathlib import Path
 

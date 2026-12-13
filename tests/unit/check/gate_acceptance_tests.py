@@ -13,6 +13,10 @@ import pytest
 from flext_infra import check, config, gates
 from tests import c, m, p, t, tm, u
 
+# Real gate pipelines dominate this module; measured up to 2.08 s at load5 38
+# against the 2 s ordinary budget (flext-0eqr6).
+pytestmark = c.Tests.MARK.slow
+
 if TYPE_CHECKING:
     from pathlib import Path
 
