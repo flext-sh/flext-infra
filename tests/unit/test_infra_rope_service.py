@@ -475,6 +475,7 @@ class TestsFlextInfraInfraRopeService:
             eq=(f"nested {extra_class_name} under {owner}",),
         )
 
+    @c.Tests.MARK.slow
     def test_workspace_indexes_only_each_repositorys_own_sources(
         self,
         tmp_path: Path,
