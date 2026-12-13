@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- fix(test): enforce pytest strict mode in generated policy and collection (#3245)
 - fix(runtime): authenticate UV from the requested project's manifest (#3244)
 - fix(make): propagate mise lock probe failures before bumping requests (#3243)
 - fix(codegen): retire legacy root ast-grep projections (#3242)
