@@ -359,7 +359,7 @@ class FlextInfraWorkspaceRoutes:
         # Lock freshness is the read-only prerequisite of every check phase and
         # context (FLEXT ADR-030): after convergence the declarations must still
         # match the committed lock, which only `make upg` writes.
-        fresh = workspace.FlextInfraWorkspaceLockCompleteness.verify_lock(root)
+        fresh = FlextInfraWorkspaceLockCompleteness.verify_lock(root)
         if fresh.failure:
             return r[bool].from_failure(fresh)
         status = cls._captured_gate_status(params, inputs)

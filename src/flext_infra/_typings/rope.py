@@ -11,7 +11,9 @@ from collections.abc import Callable, Mapping, MutableMapping, Sequence
 from pathlib import Path
 from typing import Literal
 
-from flext_infra import c, t
+from flext_cli import t
+
+from flext_infra import c
 from flext_infra._protocols import (
     FlextInfraProtocolsRefactorAstGrep,
     FlextInfraProtocolsRopeRuntime,
