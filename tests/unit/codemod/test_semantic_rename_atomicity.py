@@ -18,6 +18,7 @@ class TestsFlextInfraSemanticRenameAtomicity:
     """A rename never publishes without the consumer rewire planned with it."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_rewire_failure_publishes_no_module_rename(tmp_path: Path) -> None:
         """A stale rewire target aborts the whole candidate before any effect.
 

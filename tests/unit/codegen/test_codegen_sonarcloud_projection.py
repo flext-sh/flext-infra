@@ -16,6 +16,7 @@ class TestsFlextInfraCodegenSonarcloudProjection:
     """Keep the committed scope synchronized with owned rule-test declarations."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_sonarcloud_projection_matches_owned_catalogs() -> None:
         """Compare the committed bytes with the public renderer's real output."""
         root = Path(__file__).resolve().parents[3]

@@ -114,6 +114,7 @@ class TestsFlextInfraDistributionIdentity:
             )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_root_without_manifest_fails_as_a_typed_result(tmp_path: Path) -> None:
         """A repository with no ``pyproject.toml`` fails typed before rendering."""
         root = u.Tests.git_repository(tmp_path)

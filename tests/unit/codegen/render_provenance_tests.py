@@ -22,6 +22,7 @@ class TestsFlextInfraRenderProvenance:
     """Rendered Make controls execute the installed, metadata-owned namespace."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("profile", list(c.Infra.MakeProfile))
     @c.Tests.MARK.parametrize("ci_context", [False, True])
     def test_controller_ignores_undeclared_and_caller_sources(

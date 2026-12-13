@@ -18,6 +18,7 @@ class TestsFlextInfraDepsDetectorReport:
     """Tests for ``FlextInfraDepsDetectorReport``."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("custom", [False, True])
     def test_report_path_and_real_project_identity(
         real_detector_project: Path,
@@ -43,6 +44,7 @@ class TestsFlextInfraDepsDetectorReport:
         tm.that(u.Cli.json_as_mapping(report.get("projects")), keys=[root.name])
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_blocked_report_path_preserves_writer_failure(
         real_detector_project: Path,
     ) -> None:

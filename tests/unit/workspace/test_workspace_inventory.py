@@ -16,6 +16,7 @@ class TestsFlextInfraWorkspaceInventory:
     """Host selection and typed ingress retain native failures."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("text", [None, '{"entries":[]}', "{", "[]", ""])
     def test_host_selection_preserves_native_failures(
         tmp_path: Path,

@@ -16,6 +16,7 @@ pytestmark = c.Tests.MARK.slow
 class TestsFlextInfraAttachedRepositoryWorktree(u.Tests.WorktreeFixture):
     """Exercise Git's primary registry for an attached repository."""
 
+    @c.Tests.MARK.slow
     def test_attached_submodule_lane_cannot_prove_a_storage_only_primary(
         self,
         tmp_path: Path,

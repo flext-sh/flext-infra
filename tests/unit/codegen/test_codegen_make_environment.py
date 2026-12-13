@@ -89,6 +89,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
         return cls._activation_checkout(tmp_path, _plain_template)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_credential_rewrite_rejection_never_prints_the_git_key(
         tmp_path: Path,
         plain_checkout: Path,
@@ -117,6 +118,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
         tm.that(global_config.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_ci_dispatch_resolves_mise_tools_outside_the_project(
         tmp_path: Path,
         status_checkout: Path,
@@ -160,6 +162,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
         tm.that(resolved, has=f"{os.sep}installs{os.sep}uv{os.sep}")
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "credentials",
         [
@@ -230,6 +233,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("verb", ["help", "status"])
     @c.Tests.MARK.parametrize("credential", ["", "invalid-test-credential"])
     def test_make_without_gh_auth_stops_at_the_environment_boundary(
@@ -276,6 +280,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
         tm.fail((status_checkout / ".venv").exists())
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("failure_return", [None, 37])
     def test_public_dispatch_activates_once_before_hooks(
         status_checkout: Path,
@@ -337,6 +342,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
             )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("verb", ["setup", "check", "status"])
     @c.Tests.MARK.parametrize("broken", [False, True])
     @c.Tests.MARK.parametrize(
@@ -387,6 +393,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
             tm.fail(foreign.exists())
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("command_line", [False, True])
     def test_derived_workspace_paths_ignore_foreign_redirection(
         tmp_path: Path,
@@ -491,6 +498,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
         return hostile_python, hostile_bin, active_env
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "profile",
         [c.Infra.MakeProfile.WORKSPACE, c.Infra.MakeProfile.STANDALONE],
@@ -806,6 +814,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
         tm.that(self._locks(drifted), eq=drifted_locks)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_cold_mise_keeps_native_state_inside_the_fixture(tmp_path: Path) -> None:
         """Mise records trust inside the same fixture that owns installs and cache."""
         environment = u.Tests.cold_mise_environment(tmp_path)
@@ -859,6 +868,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
             ),
         )
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "profile",
         [c.Infra.MakeProfile.STANDALONE, c.Infra.MakeProfile.WORKSPACE],
@@ -919,6 +929,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
         return {path.relative_to(root).as_posix(): path.read_bytes() for path in paths}
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_public_dispatch_keeps_tools_outside_the_foreign_environment(
         tmp_path: Path,
         status_checkout: Path,
@@ -953,6 +964,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
         tm.that(paths, lacks=[str(hostile_bin)])
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_generated_operations_bind_uv_to_runtime_root(plain_checkout: Path) -> None:
         """All generated uv operations use the profile-owned environment."""
         makefile = (plain_checkout / "Makefile").read_text()
@@ -1023,6 +1035,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
             tm.that(envrc, lacks=forced)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_generated_make_routes_a_focal_what_to_the_scoped_surface(
         plain_checkout: Path,
     ) -> None:
@@ -1035,6 +1048,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
         tm.that(makefile, has='codegen generate --root "$$root" --scope "$$scope"')
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_generated_make_appends_the_uv_file_transport_to_caller_git_config(
         plain_checkout: Path,
     ) -> None:
@@ -1074,6 +1088,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("profile", tuple(c.Infra.MakeProfile))
     def test_bootstrap_leaves_credential_selection_to_the_environment(
         tmp_path: Path,
@@ -1101,6 +1116,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_public_gate_fails_closed_before_managed_environment_exists(
         plain_checkout: Path,
     ) -> None:
@@ -1119,6 +1135,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_workspace_without_local_members_retains_external_flext_sources(
         tmp_path: Path,
     ) -> None:
@@ -1142,6 +1159,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
             tm.that(ref == u.Tests.provider_branch(), truth=True)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_activated_environment_resolves_managed_host_tools_first(
         plain_checkout: Path,
     ) -> None:

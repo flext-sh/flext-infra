@@ -45,6 +45,7 @@ class TestsFlextInfraCiPackageRegistryRead:
             permissions[name] = adapter.validate_python(job)["permissions"]
         return permissions
 
+    @c.Tests.MARK.slow
     def test_declared_consumer_ci_job_reads_packages(self) -> None:
         """Test declared consumer ci job reads packages."""
         permissions = self._job_permissions(packages_read=True)
@@ -54,6 +55,7 @@ class TestsFlextInfraCiPackageRegistryRead:
             eq={"actions": "write", "contents": "read", "packages": "read"},
         )
 
+    @c.Tests.MARK.slow
     def test_undeclared_consumer_stays_contents_only(self) -> None:
         """An undeclared consumer reads no packages.
 
@@ -65,6 +67,7 @@ class TestsFlextInfraCiPackageRegistryRead:
         tm.that(permissions["proof"], eq={"actions": "read", "contents": "read"})
         tm.that(permissions["ci"], eq={"actions": "write", "contents": "read"})
 
+    @c.Tests.MARK.slow
     def test_declared_consumer_docs_jobs_read_packages(self) -> None:
         """Docs generation resolves the same packages as the ci gates."""
         declared = self._job_permissions(packages_read=True, template="docs.yml.j2")
@@ -80,6 +83,7 @@ class TestsFlextInfraCiPackageRegistryRead:
             eq={"contents": "read"},
         )
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("dist", ["flext-infra", "fixture-registry-consumer"])
     @c.Tests.MARK.parametrize("packages_read", [False, True])
     def test_release_ci_callers_grant_exact_reusable_permissions(

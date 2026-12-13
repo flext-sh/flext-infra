@@ -15,6 +15,7 @@ class TestsNativeCodeConstants:
     """Changes visible to the executing function cannot disappear in transport."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("initial", "replacement"),
         [

@@ -141,6 +141,7 @@ class TestsFlextInfraCodegenManifestlessExisting:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_existing_root_uses_pep621_metadata_for_managed_artifacts(
         infra_git_repo: Path,
     ) -> None:
@@ -301,6 +302,7 @@ class TestsFlextInfraCodegenManifestlessExisting:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_root_distribution_preserves_its_runtime_requirements(
         tmp_path: Path,
     ) -> None:
@@ -329,6 +331,7 @@ class TestsFlextInfraCodegenManifestlessExisting:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "license_id",
         config.Infra.codegen.scaffold.project.supported_licenses,
@@ -356,6 +359,7 @@ class TestsFlextInfraCodegenManifestlessExisting:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_undeclared_root_with_an_unsupported_license_fails_loud(
         tmp_path: Path,
     ) -> None:

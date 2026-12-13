@@ -73,6 +73,7 @@ class TestsFlextInfraCodegenConformHatchHook:
 
     # NOTE (multi-agent, flext-get3j): these tests exercise the public conform
     # owner so no test-only template path can mask declaration or propagation drift.
+    @c.Tests.MARK.slow
     def test_declared_hatch_build_hook_renders_before_wheel_target(
         self,
         tmp_path: Path,
@@ -101,6 +102,7 @@ class TestsFlextInfraCodegenConformHatchHook:
             eq=True,
         )
 
+    @c.Tests.MARK.slow
     def test_absent_hatch_build_hook_emits_no_custom_hook_table(
         self,
         tmp_path: Path,
@@ -114,6 +116,7 @@ class TestsFlextInfraCodegenConformHatchHook:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "unsafe_path",
         [
@@ -135,6 +138,7 @@ class TestsFlextInfraCodegenConformHatchHook:
         with u.Tests.raises(c.ValidationError, match="safe project-relative path"):
             m.Infra.ProjectSpec.model_validate(payload)
 
+    @c.Tests.MARK.slow
     def test_hatch_build_hook_conform_reaches_pyproject_fixed_point(
         self,
         tmp_path: Path,

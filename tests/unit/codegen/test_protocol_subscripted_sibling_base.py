@@ -46,6 +46,7 @@ class TestsProtocolSubscriptedSiblingBase:
     }
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_sibling_type_argument_is_spelled_bare(cls, tmp_path: Path) -> None:
         """The projected base reads the sibling contract already bound."""
         root, package = u.Tests.create_lazy_init_workspace(

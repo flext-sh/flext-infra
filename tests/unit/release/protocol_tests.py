@@ -148,6 +148,7 @@ class TestsFlextInfraReleaseProtocol:
         """A GitHub default merge message states its title in the body."""
 
         @staticmethod
+        @c.Tests.MARK.slow
         def test_default_merge_subject_takes_the_title_from_its_body(
             tmp_path: Path,
         ) -> None:
@@ -185,6 +186,7 @@ class TestsFlextInfraReleaseProtocol:
         """Explicit maintenance decisions do not reinterpret historical subjects."""
 
         @staticmethod
+        @c.Tests.MARK.slow
         @c.Tests.MARK.parametrize(
             ("scenario", "outcome"),
             [
@@ -246,6 +248,7 @@ class TestsFlextInfraReleaseProtocol:
             tm.ok(u.Infra.current_workspace_version(workspace), eq=current)
 
         @staticmethod
+        @c.Tests.MARK.slow
         @c.Tests.MARK.parametrize("tag", ["", "v7.4.6", "v7.4.5"])
         def test_finalization_without_line_is_rejected_in_every_branch(
             tmp_path: Path,
@@ -274,6 +277,7 @@ class TestsFlextInfraReleaseProtocol:
             )
 
         @staticmethod
+        @c.Tests.MARK.slow
         def test_generic_mode_uses_selected_consumer_bump_map(tmp_path: Path) -> None:
             """The generic planner uses its selected consumer's map."""
             workspace = u.Tests.create_release_workspace(tmp_path, version="7.4.6")
@@ -344,6 +348,7 @@ class TestsFlextInfraReleaseProtocol:
         tm.that(u.Tests.run_release_main(workspace, "--phase", "plan"), eq=0)
         return self._plan(workspace)
 
+    @c.Tests.MARK.slow
     def test_first_release_finalizes_the_declared_prerelease(
         self,
         tmp_path: Path,
@@ -362,6 +367,7 @@ class TestsFlextInfraReleaseProtocol:
         tm.that(plan.previous_tag, eq=None)
         tm.ok(plan.releasable)
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("current", "tag", "subject", "outcome"),
         [
@@ -397,6 +403,7 @@ class TestsFlextInfraReleaseProtocol:
         tm.that(plan.next, eq=outcome[0])
         tm.that(plan.releasable, eq=outcome[1])
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("scenario", "diagnostic_fragment"),
         [
@@ -445,6 +452,7 @@ class TestsFlextInfraReleaseProtocol:
         )
         tm.that(tm.ok(u.Infra.current_workspace_version(workspace)), eq=current)
 
+    @c.Tests.MARK.slow
     def test_final_tag_outorders_rc_for_patch_planning(self, tmp_path: Path) -> None:
         """Merged stable and RC tags use semantic ordering, not Git refname order."""
         workspace = self._released_workspace(tmp_path)
@@ -454,6 +462,7 @@ class TestsFlextInfraReleaseProtocol:
         tm.that(plan.previous_tag, eq="v0.1.0")
         tm.that(plan.next, eq="0.1.1")
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("subject", ["fix: member repair", "feat: member feature"])
     @c.Tests.MARK.parametrize("finalize", [False, True])
     def test_attached_member_inherits_workspace_maintenance_policy(
@@ -511,6 +520,7 @@ class TestsFlextInfraReleaseProtocol:
         else:
             tm.that(result, ne=0)
 
+    @c.Tests.MARK.slow
     def test_first_release_ships_a_final_version_unchanged(
         self,
         tmp_path: Path,
@@ -526,6 +536,7 @@ class TestsFlextInfraReleaseProtocol:
         tm.that(plan.next, eq=c.Tests.RELEASE_VERSION_BASE)
         tm.ok(plan.releasable)
 
+    @c.Tests.MARK.slow
     def test_declared_prerelease_finalizes_without_consulting_titles(
         self,
         tmp_path: Path,
@@ -547,6 +558,7 @@ class TestsFlextInfraReleaseProtocol:
         tm.that(plan.previous_tag, eq="v0.1.0rc0")
         tm.ok(plan.releasable)
 
+    @c.Tests.MARK.slow
     def test_plan_ignores_higher_tag_outside_integration_history(
         self,
         tmp_path: Path,
@@ -570,6 +582,7 @@ class TestsFlextInfraReleaseProtocol:
         tm.that(plan.next, eq="0.1.1")
         tm.ok(plan.releasable)
 
+    @c.Tests.MARK.slow
     def test_final_version_is_ahead_of_its_own_prerelease_tag(
         self,
         tmp_path: Path,
@@ -595,6 +608,7 @@ class TestsFlextInfraReleaseProtocol:
         tm.that(plan.previous_tag, eq="v0.1.0rc2")
         tm.ok(plan.releasable)
 
+    @c.Tests.MARK.slow
     def test_declared_version_ahead_of_the_last_tag_is_the_next_release(
         self,
         tmp_path: Path,
@@ -627,6 +641,7 @@ class TestsFlextInfraReleaseProtocol:
         tm.that(plan.bump, eq=c.Infra.VersionBump.NONE)
         tm.ok(plan.releasable)
 
+    @c.Tests.MARK.slow
     def test_pull_request_titles_decide_the_bump(self, tmp_path: Path) -> None:
         """The most significant Conventional title since the last tag wins.
 
@@ -670,6 +685,7 @@ class TestsFlextInfraReleaseProtocol:
             ),
         )
 
+    @c.Tests.MARK.slow
     def test_breaking_marker_earns_a_major_bump(self, tmp_path: Path) -> None:
         """``!`` in a pull-request title is a breaking change."""
         workspace = self._released_workspace(tmp_path)
@@ -677,6 +693,7 @@ class TestsFlextInfraReleaseProtocol:
 
         tm.that(self._planned_release(workspace).next, eq="1.0.0")
 
+    @c.Tests.MARK.slow
     def test_non_releasing_titles_release_nothing(self, tmp_path: Path) -> None:
         """Docs and chores keep the version; the plan is not releasable."""
         workspace = self._released_workspace(tmp_path)
@@ -686,6 +703,7 @@ class TestsFlextInfraReleaseProtocol:
         tm.that(plan.next, eq=plan.current)
         tm.fail(plan.releasable)
 
+    @c.Tests.MARK.slow
     def test_default_github_merge_subject_fails_loud(self, tmp_path: Path) -> None:
         """A merged pull request without its title carries no release truth."""
         workspace = self._released_workspace(tmp_path)
@@ -693,6 +711,7 @@ class TestsFlextInfraReleaseProtocol:
 
         tm.that(u.Tests.run_release_main(workspace, "--phase", "plan"), ne=0)
 
+    @c.Tests.MARK.slow
     def test_manual_version_edit_is_rejected(self, tmp_path: Path) -> None:
         """A hand-edited pyproject version fails the plan, naming the commit."""
         workspace = self._released_workspace(tmp_path)
@@ -706,6 +725,7 @@ class TestsFlextInfraReleaseProtocol:
 
         tm.that(u.Tests.run_release_main(workspace, "--phase", "plan"), ne=0)
 
+    @c.Tests.MARK.slow
     def test_protocol_release_commit_is_accepted(self, tmp_path: Path) -> None:
         """Only the release commit may carry the version it names."""
         workspace = self._released_workspace(tmp_path)
@@ -721,6 +741,7 @@ class TestsFlextInfraReleaseProtocol:
         tm.that(plan.next, eq="0.1.1")
         tm.fail(plan.releasable)
 
+    @c.Tests.MARK.slow
     def test_repository_declared_integration_branch_governs_the_plan(
         self,
         tmp_path: Path,
@@ -794,6 +815,7 @@ class TestsFlextInfraReleaseProtocol:
 
         tm.that(plan.next, eq="0.1.1")
 
+    @c.Tests.MARK.slow
     def test_merged_release_commit_awaits_its_tag_from_any_head(
         self,
         tmp_path: Path,
@@ -845,6 +867,7 @@ class TestsFlextInfraReleaseProtocol:
         )
         return workspace
 
+    @c.Tests.MARK.slow
     def test_untagged_release_commit_at_head_awaits_its_tag(
         self,
         tmp_path: Path,
@@ -859,6 +882,7 @@ class TestsFlextInfraReleaseProtocol:
         tm.that(plan.merges, eq=())
         tm.fail(plan.releasable)
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("merge_title", "expected"),
         [
@@ -896,6 +920,7 @@ class TestsFlextInfraReleaseProtocol:
         """Release-lane phases: open the pull request and resume it idempotently."""
 
         @staticmethod
+        @c.Tests.MARK.slow
         def test_apply_opens_the_release_pull_request(
             tmp_path: Path,
             hermetic_git_environment: Mapping[str, str],
@@ -1031,6 +1056,7 @@ class TestsFlextInfraReleaseProtocol:
                 tm.that(recorded, has="--title chore(release): v0.1.0")
 
         @staticmethod
+        @c.Tests.MARK.slow
         def test_rerun_continues_the_lane_without_a_second_commit(
             tmp_path: Path,
             hermetic_git_environment: Mapping[str, str],
@@ -1076,6 +1102,7 @@ class TestsFlextInfraReleaseProtocol:
         """Version and tag admission against real Git state."""
 
         @staticmethod
+        @c.Tests.MARK.slow
         def test_release_version_refuses_a_dirty_checkout(
             tmp_path: Path,
             capsys: t.Tests.CaptureFixture[str],
@@ -1106,6 +1133,7 @@ class TestsFlextInfraReleaseProtocol:
                 tm.that(gh_log.exists(), eq=False)
 
         @staticmethod
+        @c.Tests.MARK.slow
         def test_pull_request_title_is_validated_when_given(tmp_path: Path) -> None:
             """A CI check passes a title; only a Conventional title is accepted."""
             workspace = u.Tests.create_release_workspace(tmp_path)
@@ -1127,6 +1155,7 @@ class TestsFlextInfraReleaseProtocol:
             tm.that(rejected, ne=0)
 
         @staticmethod
+        @c.Tests.MARK.slow
         def test_dry_run_changes_nothing(tmp_path: Path) -> None:
             """Without apply the plan is reported and the checkout is untouched."""
             workspace = _release_lane_workspace(tmp_path)
@@ -1138,6 +1167,7 @@ class TestsFlextInfraReleaseProtocol:
             tm.fail((workspace / "docs").exists())
 
         @staticmethod
+        @c.Tests.MARK.slow
         def test_dirty_checkout_is_refused(tmp_path: Path) -> None:
             """A release commit never absorbs unrelated working-tree changes."""
             workspace = _release_lane_workspace(tmp_path)
@@ -1148,6 +1178,7 @@ class TestsFlextInfraReleaseProtocol:
             )
 
         @staticmethod
+        @c.Tests.MARK.slow
         def test_non_integration_branch_is_refused(tmp_path: Path) -> None:
             """The release pull request is cut from the integration branch only."""
             workspace = u.Tests.create_release_workspace(
@@ -1160,6 +1191,7 @@ class TestsFlextInfraReleaseProtocol:
             )
 
         @staticmethod
+        @c.Tests.MARK.slow
         def test_nothing_to_release_is_a_clean_no_op(tmp_path: Path) -> None:
             """A tagged repository with no releasing titles opens no pull request."""
             workspace = TestsFlextInfraReleaseProtocol._released_workspace(tmp_path)
@@ -1179,6 +1211,7 @@ class TestsFlextInfraReleaseProtocol:
             )
 
         @staticmethod
+        @c.Tests.MARK.slow
         def test_merged_release_commit_is_tagged_and_pushed(
             tmp_path: Path,
             hermetic_git_environment: Mapping[str, str],
@@ -1241,6 +1274,7 @@ class TestsFlextInfraReleaseProtocol:
                     )
 
         @staticmethod
+        @c.Tests.MARK.slow
         def test_head_without_release_commit_is_refused(tmp_path: Path) -> None:
             """Only the protocol's release commit may be tagged."""
             workspace = TestsFlextInfraReleaseProtocol._released_workspace(tmp_path)

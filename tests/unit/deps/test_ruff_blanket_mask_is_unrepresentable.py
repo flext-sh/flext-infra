@@ -14,6 +14,7 @@ class TestsFlextInfraRuffBlanketMaskIsUnrepresentable:
     """Named exemptions and blanket masks are equally unrepresentable."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "field",
         ["authorized-exceptions", "ignore", "per-file-ignores"],
@@ -31,6 +32,7 @@ class TestsFlextInfraRuffBlanketMaskIsUnrepresentable:
             m.Infra.RuffLintConfig.model_validate_json(tm.ok(u.Cli.json_dumps(payload)))
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_ruff_policy_rejects_nonblocking_catalog() -> None:
         """The top-level policy cannot reintroduce informative-only rules."""
         ruff = config.Infra.tooling.tools.ruff
@@ -44,6 +46,7 @@ class TestsFlextInfraRuffBlanketMaskIsUnrepresentable:
             m.Infra.RuffConfig.model_validate(payload)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("self_owned", [False, True])
     def test_rule_owners_reject_unknown_or_self_owned_gates(
         *, self_owned: bool
@@ -63,6 +66,7 @@ class TestsFlextInfraRuffBlanketMaskIsUnrepresentable:
             m.Infra.RuffLintConfig.model_validate_json(tm.ok(u.Cli.json_dumps(payload)))
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_rule_owner_policy_must_be_explicit() -> None:
         """An absent owner contract never silently becomes an empty waiver map."""
         payload = config.Infra.tooling.tools.ruff.lint.model_dump(

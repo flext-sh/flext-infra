@@ -30,6 +30,7 @@ class TestsFlextInfraCodegenLayoutGitignore:
         TestsFlextInfraCodegenLayoutSupport.declare_layout_override(root, override)
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_apply_adds_ignore_entries_exactly_once(
         cls,
         tmp_path: Path,
@@ -67,6 +68,7 @@ class TestsFlextInfraCodegenLayoutGitignore:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_apply_uses_git_mv_for_tracked_files(tmp_path: Path) -> None:
         """Tracked sources move through git so history follows the rename."""
         project = TestsFlextInfraCodegenLayoutSupport.build_loose_project(tmp_path)
@@ -87,6 +89,7 @@ class TestsFlextInfraCodegenLayoutGitignore:
         tm.fail("output.log" in tracked_names)
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_managed_ignore_render_includes_layout_additions(
         cls,
         tmp_path: Path,
@@ -108,6 +111,7 @@ class TestsFlextInfraCodegenLayoutGitignore:
             tm.that(entries.count(pattern), eq=1)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_rendered_ignore_keeps_backup_named_python_sources(
         tmp_path: Path,
     ) -> None:
@@ -222,6 +226,7 @@ class TestsFlextInfraCodegenLayoutGitignore:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_layout_preserves_tracked_ignored_files_and_ignores_local_artifacts(
         tmp_path: Path,
     ) -> None:

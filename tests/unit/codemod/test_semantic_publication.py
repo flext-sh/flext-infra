@@ -21,6 +21,7 @@ class TestsFlextInfraSemanticPublication:
     """Preserve successful effects and report each unsafe semantic target."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_module_policy_derives_native_moves_and_cross_root_consumers(
         tmp_path: Path,
     ) -> None:
@@ -66,6 +67,7 @@ class TestsFlextInfraSemanticPublication:
         tm.ok(not (facade / "module.py").exists())
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_source_campaign_captures_scenario_data_in_its_closed_observation(
         tmp_path: Path,
     ) -> None:
@@ -92,6 +94,7 @@ class TestsFlextInfraSemanticPublication:
         tm.that(scenario.resolve() in captured, eq=True)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "destination_kind",
         ["data-only", "module", "package", "namespace", "nested-namespace", "invalid"],
@@ -183,6 +186,7 @@ class TestsFlextInfraSemanticPublication:
         tm.that(target.exists(), eq=destination_kind == "module")
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("occupied", ["module.py", "__module.py", "module"])
     def test_module_policy_collision_has_no_live_effects(
         tmp_path: Path, occupied: str
@@ -207,6 +211,7 @@ class TestsFlextInfraSemanticPublication:
         tm.ok(destination.exists())
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("name", ["_.py", "_class.py"])
     def test_module_policy_rejects_invalid_stripped_identifiers(
         tmp_path: Path, name: str
@@ -321,6 +326,7 @@ class TestsFlextInfraSemanticPublication:
         )
         return hydrated, captured
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("kind", ["class", "module"])
     def test_mod_composes_native_cross_root_effects_and_is_idempotent(
         self,
@@ -413,6 +419,7 @@ class TestsFlextInfraSemanticPublication:
         tm.ok(u.Cli.atomic_verify_binary_file_states(published))
         tm.that(driver.path.read_bytes(), eq=driver.content)
 
+    @c.Tests.MARK.slow
     def test_mod_rejects_changed_persisted_rename_payload(self, tmp_path: Path) -> None:
         """A persisted rename payload whose edits drifted from its plan is rejected."""
         u.Tests.run_native_callable(self._scenario_payload_drift, tmp_path)
@@ -519,6 +526,7 @@ class TestsFlextInfraSemanticPublication:
         tm.ok(u.Cli.atomic_verify_binary_file_states((published,)))
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("retire", [False, True])
     def test_source_effect_rejects_unpaired_content_and_mode(
         tmp_path: Path, *, retire: bool
@@ -537,6 +545,7 @@ class TestsFlextInfraSemanticPublication:
             )
         tm.ok(u.Cli.atomic_verify_binary_file_states((original,)))
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("drift", ["none", "source", "same-byte"])
     def test_composed_module_rename_preserves_mode_and_refuses_drift(
         self, tmp_path: Path, drift: str
@@ -599,6 +608,7 @@ class TestsFlextInfraSemanticPublication:
             tm.ok(u.Cli.atomic_verify_binary_file_states(observed))
         tm.that(driver.path.read_bytes(), eq=driver.content)
 
+    @c.Tests.MARK.slow
     def test_automatic_nesting_rewrites_declared_consumers_without_syntax_fanout(
         self,
         tmp_path: Path,
@@ -673,6 +683,7 @@ class TestsFlextInfraSemanticPublication:
         )
         tm.that(source.read_text(encoding=c.DEFAULT_ENCODING), has="    class Payload:")
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("failure", ["missing", "collision", "drift"])
     def test_mod_refuses_invalid_cross_root_campaign_before_source_publication(
         self,
@@ -736,6 +747,7 @@ class TestsFlextInfraSemanticPublication:
         )
         tm.ok(u.Cli.atomic_verify_binary_file_states(originals))
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("kind", ["callable", "class", "module"])
     def test_authenticated_rename_apply_publishes_then_rejects_stale_repeat(
         self,
@@ -793,6 +805,7 @@ class TestsFlextInfraSemanticPublication:
             eq=["True"],
         )
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("kind", ["class", "module"])
     def test_native_rename_artifact_preserves_originals_and_refuses_consumer_drift(
         self,

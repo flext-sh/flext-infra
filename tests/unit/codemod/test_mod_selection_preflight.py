@@ -59,6 +59,7 @@ class TestsFlextInfraModSelectionPreflight:
         return root, authored.rules[0].id
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_authored_rule_id_is_accepted(
         authored_selection: tuple[Path, str],
     ) -> None:
@@ -71,6 +72,7 @@ class TestsFlextInfraModSelectionPreflight:
         tm.ok(result)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_stale_health_ledger_never_refuses_a_write_mod(
         authored_selection: tuple[Path, str],
         monkeypatch: t.Tests.MonkeyPatch,
@@ -156,6 +158,7 @@ class TestsFlextInfraModSelectionPreflight:
         tm.ok(operation[2])
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_public_dry_run_executes_valid_prepared_projects_and_aggregates_failures(
         tmp_path: Path,
     ) -> None:
@@ -230,6 +233,7 @@ class TestsFlextInfraModSelectionPreflight:
         tm.that(guide.read_text(encoding=c.DEFAULT_ENCODING), eq="new-marker\n")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_bound_text_catalogue_never_plans_a_member(
         modernizer_workspace_with_projects: Path,
     ) -> None:

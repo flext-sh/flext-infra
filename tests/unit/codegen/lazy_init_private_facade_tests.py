@@ -15,6 +15,7 @@ class TestsFlextInfraCodegenLazyInitPrivateFacade:
     """Private declarations are published by their immediate initializer."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_nested_private_facade_publishes_its_immediate_module(
         tmp_path: Path,
     ) -> None:

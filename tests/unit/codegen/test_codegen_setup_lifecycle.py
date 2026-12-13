@@ -17,6 +17,7 @@ class TestsFlextInfraSetupLifecycle:
     """Setup authorizes the generated checkout and leaves repair to its owners."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("role", tuple(c.Infra.MakeProfile))
     def test_setup_authorizes_direnv_without_reconciling(
         tmp_path: Path, role: c.Infra.MakeProfile

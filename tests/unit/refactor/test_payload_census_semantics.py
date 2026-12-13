@@ -19,6 +19,7 @@ class TestsFlextInfraPayloadCensusSemantics:
     """Exercise the existing inventory and duplicate grouping public boundaries."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_duplicate_definitions_retain_mutation_and_json_round_trip(
         tmp_path: Path,
     ) -> None:
@@ -47,6 +48,7 @@ class TestsFlextInfraPayloadCensusSemantics:
         tm.that(restored.definitions[0].file_path, eq=last.file_path)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("change", "expected_candidate"),
         [
@@ -163,6 +165,7 @@ class TestsFlextInfraPayloadCensusSemantics:
             tm.ok(u.Cli.process_succeeded(observed.outcome))
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_non_pydantic_homonyms_have_no_payload_candidate(
         rope_workspace: p.Infra.RopeWorkspaceDsl,
     ) -> None:

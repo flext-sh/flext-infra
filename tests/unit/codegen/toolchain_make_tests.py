@@ -57,6 +57,7 @@ class TestsFlextInfraToolchainMake:
         return project, native
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_setup_preserves_a_present_bootstrap_failure(
         tmp_path: Path,
         bootstrap_failure_project: tuple[Path, Path],
@@ -193,6 +194,7 @@ class TestsFlextInfraToolchainMake:
         tm.that(process.stdout, lacks="/.local/bin/mise")
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("version", ["../../escape", "a/b", ".."])
     def test_bootstrap_binary_rejects_path_traversal(version: str) -> None:
         """A version that would leave the data dir is rejected before rendering."""

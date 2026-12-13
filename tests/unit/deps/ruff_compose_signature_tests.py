@@ -27,6 +27,7 @@ class TestsFlextInfraRuffProjectPolicy:
     """One native policy replaces both fresh and formerly suppressed inputs."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("missing_contract", ["check", "repair"])
     def test_delegation_rejects_a_missing_owner_election(missing_contract: str) -> None:
         """A declared owner cannot disappear from either canonical contract."""
@@ -55,6 +56,7 @@ class TestsFlextInfraRuffProjectPolicy:
                 )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_delegation_is_derived_from_arbitrary_declared_order() -> None:
         """Projection depends on the typed mapping, not an independent rule roster."""
         owners = config.Infra.tooling.tools.ruff.lint.rule_owners
@@ -70,6 +72,7 @@ class TestsFlextInfraRuffProjectPolicy:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_delegation_rejects_an_owner_without_native_file_repair() -> None:
         """Registration alone cannot turn a non-repairing checker into an owner."""
         registry = FlextInfraGateRegistry.default()
@@ -91,6 +94,7 @@ class TestsFlextInfraRuffProjectPolicy:
                     )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("delegate", [False, True])
     def test_modernization_uses_the_supplied_validated_owner_policy(
         tmp_path: Path,
@@ -159,6 +163,7 @@ class TestsFlextInfraRuffProjectPolicy:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_modernization_replaces_local_suppression_with_native_policy(
         tmp_path: Path,
     ) -> None:
@@ -222,6 +227,7 @@ class TestsFlextInfraRuffProjectPolicy:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "surface",
         u.Infra.native_tool_setting(config.Infra.tooling, "ruff", "src", list[str]),
@@ -281,6 +287,7 @@ class TestsFlextInfraRuffProjectPolicy:
         tm.that(selected.read_text(encoding="utf-8"), eq="import os\n")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_native_lint_and_format_owners_reach_a_checked_fixed_point(
         tmp_path: Path,
     ) -> None:

@@ -18,6 +18,7 @@ class TestsFlextInfraMakeCredentialRedaction:
     """Exercise native Git configuration and generated public Make targets."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("verb", ["setup", "upg"])
     def test_credential_rewrite_is_rejected_before_effects_without_disclosure(
         tmp_path: Path,

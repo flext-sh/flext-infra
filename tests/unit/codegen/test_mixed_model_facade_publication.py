@@ -14,6 +14,7 @@ from tests import c, m, p, tm, u
 pytestmark = c.Tests.MARK.slow
 
 
+@c.Tests.MARK.slow
 @c.Tests.MARK.parametrize("stale_model_base", [False, True])
 @c.Tests.MARK.parametrize("annotated", [False, True])
 def test_mixed_model_publication_preserves_identity_and_cold_fixed_point(
@@ -147,6 +148,7 @@ def test_mixed_model_publication_preserves_identity_and_cold_fixed_point(
     )
 
 
+@c.Tests.MARK.slow
 def test_models_infra_inherited_members_keep_native_static_types(
     tmp_path: Path,
     native_consumer: p.Tests.NativeConsumer,

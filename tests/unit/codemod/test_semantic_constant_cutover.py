@@ -23,6 +23,7 @@ class TestsFlextInfraSemanticConstantCutover:
     """Constant consumers resolve upstream bindings and cut over atomically."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("guarded", [False, True])
     @c.Tests.MARK.parametrize(
         "upstream_import",
@@ -106,6 +107,7 @@ class TestsFlextInfraSemanticConstantCutover:
             tm.that(source_path.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("case", ["ambiguous", "cyclic"])
     def test_constant_consumers_reject_unproven_upstream_bindings(
         tmp_path: Path,
@@ -151,6 +153,7 @@ class TestsFlextInfraSemanticConstantCutover:
             tm.that(path.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("alias", ["c", "constants"])
     @c.Tests.MARK.parametrize("guarded", [False, True])
     def test_nonprefixed_constants_qualify_public_owners_without_value_dedupe(
@@ -316,6 +319,7 @@ class TestsFlextInfraSemanticConstantCutover:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "case", ["same-value", "different-value", "identity-depth"]
     )
@@ -372,6 +376,7 @@ class TestsFlextInfraSemanticConstantCutover:
         tm.ok(u.Cli.atomic_verify_binary_file_states(originals))
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_inherited_namespace_publication_elects_the_declaring_owner(
         tmp_path: Path,
     ) -> None:
@@ -415,6 +420,7 @@ class TestsFlextInfraSemanticConstantCutover:
         tm.that(rewritten[consumer], lacks="c.Tests")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_annotations_and_nesting_complete_in_one_atomic_cutover(
         tmp_path: Path,
     ) -> None:
@@ -473,6 +479,7 @@ class TestsFlextInfraSemanticConstantCutover:
         tm.that(path.read_text(encoding="utf-8"), eq=published)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_nesting_replans_proposed_sources_without_publishing(
         tmp_path: Path,
     ) -> None:
@@ -511,6 +518,7 @@ class TestsFlextInfraSemanticConstantCutover:
         tm.that(path.read_text(encoding="utf-8"), eq=original)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_nesting_reports_every_module_without_an_owner_as_a_failure(
         tmp_path: Path,
     ) -> None:
@@ -537,6 +545,7 @@ class TestsFlextInfraSemanticConstantCutover:
 
     @staticmethod
     @staticmethod
+    @c.Tests.MARK.slow
     def test_final_constant_cutover_keeps_parenthesized_values_intact(
         tmp_path: Path,
     ) -> None:
@@ -571,6 +580,7 @@ class TestsFlextInfraSemanticConstantCutover:
         compile(updated, str(path), "exec")
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "rule_id", ["require-uppercase-constant-name", "ban-mutable-constant-value"]
     )

@@ -43,6 +43,7 @@ class TestsFlextInfraCodemodModelConfigPresetChain:
     )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_relaxed_contract_reaches_the_external_contract_preset(
         tmp_path: Path, infra_project_root: Path
     ) -> None:

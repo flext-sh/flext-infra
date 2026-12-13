@@ -23,6 +23,7 @@ class TestsFlextInfraPydanticCensus:
     """Validate the Pydantic census rows through the public owners."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_census_classifies_models_enums_and_full_domain_literals(
         tmp_path: Path,
     ) -> None:
@@ -57,6 +58,7 @@ class TestsFlextInfraPydanticCensus:
         tm.that(census.parity, eq=())
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_census_reports_every_model_rebuild_call(
         tmp_path: Path,
     ) -> None:
@@ -83,6 +85,7 @@ class TestsFlextInfraPydanticCensus:
         tm.that(census.rebuilds[0].file_path, eq=path)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_census_classifies_described_and_bare_fields(
         tmp_path: Path,
     ) -> None:

@@ -104,6 +104,7 @@ class TestsFlextInfraDepsDiagnosticPathExceptions:
         """
         return u.Tests.toml_mapping(u.Tests.toml_mapping(payload["tool"])[tool])
 
+    @c.Tests.MARK.slow
     def test_exception_without_authorization_fails_validation(
         self,
         tool_config_document: p.Infra.ToolConfigDocument,
@@ -116,6 +117,7 @@ class TestsFlextInfraDepsDiagnosticPathExceptions:
         with u.Tests.raises(m.ValidationError, match="authorization"):
             self._document(tool_config_document, unauthorized)
 
+    @c.Tests.MARK.slow
     def test_file_name_glob_root_is_admitted(
         self,
         tool_config_document: p.Infra.ToolConfigDocument,
@@ -125,6 +127,7 @@ class TestsFlextInfraDepsDiagnosticPathExceptions:
         entries = document.tools.pyrefly.path_rules.diagnostic_path_exceptions
         tm.that([entry.is_file_name_glob for entry in entries], eq=[True])
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "root",
         ["src/**/*.py", "**/*.py", "**/pkg/__init__.py", "**/__init__.p[y]", "*.py"],
@@ -138,6 +141,7 @@ class TestsFlextInfraDepsDiagnosticPathExceptions:
         with u.Tests.raises(m.ValidationError, match="glob"):
             self._document(tool_config_document, self._entry(root))
 
+    @c.Tests.MARK.slow
     def test_glob_root_needs_no_file_on_disk(
         self,
         tmp_path: Path,
@@ -161,6 +165,7 @@ class TestsFlextInfraDepsDiagnosticPathExceptions:
             ],
         )
 
+    @c.Tests.MARK.slow
     def test_absent_root_fails_loud(
         self,
         tmp_path: Path,
@@ -179,6 +184,7 @@ class TestsFlextInfraDepsDiagnosticPathExceptions:
         with u.Tests.raises(FileNotFoundError, match="absent.py"):
             phase.apply_payload(payload, context=context)
 
+    @c.Tests.MARK.slow
     def test_one_entry_renders_the_pyrefly_sub_config(
         self,
         tmp_path: Path,

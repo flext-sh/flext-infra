@@ -19,6 +19,7 @@ class TestsRopeContractFamilyRoutes:
     """Exercise real lazy publication, function identity and cold composition."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("helper_binding", ["absent", "alias", "module", "shadow"])
     def test_same_family_never_reenters_composing_facade(
         tmp_path: Path, helper_binding: str
@@ -150,6 +151,7 @@ class TestsRopeContractFamilyRoutes:
         tm.ok(u.Cli.process_succeeded(outcome.outcome))
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_richer_foreign_facade_binding_is_unchanged(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
     ) -> None:
@@ -187,6 +189,7 @@ class TestsRopeContractFamilyRoutes:
         tm.that(edits[0].updated_source, has="u.normalize_to_json_value(")
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("arguments", ["*args", "**kwargs"])
     def test_expanded_arguments_cannot_authorize_contract_normalization(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],

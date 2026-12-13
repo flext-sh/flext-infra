@@ -53,6 +53,7 @@ class TestsModelProtocolCallableContracts:
         return root, package
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("declaration", "base", "expectation"),
         [
@@ -134,6 +135,7 @@ class TestsModelProtocolCallableContracts:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_decorated_model_behavior_is_not_projected_as_a_protocol_member(
         tmp_path: Path,
     ) -> None:
@@ -177,6 +179,7 @@ class TestsModelProtocolCallableContracts:
         ast.parse(generated, filename="generated-payload.py")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_cached_property_member_keeps_its_source_descriptor(
         tmp_path: Path,
     ) -> None:
@@ -205,6 +208,7 @@ class TestsModelProtocolCallableContracts:
         ast.parse(generated, filename="generated-payload.py")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_quoted_root_model_reference_projects_sibling_protocol(
         tmp_path: Path,
     ) -> None:
@@ -233,6 +237,7 @@ class TestsModelProtocolCallableContracts:
         ast.parse(generated, filename="generated-payload.py")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_sole_upstream_letter_must_expose_every_reference(
         tmp_path: Path,
     ) -> None:
@@ -277,6 +282,7 @@ class TestsModelProtocolCallableContracts:
         tm.that({path: path.read_bytes() for path in before}, eq=before)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("frozen", "typed_config"), [(False, True), (True, True), (True, False)]
     )
@@ -364,6 +370,7 @@ class TestsModelProtocolCallableContracts:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_infra_source_protocol_uses_cli_base_without_core_facade_name(
         tmp_path: Path,
     ) -> None:
@@ -414,6 +421,7 @@ class TestsModelProtocolCallableContracts:
         tm.that("Request" in vars(holder), eq=True)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_authored_protocol_keeps_runtime_base_import_outside_type_checking(
         tmp_path: Path,
     ) -> None:
@@ -470,6 +478,7 @@ class TestsModelProtocolCallableContracts:
         tm.that("Request" in vars(holder), eq=True)
 
     @classmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("declaration", "failure", "message"),
         [
@@ -519,6 +528,7 @@ class TestsModelProtocolCallableContracts:
         tm.that({path: path.read_bytes() for path in before}, eq=before)
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_local_copy_override_retains_its_actual_signature(
         cls, tmp_path: Path, native_consumer: p.Tests.NativeConsumer
     ) -> None:
@@ -557,6 +567,7 @@ class TestsModelProtocolCallableContracts:
         )
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_nested_model_contracts_have_authenticated_sibling_owners(
         cls, tmp_path: Path, native_consumer: p.Tests.NativeConsumer
     ) -> None:
@@ -597,6 +608,7 @@ class TestsModelProtocolCallableContracts:
         )
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_native_schema_preserves_mutable_structural_field_capabilities(
         cls, tmp_path: Path, native_consumer: p.Tests.NativeConsumer
     ) -> None:
@@ -650,6 +662,7 @@ class TestsModelProtocolCallableContracts:
         )
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_nested_qualified_owner_collision_is_explicit(cls, tmp_path: Path) -> None:
         """Two distinct declarations cannot acquire the same projected identity."""
         root, package = cls._model_workspace(
@@ -671,6 +684,7 @@ class TestsModelProtocolCallableContracts:
         tm.that({path: path.read_bytes() for path in before}, eq=before)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("language", "model_text"),
         [

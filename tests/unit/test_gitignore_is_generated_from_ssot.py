@@ -44,6 +44,7 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
         """
         return u.Tests.is_tracked_under(rendered, relative_path)
 
+    @c.Tests.MARK.slow
     def test_every_managed_file_survives_the_ignore_policy(self) -> None:
         """No committed managed artifact is ignored by the shipped policy.
 
@@ -65,6 +66,7 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
         tm.that(blocked, eq=())
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_openmoat_host_policy_is_ignored_in_infra_and_consumers(
         infra_project_root: Path,
     ) -> None:
@@ -89,6 +91,7 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
         tm.that(u.Tests.is_tracked_under(consumer, policy), eq=False)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_gascity_projections_leave_authored_skills_trackable() -> None:
         """Keep OpenCode install artifacts separate from authored skills."""
         workspace = u.Tests.workspace_spec(u.Tests.repository_ref("probe-root"))
@@ -122,6 +125,7 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
             )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_vendored_package_directory_is_trackable() -> None:
         """A vendored tree inside the package stays tracked and therefore packaged.
 
@@ -147,6 +151,7 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
         tm.fail(u.Tests.is_tracked_under(rendered, "vendor/module.go"))
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_declared_projects_are_trackable_under_the_rendered_policy() -> None:
         """A project declared in the manifest is trackable in the rendered body.
 

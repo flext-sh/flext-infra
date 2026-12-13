@@ -31,6 +31,7 @@ class TestsFlextInfraGateAcceptance:
     """Observe acceptance through real checker and Ruff public boundaries."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_attestation_bootstrap_uses_workspace_v4_contract() -> None:
         """The imported owner publishes and verifies only the v4 tag root."""
         tm.ok(callable(u.Infra.git_capture_gate))
@@ -48,6 +49,7 @@ class TestsFlextInfraGateAcceptance:
             tm.that(required, has=field)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_capture_intent_requires_exactly_one_original_producer() -> None:
         """Current capture signatures retain portable intent without signing."""
         intent = m.Infra.GateExecutionIntent(requested_gates=(c.Infra.LINT,))
@@ -59,6 +61,7 @@ class TestsFlextInfraGateAcceptance:
             m.Infra.GateExecutionIntent()
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_native_formatter_warnings_remain_execution_failures(
         tmp_path: Path,
     ) -> None:
@@ -98,6 +101,7 @@ class TestsFlextInfraGateAcceptance:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_tooling_contract_rejects_retired_residual_policy() -> None:
         """The live typed owner round-trips without accepting residual exemptions."""
         lint = config.Infra.tooling.tools.ruff.lint
@@ -120,6 +124,7 @@ class TestsFlextInfraGateAcceptance:
             )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_tooling_contract_rejects_retired_bandit_catalog() -> None:
         """An owner-specific security exemption cannot return through config."""
         tools = config.Infra.tooling.tools
@@ -219,6 +224,7 @@ class TestsFlextInfraGateAcceptance:
             m.Infra.GateExecution.model_validate_json(tm.ok(u.Cli.json_dumps(payload)))
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_execution_params_rejects_invalid_native_outcome(tmp_path: Path) -> None:
         """An unknown native outcome cannot cross the validated model boundary."""
         with u.Tests.raises(ValueError, match="outcome"):
@@ -232,6 +238,7 @@ class TestsFlextInfraGateAcceptance:
             })
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("broken", [False, True])
     def test_generic_fix_preserves_native_clean_or_error(
         tmp_path: Path,
@@ -272,6 +279,7 @@ class TestsFlextInfraGateAcceptance:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("fail_fast", [False, True])
     def test_failed_gate_preserves_only_executed_native_verdicts(
         tmp_path: Path,
@@ -335,6 +343,7 @@ class TestsFlextInfraGateAcceptance:
             tm.that(receipt.read_text(encoding="utf-8").strip(), empty=False)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("residual", [False, True])
     def test_native_fix_accepts_only_postrepair_clean_state(
         tmp_path: Path,
@@ -375,6 +384,7 @@ class TestsFlextInfraGateAcceptance:
         tm.that(execution.raw_output.strip(), empty=False)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_native_fix_retains_the_requested_exit_and_check_accepts(
         tmp_path: Path,
     ) -> None:
@@ -400,6 +410,7 @@ class TestsFlextInfraGateAcceptance:
         tm.ok(gate.check(project, context).result.passed)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_native_fix_rejects_unrepairable_recipe_residue(tmp_path: Path) -> None:
         """An unsplittable identifier retains its native diagnostic, never a waiver."""
         project = u.Tests.mk_project(
@@ -439,6 +450,7 @@ class TestsFlextInfraGateAcceptance:
         tm.that(execution.raw_output.strip(), empty=False)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("residual", [False, True])
     def test_markdown_fix_verifies_remaining_native_diagnostics(
         tmp_path: Path,
@@ -470,6 +482,7 @@ class TestsFlextInfraGateAcceptance:
         tm.that(source.read_text(encoding="utf-8"), lacks="# Title   ")
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("check_only", [False, True])
     @c.Tests.MARK.parametrize("residual", [False, True])
     def test_fix_literal_selection_preserves_unselected_source(
@@ -519,6 +532,7 @@ class TestsFlextInfraGateAcceptance:
         tm.fail(gate.check(project, context).result.passed)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "gate_id",
         sorted(

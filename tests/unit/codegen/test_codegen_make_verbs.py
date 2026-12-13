@@ -52,6 +52,7 @@ class TestsFlextInfraCodegenMakeVerbs:
     """Prove every declared verb renders one reachable, inert-input target."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "profile",
         [c.Infra.MakeProfile.WORKSPACE, c.Infra.MakeProfile.STANDALONE],
@@ -76,6 +77,7 @@ class TestsFlextInfraCodegenMakeVerbs:
         tm.that(makefile, lacks="package=false (content-only root)")
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "profile",
         [c.Infra.MakeProfile.WORKSPACE, c.Infra.MakeProfile.STANDALONE],
@@ -105,6 +107,7 @@ class TestsFlextInfraCodegenMakeVerbs:
         tm.that(makefile, has="_builtin_build_artifacts:")
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "profile",
         [c.Infra.MakeProfile.WORKSPACE, c.Infra.MakeProfile.STANDALONE],
@@ -182,6 +185,7 @@ class TestsFlextInfraCodegenMakeVerbs:
         tm.that(makefile, lacks="--report-findings")
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("profile", tuple(c.Infra.MakeProfile))
     def test_help_prints_description_as_literal_data(
         tmp_path: Path,
@@ -207,6 +211,7 @@ class TestsFlextInfraCodegenMakeVerbs:
         tm.fail((project_root / "shell-effect").exists())
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_generated_make_ignores_forbidden_makeflags_overrides(
         tmp_path: Path,
     ) -> None:
@@ -250,6 +255,7 @@ class TestsFlextInfraCodegenMakeVerbs:
         tm.that(output, lacks="declared public inputs are")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_generated_make_dispatches_script_verbs_to_builtin_targets(
         tmp_path: Path,
     ) -> None:
@@ -284,6 +290,7 @@ class TestsFlextInfraCodegenMakeVerbs:
         tm.that(makefile, has=f"python -m {'.'.join(dispatcher.parts)}")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_arbitrary_unknown_command_line_variable_is_ignored(
         tmp_path: Path,
     ) -> None:
@@ -301,6 +308,7 @@ class TestsFlextInfraCodegenMakeVerbs:
         _run_make_help(project_root, "FOO=bar")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_generated_makefile_routes_every_verb_unconditionally(
         tmp_path: Path,
     ) -> None:
@@ -372,6 +380,7 @@ class TestsFlextInfraCodegenMakeVerbs:
             tm.that(makefile, lacks=forbidden)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_every_declared_verb_renders_implementation_target(
         tmp_path: Path,
     ) -> None:
@@ -439,6 +448,7 @@ class TestsFlextInfraCodegenMakeVerbs:
             ),
         )
 
+    @c.Tests.MARK.slow
     def test_help_renders_declared_sections_in_order(self, tmp_path: Path) -> None:
         """Declared sections print in order, each listing only its own verbs."""
         project_root, _repository_root = u.Tests.render_make_environment(
@@ -455,6 +465,7 @@ class TestsFlextInfraCodegenMakeVerbs:
         tm.that(infra < stdout.index("  infra-preview ") < diag, eq=True, msg=stdout)
         tm.that(diag < stdout.index("  diag-route "), eq=True, msg=stdout)
 
+    @c.Tests.MARK.slow
     def test_cli_verb_renders_quoted_transport(self, tmp_path: Path) -> None:
         """A CLI verb forwards each declared input as one quoted option."""
         project_root, _repository_root = u.Tests.render_make_environment(
@@ -471,6 +482,7 @@ class TestsFlextInfraCodegenMakeVerbs:
         tm.that(target, lacks="_dispatch")
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("verb_group", "declared"),
         [("diag", ()), ("unknown", ("diag",))],
@@ -506,6 +518,7 @@ class TestsFlextInfraCodegenMakeVerbs:
             )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("token", ["infra;rm", "Infra", "$(X)", ""])
     def test_cli_route_tokens_are_shell_inert(token: str) -> None:
         """Route words are lowercase identifiers; anything else is refused."""

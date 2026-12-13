@@ -19,6 +19,7 @@ class TestsFlextInfraUvNativeResolution:
     """Resolve real local Git packages without external-service prerequisites."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_override_layers_elect_local_source_without_losing_inherited_policy(
         tmp_path: Path,
     ) -> None:
@@ -168,6 +169,7 @@ class TestsFlextInfraUvNativeResolution:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_conformed_group_aliases_resolve_without_merging_dependency_tiers(
         tmp_path: Path,
     ) -> None:
@@ -278,6 +280,7 @@ class TestsFlextInfraUvNativeResolution:
         return u.Tests.toml_mapping(resolved["source"])
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("source_kind", ["path", "git"])
     def test_package_owned_runtime_source_is_resolved_natively(
         tmp_path: Path,
@@ -330,6 +333,7 @@ class TestsFlextInfraUvNativeResolution:
         tm.that((directory / c.PYPROJECT_FILENAME).read_bytes(), eq=declared)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("identity", "expected_error"),
         [

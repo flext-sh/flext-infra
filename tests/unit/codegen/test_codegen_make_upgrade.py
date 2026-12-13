@@ -26,6 +26,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
     """Prove only ``upg`` resolves locks and setup preserves native lock inputs."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_help_parses_before_runtime_provisioning(
         generated_make_template: tuple[c.Infra.MakeProfile, Path],
     ) -> None:
@@ -42,6 +43,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
         tm.fail(environment.exists())
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("profile", list(c.Infra.MakeProfile))
     def test_nonexecuting_modes_leave_provisioning_untouched(
         tmp_path: Path,
@@ -147,6 +149,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
         return root, lock, environment
 
     @classmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("verb", ["setup", "upg"])
     def test_provisioning_waits_for_the_host_provision_lock(
         cls, tmp_path: Path, verb: str
@@ -179,6 +182,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
             tm.ok(waiter.wait(timeout=_LOCK_PROBE_SECONDS))
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_nested_provisioning_runs_inside_the_held_lock(cls, tmp_path: Path) -> None:
         """A provisioning call inside the held lock never waits on itself."""
         root, lock, environment = cls._provision_environment(
@@ -199,6 +203,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
         tm.that(nested.stderr, has="_setup_trust")
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_provisioning_without_flock_fails_before_effects(
         cls, tmp_path: Path
     ) -> None:
@@ -227,6 +232,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
         tm.that({path: path.lstat().st_mtime_ns for path in root.rglob("*")}, eq=before)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_setup_installs_dependencies_before_invoking_installed_infra(
         generated_make_template: tuple[c.Infra.MakeProfile, Path],
     ) -> None:
@@ -259,6 +265,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
             tm.that(positions, eq=sorted(positions))
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_requirement_repair_relocks_in_the_upgrade_pass(
         generated_make_template: tuple[c.Infra.MakeProfile, Path],
     ) -> None:
@@ -285,6 +292,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
             tm.that(body, lacks="--gate-set upg")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_legacy_lock_target_cannot_dispatch(
         generated_make_template: tuple[c.Infra.MakeProfile, Path],
     ) -> None:
@@ -303,6 +311,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
         tm.fail((project_root / c.Infra.ENVIRONMENT_DIRECTORY).exists())
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_no_generated_verb_prunes_host_wide_mise_tools(
         generated_make_template: tuple[c.Infra.MakeProfile, Path],
     ) -> None:
@@ -326,6 +335,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
         tm.that([line for line in mise_lines if " prune" in line], empty=True)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_environment_prerequisites_resolve_without_running_recipes(
         generated_make_template: tuple[c.Infra.MakeProfile, Path],
     ) -> None:

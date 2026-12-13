@@ -98,6 +98,7 @@ class TestsFlextInfraConstantsLiteral:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("case", ["shadowed", "ambiguous"])
     def test_unproven_literal_owner_fails_before_publication(
         constants_workspace: tuple[Path, Path],

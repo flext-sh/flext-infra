@@ -30,6 +30,7 @@ class TestsFlextInfraApplyRenames:
     """Campaigns change declared sources, preserve drivers, and prove convergence."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_imported_model_reference_keeps_lexical_bindings() -> None:
         """Native metadata rewires imported reads without rewriting local names."""
         fixture = Path(__file__).parents[2] / "fixtures" / "imported_model_reference.py"
@@ -49,6 +50,7 @@ class TestsFlextInfraApplyRenames:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_imported_model_reference_rejects_receiver_collision() -> None:
         """A locally bound public receiver rejects the complete rewrite."""
         fixture = Path(__file__).parents[2] / "fixtures" / "imported_model_collision.py"
@@ -69,6 +71,7 @@ class TestsFlextInfraApplyRenames:
         u.Tests.provision_runtime_environment(tmp_path)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_rejected_joint_runtime_never_publishes_provider_or_receivers(
         tmp_path: Path,
     ) -> None:
@@ -285,6 +288,7 @@ class TestsFlextInfraApplyRenames:
         return root, python, projects, packages, provider, unrelated.read_bytes()
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "authority", ["workspace", "member", "standalone", "external"]
     )
@@ -445,6 +449,7 @@ class TestsFlextInfraApplyRenames:
             tm.ok(u.Cli.process_succeeded(checked.outcome))
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("old", "new"),
         [
@@ -542,6 +547,7 @@ class TestsFlextInfraApplyRenames:
         tm.that(definer.read_text(), eq=source)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("failure", "error"),
         [
@@ -636,6 +642,7 @@ class TestsFlextInfraApplyRenames:
         )
         return target
 
+    @c.Tests.MARK.slow
     def test_check_and_apply_preserve_drivers_and_reach_fixed_point(
         self,
         mod_workspace: Path,
@@ -677,6 +684,7 @@ class TestsFlextInfraApplyRenames:
         tm.that(second.files_changed, eq=0)
         tm.that(second.occurrences, eq=0)
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("rows", "error"),
         [
@@ -703,6 +711,7 @@ class TestsFlextInfraApplyRenames:
             FlextInfraApplyRenames.run(self._request(mod_workspace, apply=True))
         tm.that(target.read_bytes(), eq=original)
 
+    @c.Tests.MARK.slow
     def test_documentation_changes_without_mutating_executable_strings(
         self,
         mod_workspace: Path,
@@ -746,6 +755,7 @@ class TestsFlextInfraApplyRenames:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_owned_method_declarations_and_callers_rename_atomically(
         mod_workspace: Path,
     ) -> None:
@@ -792,6 +802,7 @@ class TestsFlextInfraApplyRenames:
         tm.that(again.files_changed, eq=0)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_rope_uses_current_owner_and_preserves_alias_homonyms(
         mod_workspace: Path,
     ) -> None:
@@ -829,6 +840,7 @@ class TestsFlextInfraApplyRenames:
         tm.that(second.occurrences, eq=0)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_enum_constant_owner_preserves_value_and_quoted_class_identity(
         mod_workspace: Path,
     ) -> None:
@@ -880,6 +892,7 @@ class TestsFlextInfraApplyRenames:
         tm.that(again.files_changed, eq=0)
         tm.that(again.occurrences, eq=0)
 
+    @c.Tests.MARK.slow
     def test_missing_public_destination_prevents_text_publication(
         self,
         mod_workspace: Path,
@@ -898,6 +911,7 @@ class TestsFlextInfraApplyRenames:
             FlextInfraApplyRenames.run(request)
         tm.that(target.read_bytes(), eq=before)
 
+    @c.Tests.MARK.slow
     def test_untracked_unusual_filename_and_projection_exclusions(
         self,
         mod_workspace: Path,
@@ -917,6 +931,7 @@ class TestsFlextInfraApplyRenames:
         tm.that(authored.read_text(), eq="campaign_renamed_token")
         tm.that(projected.read_text(), eq=generated)
 
+    @c.Tests.MARK.slow
     def test_driver_drift_refuses_candidate_without_overwriting_consumer(
         self,
         mod_workspace: Path,
@@ -953,6 +968,7 @@ class TestsFlextInfraApplyRenames:
         tm.that((mod_workspace / "renames.csv").read_text(), has="concurrent_name")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_sibling_repositories_resolve_installed_provider_and_local_mro(
         mod_workspace: Path,
     ) -> None:

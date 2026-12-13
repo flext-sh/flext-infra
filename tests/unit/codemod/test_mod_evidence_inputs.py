@@ -20,6 +20,7 @@ class TestsFlextInfraModEvidenceInputs:
     """Validate public evidence round-trips without duplicated input bodies."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("source", ["  Symbol  ", "block\n", "\tSymbol\t"])
     def test_native_capture_preserves_exact_source_bytes(source: str) -> None:
         """Whitespace belongs to the authenticated source, not normalization."""
@@ -31,6 +32,7 @@ class TestsFlextInfraModEvidenceInputs:
         tm.that(capture.end_byte, eq=len(capture.text.encode("utf-8")))
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("newline", ["\n", "\r\n", "\r"])
     @c.Tests.MARK.parametrize(
         ("declarations", "expected_lines"),
@@ -132,6 +134,7 @@ class TestsFlextInfraModEvidenceInputs:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_import_inventory_keeps_repeated_native_declarations(
         mod_workspace: Path,
     ) -> None:
@@ -149,6 +152,7 @@ class TestsFlextInfraModEvidenceInputs:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_composed_native_scan_preserves_provider_utils_and_local_shadows(
         mod_workspace: Path,
         tmp_path: Path,
@@ -283,6 +287,7 @@ class TestsFlextInfraModEvidenceInputs:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_native_record_digest_and_operational_fields_fail_closed(
         mod_workspace: Path,
     ) -> None:
@@ -318,6 +323,7 @@ class TestsFlextInfraModEvidenceInputs:
                 u.Infra.mod_native_payload(changed, readers)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_native_report_requires_output_even_when_no_occurrences(
         mod_workspace: Path,
     ) -> None:
@@ -343,6 +349,7 @@ class TestsFlextInfraModEvidenceInputs:
             )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_native_jsonl_preserves_large_unicode_record(mod_workspace: Path) -> None:
         """A real native record spanning read blocks retains complete evidence."""
         source = mod_workspace / "consumer.py"
@@ -393,6 +400,7 @@ class TestsFlextInfraModEvidenceInputs:
             tm.that(exit_code, ne=0)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_same_spelling_imports_keep_each_project_owner(tmp_path: Path) -> None:
         """Each project's same-spelling import resolves to its own real owner."""
         for name in ("left", "right"):
@@ -425,6 +433,7 @@ class TestsFlextInfraModEvidenceInputs:
                 )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("occurrences", [2, 96])
     def test_native_occurrences_share_authenticated_inputs(
         mod_workspace: Path, occurrences: int
@@ -610,6 +619,7 @@ class TestsFlextInfraModEvidenceInputs:
             )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_empty_scan_retains_zero_inventory(mod_workspace: Path) -> None:
         """An empty native result publishes a complete zero-count inventory."""
         source = mod_workspace / "consumer.py"
@@ -640,6 +650,7 @@ class TestsFlextInfraModEvidenceInputs:
         tm.that(restored.totals_by_rule, eq={"ban-pass-through-wrapper": 0})
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_evidence_with_findings_round_trips_json(mod_workspace: Path) -> None:
         """Published evidence with native records is valid JSON on re-entry."""
         source = mod_workspace / "consumer.py"
@@ -668,6 +679,7 @@ class TestsFlextInfraModEvidenceInputs:
         tm.ok(receipt.path.is_file())
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_publication_removes_only_stale_unreferenced_artifacts(
         mod_workspace: Path,
     ) -> None:
@@ -710,6 +722,7 @@ class TestsFlextInfraModEvidenceInputs:
         tm.ok(all(artifact.path.exists() for artifact in restored.native_artifacts))
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_published_evidence_revalidates_from_its_own_json() -> None:
         """Persisted evidence declares concrete models and round-trips as JSON."""
         digest = "0" * 64

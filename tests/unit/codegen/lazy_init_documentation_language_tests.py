@@ -48,6 +48,7 @@ class TestsFlextInfraLazyInitDocumentationLanguage:
         tm.that(tokens[0], eq=tokens[1])
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("bootstrap", [False, True])
     def test_project_locale_round_trip_changes_only_docstrings(
         tmp_path: Path, *, bootstrap: bool
@@ -131,6 +132,7 @@ class TestsFlextInfraLazyInitDocumentationLanguage:
         tm.that((package / c.Infra.INIT_PY).read_bytes(), eq=b"")
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("invalid", ["yaml", "locale"])
     def test_invalid_declaration_fails_without_writes(
         tmp_path: Path, invalid: str
@@ -151,6 +153,7 @@ class TestsFlextInfraLazyInitDocumentationLanguage:
         tm.that((package / c.Infra.INIT_PY).read_bytes(), eq=before)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("changed", [False, True])
     def test_publication_rejects_edited_destination_and_converges(
         tmp_path: Path, *, changed: bool

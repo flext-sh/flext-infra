@@ -13,6 +13,7 @@ class TestsFlextInfraCodegenMakeExamples:
     """Reject malformed examples module declarations at the repository boundary."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "module",
         [

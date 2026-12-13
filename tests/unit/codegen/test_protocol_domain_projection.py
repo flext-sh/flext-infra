@@ -93,6 +93,7 @@ class TestsProtocolDomainProjection:
         return root, package
 
     @classmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "metadata_fields",
         [
@@ -157,6 +158,7 @@ class TestsProtocolDomainProjection:
         )
 
     @classmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("target", ["pydantic", "models"])
     def test_selection_rejects_owner_outside_public_domain(
         cls, tmp_path: Path, target: str

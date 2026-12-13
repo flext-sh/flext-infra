@@ -106,6 +106,7 @@ class TestsFlextInfraLazyInitWorkspaceElection:
             encoding=c.Infra.ENCODING_DEFAULT,
         )
 
+    @c.Tests.MARK.slow
     def test_workspace_plan_uses_installed_sibling_without_publishing_it(
         self,
         tmp_path: Path,

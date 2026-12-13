@@ -42,6 +42,7 @@ class TestsFlextInfraBanditAndMarkdownGates:
     )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_bandit_reports_real_finding(tmp_path: Path) -> None:
         """Test bandit reports real finding."""
         project_dir = u.Tests.mk_project(tmp_path, "bandit-project")
@@ -64,6 +65,7 @@ class TestsFlextInfraBanditAndMarkdownGates:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_bandit_audits_generated_source_trees(tmp_path: Path) -> None:
         """Generated project code cannot waive native security findings."""
         names = config.Infra.codegen.generated_sources
@@ -92,6 +94,7 @@ class TestsFlextInfraBanditAndMarkdownGates:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("surface", config.Infra.source_scan.roots)
     @c.Tests.MARK.parametrize("files_only", [False, True])
     def test_bandit_findings_remain_blocking_on_every_code_surface(
@@ -127,6 +130,7 @@ class TestsFlextInfraBanditAndMarkdownGates:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_bandit_syntax_error_is_a_failed_audit(tmp_path: Path) -> None:
         """Bandit's successful process exit cannot approve an unaudited source."""
         project = u.Tests.mk_project(tmp_path, "bandit-invalid-source")
@@ -143,6 +147,7 @@ class TestsFlextInfraBanditAndMarkdownGates:
         tm.that(result.issues[0].code, eq=c.Infra.ToolOutcome.ERROR.value)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "report",
         [
@@ -176,6 +181,7 @@ class TestsFlextInfraBanditAndMarkdownGates:
         tm.ok(result.failure)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_bandit_report_accepts_explicit_clean_native_arrays() -> None:
         """Two explicit empty native arrays represent a clean report."""
         result = u.validate_value(
@@ -191,6 +197,7 @@ class TestsFlextInfraBanditAndMarkdownGates:
         tm.that(report.errors, empty=True)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_bandit_without_source_tree_has_no_audit_surface(
         tmp_path: Path,
     ) -> None:
@@ -212,6 +219,7 @@ class TestsFlextInfraBanditAndMarkdownGates:
         tm.that(" | ".join(result.result.errors), has="no check targets were collected")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_bandit_scans_large_tree_with_sanitized_path(tmp_path: Path) -> None:
         """The workspace interpreter runs Bandit; no PATH-provided Bandit can run.
 
@@ -246,6 +254,7 @@ class TestsFlextInfraBanditAndMarkdownGates:
         tm.that(result.raw_output, lacks="Working...")
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("markdown_text", "config_text", "findings_block", "codes"),
         [
@@ -303,6 +312,7 @@ class TestsFlextInfraBanditAndMarkdownGates:
             )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_markdown_gate_is_not_selected_without_markdown(
         tmp_path: Path,
     ) -> None:
@@ -317,6 +327,7 @@ class TestsFlextInfraBanditAndMarkdownGates:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_bandit_is_not_selected_without_a_src_tree(tmp_path: Path) -> None:
         """A project without a ``src`` package surface never selects bandit."""
         bare = u.Tests.mk_project(tmp_path, "bandit-bare")
@@ -333,6 +344,7 @@ class TestsFlextInfraBanditAndMarkdownGates:
             )
         )
 
+    @c.Tests.MARK.slow
     def test_markdown_applies_only_the_local_config(self, tmp_path: Path) -> None:
         """A standalone project's gate never crosses its repository boundary."""
         project_dir = u.Tests.mk_project(
@@ -366,6 +378,7 @@ class TestsFlextInfraBanditAndMarkdownGates:
 
         tm.that(inherited.issues[0].code, eq="MD013")
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "owner_parts",
         [
@@ -401,6 +414,7 @@ class TestsFlextInfraBanditAndMarkdownGates:
             issues_len=0,
         )
 
+    @c.Tests.MARK.slow
     def test_markdown_keeps_project_owned_github_markdown(self, tmp_path: Path) -> None:
         """Shared GitHub roots retain non-provider Markdown in the native gate."""
         project_dir = u.Tests.mk_project(
@@ -422,6 +436,7 @@ class TestsFlextInfraBanditAndMarkdownGates:
         tm.that(result.issues[0].file, eq=".github/prompts/project.md")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_markdown_uses_uv_managed_tool_with_sanitized_path(
         tmp_path: Path,
     ) -> None:
@@ -446,6 +461,7 @@ class TestsFlextInfraBanditAndMarkdownGates:
         tm.that(result.issues, eq=())
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_markdown_accepts_existing_nested_relative_link(
         tmp_path: Path,
     ) -> None:
@@ -473,6 +489,7 @@ class TestsFlextInfraBanditAndMarkdownGates:
         tm.that(result.issues, eq=())
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_markdown_resolves_same_link_per_source_directory(
         tmp_path: Path,
     ) -> None:
@@ -504,6 +521,7 @@ class TestsFlextInfraBanditAndMarkdownGates:
         tm.that(result.issues[0].file, eq="invalid/README.md")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_markdown_rechecks_link_target_state_without_cache(
         tmp_path: Path,
     ) -> None:
@@ -531,6 +549,7 @@ class TestsFlextInfraBanditAndMarkdownGates:
         tm.that(second.issues[0].code, eq="MD057")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_markdown_fix_applies_the_auto_fixable_rules(tmp_path: Path) -> None:
         """`make check` fixes repair the markdown findings that check blocks on.
 
@@ -580,6 +599,7 @@ class TestsFlextInfraBanditAndMarkdownGates:
         "<!-- /rtk-instructions -->\n"
     )
 
+    @c.Tests.MARK.slow
     def test_markdown_gate_never_touches_the_rtk_projected_block(
         self, tmp_path: Path
     ) -> None:

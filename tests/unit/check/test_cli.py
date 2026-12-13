@@ -67,6 +67,7 @@ class TestsFlextInfraWorkspaceCheckCli:
         return module_path
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_resolve_gates_rejects_duplicate_explicit_gate(tmp_path: Path) -> None:
         """Test resolve gates rejects duplicate explicit gate."""
         result = FlextInfraWorkspaceChecker(repository_root=tmp_path).resolve_gates([
@@ -76,6 +77,7 @@ class TestsFlextInfraWorkspaceCheckCli:
         ])
         tm.fail(result, has=f"duplicate gate '{c.Infra.LINT}'")
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("source", "expected_exit"),
         [("value = 1\n", 0), ("def broken(:\n", 1)],
@@ -104,6 +106,7 @@ class TestsFlextInfraWorkspaceCheckCli:
 
         tm.that(exit_code, eq=expected_exit)
 
+    @c.Tests.MARK.slow
     def test_run_cli_returns_one_for_report_directory_error(
         self,
         tmp_path: Path,
@@ -163,6 +166,7 @@ class TestsFlextInfraWorkspaceCheckCli:
         tm.that(output.outcome.raw_return_code, eq=c.Cli.EXIT_CODE_FAILURE)
         tm.that(output.stdout + output.stderr, has=f"unknown gate '{gate}'")
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("reports_directory", [None, "artifacts/check"])
     def test_run_cli_handles_multiple_projects(
         self,
@@ -293,6 +297,7 @@ class TestsFlextInfraWorkspaceCheckCli:
             tm.that(receipt.read_text(encoding="utf-8"), has=findings[0].message)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("residual", [False, True])
     @c.Tests.MARK.parametrize("workspace_member", [False, True])
     def test_run_cli_file_apply_rejects_before_effects(
@@ -334,6 +339,7 @@ class TestsFlextInfraWorkspaceCheckCli:
         tm.that(selected.read_bytes(), eq=before)
         tm.that(unselected.read_text(encoding="utf-8"), eq="import os\n")
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("residual", [False, True])
     def test_run_cli_fix_accepts_only_native_clean_output(
         self,
@@ -390,6 +396,7 @@ class TestsFlextInfraWorkspaceCheckCli:
         ])
         tm.that(verified, eq=int(residual))
 
+    @c.Tests.MARK.slow
     def test_run_cli_fix_rejects_remaining_findings(
         self,
         tmp_path: Path,
@@ -420,6 +427,7 @@ class TestsFlextInfraWorkspaceCheckCli:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_run_cli_fix_declares_static_methods_beside_an_unparsable_module(
         tmp_path: Path,
     ) -> None:
@@ -472,6 +480,7 @@ class TestsFlextInfraWorkspaceCheckCli:
             eq='"""Fixture module."""\n\ndef broken(:\n',
         )
 
+    @c.Tests.MARK.slow
     def test_run_cli_fix_fails_on_a_tool_error(self, tmp_path: Path) -> None:
         """A status the tool does not declare breaks the repair verb."""
         workspace = self._create_workspace(tmp_path)
@@ -493,6 +502,7 @@ class TestsFlextInfraWorkspaceCheckCli:
 
         tm.that(exit_code, eq=1)
 
+    @c.Tests.MARK.slow
     def test_run_cli_check_only_preserves_source(self, tmp_path: Path) -> None:
         """Test run cli check only preserves source."""
         workspace = self._create_workspace(tmp_path)
@@ -523,6 +533,7 @@ class TestsFlextInfraWorkspaceCheckCli:
             eq='"""Fixture module."""\n\nimport os\n\nvalue = 1\n',
         )
 
+    @c.Tests.MARK.slow
     def test_run_cli_accepts_shared_dry_run_flag(self, tmp_path: Path) -> None:
         """Test run cli accepts shared dry run flag."""
         workspace = self._create_workspace(tmp_path)

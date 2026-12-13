@@ -67,6 +67,7 @@ class TestsFlextInfraCodegenCiMatrixAnalysis(TestsFlextInfraCodegenCiMatrixSuppo
             tm.that(comments, has=exclusion.rule_key)
             tm.that(comments, has=exclusion.resource_key)
 
+    @c.Tests.MARK.slow
     def test_sonarcloud_properties_projects_ssot_scope(
         self,
         rendered_project: Path,
@@ -80,6 +81,7 @@ class TestsFlextInfraCodegenCiMatrixAnalysis(TestsFlextInfraCodegenCiMatrixSuppo
         self._assert_sonarcloud_scope(rendered)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_new_project_depends_on_its_declared_upstream(
         rendered_project: Path,
     ) -> None:
@@ -105,6 +107,7 @@ class TestsFlextInfraCodegenCiMatrixAnalysis(TestsFlextInfraCodegenCiMatrixSuppo
         tm.that(inputs.kind, eq=c.Infra.ProjectKind.INTERNAL_FLEXT)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_qlty_excludes_the_generated_family_facades(
         rendered_project: Path,
     ) -> None:
@@ -123,6 +126,7 @@ class TestsFlextInfraCodegenCiMatrixAnalysis(TestsFlextInfraCodegenCiMatrixSuppo
             tm.that(rendered, has=f'"**/{family.module}.py"')
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_qlty_ignores_mandated_command_metadata_in_duplication(
         rendered_project: Path,
     ) -> None:
@@ -143,6 +147,7 @@ class TestsFlextInfraCodegenCiMatrixAnalysis(TestsFlextInfraCodegenCiMatrixSuppo
             has='filter_patterns = ["(import_statement _)", "(comment)"]',
         )
 
+    @c.Tests.MARK.slow
     def test_sonarcloud_tests_root_is_always_materialized_by_conform(
         self,
         infra_git_repo: Path,
@@ -182,6 +187,7 @@ class TestsFlextInfraCodegenCiMatrixAnalysis(TestsFlextInfraCodegenCiMatrixSuppo
         self._assert_sonarcloud_scope(rendered)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_root_dockerignore_reincludes_bootstrap_surface() -> None:
         """Hand-maintained root .dockerignore admits clean-machine bootstrap files."""
         root = Path(__file__).resolve().parents[3]

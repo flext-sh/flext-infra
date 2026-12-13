@@ -32,6 +32,7 @@ class TestsFlextInfraPortableRewire:
     """A saved producer intent derives fresh consumer edits after the move."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("existing_scaffold", [True, False])
     def test_external_consumer_after_supplier_module_retirement(
         tmp_path: Path, *, existing_scaffold: bool

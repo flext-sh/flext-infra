@@ -26,6 +26,7 @@ class TestsFlextInfraExtraPathsArePure:
     """No emitted entry may address another project on the filesystem."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_workspace_project_source_roots_are_not_emitted_at_the_root(
         tmp_path: Path,
     ) -> None:
@@ -41,6 +42,7 @@ class TestsFlextInfraExtraPathsArePure:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_sibling_source_roots_are_not_emitted_for_a_member(
         tmp_path: Path,
     ) -> None:
@@ -81,6 +83,7 @@ class TestsFlextInfraExtraPathsArePure:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_search_paths_survive_a_project_only_worktree(tmp_path: Path) -> None:
         """The same project alone on disk yields the same entries.
 

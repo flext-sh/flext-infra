@@ -30,6 +30,7 @@ class TestsFlextInfraWorkspaceLockCompleteness:
         return tm.ok(FlextInfraWorkspaceDetector.resolution_context(root)).lock_path
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_native_leaf_omissions_have_fresh_empty_groups() -> None:
         """UV omits empty edge collections without omitting package identity."""
         payload = (
@@ -52,6 +53,7 @@ class TestsFlextInfraWorkspaceLockCompleteness:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("missing", ["name", "version", "source"])
     def test_required_locked_identity_never_defaults(missing: str) -> None:
         """Collection defaults cannot turn an incomplete identity into a package."""
@@ -64,6 +66,7 @@ class TestsFlextInfraWorkspaceLockCompleteness:
             m.Infra.LockedPackage.model_validate_json(payload)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_native_edge_identity_and_groups_survive_round_trip() -> None:
         """Typed defaults preserve provided sources, extras, groups and markers."""
         payload = """{
@@ -192,12 +195,14 @@ class TestsFlextInfraWorkspaceLockCompleteness:
         tm.that(lock.read_bytes(), eq=before)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_the_infra_checkout_lock_is_complete() -> None:
         """The repository's own committed lock always passes its own gate."""
         root = Path(__file__).parents[3]
         tm.ok(FlextInfraWorkspaceLockCompleteness.verify_lock(root))
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_toml_array_transport_validates_through_the_json_boundary(
         tmp_path: Path,
     ) -> None:

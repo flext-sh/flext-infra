@@ -67,6 +67,7 @@ class TestsFlextInfraCiDockerMetadata:
         tm.ok(u.Cli.atomic_write_text_file(artifact / f"{distro}.Dockerfile", rendered))
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "distro", ["ubuntu", "debian", "fedora", "alpine", "arch"]
     )
