@@ -293,8 +293,7 @@ class FlextInfraMaintenanceClean(s[int]):
             or relative.parts[0] == c.Infra.GIT_WORKTREES_DIRNAME
             or root_lock
             or any(
-                part in cls._protected_names(codegen)
-                or part.startswith(f"{database}-")
+                part in cls._protected_names(codegen) or part.startswith(f"{database}-")
                 for part in relative.parts
             )
         ):

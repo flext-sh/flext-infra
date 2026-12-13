@@ -721,8 +721,8 @@ INSTALL_RUNTIME_RECIPE = set -eu; \
 	$(NATIVE_ENV_UNSET) UV_PROJECT_ENVIRONMENT="$$install_environment" $(UV) sync --frozen --project "$(RUNTIME_ROOT)" --python "$$desired_python" --no-python-downloads $(SETUP_SYNC_ARGS); \
 	if [ -n "$(strip $(FLEXT))" ]; then \
 		if [ "$(CI)" = "Y" ]; then printf 'ERROR[setup] local editable sources are forbidden in CI\n' >&2; exit 2; fi; \
-		(cd "$(FLEXT)"; $(UV) pip install --no-config --python "$$install_python" --no-deps --link-mode copy --requirement "requirements-infra.txt"); \
-		$(UV) pip install --python "$$install_python" --no-deps --link-mode copy --editable "$(RUNTIME_ROOT)"; \
+		(cd "$(FLEXT)"; $(UV) pip install --no-config --python "$$install_python" --no-deps --link-mode clone --requirement "requirements-infra.txt"); \
+		$(UV) pip install --python "$$install_python" --no-deps --link-mode clone --editable "$(RUNTIME_ROOT)"; \
 	fi; \
 	PATH="$$(dirname "$$mise_bin"):$$PATH" $(NATIVE_ENV_UNSET) $(INSTALL_FLEXT_INFRA) workspace flext-editable --repository-root "$(RUNTIME_ROOT)" --candidate-environment "$$install_environment"$(if $(strip $(FLEXT)), --flext-root "$(FLEXT)"); \
 	$(VERIFY_ENVIRONMENT); \
@@ -819,7 +819,7 @@ override UV_UPGRADE_ARGS = $(if $(strip $(UPG_PACKAGES)),$(foreach package,$(UPG
 # Python compiles bytecode on first import (operator decision 2026-12-12).
 
 
-override SETUP_SYNC_ARGS := --all-extras --all-groups --link-mode copy$(if $(IN_CI), --no-editable)
+override SETUP_SYNC_ARGS := --all-extras --all-groups --link-mode clone$(if $(IN_CI), --no-editable)
 
 # Custom hooks are declared in CI too; load their selected physical Makefile.
 -include $(CUSTOM_MAKEFILE_ESCAPED)
@@ -889,8 +889,8 @@ VERB_ARGUMENTS_help :=
 VERB_DESCRIPTION_build := Build local distribution and documentation artifacts without publishing them.
 VERB_ARGUMENTS_build :=
 
-VERB_DESCRIPTION_clean := Remove only declared disposable resources owned by the selected target.
-VERB_ARGUMENTS_clean :=
+VERB_DESCRIPTION_clean := Remove only declared disposable resources owned by the selected target; CHECK=1 reports the selection without removing.
+VERB_ARGUMENTS_clean := CHECK
 
 VERB_DESCRIPTION_mod-snapshots := Regenerate every owned ast-grep rule-test snapshot and report changes for review.
 VERB_ARGUMENTS_mod-snapshots :=
@@ -1396,7 +1396,7 @@ _builtin_fix_all: _builtin_require_environment
 	@$(PROJECT_FLEXT_INFRA) docs fix --repository-root "$(PROJECT_ROOT)" --output-dir ".reports/docs" --projects . --apply
 
 _builtin_clean_generated: _builtin_require_interpreter
-	@$(PROJECT_FLEXT_INFRA) maintenance clean --repository-root "$(PROJECT_ROOT)" --apply
+	@$(PROJECT_FLEXT_INFRA) maintenance clean --repository-root "$(PROJECT_ROOT)" $(if $(filter 1,$(strip $(CHECK))),--check,--apply)
 
 # Heavy verbs (check, check-full, tests, tests-full, tests-harness, mod)
 # admit themselves into the per-host FIFO queue and arm their wall-time budget only once

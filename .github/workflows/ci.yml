@@ -230,6 +230,7 @@ jobs:
             __pycache__
             .pytest_cache
             .ruff_cache
+            .mypy_cache
             .benchmarks
             .hypothesis
             ~/.cache/uv/*
@@ -421,6 +422,7 @@ jobs:
             __pycache__
             .pytest_cache
             .ruff_cache
+            .mypy_cache
             .benchmarks
             .hypothesis
             ~/.cache/uv/*
