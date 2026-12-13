@@ -55,15 +55,18 @@ override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(filter mod,
 override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(filter check,$(verb)),$(if $(filter primary,$(CHECK_PHASE))$(filter C,$(CI)),check,check-full),$(verb)))
 override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(and $(filter check-full,$(verb)),$(filter C,$(CI))),check,$(verb)))
 override ADMISSION_VERB := $(if $(word 2,$(ADMISSION_VERBS)),,$(ADMISSION_VERBS))
-override ADMISSION_MAX_PROCESSES := 2
+override ADMISSION_MAX_PROCESSES := 1
 override ADMISSION_PRESSURE_FILE := $(or $(filter /%,$(XDG_STATE_HOME)),$(HOME)/.local/state)/ai-hub/host-pressure.json
 ifneq ($(wildcard $(ADMISSION_PRESSURE_FILE)),)
 export FLEXT_GATE_ADMISSION_PRESSURE_FILE := $(ADMISSION_PRESSURE_FILE)
 endif
 export PYTHON_CPU_COUNT := $(ADMISSION_MAX_PROCESSES)
-# uv uses its install concurrency for package installation and bytecode workers.
-override export UV_CONCURRENT_INSTALLS := $(ADMISSION_MAX_PROCESSES)
 endif
+# Operator order 2026-12-13: uv and Mise never run in parallel, in every context.
+override export UV_CONCURRENT_INSTALLS := 1
+override export UV_CONCURRENT_DOWNLOADS := 1
+override export UV_CONCURRENT_BUILDS := 1
+override export MISE_JOBS := 1
 # End SECTION: host admission
 ifneq ($(strip $(MAKEFILES)),)
 $(error MAKEFILES makes the selected project Makefile ambiguous; invoke one project Makefile directly)
@@ -243,10 +246,13 @@ override export TESTS := $(value TESTS)
 # Source: authenticated physical Git boundary and governed native UV membership.
 # Discovery clears repository selectors inherited from recursive Make before
 # electing a new boundary. Git credential configuration remains unchanged.
+override GIT_LOCAL_ENV_KEYS := $(shell unset GIT_CEILING_DIRECTORIES && git rev-parse --local-env-vars)
+ifneq ($(.SHELLSTATUS),0)
+$(error Cannot read Git repository-local environment variable names)
+endif
 override GIT_DISCOVERY_ROOT := $(shell set -eu; \
 unset GIT_CEILING_DIRECTORIES; \
-git_local_keys="$$(git rev-parse --local-env-vars)"; \
-for git_local_key in $${git_local_keys}; do \
+for git_local_key in $(GIT_LOCAL_ENV_KEYS); do \
 	case "$${git_local_key}" in (GIT_CONFIG|GIT_CONFIG_PARAMETERS|GIT_CONFIG_COUNT) ;; (*) unset "$${git_local_key}" ;; esac; \
 done; \
 project_root="$(MAKEFILE_ROOT)"; \
@@ -269,8 +275,7 @@ $(error Cannot authenticate the physical Git boundary for $(MAKEFILE_ROOT))
 endif
 override BOOTSTRAP_ROOT := $(shell set -eu; \
 unset GIT_CEILING_DIRECTORIES; \
-git_local_keys="$$(git rev-parse --local-env-vars)"; \
-for git_local_key in $${git_local_keys}; do \
+for git_local_key in $(GIT_LOCAL_ENV_KEYS); do \
 	case "$${git_local_key}" in (GIT_CONFIG|GIT_CONFIG_PARAMETERS|GIT_CONFIG_COUNT) ;; (*) unset "$${git_local_key}" ;; esac; \
 done; \
 project_root="$(MAKEFILE_ROOT)"; \
@@ -314,8 +319,7 @@ override REPOSITORY_ROOT := $(BOOTSTRAP_ROOT)
 else
 override REPOSITORY_ROOT := $(shell set -eu; \
 unset GIT_CEILING_DIRECTORIES; \
-git_local_keys="$$(git rev-parse --local-env-vars)"; \
-for git_local_key in $${git_local_keys}; do \
+for git_local_key in $(GIT_LOCAL_ENV_KEYS); do \
 	case "$${git_local_key}" in (GIT_CONFIG|GIT_CONFIG_PARAMETERS|GIT_CONFIG_COUNT) ;; (*) unset "$${git_local_key}" ;; esac; \
 done; \
 project_root="$(MAKEFILE_ROOT)"; \
@@ -782,23 +786,14 @@ override PROJECT_FLEXT_INFRA := $(PROJECT_INFRA_RUN) -m flext_infra
 override UV_UPGRADE_ARGS = $(if $(strip $(UPG_PACKAGES)),$(foreach package,$(UPG_PACKAGES),--upgrade-package $(package)),--upgrade)
 
 # Setup checks native lock freshness without writing the lock. Native uv selects
-# every member's declared extras and groups, without copying dependency graphs,
-# and compiles the bytecode once, so the first import in a new lane never pays
-# the compilation inside a test's time limit.
+# every member's declared extras and groups, without copying dependency graphs.
+# Python compiles bytecode on first import (operator decision 2026-12-12).
 
 
-override SETUP_SYNC_ARGS := --all-extras --all-groups --compile-bytecode --link-mode copy
+override SETUP_SYNC_ARGS := --all-extras --all-groups --link-mode copy
 
 ifeq ($(CI),Y)
-override SETUP_SYNC_ARGS := --all-extras --all-groups --compile-bytecode --link-mode copy --no-editable
-endif
-
-# Hosted docs and release planning compile only the modules they import.
-# Test and publish jobs still precompile the complete environment.
-ifeq ($(GITHUB_ACTIONS)/$(RUNNER_ENVIRONMENT),true/github-hosted)
-ifneq ($(filter release-plan/$(GITHUB_REPOSITORY)/.github/workflows/release-plan.yml@% version/$(GITHUB_REPOSITORY)/.github/workflows/release.yml@% docs-quality/$(GITHUB_REPOSITORY)/.github/workflows/docs.yml@%,$(GITHUB_JOB)/$(GITHUB_WORKFLOW_REF)),)
-override SETUP_SYNC_ARGS := $(filter-out --compile-bytecode,$(SETUP_SYNC_ARGS))
-endif
+override SETUP_SYNC_ARGS := --all-extras --all-groups --link-mode copy --no-editable
 endif
 
 # Custom hooks are declared in CI too; load their selected physical Makefile.
@@ -837,10 +832,10 @@ endef
 
 
 VERB_DESCRIPTION_setup := Install from the frozen locks, synchronize the physical environment and configure local integrations. For editable FLEXT distributions, set FLEXT to the workspace that provides them. This option is local only.
-VERB_ARGUMENTS_setup := FLEXT RECREATE
+VERB_ARGUMENTS_setup := FLEXT
 
-VERB_DESCRIPTION_upg := Resolve declared dependency and tool updates and publish their resolution metadata and locks.
-VERB_ARGUMENTS_upg :=
+VERB_DESCRIPTION_upg := Resolve declared dependency and tool updates and publish their resolution metadata and locks. Set UPG_PACKAGES to space-separated distribution names to upgrade only those packages.
+VERB_ARGUMENTS_upg := UPG_PACKAGES
 
 VERB_DESCRIPTION_mod := Refactor declared source structure through the shared pipeline and publish the complete coherent change; LAWS (ENFORCE ids) or RULES (rule ids) diagnose or repair one law (ADR-028 Decision 18 item 2).
 VERB_ARGUMENTS_mod := LAWS RULES
@@ -1114,31 +1109,17 @@ _builtin_setup_submodules:
 	done; \
 	if [ -n "$${moved}" ]; then \
 		set -- $${moved}; \
-		GIT_TERMINAL_PROMPT=0 timeout --signal=TERM --kill-after=5s "$$(( ($$# + 2 - 1) / 2 * 120 ))s" \
+		GIT_TERMINAL_PROMPT=0 timeout --signal=TERM --kill-after=5s "$$(( ($$# + 1 - 1) / 1 * 120 ))s" \
 			git --literal-pathspecs -C "$${root}" \
-			submodule update --checkout --jobs "2" -- "$$@"; \
+			submodule update --checkout --jobs "1" -- "$$@"; \
 	fi; \
 	if [ -z "$${absent}" ]; then exit 0; fi; \
 	set -- $${absent}; \
-	clone_waves=$$(( ($$# + 2 - 1) / 2 )); \
+	clone_waves=$$(( ($$# + 1 - 1) / 1 )); \
 	GIT_TERMINAL_PROMPT=0 timeout --signal=TERM --kill-after=5s "$$(( clone_waves * 120 ))s" \
 		git --literal-pathspecs -C "$${root}" \
-		submodule update --init --checkout --depth 1 --jobs "2" -- "$$@"
+		submodule update --init --checkout --depth 1 --jobs "1" -- "$$@"
 _builtin_setup_submodules: _builtin_require_workspace
-
-# Native Mise, not a shell parser, resolves the declared locked self entry.
-.PHONY: _builtin_require_mise
-_builtin_require_mise:
-	@set -eu; \
-	if [ ! -f "$(RUNTIME_ROOT)/.mise.toml" ]; then \
-		printf 'ERROR: missing project mise config %s; run make check\n' "$(RUNTIME_ROOT)/.mise.toml" >&2; \
-		exit 2; \
-	fi; \
-	if [ ! -f "$(RUNTIME_ROOT)/mise.lock" ]; then \
-		printf 'ERROR: missing %s/mise.lock; run make upg\n' "$(RUNTIME_ROOT)" >&2; \
-		exit 2; \
-	fi; \
-	$(MISE) --version
 
 .PHONY: _builtin_require_interpreter
 _builtin_require_interpreter: _builtin_require_workspace
