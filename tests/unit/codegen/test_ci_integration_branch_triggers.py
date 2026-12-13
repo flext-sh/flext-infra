@@ -345,7 +345,7 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
         tm.that(
             save["if"],
             has=[
-                "success()",
+                "always()",
                 "github.event_name == 'schedule'",
                 "github.event_name == 'workflow_dispatch'",
                 "github.ref_type == 'branch'",
@@ -359,7 +359,7 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
                 "steps.tool-cache.outputs.cache-primary-key != ''",
             ],
         )
-        tm.that(save["if"], lacks=["always()", "!cancelled()", "pull_request", "push"])
+        tm.that(save["if"], lacks=["success()", "!cancelled()", "pull_request", "push"])
         tm.that(save_inputs["path"], eq=restore_inputs["path"])
         cache_action = spec.github_actions["cache"]
         tm.that(

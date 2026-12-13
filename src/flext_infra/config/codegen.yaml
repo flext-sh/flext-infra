@@ -848,8 +848,6 @@ Infra:
         reports_directory: .reports/tests
         config_receipts_directory: .testmondata-config
         config_insensitive_executables: [ git ]
-      ruff_cache:
-        external_storage_directory: flext/infra/ruff
       # Public verbs execute their declared operation without mode selectors.
       native_environment_unset:
       - MISE_PYTHON_UV_VENV_AUTO
@@ -986,6 +984,11 @@ Infra:
         - .pyrefly_cache
         - .benchmarks
         - .hypothesis
+        # Incremental analysis state CI carries between runs: restored by
+        # prefix and saved after every green run (Pyrefly here, Testmon from
+        # testmon_cache), apart from the lock-keyed tool cache.
+        analysis_cache_dirs:
+        - .pyrefly_cache
         root_dirs:
         - build
         - dist
@@ -2417,6 +2420,13 @@ Infra:
             policy: full
         # The pull-request title guard owns `edited` in its own workflow, so a
         # title edit never cancels CI (ci.yml listens to no edits).
+        # Manual Actions cache maintenance (report, prune, purge).
+        .github/workflows/cache-maintenance.yml:
+          source: base/.github/workflows/cache-maintenance.yml.j2
+          profiles: [ workspace, standalone ]
+          ownership:
+            owner: codegen
+            policy: full
         .github/workflows/release-plan.yml:
           source: base/.github/workflows/release-plan.yml.j2
           requires_release_protocol: true
