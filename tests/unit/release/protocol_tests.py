@@ -685,6 +685,20 @@ class TestsFlextInfraReleaseProtocol:
             ),
         )
 
+    def test_squashes_and_merges_share_the_release_range(self, tmp_path: Path) -> None:
+        """A squash contributes its title once, ordinary commits stay out."""
+        workspace = self._released_workspace(tmp_path)
+        self._commit_merge_subject(workspace, "feat!: local work referencing #12")
+        squash = "feat(cli): support structured output (#12)"
+        self._commit_merge_subject(workspace, squash)
+        merged = "fix(core): correct output (#13)"
+        u.Tests.merge_pull_request(workspace, merged)
+
+        plan = self._planned_release(workspace)
+
+        tm.that(plan.merges, eq=(merged, squash))
+        tm.that(plan.bump, eq=c.Infra.VersionBump.MINOR)
+
     @c.Tests.MARK.slow
     def test_breaking_marker_earns_a_major_bump(self, tmp_path: Path) -> None:
         """``!`` in a pull-request title is a breaking change."""

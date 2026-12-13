@@ -7,6 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from collections.abc import Sequence
+from itertools import batched
 from pathlib import Path
 from typing import ClassVar
 
@@ -17,10 +18,8 @@ from flext_infra.release._release import FlextInfraReleaseReleasePublish
 class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
     """Decide the release and prove no version changed outside the protocol."""
 
-    _SUBJECT_BODY_FORMAT: ClassVar[str] = "--format=%s%x1f%b%x1e"
-    "``git log`` format: subject, unit separator, body, record separator."
-    _FIELD_SEPARATOR: ClassVar[str] = "\x1f"
-    _RECORD_SEPARATOR: ClassVar[str] = "\x1e"
+    _LOG_FORMAT: ClassVar[tuple[str, ...]] = ("-z", "--format=%P%x00%s%x00%b")
+    "NUL-delimited parents, subject and body keep commit text out of the framing."
 
     def phase_plan(
         self,
@@ -232,11 +231,11 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
                 c.Infra.GIT,
                 "log",
                 "--first-parent",
-                cls._SUBJECT_BODY_FORMAT,
+                *cls._LOG_FORMAT,
                 f"{latest}..{c.Infra.GIT_HEAD}" if latest else c.Infra.GIT_HEAD,
             ],
             m.Cli.RunRequest(cwd=root),
-        ).map(lambda output: cls._record_subjects(output.stdout.strip()))
+        ).map(lambda output: cls._record_subjects(output.stdout))
         if log.failure:
             return r[bool].from_failure(log)
         subjects = log.value
@@ -438,9 +437,9 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
     ) -> p.Result[tuple[str, ...]]:
         """Return commit subjects reachable from HEAD since ``since``.
 
-        The first-parent merges are the pull requests merged into the
-        integration line; they carry the titles the bump and the notes derive
-        from. Merges inside a lane (base adoption, lane-to-lane) are not
+        Follow the integration line for pull-request titles. A squash has
+        one parent and GitHub's PR-number suffix. A regular merge has
+        multiple parents. Merges inside a lane (base adoption, lane-to-lane) are not
         releases and stay out. GitHub's default merge message puts the
         pull-request title in the body under a ``Merge pull request #N``
         subject; the title is read there, so a repository left on that
@@ -454,28 +453,36 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
             [
                 c.Infra.GIT,
                 "log",
-                *(("--merges", "--first-parent") if merges_only else ()),
-                cls._SUBJECT_BODY_FORMAT,
+                *(("--first-parent",) if merges_only else ()),
+                *cls._LOG_FORMAT,
                 f"{since}..{c.Infra.GIT_HEAD}",
             ],
             m.Cli.RunRequest(cwd=root),
-        ).map(lambda output: output.stdout.strip())
-        return log.map(cls._record_subjects)
+        )
+        return log.map(
+            lambda output: cls._record_subjects(output.stdout, merges_only=merges_only)
+        )
 
     @staticmethod
-    def _record_subjects(text: str) -> tuple[str, ...]:
+    def _record_subjects(text: str, *, merges_only: bool = False) -> tuple[str, ...]:
         """Return one subject per log record, a default merge by its body title.
 
         Returns:
             The subjects in log order, excluding blanks and synthetic CI merges.
 
         """
+        if not text:
+            return ()
         subjects: list[str] = []
-        for record in text.split(FlextInfraReleaseReleasePlan._RECORD_SEPARATOR):
-            subject, _, body = record.strip().partition(
-                FlextInfraReleaseReleasePlan._FIELD_SEPARATOR
-            )
+        fields = text.removesuffix("\0").split("\0")
+        for parents, subject, body in batched(fields, 3, strict=True):
             subject = subject.strip()
+            if (
+                merges_only
+                and " " not in parents
+                and not c.Infra.PULL_REQUEST_SUFFIX_RE.search(subject)
+            ):
+                continue
             if c.Infra.PULL_REQUEST_TEST_MERGE_SUBJECT_RE.match(subject):
                 continue
             if c.Infra.PULL_REQUEST_MERGE_SUBJECT_RE.match(subject):
