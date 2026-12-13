@@ -12,6 +12,10 @@ from typing import TYPE_CHECKING
 from flext_infra import check, config
 from tests import c, m, tm, u
 
+# Real check-pipeline work dominates this module; measured up to 7.54 s at
+# load5 38 against the 2 s ordinary budget (flext-0eqr6).
+pytestmark = c.Tests.MARK.slow
+
 if TYPE_CHECKING:
     from pathlib import Path
 

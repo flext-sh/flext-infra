@@ -12,6 +12,13 @@ from pathlib import Path
 from flext_infra import FlextInfraGitService
 from tests import c, m, tm, u
 
+# Real Git subprocesses dominate every case: the removal receipt measured
+# 0.64 s at load5 14 (junit), the slowest cases 1.4-1.6 s, and two setups
+# alone reached 2.17-2.34 s, over the 2 s ordinary limit (flext-0eqr6). The
+# whole module is slow-marked because the overrun follows load variance, not
+# one case.
+pytestmark = c.Tests.MARK.slow
+
 
 class TestsFlextInfraGitFacetWorktreeStatus:
     """Exercise status, ancestry, and worktree removal on real repositories."""
