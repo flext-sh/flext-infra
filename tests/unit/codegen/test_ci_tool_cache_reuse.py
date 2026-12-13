@@ -31,35 +31,43 @@ class TestsFlextInfraCiToolCacheReuse:
             if isinstance(name, str):
                 named[name] = step
         cache = config.Infra.codegen.github_actions["cache"]
-        restore = named["Restore tool caches"]
-        save = named["Save tool caches"]
-        tm.that(restore.get("uses"), eq=f"{cache.repository}/restore@{cache.version}")
-        tm.that(save.get("uses"), eq=f"{cache.repository}/save@{cache.version}")
-        tm.that(save["if"], has="github.ref_name == '0.12.0-dev'")
-        tm.that(steps[-1], eq=save)
-        restore_with = u.Cli.JSON_MAPPING_ADAPTER.validate_python(restore["with"])
-        save_with = u.Cli.JSON_MAPPING_ADAPTER.validate_python(save["with"])
-        restore_paths = str(restore_with["path"]).split()
-        # A literal parent lets tar recurse into excluded children. Check
-        # the ordered manifest, including the exclusions after each glob.
-        tm.that(
-            restore_paths,
-            eq=[
-                *config.Infra.codegen.make.clean.cache_dirs,
-                "~/.cache/uv/*",
-                "!~/.cache/uv/git-v*",
-                "~/.cache/uv/git-v*/db",
-                "~/.local/share/mise/*",
-                "!~/.local/share/mise/shims",
-            ],
-        )
-        # Save publishes exactly the key the restore step computed.
-        tm.that(
-            save_with["key"],
-            eq="${{ steps.tool-cache.outputs.cache-primary-key }}",
-        )
-        # Both actions derive the same cache version from this path list.
-        tm.that(str(save_with["path"]).split(), eq=restore_paths)
+        manifests = {
+            "Mise tools": (
+                "mise-cache",
+                ["~/.local/share/mise/*", "!~/.local/share/mise/shims"],
+            ),
+            "tool caches": (
+                "tool-cache",
+                [
+                    *config.Infra.codegen.make.clean.cache_dirs,
+                    "~/.cache/uv/*",
+                    "!~/.cache/uv/git-v*",
+                    "~/.cache/uv/git-v*/db",
+                ],
+            ),
+        }
+        for label, (scope, paths) in manifests.items():
+            restore = named[f"Restore {label}"]
+            save = named[f"Save {label}"]
+            tm.that(restore["id"], eq=scope)
+            tm.that(restore["uses"], eq=f"{cache.repository}/restore@{cache.version}")
+            tm.that(save["uses"], eq=f"{cache.repository}/save@{cache.version}")
+            restore_with = u.Cli.json_as_mapping(restore["with"])
+            save_with = u.Cli.json_as_mapping(save["with"])
+            tm.that(list(restore_with), lacks="restore-keys")
+            tm.that(str(restore_with["path"]).split(), eq=paths)
+            tm.that(save_with["path"], eq=restore_with["path"])
+            tm.that(
+                save_with["key"],
+                eq="${{ steps." + scope + ".outputs.cache-primary-key }}",
+            )
+            key = str(restore_with["key"])
+            tm.that(key, has=["runner.os", "runner.arch", "mise.lock", ".mise.toml"])
+            if scope == "mise-cache":
+                tm.that(key, lacks=["pyproject.toml", "uv.lock"])
+            else:
+                tm.that(key, has=["pyproject.toml", "uv.lock", spec.python_version])
+        tm.that(steps[-1], eq=named["Save tool caches"])
 
     @staticmethod
     def test_scheduled_base_ci_is_the_single_cache_writer() -> None:
@@ -91,29 +99,32 @@ class TestsFlextInfraCiToolCacheReuse:
             for step in steps
             if str(step.get("uses", "")).startswith(f"{cache.repository}/save@")
         ]
-        tm.that(len(saves), eq=1)
-        condition = " ".join(str(saves[0]["if"]).split())
-        tm.that(condition.startswith("${{ success() && "), eq=True)
-        tm.that(condition, lacks=["always()", "!cancelled()", "'push'", "pull_request"])
-        workflow = f"{c.Infra.GITHUB_WORKFLOWS_RELATIVE_PATH}/ci.yml"
-        tm.that(
-            condition,
-            has=[
-                (
-                    "(github.event_name == 'schedule' || "
-                    "github.event_name == 'workflow_dispatch')"
-                ),
-                (
-                    "github.workflow_ref == format('{0}/" + workflow + "@{1}', "
-                    "github.repository, github.ref)"
-                ),
-                "inputs.ref == ''",
-                f"github.ref_name == '{branch}'",
-                "steps.tool-cache.outcome == 'success'",
-                "steps.tool-cache.outputs.cache-hit != 'true'",
-                "steps.tool-cache.outputs.cache-primary-key != ''",
-            ],
-        )
+        tm.that(len(saves), eq=2)
+        for scope, save in zip(("mise-cache", "tool-cache"), saves, strict=True):
+            condition = " ".join(str(save["if"]).split())
+            tm.that(condition.startswith("${{ success() && "), eq=True)
+            tm.that(
+                condition, lacks=["always()", "!cancelled()", "'push'", "pull_request"]
+            )
+            workflow = f"{c.Infra.GITHUB_WORKFLOWS_RELATIVE_PATH}/ci.yml"
+            tm.that(
+                condition,
+                has=[
+                    (
+                        "(github.event_name == 'schedule' || "
+                        "github.event_name == 'workflow_dispatch')"
+                    ),
+                    (
+                        "github.workflow_ref == format('{0}/" + workflow + "@{1}', "
+                        "github.repository, github.ref)"
+                    ),
+                    "inputs.ref == ''",
+                    f"github.ref_name == '{branch}'",
+                    f"steps.{scope}.outcome == 'success'",
+                    f"steps.{scope}.outputs.cache-hit != 'true'",
+                    f"steps.{scope}.outputs.cache-primary-key != ''",
+                ],
+            )
 
     @staticmethod
     @c.Tests.MARK.parametrize(
@@ -137,5 +148,6 @@ class TestsFlextInfraCiToolCacheReuse:
         )
         rendered = tm.ok(u.Cli.template_render(template, spec))
         cache = codegen.github_actions["cache"]
+        tm.that(rendered, has=["id: mise-cache", "id: tool-cache"])
         tm.that(rendered, has=f"{cache.repository}/restore@{cache.version}")
         tm.that(rendered, lacks=f"{cache.repository}/save@")
