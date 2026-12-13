@@ -277,16 +277,16 @@ class FlextInfraUtilitiesVersioning:
         )
 
     @staticmethod
-    def release_lock_version_plan(
+    def expected_release_lock(
         project_path: Path, name: str, version: str
-    ) -> p.Result[p.Infra.CodegenFilePlan]:
-        """Project the release onto the sole local root without resolving dependencies.
+    ) -> p.Result[bytes]:
+        """Compute the only lock bytes a non-upgrading native release may publish.
 
         Returns:
-            A guarded edit of the root package identity in the existing lock.
+            The expected bytes for comparison, without writing any file.
 
         """
-        result = r[p.Infra.CodegenFilePlan]
+        result = r[bytes]
         root = project_path.resolve()
         captured = u.Cli.atomic_read_binary_file_state(
             root / c.Infra.UV_LOCK_FILENAME, required=True
@@ -320,15 +320,7 @@ class FlextInfraUtilitiesVersioning:
                 f"expected one versioned root package for {name} in uv.lock"
             )
         u.Cli.toml_sync_value(local[0], c.Infra.VERSION, version)
-        return result.ok(
-            m.Infra.CodegenFilePlan(
-                project=root,
-                path=before.path,
-                before=before,
-                desired_content=u.Cli.toml_dumps(document).encode(c.DEFAULT_ENCODING),
-                desired_mode=before.mode,
-            )
-        )
+        return result.ok(u.Cli.toml_dumps(document).encode(c.DEFAULT_ENCODING))
 
     @staticmethod
     def replace_project_version(project_path: Path, version: str) -> p.Result[bool]:

@@ -179,7 +179,7 @@ class TestsFlextInfraInfraVersioning:
 
     @staticmethod
     @c.Tests.MARK.parametrize("kind", ["editable", "virtual"])
-    def test_release_lock_plan_preserves_the_resolution(
+    def test_expected_release_lock_preserves_the_resolution(
         tmp_path: Path, kind: str
     ) -> None:
         """Only the local root changes, including when a member shares its version."""
@@ -195,17 +195,13 @@ class TestsFlextInfraInfraVersioning:
         )
         original = member + root
         lock.write_text(original, encoding="utf-8")
-        plan = tm.ok(u.Infra.release_lock_version_plan(tmp_path, "demo", "1.0.1"))
+        guard = tm.ok(u.Infra.expected_release_lock(tmp_path, "demo", "1.0.1"))
         expected = member + root.replace('"1.0.0"', '"1.0.1"')
-        tm.that(plan.desired_content, eq=expected.encode())
+        tm.that(guard, eq=expected.encode())
         tm.that(lock.read_text(encoding="utf-8"), eq=original)
-        tm.fail(
-            u.Infra.release_lock_version_plan(tmp_path, "leaf", "1.0.1"), has="root"
-        )
+        tm.fail(u.Infra.expected_release_lock(tmp_path, "leaf", "1.0.1"), has="root")
         lock.write_text(original + root, encoding="utf-8")
-        tm.fail(
-            u.Infra.release_lock_version_plan(tmp_path, "demo", "1.0.1"), has="root"
-        )
+        tm.fail(u.Infra.expected_release_lock(tmp_path, "demo", "1.0.1"), has="root")
 
     @staticmethod
     def test_version_plan_publishes_through_shared_codegen_publisher(
