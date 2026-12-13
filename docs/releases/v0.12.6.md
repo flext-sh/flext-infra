@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- fix(git): recuperar checkpoints publicados sem alterar o checkout (#3232)
 - chore(wip): flext-s2ugf.3.5 work-in-progress (#3234)
 - fix(codegen): preservar autoria dev e normalizar matriz privada (#3231)
 - chore(wip): flext-29dim work-in-progress save (#3233)
