@@ -781,7 +781,9 @@ Infra:
         # Operator 2026-11-19 (flext-lgbai): every real checkout keeps the
         # wait; only the test fabric renders fixture projects with false.
         host_load_gate: true
-        max_processes: 2
+        # Operator order 2026-12-13: one process per run; uv and Mise run
+        # serially too (Makefile.j2 host admission section).
+        max_processes: 1
         # Operator 2026-12-10: the queue waits on pressure, nothing refuses.
         pressure_file: ai-hub/host-pressure.json
         # ADR-032 amendment 2026-12-11 item 3: the generated commit hook passes
@@ -793,11 +795,10 @@ Infra:
       common_arguments: [ HELP, OPTIONS ]
       examples_timeout_seconds: 120
       # Setup clones absent gitlinks submodule_jobs at a time and gives each
-      # wave of concurrent clones submodule_timeout_seconds. Operator order
-      # 2026-12-05 (host load fix, flext-43pl9): no run exceeds parallelism 4
-      # and each recipe holds 2 CPUs, so clones run 2 at a time.
+      # clone submodule_timeout_seconds. Operator order 2026-12-13 revokes the
+      # 2026-12-05 width of 2: provisioning runs serially.
       submodule_timeout_seconds: 120
-      submodule_jobs: 2
+      submodule_jobs: 1
       # Ruff is the formatting and autofix rule. Every ruff invocation uses
       # --preview (tracker memory
       # operator-ruling-2026-10-09-authority-confirmation-0122, item 1).

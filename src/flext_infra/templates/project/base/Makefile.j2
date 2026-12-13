@@ -105,9 +105,12 @@ export FLEXT_GATE_ADMISSION_PRESSURE_FILE := $(ADMISSION_PRESSURE_FILE)
 endif
 {%- endif %}
 export PYTHON_CPU_COUNT := $(ADMISSION_MAX_PROCESSES)
-# uv uses its install concurrency for package installation and bytecode workers.
-override export UV_CONCURRENT_INSTALLS := $(ADMISSION_MAX_PROCESSES)
 endif
+# Operator order 2026-12-13: uv and Mise never run in parallel, in every context.
+override export UV_CONCURRENT_INSTALLS := 1
+override export UV_CONCURRENT_DOWNLOADS := 1
+override export UV_CONCURRENT_BUILDS := 1
+override export MISE_JOBS := 1
 # End SECTION: host admission
 ifneq ($(strip $(MAKEFILES)),)
 $(error MAKEFILES makes the selected project Makefile ambiguous; invoke one project Makefile directly)
