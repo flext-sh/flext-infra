@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- fix(codemod): align rule tests with the detected kind and physical sources (#3238)
 - fix(codegen): preservar TOML e concluir manutenção declarada (#3235)
 - fix(git): centralizar leitura de publicações de checkpoints (#3236)
 - fix(git): recuperar checkpoints publicados sem alterar o checkout (#3232)
