@@ -262,6 +262,7 @@ class TestsFlextInfraGateAcceptance:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("fail_fast", [False, True])
     def test_failed_gate_preserves_only_executed_native_verdicts(
         tmp_path: Path,
