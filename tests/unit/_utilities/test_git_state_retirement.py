@@ -58,9 +58,7 @@ class TestsFlextInfraGitStateRetirement:
             )
         )
         tm.ok(u.Infra.git_apply_worktree_checkpoint(checkpoint, destination))
-        u.Tests.git_run(
-            destination, "add", "README.md", "added.txt", "untracked.txt"
-        )
+        u.Tests.git_run(destination, "add", "README.md", "added.txt", "untracked.txt")
         u.Tests.git_run(destination, "commit", "-m", "save retained source")
         saved = u.Tests.git_capture(destination, "rev-parse", "HEAD")
         u.Tests.configure_local_origin(repository, parent / "remote")
@@ -141,7 +139,10 @@ class TestsFlextInfraGitStateRetirement:
         )
         tm.that(
             u.Tests.git_capture(
-                source, "ls-remote", "--refs", publication.remote_name,
+                source,
+                "ls-remote",
+                "--refs",
+                publication.remote_name,
                 checkpoint.checkpoint_ref,
             ),
             eq=f"{checkpoint.worktree_commit}\t{checkpoint.checkpoint_ref}",
@@ -233,8 +234,11 @@ class TestsFlextInfraGitStateRetirement:
         source = checkpoint.snapshot.repo_root
         reference_root = source if location == "local" else Path(publication.remote_url)
         u.Tests.git_run(
-            reference_root, "update-ref", checkpoint.checkpoint_ref,
-            checkpoint.snapshot.head, checkpoint.worktree_commit,
+            reference_root,
+            "update-ref",
+            checkpoint.checkpoint_ref,
+            checkpoint.snapshot.head,
+            checkpoint.worktree_commit,
         )
         index = self._index(source)
 
@@ -303,9 +307,7 @@ class TestsFlextInfraGitStateRetirement:
             eq="staged",
         )
         if preservation == "retained":
-            tm.that(
-                (destination / "derived.bin").read_bytes(), eq=b"derived fixture\n"
-            )
+            tm.that((destination / "derived.bin").read_bytes(), eq=b"derived fixture\n")
 
     def test_scoped_capture_cleanup_still_accepts_a_primary_with_private_bytes(
         self, tmp_path: Path

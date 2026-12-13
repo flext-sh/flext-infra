@@ -98,16 +98,13 @@ class FlextInfraUtilitiesGitStateCapture(
                 cleanup=True,
             )
             if retirement is not None:
-                preflight = (
-                    FlextInfraUtilitiesGitWorktreeRemoval
-                    .git_preflight_worktree_removal(
-                        retirement.source_root,
-                        snapshot.repo_root,
-                        accept_retained_ignored=retirement.accept_retained_ignored,
-                        declared_ignored=retirement.declared_ignored,
-                        allow_dirty_root=True,
-                        cleanup_paths=snapshot.paths,
-                    )
+                removal = FlextInfraUtilitiesGitWorktreeRemoval
+                preflight = removal.git_preflight_worktree_removal(
+                    retirement.source_root,
+                    snapshot.repo_root,
+                    accept_retained_ignored=retirement.accept_retained_ignored,
+                    declared_ignored=retirement.declared_ignored,
+                    allow_dirty_root=snapshot.paths,
                 )
                 if preflight.failure:
                     return r[bool].from_failure(preflight)

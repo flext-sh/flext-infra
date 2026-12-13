@@ -100,7 +100,7 @@ class TestsFlextInfraGitFetchWorktreeCheckpoint:
             f"reference={shlex.quote(publication.checkpoint_ref)}\n"
             f"head={shlex.quote(checkpoint.snapshot.head)}\n"
             'count=$(cat "$counter")\n'
-            'count=$((count + 1))\n'
+            "count=$((count + 1))\n"
             'printf "%s\\n" "$count" > "$counter"\n'
             'if [ "$count" -eq 2 ]; then\n'
             '  git --git-dir="$remote" update-ref "$reference" "$head"\n'

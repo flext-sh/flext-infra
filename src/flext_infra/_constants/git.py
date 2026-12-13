@@ -78,6 +78,8 @@ class FlextInfraConstantsGit:
     "rev-parse option resolving a path inside the git directory."
     GIT_INDEX_NAME: ClassVar[str] = "index"
     "Name of the index file inside the git directory."
+    IGNORED_RETIREMENT_SAMPLE_LIMIT: ClassVar[int] = 8
+    "Maximum ignored paths listed by name before counting the remainder."
     GIT_ADD_ALL: ClassVar[str] = "-A"
     "add option staging every non-ignored change, untracked files included."
     GIT_STATUS_PORCELAIN_V2: ClassVar[str] = "--porcelain=v2"
