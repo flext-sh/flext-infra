@@ -475,8 +475,8 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
             return ()
         subjects: list[str] = []
         fields = text.removesuffix("\0").split("\0")
-        for parents, subject, body in batched(fields, 3, strict=True):
-            subject = subject.strip()
+        for parents, raw_subject, body in batched(fields, 3, strict=True):
+            subject = raw_subject.strip()
             if (
                 merges_only
                 and " " not in parents
