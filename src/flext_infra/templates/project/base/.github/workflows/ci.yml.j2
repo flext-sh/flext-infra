@@ -129,9 +129,8 @@ jobs:
       # Ruff analysis. The caches below are content-addressed by the
       # committed dependency locks, so a warm cache is always valid for the same
       # lock and can never hide a finding; it only removes the cold recompute.
-      # Why: the same pair keeps the locked Mise tool storage, so
-      # a cold runner never re-downloads the pinned tarballs, where a network
-      # blip failed setup.
+      # An independent Mise hit avoids re-downloading pinned tarballs,
+      # where a transient network failure previously stopped setup.
 {%- include "_fragments/toolchain_cache_restore.j2" %}
       # Setup obtains any remaining declared members after authentication,
       # then installs the native shared workspace noneditable. It acquires Mise
