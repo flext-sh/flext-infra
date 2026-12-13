@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- chore(codegen): converge Renovate projection in flext-infra itself (#3241)
 - chore(wip): flext-s2ugf.3.5 work-in-progress (#3237)
 - ci(dependabot): group updates into one pull request per ecosystem (#3240)
 - fix(codemod): audit stale snapshot residue before the selection filter (#3239)
