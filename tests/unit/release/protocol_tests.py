@@ -832,7 +832,9 @@ class TestsFlextInfraReleaseProtocol:
         """
         workspace = u.Tests.create_release_workspace(tmp_path, version="0.12.1")
         u.Tests.checkout_integration(workspace)
+        u.Tests.merge_pull_request(workspace, "fix(core): already released")
         self._tag(workspace, "v0.12.1")
+        u.Tests.merge_pull_request(workspace, "fix(core): awaiting release")
         tm.ok(u.Infra.replace_project_version(workspace, "0.12.2"))
         subject = c.Infra.RELEASE_COMMIT_SUBJECT.format(version="0.12.2")
         tm.ok(
@@ -854,7 +856,27 @@ class TestsFlextInfraReleaseProtocol:
 
         tm.that(plan.next, eq="0.12.2")
         tm.that(plan.bump, eq=c.Infra.VersionBump.NONE)
+        tm.that(plan.merges, eq=())
         tm.fail(plan.releasable)
+
+    def test_superseded_release_keeps_merges_since_the_last_tag(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """Notes span both sides of the untagged release, excluding the CI merge."""
+        workspace = self._untagged_release_workspace(tmp_path)
+        u.Tests.merge_pull_request(workspace, "feat(cli): later work")
+        u.Tests.merge_pull_request(workspace, "Merge abc123 into def456")
+
+        plan = self._planned_release(workspace)
+
+        tm.that(plan.next, eq="0.12.3")
+        tm.that(plan.bump, eq=c.Infra.VersionBump.PATCH)
+        tm.that(plan.previous_tag, eq="v0.12.1")
+        tm.that(
+            plan.merges,
+            eq=("feat(cli): later work", "fix(core): awaiting release"),
+        )
 
     def test_untagged_release_commit_with_later_work_is_superseded(
         self,
