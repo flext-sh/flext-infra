@@ -94,12 +94,9 @@ class TestsFlextInfraPyprojectConformOverlayOwnership(
         group: str,
     ) -> None:
         """Moving a CUSTOM value cannot transfer another item's generated tag."""
-        requirement = (
-            "fixture-kept @ git+https://example.invalid/fixture-kept.git@line"
-        )
+        requirement = "fixture-kept @ git+https://example.invalid/fixture-kept.git@line"
         header = (
-            '[project]\nname = "workspace"\nversion = "1.0.0"\n'
-            "[dependency-groups]\n"
+            '[project]\nname = "workspace"\nversion = "1.0.0"\n[dependency-groups]\n'
         )
         template = f"{header}{group} = []\n"
         source = (
@@ -310,3 +307,45 @@ class TestsFlextInfraPyprojectConformOverlayOwnership(
             u.Tests.toml_strings_at(merged, "dependency-groups", "dev"),
             eq=("hypothesis>=6",),
         )
+
+    @staticmethod
+    @c.Tests.MARK.parametrize("group", ["dev", "codegen"])
+    @c.Tests.MARK.parametrize("include_floor", [False, True])
+    def test_overlay_keeps_authored_trivia_beside_removed_derived_entries(
+        group: str,
+        *,
+        include_floor: bool,
+    ) -> None:
+        """Removing a derived slot retains adjacent authored comments and literals."""
+        requirement = "fixture-kept @ git+https://example.invalid/fixture-kept.git@line"
+        marker = "# Keep the documented compatibility floor"
+        header = (
+            '[project]\nname = "workspace"\nversion = "1.0.0"\n[dependency-groups]\n'
+        )
+        floors = ("new-floor>=1",) if include_floor else ()
+        template = f"{header}{group} = {tm.ok(u.Cli.json_dumps(list(floors)))}\n"
+        source = (
+            f"{header}{group} = [\n"
+            f"    'hypothesis>=6', {marker}\n"
+            '    "derived-old>=1", # flext: derived member environment\n'
+            f'    "{requirement}",\n'
+            "]\n"
+        )
+        merged = tm.ok(u.Infra.overlay_preserved(template, source))
+        tm.that(
+            u.Tests.toml_strings_at(merged, "dependency-groups", group),
+            eq=(*floors, "hypothesis>=6", requirement),
+        )
+        tm.that(merged, has="'hypothesis>=6'")
+        groups = tm.not_none(
+            u.Cli.toml_table_child(
+                tm.not_none(u.Cli.toml_parse_text(merged)),
+                c.Infra.DEPENDENCY_GROUPS,
+            )
+        )
+        tm.that(
+            u.Cli.toml_array_item_comments(groups, group),
+            eq=(*("" for _ in floors), marker, ""),
+        )
+        repeated = tm.ok(u.Infra.overlay_preserved(template, merged))
+        tm.that(repeated, eq=merged)
