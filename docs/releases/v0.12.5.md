@@ -12,7 +12,21 @@
 
 ## Pull requests since last release
 
+- fix(release): include squash merges in the pull request history (#3224)
 - fix(maintenance): a tool lock inside a disposable owner belongs to that owner (#3223)
+- feat(maintenance): clean CHECK dry-run, memoized source scope, measured policy (#3222)
+- fix(codegen): drop the transient launcher name from generated make prohibitions
+  (#3221)
+- refactor(make): drop dead Make variables and name repeated predicates (#3220)
+- feat(make): serialize setup and upg on one host provision lock (#3219)
+- chore(release): v0.12.4 (#3214)
+- docs(release): regenerate the v0.12.4 tables of contents (#3217)
+- fix(ruff): use Ruff's default cache directory; name cache prune parameters (#3216)
+- ci: reuse tree proofs, fail fast, carry analysis caches, fetch shallow submodules
+  (#3215)
+- chore(release): v0.12.4 (#3203)
+- fix(release): preserve admitted dependencies when stamping the local version (#3213)
+- fix(make): align setup/upg catalog with the arguments recipes read (#3212)
 - fix(validate): verify Core’s bootstrap installer when checking lazy exports (#3211)
 - fix(release): retain merged PRs after a superseded untagged release (#3210)
 - perf(infra): lazy cycle facts, one pass owners and the lazy config entry (#3136)
@@ -20,6 +34,12 @@
 - test(docs): distinguish standalone checkouts from declared members (#3208)
 - fix(lazy): expose syntax-tree nodes through a single module (#3207)
 - perf(make): apply the local admission worker limit to uv installs (#3179)
+- perf(conform): read each scope inventory once per pass and skip duplicate Ruff runs
+  (#3201)
+- perf(admission): skip a workspace-blocked head, refuse a duplicate enqueue (#3180)
+- test(codegen): verify the declared lints gate batch (#3176)
+- feat(infra): CLI runtime migration phase and apply-source fix on the scoped view
+  (#3160)
 - chore(wip): flext-rgvon work-in-progress (#3205)
 - chore(wip): flext-0eqr6 work-in-progress (#3204)
 - perf(codegen): content-addressed protocol projection cache under one derivation-cache
@@ -47,8 +67,10 @@
 - docs(guides): reseal flext-infra member guides as sealed link pages (#3200)
 - fix(admission): a CI runner reads no pressure snapshot; absence never logs a traceback
   (ADR-032) (#3199)
+- test(codegen): batch generic facade type checks (#3193)
 - refactor(cli): bind the route service protocols lazily (flext-sfy14) (#3183)
 - fix(docs): seal member guides after Markdown normalization (flext-pb5ch) (#3189)
+- fix(codemod): preserve attributable adapter resolution failures (#3191)
 - fix(tests): isolate host Git config, fit packaged-data tests in budget, repair the
   defects they masked (#3159)
 - fix(tests): stage native rule utilities for family-letter scans (flext-yxu0s) (#3177)
