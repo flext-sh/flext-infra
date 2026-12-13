@@ -1,7 +1,7 @@
 # Execution context
 
 <!--
-Revision 2026-12-13.2 supersedes 2026-12-13.1.
+Revision 2026-12-13.3 supersedes 2026-12-13.2.
 Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 -->
 
@@ -5298,13 +5298,12 @@ or complete run captures the elected runtime version before its first phase
 and verifies that version at each launch.
 Projects without this election keep the ordinary checkout database.
 
-CI keeps three cache scopes, each keyed by OS, architecture and the content hash
-of `uv.lock`, `mise.lock`, `pyproject.toml` and `.mise.toml`; the tool and
-analysis keys add the Python runtime. The Mise and tool scopes restore only an
-exact key. Their writer is the scheduled or dispatched CI run on the integration
-or default branch; GitHub runs a schedule on the latest commit of the default
-branch, with the cron from `branch_policy.tool_cache_refresh_cron` in
-`codegen.yaml`. The analysis scope (`make.clean.analysis_cache_dirs`, the Testmon
+CI keeps three cache scopes keyed by OS and architecture. Mise adds hashes of
+`mise.lock` and `.mise.toml`; tool and analysis scopes also track `uv.lock`,
+`pyproject.toml` and the Python runtime. Mise and tool scopes restore only an
+exact key. Only direct manual CI on the integration or default branch, without
+a ref override, writes those scopes. The analysis scope
+(`make.clean.analysis_cache_dirs`, the Testmon
 database and the configuration receipts) restores by lock-hash prefix and is
 saved by every CI run, pull requests included, under a key that ends with the
 tested revision. Docs and Release only restore. A pull request restores caches
@@ -5317,8 +5316,11 @@ cleanup beyond the automatic steps. Before saving, a successful setup minimizes
 the tool caches with `uv cache prune --ci` and `mise prune --yes` on the
 disposable GitHub-hosted runner. A restored Testmon database that fails SQLite
 `PRAGMA quick_check` is deleted with the other analysis paths before any gate
-reads it. When setup fails on a restored tool or Mise cache, the job deletes
-that exact key so the next run starts cold. After saving, each scope deletes
+reads it. After failed setup, eviction deletes only listed IDs matching a
+restored key and the run's ref. Empty listings do no work; API failures remain
+failures. Setup failure does not prove cache corruption. The
+[hosted tool cache boundaries](make-provisioning.md#hosted-tool-cache-boundaries)
+record the ownership and operational validation limits. After saving, each scope deletes
 the older entries of the same ref whose key differs from the one just saved.
 An existing key is immutable. A reusable call passes `inputs.ref` and keeps its
 caller's `github.workflow_ref`, so it cannot become a second tool writer.
