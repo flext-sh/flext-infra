@@ -264,10 +264,12 @@ class TestsFlextInfraGitFacetWorktreeStatus:
 
     @staticmethod
     @c.Tests.MARK.parametrize("ignored", [False, True])
+    @c.Tests.MARK.parametrize("preflight", [False, True])
     def test_remove_clean_worktree_refuses_dirty_nested_submodule(
         git_nested_submodule_lane: tuple[Path, Path],
         *,
         ignored: bool,
+        preflight: bool,
     ) -> None:
         repository, lane = git_nested_submodule_lane
         (lane / "member" / "nested" / "dirty.txt").write_text(
@@ -275,7 +277,13 @@ class TestsFlextInfraGitFacetWorktreeStatus:
             encoding="utf-8",
         )
 
-        result = u.Infra.git_remove_clean_worktree(repository, lane)
+        result = (
+            u.Infra.git_preflight_worktree_removal(
+                repository, lane, allow_dirty_root=True
+            )
+            if preflight
+            else u.Infra.git_remove_clean_worktree(repository, lane)
+        )
 
         tm.fail(result, has="ignored file" if ignored else "dirty nested submodule")
         tm.that(lane.is_dir(), truth=True)

@@ -1,7 +1,7 @@
 # Execution context
 
 <!--
-Revision 2026-12-12.2 supersedes 2026-12-12.1.
+Revision 2026-12-13.1 supersedes 2026-12-12.2.
 Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 -->
 
@@ -519,25 +519,26 @@ toolchain nor a corrupt lock stops it:
    either is a host operation, outside project verbs.
 
 Setup runs `uv sync --frozen` in place on the physical `.venv`
-(operator decision `operator-decision-2026-11-13-venv-sync-in-place`): uv creates
-or updates the environment from the shared uv cache with the configured link
-mode. The source policy and checked-in setup and project projections in this
-checkout select `copy` after native generation.
-uv's [`clone` fallback](https://github.com/astral-sh/uv/blob/0.13.9/crates/uv-fs/src/link.rs#L266-L281)
-tries hardlinks before copies. A later install from the same cache can therefore
-change an existing environment's `st_nlink` and `st_ctime_ns`. Copy mode keeps
-package inodes independent while preserving the shared cache and the existing
-setup timeout. The earlier `flext-r3rs4` measurement found about 1 GB copied per
-environment, twice per upgrade; native setup qualification must still establish
-that cost stays inside its declared bound.
+under operator decision `operator-decision-2026-11-13-venv-sync-in-place`.
+The decision of 2026-12-13 selects `clone` in the source policy and its native
+setup and project projections. Each checkout retains its own environment.
 
-A sync that already satisfies the lock changes nothing. This repair does not
-migrate existing environments; a no-op sync preserves their installed files.
-Fresh CI and bootstrap environments in this checkout are configured to use the
-adopted copy default; other checkouts still require native projection adoption.
-Migration of existing environments remains an open prerequisite for claiming their inode
-isolation. The environment-provisioning owner still needs to define and qualify
-that migration path.
+Clone uses reflinks where the filesystem supports them. This avoids copying the
+shared package closure on the operator's btrfs cache. The earlier `flext-r3rs4`
+measurement found about 1 GB copied per environment, twice per upgrade, with
+`copy`. The shared cache and the existing setup timeout remain unchanged.
+
+uv's [clone fallback](https://github.com/astral-sh/uv/blob/0.13.9/crates/uv-fs/src/link.rs#L266-L281)
+tries hardlinks before copies. On such filesystems a later install from the same
+cache can change an existing environment's `st_nlink` and `st_ctime_ns`.
+Clone therefore provides no general guarantee of independent package inodes.
+
+A sync that already satisfies the lock preserves its installed files. This
+decision does not migrate existing environments. Fresh environments use the
+adopted clone policy after native projection, and existing environments receive
+it when uv actually installs packages. Each consumer checkout must adopt the
+updated producer through its own upgrade and generation.
+
 No run stages, copies or exchanges a second environment. The editable binding,
 its environment-owned receipt and the real Python/console validation follow the
 sync. Setup leaves bytecode compilation to the first import in every execution
@@ -3379,10 +3380,11 @@ prefix for these verbs.
   the standard config layers. Every verb holds one ticket
   for its whole run: `make check` converges generation, repair and formatting inside
   the admitted check route, so the child `make` inherits the ticket. No recipe is ever
-  wrapped in a transient service or scope launcher: doing it is a grave offense (operator order
-  2026-12-08), so there is no cgroup scope, no `MemoryMax` and no `CPUQuota`; the
-  Make admission prelude exports `PYTHON_CPU_COUNT` with the verb's declared CPUs and
-  `u.Infra.process_cpus` reads it.
+  wrapped in a transient service or scope launcher. Doing it is a grave offense
+  under the operator order of 2026-12-08. There is no cgroup scope,
+  `MemoryMax` or `CPUQuota`. The Make admission prelude exports
+  `PYTHON_CPU_COUNT` with the verb's declared CPUs, and `u.Infra.process_cpus`
+  reads it.
 - `u.Infra.pool_width`, `u.Infra.bounded_pool` and `u.Infra.worker_share` are the only
   owners of worker pools and CPU counts (rule `ban-unbounded-pool`, which covers
   `src/`, `tests/` and `scripts/`). A width declared elsewhere is only a request: the

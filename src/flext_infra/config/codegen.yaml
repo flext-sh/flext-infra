@@ -304,13 +304,11 @@ Infra:
       # (mappings merge). Remove an entry once its fix ages past the cooldown.
       dependency_cooldown_exceptions:
         soupsieve: GHSA-mmhr-3c5m-f64f
-      # Copy keeps each environment's package inodes independent of the uv cache.
-      # uv clone may fall back to hardlinks, so another install can change
-      # nlink/ctime during an authenticated read. Copy previously duplicated
-      # about 1 GB per environment, twice per upg, on the shared btrfs cache
-      # and exceeded setup's bound under load (flext-r3rs4). Keep the cache
-      # and existing bounds; qualify the copy cost through native setup.
-      uv_link_mode: copy
+      # Operator decision 2026-12-13 adopts clone for the shared btrfs cache.
+      # Reflinks avoid copying the package closure. On filesystems without
+      # reflinks uv can fall back to hardlinks, so inode isolation is not
+      # guaranteed by this mode. Existing environments change only on sync.
+      uv_link_mode: clone
       editable_sources: {}
       uv_environments: [ "sys_platform == 'linux'", "sys_platform == 'darwin'" ]
       # Security floors become [tool.uv] constraint-dependencies in every
