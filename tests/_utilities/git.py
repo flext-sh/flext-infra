@@ -6,9 +6,12 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import atexit
+import shutil
+import tempfile
 import venv
 from collections.abc import Mapping, Sequence
-from functools import cache
+from functools import cache, partial
 from pathlib import Path
 
 from flext_infra import u
@@ -248,6 +251,30 @@ class TestsFlextInfraUtilitiesGit:
         tm.that(identity.head_oid is None, eq=True)
 
     @staticmethod
+    @cache
+    def _git_skeleton() -> Path:
+        """Build one initialized Git skeleton reused by every fixture repository.
+
+        Returns:
+            The resulting ``Path``.
+
+        """
+        root = Path(tempfile.mkdtemp(prefix="flext-git-skeleton-"))
+        atexit.register(partial(shutil.rmtree, root, ignore_errors=True))
+        bootstrap = TestsFlextInfraUtilitiesGit.git_bootstrap
+        bootstrap(root, ("init", "-b", c.Infra.GIT_MAIN))
+        # A throwaway fixture repository pays no durability or housekeeping.
+        for key, value in (
+            ("core.fsync", "none"),
+            ("gc.auto", "0"),
+            ("maintenance.auto", "false"),
+        ):
+            bootstrap(root, ("config", key, value))
+        bootstrap(root, ("config", "user.email", "tests@flext.local"))
+        bootstrap(root, ("config", "user.name", "Flext Tests"))
+        return root
+
+    @staticmethod
     def initialize_git_repo(repo_root: Path, origin_url: str | None = None) -> None:
         """Initialize and commit a deterministic Git fixture.
 
@@ -268,16 +295,26 @@ class TestsFlextInfraUtilitiesGit:
         """
         baseline_branch = TestsFlextInfraUtilitiesProjectFixture.provider_branch()
         bootstrap = TestsFlextInfraUtilitiesGit.git_bootstrap
-        bootstrap(repo_root, ("init", "-b", c.Infra.GIT_MAIN))
-        # A throwaway fixture repository pays no durability or housekeeping.
-        for key, value in (
-            ("core.fsync", "none"),
-            ("gc.auto", "0"),
-            ("maintenance.auto", "false"),
-        ):
-            bootstrap(repo_root, ("config", key, value))
-        bootstrap(repo_root, ("config", "user.email", "tests@flext.local"))
-        bootstrap(repo_root, ("config", "user.name", "Flext Tests"))
+        git_dir = repo_root / c.Infra.GIT_DIR
+        if not git_dir.exists() and not git_dir.is_symlink():
+            repo_root.mkdir(parents=True, exist_ok=True)
+            shutil.copytree(
+                TestsFlextInfraUtilitiesGit._git_skeleton() / c.Infra.GIT_DIR,
+                git_dir,
+                symlinks=True,
+            )
+        else:
+            # An existing checkout keeps the same throwaway configuration;
+            # its .git may be an empty directory, so init makes it a real repo.
+            bootstrap(repo_root, ("init", "-b", c.Infra.GIT_MAIN))
+            for key, value in (
+                ("core.fsync", "none"),
+                ("gc.auto", "0"),
+                ("maintenance.auto", "false"),
+            ):
+                bootstrap(repo_root, ("config", key, value))
+            bootstrap(repo_root, ("config", "user.email", "tests@flext.local"))
+            bootstrap(repo_root, ("config", "user.name", "Flext Tests"))
         declared_origin = origin_url or str(repo_root)
         existing_origin = TestsFlextInfraUtilitiesGit._read_origin_url(
             repo_root,
