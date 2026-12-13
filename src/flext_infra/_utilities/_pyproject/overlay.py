@@ -449,6 +449,19 @@ class FlextInfraUtilitiesPyprojectOverlay:
         if document.failure:
             return r[str].from_failure(document)
         u.Cli.toml_sync_document_values(document.value, merged, prune=True)
+        for group in (str(c.Infra.DEV), c.Infra.DependencyGroup.CODEGEN):
+            custom = FlextInfraUtilitiesPyprojectRequirements.custom_dev_additions(
+                live_payload.value,
+                live,
+                group=group,
+            )
+            if custom.failure:
+                return r[str].from_failure(custom)
+            cls.sync_member_dev_provenance(
+                document.value,
+                custom=custom.value,
+                group=group,
+            )
         return r[str].ok(u.Cli.toml_dumps(document.value))
 
 
