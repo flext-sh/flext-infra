@@ -54,6 +54,8 @@ Infra:
   # before heavy work. Every worker pool derives its width from this block;
   # a width declared elsewhere (codegen.yaml, tooling.yaml) is only a request.
   execution_budget:
+    cpu_count: 2
+    nice_floor: 10
     memory_gib: 8
     max_parallel: 4
     # While the 1-minute load average per host CPU is above this ceiling the
