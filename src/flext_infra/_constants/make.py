@@ -139,6 +139,9 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
         f"v{GATE_ADMISSION_SCHEMA_VERSION}",
     )
     GATE_ADMISSION_QUEUE_LOCK: ClassVar[str] = "queue.lock"
+    # The host's single provisioning writer lock (generated Make `setup` and
+    # `upg`). The orphan sweep only deletes ticket liveness locks, never it.
+    GATE_ADMISSION_PROVISION_LOCK: ClassVar[str] = "provision.lock"
     GATE_ADMISSION_SEQUENCE_FILE: ClassVar[str] = "sequence"
     GATE_ADMISSION_TICKET_SUFFIX: ClassVar[str] = ".json"
     GATE_ADMISSION_WARNED_FILE: ClassVar[str] = "pressure-warned"
