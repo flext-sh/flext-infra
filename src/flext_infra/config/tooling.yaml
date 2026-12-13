@@ -104,6 +104,7 @@ Infra:
       - [ optional_dependencies_dev_groups, [ dev ] ]
       coverage.run:
       - [ source, [ src ] ]
+      - [ branch, true ]
       - [ omit, [ "*/dependency_injector/providers.pyx", "*/protocols.py", "*/_protocols/*" ] ]
       coverage.report:
       - [ show_missing, true ]
@@ -133,6 +134,7 @@ Infra:
       - [ testpaths, [ tests ] ]
       - [ minversion, "9.1.1" ]
       - [ python_classes, [ "Test*" ] ]
+      - [ empty_parameter_set_mark, fail_at_collect ]
       - [ filterwarnings, [ error ] ]
       - [ addopts, [ --benchmark-disable, --strict, --markdown-docs, --durations=10 ] ]
       - [ timeout, 20 ]
