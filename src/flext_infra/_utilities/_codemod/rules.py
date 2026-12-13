@@ -1443,11 +1443,7 @@ class FlextInfraUtilitiesCodemodRules(
                 c.Infra.CODEMOD_RULE_RELOCATION_KEY,
             ),
         })
-        if payload.failure:
-            return r[p.Infra.CodemodRule].from_failure(payload)
-        return r[p.Infra.CodemodRule].ok(
-            m.Infra.CodemodRule.model_validate_json(payload.value),
-        )
+        return payload.map(m.Infra.CodemodRule.model_validate_json)
 
     @classmethod
     def _parse_rules(

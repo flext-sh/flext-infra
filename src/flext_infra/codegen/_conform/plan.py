@@ -1487,7 +1487,7 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
     def _rendered_members(
         root: Path,
         workspace: p.Infra.WorkspaceSpec,
-    ) -> p.Result[m.Infra.WorkspaceSpec]:
+    ) -> p.Result[p.Infra.WorkspaceSpec]:
         """Give root projections each member's rendered package participation.
 
         The same generation writes every member's ``[build-system]``, so root

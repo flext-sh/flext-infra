@@ -8,7 +8,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraCli, check, config, gates
+from flext_infra import FlextInfraCli, config
+from flext_infra.check import FlextInfraWorkspaceChecker
+from flext_infra.gates import FlextInfraGates, FlextInfraGatesPyrefly
 from tests import c, m, p, tm, u
 
 if TYPE_CHECKING:
@@ -130,12 +132,12 @@ class TestsFlextInfraTypeGates:
     @c.Tests.MARK.parametrize(
         "gate_class",
         [
-            gates.FlextInfraGatesPyrefly,
+            FlextInfraGatesPyrefly,
         ],
     )
     def test_real_check_and_repair(
         checker_context: p.Infra.GateContext,
-        gate_class: type[gates.FlextInfraGates],
+        gate_class: type[FlextInfraGates],
     ) -> None:
         """Test real check and repair."""
         project = checker_context.repository_root
@@ -164,7 +166,7 @@ class TestsFlextInfraTypeGates:
         ("gate_class", "config_text"),
         [
             (
-                gates.FlextInfraGatesPyrefly,
+                FlextInfraGatesPyrefly,
                 (
                     '[tool.pyrefly]\nproject-includes = ["src"]\n'
                     '[tool.pyrefly.errors]\nbad-assignment = "warn"\n'
@@ -174,7 +176,7 @@ class TestsFlextInfraTypeGates:
     )
     def test_real_warning_is_red(
         real_python_package: Path,
-        gate_class: type[gates.FlextInfraGates],
+        gate_class: type[FlextInfraGates],
         config_text: str,
     ) -> None:
         """Test real warning is red."""
@@ -210,7 +212,7 @@ class TestsFlextInfraTypeGates:
         project = checker_context.repository_root
         pyproject = project / c.PYPROJECT_FILENAME
         reports = checker_context.reports_dir
-        gate = gates.FlextInfraGatesPyrefly(project)
+        gate = FlextInfraGatesPyrefly(project)
         first = gate.check(project, checker_context)
         tm.that(first.result.passed, truth=True, msg=first.raw_output)
         native_reports = tuple(reports.glob("*-pyrefly.json"))
@@ -234,12 +236,12 @@ class TestsFlextInfraTypeGates:
     @c.Tests.MARK.parametrize(
         "gate_class",
         [
-            gates.FlextInfraGatesPyrefly,
+            FlextInfraGatesPyrefly,
         ],
     )
     def test_explicit_files_keep_selected_scope(
         checker_context: p.Infra.GateContext,
-        gate_class: type[gates.FlextInfraGates],
+        gate_class: type[FlextInfraGates],
     ) -> None:
         """Test explicit files keep selected scope."""
         project = checker_context.repository_root
@@ -271,12 +273,12 @@ class TestsFlextInfraTypeGates:
     @c.Tests.MARK.parametrize(
         "gate_class",
         [
-            gates.FlextInfraGatesPyrefly,
+            FlextInfraGatesPyrefly,
         ],
     )
     def test_empty_source_is_not_passed(
         tmp_path: Path,
-        gate_class: type[gates.FlextInfraGates],
+        gate_class: type[FlextInfraGates],
     ) -> None:
         """A checker invoked without inputs never reads as a clean pass."""
         u.Tests.initialize_git_repo(tmp_path)
@@ -292,12 +294,12 @@ class TestsFlextInfraTypeGates:
     @staticmethod
     @c.Tests.MARK.parametrize(
         "gate_class",
-        [gates.FlextInfraGatesPyrefly],
+        [FlextInfraGatesPyrefly],
     )
     def test_python_analysis_gates_follow_detected_content(
         tmp_path: Path,
         real_python_package: Path,
-        gate_class: type[gates.FlextInfraGates],
+        gate_class: type[FlextInfraGates],
     ) -> None:
         """Detected Python content, not a pass receipt, selects the type gates."""
         tm.fail(
@@ -340,11 +342,11 @@ class TestsFlextInfraTypeGates:
         reports = real_python_package / ".reports"
 
         results = tm.ok(
-            check.FlextInfraWorkspaceChecker(
+            FlextInfraWorkspaceChecker(
                 repository_root=real_python_package.parent,
             ).run_projects(
                 [real_python_package.name],
-                [gates.FlextInfraGatesPyrefly.gate_id],
+                [FlextInfraGatesPyrefly.gate_id],
                 u.Tests.gate_context(real_python_package.parent, reports),
             ),
         )
@@ -354,4 +356,4 @@ class TestsFlextInfraTypeGates:
         markdown = report_path.read_text(
             encoding="utf-8",
         )
-        tm.that(markdown, lacks=f"- {gates.FlextInfraGatesPyrefly.gate_id}:")
+        tm.that(markdown, lacks=f"- {FlextInfraGatesPyrefly.gate_id}:")

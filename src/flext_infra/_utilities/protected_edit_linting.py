@@ -37,7 +37,10 @@ from flext_infra._utilities._git import (
     FlextInfraUtilitiesGitSemanticPaths,
     FlextInfraUtilitiesGitStateCheckpoint,
 )
-from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeModules
+from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeRuntime,
+    FlextInfraUtilitiesRopeRuntimeModules,
+)
 
 
 class FlextInfraUtilitiesProtectedEditLinting:
@@ -77,7 +80,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
         arguments = settings[0]
         try:
             FlextInfraUtilitiesRopeRuntimeModules.build_string_module(None, source)
-        except Exception as syntax_error:  # ruff: ignore[blind-except] - convert any rope parse failure to SyntaxError
+        except FlextInfraUtilitiesRopeRuntime.rope_syntax_errors() as syntax_error:
             raise SyntaxError(str(syntax_error)) from None
         if before_source is not None:
             return cls._normalize_edited_source(

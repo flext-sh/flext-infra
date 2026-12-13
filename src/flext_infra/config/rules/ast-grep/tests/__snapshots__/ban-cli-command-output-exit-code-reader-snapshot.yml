@@ -17,19 +17,19 @@ snapshots:
       style: secondary
       start: 0
       end: 98
-  "def check(command):\n    output = u.Cli.run_raw(command).unwrap()\n    return output.exit_code\n":
+  "def check(command):\n    output = u.Cli.run(command).unwrap()\n    return output.exit_code\n":
     labels:
     - source: output.exit_code
       style: primary
       start: 76
       end: 92
-    - source: output = u.Cli.run_raw(command).unwrap()
+    - source: output = u.Cli.run(command).unwrap()
       style: secondary
       start: 24
       end: 64
     - source: |-
         def check(command):
-            output = u.Cli.run_raw(command).unwrap()
+            output = u.Cli.run(command).unwrap()
             return output.exit_code
       style: secondary
       start: 0

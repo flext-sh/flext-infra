@@ -9,14 +9,16 @@ from __future__ import annotations
 from pathlib import Path
 
 from flext_infra import c, config, m, p, r
-from flext_infra._utilities import FlextInfraUtilitiesProcess
+from flext_infra._utilities import (
+    FlextInfraUtilitiesMiseBinary,
+    FlextInfraUtilitiesProcess,
+    FlextInfraUtilitiesProjectRoot,
+)
 from flext_infra._utilities._git import (
     FlextInfraUtilitiesGitMutationScope,
     FlextInfraUtilitiesGitSemanticRefs,
     FlextInfraUtilitiesGitWorktreeRoots,
 )
-from flext_infra._utilities.mise_binary import FlextInfraUtilitiesMiseBinary
-from flext_infra._utilities.project_root import FlextInfraUtilitiesProjectRoot
 
 
 class FlextInfraUtilitiesRuntimeOwner(FlextInfraUtilitiesProjectRoot):

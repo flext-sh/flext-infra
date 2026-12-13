@@ -8,7 +8,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraCli, transformers
+from flext_infra import FlextInfraCli
+from flext_infra.transformers import FlextInfraTransformersSemantic
 from tests import c, m, tm, u
 
 pytestmark = c.Tests.MARK.slow
@@ -226,7 +227,7 @@ class TestsFlextInfraTestAssertionCutover:
         u.Tests.provision_checkout(tmp_path)
         before = tm.ok(u.Cli.atomic_read_binary_file_state(path, required=True))
         tm.ok(
-            transformers.FlextInfraTransformersSemantic.publish_semantic_artifact_plans(
+            FlextInfraTransformersSemantic.publish_semantic_artifact_plans(
                 (
                     m.Infra.CodegenFilePlan(
                         project=tmp_path,

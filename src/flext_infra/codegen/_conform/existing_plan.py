@@ -717,12 +717,17 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         if managed.failure:
             return r[Sequence[p.Infra.CodegenFilePlan]].from_failure(managed)
         tooling = render_inputs.tooling_runtime
+        planned_inputs = render_inputs
         if contract.pyproject:
             try:
-                render_inputs.tooling_runtime = self.planned_source_tooling(
-                    render_inputs,
-                    [*initializers, *managed.value, *custom],
-                    source_project=source_project,
+                planned_inputs = render_inputs.model_copy(
+                    update={
+                        "tooling_runtime": self.planned_source_tooling(
+                            render_inputs,
+                            [*initializers, *managed.value, *custom],
+                            source_project=source_project,
+                        ),
+                    }
                 )
             except u.Infra.rope_unresolved_error_types() as exception:
                 notes = tuple(getattr(exception, "__notes__", ()))
@@ -730,13 +735,14 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
                     f"planned-source tooling derivation failed for "
                     f"{render_inputs.target.root}: "
                     f"{type(exception).__name__}: {exception}; notes={notes}",
+                    exception=exception,
                 )
         templates = (
             self._plan_existing_templates(
-                render_inputs=render_inputs,
+                render_inputs=planned_inputs,
                 contract=contract,
             )
-            if render_inputs.tooling_runtime is not tooling
+            if planned_inputs.tooling_runtime is not tooling
             else managed
         )
         if templates.failure:

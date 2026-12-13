@@ -23,7 +23,7 @@ class TestsFlextInfraCustomHandlerPolicyIsProfileAware:
         no_overrides: t.JsonDict = {}
         payload["custom_handler_profile_overrides"] = no_overrides
         make = m.Infra.MakeSpec.model_validate(payload)
-        policies: Mapping[str, m.Infra.CustomHandlerPolicy] = (
+        policies: Mapping[str, p.Infra.CustomHandlerPolicy] = (
             make.custom_handler_policies
         )
         tm.that(policies, empty=False)
