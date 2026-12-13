@@ -134,21 +134,20 @@ class TestsFlextInfraApiAliasCutover:
             )
         for path, source in updated.items():
             path.write_text(source, encoding=c.DEFAULT_ENCODING)
-        outcome = tm.ok(
-            u.Cli.run((
-                sys.executable,
-                "-c",
-                (
-                    f"import sys; sys.path.insert(0, {str(owner.parent.parent)!r}); "
-                    f"from {owner.parent.name} import FlextSampleService; "
-                    f"from {owner.parent.name}.consumer import Consumer; "
-                    "from pathlib import Path; "
-                    f"service = Consumer(repository_root={str(root)!r}); "
-                    f"assert service.repository_root == Path({str(root)!r}); "
-                    "assert service.delayed() is FlextSampleService"
-                ),
-            ))
+        command = (
+            sys.executable,
+            "-c",
+            (
+                f"import sys; sys.path.insert(0, {str(owner.parent.parent)!r}); "
+                f"from {owner.parent.name} import FlextSampleService; "
+                f"from {owner.parent.name}.consumer import Consumer; "
+                "from pathlib import Path; "
+                f"service = Consumer(repository_root={str(root)!r}); "
+                f"assert service.repository_root == Path({str(root)!r}); "
+                "assert service.delayed() is FlextSampleService"
+            ),
         )
+        outcome = tm.ok(u.Cli.run(command, m.Cli.RunRequest(check=False)))
         tm.ok(u.Cli.process_succeeded(outcome.outcome))
 
     @staticmethod

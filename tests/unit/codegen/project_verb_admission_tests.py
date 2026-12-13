@@ -13,7 +13,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from flext_infra import config
-from tests import c, m, t, tm, u
+from tests import c, m, p, t, tm, u
 
 pytestmark = c.Tests.MARK.slow
 
@@ -26,7 +26,7 @@ class TestsFlextInfraCodegenProjectVerbAdmission:
     @staticmethod
     def _declare(
         tmp_path: Path,
-        extra_verbs: tuple[m.Infra.MakeVerbSpec, ...],
+        extra_verbs: tuple[p.Infra.MakeVerbSpec, ...],
         overrides: t.JsonMapping,
     ) -> Path:
         """Write one project layer declaring verbs and admission overrides.
@@ -62,6 +62,7 @@ class TestsFlextInfraCodegenProjectVerbAdmission:
         return root
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_canonical_verb_override_merges_over_library_overrides(
         tmp_path: Path,
     ) -> None:
@@ -76,6 +77,7 @@ class TestsFlextInfraCodegenProjectVerbAdmission:
         tm.that(limits.max_processes, eq=library.max_processes)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_project_verb_override_renders_its_admission_block(
         tmp_path: Path,
     ) -> None:
@@ -103,6 +105,7 @@ class TestsFlextInfraCodegenProjectVerbAdmission:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_unknown_verb_override_fails_loud(tmp_path: Path) -> None:
         """An override naming no canonical or project verb is refused."""
         root = TestsFlextInfraCodegenProjectVerbAdmission._declare(
@@ -114,6 +117,7 @@ class TestsFlextInfraCodegenProjectVerbAdmission:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_workers_beyond_the_law_fail_loud(tmp_path: Path) -> None:
         """No verb override may size more workers than the execution budget."""
         root = TestsFlextInfraCodegenProjectVerbAdmission._declare(
@@ -128,6 +132,7 @@ class TestsFlextInfraCodegenProjectVerbAdmission:
         tm.fail(u.Infra.load_codegen_inputs(root), has="max_processes")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_tracked_project_layer_cannot_declare_the_load_gate(
         tmp_path: Path,
     ) -> None:
@@ -156,6 +161,7 @@ class TestsFlextInfraCodegenProjectVerbAdmission:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("gate", "published", "exported"),
         [
@@ -196,6 +202,7 @@ class TestsFlextInfraCodegenProjectVerbAdmission:
         tm.that(declared in process.stdout, eq=exported)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("verb", [c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL])
     def test_ci_check_custom_handler_requires_native_wrapper(
         tmp_path: Path,
@@ -226,3 +233,38 @@ class TestsFlextInfraCodegenProjectVerbAdmission:
             has=f"Approval stage _custom-{verb} must chain _builtin-{verb}",
         )
         tm.that(process.stdout, lacks="CUSTOM_REPLACEMENT_RAN")
+
+    @staticmethod
+    @c.Tests.MARK.slow
+    def test_ci_setup_custom_handler_is_refused_as_never_dispatched(
+        tmp_path: Path,
+    ) -> None:
+        """Setup renders no builtin handler, so a custom one is refused in CI.
+
+        Setup provisions through its own recipe and dispatches only its
+        pre-/post- hooks: a ``_custom-setup`` can neither chain a builtin nor
+        run, even when it names ``_builtin-setup``.
+        """
+        root, _ = u.Tests.render_make_environment(
+            tmp_path,
+            c.Infra.MakeProfile.STANDALONE,
+        )
+        make = config.Infra.codegen.make
+        tm.ok(
+            u.Cli.atomic_write_text_file(
+                root / make.custom_handler_policy.filename,
+                "_custom-setup:\n\t@$(MAKE) _builtin-setup\n",
+            ),
+        )
+        process = tm.ok(
+            u.Tests.run_isolated_make(
+                ["--no-print-directory", "help"],
+                cwd=root,
+                env={make.ci.variable: make.ci.value},
+            )
+        )
+        tm.that(u.Cli.process_succeeded(process.outcome), eq=False)
+        tm.that(
+            process.stderr,
+            has="Approval stage _custom-setup is never dispatched",
+        )

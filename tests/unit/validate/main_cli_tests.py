@@ -8,8 +8,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import pytest
-
 from flext_infra import FlextInfraCli
 from tests import c, t, tm, u
 
@@ -42,7 +40,7 @@ class TestsFlextInfraValidateCli:
         """Test stub validate help returns zero."""
         tm.that(FlextInfraCli.infra_main(["validate", "stub-validate", "--help"]), eq=0)
 
-    @pytest.fixture
+    @u.Tests.fixture
     @staticmethod
     def namespace_project(tmp_path: Path) -> Path:
         """Create a package project whose own catalog declares one rule.

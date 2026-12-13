@@ -9,8 +9,13 @@ from __future__ import annotations
 import sys
 from typing import TYPE_CHECKING
 
-from flext_infra import check, config
+from flext_infra import config
+from flext_infra.check import FlextInfraWorkspaceChecker
 from tests import c, m, tm, u
+
+# Real check-pipeline work dominates this module; measured up to 7.54 s at
+# load5 38 against the 2 s ordinary budget (flext-0eqr6).
+pytestmark = c.Tests.MARK.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -20,6 +25,7 @@ class TestsFlextInfraCheckReportProgress:
     """Observe real native receipts and interrupted aggregate reports."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("include_security", [False, True])
     def test_failed_prerequisite_keeps_only_applicable_gates_pending(
         tmp_path: Path,
@@ -43,7 +49,7 @@ class TestsFlextInfraCheckReportProgress:
 
         with u.Tests.env_vars_context({c.Infra.CUBIC_API_KEY_ENV: ""}):
             summary = tm.ok(
-                check.FlextInfraWorkspaceChecker(
+                FlextInfraWorkspaceChecker(
                     repository_root=project,
                 ).run_projects_report(
                     projects=(
@@ -295,7 +301,7 @@ class TestsFlextInfraCheckReportProgress:
         reports = root / "reports"
 
         summary = tm.ok(
-            check.FlextInfraWorkspaceChecker(
+            FlextInfraWorkspaceChecker(
                 repository_root=root,
             ).run_projects_report(
                 projects=tuple(

@@ -52,7 +52,7 @@ class FlextInfraModelsSonarcloud:
             FlextInfraModelsSonarcloud.SonarcloudIssueFieldValue,
             ...,
         ] = m.Field(
-            (),
+            default=(),
             validation_alias="fieldValues",
             serialization_alias="fieldValues",
             description="PROPERTY_SET entries",

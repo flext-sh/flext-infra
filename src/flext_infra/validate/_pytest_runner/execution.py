@@ -139,7 +139,7 @@ class FlextInfraPytestRunnerExecution(
         self,
         command: tuple[str, ...],
         stdout_file: Path,
-        options: m.Cli.ProcessOptions,
+        options: p.Cli.ProcessOptions,
         *,
         output: Path,
         selection_manifest: Path | None,

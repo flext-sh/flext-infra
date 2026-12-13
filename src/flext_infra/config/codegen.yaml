@@ -339,7 +339,7 @@ Infra:
       # override-dependencies bind only this project's own resolution, never
       # the metadata an installer of this distribution resolves.
       uv_override_dependencies:
-      - rope @ git+https://github.com/marlon-costa-dc/rope.git@29730e558b185e4db44216ba43f0270547906e8b
+      - rope @ git+https://github.com/marlon-costa-dc/rope.git@fcfb49b1506c81e28635576017a9733a4b884b8d
       # Moving selectors consumed by generated .mise.toml and CI. Only
       # `make upg` resolves them to the newest release and writes mise.lock;
       # setup installs exactly what the committed lock pins, and only these
@@ -650,7 +650,8 @@ Infra:
     # Nothing here catalogs organizations, and nothing resolves a provider by
     # matching a Git origin against configured rows.
     branch_policy:
-      # Pushes to these branches trigger the generated CI workflow. The renderer
+      # Pull requests into these branches trigger the generated CI workflow;
+      # their pushes run no CI (operator, 2026-12-06). The renderer
       # adds the repository's own integration branch to this list; it never
       # hardcodes a fleet branch name.
       ci_trigger_branches:
@@ -768,24 +769,31 @@ Infra:
       # recipe's Python worker pools and is bounded by
       # execution_budget.max_parallel. overrides declares an explicit exception
       # per public verb.
-      # Operator order 2026-12-08: no recipe is ever wrapped in
-      # `systemd-run --user`; doing it is a grave offense, so there is no
+      # Operator order 2026-12-08: no recipe is ever wrapped in a transient
+      # service or scope launcher; doing it is a grave offense, so there is no
       # cgroup scope, no MemoryMax and no CPUQuota here.
       admission:
         # Operator 2026-11-19 (flext-lgbai): every real checkout keeps the
         # wait; only the test fabric renders fixture projects with false.
         host_load_gate: true
-        max_processes: 2
+        # Operator order 2026-12-13: one process per run; uv and Mise run
+        # serially too (Makefile.j2 host admission section).
+        max_processes: 1
         # Operator 2026-12-10: the queue waits on pressure, nothing refuses.
         pressure_file: ai-hub/host-pressure.json
+        # ADR-032 amendment 2026-12-11 item 3: the generated commit hook passes
+        # variable=value to each of its rows, so its commit-stage check and
+        # tests admit in the interactive class; every other caller is batch.
+        hook_admission:
+          variable: FLEXT_GATE_ADMISSION_CLASS
+          value: interactive
       common_arguments: [ HELP, OPTIONS ]
       examples_timeout_seconds: 120
       # Setup clones absent gitlinks submodule_jobs at a time and gives each
-      # wave of concurrent clones submodule_timeout_seconds. Operator order
-      # 2026-12-05 (host load fix, flext-43pl9): no run exceeds parallelism 4
-      # and each recipe holds 2 CPUs, so clones run 2 at a time.
+      # clone submodule_timeout_seconds. Operator order 2026-12-13 revokes the
+      # 2026-12-05 width of 2: provisioning runs serially.
       submodule_timeout_seconds: 120
-      submodule_jobs: 2
+      submodule_jobs: 1
       # Ruff is the formatting and autofix rule. Every ruff invocation uses
       # --preview (tracker memory
       # operator-ruling-2026-10-09-authority-confirmation-0122, item 1).
@@ -835,8 +843,6 @@ Infra:
         reports_directory: .reports/tests
         config_receipts_directory: .testmondata-config
         config_insensitive_executables: [ git ]
-      ruff_cache:
-        external_storage_directory: flext/infra/ruff
       # Public verbs execute their declared operation without mode selectors.
       native_environment_unset:
       - MISE_PYTHON_UV_VENV_AUTO
@@ -963,16 +969,24 @@ Infra:
       - { verb: tests, contexts: [ local ] }
       - { verb: build, contexts: [ local ] }
       bootstrap_bin_dir: .bin
-      # Artifacts `make clean` removes. Read by Makefile.j2 for the cache
-      # sweep and the root-level directory/file lists.
+      # Artifacts `make clean` removes, declared once for every project:
+      # cache directory names anywhere in the tree, root-only directories and
+      # files, and trace/profile filename globs. CHECK=1 reports the selection
+      # without removing anything.
       clean:
         cache_dirs:
         - __pycache__
         - .pytest_cache
         - .ruff_cache
         - .pyrefly_cache
+        - .mypy_cache
         - .benchmarks
         - .hypothesis
+        # Incremental analysis state CI carries between runs: restored by
+        # prefix and saved after every green run (Pyrefly here, Testmon from
+        # testmon_cache), apart from the lock-keyed tool cache.
+        analysis_cache_dirs:
+        - .pyrefly_cache
         root_dirs:
         - build
         - dist
@@ -1010,9 +1024,10 @@ Infra:
       verbs:
       - name: setup
         description: Install from the frozen locks, synchronize the physical environment and configure local integrations. For editable FLEXT distributions, set FLEXT to the workspace that provides them. This option is local only.
-        arguments: [ FLEXT, RECREATE ]
+        arguments: [ FLEXT ]
       - name: upg
-        description: Resolve declared dependency and tool updates and publish their resolution metadata and locks.
+        description: Resolve declared dependency and tool updates and publish their resolution metadata and locks. Set UPG_PACKAGES to space-separated distribution names to upgrade only those packages.
+        arguments: [ UPG_PACKAGES ]
       - name: mod
         arguments: [ LAWS, RULES ]
         description: Refactor declared source structure through the shared pipeline and publish the complete coherent change; LAWS (ENFORCE ids) or RULES (rule ids) diagnose or repair one law (ADR-028 Decision 18 item 2).
@@ -1036,7 +1051,8 @@ Infra:
       - name: build
         description: Build local distribution and documentation artifacts without publishing them.
       - name: clean
-        description: Remove only declared disposable resources owned by the selected target.
+        arguments: [ CHECK ]
+        description: Remove only declared disposable resources owned by the selected target; CHECK=1 reports the selection without removing.
       custom_handler_profile_overrides: {}
       # Every declared built-in and project checking gate is active in
       # make check (tracker memory operator-ruling-2026-10-09-gate-baseline-0122);
@@ -2403,6 +2419,13 @@ Infra:
             policy: full
         # The pull-request title guard owns `edited` in its own workflow, so a
         # title edit never cancels CI (ci.yml listens to no edits).
+        # Manual Actions cache maintenance (report, prune, purge).
+        .github/workflows/cache-maintenance.yml:
+          source: base/.github/workflows/cache-maintenance.yml.j2
+          profiles: [ workspace, standalone ]
+          ownership:
+            owner: codegen
+            policy: full
         .github/workflows/release-plan.yml:
           source: base/.github/workflows/release-plan.yml.j2
           requires_release_protocol: true

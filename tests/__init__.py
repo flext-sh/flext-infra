@@ -18,6 +18,7 @@ if TYPE_CHECKING:
         FlextInfra,
         FlextInfraCli,
         FlextInfraConfig,
+        FlextInfraConfigMakeContract,
         FlextInfraConstants,
         FlextInfraFlextInfraConfig,
         FlextInfraFlextInfraConform,
@@ -32,6 +33,7 @@ if TYPE_CHECKING:
         FlextInfraPytestProfile,
         FlextInfraServiceBase,
         FlextInfraSettings,
+        FlextInfraSyntaxTree,
         FlextInfraTypes,
         FlextInfraUtilities,
         FlextInfraVersion,
@@ -42,6 +44,7 @@ if TYPE_CHECKING:
         h,
         infra,
         r,
+        s,
         settings,
         x,
     )
@@ -85,6 +88,7 @@ if TYPE_CHECKING:
     )
     from flext_infra.codemod.loop import (
         FlextInfraCodemodLoopPhaseAccessorRename,
+        FlextInfraCodemodLoopPhaseCliRuntimeMigration,
         FlextInfraCodemodLoopPhaseDuplicateApply,
         FlextInfraCodemodLoopPhaseFacadeComponents,
         FlextInfraCodemodLoopPhaseImportNormalization,
@@ -143,7 +147,6 @@ if TYPE_CHECKING:
         FlextInfraGatesPydanticCensus,
         FlextInfraGatesPyrefly,
         FlextInfraGatesRuffFormat,
-        FlextInfraGatesRuffGate,
         FlextInfraGatesRuffLint,
         FlextInfraGatesRuntimeIntegrity,
         FlextInfraGatesScanner,
@@ -228,7 +231,7 @@ if TYPE_CHECKING:
         FlextInfraWorkspacePropagation,
         FlextInfraWorkspaceSetupIntegration,
     )
-    from tests.base import TestsFlextInfraServiceBase, s
+    from tests.base import TestsFlextInfraServiceBase
     from tests.constants import TestsFlextInfraConstants, c
     from tests.models import TestsFlextInfraModels, m
     from tests.protocols import TestsFlextInfraProtocols, p
@@ -268,6 +271,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraCodemodDuplicateApply": "flext_infra.codemod",
     "FlextInfraCodemodExtract": "flext_infra.codemod",
     "FlextInfraCodemodLoopPhaseAccessorRename": "flext_infra.codemod.loop",
+    "FlextInfraCodemodLoopPhaseCliRuntimeMigration": "flext_infra.codemod.loop",
     "FlextInfraCodemodLoopPhaseDuplicateApply": "flext_infra.codemod.loop",
     "FlextInfraCodemodLoopPhaseFacadeComponents": "flext_infra.codemod.loop",
     "FlextInfraCodemodLoopPhaseImportNormalization": "flext_infra.codemod.loop",
@@ -278,6 +282,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraCodemodSnapshotRefresh": "flext_infra.codemod",
     "FlextInfraConfig": "flext_infra",
     "FlextInfraConfigFixer": "flext_infra.deps",
+    "FlextInfraConfigMakeContract": "flext_infra",
     "FlextInfraConsolidateGroupsPhase": "flext_infra.deps.phases",
     "FlextInfraConstants": "flext_infra",
     "FlextInfraCooldownAdmission": "flext_infra.deps",
@@ -326,7 +331,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraGatesPydanticCensus": "flext_infra.gates",
     "FlextInfraGatesPyrefly": "flext_infra.gates",
     "FlextInfraGatesRuffFormat": "flext_infra.gates",
-    "FlextInfraGatesRuffGate": "flext_infra.gates",
     "FlextInfraGatesRuffLint": "flext_infra.gates",
     "FlextInfraGatesRuntimeIntegrity": "flext_infra.gates",
     "FlextInfraGatesScanner": "flext_infra.gates",
@@ -380,6 +384,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraSkillValidator": "flext_infra.validate",
     "FlextInfraStagedPackage": "flext_infra.codegen",
     "FlextInfraStubSupplyChain": "flext_infra.validate",
+    "FlextInfraSyntaxTree": "flext_infra",
     "FlextInfraTestmonDbInspector": "flext_infra.validate",
     "FlextInfraTextPatternScanner": "flext_infra.validate",
     "FlextInfraToolTablesPhase": "flext_infra.deps.phases",
@@ -426,7 +431,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "m": ".models",
     "p": ".protocols",
     "r": "flext_infra",
-    "s": ".base",
+    "s": "flext_infra",
     "settings": "flext_infra",
     "t": ".typings",
     "td": "flext_tests",
@@ -468,6 +473,7 @@ __all__ = (
     "FlextInfraCodemodDuplicateApply",
     "FlextInfraCodemodExtract",
     "FlextInfraCodemodLoopPhaseAccessorRename",
+    "FlextInfraCodemodLoopPhaseCliRuntimeMigration",
     "FlextInfraCodemodLoopPhaseDuplicateApply",
     "FlextInfraCodemodLoopPhaseFacadeComponents",
     "FlextInfraCodemodLoopPhaseImportNormalization",
@@ -478,6 +484,7 @@ __all__ = (
     "FlextInfraCodemodSnapshotRefresh",
     "FlextInfraConfig",
     "FlextInfraConfigFixer",
+    "FlextInfraConfigMakeContract",
     "FlextInfraConsolidateGroupsPhase",
     "FlextInfraConstants",
     "FlextInfraCooldownAdmission",
@@ -526,7 +533,6 @@ __all__ = (
     "FlextInfraGatesPydanticCensus",
     "FlextInfraGatesPyrefly",
     "FlextInfraGatesRuffFormat",
-    "FlextInfraGatesRuffGate",
     "FlextInfraGatesRuffLint",
     "FlextInfraGatesRuntimeIntegrity",
     "FlextInfraGatesScanner",
@@ -580,6 +586,7 @@ __all__ = (
     "FlextInfraSkillValidator",
     "FlextInfraStagedPackage",
     "FlextInfraStubSupplyChain",
+    "FlextInfraSyntaxTree",
     "FlextInfraTestmonDbInspector",
     "FlextInfraTextPatternScanner",
     "FlextInfraToolTablesPhase",

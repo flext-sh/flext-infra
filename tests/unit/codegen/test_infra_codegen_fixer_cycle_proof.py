@@ -82,6 +82,7 @@ class TestsFlextInfraCodegenFixerCycleProof:
     """Behavior contract for the fixer's cycle proof and import rebinding."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_missing_repository_propagates_discovery_failure(tmp_path: Path) -> None:
         """A missing repository cannot produce a successful empty fix report."""
         missing = tmp_path / "missing"
@@ -187,6 +188,7 @@ class TestsFlextInfraCodegenFixerCycleProof:
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_package_root_import_preserves_foreign_package_identity(
         tmp_path: Path,
     ) -> None:

@@ -31,6 +31,7 @@ class TestsFlextInfraMiseToolchainProof:
     CHECKSUM = "sha256:00"
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_configuration_contracts_preserve_coercion_bytes_and_immutability() -> None:
         """Shared policy keeps schema coercion without trimming rendered payloads."""
         text = "  preserved payload\n"
@@ -105,6 +106,7 @@ class TestsFlextInfraMiseToolchainProof:
         return version
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_setup_proof_requires_the_declared_runtime_lint_tools(cls) -> None:
         """The real setup proof validates the lint inventory in its own runtime."""
         root = cls._repository_root()
@@ -116,6 +118,7 @@ class TestsFlextInfraMiseToolchainProof:
         )
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_uv_binary_belongs_to_its_declared_mise_installation(cls) -> None:
         """A bundled executable from another tool cannot own UV resolution."""
         root = cls._repository_root()
@@ -142,6 +145,7 @@ class TestsFlextInfraMiseToolchainProof:
         )
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_public_proof_uses_the_owner_under_an_inherited_ceiling(
         cls, tmp_path: Path
     ) -> None:
@@ -270,6 +274,7 @@ class TestsFlextInfraMiseToolchainProof:
         )
         return result.error if result.failure else None
 
+    @c.Tests.MARK.slow
     def test_contained_binary_reporting_the_lock_version_is_proven(
         self,
         tmp_path: Path,
@@ -290,6 +295,7 @@ class TestsFlextInfraMiseToolchainProof:
 
         tm.that(tm.ok(result), has=self.CHECKSUM)
 
+    @c.Tests.MARK.slow
     def test_binary_escaping_its_install_root_fails(self, tmp_path: Path) -> None:
         """A bin link into a foreign tree (the bun walk-up shape) fails."""
         root = tmp_path / "installs" / self.TOOL / self._native_version()
@@ -300,6 +306,7 @@ class TestsFlextInfraMiseToolchainProof:
 
         tm.that(self._prove(root, link) or "", has="outside its install root")
 
+    @c.Tests.MARK.slow
     def test_version_mismatch_fails(self, tmp_path: Path) -> None:
         """A contained binary reporting another release fails."""
         root = tmp_path / "installs" / self.TOOL / self._native_version()
@@ -311,6 +318,7 @@ class TestsFlextInfraMiseToolchainProof:
             has="does not report the locked",
         )
 
+    @c.Tests.MARK.slow
     def test_proof_reports_defects_in_order(self, tmp_path: Path) -> None:
         """Lock identity precedes containment, which precedes the version."""
         version = self._native_version()
@@ -336,6 +344,7 @@ class TestsFlextInfraMiseToolchainProof:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_toolchain_rejects_an_npm_selector_at_load() -> None:
         """The fleet toolchain has no npm backend: an npm: tool is refused."""
         toolchain = config.Infra.codegen.toolchain
@@ -362,6 +371,7 @@ class TestsFlextInfraMiseToolchainProof:
             })
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_declared_toolchain_carries_no_npm_tool() -> None:
         """Every loaded tool key is a native, checksum-locked selector."""
         keys = config.Infra.codegen.toolchain.tool_keys.values()
@@ -369,6 +379,7 @@ class TestsFlextInfraMiseToolchainProof:
         tm.that([key for key in keys if key.startswith("npm:")], eq=[])
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_generation_retires_the_prettier_projections(tmp_path: Path) -> None:
         """Generated .prettierrc/.prettierignore retire; a hand-owned one stays."""
         evidence = {

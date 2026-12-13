@@ -14,6 +14,7 @@ from pathlib import Path
 from flext_cli import u
 
 from flext_infra import c, config, m, p, r, t
+from flext_infra._utilities import FlextInfraUtilitiesProcess
 
 
 class FlextInfraUtilitiesMiseBinary:
@@ -145,9 +146,7 @@ class FlextInfraUtilitiesMiseBinary:
             owner_root,
             selector,
         )
-        if requested.failure:
-            return r[bool].from_failure(requested)
-        return r[bool].ok(bool(requested.value))
+        return requested.map(bool)
 
     @staticmethod
     def managed_mise_process_options(runtime_root: Path) -> m.Cli.ProcessOptions:
@@ -338,7 +337,7 @@ class FlextInfraUtilitiesMiseBinary:
 
         """
         binary = binary.resolve(strict=True)
-        identity = u.Cli.run(
+        identity = FlextInfraUtilitiesProcess.native_probe(
             (str(binary), "--version"),
             m.Cli.RunRequest(
                 check=False,
@@ -350,8 +349,6 @@ class FlextInfraUtilitiesMiseBinary:
         if identity.failure:
             return r[Path].from_failure(identity)
         output = identity.value
-        if not u.Cli.process_succeeded(output.outcome) or output.stderr.strip():
-            return r[Path].fail(output.stderr or output.stdout)
         if output.stdout.split()[:1] != [pinned]:
             return r[Path].fail(
                 f"Mise reader {binary} differs from lock: expected={pinned} "
@@ -374,7 +371,7 @@ class FlextInfraUtilitiesMiseBinary:
                 env={c.Infra.MISE_CEILING_PATHS: str(owner_root.parent)},
             )
         )
-        located = u.Cli.run(
+        located = FlextInfraUtilitiesProcess.native_probe(
             (str(reader), "-C", str(owner_root), "which", name),
             m.Cli.RunRequest.model_validate({
                 **dict(launch),
@@ -385,11 +382,6 @@ class FlextInfraUtilitiesMiseBinary:
         )
         if located.failure:
             return r[Path].from_failure(located)
-        if (
-            not u.Cli.process_succeeded(located.value.outcome)
-            or located.value.stderr.strip()
-        ):
-            return r[Path].fail(located.value.stderr or located.value.stdout)
         binary = Path(located.value.stdout.strip())
         if not binary.is_absolute() or not binary.is_file():
             return r[Path].fail(f"managed executable is not an absolute file: {binary}")
@@ -528,7 +520,9 @@ class FlextInfraUtilitiesMiseBinary:
             return None
         pinned = entry.get("version")
         specifiers = entry.get("specifiers", ())
-        if not isinstance(pinned, str) or not isinstance(specifiers, (list, tuple)):
+        if not isinstance(pinned, str) or not isinstance(
+            specifiers, c.SEQUENCE_PAIR_TYPES
+        ):
             return None
         return pinned, specifiers
 

@@ -20,7 +20,7 @@ from pathlib import Path
 import pytest
 
 from flext_infra import config
-from tests import c, t, tm, u
+from tests import c, p, t, tm, u
 
 pytestmark = c.Tests.MARK.slow
 
@@ -46,6 +46,7 @@ class TestsFlextInfraFacadeMemberConstraints:
     PACKAGE: str = "flext_core"
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_namespace_ancestor_keeps_publisher_and_member_owner(
         tmp_path: Path,
     ) -> None:
@@ -100,126 +101,116 @@ class TestsFlextInfraFacadeMemberConstraints:
             )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("core_project", ["flext_cli"], indirect=True)
-    def test_lazy_facade_import_keeps_source_kind(core_project: Path) -> None:
-        """Classify a real lazy export through its declared source class."""
-        with u.Infra.codemod_workspace_snapshot(core_project) as snapshot:
-            resolver_factory = u.Infra.source_member_resolver_factory(
-                snapshot.engine, sources={}
-            )
-            module = u.Infra.require_semantic_module(
-                snapshot.engine.get_module("flext_cli.utilities")
-            )
-            binding = module.get_attributes()["FlextCliUtilitiesAtomicFileCleanup"]
-            tm.that(
-                u.Infra.facade_member_kind(
-                    binding,
-                    resolver_factory=resolver_factory,
-                    source_project=snapshot.engine,
-                ),
-                eq=c.Infra.FacadeMemberKind.TYPE,
-            )
-            tm.that(
-                u.Infra.facade_member_owner(
-                    binding,
-                    resolver_factory=resolver_factory,
-                    source_project=snapshot.engine,
-                ),
-                eq="t",
-            )
-
-    @classmethod
-    def test_binary_stub_exception_keeps_source_kind(cls, core_project: Path) -> None:
-        """Use the installed Pydantic core stub, not the binary's unknown Rope type."""
-        with u.Infra.codemod_workspace_snapshot(core_project) as snapshot:
-            resolver_factory = u.Infra.source_member_resolver_factory(
-                snapshot.engine, sources={}
-            )
-            module = u.Infra.require_semantic_module(
-                snapshot.engine.get_module("flext_core._constants.pydantic")
-            )
-            owner = module.get_attributes()["FlextConstantsPydantic"].get_object()
-            binding = owner.get_attributes()["ValidationError"]
-            tm.that(
-                u.Infra.facade_member_kind(
-                    binding,
-                    resolver_factory=resolver_factory,
-                    source_project=snapshot.engine,
-                ),
-                eq=c.Infra.FacadeMemberKind.EXCEPTION,
-            )
-            tm.that(
-                u.Infra.facade_member_owner(
-                    binding,
-                    resolver_factory=resolver_factory,
-                    source_project=snapshot.engine,
-                ),
-                eq="c",
-            )
-
-    @classmethod
-    def test_source_exception_alias_keeps_native_ancestor(
-        cls, core_project: Path
+    def _assert_classified(
+        binding: p.Infra.RopePyName,
+        kind: c.Infra.FacadeMemberKind,
+        *,
+        source_project: t.Infra.RopeProject,
+        resolver_factory: t.Infra.RopeSourceMemberResolverFactory,
     ) -> None:
-        """Follow the source alias and the original native builtin exception."""
+        """Assert the member kind and the configured owner derived from it."""
+        tm.that(
+            u.Infra.facade_member_kind(
+                binding,
+                resolver_factory=resolver_factory,
+                source_project=source_project,
+            ),
+            eq=kind,
+        )
+        tm.that(
+            u.Infra.facade_member_owner(
+                binding,
+                resolver_factory=resolver_factory,
+                source_project=source_project,
+            ),
+            eq=config.Infra.tooling.facade_members.owners[kind],
+        )
+
+    @classmethod
+    @c.Tests.MARK.slow
+    @c.Tests.MARK.parametrize(
+        ("core_project", "module_name", "holder", "member", "kind"),
+        [
+            (
+                "flext_cli",
+                "flext_cli.utilities",
+                None,
+                "FlextCliUtilitiesAtomicFileCleanup",
+                c.Infra.FacadeMemberKind.TYPE,
+            ),
+            (
+                "flext_core",
+                "flext_core._constants.pydantic",
+                "FlextConstantsPydantic",
+                "ValidationError",
+                c.Infra.FacadeMemberKind.EXCEPTION,
+            ),
+            (
+                "flext_core",
+                "flext_core._constants.pydantic",
+                "FlextConstantsPydantic",
+                "PydanticImportError",
+                c.Infra.FacadeMemberKind.EXCEPTION,
+            ),
+            (
+                "flext_core",
+                "flext_core._typings.pydantic",
+                "FlextTypesPydantic",
+                "ValidationError",
+                c.Infra.FacadeMemberKind.TYPE,
+            ),
+            (
+                "flext_core",
+                "pydantic.types",
+                None,
+                "StrictStr",
+                c.Infra.FacadeMemberKind.TYPE,
+            ),
+        ],
+        ids=[
+            "lazy-facade-import",
+            "binary-stub-exception",
+            "source-exception-alias",
+            "pep695-validation-error-alias",
+            "installed-annotated-strict-string",
+        ],
+        indirect=["core_project"],
+    )
+    def test_declared_binding_keeps_its_source_kind_and_owner(
+        cls,
+        core_project: Path,
+        module_name: str,
+        holder: str | None,
+        member: str,
+        kind: c.Infra.FacadeMemberKind,
+    ) -> None:
+        """Classify a real binding by its native declaration, not its runtime type.
+
+        Lazy exports keep their declared source class, binary stubs keep the
+        installed stub kind, source exception aliases follow the native builtin
+        ancestor, PEP 695 aliases keep the alias kind, and Annotated assignments
+        keep their type kind; the owner is always the one configured for the kind.
+        """
         with u.Infra.codemod_workspace_snapshot(core_project) as snapshot:
-            resolver_factory = u.Infra.source_member_resolver_factory(
-                snapshot.engine, sources={}
-            )
             module = u.Infra.require_semantic_module(
-                snapshot.engine.get_module("flext_core._constants.pydantic")
+                snapshot.engine.get_module(module_name)
             )
-            owner = module.get_attributes()["FlextConstantsPydantic"].get_object()
-            binding = owner.get_attributes()["PydanticImportError"]
-            tm.that(
-                u.Infra.facade_member_kind(
-                    binding,
-                    resolver_factory=resolver_factory,
-                    source_project=snapshot.engine,
-                ),
-                eq=c.Infra.FacadeMemberKind.EXCEPTION,
+            scope = (
+                module
+                if holder is None
+                else module.get_attributes()[holder].get_object()
             )
-            tm.that(
-                u.Infra.facade_member_owner(
-                    binding,
-                    resolver_factory=resolver_factory,
-                    source_project=snapshot.engine,
+            cls._assert_classified(
+                scope.get_attributes()[member],
+                kind,
+                source_project=snapshot.engine,
+                resolver_factory=u.Infra.source_member_resolver_factory(
+                    snapshot.engine, sources={}
                 ),
-                eq="c",
             )
 
     @classmethod
-    def test_pep695_validation_error_keeps_type_owner(cls, core_project: Path) -> None:
-        """Keep the source alias kind without confusing its runtime exception class."""
-        with u.Infra.codemod_workspace_snapshot(core_project) as snapshot:
-            resolver_factory = u.Infra.source_member_resolver_factory(
-                snapshot.engine, sources={}
-            )
-            module = u.Infra.require_semantic_module(
-                snapshot.engine.get_module("flext_core._typings.pydantic")
-            )
-            owner = module.get_attributes()["FlextTypesPydantic"].get_object()
-            alias = owner.get_attributes()["ValidationError"]
-            tm.that(
-                u.Infra.facade_member_kind(
-                    alias,
-                    resolver_factory=resolver_factory,
-                    source_project=snapshot.engine,
-                ),
-                eq=c.Infra.FacadeMemberKind.TYPE,
-            )
-            tm.that(
-                u.Infra.facade_member_owner(
-                    alias,
-                    resolver_factory=resolver_factory,
-                    source_project=snapshot.engine,
-                ),
-                eq=config.Infra.tooling.facade_members.owners[
-                    c.Infra.FacadeMemberKind.TYPE
-                ],
-            )
-
-    @classmethod
+    @c.Tests.MARK.slow
     def test_value_origin_classification_preserves_declarations(
         cls, core_project: Path
     ) -> None:
@@ -238,81 +229,36 @@ class TestsFlextInfraFacadeMemberConstraints:
             ):
                 binding = owner.get_attributes()[name]
                 tm.that(u.Infra.class_assignment_binding(binding) is binding, eq=True)
-                tm.that(
-                    u.Infra.facade_member_kind(
-                        binding,
-                        resolver_factory=resolver_factory,
-                        source_project=snapshot.engine,
-                    ),
-                    eq=kind,
+                cls._assert_classified(
+                    binding,
+                    kind,
+                    source_project=snapshot.engine,
+                    resolver_factory=resolver_factory,
                 )
 
     @classmethod
-    def test_installed_strict_string_keeps_its_annotation_owner(
-        cls, core_project: Path
-    ) -> None:
-        """The real Pydantic Annotated assignment keeps its configured type owner."""
-        with u.Infra.codemod_workspace_snapshot(core_project) as snapshot:
-            resolver_factory = u.Infra.source_member_resolver_factory(
-                snapshot.engine, sources={}
-            )
-            binding = u.Infra.require_semantic_module(
-                snapshot.engine.get_module("pydantic.types")
-            ).get_attributes()["StrictStr"]
-            tm.that(
-                u.Infra.facade_member_kind(
-                    binding,
-                    resolver_factory=resolver_factory,
-                    source_project=snapshot.engine,
-                ),
-                eq=c.Infra.FacadeMemberKind.TYPE,
-            )
-            tm.that(
-                u.Infra.facade_member_owner(
-                    binding,
-                    resolver_factory=resolver_factory,
-                    source_project=snapshot.engine,
-                ),
-                eq=config.Infra.tooling.facade_members.owners[
-                    c.Infra.FacadeMemberKind.TYPE
-                ],
-            )
-
-    @classmethod
+    @c.Tests.MARK.slow
     def test_facade_strict_string_alias_keeps_its_annotation_owner(
         cls, core_project: Path
     ) -> None:
         """Classify the real facade alias through its imported Annotated assignment."""
         with u.Infra.codemod_workspace_snapshot(core_project) as snapshot:
-            resolver_factory = u.Infra.source_member_resolver_factory(
-                snapshot.engine, sources={}
-            )
             facade = u.Infra.facade_source_classes(
                 cls.PACKAGE, ("t",), source_project=snapshot.engine
             )["t"]
-            binding = u.Infra.facade_source_members(
-                facade, source_project=snapshot.engine
-            )["StrictStr"]
-            tm.that(
-                u.Infra.facade_member_kind(
-                    binding,
-                    resolver_factory=resolver_factory,
-                    source_project=snapshot.engine,
-                ),
-                eq=c.Infra.FacadeMemberKind.TYPE,
-            )
-            tm.that(
-                u.Infra.facade_member_owner(
-                    binding,
-                    resolver_factory=resolver_factory,
-                    source_project=snapshot.engine,
-                ),
-                eq=config.Infra.tooling.facade_members.owners[
-                    c.Infra.FacadeMemberKind.TYPE
+            cls._assert_classified(
+                u.Infra.facade_source_members(facade, source_project=snapshot.engine)[
+                    "StrictStr"
                 ],
+                c.Infra.FacadeMemberKind.TYPE,
+                source_project=snapshot.engine,
+                resolver_factory=u.Infra.source_member_resolver_factory(
+                    snapshot.engine, sources={}
+                ),
             )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("name", ["expected_alias", "expected_family"])
     def test_optional_annotated_none_field_keeps_constant_kind(
         name: str, monkeypatch: t.Tests.MonkeyPatch
@@ -337,31 +283,19 @@ class TestsFlextInfraFacadeMemberConstraints:
             policy = owner.get_attributes()["NamespaceModulePolicy"].get_object()
             if not u.Infra.abstract_class(policy):
                 pytest.fail("NamespaceModulePolicy must resolve to a native class")
-            binding = u.Infra.facade_source_members(
-                policy, source_project=snapshot.engine
-            )[name]
-            tm.that(
-                u.Infra.facade_member_kind(
-                    binding,
-                    resolver_factory=resolver_factory,
-                    source_project=snapshot.engine,
-                ),
-                eq=c.Infra.FacadeMemberKind.CONSTANT,
-            )
-            tm.that(
-                u.Infra.facade_member_owner(
-                    binding,
-                    resolver_factory=resolver_factory,
-                    source_project=snapshot.engine,
-                ),
-                eq=config.Infra.tooling.facade_members.owners[
-                    c.Infra.FacadeMemberKind.CONSTANT
+            TestsFlextInfraFacadeMemberConstraints._assert_classified(
+                u.Infra.facade_source_members(policy, source_project=snapshot.engine)[
+                    name
                 ],
+                c.Infra.FacadeMemberKind.CONSTANT,
+                source_project=snapshot.engine,
+                resolver_factory=resolver_factory,
             )
         # The import block (a None entry) is still in place: nothing loaded it.
         tm.that(sys.modules.get(module_name, sys), none=True)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("annotation_module", ["typing", "typing_extensions"])
     def test_annotated_classification_does_not_execute_metadata(
         tmp_path: Path, annotation_module: str
@@ -392,6 +326,7 @@ class TestsFlextInfraFacadeMemberConstraints:
             )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "declaration",
         [
@@ -466,6 +401,7 @@ class TestsFlextInfraFacadeMemberConstraints:
         return found
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_relocations_name_only_foreign_references(cls, core_project: Path) -> None:
         """Each census reference is a non-owner reference bound to its owner."""
         project = core_project
@@ -496,6 +432,7 @@ class TestsFlextInfraFacadeMemberConstraints:
                     tm.that(f"{owner}.{member}" in references, eq=False)
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_retirements_match_their_relocations(cls, core_project: Path) -> None:
         """Every retired name of the package is a relocated reference of its letter.
 
@@ -526,6 +463,7 @@ class TestsFlextInfraFacadeMemberConstraints:
         tm.that(retired - references, empty=True)
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_wrong_layer_names_are_unbound_by_their_owner(
         cls, core_project: Path
     ) -> None:
@@ -550,6 +488,7 @@ class TestsFlextInfraFacadeMemberConstraints:
                     tm.that(name in retirements.get(letter, ()), eq=False)
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_documents_scope_their_letter_family(cls, core_project: Path) -> None:
         """Every document lists only files of its declaring letter's family."""
         rules = cls._ownership_rules(core_project)
@@ -561,6 +500,7 @@ class TestsFlextInfraFacadeMemberConstraints:
                 tm.that(u.Infra.facade_family_of_source(relative), eq=letter)
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_derivation_is_a_fixed_point(cls, core_project: Path) -> None:
         """Two derivations publish identical rules and census."""
         first = cls._ownership_rules(core_project)

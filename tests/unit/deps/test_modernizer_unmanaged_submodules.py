@@ -69,6 +69,7 @@ class TestsFlextInfraDepsModernizerUnmanagedSubmodules:
             "member",
         ])
 
+    @c.Tests.MARK.slow
     def test_modernize_skips_opted_out_submodule(
         self,
         modernizer_workspace: Path,
@@ -83,6 +84,7 @@ class TestsFlextInfraDepsModernizerUnmanagedSubmodules:
         )
         tm.fail((workspace / "vendored" / c.PYPROJECT_FILENAME).exists())
 
+    @c.Tests.MARK.slow
     def test_modernize_fails_for_governed_member_without_pyproject(
         self,
         modernizer_workspace: Path,

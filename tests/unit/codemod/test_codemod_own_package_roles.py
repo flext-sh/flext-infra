@@ -135,6 +135,7 @@ class TestsFlextInfraCodemodOwnPackageRoles:
         tm.that(reported, eq={(package / name).resolve() for name in expected})
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_pytest_plugin_modules_are_layer_zero() -> None:
         """Installed pytest11 plugins are root; ordinary modules stay consumers."""
         plugins = u.Infra.pytest_plugin_modules()
@@ -147,6 +148,7 @@ class TestsFlextInfraCodemodOwnPackageRoles:
         tm.that(u.Infra.import_module_role(ordinary), eq="consumer")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_frozen_stdlib_module_resolves_as_consumer() -> None:
         """A frozen module origin is never read as a physical source file."""
         tm.that(u.Infra.import_module_role("zipimport"), eq="consumer")

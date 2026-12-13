@@ -19,6 +19,7 @@ pytestmark = c.Tests.MARK.slow
 class TestsFlextInfraRepositoryLocalTopology:
     """Prove each repository owns its topology and typed Beads identity."""
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("uv_package", [None, False, True])
     def test_packaging_ingress_retains_native_declarations_without_exports(
         self,
@@ -59,6 +60,7 @@ class TestsFlextInfraRepositoryLocalTopology:
         retained = tm.ok(u.Infra.read_project_metadata_result(root))
         tm.that(retained.model_dump(), eq=state.metadata.model_dump())
 
+    @c.Tests.MARK.slow
     def test_repository_identity_does_not_parse_unrelated_invalid_exports(
         self,
         tmp_path: Path,
@@ -100,6 +102,7 @@ class TestsFlextInfraRepositoryLocalTopology:
             ),
         )
 
+    @c.Tests.MARK.slow
     def test_repository_declaration_owns_repository_policy(
         self,
         tmp_path: Path,
@@ -136,6 +139,7 @@ class TestsFlextInfraRepositoryLocalTopology:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_declared_beads_free_repository_loads_without_ledger(
         declared_beads_repository: Path,
     ) -> None:
@@ -155,6 +159,7 @@ class TestsFlextInfraRepositoryLocalTopology:
         tm.that(workspace.beads, none=True)
         tm.fail(workspace.gascity_enabled)
 
+    @c.Tests.MARK.slow
     def test_overlay_omitting_beads_policy_keeps_beads_enabled(
         self,
         tmp_path: Path,
@@ -172,6 +177,7 @@ class TestsFlextInfraRepositoryLocalTopology:
         tm.that(workspace.beads, eq=observed.beads)
         tm.that(workspace.gascity_enabled, eq=observed.gascity_enabled)
 
+    @c.Tests.MARK.slow
     def test_repository_declaration_cannot_declare_identity(
         self,
         tmp_path: Path,
@@ -187,6 +193,7 @@ class TestsFlextInfraRepositoryLocalTopology:
 
         tm.fail(result, has="distribution")
 
+    @c.Tests.MARK.slow
     def test_repository_declaration_rejects_unknown_fields(
         self,
         tmp_path: Path,
@@ -203,6 +210,7 @@ class TestsFlextInfraRepositoryLocalTopology:
         tm.fail(result, has="unknown_contract")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_gitmodules_without_governed_members_remains_standalone(
         tmp_path: Path,
     ) -> None:
@@ -226,6 +234,7 @@ class TestsFlextInfraRepositoryLocalTopology:
         tm.that(target.make_profile, eq=c.Infra.MakeProfile.STANDALONE)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_parent_gitmodules_never_classifies_or_governs_a_child(
         tmp_path: Path,
     ) -> None:
@@ -298,6 +307,7 @@ class TestsFlextInfraRepositoryLocalTopology:
         )
         return member
 
+    @c.Tests.MARK.slow
     def test_explicitly_unmanaged_content_member_remains_external(
         self,
         tmp_path: Path,
@@ -328,6 +338,7 @@ class TestsFlextInfraRepositoryLocalTopology:
         # No governed member: the checkout keeps the standalone profile.
         tm.that(workspace.repository.role, eq=c.Infra.MakeProfile.STANDALONE)
 
+    @c.Tests.MARK.slow
     def test_member_origin_must_match_its_gitmodules_url(
         self,
         tmp_path: Path,
@@ -347,6 +358,7 @@ class TestsFlextInfraRepositoryLocalTopology:
 
         tm.fail(result, has="subproject origin differs from its .gitmodules URL")
 
+    @c.Tests.MARK.slow
     def test_member_checkout_without_pyproject_fails_closed(
         self,
         tmp_path: Path,
@@ -360,6 +372,7 @@ class TestsFlextInfraRepositoryLocalTopology:
 
         tm.fail(result, has="repository has no pyproject.toml")
 
+    @c.Tests.MARK.slow
     def test_makefile_bootstrap_accepts_unprovisioned_declared_member(
         self,
         tmp_path: Path,
@@ -398,6 +411,7 @@ class TestsFlextInfraRepositoryLocalTopology:
             has="governed subproject checkout is missing",
         )
 
+    @c.Tests.MARK.slow
     def test_composed_self_load_records_its_workspace_checkout(
         self,
         tmp_path: Path,
@@ -414,6 +428,7 @@ class TestsFlextInfraRepositoryLocalTopology:
         tm.ok(workspace.repository.editable)
         tm.that(tm.not_none(workspace.beads).workspace, eq="parent-workspace")
 
+    @c.Tests.MARK.slow
     def test_composed_self_load_accepts_a_self_coordinate_manifest(
         self,
         tmp_path: Path,
@@ -431,6 +446,7 @@ class TestsFlextInfraRepositoryLocalTopology:
         tm.that(workspace.repository.role, eq=c.Infra.MakeProfile.STANDALONE)
         tm.that(workspace.repository.uv_link_mode, eq="clone")
 
+    @c.Tests.MARK.slow
     def test_standalone_rejects_a_manifest_that_claims_the_workspace_role(
         self,
         tmp_path: Path,
@@ -447,6 +463,7 @@ class TestsFlextInfraRepositoryLocalTopology:
         tm.fail(result, has="role")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_workspace_excludes_governed_non_python_gitlinks_from_codegen(
         tmp_path: Path,
     ) -> None:

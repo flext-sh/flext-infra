@@ -21,6 +21,7 @@ pytestmark = c.Tests.MARK.slow
 class TestsFlextInfraDynamicEnvironmentCutover:
     """Preserve unset, empty, and populated values without default normalization."""
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("declared_owner_present", [False, True])
     def test_declared_settings_owner_is_required_without_legacy_fallback(
         self, tmp_path: Path, *, declared_owner_present: bool
@@ -28,10 +29,7 @@ class TestsFlextInfraDynamicEnvironmentCutover:
         """The public planner requires the declared owner, not an old filename."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         path = package / "consumer.py"
-        access = (
-            "os.environ.get(str(config.Infra.codegen.make.ruff_cache."
-            "data_home_environment_variable))"
-        )
+        access = "os.environ.get(str(config.Infra.codegen.make.ci.variable))"
         current_owner = Path(inspect.getfile(FlextInfraSettings))
         original = tm.ok(
             u.Cli.atomic_read_binary_file_state(current_owner, required=True)
@@ -138,6 +136,7 @@ class TestsFlextInfraDynamicEnvironmentCutover:
                 )
         tm.ok(u.Cli.atomic_verify_binary_file_states((original, before)))
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("value", [None, "", "literal value"])
     @c.Tests.MARK.parametrize("required", [False, True])
     def test_real_settings_consumer_preserves_lookup_contract(
@@ -151,22 +150,22 @@ class TestsFlextInfraDynamicEnvironmentCutover:
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         path = package / "consumer.py"
         access = (
-            "os.environ[str(policy.data_home_environment_variable)]"
+            "os.environ[str(policy.variable)]"
             if required
-            else "os.environ.get(str(policy.data_home_environment_variable))"
+            else "os.environ.get(str(policy.variable))"
         )
         source = (
             "import os\nimport sys\nfrom flext_infra import config\n"
             "from flext_tests import tm\n"
             "def read_value():\n"
-            "    policy = config.Infra.codegen.make.ruff_cache\n"
+            "    policy = config.Infra.codegen.make.ci\n"
             f"    return {access}\n"
             "if sys.argv[1] == 'missing-required':\n"
             "    try:\n"
             "        read_value()\n"
             "    except KeyError as error:\n"
-            "        assert error.args == (str(config.Infra.codegen.make.ruff_cache"
-            ".data_home_environment_variable),)\n"
+            "        assert error.args == ("
+            "str(config.Infra.codegen.make.ci.variable),)\n"
             "    else:\n"
             "        tm.reject('required key was defaulted')\n"
             "else:\n"
@@ -199,7 +198,7 @@ class TestsFlextInfraDynamicEnvironmentCutover:
             )
         tm.that(remaining, empty=True)
         path.write_text(sources[path], encoding="utf-8")
-        key = config.Infra.codegen.make.ruff_cache.data_home_environment_variable
+        key = config.Infra.codegen.make.ci.variable
         environment: dict[str, str] = {} if value is None else {key: value}
         mode = "missing-required" if required and value is None else "value"
         output = tm.ok(
@@ -215,6 +214,7 @@ class TestsFlextInfraDynamicEnvironmentCutover:
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
         tm.that(output.stdout, eq="" if mode == "missing-required" else f"{value!r}\n")
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "access",
         ["os.environ.get('STATIC_KEY')", "os.environ.get(unknown_key)"],

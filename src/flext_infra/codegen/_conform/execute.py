@@ -1030,7 +1030,11 @@ class FlextInfraCodegenConformExecute(FlextInfraCodegenConformPlan):
                 owner=file.owner,
                 policy=file.policy,
                 tracking=file.tracking,
-                index_before=file.index_before,
+                index_before=(
+                    m.Infra.GitWorktreeIndexEntry.model_validate(file.index_before)
+                    if file.index_before is not None
+                    else None
+                ),
                 tracking_dependencies=file.tracking_dependencies,
                 inputs=(*file.inputs, *(captured if index == 0 else ())),
             )

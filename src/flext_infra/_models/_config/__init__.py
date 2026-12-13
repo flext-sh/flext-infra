@@ -17,9 +17,6 @@ if TYPE_CHECKING:
     from flext_infra._models._config.beads import FlextInfraModelsConfigBeads
     from flext_infra._models._config.contexts import FlextInfraModelsConfigContexts
     from flext_infra._models._config.contract import FlextInfraModelsConfigContract
-    from flext_infra._models._config.external_cache import (
-        FlextInfraExternalCacheDirectorySpec,
-    )
     from flext_infra._models._config.make import FlextInfraModelsConfigMake
     from flext_infra._models._config.make_clean import FlextInfraModelsConfigMakeClean
     from flext_infra._models._config.make_docs import FlextInfraModelsConfigMakeDocs
@@ -39,7 +36,6 @@ if TYPE_CHECKING:
 
 
 _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
-    "FlextInfraExternalCacheDirectorySpec": ".external_cache",
     "FlextInfraModelsConfig": ".base",
     "FlextInfraModelsConfigArtifact": ".artifact",
     "FlextInfraModelsConfigBeads": ".beads",
@@ -61,7 +57,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraModelsConfigWorkspace": ".workspace",
 }
 __all__ = (
-    "FlextInfraExternalCacheDirectorySpec",
     "FlextInfraModelsConfig",
     "FlextInfraModelsConfigArtifact",
     "FlextInfraModelsConfigBeads",

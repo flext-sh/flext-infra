@@ -212,6 +212,7 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("publishes_contract", [False, True])
     def test_source_plan_seals_installed_family_root_imports(
         tmp_path: Path,
@@ -292,6 +293,7 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_normalized_python_output_is_repaired_and_idempotent(
         tmp_path: Path,
     ) -> None:
@@ -326,6 +328,7 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
         tm.fail(destination.exists())
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_public_check_schema_cannot_redirect_candidate_runtime() -> None:
         """The public CLI payload never exposes a physical runtime override."""
         schema = m.Infra.RunCommand.model_json_schema(by_alias=True)
@@ -334,6 +337,7 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
         tm.fail("runtime-root" in properties)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_project_normalization_uses_each_destination_policy(
         tmp_path: Path,
     ) -> None:
@@ -368,6 +372,7 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
         tm.fail(any(plan.path.exists() for plan in plans))
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_normalization_reads_the_pyproject_staged_in_the_same_plan_set(
         tmp_path: Path,
     ) -> None:

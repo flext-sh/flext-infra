@@ -262,6 +262,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
         )
         return outcome.stdout.strip()
 
+    @c.Tests.MARK.slow
     def test_toolchain_identity_excludes_editable_checkout_paths(
         self,
         tmp_path: Path,
@@ -280,6 +281,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
             identities.append(self._toolchain_identity(site_packages))
         tm.that(identities[0], eq=identities[1])
 
+    @c.Tests.MARK.slow
     def test_toolchain_identity_distinguishes_git_revisions_at_equal_version(
         self,
         tmp_path: Path,
@@ -383,6 +385,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
         )
         return tm.fail(result)
 
+    @c.Tests.MARK.slow
     def test_accepts_exact_live_editable(
         self,
         tmp_path: Path,
@@ -410,6 +413,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
         else:
             tm.ok(result, eq=1)
 
+    @c.Tests.MARK.slow
     def test_member_eligibility_reads_installed_editable_independently_of_ci(
         self,
         tmp_path: Path,
@@ -435,6 +439,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
                 )
             tm.that(tuple(item.path for item in selected), eq=(Path("sample-member"),))
 
+    @c.Tests.MARK.slow
     def test_frozen_member_remains_a_library_when_its_checkout_is_present(
         self,
         tmp_path: Path,
@@ -467,6 +472,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
         )
         tm.that(selected, empty=True)
 
+    @c.Tests.MARK.slow
     def test_rejects_stale_direct_url(
         self,
         tmp_path: Path,
@@ -490,6 +496,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
             tm.that(error, has=f"expected={member}")
             tm.that(error, has=f"actual={stale.as_uri()}")
 
+    @c.Tests.MARK.slow
     def test_rejects_stale_pth_source(
         self,
         tmp_path: Path,
@@ -513,6 +520,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
             tm.that(error, has=f"expected_root={member}")
             tm.that(error, has=f"actual={stale / 'src'}")
 
+    @c.Tests.MARK.slow
     def test_rejects_missing_distribution(
         self,
         tmp_path: Path,
@@ -526,6 +534,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
         tm.that(error, has="distribution")
         tm.that(error, has="sample-member")
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("root_name", "branch"),
         [("candidate one", "integration/alpha"), ("candidate-two", "release/beta")],
@@ -541,6 +550,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
         u.Tests.git_run(workspace / "sample-member", "checkout", "-b", branch)
         tm.ok(self._locked_verdict(workspace), eq=1)
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("surface", ["direct_url", "pth"])
     def test_locked_rejects_stale_build_identity(
         self,
@@ -563,6 +573,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
         )
         tm.that(tm.fail(result), has=diagnostic)
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "defect",
         ["editable", "missing_directory", "vcs", "remote", "relative"],
@@ -609,6 +620,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
             ),
         )
 
+    @c.Tests.MARK.slow
     def test_locked_accepts_declared_noneditable_directory(
         self,
         tmp_path: Path,
@@ -637,6 +649,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
         u.Tests.commit_git_changes(workspace, "declare noneditable local source")
         tm.ok(self._locked_verdict(workspace), eq=len(declared.members))
 
+    @c.Tests.MARK.slow
     def test_locked_accepts_standalone_root_build(
         self,
         tmp_path: Path,
@@ -700,6 +713,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
                 eq=1,
             )
 
+    @c.Tests.MARK.slow
     def test_locked_provenance_keeps_independent_git_changes(
         self,
         tmp_path: Path,
@@ -716,6 +730,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
         tm.that(report.porcelain, has=unrelated.name)
         tm.that(unrelated.read_text(encoding="utf-8"), eq="independent change\n")
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("defect", "diagnostic"),
         [
@@ -781,6 +796,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
         with u.Tests.env_vars_context(env_vars={ci.variable: ci.value}):
             tm.that(tm.fail(self._locked_verdict(workspace)), has=diagnostic)
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "defect",
         ["none", "revision", "remote", "vcs", "editable", "missing"],
@@ -872,6 +888,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
 class TestsFlextInfraWorkspaceLockedPathHooks(_LockedProvenanceFixture):
     """Validate path-hook confinement through the public locked provenance API."""
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("route", ["absolute", "relative", "symlink"])
     def test_locked_classifies_external_aliases_by_physical_destination(
         self,
@@ -905,6 +922,7 @@ class TestsFlextInfraWorkspaceLockedPathHooks(_LockedProvenanceFixture):
                     has="CI artifact exposes an external source path",
                 )
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("route", ["absolute", "relative", "parent_after_link"])
     def test_locked_accepts_environment_owned_pth_aliases(
         self,
@@ -927,6 +945,7 @@ class TestsFlextInfraWorkspaceLockedPathHooks(_LockedProvenanceFixture):
         )
         tm.ok(self._locked_verdict(workspace, source_root=source), eq=1)
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("repeat_target", [False, True])
     def test_locked_accepts_long_acyclic_pth_alias_graph(
         self, tmp_path: Path, *, repeat_target: bool
@@ -947,6 +966,7 @@ class TestsFlextInfraWorkspaceLockedPathHooks(_LockedProvenanceFixture):
             source = link
         tm.ok(self._locked_verdict(workspace, source_root=source), eq=1)
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("route", ["cycle", "parent_after_link"])
     def test_locked_rejects_pth_link_cycles_and_parent_escape(
         self,
@@ -971,6 +991,7 @@ class TestsFlextInfraWorkspaceLockedPathHooks(_LockedProvenanceFixture):
             has="CI artifact exposes an external source path",
         )
 
+    @c.Tests.MARK.slow
     def test_locked_preserves_pth_non_path_lines(
         self, tmp_path: Path, fixture_tree: p.Tests.FixtureTree
     ) -> None:

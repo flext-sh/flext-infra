@@ -342,25 +342,21 @@ class FlextInfraModelsCodegenLazyInit:
             ),
         ] = m.Field(default_factory=dict)
         plans: Annotated[
-            t.Port[
-                dict[
-                    Path,
-                    FlextInfraModelsCodegenLazyInit.LazyInitPlan,
-                ]
+            MutableMapping[
+                Path,
+                FlextInfraModelsCodegenLazyInit.LazyInitPlan,
             ],
             m.Field(description="Decided plans, children first"),
         ]
         contexts: Annotated[
-            t.Port[
-                dict[
-                    Path,
-                    (FlextInfraModelsCodegenLazyInit.LazyInitPackageContext),
-                ]
+            MutableMapping[
+                Path,
+                (FlextInfraModelsCodegenLazyInit.LazyInitPackageContext),
             ],
             m.Field(description="Package contexts by directory"),
         ]
         parents: Annotated[
-            t.Port[dict[Path, Sequence[str]]],
+            MutableMapping[Path, Sequence[str]],
             m.Field(description="Facade parents by package directory"),
         ]
         declared: Annotated[

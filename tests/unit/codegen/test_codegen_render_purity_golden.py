@@ -96,6 +96,7 @@ class TestsFlextInfraCodegenRenderPurityGolden:
         for key, value in expected.items():
             tm.that(settings[key], eq=value, msg=f"{environment}: {key}")
 
+    @c.Tests.MARK.slow
     def test_catalog_reads_committed_head_not_worktree_wip(
         self,
         tmp_path: Path,
@@ -126,6 +127,7 @@ class TestsFlextInfraCodegenRenderPurityGolden:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_fixture_scaffold_year_is_the_production_ssot() -> None:
         """Fixture identity uses the same year declaration production renders."""
         year = config.Infra.codegen.scaffold.project.copyright_year

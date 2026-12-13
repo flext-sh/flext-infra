@@ -24,6 +24,7 @@ class TestsFlextInfraSelfFacadeCutover:
     """Preserve eager execution, lexical bindings and standalone consumers."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("auxiliary", ["scripts", "examples"])
     @c.Tests.MARK.parametrize("alias", ["u", "parent_tools"])
     def test_census_keeps_only_proven_forwarded_composition(
@@ -122,6 +123,7 @@ class TestsFlextInfraSelfFacadeCutover:
             tm.that(evidence.stdout.strip(), eq="forwarded composition accepted")
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("failure", ["call", "escape", "unknown", "cycle"])
     def test_census_rejects_unresolved_uses_beside_a_composition_base(
         tmp_path: Path, failure: str
@@ -182,6 +184,7 @@ class TestsFlextInfraSelfFacadeCutover:
             tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_external_declaration_import_survives_a_local_model_mask(
         tmp_path: Path,
     ) -> None:
@@ -246,6 +249,7 @@ class TestsFlextInfraSelfFacadeCutover:
         tm.that(result.stdout.strip(), eq="external declaration accepted")
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("tier", ["private", "public", "examples"])
     @c.Tests.MARK.parametrize("mutable", [False, True])
     def test_declaring_model_receiver_preserves_default_factory(
@@ -329,6 +333,7 @@ class TestsFlextInfraSelfFacadeCutover:
         tm.that(output.stdout.strip(), eq="declaration contract accepted")
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("tier", ["_models", "models", "examples"])
     @c.Tests.MARK.parametrize("reference", ["u", "tools", "namespace.u", "u.Domain"])
     @c.Tests.MARK.parametrize("stateful", [False, True])
@@ -473,6 +478,7 @@ class TestsFlextInfraSelfFacadeCutover:
         tm.that(output.stdout.strip(), eq="model-owner-proven")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_native_factory_defers_nested_contract_and_validates_fresh_values(
         tmp_path: Path,
     ) -> None:
@@ -544,6 +550,7 @@ class TestsFlextInfraSelfFacadeCutover:
         tm.that(output.stdout.strip(), eq="native-factory-proven")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_native_factory_retains_declaring_model_policy(tmp_path: Path) -> None:
         """Native schema policy rejects strict ports and accepts arbitrary presets."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -606,6 +613,7 @@ class TestsFlextInfraSelfFacadeCutover:
         tm.that(result.stdout.strip(), eq="declaring-policy-proven")
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "declaration",
         [
@@ -713,6 +721,7 @@ class TestsFlextInfraSelfFacadeCutover:
         tm.that(output.stdout.strip(), eq="consumer contract accepted")
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("method", "body", "expected"),
         [

@@ -32,9 +32,9 @@ class FlextInfraWorkspaceChecker(
     used to publish and admit coverage proof; admission never executes gates.
     """
 
-    _repository_root: Path = m.PrivateAttr()
-    _registry: FlextInfraGateRegistry = m.PrivateAttr()
-    _default_reports_dir: Path = m.PrivateAttr()
+    _repository_root: Path
+    _registry: FlextInfraGateRegistry
+    _default_reports_dir: Path
     model_config: ClassVar[t.ConfigDict] = m.ConfigDict(
         validate_by_name=True,
         validate_by_alias=True,

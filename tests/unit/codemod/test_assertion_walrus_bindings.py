@@ -19,6 +19,7 @@ class TestsFlextInfraAssertionWalrusBindings:
     """Coincidental text cannot change the native binding of a consumer."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_rewrite_preserves_native_binding_scopes(
         fixture_tree: p.Tests.FixtureTree,
     ) -> None:

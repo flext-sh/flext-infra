@@ -11,7 +11,8 @@ import signal
 import sys
 from typing import TYPE_CHECKING
 
-from flext_infra import config, validate
+from flext_infra import config
+from flext_infra.validate import FlextInfraCProfileReport
 from tests import c, m, t, tm, u
 
 if TYPE_CHECKING:
@@ -714,7 +715,7 @@ class TestsFlextInfraPytestFullInventory:
         profile = directory / policy.profile_suite_filename
         output = directory / "full-profile.txt"
         tm.ok(
-            validate.FlextInfraCProfileReport(
+            FlextInfraCProfileReport(
                 repository_root=project,
                 profile=profile,
                 output=output,

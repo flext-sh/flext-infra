@@ -21,6 +21,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol, TypeIs, override
 
+from flext_infra import c
+
 _SOURCE_BOOTSTRAP_MARKER = "# AUTO-GENERATED FILE - Source bootstrap"
 _SOURCE_BOOTSTRAP_CONTRACT_DOCSTRING = (
     "Structural data contract projected from the owning model."
@@ -304,7 +306,7 @@ def _remove_unused_m_imports(tree: ast.Module, offsets: Sequence[int]) -> list[_
         return []
     patches: list[_Patch] = []
     for node in tree.body:
-        if isinstance(node, (ast.Import, ast.ImportFrom)):
+        if isinstance(node, c.Infra.AST_IMPORT_TYPES):
             retained = [
                 alias for alias in node.names if (alias.asname or alias.name) != "m"
             ]
@@ -549,7 +551,7 @@ def _deferred_protocol_import_patches(
         # A new ``TYPE_CHECKING`` block follows every top-level import, so the
         # guard name is bound before the block evaluates it.
         top_level_imports = [
-            node for node in tree.body if isinstance(node, (ast.Import, ast.ImportFrom))
+            node for node in tree.body if isinstance(node, c.Infra.AST_IMPORT_TYPES)
         ]
         insertion = (
             offsets[type_checking.body[0].lineno - 1]
@@ -629,7 +631,7 @@ def _type_reference_nodes(node: ast.AST) -> tuple[ast.expr | None, ...]:
     annotations: tuple[ast.expr | None, ...] = ()
     if isinstance(node, ast.AnnAssign | ast.arg):
         annotations = (node.annotation,)
-    elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+    elif isinstance(node, c.Infra.AST_FUNCTION_TYPES):
         annotations = (node.returns,)
     elif isinstance(node, ast.TypeAlias):
         annotations = (node.value,)
@@ -657,7 +659,7 @@ def _annotation_patches(
         for candidate in protocol.body:
             if isinstance(candidate, ast.AnnAssign):
                 annotations.append(candidate.annotation)
-            elif isinstance(candidate, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            elif isinstance(candidate, c.Infra.AST_FUNCTION_TYPES):
                 if candidate.returns is not None:
                     annotations.append(candidate.returns)
                 annotations.extend(
@@ -1614,7 +1616,7 @@ def _declared_module_exports(tree: ast.Module) -> tuple[str, ...] | None:
             for target in targets
         ):
             continue
-        if not isinstance(value, (ast.List, ast.Tuple)) or not all(
+        if not isinstance(value, c.Infra.AST_SEQUENCE_DISPLAY_TYPES) or not all(
             isinstance(item, ast.Constant) and isinstance(item.value, str)
             for item in value.elts
         ):
@@ -1747,7 +1749,7 @@ def _statement_bindings(
             )
     elif isinstance(statement, ast.ClassDef):
         bindings[statement.name] = f"{prefix}{module}.{statement.name}"
-    elif isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)):
+    elif isinstance(statement, c.Infra.AST_FUNCTION_TYPES):
         bindings[statement.name] = None
     elif isinstance(statement, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
         targets = (

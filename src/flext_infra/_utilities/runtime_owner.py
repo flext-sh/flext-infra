@@ -8,16 +8,17 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_cli import u
-
 from flext_infra import c, config, m, p, r
+from flext_infra._utilities import (
+    FlextInfraUtilitiesMiseBinary,
+    FlextInfraUtilitiesProcess,
+    FlextInfraUtilitiesProjectRoot,
+)
 from flext_infra._utilities._git import (
     FlextInfraUtilitiesGitMutationScope,
     FlextInfraUtilitiesGitSemanticRefs,
     FlextInfraUtilitiesGitWorktreeRoots,
 )
-from flext_infra._utilities.mise_binary import FlextInfraUtilitiesMiseBinary
-from flext_infra._utilities.project_root import FlextInfraUtilitiesProjectRoot
 
 
 class FlextInfraUtilitiesRuntimeOwner(FlextInfraUtilitiesProjectRoot):
@@ -153,7 +154,7 @@ class FlextInfraUtilitiesRuntimeOwner(FlextInfraUtilitiesProjectRoot):
         )
         if binary.failure:
             return result_type.from_failure(binary)
-        discovered = u.Cli.run(
+        discovered = FlextInfraUtilitiesProcess.native_probe(
             (str(binary.value), "workspace", "dir", "--project", str(project_root)),
             m.Cli.RunRequest(
                 check=False,
@@ -165,10 +166,7 @@ class FlextInfraUtilitiesRuntimeOwner(FlextInfraUtilitiesProjectRoot):
         )
         if discovered.failure:
             return result_type.from_failure(discovered)
-        process = discovered.value
-        if not u.Cli.process_succeeded(process.outcome) or process.stderr.strip():
-            return result_type.fail(process.stderr or process.stdout)
-        owner = Path(process.stdout.strip())
+        owner = Path(discovered.value.stdout.strip())
         if (
             not owner.is_absolute()
             or not owner.is_dir()

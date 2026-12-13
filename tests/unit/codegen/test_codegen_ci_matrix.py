@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from tests import c, config, tm, u
+from tests import c, config, m, tm, u
 from tests.unit.codegen import TestsFlextInfraCodegenCiMatrixSupport
 
 
@@ -18,6 +18,7 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
     """Prove codegen emits the CI matrix workflow and distro Dockerfiles."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_ci_matrix_profiles_are_topology_complete() -> None:
         """Matrix and distro Dockerfiles cover both repository-local profiles."""
         entries = config.Infra.codegen.templates.entries
@@ -37,12 +38,14 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
             tm.that(set(entry.profiles), eq={"workspace", "standalone"})
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_ci_matrix_workflow_emitted(rendered_project: Path) -> None:
         """Generated project carries .github/workflows/ci-matrix.yml."""
         root = rendered_project
         tm.ok((root / ".github" / "workflows" / "ci-matrix.yml").is_file())
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_latest_mise_is_owned_only_by_make_setup(
         rendered_project: Path,
     ) -> None:
@@ -57,6 +60,7 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
             tm.that(content, lacks="Install direnv")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_external_attestation_orchestration_is_not_generated_by_flext(
         rendered_project: Path,
     ) -> None:
@@ -69,6 +73,7 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
         tm.fail((root / ".github/attestations/allowed_signers").exists())
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_github_apps_are_not_selected_for_draft_prs(
         rendered_project: Path,
     ) -> None:
@@ -78,6 +83,7 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
         tm.fail((root / ".coderabbit.yaml").exists())
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_ci_workflow_uses_immutable_action_catalog(
         rendered_project: Path,
     ) -> None:
@@ -117,6 +123,7 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
         tm.that(workflows, lacks="soft-pass")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_blocking_ci_bootstraps_only_through_make_setup(
         rendered_project: Path,
     ) -> None:
@@ -148,15 +155,17 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
         tm.fail("merge-guard" in jobs)
 
     @staticmethod
-    def test_every_approval_verb_blocks_on_push_and_pull_request(
+    @c.Tests.MARK.slow
+    def test_every_approval_verb_blocks_on_pull_request(
         rendered_project: Path,
     ) -> None:
-        """CI runs each approval verb as its own blocking step on every event.
+        """CI runs each approval verb as its own blocking step on pull requests.
 
         The former single ``make pre-commit`` step failed unattended runs
         because setup refused a stale lock; setup now provisions whatever the
         locks state (operator-ruling-2026-10-09-setup-resilient), so the gates
-        run on push and pull request instead of only on manual dispatch. After
+        run on pull request instead of only on manual dispatch; the integration
+        push triggers no CI. After
         setup, every verb reports even when an earlier one is red.
         """
         workflow = (rendered_project / ".github" / "workflows" / "ci.yml").read_text(
@@ -180,6 +189,7 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
         tm.that(workflow, lacks="- name: Approval (blocking)")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_blocking_ci_does_not_configure_github_cli_auth(
         rendered_project: Path,
     ) -> None:
@@ -197,6 +207,7 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
         tm.ok(steps_index < setup_index)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_rendered_workflow_shell_commands_parse(
         rendered_project: Path,
     ) -> None:
@@ -222,7 +233,11 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
                 script = step.get("run")
                 if not isinstance(script, str):
                     continue
-                outcome = tm.ok(u.Cli.run(["bash", "-n", "-c", script]))
+                outcome = tm.ok(
+                    u.Cli.run(
+                        ["bash", "-n", "-c", script], m.Cli.RunRequest(check=False)
+                    )
+                )
                 tm.that(
                     u.Cli.process_succeeded(outcome.outcome),
                     eq=True,
@@ -232,6 +247,7 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
         tm.that(parsed, gt=0)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_rendered_pre_commit_uses_typed_hook_contexts(
         rendered_project: Path,
     ) -> None:
@@ -277,6 +293,7 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
             tm.that(hook["always_run"], eq=True)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_ci_workflow_cancels_superseded_ref_runs(
         rendered_project: Path,
     ) -> None:
@@ -291,7 +308,7 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
             line for line in workflow.splitlines() if line.strip().startswith("group:")
         )
         # The key separates workflow, event, an explicit candidate ref and the
-        # PR number, so a late PR event never cancels the post-merge push run.
+        # PR number; github.ref only keys workflow_dispatch runs.
         tm.that(
             group,
             has=[
@@ -318,6 +335,7 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_ci_workflow_is_identical_across_fresh_checkouts(
         rendered_project: Path,
         independently_rendered_project: Path,
@@ -330,6 +348,7 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_docs_workflow_inits_private_submodules_when_configured() -> None:
         """Docs jobs that run make setup must use the same deploy-key init as CI."""
         private = u.CodegenTestSupport.Ci.synthetic_private_submodules()
@@ -350,6 +369,7 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
         tm.that(rendered_text.count("Init private workspace projects"), eq=1)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_ci_uses_typed_action_catalog(rendered_project: Path) -> None:
         """Every generated action reference resolves from the typed action SSOT."""
         root = rendered_project

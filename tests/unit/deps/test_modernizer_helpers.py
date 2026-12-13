@@ -51,6 +51,7 @@ class TestsFlextInfraDepsModernizerHelpers:
         return doc
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("raw", "expected"),
         [
@@ -69,6 +70,7 @@ class TestsFlextInfraDepsModernizerHelpers:
         tm.that(u.Infra.dep_name(raw), eq=expected)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("specs", "expected_length", "expected_names", "check_sorted"),
         [
@@ -102,6 +104,7 @@ class TestsFlextInfraDepsModernizerHelpers:
             tm.ok(left < right)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("value", "expected"),
         [("test", "test"), (None, None), ({"key": "value"}, {"key": "value"})],
@@ -115,12 +118,14 @@ class TestsFlextInfraDepsModernizerHelpers:
         tm.that(actual, eq=expected)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_unwrap_item_toml_item(doc: t.Cli.TomlDocument) -> None:
         """Verify unwrap item toml item."""
         doc["key"] = "value"
         tm.that(u.Cli.toml_unwrap_item(doc["key"]), eq="value")
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("value", "expected"),
         [
@@ -142,6 +147,7 @@ class TestsFlextInfraDepsModernizerHelpers:
         tm.that(list(actual), eq=list(expected))
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_as_string_list_toml_item(doc: t.Cli.TomlDocument) -> None:
         """Verify as string list toml item."""
         doc["items"] = ["a", "b"]
@@ -152,6 +158,7 @@ class TestsFlextInfraDepsModernizerHelpers:
         tm.that(u.Cli.toml_as_string_list(int_val), eq=())
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("items", "expected"),
         [(["a", "b", "c"], 3), ([], 0), (["single"], 1)],
@@ -161,6 +168,7 @@ class TestsFlextInfraDepsModernizerHelpers:
         tm.that(len(u.Cli.toml_array(items)), eq=expected)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("mode", ["new", "existing", "replace-non-table"])
     def test_ensure_table(mode: str) -> None:
         """Verify ensure table."""
@@ -179,6 +187,7 @@ class TestsFlextInfraDepsModernizerHelpers:
         _ = u.Cli.toml_ensure_table(parent, "key")
         tm.that(parent, has="key")
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("optional_deps", "expected_dev", "expected_docs"),
         [
@@ -199,12 +208,14 @@ class TestsFlextInfraDepsModernizerHelpers:
         tm.that(list(groups.get("docs", [])), eq=list(expected_docs))
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_project_dev_groups_missing_sections(doc: t.Cli.TomlDocument) -> None:
         """Verify project dev groups missing sections."""
         tm.that(u.Infra.project_dev_groups(doc), eq={})
         doc["project"] = {"name": "test"}
         tm.that(u.Infra.project_dev_groups(doc), eq={})
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("optional_deps", "expected_length", "expect_pytest"),
         [
@@ -229,6 +240,7 @@ class TestsFlextInfraDepsModernizerHelpers:
             tm.ok(any("pytest" in item for item in result))
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_declared_dependency_names_collects_all_supported_groups() -> None:
         """Verify declared dependency names collects all supported groups."""
         doc = u.Cli.toml_document()
@@ -253,6 +265,7 @@ class TestsFlextInfraDepsModernizerHelpers:
         tm.that(result, has="flext-tests")
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("requirement", "operator", "version", "expected"),
         [
@@ -280,6 +293,7 @@ class TestsFlextInfraDepsModernizerHelpers:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("requirement", "expected"),
         [

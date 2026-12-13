@@ -40,6 +40,7 @@ class TestsFlextInfraFacadeMemberRelocation:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_canonical_facades_preserve_arguments_and_derived_stay(
         mod_workspace: Path,
         native_consumer: p.Tests.NativeConsumer,
@@ -148,6 +149,7 @@ class TestsFlextInfraFacadeMemberRelocation:
         tm.that(after.findings, eq=0)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_noncanonical_and_unstable_bindings_stay_unchanged(
         mod_workspace: Path,
     ) -> None:
@@ -219,6 +221,7 @@ class TestsFlextInfraFacadeMemberRelocation:
                 )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_only_complete_annotated_metadata_calls_relocate(
         mod_workspace: Path,
     ) -> None:

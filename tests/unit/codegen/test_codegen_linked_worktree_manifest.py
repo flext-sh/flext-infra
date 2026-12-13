@@ -21,6 +21,7 @@ class TestsFlextInfraCodegenLinkedWorktreeManifest:
     """Keep topology inputs and writes owned by the repository being conformed."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_linked_lane_reads_its_local_beads_identity_and_only_writes_lane(
         tmp_path: Path,
     ) -> None:
@@ -110,6 +111,7 @@ class TestsFlextInfraCodegenLinkedWorktreeManifest:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("beads_content", "expected_error"),
         [
@@ -160,6 +162,7 @@ class TestsFlextInfraCodegenLinkedWorktreeManifest:
         tm.that(u.Tests.WorktreeFixture.repository_snapshot(root), eq=before)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_declared_members_keep_their_ledger_identity_and_root_topology(
         tmp_path: Path,
     ) -> None:
@@ -234,6 +237,7 @@ class TestsFlextInfraCodegenLinkedWorktreeManifest:
             tm.ok((route / "config.yaml").is_file())
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("mode", tuple(c.Infra.CodegenConformMode))
     def test_declared_subproject_cannot_escape_through_a_linked_path(
         tmp_path: Path,

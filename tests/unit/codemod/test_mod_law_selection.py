@@ -39,6 +39,7 @@ class TestsFlextInfraModLawSelection:
         return frozenset().union(*claims.values()), claims
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_unselected_run_is_refused(
         mod_workspace: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -54,6 +55,7 @@ class TestsFlextInfraModLawSelection:
         tm.that(source.read_bytes(), eq=original)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_unknown_law_fails_loud(
         mod_workspace: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -75,6 +77,7 @@ class TestsFlextInfraModLawSelection:
         tm.that(console.out + console.err, has="no active owner claims")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_laws_expand_to_every_planned_rule_claiming_them(
         mod_workspace: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -96,6 +99,7 @@ class TestsFlextInfraModLawSelection:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_repository_without_the_law_gets_an_empty_plan(
         mod_workspace: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -119,6 +123,7 @@ class TestsFlextInfraModLawSelection:
         tm.that(console.out + console.err, has="no planned rule")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_unselected_verdict_does_not_fail_a_selected_run(
         mod_workspace: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -147,6 +152,7 @@ class TestsFlextInfraModLawSelection:
         tm.that(target.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_selected_scan_binds_other_rules_only_where_the_selection_matches(
         mod_workspace: Path,
     ) -> None:
@@ -186,6 +192,7 @@ class TestsFlextInfraModLawSelection:
         tm.that(report.rule_plan, eq=focused)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_selected_rule_keeps_the_generated_utilities_it_references(
         mod_workspace: Path,
     ) -> None:

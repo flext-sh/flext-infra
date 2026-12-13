@@ -19,6 +19,7 @@ class TestsFlextInfraModernizerSourceReferences:
     """External consumers retain their backend, branch and dependency semantics."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("transport", ["https://", "ssh://git@"])
     def test_public_source_migration_preserves_external_contract(
         tmp_path: Path,
@@ -150,6 +151,7 @@ class TestsFlextInfraModernizerSourceReferences:
         tm.that(project.read_text(encoding="utf-8"), eq=published)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_public_source_migration_selects_only_declared_manifests(
         modernizer_workspace_with_projects: Path,
     ) -> None:
@@ -243,6 +245,7 @@ class TestsFlextInfraModernizerSourceReferences:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_partial_source_request_fails_before_any_write(tmp_path: Path) -> None:
         """An incomplete transition cannot trigger unrelated modernization."""
         project = tmp_path / c.PYPROJECT_FILENAME

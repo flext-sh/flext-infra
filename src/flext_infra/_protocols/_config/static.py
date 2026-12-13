@@ -144,12 +144,35 @@ class FlextInfraProtocolsConfigStatic:
             ...
 
     @runtime_checkable
+    class GateAdmissionInteractiveSpec(
+        FlextInfraProtocolsConfigContract.ConfigContract, Protocol
+    ):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def capacity(self) -> t.PositiveInt:
+            """Concurrent commit-hook gates admitted on the host."""
+            ...
+
+        @property
+        def admission_wait_seconds(self) -> t.PositiveInt:
+            """Wait of a queued commit-hook gate before it fails."""
+            ...
+
+    @runtime_checkable
     class GateAdmissionSpec(FlextInfraProtocolsConfigContract.ConfigContract, Protocol):
         """Structural data contract projected from the owning model."""
 
         @property
         def capacity(self) -> t.PositiveInt:
-            """Concurrent heavy gates admitted on the host."""
+            """Concurrent batch heavy gates admitted on the host."""
+            ...
+
+        @property
+        def interactive(
+            self,
+        ) -> FlextInfraProtocolsConfigStatic.GateAdmissionInteractiveSpec:
+            """Separate class and FIFO of the commit hook's gates."""
             ...
 
         @property

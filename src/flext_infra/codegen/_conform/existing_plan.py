@@ -717,12 +717,17 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         if managed.failure:
             return r[Sequence[p.Infra.CodegenFilePlan]].from_failure(managed)
         tooling = render_inputs.tooling_runtime
+        planned_inputs = render_inputs
         if contract.pyproject:
             try:
-                render_inputs.tooling_runtime = self.planned_source_tooling(
-                    render_inputs,
-                    [*initializers, *managed.value, *custom],
-                    source_project=source_project,
+                planned_inputs = render_inputs.model_copy(
+                    update={
+                        "tooling_runtime": self.planned_source_tooling(
+                            render_inputs,
+                            [*initializers, *managed.value, *custom],
+                            source_project=source_project,
+                        ),
+                    }
                 )
             except u.Infra.rope_unresolved_error_types() as exception:
                 notes = tuple(getattr(exception, "__notes__", ()))
@@ -730,13 +735,14 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
                     f"planned-source tooling derivation failed for "
                     f"{render_inputs.target.root}: "
                     f"{type(exception).__name__}: {exception}; notes={notes}",
+                    exception=exception,
                 )
         templates = (
             self._plan_existing_templates(
-                render_inputs=render_inputs,
+                render_inputs=planned_inputs,
                 contract=contract,
             )
-            if render_inputs.tooling_runtime is not tooling
+            if planned_inputs.tooling_runtime is not tooling
             else managed
         )
         if templates.failure:
@@ -1086,7 +1092,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         if managed.failure:
             return result_type.from_failure(managed)
         tooling = self._scaffold_control_tooling(
-            target, project, codegen, managed.value
+            target, workspace, codegen, managed.value
         )
         if tooling.failure:
             return result_type.from_failure(tooling)
@@ -1133,6 +1139,16 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         if binding.failure:
             return r[p.Infra.CodegenFilePlan].from_failure(binding)
         entry, managed = binding.value
+        # The metadata selects the declared data files the scaffold renders
+        # next, exactly as the scaffold's own project context does.
+        context = self._project_render_context(
+            render_inputs,
+            planned_data_files=self._planned_scaffold_data_files(
+                target, render_inputs.workspace, codegen
+            ),
+        )
+        if context.failure:
+            return r[p.Infra.CodegenFilePlan].from_failure(context)
         return self._rendered_managed_plan(
             render_inputs,
             managed,
@@ -1140,7 +1156,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
                 "entry": (entry),
                 "destination": (entry.destination),
                 "failure_prefix": (""),
-                "project_context": (None),
+                "project_context": (context.value),
             }),
             target.root / c.PYPROJECT_FILENAME,
             inputs=observed,
@@ -1167,7 +1183,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
     def _scaffold_control_tooling(
         self,
         target: p.Infra.RepositoryConformTarget,
-        project: p.Infra.ProjectSpec,
+        workspace: p.Infra.WorkspaceSpec,
         codegen: p.Infra.CodegenConfigSpec,
         managed: p.Infra.ProjectManagedArtifactsSnapshot,
     ) -> p.Result[p.Infra.ToolingRuntimeContext]:
@@ -1177,7 +1193,11 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
             The scaffold tooling context, or its resolution failure.
 
         """
-        root = target.root
+        root, project = target.root, workspace.project
+        if project is None:
+            return r[p.Infra.ToolingRuntimeContext].fail(
+                f"scaffold control has no declared project: {root}"
+            )
         return dependency_services.FlextInfraPyprojectModernizer(
             repository_root=root,
             skip_check=True,
@@ -1199,10 +1219,16 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
                     root_packages=project.root_packages,
                     repository_namespace_packages=project.repository_namespace_packages,
                     packaged_data_paths=project.packaged_data_paths,
+                    # The scaffold renders these declared data files after the
+                    # metadata; they are validated as its exact future files.
+                    planned_data_files=self._planned_scaffold_data_files(
+                        target, workspace, codegen
+                    ),
                     declared_python_dirs=tuple(
                         self._scaffold_python_dirs(
                             codegen.templates.entries,
                             target.make_profile,
+                            root=target.root,
                             package=target.repository.package,
                         )
                     ),
@@ -1211,6 +1237,93 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
                     ),
                 ),
             ),
+        )
+
+    @staticmethod
+    def _required_data_destinations(
+        codegen: p.Infra.CodegenConfigSpec, project: p.Infra.ProjectSpec
+    ) -> frozenset[str]:
+        """Select the template destinations inside declared packaged data.
+
+        Returns:
+            Each unformatted template destination a data declaration covers.
+
+        """
+        return frozenset(
+            entry.destination
+            for entry in codegen.templates.entries
+            if any(
+                Path(entry.destination).is_relative_to(Path(path))
+                for path in project.packaged_data_paths
+            )
+        )
+
+    @staticmethod
+    def _scaffold_entry_available(
+        entry: p.Infra.TemplateEntrySpec,
+        target: p.Infra.RepositoryConformTarget,
+        workspace: p.Infra.WorkspaceSpec,
+    ) -> bool:
+        """Whether the scaffold of this target can render one template entry.
+
+        Returns:
+            True when the entry has a source, the profile and its declared
+            providers and requirements are present.
+
+        """
+        return (
+            entry.source is not None
+            and target.make_profile in entry.profiles
+            and u.Infra.codegen_bootstrap_provider_available(entry, workspace)
+            and (not entry.requires_release_protocol or target.publishes_release)
+            and (not entry.requires_beads or workspace.beads is not None)
+            and (not entry.requires_package or target.repository.package)
+        )
+
+    @staticmethod
+    def _scaffold_entry_destination(
+        entry: p.Infra.TemplateEntrySpec,
+        target: p.Infra.RepositoryConformTarget,
+        project: p.Infra.ProjectSpec,
+        codegen: p.Infra.CodegenConfigSpec,
+    ) -> str:
+        """Render one template destination for the scaffold project.
+
+        Returns:
+            The repository-relative destination the entry renders to.
+
+        """
+        return entry.destination.format(
+            package_name=project.package_name,
+            ns=project.namespace,
+            **u.Infra.runtime_module_names(
+                project_name=target.repository.distribution,
+                codegen=codegen,
+            ),
+        )
+
+    def _planned_scaffold_data_files(
+        self,
+        target: p.Infra.RepositoryConformTarget,
+        workspace: p.Infra.WorkspaceSpec,
+        codegen: p.Infra.CodegenConfigSpec,
+    ) -> tuple[str, ...]:
+        """Return the declared data files the scaffold of this target renders.
+
+        Returns:
+            The rendered destinations of every available template entry a
+            packaged data declaration covers; empty without a project.
+
+        """
+        project = workspace.project
+        if project is None:
+            return ()
+        required = self._required_data_destinations(codegen, project)
+        return tuple(
+            self._scaffold_entry_destination(entry, target, project, codegen)
+            for entry in codegen.templates.entries
+            if entry.destination in required
+            and self._scaffold_entry_available(entry, target, workspace)
         )
 
     def _control_bootstrap_outcome(

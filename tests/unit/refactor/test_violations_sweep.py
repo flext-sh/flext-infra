@@ -26,6 +26,7 @@ class TestsFlextInfraRefactorViolationsSweep(
 ):
     """Behavior contract for the ``refactor violations-sweep`` verb: publication."""
 
+    @c.Tests.MARK.slow
     def test_native_lint_failure_keeps_independent_scan_evidence(
         self,
         mod_workspace: Path,
@@ -64,6 +65,7 @@ class TestsFlextInfraRefactorViolationsSweep(
             eq=True,
         )
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("counts", [(2, 0), (2, 1), (1, 2), (0, 0)])
     def test_public_utility_deltas_preserve_native_scan_indexes_and_multiplicity(
         self, mod_workspace: Path, counts: tuple[int, ...]

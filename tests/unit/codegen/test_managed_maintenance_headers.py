@@ -29,6 +29,7 @@ class TestsFlextInfraManagedMaintenanceHeaders:
             fields[key] = value.strip()
         return fields
 
+    @c.Tests.MARK.slow
     def test_live_managed_owners_publish_regeneration_contract(
         self,
         tmp_path: Path,
@@ -60,6 +61,7 @@ class TestsFlextInfraManagedMaintenanceHeaders:
         tm.that(pyproject_fields.get("@flext-adjust", ""), has="conflict_sections")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_pyproject_header_is_a_fixed_point(tmp_path: Path) -> None:
         """Recomposing a published pyproject keeps exactly one header."""
         root = tmp_path / "fixture-project"
@@ -79,6 +81,7 @@ class TestsFlextInfraManagedMaintenanceHeaders:
         tm.that(published.read_bytes(), eq=content)
         tm.that(content.count(c.Infra.BANNER.encode()), eq=1)
 
+    @c.Tests.MARK.slow
     def test_scaffold_once_owner_has_no_continuous_contract(
         self,
         tmp_path: Path,
@@ -92,6 +95,7 @@ class TestsFlextInfraManagedMaintenanceHeaders:
         tm.that(self._fields(custom), eq={})
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "surface",
         [
@@ -124,6 +128,7 @@ class TestsFlextInfraManagedMaintenanceHeaders:
         tm.fail((root / c.Infra.MAKEFILE_FILENAME).exists())
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_scaffold_preserves_original_git_identity(tmp_path: Path) -> None:
         """An existing destination records its own original Git identity."""
         root = tmp_path / "fixture-project"
@@ -147,6 +152,7 @@ class TestsFlextInfraManagedMaintenanceHeaders:
         tm.that(evidence.outcomes[0].candidate_dirty, eq=identity.dirty)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_scaffold_reports_original_git_failure(
         tmp_path: Path,
         capsys: t.Tests.CaptureFixture[str],

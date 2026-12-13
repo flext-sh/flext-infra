@@ -319,9 +319,7 @@ class FlextInfraCodemodSnapshotReconciler:
         """
         cases: MutableMapping[str, frozenset[str]] = {}
         for test_file in sorted(test_dir.glob(f"*{c.Infra.CODEMOD_RULE_SUFFIX}")):
-            documents = u.Cli.yaml_parse_documents(
-                u.Cli.files_read_text(test_file).unwrap()
-            ).unwrap()
+            documents = u.Cli.yaml_load_documents(test_file).unwrap()
             if not documents:
                 msg = f"empty ast-grep rule-test document stream: {test_file}"
                 raise TypeError(msg)

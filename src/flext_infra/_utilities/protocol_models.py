@@ -12,7 +12,6 @@ from __future__ import annotations
 import ast
 import collections.abc as _collections_abc
 import copy
-import importlib
 import operator
 import re
 import textwrap
@@ -20,6 +19,7 @@ import tomllib
 import typing as _typing
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
 from typing import ClassVar, cast, is_protocol, override
 
@@ -44,6 +44,10 @@ from flext_infra._utilities import (
 )
 from flext_infra._utilities._docs import FlextInfraUtilitiesDocsScopeState
 from flext_infra._utilities._git import FlextInfraUtilitiesGitignore
+from flext_infra._utilities._protocol_models import (
+    FlextInfraUtilitiesModelsProtocolBootstrapSources,
+    FlextInfraUtilitiesModelsProtocolProjectionCache,
+)
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeAnalysis,
     FlextInfraUtilitiesRopeCore,
@@ -58,10 +62,8 @@ from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesSemanticFamilyTypeReferences,
 )
 from flext_infra.protocols_bootstrap import (
-    consolidate_protocol_owners,
     is_source_bootstrap_owned,
     normalize_protocol_source,
-    plan_protocol_facades,
 )
 
 
@@ -74,7 +76,10 @@ class _SourceFieldProjection:
     description: str | None = None
 
 
-class FlextInfraUtilitiesModelsProtocol:
+class FlextInfraUtilitiesModelsProtocol(
+    FlextInfraUtilitiesModelsProtocolBootstrapSources,
+    FlextInfraUtilitiesModelsProtocolProjectionCache,
+):
     """Own the existing projector while its native semantic cutover is completed."""
 
     @classmethod
@@ -106,24 +111,37 @@ class FlextInfraUtilitiesModelsProtocol:
         are hidden from the projection that renders the sources, so no facade
         or export composes them.
 
+        An unchanged input set is served from the content-addressed
+        projection cache, which replays the projection's warnings.
+
         Returns:
             Relative protocol mirror sources and the relative modules to retire,
             or the source inventory failure.
 
         """
-        projection = cls._ModelProtocolProjection(
-            repository_root, source_project, package_name=package_name
-        )
-        return projection.sources().map(
-            lambda rendered: (
-                cls._with_mirror_package_initializers(
-                    rendered, repository_root, source_project
-                ),
-                projection.retired_projections,
+
+        def project() -> p.Result[
+            tuple[Mapping[Path, str], frozenset[Path], tuple[str, ...]]
+        ]:
+            projection = cls._ModelProtocolProjection(
+                repository_root, source_project, package_name=package_name
             )
+            return projection.sources().map(
+                lambda rendered: (
+                    cls._with_mirror_package_initializers(
+                        rendered, repository_root, source_project
+                    ),
+                    projection.retired_projections,
+                    tuple(projection.diagnostics),
+                )
+            )
+
+        return cls.cached_protocol_projection(
+            repository_root, source_project, package_name, project
         )
 
     @classmethod
+    @override
     def protocol_model_sources_from_source(
         cls,
         repository_root: Path,
@@ -310,500 +328,6 @@ class FlextInfraUtilitiesModelsProtocol:
         inventory = projection.source_model_inventory()
         return () if inventory is None else projection.source_model_declarations()
 
-    @classmethod
-    def bootstrap_protocol_model_sources(
-        cls, repository_root: Path, *, ports: p.Infra.CodegenConformPorts
-    ) -> p.Result[bool]:
-        """Publish bootstrap sources for every declared package owning models.
-
-        Every package prepares its sources in one source view and the candidate
-        is admitted once, so the fresh-import gate sees the complete projection.
-
-        Returns:
-            Whether the authenticated, normalized candidate changed live sources.
-
-        """
-        root = repository_root.expanduser().resolve()
-        with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
-            root
-        ) as binding:
-            project = binding[0]
-            projection = cls._ModelProtocolProjection(root, project)
-            primary = projection.source_layout()
-            # Only the source-bootstrap owner (flext-infra's own protocol family)
-            # projects ahead of the surfaces: its engine imports those holders.
-            # A consumer's projection is planned by the lazy-init surface, in the
-            # same ordered candidate as its regenerated initializers. A repository
-            # without a primary package (a consumer) owns no source bootstrap.
-            if primary is None or not cls._is_bootstrap_owned_protocol_package(
-                primary[0]
-            ):
-                return r[bool].ok(value=False)
-            prepared = cls._bootstrap_prepared_packages(
-                root,
-                project,
-                (
-                    *(
-                        (layout[2], True)
-                        for layout in projection.namespacesource_layouts()
-                    ),
-                    (primary[2], False),
-                ),
-            )
-            if prepared.failure:
-                return r[bool].from_failure(prepared)
-            if not prepared.value:
-                return r[bool].ok(value=False)
-            return cls._bootstrap_publish_prepared(root, project, ports, prepared.value)
-
-    @staticmethod
-    def _is_bootstrap_owned_protocol_package(package_dir: Path) -> bool:
-        """Whether ``package_dir`` carries the source-bootstrap protocol facade.
-
-        Returns:
-            True when its ``_protocols`` initializer is source-bootstrap owned.
-
-        """
-        bootstrap_init = package_dir / "_protocols" / "__init__.py"
-        return bootstrap_init.is_file() and is_source_bootstrap_owned(
-            bootstrap_init.read_text(encoding=c.DEFAULT_ENCODING)
-        )
-
-    @classmethod
-    def _bootstrap_prepared_packages(
-        cls,
-        root: Path,
-        project: p.Infra.RopeProject,
-        packages: Sequence[tuple[str, bool]],
-    ) -> p.Result[
-        Sequence[
-            tuple[
-                Path,
-                Mapping[Path, str],
-                Mapping[Path, str],
-                Mapping[Path, p.Cli.AtomicFileState],
-                Mapping[Path, p.Cli.AtomicFileState],
-                Sequence[tuple[str, str, tuple[str, ...]]],
-            ]
-        ]
-    ]:
-        """Prepare every declared package's bootstrap sources in one source view.
-
-        Returns:
-            The prepared packages declaring a projection, or the first failure.
-
-        """
-        prepared: list[
-            tuple[
-                Path,
-                Mapping[Path, str],
-                Mapping[Path, str],
-                Mapping[Path, p.Cli.AtomicFileState],
-                Mapping[Path, p.Cli.AtomicFileState],
-                Sequence[tuple[str, str, tuple[str, ...]]],
-            ]
-        ] = []
-        for package_name, namespace_package in packages:
-            part = cls._bootstrap_package_sources(
-                root,
-                project,
-                package_name=package_name,
-                namespace_package=namespace_package,
-            )
-            if part.failure:
-                return r[
-                    Sequence[
-                        tuple[
-                            Path,
-                            Mapping[Path, str],
-                            Mapping[Path, str],
-                            Mapping[Path, p.Cli.AtomicFileState],
-                            Mapping[Path, p.Cli.AtomicFileState],
-                            Sequence[tuple[str, str, tuple[str, ...]]],
-                        ]
-                    ]
-                ].from_failure(part)
-            if part.value is not None:
-                prepared.append(part.value)
-        return r[
-            Sequence[
-                tuple[
-                    Path,
-                    Mapping[Path, str],
-                    Mapping[Path, str],
-                    Mapping[Path, p.Cli.AtomicFileState],
-                    Mapping[Path, p.Cli.AtomicFileState],
-                    Sequence[tuple[str, str, tuple[str, ...]]],
-                ]
-            ]
-        ].ok(prepared)
-
-    @classmethod
-    def _bootstrap_publish_prepared(
-        cls,
-        root: Path,
-        project: p.Infra.RopeProject,
-        ports: p.Infra.CodegenConformPorts,
-        prepared: Sequence[
-            tuple[
-                Path,
-                Mapping[Path, str],
-                Mapping[Path, str],
-                Mapping[Path, p.Cli.AtomicFileState],
-                Mapping[Path, p.Cli.AtomicFileState],
-                Sequence[tuple[str, str, tuple[str, ...]]],
-            ]
-        ],
-    ) -> p.Result[bool]:
-        """Admit the merged prepared packages once and publish the candidate.
-
-        Returns:
-            Whether the authenticated, normalized candidate changed live sources.
-
-        """
-        packages = tuple(part[0] for part in prepared)
-        planned: dict[Path, str] = {}
-        updates: dict[Path, str] = {}
-        originals: dict[Path, p.Cli.AtomicFileState] = {}
-        inputs: dict[Path, p.Cli.AtomicFileState] = {}
-        members: list[tuple[str, str, tuple[str, ...]]] = []
-        for (
-            _package,
-            part_planned,
-            part_updates,
-            part_originals,
-            part_inputs,
-            part_members,
-        ) in prepared:
-            planned.update(part_planned)
-            updates.update(part_updates)
-            originals.update(part_originals)
-            inputs.update(part_inputs)
-            members.extend(part_members)
-        manifest = root / c.PYPROJECT_FILENAME
-        merged = (packages, planned, originals, inputs, members)
-        preview = ports.source_preview.preview_sources(
-            root,
-            {manifest: project.source_text(manifest), **updates},
-            lambda candidate, paths: cls._bootstrap_admit_candidate(
-                (root, ports), merged, candidate, paths
-            ),
-            options=m.Infra.StageSourceOptions.model_validate({
-                "inputs": (tuple(inputs.values()))
-            }),
-        ).flat_map(lambda outcome: outcome)
-        if preview.failure:
-            return r[bool].from_failure(preview)
-        plans, changes = preview.value
-        published = ports.file_publisher.publish_normalized_codegen_plans(
-            root, plans, changes
-        )
-        if published.failure:
-            return r[bool].from_failure(published)
-        cls._install_bootstrap_facade_members(members, root)
-        return r[bool].ok(value=bool(published.value))
-
-    @classmethod
-    def _bootstrap_admit_candidate(
-        cls,
-        owner: tuple[Path, p.Infra.CodegenConformPorts],
-        merged: tuple[
-            tuple[Path, ...],
-            dict[Path, str],
-            Mapping[Path, p.Cli.AtomicFileState],
-            Mapping[Path, p.Cli.AtomicFileState],
-            list[tuple[str, str, tuple[str, ...]]],
-        ],
-        candidate: Path,
-        paths: Mapping[Path, Path],
-    ) -> p.Result[
-        tuple[tuple[p.Infra.CodegenFilePlan, ...], tuple[p.Cli.FileChange, ...]]
-    ]:
-        """Consolidate, normalize and validate one staged bootstrap candidate.
-
-        Returns:
-            The publication plans and normalized changes, or the first failure.
-
-        """
-        root, ports = owner
-        packages, planned, originals, inputs, members = merged
-        target = paths[root / c.PYPROJECT_FILENAME].parent
-        consolidate_protocol_owners(target, planned)
-        # Only the source-bootstrap protocol owner (flext-infra's own
-        # family) republishes its bootstrap facade; consumers carry the
-        # generated lazy init instead.
-        exported = (
-            cls._publish_bootstrap_protocol_facades(target, members)
-            if any(
-                cls._is_bootstrap_owned_protocol_package(
-                    target / package.relative_to(root)
-                )
-                for package in packages
-            )
-            else r[bool].ok(value=False)
-        )
-        if exported.failure:
-            return r[
-                tuple[
-                    tuple[p.Infra.CodegenFilePlan, ...],
-                    tuple[p.Cli.FileChange, ...],
-                ]
-            ].from_failure(exported)
-        plans = tuple(
-            m.Infra.CodegenFilePlan(
-                project=root,
-                path=path,
-                before=before,
-                desired_content=(target / path.relative_to(root)).read_bytes(),
-                desired_mode=before.mode
-                if before.mode is not None
-                else config.Infra.codegen.modes.file_default,
-                inputs=tuple(inputs.values()),
-            )
-            for path, before in originals.items()
-        )
-        repaired = ports.file_publisher.normalized_codegen_changes(plans)
-        if repaired.failure:
-            return r[
-                tuple[
-                    tuple[p.Infra.CodegenFilePlan, ...],
-                    tuple[p.Cli.FileChange, ...],
-                ]
-            ].from_failure(repaired)
-        for change in repaired.value:
-            destination = target / change.path.relative_to(root)
-            if change.desired_content is None:
-                destination.unlink()
-            else:
-                destination.write_bytes(change.desired_content)
-        validated = ports.candidate_validator(root, candidate, (root,))
-        if validated.failure:
-            return r[
-                tuple[
-                    tuple[p.Infra.CodegenFilePlan, ...],
-                    tuple[p.Cli.FileChange, ...],
-                ]
-            ].from_failure(validated)
-        if not validated.value:
-            return r[
-                tuple[
-                    tuple[p.Infra.CodegenFilePlan, ...],
-                    tuple[p.Cli.FileChange, ...],
-                ]
-            ].fail("bootstrap candidate admission returned no acceptance")
-        return r[
-            tuple[
-                tuple[p.Infra.CodegenFilePlan, ...],
-                tuple[p.Cli.FileChange, ...],
-            ]
-        ].ok((plans, repaired.value))
-
-    @classmethod
-    def _bootstrap_package_sources(
-        cls,
-        root: Path,
-        project: p.Infra.RopeProject,
-        *,
-        package_name: str,
-        namespace_package: bool,
-    ) -> p.Result[
-        tuple[
-            Path,
-            Mapping[Path, str],
-            Mapping[Path, str],
-            Mapping[Path, p.Cli.AtomicFileState],
-            Mapping[Path, p.Cli.AtomicFileState],
-            Sequence[tuple[str, str, tuple[str, ...]]],
-        ]
-        | None
-    ]:
-        """Plan and normalize one package's bootstrap sources without publishing.
-
-        A declared namespace package owning models receives its first protocol
-        sources even before its ``_protocols`` directory exists; the primary
-        package opts in by declaring that directory.
-
-        Returns:
-            The package's planned, normalized sources, or ``None`` when it
-            declares no protocol projection.
-
-        """
-        projection = cls._ModelProtocolProjection(
-            root, project, package_name=package_name
-        )
-        layout = projection.source_layout()
-        if layout is None:
-            return r[
-                tuple[
-                    Path,
-                    Mapping[Path, str],
-                    Mapping[Path, str],
-                    Mapping[Path, p.Cli.AtomicFileState],
-                    Mapping[Path, p.Cli.AtomicFileState],
-                    Sequence[tuple[str, str, tuple[str, ...]]],
-                ]
-                | None
-            ].ok(None)
-        package, _stem, package_name = layout
-        protocol_root = package / "_protocols"
-        protocols_declared = project.source_query(protocol_root, "isdir")
-        if not namespace_package and not protocols_declared:
-            return r[
-                tuple[
-                    Path,
-                    Mapping[Path, str],
-                    Mapping[Path, str],
-                    Mapping[Path, p.Cli.AtomicFileState],
-                    Mapping[Path, p.Cli.AtomicFileState],
-                    Sequence[tuple[str, str, tuple[str, ...]]],
-                ]
-                | None
-            ].ok(None)
-        originals = {
-            directory / name: project.source_state(directory / name)
-            for directory, _children, files in (
-                project.source_walk(protocol_root) if protocols_declared else ()
-            )
-            for name in files
-            if name.endswith(c.Infra.EXT_PYTHON)
-        }
-        normalized = {
-            path: normalize_protocol_source(
-                project.source_text(path),
-                package_name=package_name,
-                filename=str(path),
-            )
-            for path in originals
-        }
-        declared = FlextInfraUtilitiesWorkspaceSnapshot.workspace_declared_sources(
-            root, (), normalized, source_project=project
-        )
-        with project.source_view(
-            declared_files=declared, additional_source_folders=None
-        ):
-            planned = cls.protocol_model_sources_from_source(
-                root, project, package_name=package_name
-            )
-        if planned.failure:
-            return r[
-                tuple[
-                    Path,
-                    Mapping[Path, str],
-                    Mapping[Path, str],
-                    Mapping[Path, p.Cli.AtomicFileState],
-                    Mapping[Path, p.Cli.AtomicFileState],
-                    Sequence[tuple[str, str, tuple[str, ...]]],
-                ]
-                | None
-            ].from_failure(planned)
-        updates = {
-            **normalized,
-            **{root / path: text for path, text in planned.value.items()},
-        }
-        for path in updates:
-            if path not in originals:
-                originals[path] = project.source_state(path, required=False)
-        inputs = dict(originals)
-        for directory, _children, files in project.source_walk(package / "_models"):
-            for name in files:
-                if name.endswith(c.Infra.EXT_PYTHON):
-                    path = directory / name
-                    inputs[path] = project.source_state(path)
-        manifest = root / c.PYPROJECT_FILENAME
-        for path in (manifest, package / "models.py", Path(__file__).resolve()):
-            inputs[path] = project.source_state(path)
-        members = [
-            (
-                cls._ModelProtocolProjection.module_name_for(relative),
-                holder.name,
-                tuple(
-                    node.name for node in holder.body if isinstance(node, ast.ClassDef)
-                ),
-            )
-            for relative, text in planned.value.items()
-            for holder in ast.parse(text).body
-            if isinstance(holder, ast.ClassDef)
-        ]
-
-        return r[
-            tuple[
-                Path,
-                Mapping[Path, str],
-                Mapping[Path, str],
-                Mapping[Path, p.Cli.AtomicFileState],
-                Mapping[Path, p.Cli.AtomicFileState],
-                Sequence[tuple[str, str, tuple[str, ...]]],
-            ]
-            | None
-        ].ok((package, planned.value, updates, originals, inputs, members))
-
-    @classmethod
-    def _publish_bootstrap_protocol_facades(
-        cls,
-        repository_root: Path,
-        _members: list[tuple[str, str, tuple[str, ...]]],
-    ) -> p.Result[bool]:
-        """Materialize the canonical facade plan in the staged source candidate.
-
-        Returns:
-            Whether composing the candidate changed a facade source.
-
-        The public generation transaction owns the later guarded publication.
-        This nested source-preview callback only materializes its admitted
-        candidate so its validation sees the canonical facade MRO.
-
-        """
-        changed = False
-        for path, raw_source in plan_protocol_facades(repository_root).items():
-            source = raw_source
-            if source.startswith("# AUTO-GENERATED FILE"):
-                source = c.Infra.AUTOGEN_HEADER + "\n" + source.partition("\n")[2]
-            if not path.is_file() or path.read_text(encoding="utf-8") != source:
-                path.write_text(source, encoding="utf-8")
-                changed = True
-        return r.ok(value=changed)
-
-    @staticmethod
-    def _install_bootstrap_facade_members(
-        members: list[tuple[str, str, tuple[str, ...]]], repository_root: Path
-    ) -> None:
-        """Bind published protocol members on the already-loaded public facade.
-
-        This is the live equivalent of lazy facade export wiring. It is confined
-        to the invocation that published the source contracts; ordinary codegen
-        regenerates the durable facade projection immediately afterwards.
-        """
-        package = repository_root / "src"
-        package_name = next(
-            path.name for path in package.iterdir() if (path / "protocols.py").is_file()
-        )
-        facade_module = importlib.import_module(f"{package_name}.protocols")
-        package_stem = u.derive_class_stem(package_name.replace("_", "-"))
-        family = package_stem.removeprefix("Flext")
-        # flext-core is the root facade: source contracts belong on ``p`` itself,
-        # not on a synthetic ``p.Core`` namespace.
-        facade = (
-            facade_module.p
-            if package_name == "flext_core"
-            else getattr(facade_module.p, family, None)
-        )
-        holder_prefix = f"{package_stem}Protocols"
-        if not isinstance(facade, type):
-            return
-        for module_name, holder_name, names in members:
-            if not module_name.startswith(
-                f"{package_name}._protocols."
-            ) or not holder_name.startswith(holder_prefix):
-                continue
-            module = importlib.import_module(module_name)
-            holder = vars(module).get(holder_name)
-            if not isinstance(holder, type) or holder.__module__ != module_name:
-                continue
-            for name in names:
-                member = vars(holder).get(name)
-                if isinstance(member, type):
-                    setattr(facade, name, member)
-
     class _ModelProtocolProjection(
         FlextInfraUtilitiesSemanticCutover,
         FlextInfraUtilitiesModelsProtocolContracts,
@@ -844,6 +368,7 @@ class FlextInfraUtilitiesModelsProtocol:
                 Path, list[tuple[ast.ClassDef, tuple[str, ...], ast.Module]]
             ] = {}
             self.source_field_cache: dict[str, tuple[_SourceFieldProjection, ...]] = {}
+            self.source_frozen_heir_bases: frozenset[str] | None = None
             # Invocation-local: a native resource's real path resolves once.
             self.resolved_paths: dict[str, Path] = {}
             self.source_model_protocol_routes: dict[str, str] = {}
@@ -852,6 +377,8 @@ class FlextInfraUtilitiesModelsProtocol:
             ] = {}
             # Generated protocol modules whose models are all gone.
             self.retired_projections: frozenset[Path] = frozenset()
+            # Warnings this projection emitted; a cache hit replays them.
+            self.diagnostics: list[str] = []
             self.source_protocol_rewrites: dict[
                 Path, tuple[p.Infra.SourceRewrite, ...]
             ] = {}
@@ -861,6 +388,30 @@ class FlextInfraUtilitiesModelsProtocol:
             ] = {}
             self.source_model_facade_protocols: dict[str, str] = {}
             self.source_model_facade_import_roots: frozenset[str] = frozenset()
+            # Invocation-local: one facade owner's published attributes resolve
+            # once, shared by every root walk of the run.
+            self.source_facade_attributes: dict[
+                str,
+                list[
+                    tuple[
+                        str,
+                        p.Infra.RopePyName,
+                        p.Infra.RopePyObject | None,
+                    ]
+                ],
+            ] = {}
+            # Invocation-local: a native class's elected identity resolves once.
+            self.source_class_identities: dict[str, tuple[str, str]] = {}
+            # Invocation-local: one facade ownership walk per package.
+            self.source_model_facade_results: dict[
+                str,
+                tuple[
+                    dict[str, str],
+                    dict[str, str],
+                    dict[str, str],
+                    frozenset[str],
+                ],
+            ] = {}
             self.source_model_facade_model_routes: dict[str, str] = {}
             self.source_model_frozen: dict[str, bool] = {}
             self.source_model_root_annotations: dict[str, ast.expr] = {}
@@ -1054,16 +605,21 @@ class FlextInfraUtilitiesModelsProtocol:
 
             """
             identity = FlextInfraUtilitiesRopeRuntime.native_object_identity(value)
+            remembered = self.source_class_identities.get(identity)
+            if remembered is not None:
+                return remembered
             _module, separator, declaration = identity.partition("::")
             if not separator or not declaration:
                 message = "source class has no native declaration identity"
                 raise ValueError(message)
-            return (
+            elected = (
                 FlextInfraUtilitiesProjectDiscovery.module_name_for_provider(
                     value.get_module(), source_project=self.project
                 ),
                 declaration,
             )
+            self.source_class_identities[identity] = elected
+            return elected
 
         def source_model_declarations(self) -> tuple[tuple[str, str, Path], ...]:
             """Pair native models with existing contracts or planned projections.
@@ -1177,10 +733,12 @@ class FlextInfraUtilitiesModelsProtocol:
                         # does not expose has no projection owner; it is
                         # reported and skipped, never a reason to abort the
                         # whole census.
-                        u.Cli.warning(
+                        diagnostic = (
                             "protocol inventory skips a non-importable "
-                            f"model module: {model_module}",
+                            f"model module: {model_module}"
                         )
+                        self.diagnostics.append(diagnostic)
+                        u.Cli.warning(diagnostic)
                         continue
                     tree = ast.parse(
                         self.project.source_text(source_path), filename=str(source_path)
@@ -1458,7 +1016,9 @@ class FlextInfraUtilitiesModelsProtocol:
             )
             if facade is not None:
                 rendered[
-                    (package_dir / "protocols.py").relative_to(self.repository_root)
+                    (package_dir / c.Infra.PROTOCOLS_PY).relative_to(
+                        self.repository_root
+                    )
                 ] = facade
             self._source_apply_protocol_rewrites(package_dir, rendered)
             # Displaced authored Protocols retire in the candidate that composes
@@ -2333,7 +1893,7 @@ class FlextInfraUtilitiesModelsProtocol:
                 fails with ``ValueError``.
 
             """
-            destination = package_dir / "protocols.py"
+            destination = package_dir / c.Infra.PROTOCOLS_PY
             if not self.project.source_query(destination, "isfile"):
                 return None
             source = self.project.source_text(destination)
@@ -2608,7 +2168,7 @@ class FlextInfraUtilitiesModelsProtocol:
                 The nested namespace name, or ``None`` when the facade is flat.
 
             """
-            models = package_dir / "models.py"
+            models = package_dir / c.Infra.MODELS_PY
             if not self.project.source_query(models, "isfile"):
                 return None
             facade_name = (
@@ -2761,7 +2321,7 @@ class FlextInfraUtilitiesModelsProtocol:
                                 if isinstance(symbol, ast.Name)
                                 else symbol.attr
                                 for symbol in ast.walk(alias.value)
-                                if isinstance(symbol, (ast.Name, ast.Attribute))
+                                if isinstance(symbol, c.Infra.AST_NAME_REFERENCE_TYPES)
                             }
                             matched = sorted(
                                 named & (sibling_names | global_model_names)
@@ -2808,7 +2368,7 @@ class FlextInfraUtilitiesModelsProtocol:
                         named = {
                             symbol.id if isinstance(symbol, ast.Name) else symbol.attr
                             for symbol in ast.walk(alias.value)
-                            if isinstance(symbol, (ast.Name, ast.Attribute))
+                            if isinstance(symbol, c.Infra.AST_NAME_REFERENCE_TYPES)
                         }
                         matched = sorted(named & (sibling_names | global_model_names))
                         if not matched or not isinstance(alias.name, ast.Name):
@@ -2865,7 +2425,7 @@ class FlextInfraUtilitiesModelsProtocol:
                             for target in node.targets
                             if isinstance(target, ast.Name)
                         )
-                    elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    elif isinstance(node, c.Infra.AST_FUNCTION_TYPES):
                         names.add(node.name)
             return frozenset(names)
 
@@ -2885,7 +2445,7 @@ class FlextInfraUtilitiesModelsProtocol:
                 isinstance(statement, ast.Assign)
                 and len(statement.targets) == 1
                 and isinstance(statement.targets[0], ast.Name)
-                and isinstance(statement.value, (ast.Name, ast.Attribute))
+                and isinstance(statement.value, c.Infra.AST_NAME_REFERENCE_TYPES)
             ):
                 return ast.fix_missing_locations(
                     ast.TypeAlias(
@@ -3222,6 +2782,13 @@ class FlextInfraUtilitiesModelsProtocol:
                 )
                 raise ValueError(message)
 
+        @cached_property
+        def source_root_model(self) -> p.Infra.RopePyObject:
+            """Resolve the Pydantic root base once for this projection."""
+            return self.qualified_name(
+                self.project, "RootModel", module_name="pydantic"
+            ).get_object()
+
         def _source_root_model_annotation(
             self, model: ast.ClassDef, tree: ast.Module, path: tuple[str, ...]
         ) -> ast.expr | None:
@@ -3234,9 +2801,7 @@ class FlextInfraUtilitiesModelsProtocol:
             owner = self.project.get_module(self.source_module_names[id(tree)])
             for part in path:
                 owner = self._source_class(owner.get_attribute(part))
-            root = self.qualified_name(
-                self.project, "RootModel", module_name="pydantic"
-            ).get_object()
+            root = self.source_root_model
             for base in model.bases:
                 if not isinstance(base, ast.Subscript):
                     continue
@@ -3265,7 +2830,7 @@ class FlextInfraUtilitiesModelsProtocol:
             configs = [
                 statement.value
                 for statement in node.body
-                if isinstance(statement, (ast.AnnAssign, ast.Assign))
+                if isinstance(statement, c.Infra.AST_ASSIGNMENT_TYPES)
                 and statement.value is not None
                 and (
                     (
@@ -3345,6 +2910,59 @@ class FlextInfraUtilitiesModelsProtocol:
                     frozen = config
             return frozen
 
+        def _source_read_only_projection(
+            self, route: str, binding: p.Infra.RopePyName
+        ) -> bool:
+            """Whether a model's contract projects its members read-only.
+
+            A frozen model's members are read-only. So are those of every model
+            a frozen projected model inherits (a mixin): its contract is the
+            frozen heir's protocol base, which a mutable member there would
+            make unsatisfiable, while a mutable model still satisfies a
+            read-only member.
+
+            Returns:
+                Whether the model's projected members are read-only.
+
+            """
+            if self.source_frozen_heir_bases is None:
+                self.source_frozen_heir_bases = self._source_collect_frozen_heir_bases()
+            return (
+                route in self.source_frozen_heir_bases
+                or self._source_effective_model_frozen(binding)
+            )
+
+        def _source_collect_frozen_heir_bases(self) -> frozenset[str]:
+            """Collect the routes of models a frozen projected model inherits.
+
+            Returns:
+                The declaring routes of every source ancestor of a frozen model.
+
+            """
+            routes: set[str] = set()
+            for classes in self.source_model_protocol_classes.values():
+                for node, path, tree in classes:
+                    if not self._source_effective_model_frozen(
+                        self.qualified_name(
+                            self.project,
+                            ".".join(path),
+                            module_name=self.source_module_names[id(tree)],
+                        )
+                    ):
+                        continue
+                    for ancestor in self._source_model_class(node, classes).get_mro()[
+                        1:
+                    ]:
+                        if (
+                            not self.py_class(ancestor)
+                            or ancestor.get_module().get_name().split(".", 1)[0]
+                            in c.Infra.MODEL_PROTOCOL_RUNTIME_BASE_ROOTS
+                        ):
+                            continue
+                        module_name, qualified = self._source_class_identity(ancestor)
+                        routes.add(f"{module_name}.{qualified}")
+            return frozenset(routes)
+
         def _source_model_package_exports(
             self, package_dir: Path, package_name: str
         ) -> dict[tuple[str, str], str]:
@@ -3392,6 +3010,18 @@ class FlextInfraUtilitiesModelsProtocol:
                 Unique public model routes paired with their structural ports.
 
             """
+            remembered = self.source_model_facade_results.get(package_name)
+            if remembered is not None:
+                (
+                    remembered_owners,
+                    remembered_protocol_routes,
+                    remembered_model_routes,
+                    remembered_import_roots,
+                ) = remembered
+                self.source_model_protocol_routes = remembered_protocol_routes
+                self.source_model_facade_model_routes = remembered_model_routes
+                self.source_model_facade_import_roots = remembered_import_roots
+                return remembered_owners
             module = self.project.get_module(f"{package_name}.models")
             facade = module.get_attribute("m").get_object()
             protocol_facade = (
@@ -3425,14 +3055,42 @@ class FlextInfraUtilitiesModelsProtocol:
                 for route, targets in model_routes.items()
                 if len(targets) == 1
             }
-            return {
+            elected = {
                 route: next(iter(targets))
                 for route, targets in owners.items()
                 if len(targets) == 1
             }
+            self.source_model_facade_results[package_name] = (
+                elected,
+                self.source_model_protocol_routes,
+                self.source_model_facade_model_routes,
+                self.source_model_facade_import_roots,
+            )
+            return elected
+
+        def _source_facade_attributes(
+            self,
+            owner: p.Infra.RopeSourceClass,
+        ) -> list[tuple[str, p.Infra.RopePyName, p.Infra.RopePyObject | None]]:
+            """Pair each owner attribute with the object it publishes, once.
+
+            The result is cached on the invocation by the owner's native
+            identity: every facade root walk shares one resolution.
+
+            Returns:
+                Each attribute name, binding and published object.
+
+            """
+            identity = FlextInfraUtilitiesRopeRuntime.native_object_identity(owner)
+            remembered = self.source_facade_attributes.get(identity)
+            if remembered is not None:
+                return remembered
+            attributes = self._source_facade_attributes_uncached(owner)
+            self.source_facade_attributes[identity] = attributes
+            return attributes
 
         @staticmethod
-        def _source_facade_attributes(
+        def _source_facade_attributes_uncached(
             owner: p.Infra.RopeSourceClass,
         ) -> list[tuple[str, p.Infra.RopePyName, p.Infra.RopePyObject | None]]:
             """Pair each owner attribute with the object it publishes.
@@ -3658,7 +3316,7 @@ class FlextInfraUtilitiesModelsProtocol:
             if (
                 resource is None
                 or not isinstance(resource, p.Infra.RopeFile)
-                or Path(resource.real_path).name != "models.py"
+                or Path(resource.real_path).name != c.Infra.MODELS_PY
             ):
                 return ()
             facade = FlextInfraUtilitiesRopeAnalysis.published_facade_owner(
@@ -3725,16 +3383,16 @@ class FlextInfraUtilitiesModelsProtocol:
                 for directory, children, files in self.project.source_walk(
                     namespace_root
                 ):
-                    if "models.py" not in files or "_models" not in children:
+                    if c.Infra.MODELS_PY not in files or "_models" not in children:
                         continue
                     model_name = self._source_facade_class_name(
-                        directory / "models.py", "m"
+                        directory / c.Infra.MODELS_PY, "m"
                     )
                     if not model_name.endswith("Models"):
                         msg = f"public model facade name is not canonical: {directory}"
                         raise ValueError(msg)
                     class_stem = model_name.removesuffix("Models")
-                    protocols = directory / "protocols.py"
+                    protocols = directory / c.Infra.PROTOCOLS_PY
                     if not self.project.source_query(protocols, "isfile"):
                         continue
                     if (
@@ -3777,20 +3435,26 @@ class FlextInfraUtilitiesModelsProtocol:
                     FlextInfraUtilitiesProjectDiscovery.root_namespace(
                         self.repository_root, child, source_project=self.project
                     )
-                    and self.project.source_query(directory / "models.py", "isfile")
+                    and self.project.source_query(
+                        directory / c.Infra.MODELS_PY, "isfile"
+                    )
                     and self.project.source_query(directory / "_models", "isdir")
-                    and self.project.source_query(directory / "protocols.py", "isfile")
+                    and self.project.source_query(
+                        directory / c.Infra.PROTOCOLS_PY, "isfile"
+                    )
                 ):
                     continue
                 model_name = self._source_facade_class_name(
-                    directory / "models.py", "m"
+                    directory / c.Infra.MODELS_PY, "m"
                 )
                 if not model_name.endswith("Models"):
                     msg = f"tier model facade name is not canonical: {directory}"
                     raise ValueError(msg)
                 class_stem = model_name.removesuffix("Models")
                 if (
-                    self._source_facade_class_name(directory / "protocols.py", "p")
+                    self._source_facade_class_name(
+                        directory / c.Infra.PROTOCOLS_PY, "p"
+                    )
                     != f"{class_stem}Protocols"
                 ):
                     msg = (
@@ -3832,7 +3496,9 @@ class FlextInfraUtilitiesModelsProtocol:
                 return None
             if not self.project.source_query(
                 package_dir / "_models", "isdir"
-            ) or not self.project.source_query(package_dir / "protocols.py", "isfile"):
+            ) or not self.project.source_query(
+                package_dir / c.Infra.PROTOCOLS_PY, "isfile"
+            ):
                 return None
             return (
                 package_dir,
@@ -3874,7 +3540,10 @@ class FlextInfraUtilitiesModelsProtocol:
             """
             facade_names = {
                 alias: self._source_facade_class_name(package_dir / module, alias)
-                for module, alias in (("models.py", "m"), ("protocols.py", "p"))
+                for module, alias in (
+                    (c.Infra.MODELS_PY, "m"),
+                    (c.Infra.PROTOCOLS_PY, "p"),
+                )
             }
             model_name = facade_names["m"]
             protocol_name = facade_names["p"]
@@ -4170,7 +3839,10 @@ class FlextInfraUtilitiesModelsProtocol:
             node: ast.ClassDef,
             destination: Path,
             classes: list[tuple[ast.ClassDef, tuple[str, ...], ast.Module]],
-        ) -> tuple[tuple[str, dict[str, str], str | None, frozenset[str]], ...]:
+        ) -> tuple[
+            tuple[str, dict[str, tuple[str, str | None]], str | None, frozenset[str]],
+            ...,
+        ]:
             """Name the mirrored model bases a mirror inherits as protocols.
 
             A direct model base that owns a mirror is inherited by its protocol
@@ -4190,8 +3862,9 @@ class FlextInfraUtilitiesModelsProtocol:
                 source for candidate, _path, source in classes if candidate is node
             )
             module_name, qualified = self._source_class_identity(model)
-            frozen = self._source_effective_model_frozen(
-                self.qualified_name(self.project, qualified, module_name=module_name)
+            frozen = self._source_read_only_projection(
+                f"{module_name}.{qualified}",
+                self.qualified_name(self.project, qualified, module_name=module_name),
             )
             # A subscripted model base keeps its type arguments on the protocol
             # base, projected like any field annotation (model -> protocol).
@@ -4200,7 +3873,11 @@ class FlextInfraUtilitiesModelsProtocol:
                 for base in node.bases
                 if isinstance(base, ast.Subscript)
             }
-            bases: list[tuple[str, dict[str, str], str | None, frozenset[str]]] = []
+            bases: list[
+                tuple[
+                    str, dict[str, tuple[str, str | None]], str | None, frozenset[str]
+                ]
+            ] = []
             for ancestor in model.get_superclasses():
                 if not self.py_class(ancestor):
                     continue
@@ -4215,10 +3892,11 @@ class FlextInfraUtilitiesModelsProtocol:
                 target = self.source_model_protocol_destinations.get(route)
                 if target is None:
                     continue
-                if frozen and not self._source_effective_model_frozen(
+                if frozen and not self._source_read_only_projection(
+                    route,
                     self.qualified_name(
                         self.project, qualified, module_name=module_name
-                    )
+                    ),
                 ):
                     continue
                 fields, methods = self._source_mirror_base_members(route, target)
@@ -4280,11 +3958,12 @@ class FlextInfraUtilitiesModelsProtocol:
 
         def _source_mirror_base_members(
             self, route: str, target: Path
-        ) -> tuple[dict[str, str], frozenset[str]]:
+        ) -> tuple[dict[str, tuple[str, str | None]], frozenset[str]]:
             """Read the fields and methods a mirrored model base already owns.
 
             Returns:
-                The base's field annotations and its callable signatures.
+                The base's field annotations with their descriptions, and its
+                callable signatures.
 
             """
             siblings = self.source_model_protocol_classes[target]
@@ -4294,8 +3973,9 @@ class FlextInfraUtilitiesModelsProtocol:
                 if ".".join((self.source_module_names[id(tree)], *path)) == route
             )
             fields = {
-                projection.declaration.target.id: ast.unparse(
-                    projection.declaration.annotation
+                projection.declaration.target.id: (
+                    ast.unparse(projection.declaration.annotation),
+                    projection.description,
                 )
                 for projection in self.source_fields(declaration, siblings)
                 if isinstance(projection.declaration.target, ast.Name)
@@ -4398,19 +4078,25 @@ class FlextInfraUtilitiesModelsProtocol:
             node: ast.ClassDef,
             classes: list[tuple[ast.ClassDef, tuple[str, ...], ast.Module]],
             local_bases: tuple[
-                tuple[str, dict[str, str], str | None, frozenset[str]], ...
+                tuple[
+                    str, dict[str, tuple[str, str | None]], str | None, frozenset[str]
+                ],
+                ...,
             ],
         ) -> list[_SourceFieldProjection]:
             """Select the fields a contract declares instead of inheriting them.
+
+            A field the model redeclares with another annotation or
+            description stays declared.
 
             Returns:
                 The projected fields its mirrored bases do not already own.
 
             """
             inherited = {
-                field: annotation
+                field: member
                 for _base, fields, _import, _methods in local_bases
-                for field, annotation in fields.items()
+                for field, member in fields.items()
             }
             return [
                 projection
@@ -4419,7 +4105,10 @@ class FlextInfraUtilitiesModelsProtocol:
                     isinstance(projection.declaration.target, ast.Name)
                     and (
                         inherited.get(projection.declaration.target.id)
-                        == ast.unparse(projection.declaration.annotation)
+                        == (
+                            ast.unparse(projection.declaration.annotation),
+                            projection.description,
+                        )
                         # A root model's root type flows through its
                         # subscripted root base (``RootModel[X]``);
                         # redeclaring it overrides the base's member with an
@@ -4437,7 +4126,10 @@ class FlextInfraUtilitiesModelsProtocol:
             node: ast.ClassDef,
             classes: list[tuple[ast.ClassDef, tuple[str, ...], ast.Module]],
             local_bases: tuple[
-                tuple[str, dict[str, str], str | None, frozenset[str]], ...
+                tuple[
+                    str, dict[str, tuple[str, str | None]], str | None, frozenset[str]
+                ],
+                ...,
             ],
         ) -> list[str]:
             """Declare the members a model contract does not inherit from its bases.
@@ -4877,10 +4569,14 @@ class FlextInfraUtilitiesModelsProtocol:
                             names = set()
                     for name in names & roots:
                         unbound.setdefault(name, self.source_module_names[id(tree)])
+            # A model this destination projects is a sibling contract of the
+            # same holder: its bare name is bound wherever the holder reads it.
+            projected = {node.name for node, _path, _tree in classes}
             unbound = {
                 name: module
                 for name, module in unbound.items()
-                if name not in self.source_family_classes
+                if name not in projected
+                and name not in self.source_family_classes
                 and name not in FlextInfraUtilitiesCodegenNamespace.facade_families()
             }
             if unbound:
@@ -5156,10 +4852,11 @@ class FlextInfraUtilitiesModelsProtocol:
             if route in self.source_field_cache:
                 return list(self.source_field_cache[route])
             model = self._source_model_class(node, classes)
-            frozen = self._source_effective_model_frozen(
+            frozen = self._source_read_only_projection(
+                route,
                 self.qualified_name(
                     self.project, ".".join(path), module_name=module_name
-                )
+                ),
             )
             model_base = self.qualified_name(
                 self.project, "BaseModel", module_name="pydantic"
@@ -5173,13 +4870,10 @@ class FlextInfraUtilitiesModelsProtocol:
                 # mixin's declared fields are effective model fields even
                 # though the mixin is outside the BaseModel MRO. Skip only the
                 # runtime/library bases (object, pydantic, typing, abc).
-                if ancestor.get_module().get_name().split(".", 1)[0] in {
-                    "builtins",
-                    "pydantic",
-                    "pydantic_core",
-                    "typing",
-                    "abc",
-                }:
+                if (
+                    ancestor.get_module().get_name().split(".", 1)[0]
+                    in c.Infra.MODEL_PROTOCOL_RUNTIME_BASE_ROOTS
+                ):
                     continue
                 declaration, ancestor_tree = self._source_register_ancestor(
                     ancestor, declarations
@@ -5265,9 +4959,7 @@ class FlextInfraUtilitiesModelsProtocol:
                     for parameter, value in zip(
                         declaration.type_params, actual, strict=False
                     )
-                    if isinstance(
-                        parameter, ast.TypeVar | ast.ParamSpec | ast.TypeVarTuple
-                    )
+                    if isinstance(parameter, c.Infra.AST_TYPE_PARAM_TYPES)
                 )
                 if parent is ancestor:
                     return arguments
@@ -5610,7 +5302,7 @@ class FlextInfraUtilitiesModelsProtocol:
                 declarations.append((definition, tuple(qualified.split(".")), tree))
                 for method in definition.body:
                     if not isinstance(
-                        method, (ast.FunctionDef, ast.AsyncFunctionDef)
+                        method, c.Infra.AST_FUNCTION_TYPES
                     ) or not self._source_is_port_method(method, ancestor, tree):
                         continue
                     projected = self._source_method_declaration(
@@ -5636,7 +5328,7 @@ class FlextInfraUtilitiesModelsProtocol:
             local = {
                 parameter.name
                 for parameter in method.type_params
-                if isinstance(parameter, ast.TypeVar | ast.ParamSpec | ast.TypeVarTuple)
+                if isinstance(parameter, c.Infra.AST_TYPE_PARAM_TYPES)
             }
             bindings = tuple(
                 (name, value) for name, value in arguments if name not in local
@@ -5795,7 +5487,9 @@ class FlextInfraUtilitiesModelsProtocol:
                 TypeError: A required callable annotation is absent.
 
             """
-            projected = copy.deepcopy(method)
+            # Only new attributes are assigned on the projection; the shared
+            # tree is never mutated, so a shallow copy is the whole need.
+            projected = copy.copy(method)
             decorators = self._source_method_decorators(method, scope)
             if decorators is None:
                 return None
@@ -6332,10 +6026,7 @@ class FlextInfraUtilitiesModelsProtocol:
             return instance_wrapper or (
                 isinstance(value, ast.Name)
                 and len(declaration.type_params) == 1
-                and isinstance(
-                    declaration.type_params[0],
-                    ast.TypeVar | ast.TypeVarTuple | ast.ParamSpec,
-                )
+                and isinstance(declaration.type_params[0], c.Infra.AST_TYPE_PARAM_TYPES)
                 and value.id == declaration.type_params[0].name
             )
 
@@ -7320,13 +7011,13 @@ class FlextInfraUtilitiesModelsProtocol:
             shadowed = {
                 name
                 for statement in (*tree.body, *model.body)
-                if not isinstance(statement, ast.Import | ast.ImportFrom)
+                if not isinstance(statement, c.Infra.AST_IMPORT_TYPES)
                 for name in cls._source_bound_names(statement)
             }
             ambiguous_imports = {
                 name
                 for statement in tree.body
-                if isinstance(statement, ast.Import | ast.ImportFrom)
+                if isinstance(statement, c.Infra.AST_IMPORT_TYPES)
                 for name in cls._source_bound_names(statement)
                 if name in roots
                 and not cls._source_typing_import(statement, name, symbol)
@@ -7427,9 +7118,7 @@ class FlextInfraUtilitiesModelsProtocol:
         @staticmethod
         def _source_bound_names(statement: ast.stmt) -> frozenset[str]:
             """Return names bound by one source statement without descending scopes."""
-            if isinstance(
-                statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
-            ):
+            if isinstance(statement, c.Infra.AST_DEFINITION_TYPES):
                 return frozenset({statement.name})
             if isinstance(statement, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
                 targets = (
@@ -7443,7 +7132,7 @@ class FlextInfraUtilitiesModelsProtocol:
                     for node in ast.walk(target)
                     if isinstance(node, ast.Name)
                 )
-            if isinstance(statement, (ast.Import, ast.ImportFrom)):
+            if isinstance(statement, c.Infra.AST_IMPORT_TYPES):
                 return frozenset(
                     alias.asname or alias.name.partition(".")[0]
                     for alias in statement.names
@@ -7831,7 +7520,7 @@ class FlextInfraUtilitiesModelsProtocol:
             authored_methods = {
                 statement.name
                 for statement in present.body
-                if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef))
+                if isinstance(statement, c.Infra.AST_FUNCTION_TYPES)
             }
             projected_methods = {
                 *expected,
@@ -8343,7 +8032,7 @@ class FlextInfraUtilitiesModelsProtocol:
                 classes, package_name, destination
             ):
                 for imported in ast.walk(ast.parse(statement)):
-                    if not isinstance(imported, (ast.Import, ast.ImportFrom)):
+                    if not isinstance(imported, c.Infra.AST_IMPORT_TYPES):
                         continue
                     for alias in imported.names:
                         module = (

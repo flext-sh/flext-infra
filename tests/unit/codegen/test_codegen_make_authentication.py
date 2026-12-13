@@ -40,6 +40,7 @@ class TestsFlextInfraCodegenMakeAuthentication:
         return gh_config
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("verb", ["status", "help", "clean"])
     def test_local_verbs_need_no_credential(tmp_path: Path, verb: str) -> None:
         """Local public verbs complete without a GitHub credential."""

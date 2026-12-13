@@ -16,6 +16,7 @@ class TestsWorkspaceOperationReceipts:
     """Domain fields remain owned by Infra while CLI consumes its evidence view."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_persisted_protocol_evidence_retains_native_schema() -> None:
         """Real captured state retains its validation and complete JSON schema."""
         source = Path(__file__).resolve()
@@ -49,6 +50,7 @@ class TestsWorkspaceOperationReceipts:
             m.Infra.WorkspaceRuntimeContext.model_validate(payload)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_unexecuted_receipt_preserves_its_original_report(tmp_path: Path) -> None:
         """An unattempted operation remains unattempted across both public models."""
         receipt = m.Infra.WorkspaceOperationReceipt(

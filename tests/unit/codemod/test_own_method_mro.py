@@ -119,6 +119,7 @@ class TestsFlextInfraOwnMethodMro:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("source", "reason"),
         [

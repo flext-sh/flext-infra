@@ -16,6 +16,10 @@ from flext_infra import config
 from flext_infra.codegen import FlextInfraCodegenLazyInit
 from tests import c, tm, u
 
+# Real generation work dominates this module; measured up to 4.08 s at load5 38
+# against the 2 s ordinary budget (flext-0eqr6).
+pytestmark = c.Tests.MARK.slow
+
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -76,6 +80,7 @@ class TestsFlextInfraCodegenLazyInit:
         """All standard directories are always scanned."""
 
         @staticmethod
+        @c.Tests.MARK.slow
         def test_src_dir_is_scanned(tmp_path: Path) -> None:
             """Scan public source packages in check mode."""
             _create_init_file(tmp_path / "src" / "pkg", _VALID_INIT)
@@ -84,6 +89,7 @@ class TestsFlextInfraCodegenLazyInit:
             tm.ok(result.success)
 
         @staticmethod
+        @c.Tests.MARK.slow
         def test_tests_dir_is_scanned(governed_project: Path) -> None:
             """Scan test packages in check mode."""
             _create_init_file(
@@ -95,6 +101,7 @@ class TestsFlextInfraCodegenLazyInit:
             tm.ok(result.success)
 
         @staticmethod
+        @c.Tests.MARK.slow
         def test_tests_init_files_are_processed(tmp_path: Path) -> None:
             """Regenerate discovered test package initializers."""
             _create_init_file(tmp_path / "src" / "pkg", _VALID_INIT)
@@ -111,6 +118,7 @@ class TestsFlextInfraCodegenLazyInit:
             )
 
         @staticmethod
+        @c.Tests.MARK.slow
         def test_nested_tests_packages_are_found(tmp_path: Path) -> None:
             """Discover nested test packages recursively."""
             _create_init_file(tmp_path / "src" / "pkg", _VALID_INIT)
@@ -127,6 +135,7 @@ class TestsFlextInfraCodegenLazyInit:
         """check_only=True reports without writing."""
 
         @staticmethod
+        @c.Tests.MARK.slow
         def test_check_only_does_not_modify_files(governed_project: Path) -> None:
             """Leave initializer bytes unchanged in check mode."""
             tests_init = _create_init_file(
@@ -158,6 +167,7 @@ class TestsFlextInfraCodegenLazyInit:
             return init
 
         @classmethod
+        @c.Tests.MARK.slow
         @c.Tests.MARK.parametrize("authored", (True, False))
         def test_nested_vendor_dir_is_scanned(
             cls,
@@ -191,6 +201,7 @@ class TestsFlextInfraCodegenLazyInit:
             tm.that((src_init.read_bytes(), vendor_init.read_bytes()), eq=original)
 
         @classmethod
+        @c.Tests.MARK.slow
         @c.Tests.MARK.parametrize("authored", (True, False))
         def test_venv_dir_excluded(
             cls,
@@ -216,6 +227,7 @@ class TestsFlextInfraCodegenLazyInit:
             tm.that((src_init.read_bytes(), excluded_init.read_bytes()), eq=original)
 
         @classmethod
+        @c.Tests.MARK.slow
         @c.Tests.MARK.parametrize("authored", (True, False))
         @c.Tests.MARK.parametrize("environment", ("venv", "runtime"))
         def test_nested_site_packages_dir_excluded(
@@ -249,6 +261,7 @@ class TestsFlextInfraCodegenLazyInit:
             tm.that((src_init.read_bytes(), excluded_init.read_bytes()), eq=original)
 
         @staticmethod
+        @c.Tests.MARK.slow
         def test_runtime_scratch_dir_excluded_from_plans(tmp_path: Path) -> None:
             """Exclude ephemeral runtime packages declared by the artifact SSOT."""
             _create_init_file(tmp_path / "src" / "pkg", _VALID_INIT)
@@ -261,6 +274,7 @@ class TestsFlextInfraCodegenLazyInit:
             tm.that({plan.path for plan in result.value}, lacks=scratch_init)
 
         @staticmethod
+        @c.Tests.MARK.slow
         def test_generated_tool_state_is_excluded_from_plans(
             tmp_path: Path,
         ) -> None:
@@ -282,6 +296,7 @@ class TestsFlextInfraCodegenLazyInit:
                 tm.that(planned, lacks=init_file)
 
         @staticmethod
+        @c.Tests.MARK.slow
         def test_declared_sources_do_not_include_foreign_runtime_trees(
             tmp_path: Path,
         ) -> None:
@@ -349,6 +364,7 @@ class TestsFlextInfraCodegenLazyInit:
         """Edge cases for directory scanning."""
 
         @staticmethod
+        @c.Tests.MARK.slow
         def test_empty_workspace_returns_zero(tmp_path: Path) -> None:
             """Return zero changes for an empty workspace."""
             generator = FlextInfraCodegenLazyInit(repository_root=tmp_path)
@@ -356,6 +372,7 @@ class TestsFlextInfraCodegenLazyInit:
             tm.that(u.Tests.run_lazy_init(tmp_path), eq=0)
 
         @staticmethod
+        @c.Tests.MARK.slow
         def test_tests_dir_without_init_py_is_skipped(tmp_path: Path) -> None:
             """Ignore a test directory that is not a package."""
             _create_init_file(tmp_path / "src" / "pkg", _VALID_INIT)
@@ -367,6 +384,7 @@ class TestsFlextInfraCodegenLazyInit:
             tm.ok(result.success)
 
         @staticmethod
+        @c.Tests.MARK.slow
         def test_no_tests_dir_at_all(tmp_path: Path) -> None:
             """Process source packages when no tests directory exists."""
             _create_init_file(tmp_path / "src" / "pkg", _VALID_INIT)
@@ -375,6 +393,7 @@ class TestsFlextInfraCodegenLazyInit:
             tm.ok(result.success)
 
         @staticmethod
+        @c.Tests.MARK.slow
         def test_plan_files_returns_flext_result(tmp_path: Path) -> None:
             """Expose planning status through the public result contract.
 
@@ -392,6 +411,7 @@ class TestsFlextInfraCodegenLazyInit:
             )
 
         @staticmethod
+        @c.Tests.MARK.slow
         def test_src_content_consistent_across_runs(tmp_path: Path) -> None:
             """Render identical source packages to identical bytes."""
             src_content = (
@@ -443,6 +463,7 @@ class TestsFlextInfraCodegenLazyInit:
             tree.mkdir()
             return tree
 
+        @c.Tests.MARK.slow
         def test_tree_with_modules_receives_a_static_initializer(
             self,
             governed_project: Path,
@@ -470,6 +491,7 @@ class TestsFlextInfraCodegenLazyInit:
                 eq=(),
             )
 
+        @c.Tests.MARK.slow
         def test_tree_without_modules_receives_no_initializer(
             self,
             governed_project: Path,

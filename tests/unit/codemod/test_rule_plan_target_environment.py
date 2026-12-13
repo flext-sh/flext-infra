@@ -55,6 +55,7 @@ class TestsFlextInfraRulePlanTargetEnvironment:
         tm.that(observed.stdout, has="target repository environment is not provisioned")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_workspace_target_elects_from_its_own_environment() -> None:
         """The provisioned workspace target composes its plan from its own venv."""
         root = u.Infra.runtime_owner_root(Path(__file__).resolve().parent).unwrap()

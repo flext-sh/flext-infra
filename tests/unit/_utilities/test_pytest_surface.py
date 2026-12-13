@@ -6,7 +6,9 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from tests import tm, u
+from importlib.metadata import entry_points
+
+from tests import c, tm, u
 
 
 class TestsFlextInfraUtilitiesPytestSurface:
@@ -33,6 +35,16 @@ class TestsFlextInfraUtilitiesPytestSurface:
 
         """
         return 2
+
+    @staticmethod
+    def test_native_plugin_registration_resolves_by_its_owned_module() -> None:
+        """Native metadata loads the hook exposed by the public utility owner."""
+        module = u.Infra.pytest_addoption.__module__
+        name = u.Infra.pytest_plugin_name(module)
+        (plugin,) = entry_points(
+            group=c.Infra.PYTEST_PLUGIN_ENTRY_POINT_GROUP, name=name
+        )
+        tm.that(plugin.load().pytest_addoption is u.Infra.pytest_addoption, truth=True)
 
     @staticmethod
     def test_both_call_forms_register_pytest_fixtures(

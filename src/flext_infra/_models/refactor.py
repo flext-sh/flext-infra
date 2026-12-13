@@ -514,7 +514,7 @@ class FlextInfraModelsRefactor(
             Sequence[str], m.Field(description="Governed Python scan scope")
         ]
         states: tuple[t.Port[p.Cli.AtomicFileState], ...] = m.Field(
-            (),
+            default=(),
             exclude=True,
             description="Scan authentication states; receipts retain byte digests",
         )
@@ -847,7 +847,7 @@ class FlextInfraModelsRefactor(
             Sequence[str] | None, m.Field(description="Optional symbol-kind filters")
         ] = None
         census_kinds: Sequence[str] | None = m.Field(
-            None,
+            default=None,
             alias="census-kinds",
             description="Optional extermination-kind filters",
         )
@@ -887,7 +887,7 @@ class FlextInfraModelsRefactor(
         """CLI/service request for accessor migration dry-runs and applies."""
 
         preview_limit: t.PositiveInt = m.Field(
-            10,
+            default=10,
             alias="preview-limit",
             description="Maximum number of file previews to include in the report",
         )
@@ -927,7 +927,7 @@ class FlextInfraModelsRefactor(
         package_roots: Annotated[
             MutableSet[str],
             m.Field(description="Top-level Python package roots in src/"),
-        ] = m.Field(default_factory=set[str])
+        ] = m.Field(default_factory=set)
 
     class FileImportData(m.ArbitraryTypesModel):
         """File-level import data with mutable set accumulators.
@@ -939,11 +939,11 @@ class FlextInfraModelsRefactor(
         imported_modules: Annotated[
             MutableSet[str],
             m.Field(description="Imported module roots"),
-        ] = m.Field(default_factory=set[str])
+        ] = m.Field(default_factory=set)
         imported_symbols: Annotated[
             MutableSet[str],
             m.Field(description="Imported symbol names"),
-        ] = m.Field(default_factory=set[str])
+        ] = m.Field(default_factory=set)
 
     class ProjectClassification(FlextInfraModelsBase.FrozenArbitrary):
         """Result of classifying a project by kind and family chains."""
@@ -971,15 +971,15 @@ class FlextInfraModelsRefactor(
         updates: Annotated[
             MutableMapping[Path, str],
             m.Field(description="Pending file content updates keyed by path"),
-        ] = m.Field(default_factory=dict[Path, str])
+        ] = m.Field(default_factory=dict)
         expected_sources: Annotated[
             MutableMapping[Path, str],
             m.Field(description="Original content keyed by every pending update path"),
-        ] = m.Field(default_factory=dict[Path, str])
+        ] = m.Field(default_factory=dict)
         changed_files: Annotated[
             MutableSequence[str],
             m.Field(description="String paths of files changed by the run"),
-        ] = m.Field(default_factory=list[str])
+        ] = m.Field(default_factory=list)
         total_replacements: Annotated[
             int,
             m.Field(description="Total replacements applied across the run"),

@@ -6,7 +6,11 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from flext_infra import c, p
+from collections.abc import Sequence
+
+from flext_cli import u
+
+from flext_infra import c, p, r
 
 
 class FlextInfraUtilitiesProcess:
@@ -41,6 +45,37 @@ class FlextInfraUtilitiesProcess:
         if status in findings_exit_codes and findings:
             return c.Infra.ToolOutcome.FINDINGS
         return c.Infra.ToolOutcome.ERROR
+
+    @staticmethod
+    def native_probe(
+        cmd: Sequence[str],
+        request: p.Cli.RunRequest,
+    ) -> p.Result[p.Cli.CommandOutput]:
+        """Run one native probe whose child status alone decides success.
+
+        A child that exits zero without a timeout or forwarded signal
+        succeeds; whatever it wrote on stderr is a diagnostic without
+        functional impact and is reported once at WARNING (ADR-001). Any
+        other completion fails with the child's stderr, or its stdout when
+        stderr is empty.
+
+        Returns:
+            The successful command output, or the child's failure.
+
+        """
+        run = u.Cli.run(cmd, request)
+        if run.failure:
+            return run
+        output = run.value
+        if not u.Cli.process_succeeded(output.outcome):
+            return r[p.Cli.CommandOutput].fail(output.stderr or output.stdout)
+        if output.stderr.strip():
+            u.warning(
+                "native probe reported diagnostics",
+                command=" ".join(cmd),
+                stderr=output.stderr.strip(),
+            )
+        return run
 
 
 __all__: list[str] = ["FlextInfraUtilitiesProcess"]

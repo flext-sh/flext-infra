@@ -96,6 +96,7 @@ class TestsFlextInfraPrivateImportCutoverRewrites(
         tm.ok(u.Cli.process_succeeded(executed.outcome))
         tm.that(executed.stderr, eq="")
 
+    @c.Tests.MARK.slow
     def test_rejects_ambiguous_class_reexports(self, tmp_path: Path) -> None:
         """Competing class assignments cannot silently elect a public path."""
         naming = TestsFlextInfraFacadeNaming.from_family(
@@ -116,6 +117,7 @@ class TestsFlextInfraPrivateImportCutoverRewrites(
         with u.Tests.raises(ValueError, match="ambiguous public facade references"):
             self._plan(tmp_path, sources, consumer_path, private_import)
 
+    @c.Tests.MARK.slow
     def test_rewires_unique_public_facade_binding(self, tmp_path: Path) -> None:
         """Derive the nested facade path and remove the private import atomically."""
         consumer_path, private_import, sources = self._facade_case(
@@ -146,6 +148,7 @@ class TestsFlextInfraPrivateImportCutoverRewrites(
         tm.that(updated, lacks=private_import)
         tm.that(updated, lacks="FlextSampleUtilitiesManagers.ServiceManagers")
 
+    @c.Tests.MARK.slow
     def test_prefers_nested_facade_over_its_root_ancestor(self, tmp_path: Path) -> None:
         """Select the deepest public namespace when the root shares its base."""
         consumer_path, private_import, sources = self._facade_case(
@@ -170,6 +173,7 @@ class TestsFlextInfraPrivateImportCutoverRewrites(
         tm.that(updated, has="manager = u.Sample.ServiceManagers")
         tm.that(updated, lacks=private_import)
 
+    @c.Tests.MARK.slow
     def test_rewrites_only_the_imported_alias_binding(self, tmp_path: Path) -> None:
         """Keep a homonymous local binding outside the authenticated cutover."""
         consumer_path, private_import, sources = self._facade_case(
@@ -196,6 +200,7 @@ class TestsFlextInfraPrivateImportCutoverRewrites(
         tm.that(updated, has="    return managers")
         tm.that(updated, lacks=private_import)
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "consumer",
         [
@@ -266,6 +271,7 @@ class TestsFlextInfraPrivateImportCutoverRewrites(
         with u.Tests.raises(ValueError, match="public facade alias u is shadowed"):
             self._plan(tmp_path, sources, consumer_path, private_import)
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "class_binding",
         [
@@ -533,6 +539,7 @@ class TestsFlextInfraPrivateImportCutoverRewrites(
         tm.ok(u.Cli.process_succeeded(executed.outcome))
         tm.that(executed.stderr, eq="")
 
+    @c.Tests.MARK.slow
     def test_accepts_alias_owned_by_removed_private_import(
         self,
         tmp_path: Path,
@@ -556,6 +563,7 @@ class TestsFlextInfraPrivateImportCutoverRewrites(
         tm.that(updated, has="metadata = m.Metadata()")
         tm.that(updated, lacks=private_import)
 
+    @c.Tests.MARK.slow
     def test_preserves_type_checking_boundary_for_public_facade(
         self,
         tmp_path: Path,
@@ -585,6 +593,7 @@ class TestsFlextInfraPrivateImportCutoverRewrites(
         tm.that(updated, lacks="\nfrom flext_sample import m\n")
         tm.that(updated, lacks=private_import)
 
+    @c.Tests.MARK.slow
     def test_preserves_multiple_type_only_facades_from_one_package(
         self,
         tmp_path: Path,
@@ -640,6 +649,7 @@ class TestsFlextInfraPrivateImportCutoverRewrites(
         for private_import in private_imports:
             tm.that(updated, lacks=private_import)
 
+    @c.Tests.MARK.slow
     def test_discovers_operational_facade_from_live_source(
         self,
         tmp_path: Path,
@@ -663,6 +673,7 @@ class TestsFlextInfraPrivateImportCutoverRewrites(
         tm.that(updated, has="error: e.Invalid.Code")
         tm.that(updated, lacks=private_import)
 
+    @c.Tests.MARK.slow
     def test_replaces_public_long_alias_during_private_cutover(
         self,
         tmp_path: Path,
@@ -693,6 +704,7 @@ class TestsFlextInfraPrivateImportCutoverRewrites(
         tm.that(updated, lacks=private_import)
         tm.that(updated, has=f"model: {naming.alias}.{naming.nested_class}.BaseModel")
 
+    @c.Tests.MARK.slow
     def test_preserves_valid_relative_private_import(self, tmp_path: Path) -> None:
         """Leave an already-relative same-owner import outside the finding set."""
         consumer_path = tmp_path / "flext-sample/src/flext_sample/service.py"

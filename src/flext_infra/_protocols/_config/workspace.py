@@ -98,6 +98,16 @@ class FlextInfraProtocolsConfigWorkspace:
         """Structural data contract projected from the owning model."""
 
         @property
+        def dependency_groups(
+            self,
+        ) -> Mapping[
+            str,
+            tuple[str | FlextInfraProtocolsConfigWorkspace.DependencyGroupInclude, ...],
+        ]:
+            """PEP 735 dependency groups (dev, codegen, ...)."""
+            ...
+
+        @property
         def name(self) -> t.NonEmptyStr:
             """PEP 621 distribution name."""
             ...

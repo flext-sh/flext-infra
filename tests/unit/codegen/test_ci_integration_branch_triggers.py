@@ -29,6 +29,7 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
     def _branch_count(triggers: str, branch: str) -> int:
         return triggers.splitlines().count(f"      - {branch}")
 
+    @c.Tests.MARK.slow
     def test_ci_triggers_include_custom_workspace_integration_branch(self) -> None:
         """Test ci triggers include custom workspace integration branch."""
         custom_branch = "feature/v0-4-0-multitenant-weaviate"
@@ -40,10 +41,11 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
         )
         triggers = self._trigger_section(u.Tests.render_ci_workflow(spec))
 
-        tm.that(self._branch_count(triggers, custom_branch), eq=2)
+        tm.that(self._branch_count(triggers, custom_branch), eq=1)
         for baseline in self.baseline_branches:
-            tm.that(self._branch_count(triggers, baseline), eq=2)
+            tm.that(self._branch_count(triggers, baseline), eq=1)
 
+    @c.Tests.MARK.slow
     def test_ci_triggers_deduplicate_integration_branch_against_baselines(self) -> None:
         """Test ci triggers deduplicate integration branch against baselines."""
         spec = u.Tests.Ci.workflow_spec(
@@ -55,9 +57,27 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
         triggers = self._trigger_section(u.Tests.render_ci_workflow(spec))
 
         for branch in self.baseline_branches:
-            tm.that(self._branch_count(triggers, branch), eq=2)
+            tm.that(self._branch_count(triggers, branch), eq=1)
+
+    @c.Tests.MARK.slow
+    def test_ci_runs_on_pull_request_only_never_on_push(self) -> None:
+        """The integration push runs no CI; the PR carries the integration branches."""
+        spec = u.Tests.Ci.workflow_spec(
+            dist="mcb",
+            make_profile=c.Infra.MakeProfile.STANDALONE,
+            repository_branch="develop",
+            ci_trigger_branches=u.Tests.Ci.ci_trigger_branches("develop"),
+        )
+        ci = tm.ok(u.Cli.yaml_parse(u.Tests.render_ci_workflow(spec)))
+        events = u.Cli.json_as_mapping(ci[c.ParserBooleanToken.ON])
+
+        tm.that("push" in events, eq=False)
+        tm.that("pull_request" in events, eq=True)
+        branches = u.Cli.json_as_mapping(events["pull_request"])["branches"]
+        tm.that(branches, has=["develop", *self.baseline_branches])
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_title_edits_revalidate_only_the_release_plan_workflow() -> None:
         """A PR title edit re-runs the release guard and never cancels CI."""
         ci_spec = u.Tests.Ci.workflow_spec(
@@ -101,6 +121,7 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "template_source",
         [
@@ -137,6 +158,7 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_workflow_projection_uses_only_manifest_workflows() -> None:
         """Scoped recovery retains every non-workflow destination."""
         codegen = config.Infra.codegen
@@ -161,6 +183,7 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
         tm.fail(contract.custom)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("profile", tuple(c.Infra.MakeProfile))
     def test_ci_and_hook_share_the_check_and_test_workflow(
         profile: c.Infra.MakeProfile,
@@ -233,6 +256,7 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
                 tm.that(line, lacks=["make pre-commit", "make fmt", "make fix"])
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("profile", tuple(c.Infra.MakeProfile))
     def test_ci_preserves_original_execution_receipts_on_every_outcome(
         profile: c.Infra.MakeProfile,
@@ -295,6 +319,7 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
         tm.that(rendered, lacks=["continue-on-error"])
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_tool_cache_is_keyed_by_lock_state_and_saved_on_miss() -> None:
         """One immutable entry per lock state, written only when the key missed.
 
@@ -329,8 +354,8 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
         tm.that(
             save["if"],
             has=[
-                "success()",
-                "github.event_name == 'push'",
+                "always()",
+                "github.event_name == 'workflow_dispatch'",
                 "github.ref_type == 'branch'",
                 "github.workflow_ref == format(",
                 "/.github/workflows/ci.yml@",
@@ -342,7 +367,10 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
                 "steps.tool-cache.outputs.cache-primary-key != ''",
             ],
         )
-        tm.that(save["if"], lacks=["always()", "pull_request", "workflow_dispatch"])
+        tm.that(
+            save["if"],
+            lacks=["success()", "!cancelled()", "pull_request", "push", "schedule"],
+        )
         tm.that(save_inputs["path"], eq=restore_inputs["path"])
         cache_action = spec.github_actions["cache"]
         tm.that(
@@ -351,6 +379,7 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "missing",
         sorted({
@@ -371,6 +400,7 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
             m.Infra.MakeSpec.model_validate(payload)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_typed_approval_cannot_disable_pre_commit() -> None:
         """Projection enablement is mandatory rather than a per-project option."""
         owner = config.Infra.codegen.make
@@ -380,6 +410,7 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
             m.Infra.MakeSpec.model_validate(payload)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_maintenance_checkout_retains_published_refs() -> None:
         """Native generation needs published refs without changing the admitted SHA."""
         spec = u.Tests.Ci.workflow_spec(

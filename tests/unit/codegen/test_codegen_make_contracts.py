@@ -43,6 +43,7 @@ class TestsFlextInfraCodegenMakeContracts:
     """Generated Make behavior and custom dispatch contracts."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_invalid_public_custom_make_fails_without_side_effects(
         infra_git_repo: Path,
     ) -> None:
@@ -92,6 +93,7 @@ class TestsFlextInfraCodegenMakeContracts:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_custom_make_rejects_unterminated_phony_continuation() -> None:
         """Fail closed when a multiline private-handler declaration is truncated."""
         policy: p.Infra.CustomHandlerPolicy = (
@@ -250,6 +252,7 @@ class TestsFlextInfraCodegenMakeContracts:
         tm.that(observed, eq=expected)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_custom_make_accepts_pre_post_verb_hooks(
         infra_git_repo: Path,
         capsys: t.Tests.CaptureFixture[str],

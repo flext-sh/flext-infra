@@ -17,6 +17,7 @@ pytestmark = c.Tests.MARK.slow
 class TestsNestedProtocolFacade:
     """Exercise qualified imports and rendering convergence through public utilities."""
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("package_name", "inherited", "nested_owner"),
         (

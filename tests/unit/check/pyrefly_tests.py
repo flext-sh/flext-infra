@@ -19,18 +19,21 @@ class TestsFlextInfraConfigFixer:
     """Test suite for FlextInfraConfigFixer."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_init_creates_instance() -> None:
         """Test that fixer initializes with default repository root."""
         fixer = FlextInfraConfigFixer()
         tm.that(fixer, none=False)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_init_with_custom_repository_root(tmp_path: Path) -> None:
         """Test that fixer accepts custom repository root."""
         fixer = FlextInfraConfigFixer(repository_root=tmp_path)
         tm.that(fixer, none=False)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_execute_returns_failure() -> None:
         """Test that execute() returns failure with helpful message."""
         fixer = FlextInfraConfigFixer()
@@ -41,6 +44,7 @@ class TestsFlextInfraConfigFixer:
         tm.that(result.error, has="Use execute_command() directly")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_run_with_empty_projects(tmp_path: Path) -> None:
         """Test that run() handles empty project list."""
         fixer = FlextInfraConfigFixer(repository_root=tmp_path)
@@ -49,11 +53,13 @@ class TestsFlextInfraConfigFixer:
         tm.that(result.value, is_=list)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_run_with_nonexistent_projects(tmp_path: Path) -> None:
         """Test that run() fails closed for an inaccessible explicit project."""
         u.Tests.reject_inaccessible_config_project(tmp_path)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_run_with_dry_run_flag(tmp_path: Path) -> None:
         """Test that run() respects dry_run flag."""
         fixer = FlextInfraConfigFixer(repository_root=tmp_path)
@@ -61,6 +67,7 @@ class TestsFlextInfraConfigFixer:
         tm.ok(result)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_run_with_verbose_flag(tmp_path: Path) -> None:
         """Test that run() respects verbose flag."""
         fixer = FlextInfraConfigFixer(repository_root=tmp_path)
@@ -68,6 +75,7 @@ class TestsFlextInfraConfigFixer:
         tm.ok(result)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_process_file_with_missing_file(tmp_path: Path) -> None:
         """Test that process_file handles missing files gracefully."""
         fixer = FlextInfraConfigFixer(repository_root=tmp_path)
@@ -78,6 +86,7 @@ class TestsFlextInfraConfigFixer:
         tm.that(result.error, has="not found")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_process_file_with_valid_toml(tmp_path: Path) -> None:
         """Test that process_file handles valid TOML without pyrefly section."""
         fixer = FlextInfraConfigFixer(repository_root=tmp_path)
@@ -87,6 +96,7 @@ class TestsFlextInfraConfigFixer:
         tm.ok(result, eq=())
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_process_file_with_invalid_toml(tmp_path: Path) -> None:
         """Test that process_file handles invalid TOML gracefully."""
         fixer = FlextInfraConfigFixer(repository_root=tmp_path)
@@ -98,6 +108,7 @@ class TestsFlextInfraConfigFixer:
         tm.that(result.error, has="TOML parse failed")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_process_file_with_dry_run(tmp_path: Path) -> None:
         """Test that process_file with dry_run doesn't modify file."""
         fixer = FlextInfraConfigFixer(repository_root=tmp_path)

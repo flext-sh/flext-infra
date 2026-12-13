@@ -19,6 +19,7 @@ class TestsFlextInfraSourceOwnership:
     """Exercise the native source reader through its public planning facade."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("width", ["short", "wrapped"])
     def test_future_local_exports_keep_the_elected_package_resource(
         tmp_path: Path, installed_dependency_path: Path, width: str
@@ -78,6 +79,7 @@ class TestsFlextInfraSourceOwnership:
             tm.fail(package.exists())
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "surface",
         [
@@ -165,6 +167,7 @@ class TestsFlextInfraSourceOwnership:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("nested", [False, True])
     def test_dependency_membership_is_not_project_ownership(
         tmp_path: Path, *, nested: bool

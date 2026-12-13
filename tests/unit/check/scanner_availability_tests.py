@@ -16,6 +16,7 @@ class TestsFlextInfraScannerAvailability:
     """Exercise missing scanners through the real registry and gate owners."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("gate_id", (c.Infra.CUBIC, c.Infra.SMELLS))
     def test_missing_applicable_scanner_is_an_operational_error(
         tmp_path: Path,
@@ -46,6 +47,7 @@ class TestsFlextInfraScannerAvailability:
         tm.that(receipt.read_text(encoding=c.DEFAULT_ENCODING), has=message)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_missing_cubic_without_credentials_is_not_selected(tmp_path: Path) -> None:
         """Offline applicability does not invent an execution or a passing gate."""
         registry = FlextInfraGateRegistry.default()

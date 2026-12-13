@@ -41,6 +41,7 @@ class TestsFlextInfraRuntimeAliasImports:
         )
 
     @classmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "case",
         (
@@ -70,6 +71,7 @@ class TestsFlextInfraRuntimeAliasImports:
         tm.that(tuple(imports), eq=expected)
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_long_whitespace_preserves_each_imported_alias(
         cls,
         fixture_tree: p.Tests.FixtureTree,
@@ -89,6 +91,7 @@ class TestsFlextInfraRuntimeAliasImports:
         tm.that(tuple(imports), eq=expected)
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_blank_lines_before_unrelated_source_preserve_missing_alias(
         cls,
         fixture_tree: p.Tests.FixtureTree,

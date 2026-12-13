@@ -14,6 +14,10 @@ from flext_infra.check import FlextInfraWorkspaceChecker
 from flext_infra.gates import FlextInfraGatesRuffFormat
 from tests import c, m, t, tm, u
 
+# Real gate pipelines dominate this module; measured up to 2.69 s at load5 38
+# against the 2 s ordinary budget (flext-0eqr6).
+pytestmark = c.Tests.MARK.slow
+
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -103,6 +107,7 @@ class TestsFlextInfraGateErrorReporting:
             tm.that(native.read_text(encoding="utf-8"), eq=original.raw_output)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_ruff_format_reports_each_unformatted_file_once(
         tmp_path: Path,
     ) -> None:
@@ -278,6 +283,7 @@ class TestsFlextInfraGateErrorReporting:
 
     @staticmethod
     @c.Tests.MARK.usefixtures("_workspace_markdown_failure")
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("readme", "config_text", "expected"),
         [

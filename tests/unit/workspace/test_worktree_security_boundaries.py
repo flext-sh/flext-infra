@@ -48,6 +48,7 @@ class TestsFlextInfraWorktreeSecurityBoundaries:
             apply_changes=True,
         ).execute()
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("base", ["--help", "-C", "--upload-pack=payload"])
     def test_option_like_base_fails_before_lane_mutation(
         self,
@@ -69,6 +70,7 @@ class TestsFlextInfraWorktreeSecurityBoundaries:
             eq=1,
         )
 
+    @c.Tests.MARK.slow
     def test_unresolved_base_fails_before_lane_mutation(self, tmp_path: Path) -> None:
         """An unresolvable base is refused before any lane effect.
 
@@ -83,6 +85,7 @@ class TestsFlextInfraWorktreeSecurityBoundaries:
             reason="cannot resolve worktree base: missing/base",
         )
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("entry", "reason"),
         [
@@ -127,6 +130,7 @@ class TestsFlextInfraWorktreeSecurityBoundaries:
             if epic.is_symlink():
                 epic.unlink()
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("epic", "reason"),
         [

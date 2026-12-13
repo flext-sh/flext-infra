@@ -21,7 +21,7 @@ class TestsFlextInfraBatchGateSourceDrift:
         state: p.Cli.AtomicFileState | None,
         *,
         actionable: bool,
-    ) -> m.Infra.ModOccurrence:
+    ) -> p.Infra.ModOccurrence:
         start = b'value = "before"'.index(b"before")
         offsets: t.JsonDict = {"start": start, "end": start + len(b"before")}
         return m.Infra.ModOccurrence.model_validate({
@@ -53,6 +53,7 @@ class TestsFlextInfraBatchGateSourceDrift:
                 "[tool.ruff.lint]\nselect = ['F401', 'F821']\n",
             )
 
+    @c.Tests.MARK.slow
     def test_recounted_defers_drifted_class_without_actionable_count(
         self,
         tmp_path: Path,

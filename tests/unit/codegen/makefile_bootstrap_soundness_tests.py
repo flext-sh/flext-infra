@@ -24,6 +24,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
     """Public Make preserves physical ownership and native tool configuration."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("profile", list(c.Infra.MakeProfile))
     def test_make_trusts_exactly_the_checkout_mise_config(
         tmp_path: Path,
@@ -73,6 +74,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("profile", list(c.Infra.MakeProfile))
     def test_install_recipe_survives_template_conditionals(
         tmp_path: Path,
@@ -134,6 +136,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         tm.that(check_body, lacks="--apply")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_upg_runs_flext_infra_from_the_runtime_environment(
         tmp_path: Path,
     ) -> None:
@@ -160,6 +163,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         tm.that(rendered.lower(), lacks="executor")
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("profile", list(c.Infra.MakeProfile))
     def test_every_native_sync_clears_the_caller_environment(
         tmp_path: Path,
@@ -170,19 +174,31 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         The Makefile exports ``VIRTUAL_ENV`` for its own commands; a staged
         sync that inherits it makes uv warn that the live environment does
         not match the stage it targets (flext-ptnlu). The unset list is the
-        configured ``make.native_environment_unset``, never a copy.
+        configured ``make.native_environment_unset``, never a copy. The sync
+        reaches it through the one ``NATIVE_ENV_UNSET`` prefix every native
+        child shares, so the prefix definition is checked once.
         """
         root, _ = u.Tests.render_make_environment(tmp_path, profile)
-        rendered = (root / c.Infra.MAKEFILE_FILENAME).read_text(
-            encoding=c.DEFAULT_ENCODING
+        lines = (
+            (root / c.Infra.MAKEFILE_FILENAME)
+            .read_text(encoding=c.DEFAULT_ENCODING)
+            .splitlines()
         )
         unset = "env" + "".join(
             f" -u {variable}"
             for variable in config.Infra.codegen.make.native_environment_unset
         )
-        syncs = [line for line in rendered.splitlines() if "$(UV) sync" in line]
+        prefix = "override NATIVE_ENV_UNSET :="
+        definitions = [line for line in lines if line.startswith(prefix)]
+        tm.that(len(definitions), eq=1)
+        tm.that(definitions[0].removeprefix(prefix).strip(), eq=unset)
+        syncs = [line for line in lines if "$(UV) sync" in line]
         tm.that(len(syncs), eq=1)
-        tm.that(syncs[0].split("$(UV) sync", 1)[0], has=unset, msg=syncs[0])
+        tm.that(
+            syncs[0].split("$(UV) sync", 1)[0],
+            has="$(NATIVE_ENV_UNSET)",
+            msg=syncs[0],
+        )
 
     @staticmethod
     def _reader_workspace_checkout(
@@ -356,6 +372,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         tool_home = Path(native_env["MISE_INSTALLS_DIR"])
         tm.fail((tool_home / c.Infra.UV).exists())
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "entry",
         ["spaced", "symlink", "outside-spaced", "outside-symlink"],
@@ -591,6 +608,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         tm.ok((environment / "pyvenv.cfg").is_file())
         return root, member
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("invocation", ["root", "member"])
     @c.Tests.MARK.parametrize("excluded", [False, True])
     @c.Tests.MARK.parametrize("hosted", [False, True])
@@ -650,6 +668,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         tm.fail(member_environment.exists())
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_python_project_without_python_ancestor_owns_its_runtime(
         tmp_path: Path,
     ) -> None:
@@ -739,6 +758,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
             tm.fail(path.exists())
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_dangling_git_marker_rejects_ancestor_discovery(
         tmp_path: Path,
     ) -> None:
@@ -869,6 +889,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         )
         return root, member
 
+    @c.Tests.MARK.slow
     def test_help_observes_native_workspace_owner_without_member_environment(
         self,
         tmp_path: Path,
@@ -962,6 +983,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_public_make_preserves_native_project_mise_lock_scope(
         tmp_path: Path,
     ) -> None:
@@ -1050,6 +1072,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         tm.that(project_locks, eq={project / c.Infra.MISE_LOCK_FILENAME})
         tm.that(tuple(path.read_bytes() for path in paths), eq=before)
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("scenario", ["relative-link", "link-cycle"])
     @staticmethod
     def test_public_make_authenticates_file_aliases_without_replacing_the_invoker(
@@ -1106,6 +1129,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
             eq=Path(entry.name) if scenario == "link-cycle" else binary,
         )
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("verb", ["setup", "upg"])
     @c.Tests.MARK.parametrize("profile", list(c.Infra.MakeProfile))
     @c.Tests.MARK.parametrize("broken", [False, True])
@@ -1117,8 +1141,18 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         *,
         broken: bool,
     ) -> None:
-        """Public provisioning rejects borrowed runtimes before bootstrap or hooks."""
-        project, _ = u.Tests.render_make_environment(tmp_path, profile)
+        """Public provisioning rejects borrowed runtimes before bootstrap or hooks.
+
+        The workspace case renders the root that supplies flext-infra: a
+        member without a supplier is rejected earlier, by its own rule.
+        """
+        project, _ = u.Tests.render_make_environment(
+            tmp_path,
+            profile,
+            shape=u.Tests.MakeEnvironmentShape(project_name=c.Infra.PKG_ROOT)
+            if profile is c.Infra.MakeProfile.WORKSPACE
+            else None,
+        )
         environment = u.Infra.runtime_environment_dir(project)
         foreign = tmp_path / "foreign"
         if not broken:
@@ -1149,6 +1183,7 @@ class TestsFlextInfraToolchainProjection:
     """The preflight validates the published runtime, not a stale SSOT projection."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_declared_tool_missing_from_manifest_is_not_a_deadlock(
         tmp_path: Path,
     ) -> None:

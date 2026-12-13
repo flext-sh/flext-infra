@@ -25,6 +25,7 @@ if TYPE_CHECKING:
 class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupport):
     """Modules elect one owner and their consumers follow the moved identities."""
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("stem", "source", "expected"),
         [
@@ -157,6 +158,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         tm.that(residue, eq={})
         compile(nested, str(module), "exec")
 
+    @c.Tests.MARK.slow
     def test_strict_test_prefix_renames_nested_and_function_local_consumers(
         self,
         tmp_path: Path,
@@ -234,6 +236,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         )
         tm.that(residue, eq={})
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("relative_module", "source", "errors"),
         [
@@ -308,6 +311,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
             tm.fail(result, has=error)
         tm.that(module.read_text(), eq=source)
 
+    @c.Tests.MARK.slow
     def test_strict_conftest_preserves_directory_scope_hooks_and_generator_teardown(
         self,
         tmp_path: Path,
@@ -388,6 +392,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         tm.that(before, eq=["setup", "before", "after", "before", "after", "teardown"])
         tm.that(residue, eq={})
 
+    @c.Tests.MARK.slow
     def test_strict_free_tests_collect_with_module_marks_and_xunit_teardown(
         self,
         tmp_path: Path,
@@ -450,6 +455,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         tm.that(before, eq=["True"])
         tm.that(residue, eq={})
 
+    @c.Tests.MARK.slow
     def test_strict_existing_instance_fixture_keeps_its_class_visibility(
         self,
         tmp_path: Path,
@@ -492,6 +498,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         tm.that(before, eq=["True"])
         tm.that(residue, eq={})
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("suppressed", [False, True])
     def test_strict_helper_prefix_does_not_invent_pytest_suites(
         self,
@@ -499,7 +506,11 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         *,
         suppressed: bool,
     ) -> None:
-        """Constructor-bearing helpers require an existing non-suite contract."""
+        """Constructor-bearing helpers own a non-suite contract before the prefix.
+
+        A helper without ``__test__ = False`` receives it from the cutover, so
+        the prefixed helper is never collected and the run never aborts.
+        """
         root, _package = u.Tests.create_lazy_init_workspace(tmp_path)
         directory = root / "tests"
         tm.ok(u.Cli.ensure_dir(directory))
@@ -513,19 +524,8 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
             "    def test_owner(self):\n        assert self.Helper().value == 7\n"
         )
         tm.ok(u.Cli.atomic_write_text_file(module, source))
-        if not suppressed:
-            with (
-                infra.rope_workspace(root) as rope,
-                u.Tests.raises(ValueError, match="newly collect helper"),
-            ):
-                u.Infra.plan_semantic_cutover(
-                    c.Infra.SemanticCutoverPhase.CLASS_NESTING,
-                    rope_workspace=rope,
-                    sources={module: source},
-                )
-            tm.that(module.read_text(), eq=source)
-            return
         updated, residue = self._plan(root, {module: source})
+        tm.that(updated[module].count("__test__ = False"), eq=1)
         tm.ok(u.Cli.atomic_write_text_file(module, updated[module]))
         probe = (
             "import os, contextlib, io\n"
@@ -551,6 +551,66 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         )
         tm.that(residue, eq={})
 
+    @c.Tests.MARK.slow
+    def test_strict_decorated_module_helper_is_never_collected(
+        self, tmp_path: Path
+    ) -> None:
+        """A decorated module-level helper (agents ``WipCase``) keeps out of pytest.
+
+        Its prefixed name matches the suite pattern and the dataclass gives it
+        a constructor, so the cutover declares the non-suite contract first.
+        """
+        root, _package = u.Tests.create_lazy_init_workspace(tmp_path)
+        directory = root / "tests"
+        tm.ok(u.Cli.ensure_dir(directory))
+        module = directory / "test_case.py"
+        source = (
+            "from dataclasses import dataclass\n\n\n"
+            "@dataclass\n"
+            "class Case:\n"
+            '    """A scenario value, not a suite."""\n\n'
+            "    value: int\n\n\n"
+            "def test_case():\n    assert Case(7).value == 7\n"
+        )
+        tm.ok(u.Cli.atomic_write_text_file(module, source))
+        updated, residue = self._plan(root, {module: source})
+        helpers = [
+            node
+            for node in ast.walk(ast.parse(updated[module]))
+            if isinstance(node, ast.ClassDef) and node.name.endswith("Case")
+        ]
+        tm.that(len(helpers), eq=1)
+        tm.that(
+            [
+                statement.targets[0].id
+                for statement in helpers[0].body
+                if isinstance(statement, ast.Assign)
+                and isinstance(statement.targets[0], ast.Name)
+                and isinstance(statement.value, ast.Constant)
+                and statement.value.value is False
+            ],
+            eq=["__test__"],
+        )
+        tm.ok(u.Cli.atomic_write_text_file(module, updated[module]))
+        probe = (
+            "import os, contextlib, io\n"
+            "os.environ['PYTEST_DISABLE_PLUGIN_AUTOLOAD'] = '1'\n"
+            "import pytest\n"
+            "stream = io.StringIO()\n"
+            "with contextlib.redirect_stdout(stream):\n"
+            "    result = pytest.main(\n"
+            "        ['tests', '--tb=short', '-p', 'no:cacheprovider',\n"
+            "         '-W', 'error'],\n"
+            "    )\n"
+            "assert result == 0, stream.getvalue()\n"
+            "print('1 passed' in stream.getvalue())\n"
+        )
+        tm.that(
+            u.Tests.run_lazy_init_probe(probe, python_paths=(), cwd=root), eq=["True"]
+        )
+        tm.that(residue, eq={})
+
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("directory", ["", "scripts", "examples", "tests", "src"])
     @c.Tests.MARK.parametrize("stem", ["worker", "__main__"])
     def test_ordinary_entry_points_keep_runtime_behavior(
@@ -616,6 +676,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         tm.that(residue, eq={})
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("binding", "argument", "accepted"),
         [
@@ -652,6 +713,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         else:
             tm.fail(planned, has="unsupported module statements: If")
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("extra_class", ["", "\nclass _Record:\n    pass\n"])
     def test_ordinary_unique_owner_is_not_wrapped(
         self,
@@ -685,6 +747,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         tm.that(lines, eq=["value"])
         tm.that(residue, eq={})
 
+    @c.Tests.MARK.slow
     def test_root_modules_keep_distinct_native_binding_identities(
         self,
         tmp_path: Path,
@@ -717,6 +780,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         tm.that(after, eq=before)
         tm.that(residue, eq={})
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("wildcard", [False, True])
     def test_native_alias_identity_survives_shadowing_and_same_leaf_modules(
         self,
@@ -824,6 +888,8 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         )
         tm.that(residue, eq={})
 
+    @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("consumer_source", "error"),
         [
@@ -859,13 +925,12 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
             ),
         ],
     )
-    @staticmethod
     def test_native_nesting_rejects_unproven_binding_or_exposure(
         tmp_path: Path,
         consumer_source: str,
         error: str,
     ) -> None:
-        """Rejected original graphs remain untouched, never partially rewired."""
+        """Rejected original graphs escape loud and stay untouched, never rewired."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         provider = package / "_behavior.py"
         public = package / "public.py"
@@ -904,16 +969,21 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
                 "_DESTINATION_", tm.instance(primary, ast.Name).id
             )
             tm.ok(u.Cli.atomic_write_text_file(consumer, sources[consumer]))
-        with infra.rope_workspace(root) as rope:
-            planned = u.Infra.plan_semantic_cutover(
+        # An unproven graph is a planning defect, not a typed module failure:
+        # it escapes the phase boundary raw, before any effect.
+        with (
+            infra.rope_workspace(root) as rope,
+            u.Tests.raises(ValueError, match=error),
+        ):
+            u.Infra.plan_semantic_cutover(
                 c.Infra.SemanticCutoverPhase.CLASS_NESTING,
                 rope_workspace=rope,
                 sources=sources,
             )
-        tm.fail(planned, has=error)
         for path, source in sources.items():
             tm.that(path.read_text(), eq=source)
 
+    @c.Tests.MARK.slow
     def test_initializer_remains_the_only_module_exemption(
         self,
         tmp_path: Path,

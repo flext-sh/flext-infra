@@ -19,6 +19,7 @@ class TestsFlextInfraDepsDetectorReportFlags:
     """Tests for ``FlextInfraDepsDetectorReportFlags``."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("no_fail", [False, True])
     def test_real_dependency_and_environment_issues_respect_no_fail(
         real_detector_project: Path,
@@ -71,6 +72,7 @@ class TestsFlextInfraDepsDetectorReportFlags:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_run_with_json_stdout_flag(real_detector_project: Path) -> None:
         """Test run with json stdout flag."""
         outcome = tm.ok(

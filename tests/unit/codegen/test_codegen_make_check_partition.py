@@ -18,6 +18,7 @@ class TestsFlextInfraCodegenMakeCheckPartition:
     """Keep CI, local checks and the fast hook on their declared boundaries."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("phase", "command"),
         [
@@ -45,6 +46,7 @@ class TestsFlextInfraCodegenMakeCheckPartition:
         tm.that(operation.make_command, eq=command)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_full_check_command_is_complete_without_a_phase_selector() -> None:
         """The public full verb cannot be narrowed to primary evidence."""
         operation = m.Infra.MakeOperationSpec(verb=c.Infra.VERB_CHECK_FULL)
@@ -59,6 +61,7 @@ class TestsFlextInfraCodegenMakeCheckPartition:
             )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("verb", [c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL])
     def test_complete_workflow_accepts_the_explicit_full_verb(verb: str) -> None:
         """Both typed spellings retain the same complete workflow transport."""
@@ -84,6 +87,7 @@ class TestsFlextInfraCodegenMakeCheckPartition:
         tm.that(make.approval_wrapper_verbs, has=c.Infra.VERB_CHECK_FULL)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("verb", (c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL))
     def test_complete_check_is_not_a_required_ci_milestone(verb: str) -> None:
         """The model refuses a complete check row in the CI context."""
@@ -101,6 +105,7 @@ class TestsFlextInfraCodegenMakeCheckPartition:
             m.Infra.MakeSpec.model_validate(payload)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_sonarcloud_render_contract_round_trips_typed_configuration() -> None:
         """Round-trip owned inputs and reject fields belonging to artifact policy."""
         codegen = config.Infra.codegen
@@ -132,6 +137,7 @@ class TestsFlextInfraCodegenMakeCheckPartition:
             })
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_registry_declares_one_kind_per_gate() -> None:
         """Every gate vocabulary is derived from the single kind declaration."""
         declared = [
@@ -150,6 +156,7 @@ class TestsFlextInfraCodegenMakeCheckPartition:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_runtime_gate_selection_follows_the_ci_token() -> None:
         """The checker resolves each requested gate set from the typed Make spec."""
         make = config.Infra.codegen.make
@@ -191,8 +198,16 @@ class TestsFlextInfraCodegenMakeCheckPartition:
             u.Infra.selected_check_gates(make, c.Infra.CheckGateSet.FMT),
             eq=make.fmt_gates,
         )
+        # Requirement repairs run only in `make upg`; the check fix phase
+        # never selects them (ADR-030 amendment 2026-12-12).
+        tm.that(
+            u.Infra.selected_check_gates(make, c.Infra.CheckGateSet.UPG),
+            eq=(c.Infra.DEPS,),
+        )
+        tm.that(make.check_gates_fixable, lacks=c.Infra.DEPS)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_partitions_derive_from_each_gate_declared_stage() -> None:
         """Every context partition is the stage-admitted slice of the default set.
 
@@ -224,6 +239,7 @@ class TestsFlextInfraCodegenMakeCheckPartition:
         tm.ok(set(make.check_gates_ci) <= set(make.check_gates_local))
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_type_checkers_follow_their_declared_stage() -> None:
         """A type checker reaches CI exactly when its stage admits CI."""
         make = config.Infra.codegen.make
@@ -240,6 +256,7 @@ class TestsFlextInfraCodegenMakeCheckPartition:
             tm.fail(gate in make.pre_commit_check_gates)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("stage", tuple(c.Infra.GateStage))
     def test_project_declared_gates_follow_their_declared_stage(
         stage: c.Infra.GateStage,
@@ -270,6 +287,7 @@ class TestsFlextInfraCodegenMakeCheckPartition:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_project_declared_gate_defaults_to_the_push_stage() -> None:
         """An undeclared stage keeps a repository validator out of CI and commits."""
         payload = config.Infra.codegen.make.model_dump(
@@ -288,6 +306,7 @@ class TestsFlextInfraCodegenMakeCheckPartition:
         tm.that(active.check_gates_ci, lacks="fixture-project-gate")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_context_tokens_must_be_distinct() -> None:
         """Two contexts sharing one token would silently merge their partitions."""
         payload = config.Infra.codegen.make.model_dump(
@@ -303,6 +322,7 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
     """Enforce workflow order, lifecycle admission and runtime prerequisites."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_ci_workflow_runs_only_the_ci_partition() -> None:
         """The CI job runs each approval verb once, in order, under the CI token.
 
@@ -336,6 +356,7 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
         tm.fail(any("make pre-commit" in command for command in commands))
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_pre_commit_runs_setup_then_check_then_tests() -> None:
         """The commit hook provisions, checks and tests the index tree (ADR-038 d7)."""
         make = config.Infra.codegen.make
@@ -376,20 +397,18 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
     @staticmethod
     @c.Tests.MARK.slow
     def test_lints_recipe_runs_exactly_the_declared_gates(tmp_path: Path) -> None:
-        """The fast lints recipe passes one ``--gates`` per typed declared gate."""
+        """The fast lints recipe submits the declared gates in one invocation."""
         root, _ = u.Tests.render_make_environment(
             tmp_path, c.Infra.MakeProfile.STANDALONE
         )
         rendered = (root / "Makefile").read_text(encoding="utf-8")
         recipe = rendered.split("\n_builtin-lints:", 1)[1].splitlines()[1]
         declared = config.Infra.codegen.make.lints_gates
-        tm.that(recipe.count("--gates "), eq=len(declared))
-        tm.that(
-            recipe.split("--gates ")[1:],
-            eq=[f"{gate} " for gate in declared[:-1]] + [declared[-1]],
-        )
+        tm.that(recipe.count("--gates "), eq=1)
+        tm.that(recipe.split("--gates ")[1].split(","), eq=list(declared))
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_pre_commit_workflow_without_setup_is_refused() -> None:
         """A commit hook that skips setup is refused by the declared model."""
         base = config.Infra.codegen.make.model_dump(
@@ -420,6 +439,7 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
             m.Infra.MakeSpec.model_validate(payload)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "verb",
         sorted({
@@ -454,6 +474,7 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
             m.Infra.MakeSpec.model_validate(payload)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(("first", "second"), [("setup", "check")])
     def test_ci_workflow_rejects_reordered_milestones(first: str, second: str) -> None:
         """Provisioning precedes the approval milestones."""
@@ -471,6 +492,7 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
             m.Infra.MakeSpec.model_validate(payload)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("profile", tuple(c.Infra.MakeProfile))
     @c.Tests.MARK.parametrize("before", ["check", "tests"])
     def test_ci_workflow_renders_additional_admissible_phases(
@@ -518,6 +540,7 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("verb", [c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL])
     @c.Tests.MARK.parametrize("declared", [False, True])
     def test_ci_workflow_requires_all_profile_verbs(
@@ -546,6 +569,7 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
             m.Infra.MakeSpec.model_validate(payload)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("declared", [False, True])
     def test_lifecycle_requires_all_profile_verbs(*, declared: bool) -> None:
         """Lifecycle commands reject absent or profile-incomplete public handlers."""
@@ -580,6 +604,7 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
             m.Infra.MakeSpec.model_validate(payload)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_tests_workflow_step_must_require_check() -> None:
         """Initial tests require the primary phase, not complete check acceptance."""
         payload = config.Infra.codegen.make.model_dump(
@@ -597,15 +622,19 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
             m.Infra.MakeSpec.model_validate(payload)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("profile", tuple(c.Infra.MakeProfile))
     def test_ci_step_runs_only_after_its_required_steps(
         profile: c.Infra.MakeProfile,
     ) -> None:
-        """Each CI approval step is admitted only by its required steps' success.
+        """Each CI approval step runs only after its required steps succeeded.
 
-        The fleet CI runs setup and the primary check, neither of which
-        requires another step, so a configured CI phase that depends on the
-        primary check supplies the dependency the renderer must honour.
+        CI fails fast (operator order 2026-12-13): an approval step carries no
+        condition of its own, so it runs only when every earlier step
+        succeeded, and every required step renders before it. The fleet CI
+        runs setup and the primary check, neither of which requires another
+        step, so a configured CI phase that depends on the primary check
+        supplies the dependency the renderer must honour.
         """
         payload = config.Infra.codegen.make.model_dump(
             mode="json", exclude_computed_fields=True
@@ -642,18 +671,20 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
             repository_branch="integration/workflow-consumer",
             ci_trigger_branches=(),
         ).model_copy(update={"make": make})
-        steps = {
-            str(step.get("id", "")): str(step.get("if", ""))
-            for step in u.Tests.Ci.ci_job_steps(u.Tests.render_ci_workflow(spec))
+        rendered = u.Tests.Ci.ci_job_steps(u.Tests.render_ci_workflow(spec))
+        order = [str(step.get("id", "")) for step in rendered]
+        conditions = {
+            str(step.get("id", "")): str(step.get("if", "")) for step in rendered
         }
         required = [row for row in make.workflow if "ci" in row.contexts]
         tm.that([row for row in required if row.requires], empty=False)
         for row in required:
+            tm.that(conditions[f"approval-{row.identity}"], eq="")
             for prerequisite in row.requires:
                 if "ci" in prerequisite.contexts:
                     tm.that(
-                        steps[f"approval-{row.identity}"],
-                        has=f"steps.approval-{prerequisite.step}.outcome == 'success'",
+                        order.index(f"approval-{prerequisite.step}"),
+                        lt=order.index(f"approval-{row.identity}"),
                     )
 
     @staticmethod

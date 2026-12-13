@@ -26,6 +26,7 @@ class TestsFlextInfraDeclarationRelocationGroups:
     """Exercise guarded, grouped, and composed declaration relocation cutovers."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("guard", ["TYPE_CHECKING", "Checking"])
     def test_unrelated_type_checking_guard_refuses_without_mutation(
         tmp_path: Path,
@@ -55,6 +56,7 @@ class TestsFlextInfraDeclarationRelocationGroups:
             tm.that(path.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("refused", ["destination", "exposure"])
     def test_concurrent_destination_edit_refuses_the_whole_batch(
         tmp_path: Path,
@@ -153,6 +155,7 @@ class TestsFlextInfraDeclarationRelocationGroups:
         tm.ok(u.Cli.process_succeeded(consumer.outcome))
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("accepted", [False, True])
     def test_public_group_cutover_is_accepted_or_recovers_on_consumer_rejection(
         tmp_path: Path,
@@ -271,6 +274,7 @@ class TestsFlextInfraDeclarationRelocationGroups:
             tm.ok(u.Cli.process_succeeded(original.outcome))
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_real_scan_selects_the_immutable_declaration_phase(tmp_path: Path) -> None:
         """Test real scan selects the immutable declaration phase."""
         root, sources = TestsFlextInfraDeclarationRelocationSupport.seed(tmp_path)
@@ -294,6 +298,7 @@ class TestsFlextInfraDeclarationRelocationGroups:
             tm.that(path.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("nested_local", [False, True])
     def test_validator_and_computed_field_runtime_preserved(
         tmp_path: Path,
@@ -363,6 +368,7 @@ class TestsFlextInfraDeclarationRelocationGroups:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_generated_sources_refuse_the_whole_plan(tmp_path: Path) -> None:
         """Test unsafe sources refuse the whole plan."""
         root, sources = TestsFlextInfraDeclarationRelocationSupport.seed(tmp_path)
@@ -383,6 +389,7 @@ class TestsFlextInfraDeclarationRelocationGroups:
             tm.that(path.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_unresolved_source_owner_is_a_finding_not_a_crash(
         tmp_path: Path,
     ) -> None:
@@ -476,6 +483,7 @@ class TestsFlextInfraDeclarationRelocationGroups:
             tm.that(path.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("split", [False, True])
     def test_public_preset_dependency_moves_without_self_facade_cycle(
         tmp_path: Path,
@@ -560,6 +568,7 @@ class TestsFlextInfraDeclarationRelocationGroups:
         tm.ok(u.Cli.process_succeeded(result.outcome))
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("competing", [False, True])
     def test_composed_preset_identity_resolves_local_model_owner(
         tmp_path: Path,

@@ -57,6 +57,7 @@ class TestsProtocolRootModelProjection:
         return root, package
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_generic_root_model_preset_projects_its_protocol(
         cls, tmp_path: Path, native_consumer: p.Tests.NativeConsumer
     ) -> None:
@@ -84,6 +85,7 @@ class TestsProtocolRootModelProjection:
         )
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_facade_base_without_source_class_names_file_class_and_base(
         cls, tmp_path: Path
     ) -> None:

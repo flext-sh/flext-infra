@@ -1,11 +1,58 @@
 id: rewire-cli-run-variants-unrewritable
 snapshots:
+  "# a `None`-able options parameter: a `**dict(options)` spread raises on `None`\nfrom flext_cli import p, u\ndef launch(root, options: p.Cli.ProcessOptions | None = None):\n    return u.Cli.run_raw(command, cwd=root, options=options)\n":
+    labels:
+    - source: u.Cli.run_raw(command, cwd=root, options=options)
+      style: primary
+      start: 180
+      end: 229
+  "# ast-grep re-indents a multi-line metavariable: the string bytes would change\nfrom flext_cli import u\ndef probe(root):\n    if root:\n        return u.Cli.run_raw(\n            [\n                \"python\",\n                \"-c\",\n                \"\"\"\nimport sys\nprint(sys.argv)\n\"\"\",\n            ],\n            cwd=root,\n        )\n":
+    labels:
+    - source: |-
+        u.Cli.run_raw(
+                    [
+                        "python",
+                        "-c",
+                        """
+        import sys
+        print(sys.argv)
+        """,
+                    ],
+                    cwd=root,
+                )
+      style: primary
+      start: 148
+      end: 323
+  "from flext_cli import u\noutcome = u.Cli.capture(command, options=m.Cli.ProcessOptions(env=environment, **launch))\n":
+    labels:
+    - source: u.Cli.capture(command, options=m.Cli.ProcessOptions(env=environment, **launch))
+      style: primary
+      start: 34
+      end: 113
   "from flext_cli import u\noutcome = u.Cli.run(command, cwd=root, request=request)\n":
     labels:
     - source: u.Cli.run(command, cwd=root, request=request)
       style: primary
       start: 34
       end: 79
+  "from flext_cli import u\noutcome = u.Cli.run(command, options=launch_options)\n":
+    labels:
+    - source: u.Cli.run(command, options=launch_options)
+      style: primary
+      start: 34
+      end: 76
+  "from flext_cli import u\noutcome = u.Cli.run_checked(command, options=launch_options)\n":
+    labels:
+    - source: u.Cli.run_checked(command, options=launch_options)
+      style: primary
+      start: 34
+      end: 84
+  "from flext_cli import u\noutcome = u.Cli.run_checked(command, options=m.Cli.ProcessOptions(*launch))\n":
+    labels:
+    - source: u.Cli.run_checked(command, options=m.Cli.ProcessOptions(*launch))
+      style: primary
+      start: 34
+      end: 99
   "from flext_cli import u\noutcome = u.Cli.run_raw(\n    command,\n    # kept: a comment inside the call has no argument to move with\n    cwd=root,\n)\n":
     labels:
     - source: |-
@@ -23,6 +70,12 @@ snapshots:
       style: primary
       start: 34
       end: 66
+  "from flext_cli import u\noutcome = u.Cli.run_raw(command, cwd=root, options=m.Cli.ProcessOptions(**launch))\n":
+    labels:
+    - source: u.Cli.run_raw(command, cwd=root, options=m.Cli.ProcessOptions(**launch))
+      style: primary
+      start: 34
+      end: 106
   "from flext_cli import u\noutcome = u.Cli.run_raw(command, root)\n":
     labels:
     - source: u.Cli.run_raw(command, root)

@@ -114,6 +114,7 @@ class TestsFlextInfraRuntimeDependencyCollector:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("overlay", "retained"),
         [
@@ -191,6 +192,7 @@ class TestsFlextInfraRuntimeDependencyCollector:
         tm.that(inputs.lock.path.read_bytes(), eq=lock_before)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_changed_runtime_overlay_rejects_stale_dependency_removal(
         duplicate_project: Path,
         tmp_path: Path,
@@ -228,6 +230,7 @@ class TestsFlextInfraRuntimeDependencyCollector:
         tm.that(inputs.lock.path.read_bytes(), eq=lock_before)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_invalid_runtime_overlay_preserves_native_failure(
         duplicate_project: Path,
         tmp_path: Path,
@@ -269,6 +272,7 @@ class TestsFlextInfraRuntimeDependencyCollector:
         tm.that((root / c.Infra.UV_LOCK_FILENAME).read_bytes(), eq=lock_before)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_runtime_overlay_does_not_supply_an_undeclared_import(
         duplicate_project: Path,
         tmp_path: Path,
@@ -308,6 +312,7 @@ class TestsFlextInfraRuntimeDependencyCollector:
         tm.that(inputs.lock.path.read_bytes(), eq=lock_before)
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_collect_native_dependency_suppliers(tmp_path: Path) -> None:
         """The public collector accepts the current real wheel inventories."""
         root = tm.ok(
@@ -331,6 +336,7 @@ class TestsFlextInfraRuntimeDependencyCollector:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_console_script_reference_is_usage_evidence(tmp_path: Path) -> None:
         """A Make recipe running a script elects its distribution.
 

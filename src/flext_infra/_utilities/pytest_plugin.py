@@ -1,10 +1,9 @@
 """Pytest entry-point plugin enforcing the runner's collection manifest.
 
-The hook class only orchestrates: every hook delegates to its owner utility
-(``FlextInfraUtilitiesPytestCollection`` for the manifest, Markdown and worker
-accounting; ``FlextInfraUtilitiesPytestConfigDependencies`` for config
-dependencies), imported from the family package instead of the composed ``u``
-facade, so loading the plugin does not compose every flext-infra utility.
+The hooks delegate to their owning utilities for registration, manifest
+and Markdown accounting, worker coordination, and config dependencies.
+The plugin belongs to that family and loads its members without
+composing the utilities facade.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -28,7 +27,7 @@ if TYPE_CHECKING:
     from flext_infra import t
 
 
-class FlextInfraPytestCollection:
+class FlextInfraUtilitiesPytestPlugin:
     """Pytest entry-point plugin for the runner's explicit selection contract."""
 
     @staticmethod
@@ -135,4 +134,4 @@ class FlextInfraPytestCollection:
         yield from FlextInfraUtilitiesPytestCollection.collection_finish(session)
 
 
-__all__: list[str] = ["FlextInfraPytestCollection"]
+__all__: list[str] = ["FlextInfraUtilitiesPytestPlugin"]

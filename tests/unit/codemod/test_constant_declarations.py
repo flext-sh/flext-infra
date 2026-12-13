@@ -18,6 +18,7 @@ class TestsFlextInfraConstantDeclarations:
     """Typing identities select class constants without capturing homonyms."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "provider",
         ["flext_tap_oracle_wms", "flext_target_oracle", "flext_dbt_oracle"],
@@ -77,6 +78,7 @@ class TestsFlextInfraConstantDeclarations:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("relative", ["_constants/values.py", "consumer.py"])
     def test_nonconstant_final_bindings_keep_their_contract(
         constants_workspace: tuple[Path, Path],
@@ -104,6 +106,7 @@ class TestsFlextInfraConstantDeclarations:
         constant_candidate({path: source}, ())
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_shadowed_classvar_fails_before_a_source_edit(
         constants_workspace: tuple[Path, Path],
         constant_candidate: t.Tests.SourceCandidate,

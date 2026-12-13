@@ -1,5 +1,6 @@
 # FLEXT declares model configuration explicitly as class metadata. The native
-# annotation belongs to `t`; the runtime constructor remains on `m`.
+# annotation belongs to `t`; the runtime constructor remains on `m`, or on
+# `FlextSettingsConfig` for settings configuration.
 #
 # Idempotent: the rewrite yields an annotated assignment, which the plain
 # assignment pattern never matches. The companion import rules bind `ClassVar`
@@ -19,13 +20,14 @@ rule:
           kind: class_definition
 constraints:
   QUALIFIER:
-    regex: "^(?:m|FlextModelsPydantic)$"
+    regex: "^(?:m|FlextModelsPydantic|FlextSettingsConfig)$"
   CONFIG:
     regex: "^(Settings)?ConfigDict$"
 fix: "model_config: ClassVar[t.$CONFIG] = $QUALIFIER.$CONFIG($$$ARGS)"
 message: >-
   Declare model_config as ClassVar[t.ConfigDict] or
-  ClassVar[t.SettingsConfigDict], retaining the matching m constructor.
+  ClassVar[t.SettingsConfigDict], retaining the matching m or
+  FlextSettingsConfig constructor.
 metadata:
   # Prerequisite of the preset rewrites: they read the ClassVar form this rule
   # writes, so the theme laws elect it with them (ADR-028 Decision 18 item 2).

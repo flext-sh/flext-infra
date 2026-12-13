@@ -36,6 +36,7 @@ class TestsFlextInfraWorkspaceMemberLockOwnership:
         project = u.Tests.WorktreeFixture.governed_workspace(tmp_path, "standalone")
         return project, project
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("attached", [False, True])
     def test_verification_uses_selected_owner_without_repair(
         self,
@@ -62,6 +63,7 @@ class TestsFlextInfraWorkspaceMemberLockOwnership:
         tm.fail(context.lock_path.exists())
         tm.that(unselected_lock.read_text(encoding="utf-8"), eq="package = []\n")
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("attached", [False, True])
     def test_conform_preserves_existing_locks(
         self,
@@ -94,6 +96,7 @@ class TestsFlextInfraWorkspaceMemberLockOwnership:
         tm.ok(bool(generated.written_files))
         tm.that(tuple(path.read_bytes() for path in paths), eq=before)
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("attached", [False, True])
     def test_conform_does_not_create_missing_uv_lock(
         self,

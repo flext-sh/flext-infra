@@ -19,6 +19,7 @@ class TestsFlextInfraCodegenConformProgress:
     """Prove conform emits stage and repository progress on stdout."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_apply_emits_stage_and_repository_progress(
         infra_git_repo: Path,
         capsys: t.Tests.CaptureFixture[str],

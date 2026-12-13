@@ -97,6 +97,7 @@ class TestsFlextInfraCodegenCensus:
         tm.ok(fixable.fixable)
         tm.fail(detect.fixable)
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "violation",
         [
@@ -118,6 +119,7 @@ class TestsFlextInfraCodegenCensus:
         with u.Tests.raises(ValueError, match="report format"):
             u.Infra.parse_namespace_validation(report, project)
 
+    @c.Tests.MARK.slow
     def test_report_failure_propagates(self, tmp_path: Path) -> None:
         """Test report failure propagates."""
         project = self._project(tmp_path)
@@ -126,6 +128,7 @@ class TestsFlextInfraCodegenCensus:
         tm.fail(u.Infra.parse_namespace_validation(report, project), has="scan failed")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_execute_fails_when_apply_changes_requested(tmp_path: Path) -> None:
         """Test execute fails when apply changes requested."""
         result = FlextInfraCodegenCensus(

@@ -55,7 +55,8 @@ class TestsFlextInfraPromotedProcessBoundary:
 import sys
 from pathlib import Path
 
-from flext_infra import m, p, u
+from flext_infra import m, p
+
 
 raise SystemExit(
     u.Infra.promoted_run(

@@ -15,7 +15,8 @@ import sys
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, ClassVar, override
 
-from flext_infra import config, gates
+from flext_infra import config
+from flext_infra.gates import FlextInfraGates, FlextInfraGatesPyrefly
 from tests import c, m, p, tm, u
 
 if TYPE_CHECKING:
@@ -31,7 +32,7 @@ class TestsFlextInfraGateHookDefaults:
     _MARKER_VALUE = "from-override"
     _REPORT_NAME = "probe.json"
 
-    class _Probe(gates.FlextInfraGates):
+    class _Probe(FlextInfraGates):
         """Run one environment probe without replacing the five hook defaults."""
 
         gate_id: ClassVar[str] = "probe"
@@ -75,7 +76,7 @@ class TestsFlextInfraGateHookDefaults:
         check_report_filename: ClassVar[str] = "probe.json"
         check_timeout: ClassVar[int] = 1
         check_remove_env_keys: ClassVar[Sequence[str]] = (
-            *gates.FlextInfraGates.check_remove_env_keys,
+            *FlextInfraGates.check_remove_env_keys,
             "FLEXT_GATE_PROBE_KEPT",
         )
 
@@ -123,7 +124,7 @@ class TestsFlextInfraGateHookDefaults:
                 f"print({self.gate_id!r} + '-FAILED'); raise SystemExit(2)",
             )
 
-    class _MissingParser(gates.FlextInfraGates):
+    class _MissingParser(FlextInfraGates):
         """Exercise the instance parsing hook without implementing it."""
 
         gate_id: ClassVar[str] = "missing-parser"
@@ -296,7 +297,7 @@ class TestsFlextInfraGateHookDefaults:
 
     def _check_with_replaced_reports(
         self,
-        gate_class: type[gates.FlextInfraGates],
+        gate_class: type[FlextInfraGates],
         tmp_path: Path,
     ) -> tuple[p.Infra.GateExecution, Path, Path]:
         """Run one gate over a project holding a stale and a kept report.
@@ -322,6 +323,7 @@ class TestsFlextInfraGateHookDefaults:
             )
         return execution, replaced, kept_file
 
+    @c.Tests.MARK.slow
     def test_inherited_defaults_still_apply(self, tmp_path: Path) -> None:
         """A gate that does not override the five hooks keeps the old defaults."""
         execution, replaced, kept_file = self._check_with_replaced_reports(
@@ -335,6 +337,7 @@ class TestsFlextInfraGateHookDefaults:
         tm.that(replaced.read_text(encoding="utf-8"), eq="stale\n")
         tm.that(kept_file.read_text(encoding="utf-8"), eq="stay\n")
 
+    @c.Tests.MARK.slow
     def test_class_data_override_replaces_report_and_env(
         self,
         tmp_path: Path,
@@ -351,6 +354,7 @@ class TestsFlextInfraGateHookDefaults:
         tm.fail(replaced.exists())
         tm.that(kept_file.read_text(encoding="utf-8"), eq="stay\n")
 
+    @c.Tests.MARK.slow
     def test_method_override_keeps_env_and_validation(self, tmp_path: Path) -> None:
         """A reader override still overlays the environment and rejects the report."""
         project, reports = self._project(tmp_path)
@@ -392,6 +396,7 @@ class TestsFlextInfraGateHookDefaults:
         tm.that(execution.raw_output, lacks="FINISHED")
         tm.that(execution.result.duration, lt=30)
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         c.ContextScope.OPERATION, ["check", "skip", "fix", "failed-fix"]
     )
@@ -423,6 +428,7 @@ class TestsFlextInfraGateHookDefaults:
         tm.that(state.content, eq=execution.raw_output.encode("utf-8"))
         tm.that(execution.model_dump(mode="json"), lacks="raw_output")
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         ("apply_fixes", "check_only"), [(False, False), (True, True)]
     )
@@ -440,6 +446,7 @@ class TestsFlextInfraGateHookDefaults:
             (reports / f"probe{config.Infra.tooling.raw_check_receipt_suffix}").exists()
         )
 
+    @c.Tests.MARK.slow
     def test_failed_receipt_publication_does_not_return_an_execution(
         self, tmp_path: Path
     ) -> None:
@@ -451,6 +458,7 @@ class TestsFlextInfraGateHookDefaults:
         with u.Tests.raises(OSError, match="not-a-directory"):
             self._Probe(project).check(project, ctx)
 
+    @c.Tests.MARK.slow
     def test_unimplemented_parser_identifies_the_concrete_gate(
         self, tmp_path: Path
     ) -> None:
@@ -462,16 +470,17 @@ class TestsFlextInfraGateHookDefaults:
             self._MissingParser(project).check(project, self._context(project, reports))
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_production_gates_keep_their_declared_defaults() -> None:
         """Pyrefly keeps the environment removals it declared."""
         tm.that(
-            tuple(gates.FlextInfraGatesPyrefly.check_remove_env_keys),
+            tuple(FlextInfraGatesPyrefly.check_remove_env_keys),
             eq=(
-                *tuple(gates.FlextInfraGates.check_remove_env_keys),
+                *tuple(FlextInfraGates.check_remove_env_keys),
                 c.Infra.ORCHESTRATOR_ENV_PYTHONPATH,
             ),
         )
         tm.that(
-            gates.FlextInfraGatesPyrefly.check_report_filename,
+            FlextInfraGatesPyrefly.check_report_filename,
             eq="pyrefly.json",
         )
