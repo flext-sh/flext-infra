@@ -22,6 +22,7 @@ from flext_infra.codemod import (
 )
 from flext_infra.codemod.loop import (
     FlextInfraCodemodLoopPhaseAccessorRename,
+    FlextInfraCodemodLoopPhaseCliRuntimeMigration,
     FlextInfraCodemodLoopPhaseDuplicateApply,
     FlextInfraCodemodLoopPhaseFacadeComponents,
     FlextInfraCodemodLoopPhaseImportNormalization,
@@ -395,6 +396,7 @@ class FlextInfraModHandlers:
             "accessor-rename": partial(
                 FlextInfraCodemodLoopPhaseAccessorRename, rope_project
             ),
+            "cli-runtime-migration": FlextInfraCodemodLoopPhaseCliRuntimeMigration,
         }
         return callbacks[name]()
 

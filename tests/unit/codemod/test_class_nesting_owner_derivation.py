@@ -916,7 +916,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         consumer_source: str,
         error: str,
     ) -> None:
-        """Rejected original graphs remain untouched, never partially rewired."""
+        """Rejected original graphs escape loud and stay untouched, never rewired."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         provider = package / "_behavior.py"
         public = package / "public.py"
@@ -955,13 +955,17 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
                 "_DESTINATION_", tm.instance(primary, ast.Name).id
             )
             tm.ok(u.Cli.atomic_write_text_file(consumer, sources[consumer]))
-        with infra.rope_workspace(root) as rope:
-            planned = u.Infra.plan_semantic_cutover(
+        # An unproven graph is a planning defect, not a typed module failure:
+        # it escapes the phase boundary raw, before any effect.
+        with (
+            infra.rope_workspace(root) as rope,
+            u.Tests.raises(ValueError, match=error),
+        ):
+            u.Infra.plan_semantic_cutover(
                 c.Infra.SemanticCutoverPhase.CLASS_NESTING,
                 rope_workspace=rope,
                 sources=sources,
             )
-        tm.fail(planned, has=error)
         for path, source in sources.items():
             tm.that(path.read_text(), eq=source)
 

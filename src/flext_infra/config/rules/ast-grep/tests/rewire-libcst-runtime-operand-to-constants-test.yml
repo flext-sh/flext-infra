@@ -9,8 +9,8 @@ valid:
     import libcst as cst
     node = cst.Name("value")
   - |
-    from flext_infra import c
-    ok = isinstance(node, c.Infra.Cst.Name)
+    from flext_infra import FlextInfraSyntaxTree
+    ok = isinstance(node, FlextInfraSyntaxTree.nodes.Name)
   - |
     cst = load()
     ok = isinstance(node, cst.Node)

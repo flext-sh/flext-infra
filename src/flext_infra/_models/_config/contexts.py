@@ -482,6 +482,14 @@ class FlextInfraModelsConfigContexts(FlextInfraModelsConfigRepository):
             Sequence[str],
             m.Field(description="Validated files excluded from packaged data roots"),
         ] = ()
+        packaged_data_sources: Annotated[
+            Sequence[str],
+            m.Field(
+                description=(
+                    "Directory prefixes remapping packaged data into the package"
+                ),
+            ),
+        ] = ()
         class_stem: Annotated[
             t.NonEmptyStr,
             m.Field(description="Public facade class stem"),

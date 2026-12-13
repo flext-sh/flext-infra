@@ -127,6 +127,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
             "$(UV) lock $(UV_UPGRADE_ARGS)",
             "$(PROJECT_FLEXT_INFRA) deps upg-bounds",
             "$(INSTALL_RUNTIME_RECIPE)",
+            "--gate-set upg --scope self --apply",
             "$(PROJECT_FLEXT_INFRA) deps verify-pin-convergence",
         )
         for start, steps in (
@@ -136,6 +137,32 @@ class TestsFlextInfraCodegenMakeUpgrade:
             recipe = makefile.split(start, 1)[1].split("\n\n", 1)[0]
             positions = [recipe.index(step) for step in steps]
             tm.that(positions, eq=sorted(positions))
+
+    @staticmethod
+    def test_requirement_repair_relocks_in_the_upgrade_pass(
+        generated_make_template: tuple[c.Infra.MakeProfile, Path],
+    ) -> None:
+        """Requirement repairs run only in upg, followed by a non-upgrading relock.
+
+        The repaired declarations must reach the lock and the installation
+        before upg ends, so no other verb ever leaves a stale lock behind.
+        """
+        _profile, project_root = generated_make_template
+        makefile = (project_root / c.Infra.MAKEFILE_FILENAME).read_text(
+            encoding=c.DEFAULT_ENCODING,
+        )
+        upgrade = makefile.split("\n_upg_lifecycle:\n", 1)[1].split("\n\n", 1)[0]
+        repaired = upgrade.split("--gate-set upg --scope self --apply", 1)[1]
+        tm.that(repaired, has='$(UV) lock --project "$(PROJECT_ROOT)"')
+        tm.that(repaired, lacks="$(UV_UPGRADE_ARGS)")
+        tm.ok(
+            repaired.index('$(UV) lock --project "$(PROJECT_ROOT)"')
+            < repaired.index("$(INSTALL_RUNTIME_RECIPE)")
+            < repaired.index("deps verify-pin-convergence")
+        )
+        for verb in ("_builtin_fix_all", "_builtin_converge_all"):
+            body = makefile.split(f"\n{verb}:", 1)[1].split("\n\n", 1)[0]
+            tm.that(body, lacks="--gate-set upg")
 
     @staticmethod
     def test_legacy_lock_target_cannot_dispatch(

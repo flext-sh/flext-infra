@@ -15,10 +15,13 @@ FROM alpine:3.21
 # libstdc++ is musl-specific: node links against libstdc++.so.6 at
 # runtime, so on Alpine it installs cleanly and then fails with "Error loading
 # shared library". Glibc images ship it in the base system.
+# The container user is declared once; every later reference, HOME included,
+# derives from this ARG. Stages built FROM this one inherit it.
+ARG RUNNER_USER=runner
 RUN apk add --no-cache \
       bash build-base ca-certificates curl git make libstdc++ \
-    && addgroup -S runner \
-    && adduser -S -G runner runner
+    && addgroup -S "${RUNNER_USER}" \
+    && adduser -S -G "${RUNNER_USER}" "${RUNNER_USER}"
 # End SECTION: base packages
 
 # === SECTION: native mise bootstrap (managed) ===
@@ -27,8 +30,8 @@ RUN apk add --no-cache \
 # itself (the generated Makefile's official-installer acquisition, downloaded
 # to a file over TLS 1.2+), then provisions the pinned github:jdx/mise release
 # plus every tool from the committed mise.lock, all as the unprivileged
-# runner user that owns its data directory.
-ENV HOME=/home/runner
+# RUNNER_USER that owns its data directory.
+ENV HOME=/home/${RUNNER_USER}
 ENV XDG_DATA_HOME=${HOME}/.local/share \
     XDG_CACHE_HOME=${HOME}/.cache \
     XDG_STATE_HOME=${HOME}/.local/state
@@ -36,9 +39,9 @@ ENV PATH="${XDG_DATA_HOME}/mise/shims:${PATH}"
 WORKDIR /workspace
 RUN --mount=type=bind,source=.,target=/source,ro \
     cp -R /source/. /workspace/ \
-    && chown -R runner:runner /workspace
-COPY --from=git --chown=runner:runner . /workspace/.git/
-USER runner
+    && chown -R "${RUNNER_USER}:${RUNNER_USER}" /workspace
+COPY --from=git --chown=${RUNNER_USER}:${RUNNER_USER} . /workspace/.git/
+USER ${RUNNER_USER}
 # Git metadata may arrive from a checkout or a committed bare snapshot.
 # Bind its machine-local worktree path to this container; only the bare
 # input needs an index and the files omitted by the Docker build context.

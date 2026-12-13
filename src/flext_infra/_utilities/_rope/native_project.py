@@ -9,7 +9,7 @@ from __future__ import annotations
 import importlib.machinery
 import importlib.util
 import sys
-from collections.abc import Generator, Sequence
+from collections.abc import Callable, Generator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Self, cast, overload, override
@@ -40,6 +40,7 @@ class FlextInfraRopeNativeProject(Project):
     observers: list[p.Infra.RopeChangeObserver]
     _frozen_folders: tuple[list[File | Folder], list[File | Folder]] | None = None
     _frozen_modules: dict[tuple[str, str | None], File | Folder | None] | None = None
+    _frozen_scope_inventories: dict[Path, tuple[Path, ...]] | None = None
     _snapshot_python_path_folders: list[File | Folder] | None = None
     _custom_source_folders: list[File | Folder]
 
@@ -339,11 +340,37 @@ class FlextInfraRopeNativeProject(Project):
         python_path_folders = self.get_python_path_folders()
         self._frozen_folders = (source_folders, python_path_folders)
         self._frozen_modules = {}
+        self._frozen_scope_inventories = {}
         try:
             yield self
         finally:
             self._frozen_folders = None
             self._frozen_modules = None
+            self._frozen_scope_inventories = None
+
+    def source_scope_inventory(
+        self,
+        directory: Path,
+        read: Callable[[Path], tuple[Path, ...]],
+    ) -> tuple[Path, ...]:
+        """Return one scope's source inventory, read once per frozen pass.
+
+        The inventory is a fact of the physical tree this read-only pass
+        observes, like the module elections above: while the layout is frozen
+        every discovery of the same scope shares the first read. Outside a
+        frozen pass each request reads again.
+
+        Returns:
+            The inventory ``read`` returned for ``directory`` in this pass.
+
+        """
+        memo = self._frozen_scope_inventories
+        if memo is None:
+            return read(directory)
+        scope = directory.resolve()
+        if scope not in memo:
+            memo[scope] = read(directory)
+        return memo[scope]
 
     @override
     def get_source_folders(self) -> list[File | Folder]:

@@ -139,4 +139,4 @@ class TestsFlextInfraPytestConfigReceipts:
         )
         runner = u.Tests.PytestRunner.runner_for(cached_runner_project)
 
-        tm.that(runner.execute(), eq=c.Tests.ExitCode.OK)
+        tm.that(tm.ok(runner.execute()), eq=c.Tests.ExitCode.OK)

@@ -1357,7 +1357,10 @@ class FlextInfraModelsConfigMake(
         @m.computed_field
         @property
         def check_gates_fixable(self) -> tuple[str, ...]:
-            """Repair-capable gates outside the declared formatter operation.
+            """Repair-capable gates outside the formatter and upgrade operations.
+
+            Resolution-metadata repairs belong to ``make upg``, which locks in
+            the same pass; the ``make check`` fix phase never changes them.
 
             Asking for a gate that cannot fix anything still pays its full cost;
             a fix pass built from the ALLOWED vocabulary once timed out doing
@@ -1367,10 +1370,11 @@ class FlextInfraModelsConfigMake(
                 The resulting ``tuple[str, ...],``.
 
             """
+            excluded = {*self.fmt_gates, *c.Infra.UPG_REPAIR_GATE_IDS}
             return tuple(
                 gate
                 for gate in c.Infra.CANONICAL_FIXABLE_GATE_IDS
-                if gate not in self.fmt_gates
+                if gate not in excluded
             )
 
         @m.computed_field

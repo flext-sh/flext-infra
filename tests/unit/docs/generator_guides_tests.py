@@ -57,6 +57,7 @@ class TestsFlextInfraDocsGeneratorGuides:
         )
         index = destination.parent / "README.md"
         tm.that(index.read_text(encoding="utf-8"), has="(operator.md)")
+        tm.ok(FlextInfraDocGenerator(repository_root=scope.path).prepare_bundle())
         tm.that(
             any(
                 u.Infra.codegen_file_requires_effect(plan)
@@ -94,6 +95,36 @@ class TestsFlextInfraDocsGeneratorGuides:
         tm.that(
             source.read_text(encoding="utf-8"),
             eq="# Operations\n\nChanged root body.\n",
+        )
+
+    @staticmethod
+    def test_member_link_page_is_sealed_and_gate_clean(tmp_path: Path) -> None:
+        """Bundle normalization keeps the seal valid and prose within width."""
+        workspace, generator = u.Tests.docs_workspace_generator(
+            tmp_path,
+            project_names=("flext-a",),
+            selected_projects=["flext-a"],
+        )
+        (workspace / "docs/guides/a-guide-with-a-rather-long-name.md").write_text(
+            "# A Guide With A Rather Long Descriptive Title\n\nBody.\n",
+            encoding="utf-8",
+        )
+        _ = u.Tests.publish_docs_bundle(generator)
+        page = (
+            workspace / "flext-a/docs/guides/a-guide-with-a-rather-long-name.md"
+        ).read_text(encoding="utf-8")
+        recorded, actual = u.Infra.docs_guide_projection_digest(page)
+        tm.that(recorded, eq=actual)
+        width = u.Infra.docs_markdown_line_length(
+            tm.ok(u.Infra.load_tooling_inputs(workspace / "flext-a")).document,
+        )
+        tm.that(
+            [
+                line
+                for line in page.splitlines()
+                if not line.startswith("<!--") and " " in line[width:]
+            ],
+            eq=[],
         )
 
     @staticmethod

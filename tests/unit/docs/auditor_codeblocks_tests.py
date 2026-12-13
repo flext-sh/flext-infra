@@ -11,6 +11,10 @@ from typing import TYPE_CHECKING
 from flext_infra.docs import FlextInfraDocAuditor
 from tests import c, m, p, tm, u
 
+# Real codeblock auditing over a materialized workspace dominates this module;
+# measured up to 2.09 s at load5 55 against the 2 s ordinary budget (flext-0eqr6).
+pytestmark = c.Tests.MARK.slow
+
 if TYPE_CHECKING:
     from pathlib import Path
 

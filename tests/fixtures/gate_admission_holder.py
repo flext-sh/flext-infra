@@ -70,11 +70,20 @@ class TestsFlextInfraGateAdmissionHolder:
         return {f"{FlextInfraConfig.model_config.get('env_prefix')}Infra": delta}
 
     @staticmethod
-    def plant(queue: Path, sequence: int, gate: str) -> int:
-        """Plant one admitted ticket of ``gate`` owned by this process.
+    def plant(
+        queue: Path,
+        sequence: int,
+        gate: str,
+        *,
+        repository: Path | None = None,
+        admitted: bool = True,
+    ) -> int:
+        """Plant one live ticket of ``gate`` owned by this process.
 
-        The ticket's liveness lock stays held by the returned descriptor, so the
-        queue sees a live holder until the caller closes it.
+        The ticket is admitted unless ``admitted`` is false, when it is a live
+        waiter; its repository defaults to the queue's parent. The ticket's
+        liveness lock stays held by the returned descriptor, so the queue sees
+        a live owner until the caller closes it.
 
         Returns:
             The held liveness descriptor.
@@ -87,9 +96,9 @@ class TestsFlextInfraGateAdmissionHolder:
                 sequence=sequence,
                 pid=os.getpid(),
                 gate=gate,
-                repository=str(queue.parent),
+                repository=str(queue.parent if repository is None else repository),
                 enqueued_at=now,
-                admitted_at=now,
+                admitted_at=now if admitted else None,
                 heartbeat_at=now,
             ).model_dump_json(),
             encoding="utf-8",

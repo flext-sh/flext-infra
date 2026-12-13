@@ -19,6 +19,10 @@ from flext_infra.deps.phases import (
 )
 from tests import c, m, p, t, tm, u
 
+# Real pyproject modernization dominates this module; measured up to 3.11 s at
+# load5 55 against the 2 s ordinary budget (flext-0eqr6).
+pytestmark = c.Tests.MARK.slow
+
 
 class TestsFlextInfraDepsModernizerToolTables:
     """Every policy table mirrors ``config.Infra.tooling`` and converges once."""

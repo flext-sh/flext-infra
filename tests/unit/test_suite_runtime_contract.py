@@ -12,7 +12,7 @@ from pathlib import Path
 from flext_cli import FlextCliSettings
 
 from flext_infra import config
-from tests import FlextInfraBindingService, c, p, tm, u
+from tests import FlextInfraBindingService, c, m, p, tm, u
 
 
 class TestsFlextInfraSuiteRuntimeContract:
@@ -29,6 +29,25 @@ class TestsFlextInfraSuiteRuntimeContract:
         )
         tm.that(u.Infra.env_value(make.ci.variable), eq="")
         tm.that(FlextCliSettings.fetch_global().cli_publish_durable, eq=False)
+
+    @staticmethod
+    def test_git_reads_no_host_global_or_system_configuration(
+        tmp_path: Path,
+    ) -> None:
+        """Git sees only the session's empty global file, never the host's."""
+        global_config = Path(u.Infra.env_value("GIT_CONFIG_GLOBAL"))
+        tm.that(global_config.is_relative_to(tmp_path.parent), eq=True)
+        tm.that(global_config.read_text(encoding=c.DEFAULT_ENCODING), eq="")
+        system_config = Path(u.Infra.env_value("GIT_CONFIG_SYSTEM"))
+        tm.that(system_config.parent, eq=global_config.parent)
+        listed = tm.ok(
+            u.Cli.run(
+                [c.Infra.GIT, "config", "--list", "--show-scope"],
+                m.Cli.RunRequest(check=False, cwd=tmp_path),
+            ),
+        )
+        scopes = {line.split("\t", 1)[0] for line in listed.stdout.splitlines()}
+        tm.that(scopes & {"global", "system"}, empty=True)
 
     @staticmethod
     def test_member_lane_sources_never_come_from_its_primary_workspace(

@@ -7,14 +7,17 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import re
+import tempfile
 from collections.abc import Callable, Mapping, MutableMapping, Sequence
 from contextlib import closing
 from functools import cache, partial
 from pathlib import Path, PurePosixPath
 
+from flext_cli import u
 from packaging.utils import canonicalize_name
 
-from flext_infra import FlextInfraConfig, c, config, m, p, r, settings, t, u
+import flext_infra
+from flext_infra import FlextInfraConfig, c, config, m, p, r, t
 from flext_infra._utilities._codemod import (
     FlextInfraUtilitiesCodemodRulesDistributions,
     FlextInfraUtilitiesCodemodScopes,
@@ -592,21 +595,22 @@ class FlextInfraUtilitiesCodemodRules(
         )
         if not bundle.is_file():
             return
-        binary = u.Infra.codemod_tool_binary(c.Infra.SG)
-        command = u.Infra.ast_grep_scan_command(
+        binary = flext_infra.u.Infra.codemod_tool_binary(c.Infra.SG)
+        command = flext_infra.u.Infra.ast_grep_scan_command(
             bundle, rule_ids=rule_ids, targets=(".",)
         )
         config_path = bundle.parent.parent
-        probe = settings.work_dir / "ast-grep" / f"probe{c.Infra.EXT_PYTHON}"
-        if not probe.is_file():
-            u.Cli.ensure_dir(probe.parent).unwrap()
-            probe.write_text("", encoding=c.DEFAULT_ENCODING)
         prefix = "projected codemod ruleset cannot be parsed by ast-grep"
+        # The parse probe is scratch, not a derivation: it lives only for
+        # this validation and never under the Infra work directory.
         try:
-            executed = u.Cli.run(
-                (str(binary), *command[1:-1], str(probe)),
-                m.Cli.RunRequest(check=False, cwd=probe.parent),
-            )
+            with tempfile.TemporaryDirectory() as scratch:
+                probe = Path(scratch) / f"probe{c.Infra.EXT_PYTHON}"
+                u.Cli.atomic_write_text_file(probe, "").unwrap()
+                executed = u.Cli.run(
+                    (str(binary), *command[1:-1], str(probe)),
+                    m.Cli.RunRequest(check=False, cwd=probe.parent),
+                )
         except ValueError as exc:
             msg = f"{prefix}: {config_path}: {exc}"
             raise ValueError(msg) from exc

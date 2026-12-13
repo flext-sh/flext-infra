@@ -404,6 +404,59 @@ class TestsFlextInfraSemanticPhaseContract:
             tm.that(source_path.read_text(encoding="utf-8"), eq=content)
 
     @staticmethod
+    def _adapter_provider_sources(src: Path) -> MutableMapping[Path, str]:
+        """Declare the governed adapter owners and the public facade inheritance.
+
+        Returns:
+            Source files that expose the named factories through public facades.
+
+        """
+        core = src / "flext_core"
+        cli = src / "flext_cli"
+        return {
+            core / "__init__.py": (
+                "from .typings import t\nfrom .utilities import u\n"
+                "__all__ = ['t', 'u']\n"
+            ),
+            core / "typings.py": "class FlextTypes: pass\nt = FlextTypes\n",
+            core / "utilities.py": (
+                "from ._utilities.adapters import AdapterFactories\n"
+                "class FlextUtilities(AdapterFactories): pass\n"
+                "u = FlextUtilities\n"
+            ),
+            core / "_utilities/__init__.py": "",
+            core / "_utilities/adapters.py": (
+                "from pydantic import TypeAdapter\n"
+                "class AdapterFactories:\n"
+                "    @staticmethod\n"
+                "    def strict_str_sequence_adapter():\n"
+                "        return TypeAdapter(tuple[str, ...])\n"
+                "    @staticmethod\n"
+                "    def scalar_mapping_adapter():\n"
+                "        return TypeAdapter(dict[str, str])\n"
+                "    @staticmethod\n"
+                "    def json_dict_adapter():\n"
+                "        return TypeAdapter(dict[str, str])\n"
+                "    @staticmethod\n"
+                "    def json_list_adapter():\n"
+                "        return TypeAdapter(list[str])\n"
+                "__all__ = ['AdapterFactories']\n"
+            ),
+            cli / "__init__.py": (
+                "from .typings import t\nfrom .utilities import FlextCliUtilities, u\n"
+                "__all__ = ['FlextCliUtilities', 't', 'u']\n"
+            ),
+            cli / "typings.py": (
+                "from flext_core.typings import FlextTypes\n"
+                "class FlextCliTypes(FlextTypes): pass\nt = FlextCliTypes\n"
+            ),
+            cli / "utilities.py": (
+                "from flext_core.utilities import FlextUtilities\n"
+                "class FlextCliUtilities(FlextUtilities): pass\nu = FlextCliUtilities\n"
+            ),
+        }
+
+    @staticmethod
     @c.Tests.MARK.parametrize("utilities_import", ["", "from flext_core import u\n"])
     def test_named_adapter_factories_bind_public_utilities(
         tmp_path: Path,
@@ -420,12 +473,19 @@ class TestsFlextInfraSemanticPhaseContract:
             + "untouched = 't.scalar_mapping_adapter()'\n"
             + "def local(t):\n    return t.scalar_mapping_adapter()\n"
         )
-        path.write_text(source, encoding="utf-8")
+        sources = {
+            **TestsFlextInfraSemanticPhaseContract._adapter_provider_sources(
+                package.parent
+            ),
+            path: source,
+        }
+        for source_path, content in sources.items():
+            tm.ok(u.Cli.atomic_write_text_file(source_path, content))
         phase = c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION
         with infra.rope_workspace(root) as rope:
             planned = tm.ok(
                 u.Infra.plan_semantic_cutover(
-                    phase, rope_workspace=rope, sources={path: source}
+                    phase, rope_workspace=rope, sources=sources
                 )
             )
             tm.that(len(planned), eq=1)
@@ -437,7 +497,7 @@ class TestsFlextInfraSemanticPhaseContract:
             tm.that(updated, has="'t.scalar_mapping_adapter()'")
             remaining = tm.ok(
                 u.Infra.plan_semantic_cutover(
-                    phase, rope_workspace=rope, sources={path: updated}
+                    phase, rope_workspace=rope, sources={**sources, path: updated}
                 )
             )
         tm.that(remaining, empty=True)
@@ -452,12 +512,19 @@ class TestsFlextInfraSemanticPhaseContract:
             "from flext_core import t\n"
             "def local(u):\n    return t.scalar_mapping_adapter()\n"
         )
-        path.write_text(source, encoding="utf-8")
+        sources = {
+            **TestsFlextInfraSemanticPhaseContract._adapter_provider_sources(
+                package.parent
+            ),
+            path: source,
+        }
+        for source_path, content in sources.items():
+            tm.ok(u.Cli.atomic_write_text_file(source_path, content))
         with infra.rope_workspace(root) as rope:
             planned = u.Infra.plan_semantic_cutover(
                 c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION,
                 rope_workspace=rope,
-                sources={path: source},
+                sources=sources,
             )
         tm.fail(planned, has="receiver is shadowed")
         tm.that(path.read_text(encoding="utf-8"), eq=source)
@@ -494,6 +561,9 @@ class TestsFlextInfraSemanticPhaseContract:
             else "    pass\n"
         )
         sources = {
+            **TestsFlextInfraSemanticPhaseContract._adapter_provider_sources(
+                root / c.Infra.DEFAULT_SRC_DIR
+            ),
             contextual / "__init__.py": (
                 "from types import MappingProxyType\n"
                 "from flext_core.lazy import install_lazy_exports\n"
@@ -523,6 +593,10 @@ class TestsFlextInfraSemanticPhaseContract:
             )
             if binding != "inherited":
                 tm.fail(planned, has="receiver is shadowed")
+                tm.that(
+                    tm.not_none(planned.error_data)[c.Infra.MOD_FAILURE_MODULE_KEY],
+                    eq=str(path),
+                )
             else:
                 edits = tm.ok(planned)
                 tm.that(tuple(edit.file_path for edit in edits), eq=(path,))
@@ -582,12 +656,19 @@ class TestsFlextInfraSemanticPhaseContract:
             "from flext_cli import t\n"
             "value = t.scalar_mapping_adapter()\n"
         )
-        path.write_text(source, encoding="utf-8")
+        sources = {
+            **TestsFlextInfraSemanticPhaseContract._adapter_provider_sources(
+                package.parent
+            ),
+            path: source,
+        }
+        for source_path, content in sources.items():
+            tm.ok(u.Cli.atomic_write_text_file(source_path, content))
         with infra.rope_workspace(root) as rope:
             planned = u.Infra.plan_semantic_cutover(
                 c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION,
                 rope_workspace=rope,
-                sources={path: source},
+                sources=sources,
             )
         tm.fail(planned, has="ambiguous imported identity")
         tm.that(path.read_text(encoding="utf-8"), eq=source)

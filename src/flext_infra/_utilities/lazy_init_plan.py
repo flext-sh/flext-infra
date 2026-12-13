@@ -18,9 +18,9 @@ from keyword import iskeyword
 from pathlib import Path
 from typing import cast
 
-from flext_cli import r, t
+from flext_cli import r, t, u
 
-from flext_infra import c, config, m, p, u
+from flext_infra import c, config, m, p
 from flext_infra._models._codegen import (
     FlextInfraModelsCodegenLazyInit,
     FlextInfraModelsCodegenTransaction,

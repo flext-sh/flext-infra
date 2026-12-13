@@ -211,14 +211,7 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
                 f"scaffold workspace has no project metadata: {workspace.name}",
             )
         root = target.root
-        required_data_destinations = frozenset(
-            entry.destination
-            for entry in codegen.templates.entries
-            if any(
-                Path(entry.destination).is_relative_to(Path(path))
-                for path in project.packaged_data_paths
-            )
-        )
+        required_data_destinations = self._required_data_destinations(codegen, project)
         selected_destinations = (
             None
             if contract.destinations is None
@@ -231,19 +224,10 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
         scaffold_entries = tuple(
             (
                 entry,
-                entry.destination.format(
-                    package_name=project.package_name,
-                    ns=project.namespace,
-                    **u.Infra.runtime_module_names(
-                        project_name=target.repository.distribution,
-                        codegen=codegen,
-                    ),
-                ),
+                self._scaffold_entry_destination(entry, target, project, codegen),
             )
             for entry in codegen.templates.entries
-            if entry.source is not None
-            and target.make_profile in entry.profiles
-            and u.Infra.codegen_bootstrap_provider_available(entry, workspace)
+            if self._scaffold_entry_available(entry, target, workspace)
             and (entry.destination != c.PYPROJECT_FILENAME or contract.pyproject)
             and (
                 contract.delegates
@@ -254,9 +238,6 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
                     and entry.destination in selected_destinations
                 )
             )
-            and (not entry.requires_release_protocol or target.publishes_release)
-            and (not entry.requires_beads or workspace.beads is not None)
-            and (not entry.requires_package or target.repository.package)
             and (
                 selected_destinations is None
                 or entry.destination in selected_destinations
@@ -302,7 +283,9 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
                 ),
                 declared_python_dirs=tuple(
                     self._scaffold_python_dirs(
-                        codegen.templates.entries, target.make_profile
+                        codegen.templates.entries,
+                        target.make_profile,
+                        root=target.root,
                     ),
                 ),
                 declared_python_dirs_are_complete=(
@@ -542,15 +525,20 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
         )
         root = render_inputs.target.root
         projected = {plan.path: plan for plan in planned}
-        with self._source_view(
-            root,
-            declared_files=tuple(projected.values()),
-        ) as source_project:
+        declared = tuple(projected.values())
+        with self._source_view(root, declared_files=declared) as source_project:
+            # The ledger keys this plan by the candidate overlay it reads: the
+            # disk-only plan recorded earlier in the run has no scaffold sources.
             exports = FlextInfraCodegenLazyInit(
                 repository_root=root,
                 project_scope_roots=(root,),
                 facts=self.state.lazy_init_plans,
-            ).plan_files(source_project=source_project)
+            ).plan_files(
+                source_project=source_project,
+                facts_overlay=FlextInfraCodegenLazyInit.declared_overlay_digest(
+                    declared
+                ),
+            )
         if exports.failure:
             return result_type.from_failure(exports)
         projected.update((plan.path, plan) for plan in exports.value)

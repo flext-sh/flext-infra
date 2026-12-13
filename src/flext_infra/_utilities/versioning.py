@@ -11,9 +11,10 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
+from flext_cli import u
 from packaging.version import InvalidVersion, Version
 
-from flext_infra import c, m, p, r, t, u
+from flext_infra import c, m, p, r, t
 
 if TYPE_CHECKING:
     from pathlib import Path

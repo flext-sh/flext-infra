@@ -122,6 +122,7 @@ class FlextInfraUtilitiesDocsGenerateProject(
         guides = FlextInfraUtilitiesDocsGuides.docs_project_guides_artifacts(
             scope,
             repository_root=repository_root,
+            width=width,
         )
         if guides.failure:
             return r[tuple[t.Infra.DocsRenderedArtifactTuple, ...]].from_failure(

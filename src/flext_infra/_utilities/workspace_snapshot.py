@@ -16,11 +16,13 @@ import ast
 import hashlib
 from collections.abc import Generator, Mapping, MutableMapping, Sequence
 from contextlib import ExitStack, contextmanager
-from functools import cache
+from functools import lru_cache
 from pathlib import Path
 from typing import ClassVar
 
-from flext_infra import c, config, e, m, p, t, u
+from flext_cli import u
+
+from flext_infra import c, config, e, m, p, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesIterationDirectory,
     FlextInfraUtilitiesProjectDiscovery,
@@ -154,7 +156,7 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
 
         """
         discover = FlextInfraUtilitiesProjectDiscovery.discover_python_files
-        # Only a path no view overlays may come from the per-run disk cache: a
+        # Only a path no view overlays may come from the bounded disk cache: a
         # caller's shared project carries its own overlay, and planned sources
         # overlay this binding beside the declared files.
         overlaid = source_project is not None
@@ -189,31 +191,37 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
             )
 
     @staticmethod
-    def _source_stamp(path: Path) -> tuple[int, int]:
+    def _source_stamp(path: Path) -> tuple[int, ...]:
         """Return the content stamp of one source file.
 
         Returns:
-            The modification time in nanoseconds and the size in bytes.
+            The file identity, change and modification times, and size.
 
         """
         stat = path.stat()
-        return (stat.st_mtime_ns, stat.st_size)
+        return (
+            stat.st_dev,
+            stat.st_ino,
+            stat.st_ctime_ns,
+            stat.st_mtime_ns,
+            stat.st_size,
+        )
 
     @staticmethod
-    @cache
-    def _unchanged_source_text(path: Path, stamp: tuple[int, int]) -> str:
-        """Read one source once per content state across the whole run.
+    @lru_cache(maxsize=c.Infra.CONTENT_CACHE_MAXSIZE)
+    def _unchanged_source_text(path: Path, stamp: tuple[int, ...]) -> str:
+        """Reuse decoded disk sources while their file identity and state match.
 
-        ``stamp`` is ``(mtime_ns, size)`` of the file when it was listed, so a
-        changed file is a new key and a declared (overlaid) file never enters
-        this cache.
+        Include identity and change time so a replacement that retains the
+        original size and modification time cannot reuse the prior entry.
+        An overlaid file never enters this cache.
 
         Returns:
             The file's decoded source.
 
         """
         del stamp
-        return path.read_text(encoding=c.DEFAULT_ENCODING)
+        return path.read_bytes().decode(c.DEFAULT_ENCODING)
 
     @classmethod
     @contextmanager

@@ -186,9 +186,8 @@ class TestsFlextInfraPytestProfileSuite:
         )
 
         tm.that(exit_code, eq=0)
+        tm.that(testmon_db, eq=cached_runner_project / cache.database_filename)
         tm.ok(testmon_db.is_file())
-        tm.fail(testmon_db.is_relative_to(cached_runner_project))
-        tm.fail((cached_runner_project / cache.database_filename).exists())
         reports_root = cached_runner_project / cache.reports_directory
         latest_name = tm.ok(u.Cli.files_read_text(reports_root / "latest.txt")).strip()
         profile = reports_root / latest_name / "testmon-selection.pstats"
