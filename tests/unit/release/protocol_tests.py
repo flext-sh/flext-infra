@@ -645,9 +645,8 @@ class TestsFlextInfraReleaseProtocol:
     def test_pull_request_titles_decide_the_bump(self, tmp_path: Path) -> None:
         """The most significant Conventional title since the last tag wins.
 
-        Only first-parent merges into the integration line are pull requests:
-        a lane that adopts its base carries a merge of its own, which is never
-        a release entry.
+        Include both regular and squashed PRs on the integration line. Direct
+        work without a PR suffix and nested lane merges stay out.
         """
         workspace = self._released_workspace(tmp_path)
         base = u.Tests.git_capture(workspace, "branch", "--show-current").strip()
@@ -667,6 +666,9 @@ class TestsFlextInfraReleaseProtocol:
             "feat(cli): minor level",
             "lane/adopting",
         )
+        self._commit_merge_subject(workspace, "feat!: local work referencing #12")
+        squash = "fix(cli): support structured output (#12)"
+        self._commit_merge_subject(workspace, squash)
         u.Tests.merge_pull_request(workspace, "[WIP] merge origin/integration")
 
         result = u.Tests.run_release_main(workspace, "--phase", "plan")
@@ -680,6 +682,7 @@ class TestsFlextInfraReleaseProtocol:
             plan.merges,
             eq=(
                 "[WIP] merge origin/integration",
+                squash,
                 "feat(cli): minor level",
                 "fix(core): patch level",
             ),

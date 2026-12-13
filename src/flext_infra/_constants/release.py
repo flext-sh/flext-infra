@@ -60,8 +60,13 @@ class FlextInfraConstantsRelease:
     RELEASE_BRANCH: ClassVar[str] = "release/next"
     "One bot-owned lane per repository; the open release pull request lives here."
     RELEASE_COMMIT_SUBJECT: ClassVar[str] = "chore(release): v{version}"
+    PULL_REQUEST_SUFFIX_PATTERN: ClassVar[str] = r" \(#\d+\)"
+    "GitHub's pull-request number at the end of a merged title."
+    PULL_REQUEST_SUFFIX_RE: ClassVar[t.RegexPattern] = re.compile(
+        rf"{PULL_REQUEST_SUFFIX_PATTERN}$",
+    )
     RELEASE_COMMIT_SUBJECT_RE: ClassVar[t.RegexPattern] = re.compile(
-        r"^chore\(release\): v(?P<version>\S+?)(?: \(#\d+\))?$",
+        rf"^chore\(release\): v(?P<version>\S+?)(?:{PULL_REQUEST_SUFFIX_PATTERN})?$",
     )
     "The release commit as Git carries it: GitHub appends ` (#N)` when merging."
     RELEASE_PLAN_FILENAME: ClassVar[str] = "plan.json"
