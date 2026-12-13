@@ -31,15 +31,55 @@ class TestsFlextInfraGitSubmoduleComposition:
         member = root / name
         member.mkdir(parents=True)
         u.Tests.initialize_git_repo(member)
+        TestsFlextInfraGitSubmoduleComposition._manifest(member, runtime, groups)
+        u.Tests.commit_git_changes(member, f"declare {name}")
+        return member
+
+    @staticmethod
+    def _manifest(member: Path, runtime: Sequence[str], groups: Sequence[str]) -> None:
+        """Write one member's own PEP 621 runtime and group dependencies."""
         quoted_runtime = ", ".join(f'"{item}"' for item in runtime)
         quoted_groups = ", ".join(f'"{item}"' for item in groups)
         (member / c.PYPROJECT_FILENAME).write_text(
-            f'[project]\nname = "{name}"\ndependencies = [{quoted_runtime}]\n\n'
+            f'[project]\nname = "{member.name}"\n'
+            f"dependencies = [{quoted_runtime}]\n\n"
             f"[dependency-groups]\ndev = [{quoted_groups}]\n",
             encoding=c.DEFAULT_ENCODING,
         )
-        u.Tests.commit_git_changes(member, f"declare {name}")
-        return member
+
+    @classmethod
+    def _declared_members(
+        cls,
+        tmp_path: Path,
+        graph: Mapping[str, tuple[Sequence[str], Sequence[str]]],
+    ) -> Path:
+        """Declare materialized members whose manifests carry ``graph``.
+
+        The dependency graph reads only the ``.gitmodules`` declarations and
+        each materialized member's ``pyproject.toml``; recorded gitlinks and
+        commits are not part of it, so nothing is cloned or committed.
+
+        Returns:
+            The superproject root.
+
+        """
+        parent = tmp_path / "workspace"
+        parent.mkdir()
+        u.Tests.git_run(parent, "init", "--quiet")
+        sections: list[str] = []
+        for name, (runtime, groups) in graph.items():
+            member = parent / name
+            member.mkdir()
+            u.Tests.git_run(member, "init", "--quiet")
+            cls._manifest(member, runtime, groups)
+            sections.append(
+                f'[submodule "{name}"]\n\tpath = {name}\n'
+                f"\turl = https://example.test/fleet/{name}.git\n"
+            )
+        (parent / c.Infra.GITMODULES).write_text(
+            "".join(sections), encoding=c.DEFAULT_ENCODING
+        )
+        return parent
 
     @classmethod
     def _workspace(
@@ -159,6 +199,7 @@ class TestsFlextInfraGitSubmoduleComposition:
             has="duplicate Git submodule path",
         )
 
+    @c.Tests.MARK.slow
     def test_recorded_sources_follow_the_committed_gitlink_only(
         self,
         tmp_path: Path,
@@ -187,7 +228,7 @@ class TestsFlextInfraGitSubmoduleComposition:
         tmp_path: Path,
     ) -> None:
         """Group edges into a dependent's runtime closure are the back edges."""
-        parent = self._workspace(
+        parent = self._declared_members(
             tmp_path,
             {
                 "alpha": ((), ("gamma",)),
@@ -206,7 +247,7 @@ class TestsFlextInfraGitSubmoduleComposition:
         tmp_path: Path,
     ) -> None:
         """A cycle no group edge closes cannot be ordered and is RED."""
-        parent = self._workspace(
+        parent = self._declared_members(
             tmp_path,
             {"alpha": (("beta",), ()), "beta": (("alpha",), ())},
         )

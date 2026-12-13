@@ -19,7 +19,7 @@ from libcst.metadata import (
     WhitespaceInclusivePositionProvider,
 )
 
-from flext_infra import c, m, p, t
+from flext_infra import FlextInfraSyntaxTree, c, m, p, t
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeCore,
     FlextInfraUtilitiesRopeRuntimeModules,
@@ -291,7 +291,8 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
             end = module.lines.get_line_start(region.end.line) + region.end.column
             code = (
                 node.decorators[0]
-                if isinstance(node, c.Infra.CST_DEFINITION_TYPES) and node.decorators
+                if isinstance(node, FlextInfraSyntaxTree.DEFINITION_TYPES)
+                and node.decorators
                 else node
             )
             code_start = module.lines.get_line_start(positions[code].start.line)
@@ -374,7 +375,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
         declaration = next(
             item
             for item in wrapper.module.body
-            if isinstance(item, c.Infra.Cst.ClassDef)
+            if isinstance(item, FlextInfraSyntaxTree.nodes.ClassDef)
             and positions[item].start.line == node.lineno
         )
         member = declaration.body.body[0]
@@ -682,7 +683,8 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
             if Path(resource.real_path).name == "conftest.py"
             else frozenset(definitions),
             composition=not any(
-                isinstance(node, c.Infra.Cst.ClassDef) and node.name.value == owner_name
+                isinstance(node, FlextInfraSyntaxTree.nodes.ClassDef)
+                and node.name.value == owner_name
                 for node in wrapper.module.body
             ),
         )

@@ -372,10 +372,11 @@ class FlextInfraModGateScanner(FlextInfraModGateFixtures, FlextInfraModGateFindi
         missing = frozenset(
             path for path, fragment in fragments.items() if fragment is None
         )
-        sys.stderr.write(
-            f"mod: ast-grep cache hit={len(keys) - len(missing)} miss={len(missing)}\n"
+        u.Infra.derivation_cache_report(
+            c.Infra.DerivationCache.AST_GREP_SCAN,
+            hits=len(keys) - len(missing),
+            misses=len(missing),
         )
-        sys.stderr.flush()
         ordered = sorted(missing)
         batch_size = (
             context.scan_batch_files or config.Infra.codegen.make.scan_batch_files

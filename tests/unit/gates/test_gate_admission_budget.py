@@ -718,7 +718,10 @@ class TestsFlextInfraGateAdmissionClasses:
         spec = infra.gate_admission
         locks = cls._fill(queue, spec.capacity, c.Infra.VERB_CHECK_FULL)
         try:
-            with _scoped_environment(_hook_marker("interactive")):
+            with _scoped_environment({
+                **_hook_marker("interactive"),
+                c.Infra.GATE_REPEAT_HOOK_STAGE_ENV: c.Infra.SETUP_PRE_COMMIT_STAGE,
+            }):
                 for verb in (c.Infra.VERB_CHECK, c.Infra.VERB_TEST):
                     tm.that(
                         cls._admit(tmp_path, verb),
@@ -799,3 +802,103 @@ class TestsFlextInfraGateAdmissionClasses:
                 **dict(declared),
                 "gate_admission": raised,
             })
+
+
+@pytest.mark.usefixtures("queue")
+class TestsFlextInfraGateAdmissionPressureAbsence:
+    """Prove ADR-032 amendment 2026-12-12: who consults the pressure snapshot."""
+
+    @staticmethod
+    def _runner(*, ci: bool) -> Mapping[str, str | None]:
+        """Declare a CI runner (the remote marker) or a managed host (no marker).
+
+        Returns:
+            The declared CI variables, unset for a managed host.
+
+        """
+        make_ci = FlextInfraConfig.fetch_global().Infra.codegen.make.ci
+        return {
+            make_ci.variable: None,
+            make_ci.remote_variable: make_ci.remote_value if ci else None,
+        }
+
+    @staticmethod
+    def _declared_snapshot(tmp_path: Path) -> Path:
+        """Resolve the declared snapshot path under the isolated state home.
+
+        Returns:
+            The path the admission reads without an override.
+
+        """
+        declared = FlextInfraConfig.fetch_global().Infra.codegen.make.admission
+        return tmp_path / "state" / declared.pressure_file
+
+    @classmethod
+    def test_a_managed_host_warns_once_without_a_traceback(
+        cls, queue: Path, tmp_path: Path, capfd: pytest.CaptureFixture[str]
+    ) -> None:
+        """An unexpected absence is one diagnostic WARNING, never an exception."""
+        snapshot = cls._declared_snapshot(tmp_path)
+        tm.that(snapshot.exists(), eq=False)
+        with _scoped_environment(cls._runner(ci=False)):
+            tm.that(u.Infra.gate_admission_hot(queue), eq=None)
+            tm.that(u.Infra.gate_admission_hot(queue), eq=None)
+        captured = capfd.readouterr()
+        output = captured.out + captured.err
+        tm.that(output.count(f"host pressure snapshot {snapshot} is missing"), eq=1)
+        tm.that("Traceback" in output, eq=False)
+        tm.that("FileNotFoundError" in output, eq=False)
+
+    @classmethod
+    def test_a_ci_runner_does_not_consult_the_snapshot(
+        cls, queue: Path, tmp_path: Path, capfd: pytest.CaptureFixture[str]
+    ) -> None:
+        """Absent by design on a CI runner: no warning, and no read of the file."""
+        snapshot = cls._declared_snapshot(tmp_path)
+        with _scoped_environment(cls._runner(ci=True)):
+            tm.that(u.Infra.gate_admission_hot(queue), eq=None)
+            snapshot.parent.mkdir(parents=True, exist_ok=True)
+            snapshot.write_text(
+                json.dumps({
+                    "level": "critical",
+                    "observed_at": datetime.now(UTC).isoformat(),
+                    "valid_seconds": 3600,
+                }),
+                encoding="utf-8",
+            )
+            tm.that(u.Infra.gate_admission_hot(queue), eq=None)
+            override = {c.Infra.GATE_ADMISSION_PRESSURE_FILE_ENV: str(snapshot)}
+            with _scoped_environment(override):
+                tm.that(u.Infra.gate_admission_hot(queue), eq="host pressure critical")
+            TestsFlextInfraGateAdmissionHolder.declare_load(tmp_path, _HOT)
+            tm.that(u.Infra.gate_admission_hot(queue) is not None, eq=True)
+        captured = capfd.readouterr()
+        tm.that("host pressure snapshot" in captured.out + captured.err, eq=False)
+        tm.that((queue / c.Infra.GATE_ADMISSION_WARNED_FILE).exists(), eq=False)
+
+
+class TestsFlextInfraGateAdmissionDuplicate:
+    """Prove the duplicate-enqueue refusal of ADR-032 amendment 2026-12-10."""
+
+    @staticmethod
+    def test_a_duplicate_enqueue_is_refused_naming_the_live_ticket(
+        queue: Path, tmp_path: Path
+    ) -> None:
+        """A second live ticket of one gate and repository is refused at once."""
+        lock = TestsFlextInfraGateAdmissionHolder.plant(
+            queue, 1, c.Infra.VERB_CHECK, repository=tmp_path, admitted=False
+        )
+        try:
+            with (
+                u.Tests.raises(
+                    RuntimeError,
+                    match=f"live ticket {1:020d}{c.Infra.GATE_ADMISSION_TICKET_SUFFIX}",
+                ),
+                u.Infra.gate_admitted(
+                    c.Infra.VERB_CHECK, tmp_path, None, wait_seconds=_WAIT_SECONDS
+                ),
+            ):
+                pass
+        finally:
+            os.close(lock)
+        tm.that(len(list(queue.glob(f"*{c.Infra.GATE_ADMISSION_TICKET_SUFFIX}"))), eq=1)

@@ -32,7 +32,7 @@ from libcst.metadata import (
     ScopeProvider,
 )
 
-from flext_infra import c, config, e, m, p, r, t
+from flext_infra import FlextInfraSyntaxTree, c, config, e, m, p, r, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
     FlextInfraUtilitiesImportLaw,
@@ -80,9 +80,9 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
         @override
         def leave_Attribute(
             self,
-            original_node: t.Infra.Cst.Attribute,
-            updated_node: t.Infra.Cst.Attribute,
-        ) -> t.Infra.Cst.BaseExpression:
+            original_node: t.Infra.SyntaxTree.Attribute,
+            updated_node: t.Infra.SyntaxTree.Attribute,
+        ) -> t.Infra.SyntaxTree.BaseExpression:
             names = self.get_metadata(QualifiedNameProvider, original_node, None)
             if names is None:
                 return updated_node
@@ -114,7 +114,7 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
                 own_class = (
                     module == self.context.full_module_name
                     and isinstance(assignment, Assignment)
-                    and isinstance(assignment.node, c.Infra.Cst.ClassDef)
+                    and isinstance(assignment.node, FlextInfraSyntaxTree.nodes.ClassDef)
                     and assignment.node.name.value == receiver
                 )
                 if not own_class and (
@@ -141,7 +141,7 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
 
         @staticmethod
         def _scoped_target(
-            node: t.Infra.Cst.Attribute,
+            node: t.Infra.SyntaxTree.Attribute,
             scope: Scope,
             target: tuple[str, str, str],
         ) -> tuple[str, str, str]:
@@ -154,7 +154,7 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
             module, receiver, member = target
             if (
                 receiver != c.Infra.FacadeFamily.U
-                or not isinstance(node.value, c.Infra.Cst.Name)
+                or not isinstance(node.value, FlextInfraSyntaxTree.nodes.Name)
                 or scope[receiver]
             ):
                 return target

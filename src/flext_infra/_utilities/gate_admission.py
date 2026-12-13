@@ -5,7 +5,7 @@ A ticket's owner holds an exclusive liveness lock for its whole life, so a
 dead owner frees its slot the moment any waiter looks, and a live owner is
 never reclaimed while its heartbeat, renewed for the whole declared budget,
 is younger than that budget; an older heartbeat marks a hung owner, which a
-waiter expires and sweeps. Admission is strict FIFO within each admission
+waiter expires and sweeps. Admission is FIFO within a workspace within each admission
 class: ``batch`` (every route but the commit hook's) and ``interactive`` (the
 commit hook's commit-stage check and its tests), each with its own declared
 capacity, so batch convergence never occupies a commit-hook slot and a batch
@@ -17,7 +17,8 @@ hot-host wait and still honor their class and workspace limits (ADR-032
 amendment 2026-12-12). A waiter fails typed (``TimeoutError``) after
 its class's declared admission wait, naming each holder and the hot reason. An
 expired or missing pressure snapshot never makes the host hot: it logs one
-WARNING per snapshot.
+WARNING per snapshot, except on a CI runner, which has no host-budget owner
+and does not consult the snapshot (ADR-032 amendment 2026-12-12).
 A full-weight run that succeeded in a checkout is refused before it queues
 while its declared repeat window is open.
 
@@ -98,7 +99,10 @@ class FlextInfraUtilitiesGateAdmission:
         2026-12-12); capacity, holders and workspace conflicts still apply.
         An expired or missing snapshot never blocks (operator decision
         2026-12-10): it logs one WARNING per snapshot (path and mtime,
-        recorded in ``root``).
+        recorded in ``root``), never with an exception traceback. A CI runner
+        has no host-budget owner: without an explicit snapshot override the
+        snapshot is not consulted there, so its absence logs nothing (ADR-032
+        amendment 2026-12-12); the load ceiling still applies.
 
         Returns:
             The reason the host is hot, or ``None``.
@@ -113,6 +117,8 @@ class FlextInfraUtilitiesGateAdmission:
         if load > config.Infra.execution_budget.load_per_cpu_ceiling:
             return f"host load {load:.2f} per CPU"
         override = u.Cli.process_env().get(c.Infra.GATE_ADMISSION_PRESSURE_FILE_ENV)
+        if override is None and cls._ci_runner():
+            return None
         if override is None:
             path = cls._state_home() / config.Infra.codegen.make.admission.pressure_file
         else:
@@ -125,8 +131,12 @@ class FlextInfraUtilitiesGateAdmission:
             stamp = path.stat().st_mtime_ns
             raw = path.read_bytes()
         except FileNotFoundError:
+            stamp, raw = 0, None
+        # Warned outside the handler: the log pipeline attaches an active
+        # exception as a traceback, and an absence is a state, not an error.
+        if raw is None:
             cls._warn_once(
-                root, f"{path} 0", f"host pressure snapshot {path} is missing"
+                root, f"{path} {stamp}", f"host pressure snapshot {path} is missing"
             )
             return None
         try:
@@ -571,12 +581,13 @@ class FlextInfraUtilitiesGateAdmission:
                 raise SystemExit(c.Infra.GATE_ADMISSION_REFUSED_EXIT_CODE)
 
     @staticmethod
-    def _repeat_exempt() -> bool:
-        """Report whether a CI runner or the pre-push hook runs this gate.
+    def _ci_runner() -> bool:
+        """Report whether this gate runs on a CI runner.
+
+        A CI runner is a dedicated host with no host-budget owner.
 
         Returns:
-            ``True`` for the declared CI token, a remote runner, or prek's
-            pre-push stage.
+            ``True`` for the declared CI token or a remote runner.
 
         """
         env = u.Cli.process_env()
@@ -584,7 +595,18 @@ class FlextInfraUtilitiesGateAdmission:
         return (
             env.get(ci.variable) == ci.value
             or env.get(ci.remote_variable) == ci.remote_value
-            or env.get(c.Infra.GATE_REPEAT_HOOK_STAGE_ENV)
+        )
+
+    @classmethod
+    def _repeat_exempt(cls) -> bool:
+        """Report whether a CI runner or the pre-push hook runs this gate.
+
+        Returns:
+            ``True`` on a CI runner or in prek's pre-push stage.
+
+        """
+        return cls._ci_runner() or (
+            u.Cli.process_env().get(c.Infra.GATE_REPEAT_HOOK_STAGE_ENV)
             == c.Infra.GATE_REPEAT_EXEMPT_HOOK_STAGE
         )
 
@@ -651,14 +673,36 @@ class FlextInfraUtilitiesGateAdmission:
         owner keeps its terminal session, so interactive Ctrl-C still reaches
         its group.
 
+        A second enqueue of the same gate for the same repository while a
+        live ticket exists is refused at once, naming that ticket (ADR-032
+        amendment 2026-12-10).
+
         Returns:
             The ticket path and its held liveness lock.
 
         Raises:
-            RuntimeError: If gate admission liveness lock is already held.
+            RuntimeError: If a live ticket of the same gate and repository
+                exists, or the gate admission liveness lock is already held.
 
         """
         with cls._queue_lock(root):
+            duplicate = next(
+                (
+                    record
+                    for record in cls._sweep(root).values()
+                    if record.gate == gate
+                    and Path(record.repository).resolve() == repository.resolve()
+                ),
+                None,
+            )
+            if duplicate is not None:
+                suffix = c.Infra.GATE_ADMISSION_TICKET_SUFFIX
+                msg = (
+                    f"gate admission: {gate} for {repository} already has live "
+                    f"ticket {duplicate.sequence:020d}{suffix} "
+                    f"({cls._holder_label(duplicate)}); a second enqueue is refused"
+                )
+                raise RuntimeError(msg)
             counter = root / c.Infra.GATE_ADMISSION_SEQUENCE_FILE
             sequence = (
                 int(counter.read_text(encoding=c.DEFAULT_ENCODING))
@@ -734,22 +778,22 @@ class FlextInfraUtilitiesGateAdmission:
                     else cls.gate_admission_hot(root)
                 )
                 # Workspace conflicts read every holder, whatever its class.
+                admitted = tuple(
+                    record for record in live.values() if record.admitted_at
+                )
                 blocked = next(
                     (
                         record
-                        for record in live.values()
-                        if record.admitted_at
-                        and FlextInfraUtilitiesGateAdmission._workspace_conflict(
-                            mine, record
-                        )
+                        for record in admitted
+                        if cls._workspace_conflict(mine, record)
                     ),
                     None,
                 )
                 if (
-                    waiting[0].sequence == mine.sequence
-                    and hot is None
+                    hot is None
                     and len(holders) < cls._class_capacity(kind)
                     and blocked is None
+                    and cls._may_pass_blocked_waiters(mine, waiting, admitted)
                 ):
                     if reported:
                         u.Cli.emit_raw(
@@ -892,6 +936,32 @@ class FlextInfraUtilitiesGateAdmission:
             f"{mine.repository}; holder ages: {ages})"
         )
 
+    @classmethod
+    def _may_pass_blocked_waiters(
+        cls,
+        mine: m.Infra.GateTicket,
+        waiting: Sequence[m.Infra.GateTicket],
+        admitted: Sequence[m.Infra.GateTicket],
+    ) -> bool:
+        """Allow an unrelated waiter past an earlier workspace conflict.
+
+        Returns:
+            True when every earlier waiter in this class remains blocked
+            and its workspace does not conflict with this waiter.
+
+        """
+        earlier: list[m.Infra.GateTicket] = []
+        for record in waiting:
+            if record.sequence == mine.sequence:
+                return True
+            if cls._workspace_conflict(mine, record) or not (
+                any(cls._workspace_conflict(record, holder) for holder in admitted)
+                or any(cls._workspace_conflict(record, other) for other in earlier)
+            ):
+                return False
+            earlier.append(record)
+        return False
+
     @staticmethod
     def _workspace_overlap(left: str, right: str) -> bool:
         """Whether two ticket repositories are the same checkout or nested.
@@ -931,7 +1001,9 @@ class FlextInfraUtilitiesGateAdmission:
         return cls._workspace_overlap(mine.repository, holder.repository)
 
     @classmethod
-    def _sweep(cls, root: Path, *, own: Path) -> dict[Path, m.Infra.GateTicket]:
+    def _sweep(
+        cls, root: Path, *, own: Path | None = None
+    ) -> dict[Path, m.Infra.GateTicket]:
         """Drop dead owners' tickets; return every remaining live ticket.
 
         The liveness lock is the only ownership proof: a ticket whose lock no

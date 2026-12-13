@@ -243,6 +243,7 @@ class TestsFlextInfraAuditorCommandContract:
         projected = u.Infra.docs_project_guides_artifacts(
             scope,
             repository_root=source_scope.path,
+            width=u.Infra.docs_markdown_line_length(config.Infra.tooling),
         )
 
         tm.ok(projected)
@@ -270,6 +271,7 @@ class TestsFlextInfraAuditorCommandContract:
             u.Infra.docs_project_guides_artifacts(
                 scope,
                 repository_root=source_scope.path,
+                width=u.Infra.docs_markdown_line_length(config.Infra.tooling),
             )
         tm.that(type(blocked.value), eq=type(cause))
         tm.that(str(blocked.value), eq=str(cause))
@@ -328,6 +330,7 @@ class TestsFlextInfraAuditorCommandContract:
         attached = u.Infra.docs_project_guides_artifacts(
             member_scope,
             repository_root=member,
+            width=u.Infra.docs_markdown_line_length(config.Infra.tooling),
         )
 
         tm.ok(attached)
@@ -337,7 +340,7 @@ class TestsFlextInfraAuditorCommandContract:
         tm.that(
             member_page,
             has=(
-                f"[Using Demo]({c.Infra.GITHUB_REPO_URL}/blob/"
+                f"]({c.Infra.GITHUB_REPO_URL}/blob/"
                 f"{integration_branch}/docs/guides/using-demo.md)"
             ),
         )
@@ -356,7 +359,11 @@ class TestsFlextInfraAuditorCommandContract:
                 source,
             ),
         ):
-            own = u.Infra.docs_project_guides_artifacts(scope, repository_root=root)
+            own = u.Infra.docs_project_guides_artifacts(
+                scope,
+                repository_root=root,
+                width=u.Infra.docs_markdown_line_length(config.Infra.tooling),
+            )
             tm.ok(own)
             tm.that(own.value, eq=())
 
@@ -379,19 +386,24 @@ class TestsFlextInfraAuditorCommandContract:
                 command_contract_scope.name,
                 projection.name,
                 guide_url,
+                width=u.Infra.docs_markdown_line_length(config.Infra.tooling),
             ),
         )
         u.write_file(projection, sealed)
         tm.ok(
             u.Infra.docs_project_guides_artifacts(
-                command_contract_scope, repository_root=root
+                command_contract_scope,
+                repository_root=root,
+                width=u.Infra.docs_markdown_line_length(config.Infra.tooling),
             )
         )
 
         u.write_file(projection, sealed + "\nHand-edited guidance.\n")
         tm.fail(
             u.Infra.docs_project_guides_artifacts(
-                command_contract_scope, repository_root=root
+                command_contract_scope,
+                repository_root=root,
+                width=u.Infra.docs_markdown_line_length(config.Infra.tooling),
             ),
             has=projection.as_posix(),
         )
@@ -401,11 +413,14 @@ class TestsFlextInfraAuditorCommandContract:
             command_contract_scope.name,
             projection.name,
             guide_url,
+            width=u.Infra.docs_markdown_line_length(config.Infra.tooling),
         )
         u.write_file(projection, unsealed)
         tm.fail(
             u.Infra.docs_project_guides_artifacts(
-                command_contract_scope, repository_root=root
+                command_contract_scope,
+                repository_root=root,
+                width=u.Infra.docs_markdown_line_length(config.Infra.tooling),
             ),
             has="recorded=None",
         )

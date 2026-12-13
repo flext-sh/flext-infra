@@ -177,7 +177,7 @@ class TestsFlextInfraCodemodModuleMemberImportHeader:
             "import flext_core\n\n\n"
             "class Probe:\n"
             '    """Probe."""\n\n'
-            "    member: flext_core.FlextLazyMember | None = None\n",
+            "    member: flext_core.FlextResult | None = None\n",
             encoding=c.DEFAULT_ENCODING,
         )
         catalog = TestsFlextInfraCodemodModuleMemberImportHeader._catalog(repository)
@@ -188,18 +188,18 @@ class TestsFlextInfraCodemodModuleMemberImportHeader:
     def test_provider_root_object_read_imports_the_name(
         provider_root_catalog: tuple[Path, Path],
     ) -> None:
-        """``flext_core.FlextLazyMember`` becomes ``FlextLazyMember`` from its root."""
+        """``flext_core.FlextResult`` becomes ``FlextResult`` from its root."""
         consumer, catalog = provider_root_catalog
         TestsFlextInfraCodemodModuleMemberImportHeader._scan(catalog, consumer)
         rewritten = consumer.read_text(encoding=c.DEFAULT_ENCODING)
         tm.that(
             rewritten,
             has=[
-                "from flext_core import FlextLazyMember\n",
-                "member: FlextLazyMember | None = None",
+                "from flext_core import FlextResult\n",
+                "member: FlextResult | None = None",
             ],
         )
-        tm.that(rewritten, lacks="flext_core.FlextLazyMember")
+        tm.that(rewritten, lacks="flext_core.FlextResult")
 
     @staticmethod
     @c.Tests.MARK.slow

@@ -25,7 +25,7 @@ from rope.base.project import NoProject, Project
 from rope.base.resourceobserver import ChangeIndicator
 from rope.base.resources import File, Folder
 
-from flext_infra import c, config, m, p
+from flext_infra import c, config, m, p, t
 from flext_infra._utilities._rope import (
     FlextInfraRopeNativeProject,
     FlextInfraUtilitiesRopeRuntime,
@@ -88,6 +88,7 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
             ``derive``); ``None`` starts an independent capture.
 
             """
+            self._input_logs: list[t.Infra.RopeSourceInputs] = []
             self._physical: dict[str, Path] = {}
             self._states: dict[Path, p.Cli.AtomicFileState] = {}
             self._files: dict[Path, bytes] = {}
@@ -140,6 +141,33 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
                 self._observed_directories,
                 self._closed_observations,
             )
+
+        @contextmanager
+        def recorded_inputs(self) -> Generator[t.Infra.RopeSourceInputs]:
+            """Name every view question one consumer asks while the scope is open.
+
+            Each read, membership probe and listing is recorded by kind and
+            physical path, whether or not an earlier consumer already captured
+            it, so the set is the consumer's complete input through this view.
+            Answers are not recorded: re-asking the view yields them.
+
+            Yields:
+                The recorded inputs, complete once the scope exits.
+
+            """
+            inputs: t.Infra.RopeSourceInputs = set()
+            self._input_logs.append(inputs)
+            try:
+                yield inputs
+            finally:
+                self._input_logs = [
+                    scope for scope in self._input_logs if scope is not inputs
+                ]
+
+        def _observe(self, kind: t.Infra.RopeSourceInputKind, path: Path) -> None:
+            """Record one view question in every open input scope."""
+            for inputs in self._input_logs:
+                inputs.add((kind, path))
 
         def _record_observation(self, state: p.Cli.AtomicFileState) -> None:
             """Retain one witness and its original filesystem membership.
@@ -519,6 +547,7 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
 
             """
             resolved = self._resolved(path)
+            self._observe("isfile", resolved)
             if resolved in self._files:
                 return True
             if resolved in self._states:
@@ -538,6 +567,7 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
 
             """
             resolved = self._resolved(path)
+            self._observe("isdir", resolved)
             if self.captured_directory(path):
                 return True
             if (
@@ -558,6 +588,7 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
 
             """
             resolved = self._resolved(path)
+            self._observe("listdir", resolved)
             names = set(self._observed_children.get(resolved, ()))
             if not self._captured_source(resolved):
                 names.update(
@@ -593,6 +624,7 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
 
             """
             resolved = self._resolved(path)
+            self._observe("read", resolved)
             if resolved in self._files:
                 return self._files[resolved]
             if resolved in self._hidden:
@@ -615,6 +647,7 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
 
             """
             resolved = self._resolved(str(path))
+            self._observe("state", resolved)
             if resolved not in self._states:
                 # A first read is admitted and recorded: an unobserved path
                 # was never part of the closed candidate, so reading it cannot
@@ -683,12 +716,33 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
             return files.source_state(path, required=required)
         return u.Cli.atomic_read_binary_file_state(path, required=required).unwrap()
 
+    @contextmanager
+    def recorded_source_inputs(self) -> Generator[t.Infra.RopeSourceInputs]:
+        """Record every overlaid-view question asked inside the scope.
+
+        Yields:
+            The recorded inputs, complete once the scope exits.
+
+        Raises:
+            TypeError: The project lacks its authenticated overlay.
+
+        """
+        files = self.fscommands
+        if not isinstance(files, self.OverlayFiles):
+            msg = "input recording requires an authenticated source overlay"
+            raise TypeError(msg)
+        with files.recorded_inputs() as inputs:
+            yield inputs
+
     def rescan_sources(self) -> None:
         """Begin a new physical source epoch for a first-read overlay view.
 
         Captures renew and the resolver epoch restarts as for a source-view
         transition; Rope's own validation then reports the changed resources.
         """
+        # Scope inventories are physical facts: a new epoch reads them again.
+        if self._frozen_scope_inventories is not None:
+            self._frozen_scope_inventories.clear()
         files = self.fscommands
         if not isinstance(files, self.OverlayFiles):
             return

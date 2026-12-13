@@ -10,8 +10,9 @@ import re
 from collections.abc import Sequence
 from pathlib import Path
 
-from flext_infra import __version__, c, config, m, p, r, t
+from flext_infra import __version__, c, m, p, r, t
 from flext_infra.codegen._conform import FlextInfraCodegenConformFilePlans
+from flext_infra.deps import FlextInfraExtraPathsManager
 
 
 class FlextInfraCodegenConformPyprojectPolicy(FlextInfraCodegenConformFilePlans):
@@ -51,6 +52,7 @@ class FlextInfraCodegenConformPyprojectPolicy(FlextInfraCodegenConformFilePlans)
         entries: Sequence[p.Infra.TemplateEntrySpec],
         profile: c.Infra.MakeProfile,
         *,
+        root: Path,
         package: bool = True,
     ) -> Sequence[str]:
         """Return Python roots the selected scaffold manifest actually creates.
@@ -66,10 +68,11 @@ class FlextInfraCodegenConformPyprojectPolicy(FlextInfraCodegenConformFilePlans)
             and entry.source is not None
             and Path(entry.destination).parts
         }
-        source_dir = config.Infra.tooling.tools.pyrefly.path_rules.source_dir
+        rules = FlextInfraExtraPathsManager.pyrefly_path_rules(root)
+        source_dir = rules.source_dir
         return tuple(
             directory
-            for directory in config.Infra.tooling.tools.pyrefly.path_rules.env_dirs
+            for directory in rules.env_dirs
             if directory in generated_roots and (package or directory != source_dir)
         )
 
@@ -102,6 +105,7 @@ class FlextInfraCodegenConformPyprojectPolicy(FlextInfraCodegenConformFilePlans)
                 cls._scaffold_python_dirs(
                     codegen.templates.entries,
                     target.make_profile,
+                    root=target.root,
                     package=target.repository.package,
                 ),
             ),

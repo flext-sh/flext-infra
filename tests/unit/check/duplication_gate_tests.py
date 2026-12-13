@@ -13,6 +13,10 @@ from flext_infra import config
 from flext_infra.gates import FlextInfraGatesDuplication
 from tests import c, m, p, t, tm, u
 
+# Real duplication scanning dominates this module; measured up to 4.62 s at
+# load5 55 against the 2 s ordinary budget (flext-0eqr6).
+pytestmark = c.Tests.MARK.slow
+
 
 @c.Tests.MARK.usefixtures("_ci_context")
 class TestsFlextInfraDuplicationGate:
