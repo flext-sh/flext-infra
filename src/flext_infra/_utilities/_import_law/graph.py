@@ -51,8 +51,10 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
         """
         root = root.resolve()
         project = snapshot.engine
+        # The snapshot's engine is this view: list through the cached member
+        # inventory instead of re-walking the checkout on every call.
         paths = FlextInfraUtilitiesWorkspaceSnapshot.workspace_python_files(
-            snapshot, root, project=project
+            snapshot, root
         )
         resources = tuple(
             FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(project, path)
@@ -63,8 +65,12 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
             FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource)
             for resource in resources
         )
+        # The digest of the exact bytes each source was authenticated with:
+        # one workspace read per file serves every later epoch check.
         source_digests = tuple(
-            u.Cli.sha256_bytes(project.source_bytes(Path(resource.real_path)))
+            FlextInfraUtilitiesWorkspaceSnapshot.workspace_source(
+                snapshot, Path(resource.real_path)
+            ).digest
             for resource in resources
         )
         source_folders = tuple(

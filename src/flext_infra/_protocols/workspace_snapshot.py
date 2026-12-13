@@ -440,6 +440,11 @@ class FlextInfraProtocolsWorkspaceSnapshot:
             ...
 
         @property
+        def provider_aliases(self) -> dict[str, frozenset[str]]:
+            """One-letter runtime aliases each provided package publishes."""
+            ...
+
+        @property
         def receiver_bindings(self) -> dict[tuple[Path, str], Path | None]:
             """Module each source binds a facade letter from."""
             ...
