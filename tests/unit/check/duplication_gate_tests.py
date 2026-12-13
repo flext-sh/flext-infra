@@ -200,6 +200,7 @@ def normalize_records(records: list[str]) -> tuple[str, ...]:
         u.Tests.declare_workspace_projects(root, ("fixture-dup", "fixture-dup-extra"))
         return root
 
+    @c.Tests.MARK.slow
     def test_project_scan_never_reaches_a_prefix_named_sibling(
         self,
         tmp_path: Path,
@@ -329,6 +330,7 @@ def normalize_records(records: list[str]) -> tuple[str, ...]:
         tm.ok(execution.result.passed)
         tm.that(execution.issues, eq=())
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize("same_file", (False, True))
     def test_python_clone_is_reported(self, tmp_path: Path, *, same_file: bool) -> None:
         """Distinct clone spans block within one file and across files."""

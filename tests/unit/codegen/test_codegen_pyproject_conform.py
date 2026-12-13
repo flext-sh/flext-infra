@@ -64,6 +64,7 @@ class TestsFlextInfraCodegenPyprojectConform(TestsFlextInfraPyprojectConformSupp
         )
         tm.that(second, eq=first)
 
+    @c.Tests.MARK.slow
     @c.Tests.MARK.parametrize(
         "inline_sources", [False, True], ids=("table-sources", "inline-sources")
     )
