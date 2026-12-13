@@ -112,7 +112,6 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
     VERB_TEST_HARNESS: ClassVar[str] = "tests-harness"
     VERB_NATIVE_GATE: ClassVar[str] = "native-gate"
     RUFF_UNSAFE_FIXES_FLAG: ClassVar[str] = "--unsafe-fixes"
-    RUFF_CACHE_ENVIRONMENT_VARIABLE: ClassVar[str] = "RUFF_CACHE_DIR"
     """Ruff's immutable external cache-directory environment contract."""
     TEMPORARY_DIRECTORY_VARIABLE: ClassVar[str] = "TMPDIR"
     """Declared temporary root under which pytest keeps its own basetemp."""

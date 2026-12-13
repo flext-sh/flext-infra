@@ -458,9 +458,11 @@ jobs:
           ANALYSIS_CACHE_KEY: ${{ steps.save-analysis-cache.outcome == 'success' && steps.analysis-cache.outputs.cache-primary-key || '' }}
         run: |
           prune() {
-            [ -n "$2" ] || return 0
-            gh api "repos/${REPOSITORY}/actions/caches?ref=${REF}&key=$1&per_page=100" \
-              --jq ".actions_caches[] | select(.key != \"$2\") | .id" |
+            local prefix="$1"
+            local saved="$2"
+            [ -n "${saved}" ] || return 0
+            gh api "repos/${REPOSITORY}/actions/caches?ref=${REF}&key=${prefix}&per_page=100" \
+              --jq ".actions_caches[] | select(.key != \"${saved}\") | .id" |
               while read -r id; do
                 gh api --method DELETE "repos/${REPOSITORY}/actions/caches/${id}"
               done

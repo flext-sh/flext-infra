@@ -17,30 +17,6 @@ class TestsFlextInfraConfigLocalOverrides:
     """Prove repository and local layers merge over packaged defaults."""
 
     @staticmethod
-    def test_cache_defaults_validate_and_serialize_for_concrete_contracts() -> None:
-        """Concrete cache owners preserve validated defaults and native wire values."""
-        make = FlextInfraConfig.fetch_global().Infra.codegen.make
-        for spec in (make.ruff_cache,):
-            cache_type = type(spec)
-            cache = cache_type.model_validate(
-                {"external_storage_directory": spec.external_storage_directory},
-            )
-            tm.that(
-                cache.data_home_environment_variable,
-                eq=c.Infra.CacheHomeEnvironment.DATA_HOME.value,
-            )
-            tm.that(
-                cache.user_home_environment_variable,
-                eq=c.Infra.CacheHomeEnvironment.USER_HOME.value,
-            )
-            tm.that(type(cache.data_home_environment_variable), eq=str)
-            tm.that(type(cache.user_home_environment_variable), eq=str)
-            tm.that(
-                cache_type.model_validate_json(cache.model_dump_json()),
-                eq=cache,
-            )
-
-    @staticmethod
     def test_absent_repository_layers_keep_the_packaged_policy(
         tmp_path: Path,
     ) -> None:
