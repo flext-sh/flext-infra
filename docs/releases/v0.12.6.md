@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- perf(pytest): adotar kq8x3 no dono utilitário com ganho medido (#3229)
 - fix(ci): corrigir leitura do campo de tamanho na manutenção de cache (#3230)
 - fix(runtime): adotar clone e validar worktrees antes do descarte (#3227)
 - chore(release): v0.12.5 (#3218)
