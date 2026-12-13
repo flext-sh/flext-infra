@@ -4728,7 +4728,8 @@ Submodule paths: `git_submodule_paths` (consumed by ai-hub `wip_ports.submodule_
 and the workspace-discovery scanner) previously ran `git submodule status --recursive`
 only to read paths. On the 31-member superproject that spawned 32 `submodule--helper`
 processes plus a `git status`, `rev-parse` and `describe` per member: 85 processes
-and 0.68 to 0.90 s (0.90 to 1.27 s under `strace`) at load 2.5 to 4.6. It now reads the index gitlinks with one
+and 0.68 to 0.90 s (0.90 to 1.27 s under `strace`) at load 2.5 to 4.6.
+It now reads the index gitlinks with one
 `ls-files --stage -z` and maps them through `.gitmodules` with one `git config` per
 visited repository, descending only into initialized, unconflicted members that
 declare their own `.gitmodules`. The same call takes 6 processes (the interpreter,
