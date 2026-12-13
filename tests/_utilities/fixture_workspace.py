@@ -118,9 +118,6 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
         project_dir = root / name
         project_dir.mkdir(parents=True, exist_ok=True)
         (project_dir / c.PYPROJECT_FILENAME).write_text(pyproject, encoding="utf-8")
-        TestsFlextInfraUtilitiesGit.git_bootstrap(
-            project_dir, ("init", "--quiet", "-b", c.Infra.GIT_MAIN)
-        )
         if markdown_config is not None:
             (project_dir / c.Infra.MARKDOWN_CONFIG_FILENAME).write_text(
                 markdown_config, encoding="utf-8"
