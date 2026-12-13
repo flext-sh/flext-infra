@@ -336,13 +336,13 @@ variance-mismatch = "error"
 [tool.pytest.ini_options]
 addopts = [
   "--benchmark-disable",
-  "--strict-markers",
+  "--strict",
   "--markdown-docs",
   "--durations=10",
   "--ignore=tests/fixtures",
 ]
 asyncio_default_fixture_loop_scope = "function"
-filterwarnings = ["error", "once::pytest.PytestAssertRewriteWarning"]
+filterwarnings = ["error"]
 flext_fixture_trees_root = "tests/fixtures"
 flext_make_ci_value = "Y"
 flext_make_ci_variable = "CI"
@@ -366,7 +366,7 @@ markers = [
   "singer: Singer protocol contract tests",
   "requires_engine: native check engine required by this test",
 ]
-minversion = "8.0"
+minversion = "9.1.1"
 python_classes = ["Test*"]
 python_files = ["*_test.py", "*_tests.py", "test_*.py"]
 testpaths = ["tests"]
