@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- chore(wip): flext-s2ugf.3.5 work-in-progress (#3237)
 - ci(dependabot): group updates into one pull request per ecosystem (#3240)
 - fix(codemod): audit stale snapshot residue before the selection filter (#3239)
 - fix(codemod): align rule tests with the detected kind and physical sources (#3238)
