@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- chore(wip): flext-s2ugf.3.5 work-in-progress (#3234)
 - fix(codegen): preservar autoria dev e normalizar matriz privada (#3231)
 - chore(wip): flext-29dim work-in-progress save (#3233)
 - perf(pytest): adotar kq8x3 no dono utilitário com ganho medido (#3229)
