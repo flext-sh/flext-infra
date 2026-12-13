@@ -375,6 +375,9 @@ class FlextInfraValidateFreshImport(s[bool]):
             c.Infra.FRESH_IMPORT_EXPORT_IMPORT_CODE.format(
                 package=package,
                 max_modules=config.Infra.codegen.fresh_import_max_modules,
+                bootstrap_root=c.Infra.LAZY_BOOTSTRAP_ROOT_PACKAGE,
+                bootstrap_module=c.Infra.LAZY_BOOTSTRAP_MODULE,
+                bootstrap_helpers=c.Infra.LAZY_BOOTSTRAP_HELPERS,
             )
             for package, _ in targets
         )
