@@ -1,8 +1,8 @@
-# Release v0.12.5
+# Release v0.12.6
 
 ## Scope
 
-- Release version: 0.12.5
+- Release version: 0.12.6
 - Projects packaged: 2
 
 ## Projects impacted
@@ -12,6 +12,8 @@
 
 ## Pull requests since last release
 
+- fix(runtime): adotar clone e validar worktrees antes do descarte (#3227)
+- chore(release): v0.12.5 (#3218)
 - chore(lanes): preservar a ancestralidade de 25 lanes triadas (#3226)
 - fix(ci): remove the daily tool cache refresh from generated CI (#3225)
 - fix(release): include squash merges in the pull request history (#3224)
