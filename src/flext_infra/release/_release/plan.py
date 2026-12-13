@@ -192,15 +192,21 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
         # Work landed after the untagged release commit: that version never
         # shipped, so the next release steps past it. Otherwise the release
         # commit awaits its tag and nothing is bumped.
-        bump = (
-            c.Infra.VersionBump.PATCH if superseded.value else c.Infra.VersionBump.NONE
-        )
+        merges: tuple[str, ...] = ()
+        bump = c.Infra.VersionBump.NONE
+        if superseded.value:
+            subjects = cls._subjects(root, latest, merges_only=True)
+            if subjects.failure:
+                return r[p.Infra.ReleasePlan].from_failure(subjects)
+            merges = subjects.value
+            bump = c.Infra.VersionBump.PATCH
         return u.Infra.bump_version(current, bump).map(
             lambda next_version: m.Infra.ReleasePlan(
                 current=current,
                 next=next_version,
                 bump=bump,
                 previous_tag=latest or None,
+                merges=merges,
             ),
         )
 
@@ -242,13 +248,7 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
             ),
             None,
         )
-        return r[bool].ok(
-            position is not None
-            and any(
-                not c.Infra.PULL_REQUEST_TEST_MERGE_SUBJECT_RE.match(subject)
-                for subject in subjects[:position]
-            ),
-        )
+        return r[bool].ok(position is not None and position > 0)
 
     @classmethod
     def _tag_and_history(
@@ -467,7 +467,7 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
         """Return one subject per log record, a default merge by its body title.
 
         Returns:
-            The subjects in log order, blank records left out.
+            The subjects in log order, excluding blanks and synthetic CI merges.
 
         """
         subjects: list[str] = []
@@ -476,6 +476,8 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
                 FlextInfraReleaseReleasePlan._FIELD_SEPARATOR
             )
             subject = subject.strip()
+            if c.Infra.PULL_REQUEST_TEST_MERGE_SUBJECT_RE.match(subject):
+                continue
             if c.Infra.PULL_REQUEST_MERGE_SUBJECT_RE.match(subject):
                 title = next(
                     (line.strip() for line in body.splitlines() if line.strip()),
