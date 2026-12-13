@@ -191,7 +191,7 @@ class FlextInfraModelsCodegenRender(FlextInfraModelsCodegenLazyInit):
             m.Field(
                 description=(
                     "Governed subproject repositories consumed by workspace-scoped "
-                    "workflow templates (docs paths, dependabot directories)"
+                    "workflow templates (docs paths)"
                 ),
             ),
         ] = ()
@@ -207,11 +207,8 @@ class FlextInfraModelsCodegenRender(FlextInfraModelsCodegenLazyInit):
             m.Field(
                 description=(
                     "Whether the rendered repository ships a .devcontainer "
-                    "directory. Dependabot only accepts a devcontainers "
-                    "ecosystem entry when one exists; declaring it for a "
-                    "repository without that directory makes GitHub reject the "
-                    "whole manifest, which silently disables EVERY ecosystem in "
-                    "it, security updates included. Derived from the repository "
+                    "directory. The Renovate devcontainers group is projected "
+                    "only when one exists. Derived from the repository "
                     "on disk rather than declared, because the directory is the "
                     "fact and a second declaration could disagree with it"
                 ),
@@ -223,8 +220,7 @@ class FlextInfraModelsCodegenRender(FlextInfraModelsCodegenLazyInit):
                 ge=1,
                 description=(
                     "Fleet supply-chain cooldown (codegen.toolchain SSOT) "
-                    "rendered as default-days into every dependabot ecosystem "
-                    "entry."
+                    "rendered as the Renovate minimumReleaseAge."
                 ),
             ),
         ]

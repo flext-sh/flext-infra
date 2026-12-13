@@ -580,8 +580,8 @@ class FlextInfraModelsMiseToolchain:
                 description=(
                     "Supply-chain cooldown in days, the single value every "
                     "resolver honours: the generated mise minimum_release_age, "
-                    "the [tool.uv] exclude-newer span and every dependabot "
-                    "ecosystem entry. Forks and local projects (direct git, "
+                    "the [tool.uv] exclude-newer span and the Renovate "
+                    "minimumReleaseAge. Forks and local projects (direct git, "
                     "URL and path sources) are outside it natively."
                 ),
             ),
@@ -593,7 +593,7 @@ class FlextInfraModelsMiseToolchain:
                     "Registry packages released inside the cooldown on purpose, "
                     "each mapped to its advisory id or critical-fix reason: "
                     "rendered as [tool.uv] exclude-newer-package false and "
-                    "excluded from the dependabot pip cooldown. Repository "
+                    "exempted from the Renovate minimumReleaseAge. Repository "
                     "config overlays add entries; remove one once the fixed "
                     "release ages past the cooldown."
                 )

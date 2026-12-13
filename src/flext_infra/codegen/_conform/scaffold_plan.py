@@ -366,7 +366,7 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
         result_type = r[Sequence[p.Infra.CodegenFilePlan]]
         planned: list[p.Infra.CodegenFilePlan] = []
         # The pyproject plans first: renders that derive from its requirements
-        # (the dependabot cooldown exclusion) read the planned bytes.
+        # (the Renovate cooldown exemption) read the planned bytes.
         for entry, destination in sorted(
             scaffold_entries,
             key=lambda item: item[1] != c.PYPROJECT_FILENAME,
