@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- test: generate strict public parameter contracts and branch evidence (#3247)
 - fix(test): enforce pytest strict mode in generated policy and collection (#3245)
 - fix(runtime): authenticate UV from the requested project's manifest (#3244)
 - fix(make): propagate mise lock probe failures before bumping requests (#3243)
