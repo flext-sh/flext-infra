@@ -476,6 +476,9 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
         def region(self) -> tuple[int, int]: ...
 
         @property
+        def attribute_docstring(self) -> tuple[int, int] | None: ...
+
+        @property
         def targets(self) -> tuple[tuple[str, tuple[int, int]], ...]: ...
 
         @property

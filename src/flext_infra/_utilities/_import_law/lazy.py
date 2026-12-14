@@ -81,7 +81,7 @@ class _Bindings:
             for binding in self.index.decorator_bindings(ref.context.structural_scope)
         )
 
-    def _typing_guard(self) -> tuple[int, str] | None:
+    def _typing_guard(self) -> tuple[int, str, str] | None:
         if not any(
             item.module_name == "__future__"
             and any(name == "annotations" for name, _, _ in item.aliases)
@@ -115,9 +115,9 @@ class _Bindings:
                     and binding.imported_module.module_name == "typing"
                     and binding.imported_name == name
                 ):
-                    return position, f"\n\nif {local}:\n"
+                    return position, "", local
         if self.scope.lookup("TYPE_CHECKING") is None:
-            return position, "\nfrom typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n"
+            return position, "\nfrom typing import TYPE_CHECKING", "TYPE_CHECKING"
         return None
 
     @staticmethod
@@ -245,10 +245,12 @@ class _Bindings:
         if redirects:
             return redirects
         if self.guarded and self.guard:
-            position, header = self.guard
+            position, header, guard = self.guard
             edits.append(
                 rewrite(
-                    start=position, end=position, text=header + "".join(self.guarded)
+                    start=position,
+                    end=position,
+                    text=f"{header}\n\nif {guard}:\n" + "".join(self.guarded),
                 )
             )
         return edits
@@ -388,23 +390,32 @@ class _Bindings:
                 not start <= ref.start < end for ref in self.index.name_references(name)
             ):
                 continue
-            position, header = self.guard
+            position, header, guard = self.guard
+            if start <= position:
+                continue
             rewrite = _models.FlextInfraModelsTransformers.SourceRewrite
-            return [
+            edits = (
+                [rewrite(start=position, end=position, text=header)] if header else []
+            )
+            edits.append(
+                rewrite(start=start, end=end, text=f"if {guard}:\n    {name}: {owner}")
+            )
+            if assignment.attribute_docstring is not None:
+                left, end = assignment.attribute_docstring
+                edits.append(rewrite(start=left, end=left, text="    "))
+            edits.append(
                 rewrite(
-                    start=position, end=position, text=f"{header}    {name}: {owner}\n"
-                ),
-                rewrite(
-                    start=start,
+                    start=end,
                     end=end,
                     text=(
-                        f"def __getattr__(name: str) -> {owner}:\n"
+                        f"\n\ndef __getattr__(name: str) -> {owner}:\n"
                         f'    """Resolve {name} on first access."""\n'
                         f'    if name == "{name}":\n        return {value}\n'
                         "    raise AttributeError(name)"
                     ),
-                ),
-            ]
+                )
+            )
+            return edits
         return []
 
 
