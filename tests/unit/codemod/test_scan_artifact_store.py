@@ -25,7 +25,8 @@ class TestsFlextInfraScanArtifactStore:
         """Native output stays with its owner and survives staging cleanup."""
         source = mod_workspace / "consumer.py"
         source.write_text(
-            f"def edge(value: str = {str(mod_workspace)!r}) -> str:\n"
+            "def edge(value: str) -> str:\n    return str(value)\n"
+            f"def defaulted(value: str = {str(mod_workspace)!r}) -> str:\n"
             "    return str(value)\n",
             encoding=c.DEFAULT_ENCODING,
         )
