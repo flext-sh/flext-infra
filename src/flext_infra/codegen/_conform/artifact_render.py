@@ -1019,6 +1019,9 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
                 ),
                 "system_packages": (tuple(codegen.ci_system_packages.get(dist, ()))),
                 "packages_read": (dist in codegen.ci_package_registry_read),
+                "post_merge_run": (codegen.ci_post_merge_run),
+                "docs_only_paths": (codegen.ci_docs_only_paths),
+                "timeout_minutes": (codegen.ci_timeout_minutes),
                 "docs_site_publish": (dist not in codegen.docs_site_unpublished),
             }),
         )

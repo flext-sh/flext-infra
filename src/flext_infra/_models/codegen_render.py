@@ -308,6 +308,30 @@ class FlextInfraModelsCodegenRender(FlextInfraModelsCodegenLazyInit):
                 ),
             ),
         ] = False
+        post_merge_run: Annotated[
+            bool,
+            m.Field(
+                description=(
+                    "Whether ci.yml runs on every push to the integration "
+                    "branches; False restricts that push trigger to the "
+                    "tool-cache key files"
+                ),
+            ),
+        ]
+        docs_only_paths: Annotated[
+            tuple[t.NonEmptyStr, ...],
+            m.Field(
+                description=(
+                    "Git glob pathspecs of documentation-only changes; a pull "
+                    "request touching only them skips the heavy ci steps. "
+                    "Empty renders no classification step"
+                ),
+            ),
+        ]
+        timeout_minutes: Annotated[
+            int,
+            m.Field(ge=1, description="timeout-minutes of the ci job"),
+        ]
         docs_site_publish: Annotated[
             bool,
             m.Field(

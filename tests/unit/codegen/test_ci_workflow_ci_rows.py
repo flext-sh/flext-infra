@@ -205,8 +205,8 @@ class TestsFlextInfraCiWorkflowCiRows:
     @c.Tests.MARK.parametrize(
         "profile", [c.Infra.MakeProfile.STANDALONE, c.Infra.MakeProfile.WORKSPACE]
     )
-    def test_docs_runs_the_primary_check_once(profile: c.Infra.MakeProfile) -> None:
-        """The docs workflow runs one unconditional primary check."""
+    def test_docs_builds_without_a_second_check(profile: c.Infra.MakeProfile) -> None:
+        """The docs workflow builds only; ci already ran the check on the PR."""
         root, spec = TestsFlextInfraCiWorkflowCiRows._spec(profile)
         rendered = TestsFlextInfraCiWorkflowCiRows._render(
             root, TestsFlextInfraCiWorkflowCiRows._DOCS_TEMPLATE, spec
@@ -234,15 +234,14 @@ class TestsFlextInfraCiWorkflowCiRows:
             if str(step.get("run", "")).split()[:2]
             in (["make", c.Infra.VERB_CHECK], ["make", c.Infra.VERB_CHECK_FULL])
         ]
-        tm.that(len(check_steps), eq=1)
-        declared = next(
-            step
-            for step in spec.make.workflow
-            if step.verb == c.Infra.VERB_CHECK
-            and step.phase == c.Infra.CheckPhase.PRIMARY
+        tm.that(len(check_steps), eq=0)
+        tm.that(
+            [step["run"] for step in steps if step.get("run") == "make build"],
+            eq=["make build"],
         )
-        tm.that(check_steps[0]["run"], eq=declared.make_command)
-        tm.that(check_steps[0].get("if"), eq=None)
+        push = u.Cli.JSON_MAPPING_ADAPTER.validate_python(triggers["push"])
+        paths = u.Cli.JSON_LIST_ADAPTER.validate_python(push["paths"])
+        tm.that("pyproject.toml" in paths, eq=False)
 
     @staticmethod
     @c.Tests.MARK.parametrize("verb", [c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL])
