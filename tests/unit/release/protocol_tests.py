@@ -25,60 +25,6 @@ if TYPE_CHECKING:
     from collections.abc import Generator
 
 
-# Provisioning the release lane is one class-scoped cost: render, resolve the
-# native lock, and commit once, then every case clones the settled tree.
-@u.Tests.fixture(scope="class")
-def provisioned_release_workspace(
-    tmp_path_factory: t.Tests.TempPathFactory,
-) -> Path:
-    """Provision the release lane once per class.
-
-    Returns:
-        The provisioned workspace copied by each case.
-
-    """
-    tmp = tmp_path_factory.mktemp("release-provision")
-    workspace, _ = u.Tests.render_make_environment(
-        tmp,
-        c.Infra.MakeProfile.STANDALONE,
-        bootstrap=True,
-        shape=u.Tests.MakeEnvironmentShape(
-            project_name="workspace",
-            version=c.Tests.RELEASE_VERSION_PRERELEASE,
-        ),
-    )
-    (workspace / c.Infra.GITIGNORE).write_text(
-        tm.ok(
-            u.Infra.render_project_gitignore(
-                config.Infra.codegen,
-                profile=c.Infra.MakeProfile.STANDALONE,
-                project_name=workspace.name,
-            )
-        ),
-        encoding="utf-8",
-    )
-    outcome = tm.ok(
-        u.Tests.run_isolated_make(
-            ["upg"],
-            cwd=workspace,
-            env={
-                "UV_OFFLINE": c.ParserBooleanToken.ZERO,
-                "MISE_TRUSTED_CONFIG_PATHS": str(workspace),
-            },
-            private_env={
-                "GITHUB_TOKEN": t.SecretStr(os.environ["GITHUB_TOKEN"]),
-            },
-        )
-    )
-    tm.that(
-        u.Cli.process_succeeded(outcome.outcome),
-        truth=True,
-        msg=outcome.stderr + outcome.stdout,
-    )
-    u.Tests.commit_git_changes(workspace, "chore: seed release resolution inputs")
-    return workspace
-
-
 def _release_lane_workspace(
     tmp_path: Path,
     *,
@@ -238,59 +184,6 @@ def _apply_release_version(workspace: Path, integration: str) -> None:
 @c.Tests.MARK.slow
 class TestsFlextInfraReleaseProtocol:
     """Behavior contract for the release protocol."""
-
-    @u.Tests.fixture(scope="class")
-    @staticmethod
-    def provisioned_workspace(
-        tmp_path_factory: t.Tests.TempPathFactory,
-    ) -> Path:
-        """Provision once per class; tests copy from this.
-
-        Returns:
-            The provisioned standalone release workspace.
-
-        """
-        tmp = tmp_path_factory.mktemp("provisioned")
-        workspace, _ = u.Tests.render_make_environment(
-            tmp,
-            c.Infra.MakeProfile.STANDALONE,
-            bootstrap=True,
-            skip_beads=True,
-            shape=u.Tests.MakeEnvironmentShape(
-                project_name="workspace",
-                version=c.Tests.RELEASE_VERSION_PRERELEASE,
-            ),
-        )
-        (workspace / ".ignore").write_text(
-            tm.ok(
-                u.Infra.render_project_gitignore(
-                    config.Infra.codegen,
-                    profile=c.Infra.MakeProfile.STANDALONE,
-                    project_name=workspace.name,
-                )
-            ),
-            encoding="utf-8",
-        )
-        outcome = tm.ok(
-            u.Tests.run_isolated_make(
-                ["upg"],
-                cwd=workspace,
-                env={
-                    "UV_OFFLINE": c.ParserBooleanToken.ZERO,
-                    "MISE_TRUSTED_CONFIG_PATHS": str(workspace),
-                },
-                private_env={
-                    "GITHUB_TOKEN": t.SecretStr(os.environ["GITHUB_TOKEN"]),
-                },
-            )
-        )
-        tm.that(
-            u.Cli.process_succeeded(outcome.outcome),
-            truth=True,
-            msg=outcome.stderr + outcome.stdout,
-        )
-        u.Tests.commit_git_changes(workspace, "chore: seed release resolution inputs")
-        return workspace
 
     class TestsDefaultMergeMessage:
         """A GitHub default merge message states its title in the body."""
@@ -962,13 +855,13 @@ class TestsFlextInfraReleaseProtocol:
         def test_apply_opens_the_release_pull_request(
             tmp_path: Path,
             hermetic_git_environment: Mapping[str, str],
-            provisioned_release_workspace: Path,
+            release_lane_template: Path,
         ) -> None:
             """Stamp, commit on the release lane, push it, and open the pull request."""
             with _lane_with_shim(
                 tmp_path,
                 hermetic_git_environment,
-                template=provisioned_release_workspace,
+                template=release_lane_template,
             ) as (workspace, gh_log):
                 integration = u.Tests.integration_branch(workspace)
                 # flext-core caches the parsed pyproject per process; a warm cache
@@ -1069,13 +962,13 @@ class TestsFlextInfraReleaseProtocol:
         def test_rerun_continues_the_lane_without_a_second_commit(
             tmp_path: Path,
             hermetic_git_environment: Mapping[str, str],
-            provisioned_release_workspace: Path,
+            release_lane_template: Path,
         ) -> None:
             """A retry from the integration branch is idempotent on the open lane."""
             with _lane_with_shim(
                 tmp_path,
                 hermetic_git_environment,
-                template=provisioned_release_workspace,
+                template=release_lane_template,
             ) as (workspace, _):
                 integration = u.Tests.integration_branch(workspace)
 
@@ -1217,13 +1110,13 @@ class TestsFlextInfraReleaseProtocol:
         def test_merged_release_commit_is_tagged_and_pushed(
             tmp_path: Path,
             hermetic_git_environment: Mapping[str, str],
-            provisioned_release_workspace: Path,
+            release_lane_template: Path,
         ) -> None:
             """After the release pull request merges, HEAD earns its tag once."""
             with _lane_with_shim(
                 tmp_path,
                 hermetic_git_environment,
-                template=provisioned_release_workspace,
+                template=release_lane_template,
             ) as (
                 workspace,
                 _,
