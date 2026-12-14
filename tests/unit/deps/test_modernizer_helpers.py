@@ -11,6 +11,7 @@ from typing import ClassVar
 
 import pytest
 
+import flext_infra
 from tests import c, t, tm, u
 
 
@@ -25,7 +26,7 @@ class TestsFlextInfraDepsModernizerHelpers:
         "typings": ["pyrefly"],
     }
 
-    @u.Tests.fixture
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def doc() -> t.Cli.TomlDocument:
         """Provide a mutable TOML document fixture.
@@ -51,8 +52,8 @@ class TestsFlextInfraDepsModernizerHelpers:
         return doc
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("raw", "expected"),
         [
             ("requests", "requests"),
@@ -70,8 +71,8 @@ class TestsFlextInfraDepsModernizerHelpers:
         tm.that(u.Infra.dep_name(raw), eq=expected)
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("specs", "expected_length", "expected_names", "check_sorted"),
         [
             (["requests>=2.0", "django>=3.0"], 2, ["requests", "django"], False),
@@ -104,8 +105,8 @@ class TestsFlextInfraDepsModernizerHelpers:
             tm.ok(left < right)
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("value", "expected"),
         [("test", "test"), (None, None), ({"key": "value"}, {"key": "value"})],
     )
@@ -118,15 +119,15 @@ class TestsFlextInfraDepsModernizerHelpers:
         tm.that(actual, eq=expected)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_unwrap_item_toml_item(doc: t.Cli.TomlDocument) -> None:
         """Verify unwrap item toml item."""
         doc["key"] = "value"
         tm.that(u.Cli.toml_unwrap_item(doc["key"]), eq="value")
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("value", "expected"),
         [
             (u.Cli.toml_item_from_json_value(["a", "b", "c"]), ["a", "b", "c"]),
@@ -147,7 +148,7 @@ class TestsFlextInfraDepsModernizerHelpers:
         tm.that(list(actual), eq=list(expected))
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_as_string_list_toml_item(doc: t.Cli.TomlDocument) -> None:
         """Verify as string list toml item."""
         doc["items"] = ["a", "b"]
@@ -158,8 +159,8 @@ class TestsFlextInfraDepsModernizerHelpers:
         tm.that(u.Cli.toml_as_string_list(int_val), eq=())
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("items", "expected"),
         [(["a", "b", "c"], 3), ([], 0), (["single"], 1)],
     )
@@ -168,8 +169,10 @@ class TestsFlextInfraDepsModernizerHelpers:
         tm.that(len(u.Cli.toml_array(items)), eq=expected)
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("mode", ["new", "existing", "replace-non-table"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "mode", ["new", "existing", "replace-non-table"]
+    )
     def test_ensure_table(mode: str) -> None:
         """Verify ensure table."""
         parent = u.Cli.toml_table()
@@ -187,8 +190,8 @@ class TestsFlextInfraDepsModernizerHelpers:
         _ = u.Cli.toml_ensure_table(parent, "key")
         tm.that(parent, has="key")
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("optional_deps", "expected_dev", "expected_docs"),
         [
             (_FULL_OPTIONAL_DEPS, ["pytest"], ["sphinx"]),
@@ -208,15 +211,15 @@ class TestsFlextInfraDepsModernizerHelpers:
         tm.that(list(groups.get("docs", [])), eq=list(expected_docs))
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_project_dev_groups_missing_sections(doc: t.Cli.TomlDocument) -> None:
         """Verify project dev groups missing sections."""
         tm.that(u.Infra.project_dev_groups(doc), eq={})
         doc["project"] = {"name": "test"}
         tm.that(u.Infra.project_dev_groups(doc), eq={})
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("optional_deps", "expected_length", "expect_pytest"),
         [
             (_FULL_OPTIONAL_DEPS, 5, True),
@@ -240,7 +243,7 @@ class TestsFlextInfraDepsModernizerHelpers:
             tm.ok(any("pytest" in item for item in result))
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_declared_dependency_names_collects_all_supported_groups() -> None:
         """Verify declared dependency names collects all supported groups."""
         doc = u.Cli.toml_document()
@@ -265,8 +268,8 @@ class TestsFlextInfraDepsModernizerHelpers:
         tm.that(result, has="flext-tests")
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("requirement", "operator", "version", "expected"),
         [
             (
@@ -293,8 +296,8 @@ class TestsFlextInfraDepsModernizerHelpers:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("requirement", "expected"),
         [
             ("Pike_PDF>=1", "pike-pdf"),

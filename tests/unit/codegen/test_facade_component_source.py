@@ -9,10 +9,11 @@ from __future__ import annotations
 import ast
 from typing import TYPE_CHECKING, ClassVar
 
+import flext_infra
 from flext_infra.workspace import FlextInfraRopeWorkspace
 from tests import c, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -22,7 +23,7 @@ class TestsFlextInfraFacadeComponentSource:
     """Validate that the composed facade is built from the facade's own source."""
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_nested_namespace_from_family_keeps_facade_source(
         tmp_path: Path,
     ) -> None:
@@ -169,8 +170,8 @@ class TestsFlextInfraFacadeComponentSource:
         "FlextSampleConstantsExtra": "    EXTRA: ClassVar[str] = 'extra'\n",
     }
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "facade",
         [
             (
@@ -233,7 +234,7 @@ class TestsFlextInfraFacadeComponentSource:
         path.write_text(rendered, encoding=c.DEFAULT_ENCODING)
         tm.that(self._render(root, directory, path), eq=rendered)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_holder_part_composes_its_domain_class(self, tmp_path: Path) -> None:
         """A part that only holds the domain class contributes ``Part.<Domain>``.
 
@@ -255,7 +256,7 @@ class TestsFlextInfraFacadeComponentSource:
             eq=["FlextSampleConstantsBase.Sample"],
         )
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_earlier_generated_header_is_rewritten(self, tmp_path: Path) -> None:
         """A facade still carrying the pre-ADR-037 header gets the current one.
 
@@ -282,7 +283,7 @@ class TestsFlextInfraFacadeComponentSource:
         path.write_text(rendered, encoding=c.DEFAULT_ENCODING)
         tm.that(self._render(root, directory, path), eq=rendered)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_part_declaring_the_domain_beside_members_composes_whole(
         self, tmp_path: Path
     ) -> None:
@@ -308,7 +309,7 @@ class TestsFlextInfraFacadeComponentSource:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_upstream_base_keeps_comments_and_layout(
         tmp_path: Path,
     ) -> None:

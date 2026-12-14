@@ -8,7 +8,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import config
+import flext_infra
+from flext_infra import _typings, config
 from tests import c, t, tm, u
 
 
@@ -41,18 +42,18 @@ class TestsFlextInfraTypingsInfra:
         tm.ok(u.json_list_adapter() is u.json_list_adapter())
         tm.ok(u.json_value_adapter() is u.json_value_adapter())
         tm.ok(u.str_sequence_adapter() is u.str_sequence_adapter())
-        with u.Tests.raises(c.ValidationError):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(c.ValidationError):
             u.json_mapping_adapter().validate_python(["not", "a", "mapping"])
-        with u.Tests.raises(c.ValidationError):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(c.ValidationError):
             u.json_value_adapter().validate_python(Path("not-json"))
-        with u.Tests.raises(c.ValidationError):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(c.ValidationError):
             u.str_sequence_adapter().validate_python([{"not": "a string"}])
 
     @staticmethod
     def test_infra_mapping_adapter_validates_real_workspace_payload() -> None:
         """Test infra mapping adapter validates real workspace payload."""
         python_version = config.Infra.codegen.toolchain.python_version
-        payload = t.Infra.INFRA_MAPPING_ADAPTER.validate_python({
+        payload = _typings.FlextInfraTypesAdapters.MAPPING.validate_python({
             "python": {"version": python_version},
             "paths": ["src", "tests"],
             "enabled": True,
@@ -65,28 +66,9 @@ class TestsFlextInfraTypingsInfra:
     @staticmethod
     def test_str_seq_adapter_validates_project_name_sequences() -> None:
         """Test str seq adapter validates project name sequences."""
-        values = t.Infra.STR_SEQ_ADAPTER.validate_python(("flext-core", "flext-infra"))
+        values = _typings.FlextInfraTypesAdapters.STR_SEQ.validate_python((
+            "flext-core",
+            "flext-infra",
+        ))
 
         tm.that(list(values), eq=["flext-core", "flext-infra"])
-
-    @staticmethod
-    def test_container_mapping_adapter_accepts_paths_and_scalars() -> None:
-        """Test container mapping adapter accepts paths and scalars."""
-        payload = t.Infra.CONTAINER_MAPPING_ADAPTER.validate_python({
-            "root": Path("/var/lib/flext"),
-            "enabled": True,
-            "retries": 3,
-        })
-
-        tm.that(payload["root"], eq=Path("/var/lib/flext"))
-        tm.that(payload["enabled"], eq=True)
-        tm.that(payload["retries"], eq=3)
-
-    @staticmethod
-    def test_container_mapping_adapter_rejects_nested_mapping() -> None:
-        """Test container mapping adapter rejects nested mapping."""
-        with u.Tests.raises(c.ValidationError):
-            t.Infra.CONTAINER_MAPPING_ADAPTER.validate_python({
-                "root": Path("/var/lib/flext"),
-                "settings": {"enabled": True},
-            })

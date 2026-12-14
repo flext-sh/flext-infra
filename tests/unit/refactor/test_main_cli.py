@@ -12,11 +12,12 @@ from collections.abc import Sequence
 from pathlib import Path
 from types import CodeType
 
-from flext_infra import FlextInfraCli, infra
+import flext_infra
+from flext_infra import FlextInfraCli, _typings, infra
 from flext_infra.refactor import FlextInfraRefactorCensus
 from tests import c, m, p, r, t, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 @dataclasses.dataclass(frozen=True)
@@ -241,7 +242,9 @@ class TestsFlextInfraRefactorMainCli:
 
     @staticmethod
     def _strings(value: t.JsonValue) -> Sequence[str]:
-        result: Sequence[str] = t.Infra.STR_SEQ_ADAPTER.validate_python(value)
+        result: Sequence[str] = (
+            _typings.FlextInfraTypesAdapters.STR_SEQ.validate_python(value)
+        )
         return result
 
     @staticmethod
@@ -428,7 +431,7 @@ class TestsFlextInfraRefactorMainCli:
         cls._write(workspace / "tests" / "test_operations.py", cls._LAZY_CASCADE_TEST)
         return workspace, service_file, init_path
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_refactor_census_accepts_the_repository_root_option(
         self,
         tmp_path: Path,
@@ -448,8 +451,8 @@ class TestsFlextInfraRefactorMainCli:
         tm.that(result, eq=0)
         tm.ok(u.Cli.json_read(report_path))
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("kinds", "rules", "families"),
         [
             (("function",), ("unused",), None),
@@ -495,7 +498,7 @@ class TestsFlextInfraRefactorMainCli:
         tm.that(rendered, has="Removal candidates:")
         tm.that(rendered, has="Candidate preview:")
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_refactor_census_keeps_facade_members_out_of_removal_candidates(
         self,
         tmp_path: Path,
@@ -513,7 +516,7 @@ class TestsFlextInfraRefactorMainCli:
         tm.that(report.removal_candidate_count, eq=0)
         tm.that(report.removal_candidates, eq=())
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_refactor_census_apply_retires_exclusive_test(
         self,
         tmp_path: Path,
@@ -534,7 +537,7 @@ class TestsFlextInfraRefactorMainCli:
 
         self._assert_no_unused_functions(workspace)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_refactor_census_preserves_published_lazy_exports(
         self,
         tmp_path: Path,
@@ -583,7 +586,7 @@ class TestsFlextInfraRefactorMainCli:
         )
         tm.that(probe.stdout.splitlines(), eq=["2", "4"])
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_refactor_census_apply_removes_decorated_unused_function(
         self,
         tmp_path: Path,
@@ -604,7 +607,7 @@ class TestsFlextInfraRefactorMainCli:
         tm.ok(self._parse_source_ast(service_source))
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_refactor_census_strip_module_all_entry_multi_line() -> None:
         """Test refactor census strip module all entry multi line."""
         source = (
@@ -620,7 +623,7 @@ class TestsFlextInfraRefactorMainCli:
         tm.that(stripped, has='"alpha"')
         tm.that(stripped, has='"gamma"')
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_refactor_census_apply_against_cloned_flext_layout(
         self,
         tmp_path: Path,
@@ -650,7 +653,7 @@ class TestsFlextInfraRefactorMainCli:
         report = u.Tests.census_report(clone, kinds=("function",), rules=("unused",))
         tm.that(report.unused_count, eq=0)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_refactor_census_apply_removes_unused_top_level_and_cleans_imports(
         self,
         tmp_path: Path,
@@ -669,7 +672,7 @@ class TestsFlextInfraRefactorMainCli:
 
         self._assert_no_unused_functions(workspace)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_refactor_census_dry_run_validates_candidate_after_import_cleanup(
         self,
         tmp_path: Path,
@@ -693,7 +696,7 @@ class TestsFlextInfraRefactorMainCli:
         tm.that(service_source, has="from collections.abc import Sequence")
         tm.that(service_source, has="def only_for_tests")
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_refactor_census_apply_dry_run_does_not_mutate_files(
         self,
         tmp_path: Path,
@@ -749,7 +752,7 @@ class TestsFlextInfraRefactorMainCli:
         tm.that(violations[0].object_name, eq=expectation.expected_object_name)
         tm.that(len(self._impact_map_entries(impact_map_path)), eq=0)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_refactor_census_dry_run_excludes_unsupported_method_candidate(
         self,
         tmp_path: Path,
@@ -766,7 +769,7 @@ class TestsFlextInfraRefactorMainCli:
             ),
         )
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_refactor_census_dry_run_excludes_unsupported_nested_unused_function(
         self,
         tmp_path: Path,
@@ -783,7 +786,7 @@ class TestsFlextInfraRefactorMainCli:
             ),
         )
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_refactor_census_dry_run_validates_unused_candidate_after_import_cleanup(
         self,
         tmp_path: Path,
@@ -824,7 +827,7 @@ class TestsFlextInfraRefactorMainCli:
             eq=["delete_object_definition: only_for_cleanup (unused)"],
         )
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_refactor_census_dry_run_excludes_unsupported_local_unused_object(
         self,
         tmp_path: Path,
@@ -841,7 +844,7 @@ class TestsFlextInfraRefactorMainCli:
             ),
         )
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_refactor_census_writes_impact_map_for_removal_candidates(
         self,
         tmp_path: Path,
@@ -871,7 +874,7 @@ class TestsFlextInfraRefactorMainCli:
             eq=["delete_object_definition: only_for_tests (unused)"],
         )
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_refactor_census_cli_writes_impact_map_for_removal_candidates(
         self,
         tmp_path: Path,
@@ -896,7 +899,7 @@ class TestsFlextInfraRefactorMainCli:
         tm.that(result, eq=0)
         tm.that(len(self._impact_map_entries(impact_map_path)), eq=1)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_refactor_census_apply_preserves_impact_map_plan(
         self,
         tmp_path: Path,

@@ -9,16 +9,17 @@ from __future__ import annotations
 from collections.abc import Mapping, MutableMapping
 from pathlib import Path
 
-from flext_infra import config, infra
+import flext_infra
+from flext_infra import _typings, config, infra
 from flext_infra.workspace import FlextInfraWorkspaceDetector
-from tests import c, e, m, p, t, tm, u
+from tests import c, e, m, p, tm, u
 
 
 # Exemplar: conform materializes a full managed tree on disk, so the render
 # itself dominates the runtime. The class carries the config-owned slow budget
 # (Infra.tooling.tools.pytest.slow-timeout-seconds) instead of a hardcoded
 # ceiling, so a real hang still aborts at the declared wall.
-@c.Tests.MARK.slow
+@flext_infra.FlextInfraTestRunner.nodes.mark.slow
 class TestsFlextInfraCodegenManifestlessExisting:
     """Tests for ``FlextInfraCodegenManifestlessExisting``."""
 
@@ -37,8 +38,10 @@ class TestsFlextInfraCodegenManifestlessExisting:
         # Git source is a source-less internal dependency, which conform
         # refuses loudly by design.
         custom_dev_requirement = 'custom-dev-tool>=0.1; python_version < "3.0"'
-        pyproject_payload = t.Infra.MUTABLE_INFRA_MAPPING_ADAPTER.validate_python(
-            u.Tests.toml_payload(pyproject_source),
+        pyproject_payload = (
+            _typings.FlextInfraTypesAdapters.MUTABLE_MAPPING.validate_python(
+                u.Tests.toml_payload(pyproject_source),
+            )
         )
         dev_groups = u.Cli.toml_mapping_ensure_table(
             pyproject_payload,
@@ -141,7 +144,7 @@ class TestsFlextInfraCodegenManifestlessExisting:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_existing_root_uses_pep621_metadata_for_managed_artifacts(
         infra_git_repo: Path,
     ) -> None:
@@ -302,7 +305,7 @@ class TestsFlextInfraCodegenManifestlessExisting:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_root_distribution_preserves_its_runtime_requirements(
         tmp_path: Path,
     ) -> None:
@@ -331,8 +334,8 @@ class TestsFlextInfraCodegenManifestlessExisting:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "license_id",
         config.Infra.codegen.scaffold.project.supported_licenses,
     )
@@ -359,7 +362,7 @@ class TestsFlextInfraCodegenManifestlessExisting:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_undeclared_root_with_an_unsupported_license_fails_loud(
         tmp_path: Path,
     ) -> None:
@@ -370,7 +373,7 @@ class TestsFlextInfraCodegenManifestlessExisting:
             unsupported,
         )
 
-        with u.Tests.raises(
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
             e.OperationError, match=f"unsupported scaffold license: {unsupported}"
         ):
             TestsFlextInfraCodegenManifestlessExisting.plan_surface(

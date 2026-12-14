@@ -8,17 +8,20 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from tests import c, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraSetupLifecycle:
     """Setup authorizes the generated checkout and leaves repair to its owners."""
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("role", tuple(c.Infra.MakeProfile))
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "role", tuple(c.Infra.MakeProfile)
+    )
     def test_setup_authorizes_direnv_without_reconciling(
         tmp_path: Path, role: c.Infra.MakeProfile
     ) -> None:

@@ -10,21 +10,22 @@ from pathlib import Path
 
 import pytest
 
-from flext_infra import config
+import flext_infra
+from flext_infra import _typings, config
 from flext_infra.workspace import (
     FlextInfraWorkspaceDetector,
     FlextInfraWorkspaceEnvironmentProvenance,
 )
 from tests import c, m, t, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraWorkspaceEnvironmentProvenanceDeclarations:
     """Prove declaration, alias and descriptor identity against physical sources."""
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "layout", ["package", "namespace", "multiple", "hatch-sources"]
     )
     def test_editable_path_must_expose_declared_package_sources(
@@ -67,7 +68,9 @@ class TestsFlextInfraWorkspaceEnvironmentProvenanceDeclarations:
             eq=True,
             msg=locations.stdout + locations.stderr,
         )
-        metadata_paths = t.Infra.STR_SEQ_ADAPTER.validate_json(locations.stdout)
+        metadata_paths = _typings.FlextInfraTypesAdapters.STR_SEQ.validate_json(
+            locations.stdout
+        )
         repository = tm.ok(
             FlextInfraWorkspaceDetector.load_workspace_spec(root)
         ).repository

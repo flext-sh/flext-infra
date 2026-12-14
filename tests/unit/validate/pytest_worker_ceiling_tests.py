@@ -11,14 +11,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra import config
 from flext_infra.validate import FlextInfraPytestRunner
 from tests import c, m, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
-@c.Tests.MARK.unit
+@flext_infra.FlextInfraTestRunner.nodes.mark.unit
 class TestsFlextInfraPytestWorkerCeiling:
     """Public contract of the tagged worker ceiling and its resolution."""
 
@@ -32,9 +33,13 @@ class TestsFlextInfraPytestWorkerCeiling:
     @staticmethod
     def test_exactly_one_form_is_required() -> None:
         """Both or neither form set is rejected."""
-        with u.Tests.raises(ValueError, match="exactly one"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="exactly one"
+        ):
             m.Infra.PytestWorkerCeiling.model_validate({})
-        with u.Tests.raises(ValueError, match="exactly one"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="exactly one"
+        ):
             m.Infra.PytestWorkerCeiling.model_validate({
                 "workers": 4,
                 "cpu_fraction": "1/4",
@@ -43,7 +48,9 @@ class TestsFlextInfraPytestWorkerCeiling:
     @staticmethod
     def test_cpu_fraction_shape_is_validated() -> None:
         """Non-fraction strings are rejected at validation."""
-        with u.Tests.raises(ValueError, match="cpu_fraction"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="cpu_fraction"
+        ):
             m.Infra.PytestWorkerCeiling.model_validate({"cpu_fraction": "quarter"})
 
     @staticmethod
@@ -93,7 +100,7 @@ class TestsFlextInfraPytestWorkerCeiling:
             )
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "declared_name",
         (None, *config.Infra.tooling.tools.pytest.parallel_worker_overrides),
     )
@@ -128,7 +135,7 @@ class TestsFlextInfraPytestWorkerCeiling:
         tm.that(workers, eq=str(budget) if budget > 1 else "0")
 
     @staticmethod
-    @c.Tests.MARK.parametrize("workers", (1, 3))
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("workers", (1, 3))
     def test_project_overlay_declares_its_own_ceiling(
         cached_runner_project: Path,
         workers: int,

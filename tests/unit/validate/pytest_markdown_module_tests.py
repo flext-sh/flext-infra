@@ -9,17 +9,18 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from flext_infra import config
+import flext_infra
+from flext_infra import FlextInfraTestRunner, _utilities, config
 from tests import c, m, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraMarkdownModule:
     """Exercise registration and cleanup through the installed SDK executor."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("previous", "failure", "replacement"),
         [
             (False, False, False),
@@ -106,7 +107,9 @@ class TestsFlextInfraMarkdownModule:
                     "-p",
                     config.Infra.tooling.tools.pytest.enforcement_plugin,
                     "-p",
-                    u.Infra.pytest_plugin_name(u.Infra.pytest_addoption.__module__),
+                    FlextInfraTestRunner.pytest_plugin_name(
+                        _utilities.FlextInfraUtilitiesPytestPlugin.pytest_addoption.__module__
+                    ),
                 ),
                 m.Cli.RunRequest(
                     check=False,

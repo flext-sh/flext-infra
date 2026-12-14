@@ -8,17 +8,18 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra import infra
 from tests import c, p, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraProtocolOrganization:
     """Exercise classification, movement and a fresh real consumer together."""
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_public_make_selects_facade_components(
         tmp_path: Path,
         native_consumer: p.Tests.NativeConsumer,
@@ -97,8 +98,8 @@ class TestsFlextInfraProtocolOrganization:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("published", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("published", [False, True])
     def test_model_inventory_resolves_existing_or_planned_protocol_owner(
         tmp_path: Path,
         native_consumer: p.Tests.NativeConsumer,
@@ -175,9 +176,9 @@ class TestsFlextInfraProtocolOrganization:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("nested", [False, True])
-    @c.Tests.MARK.parametrize("narrowing", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("nested", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("narrowing", [False, True])
     def test_mixed_holder_preserves_public_names_and_recursive_contracts(
         tmp_path: Path,
         native_consumer: p.Tests.NativeConsumer,

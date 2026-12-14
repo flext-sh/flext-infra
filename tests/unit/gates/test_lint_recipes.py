@@ -10,6 +10,7 @@ import ast
 from pathlib import Path
 from typing import Final
 
+import flext_infra
 from flext_infra import config
 from tests import c, m, tm, u
 
@@ -22,7 +23,7 @@ class TestsFlextInfraLintRecipes:
     """Each recipe derives its repair from the source the finding points at."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "code",
         [
             code
@@ -40,7 +41,9 @@ class TestsFlextInfraLintRecipes:
         code: str,
     ) -> None:
         """Reject a whole-module recipe instead of silently returning its input."""
-        with u.Tests.raises(ValueError, match=code) as failure:
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match=code
+        ) as failure:
             TestsFlextInfraLintRecipes._apply(
                 "import os\n",
                 (code, 1, "A gate-owned repair is required"),
@@ -342,10 +345,10 @@ class TestsFlextInfraLintRecipes:
         )
         tm.that(long_repaired, has='"""Test fonte incompleta')
 
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("source", "findings", "expected"),
         [
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "class Sample:\n"
                 '    """Define the sample."""\n'
                 "\n"
@@ -365,7 +368,7 @@ class TestsFlextInfraLintRecipes:
                 "        ...\n",
                 id="inline-protocol-suite",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "class Sample:\n"
                 "    def __call__[T](\n"
                 "        self,\n"
@@ -387,7 +390,7 @@ class TestsFlextInfraLintRecipes:
                 "        ...\n",
                 id="wrapped-generic-signature",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "class Sample:\n    def __call__(self) -> int: ...\n",
                 (
                     (
@@ -463,7 +466,7 @@ class TestsFlextInfraLintRecipes:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "license_id",
         config.Infra.codegen.scaffold.project.supported_licenses,
     )
@@ -520,7 +523,7 @@ class TestsFlextInfraLintRecipes:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "license_id",
         config.Infra.codegen.scaffold.project.supported_licenses,
     )
@@ -543,7 +546,7 @@ class TestsFlextInfraLintRecipes:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("license_id", "cause"),
         [
             ("LicenseRef-Unsupported", "unsupported scaffold license"),
@@ -558,7 +561,9 @@ class TestsFlextInfraLintRecipes:
         """No supported license is picked for a project that declares none."""
         TestsFlextInfraLintRecipes._write_manifest(tmp_path, license_id=license_id)
 
-        with u.Tests.raises(ValueError, match=cause) as failure:
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match=cause
+        ) as failure:
             u.Infra.copyright_notice(tmp_path)
 
         tm.that(str(failure.value), has=cause)
@@ -700,14 +705,16 @@ class TestsFlextInfraLintRecipes:
             "        assert value\n"
         )
 
-        with u.Tests.raises(ValueError, match="comment or continuation"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="comment or continuation"
+        ):
             TestsFlextInfraLintRecipes._unused_receiver(source, "test_note")
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("source", "line", "method"),
         [
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "class Base:\n"
                 "    def hook(self) -> int:\n"
                 "        return 1\n"
@@ -720,7 +727,7 @@ class TestsFlextInfraLintRecipes:
                 "hook",
                 id="overridden-base-hook",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "class Base:\n"
                 "    def hook(self) -> int:\n"
                 "        return id(self)\n"
@@ -733,7 +740,7 @@ class TestsFlextInfraLintRecipes:
                 "hook",
                 id="parent-method-override",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "class Sample(Base):\n"
                 "    def run(self) -> int:\n"
                 "        return super().run() + 1\n",
@@ -757,7 +764,9 @@ class TestsFlextInfraLintRecipes:
         tm.that(repaired, eq=source)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("service_base", sorted(c.Infra.SERVICE_BASE_ROOTS))
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "service_base", sorted(c.Infra.SERVICE_BASE_ROOTS)
+    )
     def test_static_method_recipe_retains_service_operation_findings(
         service_base: str,
     ) -> None:

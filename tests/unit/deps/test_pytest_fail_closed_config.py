@@ -12,9 +12,10 @@ from typing import TYPE_CHECKING
 
 from typing_extensions import TypeForm
 
-from flext_infra import config
+import flext_infra
+from flext_infra import _typings, config
 from flext_infra.deps.phases import FlextInfraToolTablesPhase
-from tests import c, t, tm, u
+from tests import c, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -24,15 +25,15 @@ class TestsFlextInfraPytestFailClosedConfig:
     """Prove canonical pytest settings replace local bypasses deterministically."""
 
     @staticmethod
-    @c.Tests.MARK.asyncio
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.asyncio
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     async def test_declared_async_provider_executes_coroutines() -> None:
         """Exercise the installed provider rather than merely registering a marker."""
         await asyncio.sleep(0)
         tm.ok(asyncio.current_task() is not None)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_phase_replaces_stale_collection_and_warning_policy(
         tmp_path: Path,
     ) -> None:
@@ -71,7 +72,7 @@ class TestsFlextInfraPytestFailClosedConfig:
                 ),
             },
         )
-        payload = t.Infra.MUTABLE_INFRA_MAPPING_ADAPTER.validate_python(
+        payload = _typings.FlextInfraTypesAdapters.MUTABLE_MAPPING.validate_python(
             u.Tests.toml_payload(
                 '[project]\nname = "flext-sample"\n'
                 "[tool.pytest.ini_options]\n"

@@ -12,20 +12,21 @@ import shutil
 import stat
 from pathlib import Path
 
+import flext_infra
 from flext_infra import FlextInfraConfig, config, infra
 from flext_infra.codegen import FlextInfraCodegenConform, FlextInfraCodegenMakeBootstrap
 from flext_infra.services import FlextInfraCodegenRoutes
 from tests import c, m, p, t, tm, u
 from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
 
-pytestmark = [c.Tests.MARK.slow]
+pytestmark = [flext_infra.FlextInfraTestRunner.nodes.mark.slow]
 
 
 class TestsFlextInfraCodegenConformPublicSurface:
     """The conform public surface: docs bootstrap, CLI routing, dependency scope."""
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_all_surfaces_plan_the_workspace_root_envrc(tmp_path: Path) -> None:
         """A workspace ALL plan never drops the root repository's envrc surface."""
         plan = u.Tests.scaffold_plan(tmp_path, members=("member-a",))
@@ -38,7 +39,7 @@ class TestsFlextInfraCodegenConformPublicSurface:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_complete_bootstrap_plans_initializers_without_removed_owners(
         infra_git_repo: Path,
     ) -> None:
@@ -92,7 +93,7 @@ class TestsFlextInfraCodegenConformPublicSurface:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_dependency_apply_rejects_before_creating_target(tmp_path: Path) -> None:
         """A prohibited partial publication never initializes its target."""
         root = tmp_path / "uninitialized"
@@ -108,8 +109,10 @@ class TestsFlextInfraCodegenConformPublicSurface:
         tm.fail(root.exists())
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("surface", tuple(c.Infra.CodegenConformSurface))
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "surface", tuple(c.Infra.CodegenConformSurface)
+    )
     def test_request_constraints_follow_surface_contracts(
         tmp_path: Path,
         surface: c.Infra.CodegenConformSurface,
@@ -133,10 +136,14 @@ class TestsFlextInfraCodegenConformPublicSurface:
         tm.ok(restored.what is surface)
         tm.ok(restored.scope is request.scope)
         if surface is c.Infra.CodegenConformSurface.FACADES:
-            with u.Tests.raises(ValueError, match=r"requires.*--module"):
+            with flext_infra.FlextInfraTestRunner.nodes.raises(
+                ValueError, match=r"requires.*--module"
+            ):
                 m.Infra.CodegenGenerateRequest(root=tmp_path, what=surface)
         if surface in c.Infra.SELF_SCOPE_SURFACES | c.Infra.FILE_ONLY_SURFACES:
-            with u.Tests.raises(ValueError, match="self repository scope"):
+            with flext_infra.FlextInfraTestRunner.nodes.raises(
+                ValueError, match="self repository scope"
+            ):
                 m.Infra.CodegenGenerateRequest(
                     root=tmp_path,
                     what=surface,
@@ -145,7 +152,7 @@ class TestsFlextInfraCodegenConformPublicSurface:
                 )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_bootstrap_uses_detected_kind_without_authoring_a_declaration(
         infra_git_repo: Path,
     ) -> None:
@@ -175,7 +182,7 @@ class TestsFlextInfraCodegenConformPublicSurface:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_make_bootstrap_check_is_repeatable_and_read_only(
         infra_git_repo: Path,
     ) -> None:
@@ -245,7 +252,7 @@ class TestsFlextInfraCodegenConformPublicSurface:
             tm.ok(u.Cli.atomic_verify_binary_file_states((*locked_inputs, *before)))
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_bootstrap_check_rejects_output_drift_without_republishing(
         infra_git_repo: Path,
     ) -> None:
@@ -264,7 +271,7 @@ class TestsFlextInfraCodegenConformPublicSurface:
         tm.ok(u.Cli.atomic_verify_binary_file_states((before,)))
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_complete_fleet_apply_reaches_a_check_fixed_point(
         installed_artifact_consumer: Path,
     ) -> None:
@@ -300,8 +307,10 @@ class TestsFlextInfraCodegenConformPublicSurface:
         tm.that(TestsFlextInfraConformSupport.project_tree(root), eq=before)
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("marker", ["<<<<<<< HEAD", "=======", ">>>>>>> incoming"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "marker", ["<<<<<<< HEAD", "=======", ">>>>>>> incoming"]
+    )
     def test_envrc_bootstrap_preserves_other_surfaces_and_converges(
         infra_git_repo: Path,
         marker: str,
@@ -335,7 +344,7 @@ class TestsFlextInfraCodegenConformPublicSurface:
         tm.that(tm.ok(infra.codegen_conform(request)).written_files, eq=())
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_envrc_publication_authorizes_through_the_locked_direnv(
         infra_git_repo: Path,
         tmp_path: Path,
@@ -364,8 +373,8 @@ class TestsFlextInfraCodegenConformPublicSurface:
         tm.that(tm.ok(result).written_files, eq=(destination,))
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "scope",
         [c.Infra.CodegenConformScope.DECLARED, c.Infra.CodegenConformScope.ALL],
     )
@@ -373,7 +382,7 @@ class TestsFlextInfraCodegenConformPublicSurface:
         scope: c.Infra.CodegenConformScope,
     ) -> None:
         """Recovery cannot widen activation publication to another checkout."""
-        with u.Tests.raises(
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
             ValueError, match="envrc requires the self repository scope"
         ):
             u.Tests.conform_request(
@@ -384,8 +393,10 @@ class TestsFlextInfraCodegenConformPublicSurface:
             )
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("initial_state", ["invalid", "absent", "wrong-mode"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "initial_state", ["invalid", "absent", "wrong-mode"]
+    )
     def test_mise_config_repairs_invalid_toml_without_touching_other_surfaces(
         infra_git_repo: Path,
         initial_state: str,
@@ -485,7 +496,7 @@ class TestsFlextInfraCodegenConformPublicSurface:
         return root, workspace
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_native_view_planning_preserves_the_first_package_failure(
         tmp_path: Path,
     ) -> None:
@@ -513,13 +524,15 @@ class TestsFlextInfraCodegenConformPublicSurface:
             workspace,
         )
 
-        with u.Tests.raises(ValueError, match="cannot resolve package name") as raised:
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="cannot resolve package name"
+        ) as raised:
             service.plan(request)
 
         tm.that(str(raised.value), has=str(root / member.path))
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_workspace_uv_plan_owns_root_environment_and_local_member_sources(
         tmp_path: Path,
     ) -> None:
@@ -578,7 +591,7 @@ class TestsFlextInfraCodegenConformPublicSurface:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_docs_config_apply_materializes_an_absent_docs_parent(
         infra_git_repo: Path,
     ) -> None:
@@ -599,8 +612,10 @@ class TestsFlextInfraCodegenConformPublicSurface:
         tm.ok(u.Cli.json_loads(projection.read_bytes()))
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("mode", tuple(c.Infra.CodegenConformMode))
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "mode", tuple(c.Infra.CodegenConformMode)
+    )
     def test_public_cli_routes_check_and_apply_to_one_handler(
         infra_git_repo: Path,
         mode: c.Infra.CodegenConformMode,
@@ -629,7 +644,7 @@ class TestsFlextInfraCodegenConformPublicSurface:
         tm.that(TestsFlextInfraConformSupport.project_tree(root), eq=before)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_unchanged_pyproject_apply_uses_the_authenticated_noop_path(
         infra_git_repo: Path,
     ) -> None:
@@ -670,7 +685,7 @@ class TestsFlextInfraCodegenConformPublicSurface:
     # per-item bound. The public CLI route of the same check is proven by
     # test_public_cli_routes_check_and_apply_to_one_handler.
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_dependency_surface_excludes_unowned_managed_files(
         infra_git_repo: Path,
     ) -> None:

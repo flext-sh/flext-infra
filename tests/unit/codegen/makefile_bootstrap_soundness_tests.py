@@ -13,19 +13,22 @@ from collections.abc import Mapping
 from pathlib import Path
 from shlex import quote
 
+import flext_infra
 from flext_infra import config, workspace
 from tests import c, m, p, tm, u
 from tests.unit.codegen import test_mise_pin_bootstrap
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraMakefileBootstrapSoundness:
     """Public Make preserves physical ownership and native tool configuration."""
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("profile", list(c.Infra.MakeProfile))
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "profile", list(c.Infra.MakeProfile)
+    )
     def test_make_trusts_exactly_the_checkout_mise_config(
         tmp_path: Path,
         profile: c.Infra.MakeProfile,
@@ -74,8 +77,10 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("profile", list(c.Infra.MakeProfile))
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "profile", list(c.Infra.MakeProfile)
+    )
     def test_install_recipe_survives_template_conditionals(
         tmp_path: Path,
         profile: c.Infra.MakeProfile,
@@ -136,7 +141,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         tm.that(check_body, lacks="--apply")
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_upg_runs_flext_infra_from_the_runtime_environment(
         tmp_path: Path,
     ) -> None:
@@ -163,8 +168,10 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         tm.that(rendered.lower(), lacks="executor")
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("profile", list(c.Infra.MakeProfile))
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "profile", list(c.Infra.MakeProfile)
+    )
     def test_every_native_sync_clears_the_caller_environment(
         tmp_path: Path,
         profile: c.Infra.MakeProfile,
@@ -266,7 +273,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         elected = root if associated else member
         return root, member, elected, elected / c.Infra.ENVIRONMENT_DIRECTORY
 
-    @u.Tests.fixture
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def bootstrap_checkout(
         tmp_path: Path, *, associated: bool
@@ -290,9 +297,11 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         return (*checkout, system_tools)
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("verb", ["setup", "upg"])
-    @c.Tests.MARK.parametrize("associated", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("verb", ["setup", "upg"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "associated", [False, True]
+    )
     def test_bootstrap_elects_git_owner_before_provisioning(
         bootstrap_checkout: tuple[Path, Path, Path, Path, Path],
         tmp_path: Path,
@@ -372,8 +381,8 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         tool_home = Path(native_env["MISE_INSTALLS_DIR"])
         tm.fail((tool_home / c.Infra.UV).exists())
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "entry",
         ["spaced", "symlink", "outside-spaced", "outside-symlink"],
     )
@@ -552,7 +561,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         )
         return m.Infra.WorkspaceRuntimeContext.model_validate_json(observed.stdout)
 
-    @u.Tests.fixture
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
     def hosted_runtime_checkout(
         self, tmp_path: Path, *, excluded: bool
     ) -> tuple[Path, Path]:
@@ -608,10 +617,12 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         tm.ok((environment / "pyvenv.cfg").is_file())
         return root, member
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("invocation", ["root", "member"])
-    @c.Tests.MARK.parametrize("excluded", [False, True])
-    @c.Tests.MARK.parametrize("hosted", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "invocation", ["root", "member"]
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("excluded", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("hosted", [False, True])
     def test_hosted_runtime_is_independent_of_local_ci_partition(
         self,
         hosted_runtime_checkout: tuple[Path, Path],
@@ -668,7 +679,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         tm.fail(member_environment.exists())
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_python_project_without_python_ancestor_owns_its_runtime(
         tmp_path: Path,
     ) -> None:
@@ -758,7 +769,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
             tm.fail(path.exists())
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_dangling_git_marker_rejects_ancestor_discovery(
         tmp_path: Path,
     ) -> None:
@@ -832,7 +843,9 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         tm.fail(marker.exists())
         tm.fail((project / c.Infra.ENVIRONMENT_DIRECTORY).exists())
 
-    @c.Tests.MARK.parametrize("associated_clone", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "associated_clone", [False, True]
+    )
     @staticmethod
     def _native_owner_workspace_checkout(
         tmp_path: Path,
@@ -889,7 +902,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         )
         return root, member
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_help_observes_native_workspace_owner_without_member_environment(
         self,
         tmp_path: Path,
@@ -983,7 +996,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_public_make_preserves_native_project_mise_lock_scope(
         tmp_path: Path,
     ) -> None:
@@ -1072,8 +1085,10 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         tm.that(project_locks, eq={project / c.Infra.MISE_LOCK_FILENAME})
         tm.that(tuple(path.read_bytes() for path in paths), eq=before)
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("scenario", ["relative-link", "link-cycle"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "scenario", ["relative-link", "link-cycle"]
+    )
     @staticmethod
     def test_public_make_authenticates_file_aliases_without_replacing_the_invoker(
         tmp_path: Path,
@@ -1129,10 +1144,12 @@ class TestsFlextInfraMakefileBootstrapSoundness:
             eq=Path(entry.name) if scenario == "link-cycle" else binary,
         )
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("verb", ["setup", "upg"])
-    @c.Tests.MARK.parametrize("profile", list(c.Infra.MakeProfile))
-    @c.Tests.MARK.parametrize("broken", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("verb", ["setup", "upg"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "profile", list(c.Infra.MakeProfile)
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("broken", [False, True])
     @staticmethod
     def test_borrowed_environment_blocks_bootstrap_before_effects(
         tmp_path: Path,
@@ -1183,7 +1200,7 @@ class TestsFlextInfraToolchainProjection:
     """The preflight validates the published runtime, not a stale SSOT projection."""
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_declared_tool_missing_from_manifest_is_not_a_deadlock(
         tmp_path: Path,
     ) -> None:

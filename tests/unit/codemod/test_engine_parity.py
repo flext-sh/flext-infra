@@ -12,6 +12,7 @@ from typing import ClassVar
 
 import pytest
 
+import flext_infra
 from tests import c, config, infra, m, p, tm, u
 
 
@@ -181,7 +182,7 @@ class TestsFlextInfraCodemodEngineParity:
         changed = u.Infra.native_cascade(root, plan, originals)
         return {path: changed.get(path, content) for path, content in originals.items()}
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     @pytest.mark.parametrize(
         ("ast_grep_rule_id", "rope_contract_id", "sources", "expected"),
         tuple(CASES),

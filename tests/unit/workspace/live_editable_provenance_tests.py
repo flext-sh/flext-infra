@@ -10,6 +10,7 @@ import shutil
 import sys
 from pathlib import Path
 
+import flext_infra
 from flext_infra import FlextInfraCli, config
 from flext_infra.workspace import FlextInfraBindingService
 from tests import c, m, p, t, tm, u
@@ -17,7 +18,7 @@ from tests.unit.codegen.test_make_bootstrap_publication import (
     TestsMakeBootstrapPublication as _BootstrapWorkspace,
 )
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsLiveEditableProvenance:
@@ -127,7 +128,7 @@ class TestsLiveEditableProvenance:
         tm.that(lines[0], eq=expected)
         tm.ok(Path(lines[1]).is_relative_to(member.resolve()))
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_live_member_commit_does_not_invalidate_correct_editable_origin(
         self,
         tmp_path: Path,
@@ -202,7 +203,7 @@ class TestsLiveEditableProvenance:
             str(root),
         ])
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_strict_selection_refreshes_membership_without_preuninstall(
         self,
         tmp_path: Path,
@@ -261,7 +262,7 @@ class TestsLiveEditableProvenance:
             msg=observation.stdout + observation.stderr,
         )
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_selected_distribution_missing_dependency_blocks_receipt_publication(
         self,
         tmp_path: Path,
@@ -286,7 +287,7 @@ class TestsLiveEditableProvenance:
         )
         tm.that(receipt.read_bytes(), eq=admitted)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_selection_rejects_duplicate_native_metadata_without_rebinding(
         self,
         tmp_path: Path,
@@ -332,8 +333,10 @@ class TestsLiveEditableProvenance:
         finally:
             shutil.rmtree(duplicate)
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("defect", ["origin", "backpointer", "foreign_editable"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "defect", ["origin", "backpointer", "foreign_editable"]
+    )
     def test_live_editable_origin_still_rejects_foreign_identity(
         self,
         tmp_path: Path,

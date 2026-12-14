@@ -16,9 +16,11 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import flext_infra
+from flext_infra import FlextInfraTestRunner, _utilities
 from tests import c, m, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraFacadesDeferHeavyCapabilities:
@@ -41,14 +43,16 @@ class TestsFlextInfraFacadesDeferHeavyCapabilities:
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
         return output.stdout
 
-    @c.Tests.MARK.parametrize("letter", ["c", "t", "p", "m"])
-    def test_facade_letter_loads_no_libcst(self, letter: str) -> None:
-        """A fresh import of one facade letter imports no libcst module."""
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "letter", ["c", "t", "p", "m", "u"]
+    )
+    def test_facade_letter_defers_heavy_libraries(self, letter: str) -> None:
+        """The runner and analysis libraries load only on use."""
         script = (
             "import sys\n"
             f"from flext_infra import {letter}\n"
             "print(sorted(name for name in sys.modules"
-            " if name.partition('.')[0] == 'libcst'))\n"
+            " if name.partition('.')[0] in {'libcst', 'git', 'rope', 'pytest'}))\n"
         )
         tm.that(self._run(script), eq="[]\n")
 
@@ -64,7 +68,9 @@ class TestsFlextInfraFacadesDeferHeavyCapabilities:
 
     def test_installed_pytest_plugin_keeps_utilities_facade_unloaded(self) -> None:
         """Loading the native plugin registration leaves the facade untouched."""
-        name = u.Infra.pytest_plugin_name(u.Infra.pytest_addoption.__module__)
+        name = FlextInfraTestRunner.pytest_plugin_name(
+            _utilities.FlextInfraUtilitiesPytestPlugin.pytest_addoption.__module__
+        )
         script = (
             "import sys\n"
             "from importlib.metadata import entry_points\n"

@@ -12,10 +12,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import flext_infra
 from flext_infra.validate import FlextInfraValidateFreshImport
 from tests import c, m, p, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -24,7 +25,7 @@ if TYPE_CHECKING:
 class TestsFlextInfraFreshImport:
     """Fresh-process import smoke test suite."""
 
-    @u.Tests.fixture
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def v() -> FlextInfraValidateFreshImport:
         """Shared validator instance.
@@ -132,7 +133,7 @@ class TestsFlextInfraFreshImport:
         tm.that(report.summary, has="import")
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("declared", "body", "passed"),
         [
             ("", "VALUE = 1\n", True),
@@ -174,6 +175,36 @@ class TestsFlextInfraFreshImport:
             tm.that(report.violations[0], has='"timed_out":true')
 
     @staticmethod
+    def test_first_facade_access_obeys_checkout_budget(
+        tmp_path: Path, suite_runtime_root: Path
+    ) -> None:
+        """An inexpensive package cannot hide an over-budget first access."""
+        u.Tests.initialize_git_repo(tmp_path)
+        package = tmp_path / "src" / "demo_facade"
+        package.mkdir(parents=True)
+        (package / "__init__.py").write_text(
+            "__all__ = ('u',)\n"
+            "def __getattr__(name):\n"
+            "    if name == 'u':\n"
+            "        import http.server\n"
+            "        return http.server\n"
+            "    raise AttributeError(name)\n",
+            encoding="utf-8",
+        )
+        (tmp_path / "config").mkdir()
+        (tmp_path / "config" / "codegen.yaml").write_text(
+            "Infra:\n  codegen:\n    fresh_import_max_modules: 2\n",
+            encoding="utf-8",
+        )
+        validator = FlextInfraValidateFreshImport(
+            repository_root=tmp_path, runtime_root=suite_runtime_root
+        )
+        report = tm.ok(validator.build_report(packages=("demo_facade",)))
+        tm.that(report.passed, eq=False)
+        tm.that(report.violations[0], has="demo_facade.u")
+        tm.that(report.violations[0], has="over the 2 budget")
+
+    @staticmethod
     def test_flext_core_imports_cleanly(v: FlextInfraValidateFreshImport) -> None:
         """Core's lazy initializer passes its own pre-discovery snapshot.
 
@@ -187,7 +218,9 @@ class TestsFlextInfraFreshImport:
         tm.that(report.passed, eq=True, msg=report.summary)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("case", ["missing-map", "mapped", "shadow", "extra"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "case", ["missing-map", "mapped", "shadow", "extra"]
+    )
     def test_bootstrap_does_not_hide_eager_exports(
         tmp_path: Path, suite_runtime_root: Path, case: str
     ) -> None:
