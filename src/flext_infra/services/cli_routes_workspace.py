@@ -411,22 +411,6 @@ class FlextInfraWorkspaceRoutes:
         return u.Infra.git_verify_gate_attestation(params, context.value)
 
     @classmethod
-    def _verify_tree_attestation(
-        cls,
-        params: p.Infra.GateTreeAttestationVerifyRequest,
-    ) -> p.Result[p.Infra.GateTreeAttestationReport]:
-        """Verify that signed proofs cover every required gate of one tree.
-
-        Returns:
-            One verified proof per gate, or every refusal reason.
-
-        """
-        context = cls._attestation_context(params.workspace)
-        if context.failure:
-            return r[p.Infra.GateTreeAttestationReport].from_failure(context)
-        return u.Infra.git_verify_tree_attestation(params, context.value)
-
-    @classmethod
     def _admit_gate_candidate(
         cls,
         params: p.Infra.GateCandidateAdmissionRequest,
@@ -497,13 +481,6 @@ class FlextInfraWorkspaceRoutes:
                 help_text="Verify one signed stage proof against the live runtime",
                 model_cls=m.Infra.GateAttestationVerifyRequest,
                 handler=cls._verify_gate_attestation,
-                success_formatter=cls._payload_json_formatter,
-            ),
-            m.Cli.ResultCommandRoute(
-                name="verify-tree-attestation",
-                help_text="Prove every required gate of one tree from signed tags",
-                model_cls=m.Infra.GateTreeAttestationVerifyRequest,
-                handler=cls._verify_tree_attestation,
                 success_formatter=cls._payload_json_formatter,
             ),
             m.Cli.ResultCommandRoute(

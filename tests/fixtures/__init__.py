@@ -13,11 +13,13 @@ from flext_core.lazy import install_lazy_exports
 
 if TYPE_CHECKING:
     from tests.fixtures.gate_admission_holder import TestsFlextInfraGateAdmissionHolder
+    from tests.fixtures.git_attestation import FlextInfraGitAttestationFixtures
     from tests.fixtures.imported_model_collision import TestsImportedModelCollision
     from tests.fixtures.imported_model_reference import TestsImportedModelReference
 
 
 __all__: tuple[str, ...] = (
+    "FlextInfraGitAttestationFixtures",
     "TestsFlextInfraGateAdmissionHolder",
     "TestsImportedModelCollision",
     "TestsImportedModelReference",
@@ -27,6 +29,7 @@ install_lazy_exports(
     __name__,
     globals(),
     {
+        "FlextInfraGitAttestationFixtures": ".git_attestation",
         "TestsFlextInfraGateAdmissionHolder": ".gate_admission_holder",
         "TestsImportedModelCollision": ".imported_model_collision",
         "TestsImportedModelReference": ".imported_model_reference",

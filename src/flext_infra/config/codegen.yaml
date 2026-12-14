@@ -887,8 +887,9 @@ Infra:
         # tooling.tools.pytest.ci-excluded-markers defines the slow-test
         # exclusion for CI, not local/pre-push runs.
         # Tests discover the complete global population and execute Testmon's
-        # incremental selection. Pre-commit never runs tests. An opt-in pre-push
-        # hook reuses the primary check; the local workflow owns its test steps.
+        # incremental selection. The commit hook runs the primary check and the
+        # incremental tests on the index tree and records one receipt per gate
+        # (ADR-038 decision 7). An opt-in pre-push hook reuses both.
       pre_commit: true
       pre_push: false
       # Public refactor violations-sweep default; custom sequences use verbs below.
