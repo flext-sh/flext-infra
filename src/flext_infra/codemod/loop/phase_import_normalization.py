@@ -85,7 +85,7 @@ class FlextInfraCodemodLoopPhaseImportNormalization:
                         inputs=policy.inputs_for(path),
                     )
                 )
-        return result.ok(tuple(plans))
+        return result.ok((*plans, *policy.adapter_plans()))
 
     @staticmethod
     def _normalize(

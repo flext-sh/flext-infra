@@ -6,12 +6,13 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import sys
 from collections import defaultdict
 from collections.abc import Mapping
 from pathlib import Path
 from textwrap import fill
 
-from flext_infra import _models, c, p, u
+from flext_infra import _models, c, codegen, m, p, u
 from flext_infra._utilities import _rope
 
 
@@ -467,6 +468,7 @@ class FlextInfraUtilitiesImportLawLazy:
         """Keep package identities and source states local to this planning pass."""
         self.workspace = workspace
         self.paths = paths
+        self.adapters: dict[Path, dict[str, str]] = {}
         self.protected = self._bootstrap(workspace, paths)
         self.inputs: dict[Path, p.Cli.AtomicFileState] = {}
         self.dependencies = {
@@ -614,6 +616,55 @@ class FlextInfraUtilitiesImportLawLazy:
             )
         }
 
+    def adapter_plans(self) -> tuple[p.Infra.CodegenFilePlan, ...]:
+        """Project external alias dependencies through their lazy package.
+
+        Returns:
+            Adapter declarations and generated initializer plans.
+
+        Raises:
+            ValueError: An adapter destination already has an owner.
+        """
+
+        plans: list[p.Infra.CodegenFilePlan] = []
+        snapshot = self.workspace.snapshot
+        for path, exports in sorted(self.adapters.items()):
+            owner = u.Infra.workspace_source(snapshot, path.parent / c.Infra.INIT_PY)
+            before = snapshot.engine.source_state(path, required=False)
+            statements = "\n".join(sorted(exports.values()))
+            content = (
+                f'"""Lazy imports for {path.stem}."""\n\n'
+                f"from __future__ import annotations\n\n{statements}\n\n"
+                f"__all__ = {sorted(exports)!r}\n"
+            ).encode(c.DEFAULT_ENCODING)
+            if before.content is not None:
+                raise ValueError(f"Adapter already owned: {path}")
+            plans.append(
+                m.Infra.CodegenFilePlan(
+                    project=owner.member,
+                    path=path,
+                    before=before,
+                    owner="lazy-imports",
+                    desired_content=content,
+                    desired_mode=owner.state.mode,
+                )
+            )
+        declared = tuple(plans)
+        for project, package in sorted({
+            (plan.project, plan.path.parent) for plan in declared
+        }):
+            plans.extend(
+                codegen.FlextInfraCodegenLazyInit.plan_candidate(
+                    project,
+                    declared_files=tuple(
+                        plan for plan in declared if plan.path.parent == package
+                    ),
+                    snapshot=snapshot,
+                    selection=(package / c.Infra.INIT_PY, None),
+                ).unwrap()
+            )
+        return tuple(plans)
+
     def edits(
         self, module: p.Infra.RopePyModule, identity: str
     ) -> list[p.Infra.SourceRewrite]:
@@ -623,6 +674,43 @@ class FlextInfraUtilitiesImportLawLazy:
             Disjoint edits for one source revision.
 
         """
+
+        def route(provider: str, local: str, statement: str) -> str | None:
+            package = identity.rpartition(".")[0]
+            root = provider.partition(".")[0]
+            if (
+                not root
+                or root in sys.stdlib_module_names
+                or root == identity.partition(".")[0]
+            ):
+                return None
+            publisher = self._source(package, package=True)
+            if publisher is None or not publisher.text.startswith(
+                c.Infra.AUTOGEN_MARKER
+            ):
+                raise ValueError(f"No generated export owner for {identity}.{local}")
+            self.inputs[publisher.path] = publisher.state
+            path = publisher.path.with_name(f"_{root}.py")
+            if path in self.paths or local in self.exports(package):
+                raise ValueError(f"Conflicting alias export for {package}.{local}")
+            if (
+                self.adapters.setdefault(path, {}).setdefault(local, statement)
+                != statement
+            ):
+                raise ValueError(f"Conflicting alias providers for {package}.{local}")
+            return package
+
+        index = module.get_source_binding_index()
+        if (
+            promotions := index.runtime_generic_alias_edits()
+            or index.runtime_alias_import_edits(route)
+        ):
+            return [
+                _models.FlextInfraModelsTransformers.SourceRewrite(
+                    start=start, end=end, text=text
+                )
+                for start, end, text in promotions
+            ]
         bindings = _Bindings(module)
         parent, _, leaf = identity.rpartition(".")
         if parent and "fetch_global" in bindings.members:
