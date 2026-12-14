@@ -12,6 +12,7 @@ from flext_infra import infra
 from tests import c, m, p, tm, u
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
 
 
@@ -52,16 +53,14 @@ class TestsFlextInfraExternalModelOwnerCutover:
         ],
     )
     def test_external_model_holder_renames_consumers_and_lazy_export(
-        tmp_path: Path,
+        ai_hub_workspace: tuple[Path, Path],
         type_import: str,
         type_export: str,
         public_exports: str | None,
         deferred_exports: str,
     ) -> None:
         """Rope rewires imports and the lazy export while preserving a fixed point."""
-        root, package = u.Tests.create_lazy_init_workspace(
-            tmp_path, project_name="ai-hub", package_name="ai_hub"
-        )
+        root, package = ai_hub_workspace
         protocols = package / "protocols"
         tm.ok(u.Cli.ensure_dir(protocols))
         module = protocols / "model_pipeline.py"
@@ -172,8 +171,68 @@ class TestsFlextInfraExternalModelOwnerCutover:
 
     @u.Tests.fixture
     @staticmethod
+    def ai_hub_workspace(tmp_path: Path) -> tuple[Path, Path]:
+        """Create the provider workspace (files and Git checkout) before the call.
+
+        Returns:
+            The repository and package roots of the provider.
+
+        """
+        return u.Tests.create_lazy_init_workspace(
+            tmp_path, project_name="ai-hub", package_name="ai_hub"
+        )
+
+    @u.Tests.fixture
+    @staticmethod
+    def ai_consumer_workspace(tmp_path: Path) -> tuple[Path, Path]:
+        """Create the consuming workspace (files and Git checkout) before the call.
+
+        Returns:
+            The repository and package roots of the consumer.
+
+        """
+        return u.Tests.create_lazy_init_workspace(
+            tmp_path, project_name="ai-consumer", package_name="ai_consumer"
+        )
+
+    @u.Tests.fixture
+    @staticmethod
+    def unsafe_publication_sources(
+        ai_hub_workspace: tuple[Path, Path],
+        initializer_source: str,
+        *,
+        import_installer: bool,
+    ) -> tuple[Path, Mapping[Path, str]]:
+        """Write the competing lazy publication to disk before the timed call.
+
+        Returns:
+            The repository root and every written source.
+
+        """
+        root, package = ai_hub_workspace
+        module = package / "protocols" / "model_pipeline.py"
+        installer_import = (
+            "from flext_core.lazy import install_lazy_exports\n"
+            if import_installer
+            else ""
+        )
+        sources = {
+            module: "class AiHubModelPipeline:\n    pass\n",
+            package / "_models" / "foreign.py": (
+                "class AiHubModelPipeline:\n    pass\n"
+                "class AiHubProtocolsModelPipeline:\n    pass\n"
+            ),
+            module.parent / c.Infra.INIT_PY: f"{installer_import}{initializer_source}",
+        }
+        for path, source in sources.items():
+            tm.ok(u.Cli.ensure_dir(path.parent))
+            tm.ok(u.Cli.atomic_write_text_file(path, source))
+        return root, sources
+
+    @u.Tests.fixture
+    @staticmethod
     def independent_publication_checkout(
-        tmp_path: Path,
+        ai_hub_workspace: tuple[Path, Path],
         native_consumer: p.Tests.NativeConsumer,
         installer_import: str,
         installer_call: str,
@@ -186,9 +245,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
             The repository and package roots for the cold-import proof.
 
         """
-        root, package = u.Tests.create_lazy_init_workspace(
-            tmp_path, project_name="ai-hub", package_name="ai_hub"
-        )
+        root, package = ai_hub_workspace
         module = package / "protocols" / "model_pipeline.py"
         initializer = module.parent / c.Infra.INIT_PY
         foreign = package / "_models" / "foreign.py"
@@ -667,36 +724,11 @@ class TestsFlextInfraExternalModelOwnerCutover:
         ],
     )
     def test_external_model_rename_rejects_unsafe_lazy_publication(
-        tmp_path: Path,
-        initializer_source: str,
+        unsafe_publication_sources: tuple[Path, Mapping[Path, str]],
         refusal: str,
-        *,
-        import_installer: bool,
     ) -> None:
         """Refuse a competing destination or shared data before any source effect."""
-        root, package = u.Tests.create_lazy_init_workspace(
-            tmp_path, project_name="ai-hub", package_name="ai_hub"
-        )
-        module = package / "protocols" / "model_pipeline.py"
-        initializer = module.parent / c.Infra.INIT_PY
-        foreign = package / "_models" / "foreign.py"
-        installer_import = (
-            "from flext_core.lazy import install_lazy_exports\n"
-            if import_installer
-            else ""
-        )
-        sources = {
-            module: "class AiHubModelPipeline:\n    pass\n",
-            foreign: (
-                "class AiHubModelPipeline:\n    pass\n"
-                "class AiHubProtocolsModelPipeline:\n    pass\n"
-            ),
-            initializer: f"{installer_import}{initializer_source}",
-        }
-        for path, source in sources.items():
-            tm.ok(u.Cli.ensure_dir(path.parent))
-            tm.ok(u.Cli.atomic_write_text_file(path, source))
-
+        root, sources = unsafe_publication_sources
         with (
             infra.rope_workspace(root) as rope,
             u.Tests.raises(ValueError, match=refusal),
@@ -711,7 +743,8 @@ class TestsFlextInfraExternalModelOwnerCutover:
 
     @staticmethod
     def test_external_model_rename_preserves_literal_shared_by_another_project(
-        tmp_path: Path,
+        ai_hub_workspace: tuple[Path, Path],
+        ai_consumer_workspace: tuple[Path, Path],
     ) -> None:
         """Refuse to edit a literal another elected project imports by binding.
 
@@ -719,12 +752,8 @@ class TestsFlextInfraExternalModelOwnerCutover:
             ValueError: The test workspace cannot supply its native rename planner.
 
         """
-        root, package = u.Tests.create_lazy_init_workspace(
-            tmp_path, project_name="ai-hub", package_name="ai_hub"
-        )
-        receiver, receiver_package = u.Tests.create_lazy_init_workspace(
-            tmp_path, project_name="ai-consumer", package_name="ai_consumer"
-        )
+        root, package = ai_hub_workspace
+        receiver, receiver_package = ai_consumer_workspace
         module = package / "protocols" / "model_pipeline.py"
         sources = {
             module: "class AiHubModelPipeline:\n    pass\n",

@@ -6,6 +6,8 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import atexit
+import tempfile
 import venv
 from collections.abc import Mapping, Sequence
 from functools import cache
@@ -18,6 +20,38 @@ from tests._utilities import TestsFlextInfraUtilitiesProjectFixture
 
 class TestsFlextInfraUtilitiesGit:
     """Real Git repository construction and inspection fixture helpers."""
+
+    GIT_FIXTURE_EMAIL = "tests@flext.local"
+    GIT_FIXTURE_NAME = "Flext Tests"
+
+    @staticmethod
+    @cache
+    def git_identity_template() -> Path:
+        """Return the Git template directory that carries the fixture identity.
+
+        ``git init --template`` copies its ``config`` into every new repository,
+        so each fixture gets its repository-local identity from the init itself
+        instead of two extra ``git config`` processes. The directory is built
+        once per process and removed when the process exits.
+
+        Returns:
+            The template directory shared by every fixture repository.
+
+        """
+        holder = tempfile.TemporaryDirectory(prefix="flext-git-template-")
+        _ = atexit.register(holder.cleanup)
+        root = Path(holder.name)
+        # Git's own default template carries an empty ``info/exclude``; tests
+        # append to it, so the identity template keeps it.
+        (root / "info").mkdir()
+        (root / "info" / "exclude").touch()
+        (root / "config").write_text(
+            "[user]\n"
+            f"\temail = {TestsFlextInfraUtilitiesGit.GIT_FIXTURE_EMAIL}\n"
+            f"\tname = {TestsFlextInfraUtilitiesGit.GIT_FIXTURE_NAME}\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        return root
 
     @staticmethod
     def integration_branch(repo_root: Path) -> str:
@@ -153,9 +187,22 @@ class TestsFlextInfraUtilitiesGit:
         bootstrap = TestsFlextInfraUtilitiesGit.git_bootstrap
         bootstrap(
             repository_root,
-            ("config", "--local", "user.email", "tests@flext.local"),
+            (
+                "config",
+                "--local",
+                "user.email",
+                TestsFlextInfraUtilitiesGit.GIT_FIXTURE_EMAIL,
+            ),
         )
-        bootstrap(repository_root, ("config", "--local", "user.name", "Flext Tests"))
+        bootstrap(
+            repository_root,
+            (
+                "config",
+                "--local",
+                "user.name",
+                TestsFlextInfraUtilitiesGit.GIT_FIXTURE_NAME,
+            ),
+        )
 
     @staticmethod
     @cache
@@ -247,21 +294,36 @@ class TestsFlextInfraUtilitiesGit:
         """
         baseline_branch = TestsFlextInfraUtilitiesProjectFixture.provider_branch()
         bootstrap = TestsFlextInfraUtilitiesGit.git_bootstrap
-        bootstrap(repo_root, ("init", "-b", c.Infra.GIT_MAIN))
-        bootstrap(repo_root, ("config", "user.email", "tests@flext.local"))
-        bootstrap(repo_root, ("config", "user.name", "Flext Tests"))
-        declared_origin = origin_url or str(repo_root)
-        existing_origin = TestsFlextInfraUtilitiesGit._read_origin_url(
+        # A repository without a Git directory is new and has no remote, so the
+        # origin is added without a probe process; an existing one is probed.
+        git_dir = repo_root / c.Infra.GIT_DIR
+        is_new = not (git_dir.exists() or git_dir.is_symlink())
+        bootstrap(
             repo_root,
-            c.Infra.GIT_ORIGIN,
+            (
+                "init",
+                "-b",
+                c.Infra.GIT_MAIN,
+                f"--template={TestsFlextInfraUtilitiesGit.git_identity_template()}",
+            ),
         )
-        if existing_origin and existing_origin != declared_origin:
+        declared_origin = origin_url or str(repo_root)
+        if is_new:
+            existing_origin = ""
+        else:
+            # The init template never overwrites an existing config, so a
+            # repository made elsewhere gets the fixture identity here.
+            TestsFlextInfraUtilitiesGit.configure_git_identity(repo_root)
+            existing_origin = TestsFlextInfraUtilitiesGit._read_origin_url(
+                repo_root, c.Infra.GIT_ORIGIN
+            )
+        if not existing_origin:
+            bootstrap(repo_root, ("remote", "add", c.Infra.GIT_ORIGIN, declared_origin))
+        elif existing_origin != declared_origin:
             bootstrap(
                 repo_root,
                 ("remote", "set-url", c.Infra.GIT_ORIGIN, declared_origin),
             )
-        elif not existing_origin:
-            bootstrap(repo_root, ("remote", "add", c.Infra.GIT_ORIGIN, declared_origin))
         # Every call commits the current tree: content a fixture writes after an
         # earlier initialization is tracked, as the gates read tracked files only.
         bootstrap(repo_root, ("add", "-A"))
