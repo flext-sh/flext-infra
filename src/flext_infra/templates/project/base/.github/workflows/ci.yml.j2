@@ -72,10 +72,10 @@ jobs:
   # A pull_request run whose merge commit has the exact tree of a commit an
   # earlier successful same-repository CI run validated (a re-run, reopen or
   # rebase without content change) reuses that proof instead of repeating
-  # every gate. Any other event, or no proof, runs the ci job.
+  # every gate. Explicit candidates, other events, or no proof run the ci job.
   proof:
     name: proof
-    if: {% raw %}${{ github.event_name == 'pull_request' && github.event.pull_request.draft == false }}{% endraw %}
+    if: {% raw %}${{ github.event_name == 'pull_request' && github.event.pull_request.draft == false && inputs.ref == '' }}{% endraw %}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -101,8 +101,9 @@ jobs:
     # Only the checkout job needs repository contents; packages: read is
     # granted solely to distributions declared in codegen
     # ci_package_registry_read, whose gates resolve GitHub Packages.
-    # actions: write lets the job evict a cache that broke setup and prune
-    # the superseded entries of its own ref after saving.
+    # actions: write permits eviction of restored tool keys owned by this
+    # run's ref after failed setup, and pruning of superseded cache entries
+    # on that ref after saving.
     permissions:
       actions: write
       contents: read
@@ -110,8 +111,8 @@ jobs:
       packages: read
 {%- endif %}
     needs: proof
-    # A skipped proof job (any non-PR event) still admits the gates; only a
-    # proven tree skips them.
+    # A skipped proof job (non-PR event or explicit candidate) still admits
+    # the gates; only a proven tree skips them.
     if: {% raw %}${{ !cancelled() && needs.proof.result != 'failure' && needs.proof.outputs.proven != 'true' && github.event_name != 'issue_comment' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}{% endraw %}
     runs-on: ubuntu-latest
     timeout-minutes: 60

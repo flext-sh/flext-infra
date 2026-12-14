@@ -6,8 +6,9 @@
       duplicate them. Mise state also feeds the tool cache.
     - Analysis state is per commit and every run of every ref writes it.
     - A failed run saves too: the next run validates what it restores.
-    - A cache that a failed setup had restored is evicted, so the next run
-      provisions cold instead of restoring it again.
+    - After failed setup, evict restored tool keys owned by this run's ref.
+      Base-branch entries restored by other refs remain with their owner.
+      Setup failure alone does not prove corruption.
     The manual cache-maintenance workflow reports, prunes or purges the rest. #}
 {%- set setup_id = ci_check.setup_id %}
 {%- set same_repository = "(github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)" %}
@@ -26,7 +27,18 @@ steps.{{ scope }}.outcome == 'success' && steps.{{ scope }}.outputs.cache-hit !=
 {%- endfor %}
         run: |
           for key in ${RESTORED}; do
-            gh api --method DELETE "repos/${REPOSITORY}/actions/caches?key=${key}"
+            entries="$(gh api --method GET "repos/${REPOSITORY}/actions/caches" \
+              --raw-field "key=${key}" \
+              --raw-field "ref=${GITHUB_REF}" \
+              --field per_page=100 \
+              --paginate \
+              --jq '.actions_caches[] | [.id, .ref, .key] | @tsv')" || exit "$?"
+            while IFS=$'\t' read -r id cache_ref matched_key; do
+              [ "${cache_ref}" = "${GITHUB_REF}" ] &&
+                [ "${matched_key}" = "${key}" ] || continue
+              gh api --method DELETE \
+                "repos/${REPOSITORY}/actions/caches/${id}" || exit "$?"
+            done <<< "${entries}"
           done
       # Native pruning keeps only what the next run reuses: uv drops wheels it
       # can download again (`uv cache prune --ci`), Mise drops tool versions no
