@@ -53,7 +53,9 @@ class FlextInfraUtilitiesRopeCorePyModule:
             return None
         line_start = sum(len(item) for item in lines[: line - 1])
         source_line = lines[line - 1]
-        matches = _rope.FlextInfraUtilitiesRopeRuntime.name_offsets("".join(lines), symbol)
+        matches = _rope.FlextInfraUtilitiesRopeRuntime.name_offsets(
+            "".join(lines), symbol
+        )
         offsets = tuple(
             offset
             for offset in matches

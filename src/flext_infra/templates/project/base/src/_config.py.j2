@@ -11,7 +11,6 @@
 {%- set config_class_line = "class " ~ class_stem ~ "Config(" ~ config_base_class ~ "):" -%}
 {%- set config_class_declaration = config_class_line if config_class_line | length <= tooling_runtime.tool_options["ruff"]["line-length"] else "class " ~ class_stem ~ "Config(\n    " ~ config_base_class ~ "\n):" -%}
 {%- set config_type = class_stem ~ "Config" -%}
-{%- set singleton = "config: " ~ config_type ~ " = " ~ config_type ~ ".fetch_global()" -%}
 {%- set namespace_field_line = "    " ~ ns ~ ": Annotated[" -%}
 {%- set namespace_field = namespace_field_line if namespace_field_line | length <= tooling_runtime.tool_options["ruff"]["line-length"] else "    " ~ ns ~ ": Annotated[" -%}
 """Frozen config singleton (ADR-005 §7).
@@ -37,7 +36,7 @@ from collections.abc import (
     Sequence,
 )
 
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 from pydantic import Field
 
@@ -66,16 +65,23 @@ from {{ package_name }}.config_models import (
     ]
 
 
-{% if singleton | length <= tooling_runtime.tool_options["ruff"]["line-length"] -%}
-{{ singleton }}
-{%- else -%}
-config: {{ config_type }} = (
-    {{ config_type }}.fetch_global()
-)
-{%- endif %}
-"""Pre-instantiated frozen config singleton.
+if TYPE_CHECKING:
+    config: {{ config_type }}
 
-Import: ``from {{ package_name }} import config``.
-"""
+
+def __getattr__(name: str) -> {{ config_type }}:
+    """Resolve the config singleton only when it is read.
+
+    Returns:
+        The validated process-wide singleton.
+
+    Raises:
+        AttributeError: For any other name.
+
+    """
+    if name == "config":
+        return {{ config_type }}.fetch_global()
+    raise AttributeError(name)
+
 
 __all__: list[str] = ["{{ class_stem }}Config", "config"]
