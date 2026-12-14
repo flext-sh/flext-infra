@@ -279,9 +279,9 @@ class FlextInfraUtilitiesProjectDiscovery(
     ) -> Sequence[str]:
         """Return owned top-level directories containing active Python sources.
 
-        Native directory candidates share the source walk's declared-root
-        election, so configured source aliases remain subject to strict queries.
-        Lexical namespace exclusions precede those candidate queries.
+        Native directory candidates combine the checkout inventory with the
+        authenticated source plans. Lexical namespace exclusions precede the
+        strict candidate queries.
 
         Returns:
             Directory names in deterministic order.
@@ -301,10 +301,20 @@ class FlextInfraUtilitiesProjectDiscovery(
         nonparticipants = cls.repository_nonparticipant_paths(
             project_dir, source_project=source_project
         )
-        # Git owns which files belong to the checkout: one inventory, taken at
-        # the checked root, decides the candidates. No directory below it is
-        # probed, so an ignored or ceiling-bounded directory is never entered.
-        source_paths = cls._source_scope_paths(project_dir)
+        # A planned directory can be visible to Rope before Git can use it as
+        # a working directory. Only an existing directory has physical sources.
+        source_paths = (
+            cls._source_scope_paths(project_dir) if project_dir.is_dir() else ()
+        )
+        if source_project is not None:
+            source_paths = (
+                *source_paths,
+                *(
+                    plan.path
+                    for plan in source_project.source_plans
+                    if plan.path.is_relative_to(project_dir)
+                ),
+            )
         source_containers = frozenset(
             project_dir / path.relative_to(project_dir).parts[0]
             for path in source_paths
