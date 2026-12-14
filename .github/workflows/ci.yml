@@ -298,7 +298,7 @@ jobs:
       # where `if: failure()` can observe the verb they diagnose.
       # Copyright (c) 2026 Datacosmos. All rights reserved.
       # SPDX-License-Identifier: MIT
-      # Revision 2026-12-13.7; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
+      # Revision 2026-12-13.8; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
       # Keep slow Make contracts out of the general lane. Reuse this job's
       # checkout and tools for the affected PRs only.
       - name: Verify changed Make provisioning contracts
@@ -369,10 +369,11 @@ jobs:
             tests/unit/deps/test_modernizer_pyrefly.py::TestsFlextInfraModernizerPyrefly::test_render_context_includes_live_roots_the_scaffold_never_creates
             tests/unit/deps/test_modernizer_workspace.py::TestsFlextInfraDepsModernizerWorkspace::test_main_applies_only_selected_projects
             tests/unit/codegen/test_codegen_editor.py::TestsFlextInfraCodegenEditor::test_editor_surface_publishes_the_full_conform_manifest
+            tests/unit/codegen/test_codegen_ci_matrix_artifacts.py::TestsFlextInfraCodegenCiMatrixArtifacts::test_ci_failure_upload_includes_its_hidden_report_paths
             tests/unit/docs/generator_tests.py::TestsFlextInfraDocsGenerator::test_public_top_level_modules_own_generated_module_pages
             tests/unit/codegen/test_codegen_conform.py::TestsFlextInfraCodegenBootstrap::test_first_plan_admits_only_new_declared_internal_root
-            tests/unit/codegen/test_codegen_conform.py::TestsFlextInfraCodegenBootstrap::test_new_project_is_complete_and_idempotent
-            tests/unit/codegen/test_codegen_conform.py::TestsFlextInfraCodegenBootstrap::test_new_project_runs_cli_and_generated_tests
+            tests/unit/workspace/test_environment_provenance.py::TestsFlextInfraWorkspaceEnvironmentProvenance::test_toolchain_identity_observes_native_installation_provenance
+            tests/unit/workspace/test_environment_provenance.py::TestsFlextInfraWorkspaceEnvironmentProvenance::test_toolchain_identity_excludes_editable_checkout_paths
             tests/unit/validate/pytest_runner_coverage_tests.py
             tests/unit/validate/pytest_worker_ceiling_tests.py::TestsFlextInfraPytestWorkerCeiling::test_project_budget_respects_declared_and_machine_capacity
             tests/unit/codemod/test_scan_artifact_store.py
@@ -391,6 +392,10 @@ jobs:
           set -- "$@" src/flext_infra/deps src/flext_infra/_utilities/native_tooling.py
           set -- "$@" src/flext_infra/docs src/flext_infra/_utilities/_docs src/flext_infra/_protocols/base.py
           set -- "$@" src/flext_infra/templates/project/base/tests src/flext_infra/templates/test_module_skeleton.py.j2
+          set -- "$@" src/flext_infra/templates/project/base/.github/workflows/_fragments/gate_receipt_globs.j2
+          set -- "$@" src/flext_infra/templates/project/base/.github/workflows/_fragments/gate_receipts_upload.j2
+          set -- "$@" src/flext_infra/templates/project/base/.github/workflows/ci.yml.j2
+          set -- "$@" src/flext_infra/workspace/environment_provenance.py uv.lock
           set -- "$@" src/flext_infra/_constants/refactor.py src/flext_infra/_utilities/refactor.py
           set -- "$@" src/flext_infra/codemod/_gates src/flext_infra/codemod/batch_gates.py
           set -- "$@" tests/fixtures/infra.py
@@ -403,6 +408,28 @@ jobs:
             if [ "$result" -ne 1 ]; then exit "$result"; fi
           fi
           make tests TESTS="$PYTEST_CONTRACTS"
+      - name: Verify generated standalone consumers
+        if: ${{ success() && github.event_name == 'pull_request' }}
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          CONSUMER_CONTRACTS: >-
+            tests/unit/codegen/test_codegen_conform.py::TestsFlextInfraCodegenBootstrap::test_new_project_is_complete_and_idempotent
+            tests/unit/codegen/test_codegen_conform.py::TestsFlextInfraCodegenBootstrap::test_new_project_runs_cli_and_generated_tests
+        run: |
+          set -f
+          set -- Makefile .envrc pyproject.toml uv.lock mise.lock .mise.toml .python-version
+          set -- "$@" .github/ci-custom-post-steps.yml config src/flext_infra
+          set -- "$@" tests/fixtures/infra.py tests/fixtures/provisioning.py tests/fixtures/workspace.py
+          set -- "$@" tests/_utilities ':(glob)tests/*.py' tests/unit/codegen/conform_support.py
+          for node in $CONSUMER_CONTRACTS; do set -- "$@" "${node%%::*}"; done
+          if git diff --quiet "$PR_BASE" HEAD -- "$@"; then
+            echo "Generated standalone consumers unchanged"
+            exit 0
+          else
+            result=$?
+            if [ "$result" -ne 1 ]; then exit "$result"; fi
+          fi
+          make tests TESTS="$CONSUMER_CONTRACTS"
       - name: Verify native protocol projection convergence
         if: ${{ success() && github.event_name == 'pull_request' }}
         timeout-minutes: 10
@@ -497,6 +524,16 @@ jobs:
             .reports/gates/**/original-receipt.json
             .reports/gates/**/check/**/*.sarif
             .reports/gates/**/check/**/*.md
+            .reports/tests/**/junit.xml
+            .reports/tests/**/run-context.json
+            .reports/tests/**/run-accounting.json
+            .reports/tests/**/selection-plan.json
+            .reports/tests/**/testmon-selection.json
+            .reports/tests/**/testmon-inventory.json
+            .reports/tests/**/selection-outcome.json
+            .reports/tests/**/suite-outcome.json
+            .reports/tests/**/cache-before.json
+            .reports/tests/**/cache-after.json
             .reports/codegen-plan.json
             .reports/codegen-publication.json
             .reports/codegen-publication/**/*.json
@@ -505,7 +542,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      # Preserve the declared gate receipts and the JUnit test receipt after
+      # Preserve the declared gate and structured pytest receipts after
       # the primary check or a custom step fails. Only these structured
       # receipts are archived, never the raw test report tree (logs, profiles,
       # coverage). A setup failure alone leaves no gate receipts and must not
@@ -520,6 +557,15 @@ jobs:
             .reports/gates/**/check/**/*.sarif
             .reports/gates/**/check/**/*.md
             .reports/tests/**/junit.xml
+            .reports/tests/**/run-context.json
+            .reports/tests/**/run-accounting.json
+            .reports/tests/**/selection-plan.json
+            .reports/tests/**/testmon-selection.json
+            .reports/tests/**/testmon-inventory.json
+            .reports/tests/**/selection-outcome.json
+            .reports/tests/**/suite-outcome.json
+            .reports/tests/**/cache-before.json
+            .reports/tests/**/cache-after.json
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 7
