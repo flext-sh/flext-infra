@@ -130,6 +130,10 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
             self,
         ) -> Sequence[FlextInfraProtocolsRopeRuntime.RopePyObject]: ...
 
+        def get_consistent_mro(
+            self,
+        ) -> Sequence[FlextInfraProtocolsRopeRuntime.RopePyObject] | None: ...
+
         def get_superclasses(
             self,
         ) -> Sequence[FlextInfraProtocolsRopeRuntime.RopePyObject]: ...

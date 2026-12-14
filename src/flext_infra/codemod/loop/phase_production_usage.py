@@ -156,10 +156,40 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
                     for line in range(node.lineno, node.end_lineno + 1):
                         self._cases[path, line] = (node.lineno, node.end_lineno, name)
 
+    def _derived_members(
+        self, module: p.Infra.RopeSourceModule, owner: ast.ClassDef
+    ) -> bool:
+        """Protect inherited dispatch and require a complete native hierarchy.
+
+        Returns:
+            Whether the subclass can expose ordinary local methods.
+
+        """
+        cls = module.get_scope().get_inner_scope_for_line(owner.lineno).pyobject
+        methods = {
+            node.name for node in owner.body
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        }
+        order = cls.get_consistent_mro() if isinstance(cls, p.Infra.RopeSourceClass) else None
+        if not order or len(order) == 1:
+            self._contracts.update(methods)
+            return False
+        for base in order[1:]:
+            if not isinstance(base, p.Infra.RopeSourceClass):
+                self._contracts.update(methods)
+                return False
+            declaration = base.get_ast()
+            inherited = base.get_scope().get_defined_names()
+            if declaration.decorator_list or declaration.keywords or "__init_subclass__" in inherited:
+                self._contracts.update(methods)
+                return False
+            self._contracts.update(methods.intersection(inherited))
+        return not (owner.keywords or owner.decorator_list)
+
     def _register_contracts(self, tree: ast.Module) -> None:
         """Protect structural interfaces and dynamic dispatch keys."""
         for part in ast.walk(tree):
-            if isinstance(part, ast.ClassDef) and part.bases:
+            if isinstance(part, ast.ClassDef) and part.bases and part not in tree.body:
                 self._contracts.update(
                     child.name
                     for child in part.body
@@ -189,6 +219,10 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
             and not (node.bases or node.keywords or node.decorator_list)
         ]
         self._collect_bindings(path, module)
+        self._suites[path].extend(
+            node for node in tree.body
+            if isinstance(node, ast.ClassDef) and node.bases and self._derived_members(module, node)
+        )
         finder = u.Infra.word_finder(module.source_code)
         for owner in (tree, *self._suites[path]):
             for node in owner.body:
