@@ -435,11 +435,13 @@ class FlextInfraUtilitiesImportLawLazy:
         self.publishers: dict[str, p.Infra.WorkspaceSnapshotSource] = {}
 
     @staticmethod
-    def _bootstrap(workspace: p.Infra.RopeWorkspaceDsl, paths: set[Path]) -> set[Path]:
+    def _bootstrap(
+        workspace: p.Infra.RopeWorkspaceDsl, paths: set[Path]
+    ) -> dict[Path, p.Cli.AtomicFileState]:
         runtime = _rope.FlextInfraUtilitiesRopeRuntime
         project = workspace.rope_project
         pending = [c.Infra.LAZY_BOOTSTRAP_MODULE]
-        protected: set[Path] = set()
+        protected: dict[Path, p.Cli.AtomicFileState] = {}
         while pending:
             name = pending.pop()
             resource = project.find_module(name)
@@ -452,8 +454,8 @@ class FlextInfraUtilitiesImportLawLazy:
                 package = name
             if path not in paths or path in protected:
                 continue
-            protected.add(path)
             entry = u.Infra.workspace_source(workspace.snapshot, path)
+            protected[path] = entry.state
             module = runtime.build_string_module(project, entry.text)
             imports = runtime.module_imports_for_pymodule(project, module)
             pending.extend(
@@ -470,8 +472,9 @@ class FlextInfraUtilitiesImportLawLazy:
             Direct and inherited states for atomic publication.
 
         """
-        states = list(self.inputs.values())
-        pending = [path, *self.inputs]
+        inputs = self.inputs | self.protected
+        states = list(inputs.values())
+        pending = [path, *inputs]
         seen: set[Path] = set()
         while pending:
             current = pending.pop()
