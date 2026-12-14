@@ -1,0 +1,151 @@
+{
+  "file_hash": "d1656110bbbd95613cd0291078be4754bf022fa66ecdfb56a07c17ec0ece47f7",
+  "config_hash": "83fde7c15928b42d8e662eeae4db383924803545426b5ccd068829929564d951",
+  "rules_hash": "44e626756e27238aa5c5d1bb36fc73e6e9493bca3b83046032917aa3e9f19512",
+  "version": "0.3.5",
+  "warnings": [
+    {
+      "message": "Table columns should be aligned",
+      "line": 10,
+      "column": 1,
+      "end_line": 10,
+      "end_column": 32,
+      "severity": "warning",
+      "fix": {
+        "range": {
+          "start": 138,
+          "end": 225
+        },
+        "replacement": "| Project               | Status | Findings |\n| --------------------- | -----: | -------: |\n| flext-infra-slowtests |   FAIL |        7 |\n"
+      },
+      "rule_name": "MD060"
+    },
+    {
+      "message": "Table columns should be aligned",
+      "line": 11,
+      "column": 1,
+      "end_line": 11,
+      "end_column": 18,
+      "severity": "warning",
+      "fix": {
+        "range": {
+          "start": 138,
+          "end": 225
+        },
+        "replacement": "| Project               | Status | Findings |\n| --------------------- | -----: | -------: |\n| flext-infra-slowtests |   FAIL |        7 |\n"
+      },
+      "rule_name": "MD060"
+    },
+    {
+      "message": "Table columns should be aligned",
+      "line": 12,
+      "column": 1,
+      "end_line": 12,
+      "end_column": 37,
+      "severity": "warning",
+      "fix": {
+        "range": {
+          "start": 138,
+          "end": 225
+        },
+        "replacement": "| Project               | Status | Findings |\n| --------------------- | -----: | -------: |\n| flext-infra-slowtests |   FAIL |        7 |\n"
+      },
+      "rule_name": "MD060"
+    },
+    {
+      "message": "Expected 1 blank line below heading",
+      "line": 16,
+      "column": 1,
+      "end_line": 16,
+      "end_column": 26,
+      "severity": "warning",
+      "fix": {
+        "range": {
+          "start": 264,
+          "end": 264
+        },
+        "replacement": "\n"
+      },
+      "rule_name": "MD022"
+    },
+    {
+      "message": "List should be preceded by blank line",
+      "line": 18,
+      "column": 1,
+      "end_line": 18,
+      "end_column": 24,
+      "severity": "warning",
+      "fix": {
+        "range": {
+          "start": 325,
+          "end": 325
+        },
+        "replacement": "\n"
+      },
+      "rule_name": "MD032"
+    },
+    {
+      "message": "Line length 98 exceeds 88 characters",
+      "line": 22,
+      "column": 89,
+      "end_line": 22,
+      "end_column": 99,
+      "severity": "warning",
+      "fix": null,
+      "rule_name": "MD013"
+    },
+    {
+      "message": "Line length 101 exceeds 88 characters",
+      "line": 23,
+      "column": 89,
+      "end_line": 23,
+      "end_column": 102,
+      "severity": "warning",
+      "fix": null,
+      "rule_name": "MD013"
+    },
+    {
+      "message": "Line length 101 exceeds 88 characters",
+      "line": 24,
+      "column": 89,
+      "end_line": 24,
+      "end_column": 102,
+      "severity": "warning",
+      "fix": null,
+      "rule_name": "MD013"
+    },
+    {
+      "message": "Line length 101 exceeds 88 characters",
+      "line": 25,
+      "column": 89,
+      "end_line": 25,
+      "end_column": 102,
+      "severity": "warning",
+      "fix": null,
+      "rule_name": "MD013"
+    },
+    {
+      "message": "Line length 101 exceeds 88 characters",
+      "line": 26,
+      "column": 89,
+      "end_line": 26,
+      "end_column": 102,
+      "severity": "warning",
+      "fix": null,
+      "rule_name": "MD013"
+    },
+    {
+      "message": "Line length 101 exceeds 88 characters",
+      "line": 27,
+      "column": 89,
+      "end_line": 27,
+      "end_column": 102,
+      "severity": "warning",
+      "fix": null,
+      "rule_name": "MD013"
+    }
+  ],
+  "source_path": "/home/marlonsc/flext/worktrees/flext-infra-slowtests/.reports/check/48045d1b-e211-4902-aa0e-455791b2a57b/check-report.md",
+  "dependency_fingerprint": null,
+  "timestamp": 1796134582
+}
