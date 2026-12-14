@@ -692,6 +692,7 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
             "member": (member),
             "text": (raw.decode(c.DEFAULT_ENCODING)),
         })
+        snapshot.import_edges.pop(path, None)
         snapshot.sources[path] = source
         return source
 
@@ -773,43 +774,24 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
     ) -> tuple[frozenset[str], frozenset[str]]:
         """Return the modules one source imports at runtime and only for typing.
 
-        An import under ``if TYPE_CHECKING:`` is a typing edge; every other
-        import, function-local ones included, is a runtime edge. ``from X
-        import Y`` imports ``X`` and ``X.Y``; relative imports resolve against
-        the importing package. Only statement nodes can hold an import.
+        Rope resolves aliases and distinguishes the typing branch from
+        runtime imports, including imports local to functions.
 
         Returns:
-            The runtime and the typing-only imported module names.
+            The runtime and exclusively static dependencies.
 
         """
+        module = cls.workspace_source(snapshot, path).module
         edges = snapshot.import_edges.get(path)
         if edges is not None:
             return edges
-        module = cls.workspace_source(snapshot, path).module
-        base = module if path.name == c.Infra.INIT_PY else module.rpartition(".")[0]
-        runtime: set[str] = set()
-        typing: set[str] = set()
-        pending: list[tuple[ast.AST, bool]] = [
-            (statement, False)
-            for statement in cls.workspace_module_tree(snapshot, path).body
-        ]
-        while pending:
-            node, typing_only = pending.pop()
-            if isinstance(node, c.Infra.AST_IMPORT_TYPES):
-                (typing if typing_only else runtime).update(
-                    cls._import_targets(node, base)
-                )
-                continue
-            if isinstance(node, ast.If) and cls._typing_guard(node.test):
-                pending.extend((child, True) for child in node.body)
-                pending.extend((child, typing_only) for child in node.orelse)
-                continue
-            pending.extend(
-                (child, typing_only)
-                for child in ast.iter_child_nodes(node)
-                if isinstance(child, ast.stmt | ast.excepthandler | ast.match_case)
-            )
-        edges = (frozenset(runtime), frozenset(typing - runtime))
+        package = module if path.name == c.Infra.INIT_PY else module.rpartition(".")[0]
+        engine = snapshot.engine
+        resource = engine.get_resource(
+            path.relative_to(Path(engine.root.real_path)).as_posix()
+        )
+        index = engine.get_pymodule(resource).get_source_binding_index()
+        edges = index.import_dependencies(package)
         snapshot.import_edges[path] = edges
         return edges
 
@@ -907,35 +889,6 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
         if path.name == c.Infra.INIT_PY or not package:
             return package
         return f"{package}.{path.stem}"
-
-    @staticmethod
-    def _typing_guard(test: ast.expr) -> bool:
-        """Report whether an ``if`` test is the typing-only guard.
-
-        Returns:
-            True for ``TYPE_CHECKING`` and ``typing.TYPE_CHECKING``.
-
-        """
-        return (
-            isinstance(test, ast.Name) and test.id == c.Infra.TYPING_GUARD_NAME
-        ) or (
-            isinstance(test, ast.Attribute) and test.attr == c.Infra.TYPING_GUARD_NAME
-        )
-
-    @staticmethod
-    def _import_targets(node: ast.Import | ast.ImportFrom, base: str) -> Sequence[str]:
-        """Return every module name one import statement can bind from.
-
-        Returns:
-            The candidate module names.
-
-        """
-        if isinstance(node, ast.Import):
-            return tuple(alias.name for alias in node.names)
-        parts = base.split(".") if base else []
-        anchor = ".".join(parts[: len(parts) - node.level + 1]) if node.level else ""
-        source = ".".join(part for part in (anchor, node.module or "") if part)
-        return (source, *(f"{source}.{alias.name}" for alias in node.names))
 
 
 __all__: list[str] = ["FlextInfraUtilitiesWorkspaceSnapshot"]

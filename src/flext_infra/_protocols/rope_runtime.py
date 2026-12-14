@@ -569,6 +569,10 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
 
         def group_attribute_receivers(self, lines: Sequence[int]) -> str: ...
 
+        def import_dependencies(
+            self, package: str
+        ) -> tuple[frozenset[str], frozenset[str]]: ...
+
         def name_references(
             self,
             name: str,
