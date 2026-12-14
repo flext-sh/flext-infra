@@ -83,6 +83,12 @@ class FlextInfraGitAttestationFixtures:
             ),
         )
         u.Tests.git_bootstrap(root, ("config", "user.signingkey", str(key_path)))
+        # The receipt binds the worktree tree: run output and key material stay out.
+        (root / ".gitignore").write_text(
+            f"{c.Infra.REPORTS_DIR_NAME}/\nsigning_key*\nallowed_signers\n"
+            "invocations.txt\n",
+            encoding="utf-8",
+        )
         (root / "tracked.txt").write_text("attested\n", encoding="utf-8")
         (root / "Makefile").write_text(
             f".PHONY: {c.Infra.VERB_CHECK}\n"
@@ -98,7 +104,7 @@ class FlextInfraGitAttestationFixtures:
         u.Tests.WorktreeFixture.write_python_project(root, "fixture")
         source = root / c.Infra.DEFAULT_SRC_DIR
         (source / "consumer.py").write_text("import os\n", encoding="utf-8")
-        # Resolver inputs remain untracked: execution proof binds their live bytes.
+        # Resolver inputs are committed: the receipt binds the worktree tree.
         context = FlextInfraGitAttestationFixtures._context(root)
         context.resolution_root.mkdir(parents=True, exist_ok=True)
         context.pyproject_path.write_bytes((root / c.PYPROJECT_FILENAME).read_bytes())
@@ -108,8 +114,10 @@ class FlextInfraGitAttestationFixtures:
                 m.Infra.GitPathsRequest(
                     repo_root=root,
                     paths=(
+                        ".gitignore",
                         "Makefile",
                         c.PYPROJECT_FILENAME,
+                        c.Infra.UV_LOCK_FILENAME,
                         "tracked.txt",
                         c.Infra.DEFAULT_SRC_DIR,
                     ),
@@ -358,7 +366,7 @@ class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
     def _capture_receipt(self, root: Path) -> p.Infra.GateCommandEvidence:
         captured = tm.ok(
             u.Infra.git_capture_gate(
-                m.Infra.GateCaptureRequest(repository_root=root),
+                m.Infra.GateCaptureRequest(repository_root=root, gates=c.Infra.LINT),
                 inputs=tm.ok(u.Infra.load_codegen_inputs(root)),
                 load_inputs=u.Infra.load_codegen_inputs,
                 read_runtime_identity=self._runtime_identity,
@@ -382,6 +390,7 @@ class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
             ),
         )
         evidence = self._capture_receipt(tmp_path)
+        u.Tests.git_bootstrap(tmp_path, ("add", "-A"))
         tm.ok(
             u.Infra.git_commit(
                 m.Infra.GitCommitRequest(repo_root=tmp_path, message="test: commit"),
@@ -391,17 +400,48 @@ class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
         tm.that(evidence.tree_sha, eq=committed)
         tm.that(evidence.after_tree_sha, eq=committed)
 
-    def test_unstaged_source_change_refuses_receipt(
+    def test_receipt_binds_converged_worktree_tree(
         self,
         tmp_path: Path,
         signed_repository_factory: Callable[[Path], Path],
     ) -> None:
-        """A change outside the index is not what the commit will contain."""
+        """A worktree rewrite after staging is the tree tested and committed."""
+        signed_repository_factory(tmp_path)
+        (tmp_path / "tracked.txt").write_text("staged\n", encoding="utf-8")
+        tm.ok(
+            u.Infra.git_add_paths(
+                m.Infra.GitPathsRequest(repo_root=tmp_path, paths=("tracked.txt",)),
+            ),
+        )
+        (tmp_path / "tracked.txt").write_text("converged\n", encoding="utf-8")
+        evidence = self._capture_receipt(tmp_path)
+        u.Tests.git_bootstrap(tmp_path, ("add", "-A"))
+        tm.ok(
+            u.Infra.git_commit(
+                m.Infra.GitCommitRequest(repo_root=tmp_path, message="test: converge"),
+            ),
+        )
+        committed = self._rev_parse(tmp_path, "HEAD^{tree}")
+        tm.that(evidence.tree_sha, eq=committed)
+        tm.that(evidence.after_tree_sha, eq=committed)
+        tm.that(evidence.dirty, eq=False)
+        tm.that(evidence.after_dirty, eq=False)
+
+    def test_unstaged_source_change_binds_worktree_tree(
+        self,
+        tmp_path: Path,
+        signed_repository_factory: Callable[[Path], Path],
+    ) -> None:
+        """An unstaged change is the tested tree; the commit tree mismatch refuses."""
         signed_repository_factory(tmp_path)
         (tmp_path / "tracked.txt").write_text("unstaged\n", encoding="utf-8")
         evidence = self._capture_receipt(tmp_path)
-        tm.that(evidence.dirty, eq=True)
-        tm.that(evidence.tree_sha, eq=self._rev_parse(tmp_path, "HEAD^{tree}"))
+        tm.that(evidence.dirty, eq=False)
+        tm.that(evidence.after_dirty, eq=False)
+        tm.that(evidence.tree_sha, eq=evidence.after_tree_sha)
+        tm.that(
+            evidence.tree_sha != self._rev_parse(tmp_path, "HEAD^{tree}"), truth=True
+        )
 
     @staticmethod
     @c.Tests.MARK.parametrize("literal_prefix", [None, "", "key::"])
@@ -795,8 +835,11 @@ class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
         tm.that(captured.issues, empty=True)
         evidence = m.Infra.GateCommandEvidence.model_validate_json(receipt.read_bytes())
         tm.that(evidence.scope, eq="workspace")
-        tm.that(evidence.dirty, eq=True)
-        tm.that(evidence.after_dirty, eq=True)
+        tm.that(evidence.dirty, eq=False)
+        tm.that(evidence.after_dirty, eq=False)
+        tm.that(
+            evidence.tree_sha != self._rev_parse(tmp_path, "HEAD^{tree}"), truth=True
+        )
         tm.that(evidence.repository is not None, eq=has_origin)
         tm.that(evidence.after_repository is not None, eq=has_origin)
         tm.that(evidence.process, eq=captured.process)
@@ -970,7 +1013,7 @@ class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
         )
         tm.ok(source.process.raw_return_code != 0)
         tm.that(source.native_outcome, eq=c.Infra.ToolOutcome.FINDINGS)
-        tm.that(source.dirty, eq=True)
+        tm.that(source.dirty, eq=False)
         tm.that(source.scope, eq="workspace")
         tm.ok(u.Infra.git_create_gate_attestation(request, self._context(tmp_path)))
         destination = tmp_path / c.Infra.REPORTS_DIR_NAME / "verified-proof.json"
@@ -1239,6 +1282,28 @@ class TestsFlextInfraGithubGateCandidateAdmission(FlextInfraGitAttestationFixtur
         tm.that(admitted.attested_head, eq=candidate.head_oid)
         tm.that(admitted.reasons, eq=())
 
+    def test_candidate_admission_refuses_a_dirty_candidate(
+        self,
+        tmp_path: Path,
+        signed_repository_factory: Callable[[Path], Path],
+    ) -> None:
+        """A dirty candidate is never admitted, even with a matching proof."""
+        signed_repository_factory(tmp_path)
+        request = self._request(tmp_path)
+        tm.ok(
+            u.Infra.git_create_gate_attestation(
+                request,
+                self._context(tmp_path),
+            )
+        )
+        candidate = self._candidate(tmp_path).model_copy(update={"dirty": True})
+        admitted = tm.ok(self._admit(tmp_path, request, candidate))
+        tm.that(admitted.eligible, eq=False)
+        tm.that(
+            admitted.reasons,
+            has="candidate has uncommitted WIP; admission requires clean",
+        )
+
     def test_candidate_admission_rejects_tree_mismatch(
         self,
         tmp_path: Path,
@@ -1370,6 +1435,14 @@ class TestsFlextInfraGithubTreeAttestation(FlextInfraGitAttestationFixtures):
     ) -> None:
         """Verification reads only the tag and its receipt blob."""
         allowed = signed_repository_factory(tmp_path)
+        consumer = tmp_path / c.Infra.DEFAULT_SRC_DIR / "consumer.py"
+        consumer.write_text("VALUE = 1\n", encoding="utf-8")
+        u.Tests.git_bootstrap(tmp_path, ("add", "-A"))
+        tm.ok(
+            u.Infra.git_commit(
+                m.Infra.GitCommitRequest(repo_root=tmp_path, message="test: clean"),
+            ),
+        )
         request = self._request(tmp_path)
         created = tm.ok(
             u.Infra.git_create_gate_attestation(request, self._context(tmp_path))
@@ -1381,6 +1454,110 @@ class TestsFlextInfraGithubTreeAttestation(FlextInfraGitAttestationFixtures):
 
         tm.that(proven.tree_sha, eq=self._rev_parse(tmp_path, "HEAD^{tree}"))
         tm.that([item.tag for item in proven.attestations], eq=[created.tag])
+
+    def _attest_capture(
+        self,
+        root: Path,
+        allowed: Path,
+        load_inputs: Callable[[Path], p.Result[p.Infra.CodegenInputs]],
+    ) -> m.Infra.GateCommandEvidence:
+        captured = tm.ok(
+            u.Infra.git_capture_gate(
+                m.Infra.GateCaptureRequest(repository_root=root, gates=c.Infra.LINT),
+                inputs=tm.ok(u.Infra.load_codegen_inputs(root)),
+                load_inputs=load_inputs,
+                read_runtime_identity=self._runtime_identity,
+            )
+        )
+        receipt = tm.not_none(captured.receipt)
+        evidence = m.Infra.GateCommandEvidence.model_validate_json(receipt.read_bytes())
+        tm.ok(
+            u.Infra.git_create_gate_attestation(
+                m.Infra.GateAttestationCreateRequest(
+                    workspace=str(root),
+                    signer="attester@example.test",
+                    gates=(c.Infra.VERB_CHECK,),
+                    receipt=receipt,
+                    allowed_signers=str(allowed),
+                    context_digest=evidence.context_digest,
+                    policy=evidence.policy,
+                    policy_digest=evidence.policy_digest,
+                ),
+                self._context(root),
+            )
+        )
+        return evidence
+
+    def test_gate_mutation_during_capture_refuses_the_proof(
+        self,
+        tmp_path: Path,
+        signed_repository_factory: Callable[[Path], Path],
+    ) -> None:
+        """A file rewritten while the gate runs makes the receipt unprovable."""
+        allowed = signed_repository_factory(tmp_path)
+
+        def mutate(root: Path) -> p.Result[p.Infra.CodegenInputs]:
+            (root / "tracked.txt").write_text("mutated\n", encoding="utf-8")
+            return u.Infra.load_codegen_inputs(root)
+
+        evidence = self._attest_capture(tmp_path, allowed, mutate)
+        tm.that(evidence.dirty, eq=False)
+        tm.that(evidence.after_dirty, eq=True)
+        tm.fail(self._verify_tree(tmp_path, allowed), has="dirty workspace")
+
+    @staticmethod
+    def test_submodule_edit_marks_the_capture_dirty(
+        tmp_path: Path,
+        signed_repository_factory: Callable[[Path], Path],
+    ) -> None:
+        """An edit inside a submodule is invisible to the tree yet dirties it."""
+        signed_repository_factory(tmp_path)
+        inner = tmp_path.with_name(tmp_path.name + "-inner")
+        inner.mkdir()
+        u.Tests.git_bootstrap(inner, ("init", "-b", c.Infra.GIT_MAIN))
+        for key, value in (
+            ("user.name", "Attestation Test"),
+            ("user.email", "attestation@example.test"),
+            ("commit.gpgsign", c.ParserBooleanToken.FALSE),
+        ):
+            u.Tests.git_bootstrap(inner, ("config", key, value))
+        (inner / "lib.txt").write_text("inner\n", encoding="utf-8")
+        u.Tests.git_bootstrap(inner, ("add", "-A"))
+        u.Tests.git_bootstrap(inner, ("commit", "-m", "inner"))
+        u.Tests.git_bootstrap(
+            tmp_path,
+            (
+                "-c",
+                "protocol.file.allow=always",
+                "submodule",
+                "add",
+                str(inner),
+                "vendor",
+            ),
+        )
+        u.Tests.git_bootstrap(tmp_path, ("add", "-A"))
+        tm.ok(
+            u.Infra.git_commit(
+                m.Infra.GitCommitRequest(repo_root=tmp_path, message="test: submodule"),
+            ),
+        )
+        inputs = tm.ok(u.Infra.load_codegen_inputs(tmp_path))
+
+        def begin() -> p.Infra.GateCaptureStart:
+            return u.Infra.git_begin_gate_capture(
+                m.Infra.GateCaptureBeginRequest(
+                    repository_root=tmp_path,
+                    gate=c.Infra.VERB_CHECK,
+                    command=("true",),
+                    runtime_identity="test",
+                    intent=m.Infra.GateExecutionIntent(requested_gates=("lint",)),
+                ),
+                inputs=inputs,
+            )
+
+        tm.that(begin().dirty, eq=False)
+        (tmp_path / "vendor" / "lib.txt").write_text("edited\n", encoding="utf-8")
+        tm.that(begin().dirty, eq=True)
 
     def test_a_new_tree_has_no_proof_until_its_gates_run(
         self,
