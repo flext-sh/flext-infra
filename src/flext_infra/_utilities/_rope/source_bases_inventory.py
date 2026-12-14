@@ -53,6 +53,7 @@ class FlextInfraUtilitiesRopeSourceBasesInventory:
             "provider": (provider),
             "package": (package),
             "required_line": (request.required_line),
+            "required_base_line": (request.required_base_line),
             "allow_conditional": (request.allow_conditional),
             "source_owned": (request.project.source_owned(request.path)),
             "definitions": (definitions),

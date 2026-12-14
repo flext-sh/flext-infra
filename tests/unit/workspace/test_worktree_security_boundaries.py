@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra import FlextInfraWorktreeService
 from tests import c, m, p, tm, u
 
@@ -48,8 +49,10 @@ class TestsFlextInfraWorktreeSecurityBoundaries:
             apply_changes=True,
         ).execute()
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("base", ["--help", "-C", "--upload-pack=payload"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "base", ["--help", "-C", "--upload-pack=payload"]
+    )
     def test_option_like_base_fails_before_lane_mutation(
         self,
         tmp_path: Path,
@@ -70,7 +73,7 @@ class TestsFlextInfraWorktreeSecurityBoundaries:
             eq=1,
         )
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_unresolved_base_fails_before_lane_mutation(self, tmp_path: Path) -> None:
         """An unresolvable base is refused before any lane effect.
 
@@ -85,8 +88,8 @@ class TestsFlextInfraWorktreeSecurityBoundaries:
             reason="cannot resolve worktree base: missing/base",
         )
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("entry", "reason"),
         [
             ("epic", "epic lane worktree is a symlink"),
@@ -130,8 +133,8 @@ class TestsFlextInfraWorktreeSecurityBoundaries:
             if epic.is_symlink():
                 epic.unlink()
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("epic", "reason"),
         [
             ("unregistered", "registered epic lane is required"),

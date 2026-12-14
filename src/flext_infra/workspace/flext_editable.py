@@ -599,7 +599,9 @@ class FlextInfraWorkspaceFlextEditable:
             if elected.failure:
                 return r[Mapping[str, Path]].from_failure(elected)
             if elected.value.distributions != selection.distributions:
-                return r[Mapping[str, Path]].fail("editable selection changed since setup")
+                return r[Mapping[str, Path]].fail(
+                    "editable selection changed since setup"
+                )
             pending = cls._pending_sources(
                 runtime_root, selection, candidate_environment=environment
             )
@@ -607,7 +609,8 @@ class FlextInfraWorkspaceFlextEditable:
                 return r[Mapping[str, Path]].from_failure(pending)
             if pending.value:
                 return r[Mapping[str, Path]].fail(
-                    "editable origins differ from setup: " + ", ".join(sorted(pending.value))
+                    "editable origins differ from setup: "
+                    + ", ".join(sorted(pending.value))
                 )
         return r[Mapping[str, Path]].ok(selection.distributions)
 

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra import config
 from tests import c, m, tm, u
 
@@ -16,8 +17,8 @@ class TestsFlextInfraRepositoryDeclarationDelta:
     """Preserve own declarations without projecting another repository's facts."""
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("field", "value"),
         [
             ("class_stem", "bad-name"),
@@ -40,12 +41,14 @@ class TestsFlextInfraRepositoryDeclarationDelta:
         payload = u.Tests.project_spec("identity-project").model_dump()
         payload[field] = value
 
-        with u.Tests.raises(ValueError, match="project declaration requires a Python"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="project declaration requires a Python"
+        ):
             m.Infra.ProjectSpec.model_validate(payload)
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("field", "value"),
         [
             ("class_stem", "ProjectClass"),
@@ -69,7 +72,7 @@ class TestsFlextInfraRepositoryDeclarationDelta:
         tm.that(project.model_dump()[field], eq=value)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_governance_profiles_retain_their_canonical_enum_identity(
         tmp_path: Path,
     ) -> None:
@@ -99,8 +102,8 @@ class TestsFlextInfraRepositoryDeclarationDelta:
                     tm.ok(declaration.codegen is codegen)
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("read_only", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("read_only", [False, True])
     def test_own_declarations_survive_public_model_roundtrip(
         tmp_path: Path,
         *,
@@ -144,7 +147,7 @@ class TestsFlextInfraRepositoryDeclarationDelta:
         tm.that(portable.read_only, eq=read_only)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_own_policy_overlay_never_poisons_the_project_metadata(
         tmp_path: Path,
     ) -> None:
@@ -180,7 +183,7 @@ class TestsFlextInfraRepositoryDeclarationDelta:
         tm.ok(declaration.ci_enabled)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_foreign_members_do_not_change_own_declaration(
         tmp_path: Path,
     ) -> None:

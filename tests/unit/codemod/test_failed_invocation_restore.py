@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra import FlextInfraCli
 from flext_infra.codemod import FlextInfraCodemodAstScan, FlextInfraCodemodSemanticApply
 from flext_infra.transformers import FlextInfraTransformersSemantic
@@ -18,8 +19,8 @@ class TestsFlextInfraFailedInvocationProgress:
     """Failures preserve accepted progress and newer independent source states."""
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("copies", [1, 2])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("copies", [1, 2])
     def test_selected_apply_preserves_authenticated_module_absence(
         mod_workspace: Path, capsys: t.Tests.CaptureFixture[str], copies: int
     ) -> None:
@@ -52,8 +53,10 @@ class TestsFlextInfraFailedInvocationProgress:
         tm.that(console, has="mechanical fixed point verified")
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.usefixtures("codemod_rule_plan_runtime")
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures(
+        "codemod_rule_plan_runtime"
+    )
     def test_rule_plan_elects_two_exact_ids_without_prefix_matches(
         mod_workspace: Path,
     ) -> None:
@@ -83,9 +86,11 @@ class TestsFlextInfraFailedInvocationProgress:
             tm.that(neighbour in elected, eq=False)
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.usefixtures("codemod_rule_plan_runtime")
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures(
+        "codemod_rule_plan_runtime"
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("selection", "diagnostic"),
         [
             ("missing-rule-id", "unknown codemod rule IDs"),
@@ -129,8 +134,8 @@ class TestsFlextInfraFailedInvocationProgress:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("apply", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("apply", [False, True])
     def test_default_ast_scan_and_apply_reject_warning_findings_without_fix(
         mod_workspace: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -181,7 +186,7 @@ class TestsFlextInfraFailedInvocationProgress:
         tm.that(sample.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_failed_mechanical_cycle_retains_accepted_rewrite(
         mod_workspace: Path,
     ) -> None:
@@ -216,7 +221,7 @@ class TestsFlextInfraFailedInvocationProgress:
         tm.that(retained, has="value = list()")
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_failed_publication_preserves_progress_and_newer_source(
         mod_workspace: Path,
     ) -> None:
@@ -273,7 +278,7 @@ class TestsFlextInfraFailedInvocationProgress:
         tm.that(unrelated.read_text(encoding="utf-8"), eq=newer)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_formatter_exception_preserves_preexisting_accepted_progress(
         mod_workspace: Path,
     ) -> None:
@@ -287,7 +292,7 @@ class TestsFlextInfraFailedInvocationProgress:
 
         # A broken candidate is a caller defect the formatter preflight
         # raises as SyntaxError (FlextInfraUtilitiesProtectedEditLinting).
-        with u.Tests.raises(SyntaxError):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(SyntaxError):
             FlextInfraCodemodSemanticApply.publish_planned_edits(
                 mod_workspace,
                 (

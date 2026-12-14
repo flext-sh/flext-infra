@@ -9,6 +9,7 @@ from __future__ import annotations
 from contextlib import closing
 from pathlib import Path
 
+import flext_infra
 from tests import c, m, tm, u
 
 
@@ -16,57 +17,65 @@ class TestsFlextInfraSourceMemberResolver:
     """A bound source resolver retains its capture across member and C3 queries."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("statement", "accepted"),
         [
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "receiver.install_lazy_exports = False\n",
                 True,
                 id="unrelated-module-homonym",
             ),
-            u.Tests.param("receiver.flag = False\n", True, id="module-data-member"),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
+                "receiver.flag = False\n", True, id="module-data-member"
+            ),
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "receiver.new_hook = foreign.hook\n",
                 True,
                 id="module-function-value",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "receiver.flag = False\nreceiver = foreign.Published\n",
                 True,
                 id="receiver-rebound-after-value-store",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "replacement = False\nreceiver.flag = replacement\n"
                 "replacement = foreign.Published\n",
                 True,
                 id="value-rebound-after-store",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "import lazy_provider\nreceiver = lazy_provider\n"
                 "receiver.independent_value = False\n",
                 True,
                 id="independent-member-of-lazy-package",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "receiver.Published = False\n", False, id="class-destination"
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "receiver.new_member = foreign.Published\n",
                 False,
                 id="class-value",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "receiver.child_module = False\n", False, id="module-destination"
             ),
-            u.Tests.param("receiver.flag = foreign\n", False, id="module-value"),
-            u.Tests.param("receiver.opaque = False\n", False, id="unknown-destination"),
-            u.Tests.param("receiver.flag = missing_value\n", False, id="unknown-value"),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
+                "receiver.flag = foreign\n", False, id="module-value"
+            ),
+            flext_infra.FlextInfraTestRunner.nodes.param(
+                "receiver.opaque = False\n", False, id="unknown-destination"
+            ),
+            flext_infra.FlextInfraTestRunner.nodes.param(
+                "receiver.flag = missing_value\n", False, id="unknown-value"
+            ),
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "replacement = False\nreceiver.flag = replacement[0]\n",
                 False,
                 id="indexed-boolean-is-not-a-value-reference",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 (
                     "replacement = False\nindexed = replacement[0]\n"
                     "receiver.flag = indexed\n"
@@ -74,24 +83,24 @@ class TestsFlextInfraSourceMemberResolver:
                 False,
                 id="indexed-boolean-alias-is-not-a-value-reference",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "receiver.Published = False\nreceiver = 1\n",
                 False,
                 id="receiver-rebound-after-class-store",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "replacement = foreign.Published\nreceiver.flag = replacement\n"
                 "replacement = False\n",
                 False,
                 id="class-value-rebound-after-store",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "import lazy_provider\nreceiver = lazy_provider\n"
                 "receiver.LazyClass = False\n",
                 False,
                 id="lazy-class-destination",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "import dynamic_provider\nreceiver = dynamic_provider\n"
                 "receiver.unresolved = False\n",
                 False,
@@ -156,7 +165,7 @@ class TestsFlextInfraSourceMemberResolver:
                     resolver(reference).get_object() is declared.get_object(), eq=True
                 )
             else:
-                with u.Tests.raises(
+                with flext_infra.FlextInfraTestRunner.nodes.raises(
                     ValueError,
                     match="Unsupported class binding mutation in mutation_owner",
                 ):
@@ -186,6 +195,115 @@ class TestsFlextInfraSourceMemberResolver:
             )
 
     @staticmethod
+    def test_external_bases_are_resolved_only_for_requested_lineages(
+        tmp_path: Path, installed_dependency_path: Path
+    ) -> None:
+        """Keep final publications and inherited bindings without unrelated bases."""
+        (installed_dependency_path / "selective_provider.py").write_text(
+            "class Parent:\n"
+            "    def inherited(self):\n        return 'native'\n"
+            "class Replacement:\n    pass\n"
+            "BaseAlias = Parent\n"
+            "class Published(BaseAlias):\n    pass\n"
+            "class Unrelated(unknown_base()):\n    pass\n"
+            "BaseAlias = Replacement\n"
+            "Published.Child = Replacement\n"
+            "Alias = Published\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        root = tmp_path / "consumer"
+        root.mkdir()
+        with closing(u.Infra.init_rope_project(root)) as project:
+            resolver = u.Infra.source_member_resolver(project, sources={})
+            module = u.Infra.require_semantic_module(
+                project.get_module("selective_provider")
+            )
+            published = resolver(
+                m.Infra.SourceClassReference(
+                    target="selective_provider",
+                    attributes=("Alias", "Child"),
+                    qualified_base="selective_provider.Alias.Child",
+                )
+            )
+            tm.that(
+                published.get_object()
+                is module.get_attributes()["Replacement"].get_object(),
+                eq=True,
+            )
+            inherited = resolver("selective_provider.Alias.inherited")
+            parent = module.get_attributes()["Parent"].get_object()
+            tm.that(
+                inherited.get_object()
+                is parent.get_attributes()["inherited"].get_object(),
+                eq=True,
+            )
+            with flext_infra.FlextInfraTestRunner.nodes.raises(
+                TypeError, match=r"selective_provider.*unknown_base"
+            ):
+                resolver(
+                    m.Infra.SourceClassReference(
+                        target="selective_provider",
+                        attributes=("Unrelated",),
+                        qualified_base="selective_provider.Unrelated",
+                    )
+                )
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "factory", ["TypedDict", "NamedTuple"]
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "declaration",
+        [
+            flext_infra.FlextInfraTestRunner.nodes.param(
+                ("", "Record(Factory)"), id="plain"
+            ),
+            flext_infra.FlextInfraTestRunner.nodes.param(
+                (
+                    "from typing import Generic, TypeVar\nT = TypeVar('T')\n",
+                    "Record(Factory, Generic[T])",
+                ),
+                id="subscribed-generic",
+            ),
+            flext_infra.FlextInfraTestRunner.nodes.param(
+                ("", "Record[T](Factory)"), id="pep695"
+            ),
+        ],
+    )
+    def test_external_constructed_bases_keep_the_declaring_class(
+        tmp_path: Path,
+        installed_dependency_path: Path,
+        factory: str,
+        declaration: tuple[str, str],
+    ) -> None:
+        """Native typing factories retain their established source identity."""
+        imports, header = declaration
+        (installed_dependency_path / "factory_provider.py").write_text(
+            f"from typing import {factory} as Factory\n"
+            f"{imports}class {header}:\n    value: str\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        root = tmp_path / "consumer"
+        root.mkdir()
+        with closing(u.Infra.init_rope_project(root)) as project:
+            binding = u.Infra.source_member_binding(
+                project,
+                m.Infra.SourceClassReference(
+                    target="factory_provider",
+                    attributes=("Record",),
+                    qualified_base="factory_provider.Record",
+                ),
+            )
+            declared = u.Infra.require_semantic_module(
+                project.get_module("factory_provider")
+            ).get_attributes()["Record"]
+            tm.that(binding.get_object() is declared.get_object(), eq=True)
+            tm.that(
+                binding.get_definition_location(),
+                eq=declared.get_definition_location(),
+            )
+
+    @staticmethod
     def test_unresolved_external_binding_cannot_reuse_an_earlier_import(
         tmp_path: Path, installed_dependency_path: Path
     ) -> None:
@@ -196,7 +314,7 @@ class TestsFlextInfraSourceMemberResolver:
         )
         with (
             closing(u.Infra.init_rope_project(tmp_path)) as project,
-            u.Tests.raises(
+            flext_infra.FlextInfraTestRunner.nodes.raises(
                 ValueError,
                 match=(
                     r"Unresolved declared provider base: "
@@ -273,7 +391,7 @@ class TestsFlextInfraSourceMemberResolver:
                 resolver.class_reaches((child,), (base,)),
                 eq=(frozenset({base.qualified_base}),),
             )
-            with u.Tests.raises(
+            with flext_infra.FlextInfraTestRunner.nodes.raises(
                 ValueError, match=r"Unresolved planned base: resolver_port\.Missing"
             ):
                 resolver.class_reaches((child,), (missing,))
@@ -297,7 +415,7 @@ class TestsFlextInfraSourceMemberResolver:
                     project,
                     sources=dict.fromkeys(order, (source, content)),
                 )
-                with u.Tests.raises(
+                with flext_infra.FlextInfraTestRunner.nodes.raises(
                     ValueError, match="Ambiguous captured source owner:"
                 ) as failure:
                     ambiguous(child)

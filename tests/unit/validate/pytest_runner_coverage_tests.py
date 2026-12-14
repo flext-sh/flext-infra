@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from tests import c, config, m, tm, u
 
 
@@ -15,7 +16,7 @@ class TestsFlextInfraPytestRunnerCoverage:
     """Exercise the real coverage pass and its published accounting."""
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_coverage_verb_publishes_artifact_without_testmon(
         cached_runner_project: Path,
     ) -> None:
@@ -72,11 +73,14 @@ class TestsFlextInfraPytestRunnerCoverage:
         # The same generated branch policy remains compatible with incremental
         # Testmon: its recorder disables configuration and pytest-cov is absent.
         incremental = u.Tests.PytestRunner.runner_for(cached_runner_project)
-        tm.that(tm.ok(incremental.execute()), eq=c.Tests.ExitCode.OK.value)
+        tm.that(
+            tm.ok(incremental.execute()),
+            eq=flext_infra.FlextInfraTestRunner.nodes.ExitCode.OK.value,
+        )
         tm.ok(tm.not_none(incremental.testmon_db).is_file())
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_failed_coverage_suite_preserves_original_failure_and_accounting(
         cached_runner_project: Path,
     ) -> None:

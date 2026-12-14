@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra.codemod import FlextInfraCodemodSnapshotReconciler
 from tests import c, tm, u
 
@@ -16,8 +17,10 @@ class TestsFlextInfraSnapshotDocuments:
     """Every declared document contributes its cases to the same owner."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize("empty_stream", [None, "", "# no documents\n"])
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "empty_stream", [None, "", "# no documents\n"]
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("block_header", "padding", "second_case"),
         [
             ("|", "", "second_case\n"),
@@ -25,7 +28,7 @@ class TestsFlextInfraSnapshotDocuments:
             ("|+", "\n", "second_case\n\n"),
         ],
     )
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_all_documents_and_repeated_ids_contribute_snapshot_cases(
         tmp_path: Path,
         empty_stream: str | None,
@@ -93,7 +96,9 @@ class TestsFlextInfraSnapshotDocuments:
                 )
             )
         if empty_stream is not None:
-            with u.Tests.raises(TypeError, match="empty ast-grep rule-test"):
+            with flext_infra.FlextInfraTestRunner.nodes.raises(
+                TypeError, match="empty ast-grep rule-test"
+            ):
                 FlextInfraCodemodSnapshotReconciler.stale_snapshots(
                     tmp_path,
                 )

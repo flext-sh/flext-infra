@@ -676,8 +676,14 @@ class FlextInfraProtocolsRope:
             ...
 
         @property
-        def bases(self) -> tuple[FlextInfraProtocolsRope.SourceClassReference, ...]:
-            """Ordered base references of the declaration."""
+        def bases(
+            self,
+        ) -> tuple[FlextInfraProtocolsRope.SourceClassReference, ...] | None:
+            """Structural member projected from the owning model.
+
+            Ordered base references, or None until the external declaration is
+            requested.
+            """
             ...
 
         @property
@@ -709,6 +715,15 @@ class FlextInfraProtocolsRope:
         @property
         def required_line(self) -> int | None:
             """Index only bindings visible at this line when set."""
+            ...
+
+        @property
+        def required_base_line(self) -> int | None:
+            """Structural member projected from the owning model.
+
+            Materialize external bases at this declaration line without restricting
+            completed namespace visibility.
+            """
             ...
 
         @property
@@ -766,6 +781,15 @@ class FlextInfraProtocolsRope:
         @property
         def required_line(self) -> int | None:
             """Index only bindings visible at this line when set."""
+            ...
+
+        @property
+        def required_base_line(self) -> int | None:
+            """Structural member projected from the owning model.
+
+            Materialize external bases at this declaration line without restricting
+            completed namespace visibility.
+            """
             ...
 
         @property

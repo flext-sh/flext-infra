@@ -1,5 +1,13 @@
 id: ban-pass-through-wrapper
 snapshots:
+  "async def delegated(left: int, right: int) -> int:\n    return await owner(left, right)\n":
+    labels:
+    - source: |-
+        async def delegated(left: int, right: int) -> int:
+            return await owner(left, right)
+      style: primary
+      start: 0
+      end: 86
   "async def delegated(value: str) -> str:\n    return await owner(value)\n":
     labels:
     - source: |-
@@ -8,6 +16,14 @@ snapshots:
       style: primary
       start: 0
       end: 69
+  "def delegated(left: int, right: int) -> int:\n    return owner(left, right)\n":
+    labels:
+    - source: |-
+        def delegated(left: int, right: int) -> int:
+            return owner(left, right)
+      style: primary
+      start: 0
+      end: 74
   "def delegated(value: str) -> str:\n    return owner(value)\n":
     labels:
     - source: |-
@@ -16,3 +32,11 @@ snapshots:
       style: primary
       start: 0
       end: 57
+  "from functools import cache\n@cache\ndef outer(value):\n    def delegated(inner: int) -> int:\n        return owner(inner)\n    return delegated(value)\n":
+    labels:
+    - source: |-
+        def delegated(inner: int) -> int:
+                return owner(inner)
+      style: primary
+      start: 57
+      end: 118
