@@ -62,7 +62,7 @@ class FlextInfraUtilitiesProjectDiscovery(
         repository_root: Path,
         *,
         scan_dirs: frozenset[str] | None = None,
-        source_project: p.Infra.RopeProject | None = None,
+        source_project: p.Infra.SourceReader | None = None,
     ) -> Sequence[Path]:
         """Discover all project directories under repository root.
 
@@ -119,7 +119,7 @@ class FlextInfraUtilitiesProjectDiscovery(
         cls,
         repository_root: Path,
         *,
-        source_project: p.Infra.RopeProject | None = None,
+        source_project: p.Infra.SourceReader | None = None,
     ) -> Sequence[Path]:
         """Return every Python project this repository's Rope workspace owns.
 
@@ -207,7 +207,7 @@ class FlextInfraUtilitiesProjectDiscovery(
         *,
         source_files: Sequence[Path] | None = None,
         refactor_config: p.Infra.RefactorConfigSpec | None = None,
-        source_project: p.Infra.RopeProject | None = None,
+        source_project: p.Infra.SourceReader | None = None,
     ) -> Sequence[str]:
         """Return one repository's Python sources and owned stub-policy paths.
 
@@ -275,7 +275,7 @@ class FlextInfraUtilitiesProjectDiscovery(
         *,
         workspace_excluded_top_dirs: frozenset[str],
         skip_dirs: frozenset[str] | None = None,
-        source_project: p.Infra.RopeProject | None = None,
+        source_project: p.Infra.SourceReader | None = None,
     ) -> Sequence[str]:
         """Return owned top-level directories containing active Python sources.
 
@@ -369,7 +369,7 @@ class FlextInfraUtilitiesProjectDiscovery(
         project_dir: Path,
         *,
         workspace_excluded_top_dirs: frozenset[str],
-        source_project: p.Infra.RopeProject | None = None,
+        source_project: p.Infra.SourceReader | None = None,
     ) -> Sequence[str]:
         """Return owned Python directories and standalone root modules.
 
@@ -434,7 +434,7 @@ class FlextInfraUtilitiesProjectDiscovery(
         project_root: Path,
         name: str,
         *,
-        source_project: p.Infra.RopeProject | None = None,
+        source_project: p.Infra.SourceReader | None = None,
     ) -> bool:
         """Return whether a direct child folder of a project root is a namespace.
 
@@ -498,13 +498,36 @@ class FlextInfraUtilitiesProjectDiscovery(
             raise ValueError(message)
         return name
 
+    @staticmethod
+    def is_generated_init_stub(
+        file_path: Path,
+        *,
+        source_project: p.Infra.SourceReader | None = None,
+    ) -> bool:
+        """Return whether ``file_path`` is a codegen-owned package stub.
+
+        Returns:
+            Whether ``file_path`` is a codegen-owned package stub.
+
+        """
+        if file_path.name != c.Infra.INIT_PYI:
+            return False
+        source = (
+            file_path.read_text(encoding=c.DEFAULT_ENCODING)
+            if source_project is None
+            else source_project.source_text(file_path)
+        )
+        return source.startswith(
+            c.Infra.AUTOGEN_MARKER,
+        )
+
     @classmethod
     def module_name_for_file(
         cls,
         file_path: Path,
         *,
         project_root: Path,
-        source_project: p.Infra.RopeProject | None = None,
+        source_project: p.Infra.SourceReader | None = None,
     ) -> str:
         """Return a file's complete declared import identity.
 
@@ -563,7 +586,7 @@ class FlextInfraUtilitiesProjectDiscovery(
         package_dir: Path,
         *,
         project_root: Path,
-        source_project: p.Infra.RopeProject | None = None,
+        source_project: p.Infra.SourceReader | None = None,
     ) -> str:
         """Return the import package a directory declares inside a project.
 
@@ -605,7 +628,7 @@ class FlextInfraUtilitiesProjectDiscovery(
         project_dir: Path,
         *,
         workspace_excluded_top_dirs: frozenset[str],
-        source_project: p.Infra.RopeProject | None = None,
+        source_project: p.Infra.SourceReader | None = None,
         owned_path_admission: bool = False,
     ) -> Sequence[Path]:
         """Enumerate sources once without crossing project or artifact boundaries.
@@ -684,7 +707,7 @@ class FlextInfraUtilitiesProjectDiscovery(
         skip_dirs: frozenset[str],
         *,
         excluded_paths: frozenset[Path] = frozenset(),
-        source_project: p.Infra.RopeProject | None = None,
+        source_project: p.Infra.SourceReader | None = None,
         owned_path_admission: bool = False,
     ) -> Iterator[Path]:
         """Yield sources while pruning hidden, ignored, and nested repository trees.
@@ -832,7 +855,7 @@ class FlextInfraUtilitiesProjectDiscovery(
     @staticmethod
     def _source_file_admitted(
         path: Path,
-        source_project: p.Infra.RopeProject | None,
+        source_project: p.Infra.SourceReader | None,
         *,
         owned_stub: bool,
     ) -> bool:
@@ -853,7 +876,7 @@ class FlextInfraUtilitiesProjectDiscovery(
         project_dir: Path,
         source: Path,
         *,
-        source_project: p.Infra.RopeProject | None = None,
+        source_project: p.Infra.SourceReader | None = None,
     ) -> bool:
         """Return whether a source resolves inside this project's own boundary.
 
@@ -907,7 +930,7 @@ class FlextInfraUtilitiesProjectDiscovery(
         cls,
         repository_root: Path,
         *,
-        source_project: p.Infra.RopeProject | None = None,
+        source_project: p.Infra.SourceReader | None = None,
     ) -> Sequence[Path]:
         """Return the repositories a verb run at ``repository_root`` governs.
 
