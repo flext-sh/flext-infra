@@ -4851,7 +4851,8 @@ from the committed tree. The commit hook runs `check-primary` and `tests-primary
 one commit records one receipt per gate (ADR-038 decision 7, attestation amendment
 2026-12-04). Infra produces receipts only: signing, tag publication, verification and
 admission belong to the attestation signer named by ADR-037, which reads these
-receipts; the existing `workspace` attestation routes move there. Verifying a setup proof never provisions a fresh runner.
+receipts; the existing `workspace` attestation routes move there. Verifying a setup
+proof never provisions a fresh runner.
 
 Capture receives the selected repository's full `CodegenInputs` through the canonical
 layer loader. Its policy and report directory come from that typed target specification.

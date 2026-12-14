@@ -38,6 +38,36 @@ class FlextInfraConstantsGit:
     "Fingerprint input standing for HEAD when the current branch has no commit."
     GIT_REF_MISSING_EXIT_CODE: ClassVar[int] = 2
     "The documented git show-ref --exists result for an absent reference."
+    GIT_NO_REPOSITORY_DIAGNOSTICS: ClassVar[tuple[str, ...]] = (
+        "fatal: not a git repository (or any of the parent directories)",
+        "fatal: not a git repository (or any parent up to mount point",
+    )
+    "Discovery reached a ceiling or a filesystem boundary without a repository."
+    GIT_CEILING_DIRECTORIES_ENV: ClassVar[str] = "GIT_CEILING_DIRECTORIES"
+    "Directories Git discovery never ascends into."
+    GIT_LOCAL_ENV_KEYS: ClassVar[tuple[str, ...]] = (
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        "GIT_CONFIG",
+        "GIT_CONFIG_PARAMETERS",
+        "GIT_CONFIG_COUNT",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_IMPLICIT_WORK_TREE",
+        "GIT_GRAFT_FILE",
+        "GIT_INDEX_FILE",
+        "GIT_NO_REPLACE_OBJECTS",
+        "GIT_REPLACE_REF_BASE",
+        "GIT_PREFIX",
+        "GIT_SHALLOW_FILE",
+        "GIT_COMMON_DIR",
+    )
+    "Repository-local variables (`git rev-parse --local-env-vars`) hooks inherit."
+    GIT_DIAGNOSTIC_LOCALE_ENV: ClassVar[Mapping[str, str]] = MappingProxyType({
+        "LANGUAGE": "C",
+        "LC_ALL": "C",
+    })
+    "Untranslated Git diagnostics, so matched messages never depend on the caller."
 
     @unique
     class GateAttestationSchema(StrEnum):
