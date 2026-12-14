@@ -273,7 +273,11 @@ class FlextInfraStagedPackage:
                 partial(cls._materialize_one, path, content, mode)
                 for path, content, mode in writes
             ),
-            max_workers=min(len(writes), settings.cli_pipeline_max_workers),
+            max_workers=min(
+                len(writes),
+                settings.cli_pipeline_max_workers,
+                c.Infra.PARALLEL_WORKER_CAP,
+            ),
         )
         for outcome in outcomes:
             if outcome.failure:

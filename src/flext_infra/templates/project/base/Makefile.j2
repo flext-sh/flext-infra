@@ -123,8 +123,8 @@ endif
 export PYTHON_CPU_COUNT := $(ADMISSION_MAX_PROCESSES)
 override SHELL := $(ADMISSION_SYSTEMD_RUN)
 # --slice-inherit nests each recipe scope inside the caller's slice, so a
-# runner's outer cgroup still bounds it (inner <= outer; operator order
-# 2026-12-05, host load fix).
+# runner's outer cgroup still bounds it. Operator order 2026-12-05 (host
+# load: 2 CPU / 8 GB per run, parallelism <= 4).
 override .SHELLFLAGS := --user --scope --slice-inherit --quiet --collect --expand-environment=no -p CPUWeight=idle -p IOWeight=1 -p MemoryMax=$(ADMISSION_MEMORY_LIMIT_BYTES) -p CPUQuota=$(ADMISSION_MAX_PROCESSES)00% -- /bin/sh -c
 endif
 # End SECTION: host admission

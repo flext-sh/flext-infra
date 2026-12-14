@@ -246,8 +246,8 @@ class TestsFlextInfraCiIntegrationBranchTriggers:
         commit_steps = tuple(
             step for step in codegen.make.workflow if "pre_commit" in step.contexts
         )
-        # ADR-038 decision 7 (attestation amendment 2026-12-04): the commit hook
-        # provisions, checks and tests the index tree it is about to commit.
+        # ADR-038 decision 7 requires check and tests on the index tree.
+        # The setup row is conditional on setup inputs.
         tm.that(
             tuple(step.verb for step in commit_steps),
             eq=(c.Infra.VERB_SETUP, c.Infra.VERB_CHECK, c.Infra.VERB_TEST),

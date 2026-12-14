@@ -145,6 +145,8 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
     # Memory one concurrent read-only gate may need for a whole-program
     # analysis; the host's physical memory divided by it caps gate concurrency.
     GATE_MEMORY_RESERVATION_BYTES: ClassVar[int] = 6 * 1024 * 1024 * 1024
+    PARALLEL_WORKER_CAP: ClassVar[int] = 4
+    """Operator ceiling for concurrent workers (order 2026-12-05)."""
     TIMEOUT_COMMAND: ClassVar[str] = "timeout"
     TIMEOUT_KILL_AFTER_SECONDS: ClassVar[int] = 5
 

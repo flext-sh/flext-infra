@@ -9,6 +9,8 @@ from __future__ import annotations
 from importlib.util import cache_from_source
 from pathlib import Path
 
+import pytest
+
 from flext_infra import FlextInfraGitService
 from tests import c, m, tm, u
 
@@ -42,6 +44,39 @@ class TestsFlextInfraGitFacetWorktreeStatus:
             "--init",
             "--recursive",
         )
+
+    @pytest.fixture(scope="module", name="worktree_member_source")
+    @staticmethod
+    def _worktree_member_source(tmp_path_factory: pytest.TempPathFactory) -> Path:
+        """Provide the immutable member history for the successful removal cases.
+
+        Returns:
+            The shared member remote.
+
+        """
+        return u.Tests.git_repository(tmp_path_factory.mktemp("member-remote"))
+
+    @pytest.fixture(scope="module", name="nested_superproject")
+    @staticmethod
+    def _nested_superproject(tmp_path_factory: pytest.TempPathFactory) -> Path:
+        """Build the common two-level history for the refusal cases.
+
+        Returns:
+            The primary checkout where each test registers its own lane.
+
+        """
+        root = tmp_path_factory.mktemp("nested-superproject")
+        repository = u.Tests.git_repository(root)
+        nested = root / "nested-source"
+        nested.mkdir()
+        (nested / ".gitignore").write_text("ignored.txt\n", encoding="utf-8")
+        u.Tests.initialize_git_repo(nested)
+        member = u.Tests.git_repository(root, "member-source")
+        TestsFlextInfraGitFacetWorktreeStatus._add_submodule(member, nested, "nested")
+        TestsFlextInfraGitFacetWorktreeStatus._add_submodule(
+            repository, member, "member"
+        )
+        return repository
 
     @staticmethod
     def test_repository_head_and_status_and_service(real_git_repo: Path) -> None:
@@ -209,13 +244,13 @@ class TestsFlextInfraGitFacetWorktreeStatus:
     def test_remove_clean_worktree_retires_a_clean_superproject_lane(
         self,
         tmp_path: Path,
+        worktree_member_source: Path,
         *,
         private_commit: bool,
     ) -> None:
         """A proven-clean lane with submodules retires; the primary is untouched."""
         repository = u.Tests.git_repository(tmp_path)
-        source = u.Tests.git_repository(tmp_path, "member-source")
-        self._add_submodule(repository, source, "member")
+        self._add_submodule(repository, worktree_member_source, "member")
         lane = u.Tests.git_linked_lane(tmp_path, repository, "fixture-lane")
         self._update_submodules(lane)
         gitmodules = (repository / ".gitmodules").read_text(encoding="utf-8")
@@ -277,26 +312,20 @@ class TestsFlextInfraGitFacetWorktreeStatus:
     def test_remove_clean_worktree_refuses_dirty_nested_submodule(
         self,
         tmp_path: Path,
+        nested_superproject: Path,
         *,
         ignored: bool,
     ) -> None:
-        repository = u.Tests.git_repository(tmp_path)
-        nested_source = u.Tests.git_repository(tmp_path, "nested-source")
-        member_source = u.Tests.git_repository(tmp_path, "member-source")
-        if ignored:
-            (nested_source / ".gitignore").write_text("dirty.txt\n", encoding="utf-8")
-            u.Tests.git_run(nested_source, "add", ".gitignore")
-            u.Tests.git_run(nested_source, "commit", "-m", "Ignore fixture notes")
-        self._add_submodule(member_source, nested_source, "nested")
-        self._add_submodule(repository, member_source, "member")
-        lane = u.Tests.git_linked_lane(tmp_path, repository, "dirty-lane")
+        name = "ignored-lane" if ignored else "dirty-lane"
+        lane = u.Tests.git_linked_lane(tmp_path, nested_superproject, name)
         self._update_submodules(lane)
-        (lane / "member" / "nested" / "dirty.txt").write_text(
+        filename = "ignored.txt" if ignored else "dirty.txt"
+        (lane / "member" / "nested" / filename).write_text(
             "dirty\n",
             encoding="utf-8",
         )
 
-        result = u.Infra.git_remove_clean_worktree(repository, lane)
+        result = u.Infra.git_remove_clean_worktree(nested_superproject, lane)
 
         tm.fail(result, has="ignored file" if ignored else "dirty nested submodule")
         tm.that(lane.is_dir(), truth=True)

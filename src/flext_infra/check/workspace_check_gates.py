@@ -239,7 +239,7 @@ class FlextInfraWorkspaceCheckGates(FlextInfraWorkspaceCheckUnion):
 
         Each concurrent gate may host one whole-program checker, so the host's
         physical memory divided by the memory reserved for one such gate caps
-        the concurrency.
+        the concurrency alongside CPU availability and the operator ceiling.
 
         Returns:
             The number of gates that may run at once, at least one.
@@ -248,7 +248,12 @@ class FlextInfraWorkspaceCheckGates(FlextInfraWorkspaceCheckUnion):
         physical_bytes = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
         return max(
             1,
-            min(stage_count, physical_bytes // c.Infra.GATE_MEMORY_RESERVATION_BYTES),
+            min(
+                stage_count,
+                c.Infra.PARALLEL_WORKER_CAP,
+                os.process_cpu_count() or 1,
+                physical_bytes // c.Infra.GATE_MEMORY_RESERVATION_BYTES,
+            ),
         )
 
     @staticmethod
@@ -259,12 +264,12 @@ class FlextInfraWorkspaceCheckGates(FlextInfraWorkspaceCheckUnion):
             The worker count for the gate's complete project wave.
 
         """
+        workers = FlextInfraWorkspaceCheckGates._gate_parallelism(stage_count)
         if gate_id == c.Infra.PYREFLY:
             return min(
-                stage_count,
-                config.Infra.codegen.make.check_prerequisite_pyrefly_workers,
+                workers, config.Infra.codegen.make.check_prerequisite_pyrefly_workers
             )
-        return FlextInfraWorkspaceCheckGates._gate_parallelism(stage_count)
+        return workers
 
     def _gate_ctx(self, reports_dir: Path | None = None) -> p.Infra.GateContext:
         """Gate ctx.

@@ -763,8 +763,7 @@ Infra:
       examples_timeout_seconds: 120
       # Setup clones absent gitlinks submodule_jobs at a time and gives each
       # wave of concurrent clones submodule_timeout_seconds. Operator order
-      # 2026-12-05 (host load fix, flext-43pl9): no run exceeds parallelism 4
-      # and each recipe holds 2 CPUs, so clones run 2 at a time.
+      # 2026-12-05 (host load: 2 CPU / 8 GB per run, parallelism <= 4).
       submodule_timeout_seconds: 120
       submodule_jobs: 2
       # Ruff is the formatting and autofix rule. Every ruff invocation uses

@@ -163,16 +163,27 @@ class TestsFlextInfraGateAdmission:
     def _await_waiting(tmp_path: Path, process: p.Cli.ManagedProcess) -> None:
         queue = tmp_path / "state" / Path(*c.Infra.GATE_ADMISSION_STATE_PARTS)
         deadline = time.monotonic() + 8
-        while time.monotonic() < deadline:
+        while True:
+            admitted = waiting = 0
             for path in queue.glob(f"*{c.Infra.GATE_ADMISSION_TICKET_SUFFIX}"):
-                if not path.exists():
+                try:
+                    payload = path.read_bytes()
+                except FileNotFoundError:
                     continue
-                ticket = m.Infra.GateTicket.model_validate_json(path.read_bytes())
+                ticket = m.Infra.GateTicket.model_validate_json(payload)
                 if ticket.pid == process.pid:
                     tm.that(ticket.admitted_at is None, eq=True)
                     return
+                admitted += int(ticket.admitted_at is not None)
+                waiting += int(ticket.admitted_at is None)
+            status = process.poll()
+            if status is not None or time.monotonic() >= deadline:
+                state = "still running" if status is None else f"exited {status}"
+                pytest.fail(
+                    f"Gate process {process.pid} did not queue ({state}; "
+                    f"observed tickets: {admitted} admitted, {waiting} waiting)"
+                )
             time.sleep(0.05)
-        pytest.fail(f"Gate process {process.pid} did not queue")
 
     @classmethod
     def _release(cls, tmp_path: Path, name: str, process: p.Cli.ManagedProcess) -> int:
@@ -624,6 +635,41 @@ class TestsFlextInfraGateAdmission:
             tm.that(
                 TestsFlextInfraGateAdmission._release(
                     tmp_path, c.Infra.VERB_CHECK, normal
+                ),
+                eq=0,
+            )
+
+        @staticmethod
+        @pytest.mark.slow
+        def test_waiting_full_gate_caps_the_gates_queued_ahead(tmp_path: Path) -> None:
+            """A queued full gate keeps the gate ahead of it from a second slot."""
+            environment = TestsFlextInfraGateAdmission._environment(tmp_path, "high")
+            first = TestsFlextInfraGateAdmission._gate(environment, "first")
+            TestsFlextInfraGateAdmission._await(tmp_path / "first.started")
+            second = TestsFlextInfraGateAdmission._gate(environment, "second")
+            TestsFlextInfraGateAdmission._await_waiting(tmp_path, second)
+            full = TestsFlextInfraGateAdmission._gate(
+                environment, c.Infra.VERB_TEST_FULL
+            )
+            TestsFlextInfraGateAdmission._await_waiting(tmp_path, full)
+            TestsFlextInfraGateAdmission._environment(tmp_path, "normal")
+            policy = FlextInfraConfig.fetch_global().Infra.gate_admission
+            time.sleep(2 * policy.poll_seconds)
+            tm.that((tmp_path / "second.started").exists(), eq=False)
+            tm.that(
+                TestsFlextInfraGateAdmission._release(tmp_path, "first", first), eq=0
+            )
+            TestsFlextInfraGateAdmission._await(tmp_path / "second.started")
+            tm.that((tmp_path / f"{c.Infra.VERB_TEST_FULL}.started").exists(), eq=False)
+            tm.that(
+                TestsFlextInfraGateAdmission._release(tmp_path, "second", second), eq=0
+            )
+            TestsFlextInfraGateAdmission._await(
+                tmp_path / f"{c.Infra.VERB_TEST_FULL}.started"
+            )
+            tm.that(
+                TestsFlextInfraGateAdmission._release(
+                    tmp_path, c.Infra.VERB_TEST_FULL, full
                 ),
                 eq=0,
             )

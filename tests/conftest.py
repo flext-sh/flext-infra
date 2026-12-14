@@ -134,20 +134,19 @@ def pytest_sessionstart(session: pytest.Session) -> None:
     os.environ[_SCRATCH_PUBLICATION_VARIABLE] = c.ParserBooleanToken.FALSE
     # Tests trust throwaway checkouts; in the user's Mise store those entries
     # outlived their directories by the tens of thousands (flext-0eo4p). Every
-    # trust write stays in session-owned state; the repository's own config and
-    # the ancestor configs up to the first enclosing ``pyproject.toml`` (the
-    # native election scope; never HOME, its ancestors or ``/``) are trusted by
-    # setting, never by a trust write.
+    # trust write stays in session-owned state; the repository's own config is
+    # read by setting, never by a trust write.
     mise_state = Path(tempfile.mkdtemp(prefix="flext-infra-mise-state-"))
     session.stash[_MISE_STATE] = mise_state
     os.environ["MISE_STATE_DIR"] = str(mise_state)
-    repository = Path(__file__).resolve().parent.parent
     os.environ["MISE_TRUSTED_CONFIG_PATHS"] = os.pathsep.join(
         filter(
             None,
             (
                 os.environ.get("MISE_TRUSTED_CONFIG_PATHS"),
-                *u.Tests.mise_trusted_configs(repository, Path.home()),
+                str(
+                    Path(__file__).resolve().parent.parent / c.Infra.MISE_TOML_FILENAME
+                ),
             ),
         )
     )

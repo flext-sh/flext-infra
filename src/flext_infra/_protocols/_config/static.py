@@ -54,6 +54,15 @@ class FlextInfraProtocolsConfigStatic:
             ...
 
     @runtime_checkable
+    class ExtraBudgetSpec(FlextInfraProtocolsConfigContract.ConfigContract, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def budget_seconds(self) -> t.PositiveInt:
+            """Wall time the phase adds to the route budget."""
+            ...
+
+    @runtime_checkable
     class GateRepeatWindow(FlextInfraProtocolsConfigContract.ConfigContract, Protocol):
         """Structural data contract projected from the owning model."""
 
@@ -122,8 +131,8 @@ class FlextInfraProtocolsConfigStatic:
         def capacity_full(self) -> t.PositiveInt:
             """Structural member projected from the owning model.
 
-            Concurrent heavy gates admitted while a full form (check-full, tests-
-            full) holds or waits for its slot.
+            Concurrent heavy gates admitted while a full form (check-full, check-
+            full-converge, tests-full, mod-full) holds or waits for its slot.
             """
             ...
 
@@ -148,7 +157,7 @@ class FlextInfraProtocolsConfigStatic:
             ...
 
         @property
-        def converge(self) -> FlextInfraProtocolsConfigStatic.RouteBudgetSpec:
+        def converge(self) -> FlextInfraProtocolsConfigStatic.ExtraBudgetSpec:
             """Budget the local convergence adds to a converging check."""
             ...
 

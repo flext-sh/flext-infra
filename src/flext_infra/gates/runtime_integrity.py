@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import time
 from collections.abc import Sequence
-from functools import partial
 from pathlib import Path
 from typing import ClassVar, override
 
@@ -63,27 +62,6 @@ class FlextInfraGatesRuntimeIntegrity(FlextInfraGates):
                     c.Infra.ToolOutcome.CLEAN if passed else c.Infra.ToolOutcome.ERROR
                 ),
             }
-        )
-
-    def _waved_execution(
-        self,
-        name: str,
-        command: Sequence[str],
-        project_dir: Path,
-        ctx: p.Infra.GateContext,
-        signal_wave: p.Cli.SignalWave,
-    ) -> p.Infra.GateExecution:
-        """Run one native owner as a task of the gate's concurrent wave.
-
-        Returns:
-            The native execution result.
-
-        """
-        return self.native_execution(
-            name,
-            command,
-            project_dir,
-            ctx.model_copy(update={"signal_wave": signal_wave}),
         )
 
     @override
@@ -157,29 +135,11 @@ class FlextInfraGatesRuntimeIntegrity(FlextInfraGates):
             ),
         )
         components: dict[str, p.Infra.GateExecution] = {}
-        if ctx.fail_fast:
-            for name, command in commands:
-                execution = self.native_execution(name, command, project_dir, ctx)
-                components[name] = execution
-                if execution.interrupted or not execution.result.passed:
-                    break
-        else:
-            # The read-only owners share no mutable state: one concurrent
-            # wave, so the gate costs its slowest owner instead of their sum.
-            executions = u.Cli.run_in_signal_wave(
-                tuple(
-                    partial(self._waved_execution, name, command, project_dir, ctx)
-                    for name, command in commands
-                ),
-                max_workers=len(commands),
-                signal_wave=ctx.signal_wave,
-            )
-            components.update(
-                (name, execution)
-                for (name, _command), execution in zip(
-                    commands, executions, strict=True
-                )
-            )
+        for name, command in commands:
+            execution = self.native_execution(name, command, project_dir, ctx)
+            components[name] = execution
+            if execution.interrupted or (ctx.fail_fast and not execution.result.passed):
+                break
         issues = tuple(
             issue for execution in components.values() for issue in execution.issues
         )

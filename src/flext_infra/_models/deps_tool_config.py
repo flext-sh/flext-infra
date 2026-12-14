@@ -177,7 +177,7 @@ class FlextInfraModelsDepsToolConfig(
             int | None,
             m.Field(
                 gt=0,
-                le=64,
+                le=c.Infra.PARALLEL_WORKER_CAP,
                 description="Absolute xdist worker ceiling for the project.",
             ),
         ] = None
@@ -345,7 +345,7 @@ class FlextInfraModelsDepsToolConfig(
         parallel_workers: int = m.Field(
             alias="parallel-workers",
             gt=0,
-            le=16,
+            le=c.Infra.PARALLEL_WORKER_CAP,
             description="Upper pytest-xdist worker ceiling for full runs.",
         )
         parallel_worker_memory_gb: int = m.Field(

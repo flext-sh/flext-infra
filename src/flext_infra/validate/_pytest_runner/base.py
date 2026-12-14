@@ -515,8 +515,8 @@ class FlextInfraPytestRunnerBase(s[int]):
 
         Absolute ``workers`` ceilings pass through; ``cpu_fraction`` ceilings
         resolve to ``max(1, cpu_count * numerator // denominator)`` so the
-        fraction never yields zero workers on small hosts. The fleet-wide
-        default arrives as a bare int.
+        fraction never yields zero workers on small hosts, and never exceeds
+        the operator worker cap. The fleet-wide default arrives as a bare int.
 
         Returns:
             The resulting ``int``.
@@ -527,7 +527,8 @@ class FlextInfraPytestRunnerBase(s[int]):
         if ceiling.workers is not None:
             return ceiling.workers
         numerator_text, denominator_text = (ceiling.cpu_fraction or "1/1").split("/")
-        return max(1, cpu_count * int(numerator_text) // int(denominator_text))
+        fraction_workers = cpu_count * int(numerator_text) // int(denominator_text)
+        return max(1, min(fraction_workers, c.Infra.PARALLEL_WORKER_CAP))
 
     def parallel_worker_budget(self, policy: p.Infra.PytestConfig) -> int:
         """Bound xdist by configuration, CPU, and physical memory.
