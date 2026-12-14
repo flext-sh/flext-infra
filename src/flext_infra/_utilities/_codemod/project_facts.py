@@ -860,7 +860,7 @@ class FlextInfraUtilitiesCodemodProjectFacts:
             The classified names the owner publishes, or all when none owns.
 
         """
-        owner = _utilities.FlextInfraUtilitiesPytest.Pytest
+        owner = flext_infra.FlextInfraTestRunner.nodes
         function_letter = flext_infra.config.Infra.tooling.facade_members.owners[
             c.Infra.FacadeMemberKind.FUNCTION
         ]
