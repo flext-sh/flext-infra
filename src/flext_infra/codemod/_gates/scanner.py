@@ -390,7 +390,10 @@ class FlextInfraModGateScanner(FlextInfraModGateFixtures, FlextInfraModGateFindi
             if context.runner is None and len(indexed_batches) > 1
             else cls._execute_batches_sequential
         )
-        with tempfile.TemporaryDirectory(prefix="mod-native-") as directory:
+        with tempfile.TemporaryDirectory(
+            prefix="mod-native-",
+            dir=u.Infra.mod_native_report_directory(artifact_root),
+        ) as directory:
             executed = executor(
                 (root, ruleset, context, artifact_root),
                 (indexed_batches, Path(directory), keys, fragments),

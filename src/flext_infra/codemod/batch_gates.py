@@ -80,7 +80,10 @@ class FlextInfraModGateEngine(FlextInfraModGateScanner):
         native_targets = tuple(
             target for target in targets if Path(target).suffix != ".pyi"
         )
-        with tempfile.TemporaryDirectory(prefix="mod-native-catalog-") as directory:
+        with tempfile.TemporaryDirectory(
+            prefix="mod-native-catalog-",
+            dir=u.Infra.mod_native_report_directory(artifact_root),
+        ) as directory:
             reports: list[p.Infra.ModScanReport] = []
             for project, project_targets in u.Infra.project_targets(
                 plan, native_targets

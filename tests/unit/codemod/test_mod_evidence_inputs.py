@@ -323,6 +323,19 @@ class TestsFlextInfraModEvidenceInputs:
                 u.Infra.mod_native_payload(changed, readers)
 
     @staticmethod
+    def test_native_staging_publishes_exact_bytes_to_its_owner(tmp_path: Path) -> None:
+        """A fresh report owner accepts staged bytes without a cross-device move."""
+        root = tmp_path / "consumer"
+        stage = u.Infra.mod_native_report_directory(root) / "output"
+        payload = b"native evidence\n"
+        stage.write_bytes(payload)
+        device = stage.stat().st_dev
+        receipt = u.Infra.publish_mod_native_artifact(root, stage)
+        tm.that(receipt.path.stat().st_dev, eq=device)
+        tm.that(receipt.path.read_bytes(), eq=payload)
+        tm.that(receipt.path.is_relative_to(root), truth=True)
+
+    @staticmethod
     @c.Tests.MARK.slow
     def test_native_report_requires_output_even_when_no_occurrences(
         mod_workspace: Path,

@@ -38,6 +38,18 @@ class FlextInfraUtilitiesRefactor:
     )
 
     @staticmethod
+    def mod_native_report_directory(root: Path) -> Path:
+        """Keep operation staging beside the native store for atomic publication.
+
+        Returns:
+            The prepared report directory for this artifact owner.
+
+        """
+        return u.Cli.ensure_dir(
+            root / c.Infra.MOD_SCAN_REPORT_RELATIVE_PATH.parent
+        ).unwrap()
+
+    @staticmethod
     def publish_mod_native_artifact(
         root: Path, staged_path: Path
     ) -> p.Cli.AtomicFileReceipt:
@@ -62,7 +74,8 @@ class FlextInfraUtilitiesRefactor:
         if staged.sha256 is None:
             msg = "native artifact lacks its authenticated digest"
             raise ValueError(msg)
-        directory = root / c.Infra.MOD_SCAN_REPORT_RELATIVE_PATH.parent / "native"
+        reports = FlextInfraUtilitiesRefactor.mod_native_report_directory(root)
+        directory = reports / "native"
         u.Cli.ensure_dir(directory).unwrap()
         before = u.Cli.atomic_read_binary_file_receipt(
             directory / staged.sha256
