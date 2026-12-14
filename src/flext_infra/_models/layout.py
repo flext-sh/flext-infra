@@ -43,10 +43,12 @@ class FlextInfraModelsLayout:
             m.Field(description="Patterns the project .gitignore must carry"),
         ] = ()
         moves: Annotated[
-            t.DocumentInput[tuple[
-                FlextInfraModelsLayout.LayoutMoveSpec,
-                ...,
-            ]],
+            t.DocumentInput[
+                tuple[
+                    FlextInfraModelsLayout.LayoutMoveSpec,
+                    ...,
+                ]
+            ],
             m.Field(description="Explicit nested source/target moves"),
         ] = ()
         prune_empty_dirs: Annotated[
