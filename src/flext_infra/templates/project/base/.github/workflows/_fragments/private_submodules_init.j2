@@ -1,5 +1,9 @@
 {%- if private_submodules %}
+{#- A superproject checkout closed its ``with:`` block with its own
+    ``persist-credentials: false`` and ends in a ``run:`` script. -#}
+{%- if not superproject %}
           persist-credentials: {{ persist_private_checkout_credentials | default(false) | lower }}
+{%- endif %}
 
       - name: Init private workspace projects
         shell: bash

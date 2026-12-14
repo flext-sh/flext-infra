@@ -32,7 +32,7 @@ PROJECT_ROOT="$(cd "${PROJECT_ROOT}" && pwd -P)" || return $?
 # from the caller's environment, as Mise itself reads it; .envrc.local is
 # sourced after discovery and cannot move the data root.
 if [[ "${OS:-}" == Windows_NT ]]; then
-  mise_data_root="$(cygpath --unix "${MISE_DATA_DIR:-{{ "${" ~ toolchain.mise_bootstrap.windows_data_env ~ "}" }}/{{ toolchain.mise_bootstrap.data_dir_name }}}")"
+  mise_data_root="$(cygpath --unix "${MISE_DATA_DIR:-{{ "${" ~ toolchain.mise_bootstrap.windows_data_env ~ "}" }}/{{ toolchain.mise_bootstrap.data_dir_name }}}")" || return $?
   bootstrap_mise="${mise_data_root}/{{ toolchain.mise_bootstrap_binary }}.exe"
 else
   mise_data_root="${MISE_DATA_DIR:-${XDG_DATA_HOME:-${HOME}/{{ toolchain.mise_bootstrap.posix_data_home }}}/{{ toolchain.mise_bootstrap.data_dir_name }}}"
