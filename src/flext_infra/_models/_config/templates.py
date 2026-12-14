@@ -6,11 +6,11 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from functools import cached_property
 from keyword import iskeyword
 from pathlib import Path
-from typing import Annotated, ClassVar, Literal, Self
+from typing import TYPE_CHECKING, Annotated, ClassVar, Literal, Self
 
 from flext_cli import m, u
 
@@ -19,6 +19,9 @@ from flext_infra._models._config import (
     FlextInfraModelsConfigContract,
     FlextInfraModelsConfigScaffold,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 
 class FlextInfraModelsConfigTemplates:

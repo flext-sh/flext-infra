@@ -9,12 +9,16 @@ from __future__ import annotations
 import re
 from enum import IntEnum, StrEnum, unique
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING
 
 from flext_core import c
 
 from flext_infra._constants import FlextInfraConstantsCheck
 from flext_infra._pytest import FlextInfraPytestProfileChild
+
+if TYPE_CHECKING:
+    from typing import ClassVar
+
 
 if TYPE_CHECKING:
     from flext_infra import t

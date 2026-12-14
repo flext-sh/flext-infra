@@ -9,8 +9,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from flext_infra import c, config, u
-from flext_infra.validate import FlextInfraCProfileReport
+import flext_infra
+from flext_infra import validate
 
 
 class FlextInfraCprofileEntry:
@@ -31,7 +31,7 @@ class FlextInfraCprofileEntry:
         profile_path = (
             Path(sys.argv[1]) if len(sys.argv) > 1 else report_root / "pytest.pstats"
         ).resolve()
-        repository_root = u.Infra.nearest_project_root(
+        repository_root = flext_infra.u.Infra.nearest_project_root(
             Path.cwd().resolve(),
             profile_path,
         )
@@ -39,8 +39,8 @@ class FlextInfraCprofileEntry:
             msg = f"cProfile manifest owner is unresolved: {profile_path}"
             raise ValueError(msg)
         output_path = profile_path.with_suffix(".txt")
-        policy = config.Infra.tooling.tools.pytest
-        FlextInfraCProfileReport(
+        policy = flext_infra.config.Infra.tooling.tools.pytest
+        validate.FlextInfraCProfileReport(
             repository_root=repository_root,
             profile=profile_path,
             output=output_path,
@@ -48,7 +48,7 @@ class FlextInfraCprofileEntry:
             limit=policy.profile_limit,
             run_receipt=(
                 Path(sys.argv[2])
-                if len(sys.argv) >= c.Infra.CPROFILE_RECEIPT_ARGUMENT_COUNT
+                if len(sys.argv) >= flext_infra.c.Infra.CPROFILE_RECEIPT_ARGUMENT_COUNT
                 else None
             ),
         ).execute().unwrap()

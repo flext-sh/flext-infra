@@ -6,19 +6,17 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from pathlib import Path
 from typing import TYPE_CHECKING
 
-from flext_infra import c, m, r
-from flext_infra._utilities import (
-    FlextInfraUtilitiesProtectedEditLinting,
-    FlextInfraUtilitiesRepository,
-)
-from flext_infra.codegen import FlextInfraStagedPackage
-from flext_infra.docs import FlextInfraDocGenerator
-from flext_infra.gates import FlextInfraGatesMarkdownFormat
-from flext_infra.validate import FlextInfraValidateFreshImport
+import flext_infra
+from flext_infra import _utilities, codegen, docs, gates, validate
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from pathlib import Path
+
+    from flext_infra import c
+
 
 if TYPE_CHECKING:
     from flext_infra import p
@@ -40,7 +38,7 @@ class FlextInfraConformWiring:
             The resulting ``p.Infra.DocsArtifactPlanner``.
 
         """
-        return FlextInfraDocGenerator(
+        return docs.FlextInfraDocGenerator(
             repository_root=repository_root,
             selected_projects=projects,
             include_root=include_root,
@@ -54,7 +52,7 @@ class FlextInfraConformWiring:
             The resulting ``p.Infra.MarkdownFormatGate``.
 
         """
-        return FlextInfraGatesMarkdownFormat(repository_root)
+        return gates.FlextInfraGatesMarkdownFormat(repository_root)
 
     def codegen_conform_collaborators(self) -> p.Infra.CodegenConformPorts:
         """Bind planning and guarded publication at the public composition root.
@@ -63,10 +61,10 @@ class FlextInfraConformWiring:
             The existing capabilities retained by reference for this invocation.
 
         """
-        return m.Infra.CodegenConformPorts(
+        return flext_infra.m.Infra.CodegenConformPorts(
             docs_planner=self.docs_artifact_planner,
-            file_publisher=FlextInfraUtilitiesProtectedEditLinting,
-            source_preview=FlextInfraStagedPackage(),
+            file_publisher=_utilities.FlextInfraUtilitiesProtectedEditLinting,
+            source_preview=codegen.FlextInfraStagedPackage(),
             candidate_validator=self.validate_codegen_candidate,
             component_planner=self.facade_component_planner,
         )
@@ -101,28 +99,28 @@ class FlextInfraConformWiring:
             Acceptance or the original candidate runtime failure.
 
         """
-        workspace = FlextInfraStagedPackage.workspace_root(root)
+        workspace = codegen.FlextInfraStagedPackage.workspace_root(root)
         if workspace.failure:
-            return r[bool].from_failure(workspace)
-        runtime = FlextInfraUtilitiesRepository.invocation_runtime_root(root)
+            return flext_infra.r[bool].from_failure(workspace)
+        runtime = _utilities.FlextInfraUtilitiesRepository.invocation_runtime_root(root)
         if runtime.failure:
-            return r[bool].from_failure(runtime)
+            return flext_infra.r[bool].from_failure(runtime)
         runtime_root = runtime.value
         repository = candidate / root.relative_to(workspace.value)
         repositories = tuple(
             candidate / project.relative_to(workspace.value) for project in projects
         )
-        imported = FlextInfraValidateFreshImport(
+        imported = validate.FlextInfraValidateFreshImport(
             repository_root=repository,
             runtime_root=runtime_root,
         ).build_report(repository_roots=repositories)
         if imported.failure:
-            return r[bool].from_failure(imported)
+            return flext_infra.r[bool].from_failure(imported)
         if not imported.value.passed:
-            return r[bool].fail(
+            return flext_infra.r[bool].fail(
                 "\n".join((imported.value.summary, *imported.value.violations)),
             )
-        return r[bool].ok(value=True)
+        return flext_infra.r[bool].ok(value=True)
 
 
 __all__: list[str] = ["FlextInfraConformWiring"]
