@@ -1602,7 +1602,7 @@ def _protocol_holders(
     return tuple(holders)
 
 
-def _declared_module_exports(tree: ast.Module) -> tuple[str, ...] | None:
+def declared_module_exports(tree: ast.Module) -> tuple[str, ...] | None:
     """Read one module's literal ``__all__`` through its syntax tree.
 
     Returns:
@@ -1687,7 +1687,7 @@ def _family_declaring_module(
     candidates: list[str] = []
     for path in _family_member_modules(directory, sources=sources):
         tree = ast.parse(_protocol_source(path, sources=sources), filename=str(path))
-        if name in (_declared_module_exports(tree) or ()):
+        if name in (declared_module_exports(tree) or ()):
             candidates.append(f"{provider}.{path.stem}")
     if len(candidates) > 1:
         message = (
@@ -1800,7 +1800,7 @@ def _holder_bindings(
     return bindings
 
 
-def _base_reference(base: ast.expr) -> tuple[str, tuple[str, ...]] | None:
+def declaration_reference(base: ast.expr) -> tuple[str, tuple[str, ...]] | None:
     """Split one class base into its root name and attribute path.
 
     Returns:
@@ -1841,7 +1841,7 @@ def _holder_base_names(
         for ancestor in Protocol.__mro__
     }
     for base in node.bases:
-        reference = _base_reference(base)
+        reference = declaration_reference(base)
         if reference is None:
             message = (
                 f"protocol base is not a declared identity: "
@@ -2239,11 +2239,11 @@ def _protocol_module_path(
     return package_init if package_init in sources or package_init.is_file() else None
 
 
-def _lazy_export_mapping(node: ast.AST) -> ast.Dict | None:
-    """Return the native dictionary passed to ``install_lazy_exports``.
+def declaration_lazy_export_mapping(node: ast.AST) -> ast.Dict | None:
+    """Read the declared dictionary passed to ``install_lazy_exports``.
 
     Returns:
-        The ``MappingProxyType`` dictionary literal, or ``None`` for other nodes.
+        The direct or proxy-wrapped dictionary literal, or ``None`` for other nodes.
 
     """
     if not (
@@ -2254,6 +2254,8 @@ def _lazy_export_mapping(node: ast.AST) -> ast.Dict | None:
     ):
         return None
     proxy = node.args[_LAZY_EXPORT_MAPPING_INDEX]
+    if isinstance(proxy, ast.Dict):
+        return proxy
     if not (
         isinstance(proxy, ast.Call)
         and isinstance(proxy.func, ast.Name)
@@ -2283,7 +2285,7 @@ def _existing_protocol_exports(
         (
             mapping
             for node in ast.walk(tree)
-            if (mapping := _lazy_export_mapping(node)) is not None
+            if (mapping := declaration_lazy_export_mapping(node)) is not None
         ),
         None,
     )
@@ -2550,7 +2552,7 @@ def plan_protocol_family_inits(
             tree = ast.parse(
                 _protocol_source(path, sources=sources), filename=str(path)
             )
-            names = _declared_module_exports(tree)
+            names = declared_module_exports(tree)
             if names is None:
                 message = f"protocol family module declares no __all__: {path}"
                 raise ValueError(message)
