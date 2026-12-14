@@ -350,7 +350,9 @@ class TestsFlextInfraCodegenMakeCheckPartition:
             m.Infra.MakeSpec.model_validate(payload)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(("first", "second"), [("setup", "check")])
+    @c.Tests.MARK.parametrize(
+        ("first", "second"), [("setup", "check"), ("check", "tests")]
+    )
     def test_ci_workflow_rejects_reordered_milestones(first: str, second: str) -> None:
         """Provisioning precedes the approval milestones."""
         payload = config.Infra.codegen.make.model_dump(
@@ -464,8 +466,8 @@ class TestsFlextInfraCodegenMakeCheckPartition:
     ) -> None:
         """Each CI approval step is admitted only by its required steps' success.
 
-        The fleet CI runs setup and the primary check, neither of which
-        requires another step, so a configured CI phase that depends on the
+        The primary check and tests run independently after setup, so a
+        configured CI phase that depends on the
         primary check supplies the dependency the renderer must honour.
         """
         payload = config.Infra.codegen.make.model_dump(

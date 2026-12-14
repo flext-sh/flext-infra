@@ -1020,8 +1020,8 @@ class FlextInfraModelsConfigMake(
         def _validate_workflow(self, declared: set[str], admissible: set[str]) -> None:
             """Validate the workflow verbs against the declared public verbs.
 
-            CI provisions first and runs the read-only check and complete test
-            owners in order. The pre-commit rows run setup, then the read-only
+            CI provisions first, then runs the fast primary check and the
+            incremental test owner. Pre-commit runs setup, then the read-only
             check.
 
             Raises:
@@ -1069,7 +1069,10 @@ class FlextInfraModelsConfigMake(
                 )
                 raise ValueError(msg)
             approval = tuple(step for step in self.workflow if "ci" in step.contexts)
-            milestones = ((c.Infra.VERB_CHECK, c.Infra.CheckPhase.PRIMARY),)
+            milestones = (
+                (c.Infra.VERB_CHECK, c.Infra.CheckPhase.PRIMARY),
+                (c.Infra.VERB_TEST, c.Infra.CheckPhase.COMPLETE),
+            )
             if (
                 not approval
                 or approval[0].verb != c.Infra.VERB_SETUP
@@ -1080,7 +1083,7 @@ class FlextInfraModelsConfigMake(
                 )
                 != milestones
             ):
-                msg = "CI requires setup followed by the fast primary check only"
+                msg = "CI requires setup, the fast primary check, and incremental tests"
                 raise ValueError(msg)
             hook = tuple(
                 step.verb for step in self.workflow if "pre_commit" in step.contexts
@@ -1126,10 +1129,10 @@ class FlextInfraModelsConfigMake(
             self._validate_admission_requirements()
 
         def _validate_test_admission(self, tests: p.Infra.MakeWorkflowStepSpec) -> None:
-            """Require primary evidence in every context of each test invocation.
+            """Require primary evidence outside the independent CI verdict.
 
             Raises:
-                ValueError: If any test context lacks a declared primary dependency.
+                ValueError: If the declared primary dependency contexts differ.
 
             """
             primary = {
@@ -1144,10 +1147,11 @@ class FlextInfraModelsConfigMake(
                 if required.step in primary
                 for context in required.contexts
             }
-            if covered != set(tests.contexts):
+            required_contexts = set(tests.contexts) - {"ci"}
+            if required_contexts != covered:
                 msg = (
-                    "tests require fresh global primary check evidence: "
-                    "every tests context must require the primary check phase"
+                    "tests require fresh global primary check evidence "
+                    "only in local and pre-push contexts"
                 )
                 raise ValueError(msg)
 
