@@ -85,6 +85,48 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         tm.that(check_body, lacks="--apply")
 
     @staticmethod
+    @c.Tests.MARK.parametrize("context", ["local", "ci"])
+    def test_setup_compile_bytecode_parameter_defers_compilation(
+        tmp_path: Path,
+        context: str,
+    ) -> None:
+        """Setup compiles bytecode unless the caller passes SETUP_COMPILE_BYTECODE=N."""
+        profile = c.Infra.MakeProfile.STANDALONE
+        root, _ = u.Tests.render_make_environment(tmp_path, profile)
+        inputs = tm.ok(u.Infra.load_codegen_inputs(root))
+        spec = tm.ok(workspace.FlextInfraWorkspaceDetector.load_workspace_spec(root))
+        rendered = u.Tests.conform_makefile_text(root, spec)
+        tm.ok(u.Cli.atomic_write_text_file(root / c.Infra.MAKEFILE_FILENAME, rendered))
+        (root / c.Infra.CUSTOM_MAKE_FILENAME).write_text(
+            "$(info setup-sync-args=$(SETUP_SYNC_ARGS))\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        ci = inputs.spec.make.ci
+        ci_value = ci.value if context == "ci" else ci.local_value
+        observed: dict[bool, str] = {}
+        for defer in (False, True):
+            process = tm.ok(
+                u.Tests.run_isolated_make(
+                    ["help", *(["SETUP_COMPILE_BYTECODE=N"] if defer else [])],
+                    cwd=root,
+                    env={ci.variable: ci_value},
+                )
+            )
+            tm.that(
+                u.Cli.process_succeeded(process.outcome),
+                eq=True,
+                msg=process.stdout + process.stderr,
+            )
+            observed[defer] = next(
+                line
+                for line in process.stdout.splitlines()
+                if line.startswith("setup-sync-args=")
+            )
+        tm.that(observed[False], has="--compile-bytecode")
+        tm.that(observed[True], lacks="--compile-bytecode")
+        tm.that(observed[True], has="--all-extras --all-groups")
+
+    @staticmethod
     def test_upg_pre_resolution_executor_follows_declared_sources(
         tmp_path: Path,
     ) -> None:
