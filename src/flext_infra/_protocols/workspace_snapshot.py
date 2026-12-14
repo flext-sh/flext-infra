@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    import ast
     from collections.abc import Hashable
 
     from flext_cli import p
@@ -138,8 +139,33 @@ class FlextInfraProtocolsWorkspaceSnapshot:
         ) -> FlextInfraProtocolsWorkspaceSnapshot.RopeResource | None: ...
 
     @runtime_checkable
-    class RopeSourceAccess(Protocol):
-        """Source reads through the project's overlaid filesystem view."""
+    class SourceReader(Protocol):
+        """Authenticated read operations shared by projection and refactoring."""
+
+        def source_state(
+            self, path: Path, *, required: bool = True
+        ) -> p.Cli.AtomicFileState: ...
+
+        def source_query(
+            self, path: Path, predicate: Literal["exists", "isfile", "isdir"]
+        ) -> bool: ...
+
+        def source_children(self, path: Path) -> tuple[Path, ...]: ...
+
+        def source_text(self, path: Path) -> str: ...
+
+        def source_bytes(self, path: Path) -> bytes: ...
+
+        def source_walk(
+            self,
+            path: Path,
+        ) -> Iterator[tuple[Path, list[str], list[str]]]: ...
+
+        def source_trees(self, root: Path) -> Iterator[ast.Module]: ...
+
+    @runtime_checkable
+    class RopeSourceAccess(SourceReader, Protocol):
+        """Native refactoring view lifecycle and source ownership."""
 
         @property
         def source_plans(
@@ -157,28 +183,9 @@ class FlextInfraProtocolsWorkspaceSnapshot:
             analysis_files: Mapping[Path, str] | None = None,
         ) -> AbstractContextManager[Self]: ...
 
-        def source_state(
-            self, path: Path, *, required: bool = True
-        ) -> p.Cli.AtomicFileState: ...
-
         def source_owned(self, path: Path) -> bool: ...
 
         def rescan_sources(self) -> None: ...
-
-        def source_query(
-            self, path: Path, predicate: Literal["exists", "isfile", "isdir"]
-        ) -> bool: ...
-
-        def source_children(self, path: Path) -> tuple[Path, ...]: ...
-
-        def source_text(self, path: Path) -> str: ...
-
-        def source_bytes(self, path: Path) -> bytes: ...
-
-        def source_walk(
-            self,
-            path: Path,
-        ) -> Iterator[tuple[Path, list[str], list[str]]]: ...
 
     @runtime_checkable
     class RopeProject(RopeModuleFinder, RopeSourceAccess, Protocol):

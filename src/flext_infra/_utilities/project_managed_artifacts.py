@@ -47,7 +47,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         repository_root: Path,
         *,
         projections: tuple[p.Infra.CodegenLayerProjection, ...] = (),
-        source_project: p.Infra.RopeProject | None = None,
+        source_project: p.Infra.SourceReader | None = None,
     ) -> p.Result[p.Infra.CodegenInputs]:
         """Load one root's full policy through the ordered strict YAML source.
 
@@ -168,7 +168,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         repository_root: Path,
         *,
         projections: tuple[p.Infra.CodegenLayerProjection, ...] = (),
-        source_project: p.Infra.RopeProject | None = None,
+        source_project: p.Infra.SourceReader | None = None,
     ) -> p.Result[p.Infra.ToolingInputs]:
         """Elect tooling policy and capture every consulted configuration layer.
 
@@ -208,7 +208,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         cls,
         repository_root: Path,
         *,
-        source_project: p.Infra.RopeProject | None = None,
+        source_project: p.Infra.SourceReader | None = None,
     ) -> p.Result[p.Infra.RepositoryDeclarationInputs]:
         """Validate only repository policy through the same captured YAML layers.
 
@@ -229,7 +229,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         cls,
         repository_root: Path,
         *,
-        source_project: p.Infra.RopeProject | None = None,
+        source_project: p.Infra.SourceReader | None = None,
     ) -> p.Result[p.Infra.RepositoryDeclarationInputs]:
         """Validate repository policy from the selected view's captured YAML layers.
 
@@ -279,7 +279,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         *,
         filename: str,
         projections: tuple[p.Infra.CodegenLayerProjection, ...] = (),
-        source_project: p.Infra.RopeProject | None = None,
+        source_project: p.Infra.SourceReader | None = None,
     ) -> p.Result[p.Infra.ConfigDocumentInputs]:
         """Capture and compose one F.yaml through the same strict layer reader.
 
@@ -321,7 +321,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         *,
         filename: str,
         projections: tuple[p.Infra.CodegenLayerProjection, ...],
-        source_project: p.Infra.RopeProject | None,
+        source_project: p.Infra.SourceReader | None,
     ) -> p.Result[tuple[tuple[Path, ...], tuple[p.Cli.AtomicFileState, ...]]]:
         """Elect one F.yaml's ordered layers and capture each layer's bytes once.
 
@@ -525,7 +525,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         document: t.JsonMapping,
         repository_root: Path,
         *,
-        source_project: p.Infra.RopeProject | None = None,
+        source_project: p.Infra.SourceReader | None = None,
     ) -> tuple[p.Infra.CodegenConfigSpec, c.Infra.ProjectKind]:
         """Validate composed policy with its model's already-compiled schema.
 
@@ -573,7 +573,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         snapshots: tuple[p.Cli.AtomicFileState, ...],
         projections: tuple[p.Infra.CodegenLayerProjection, ...],
         *,
-        source_project: p.Infra.RopeProject | None = None,
+        source_project: p.Infra.SourceReader | None = None,
     ) -> t.JsonMapping:
         """Merge ordered captured F.yaml bytes and explicitly projected layers.
 
