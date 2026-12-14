@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
+import flext_infra
 from flext_infra.check import FlextInfraWorkspaceChecker
 from tests import c, tm, u
 
@@ -20,8 +21,8 @@ class TestsFlextInfraWorkspaceInit:
     """Declarative public-contract tests for workspace checker setup."""
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("raw", "expected"),
         [("--fix --unsafe-fixes", ["--fix", "--unsafe-fixes"]), (None, []), ("", [])],
     )
@@ -30,14 +31,14 @@ class TestsFlextInfraWorkspaceInit:
         tm.that(FlextInfraWorkspaceChecker.parse_tool_args(raw), eq=list(expected))
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_execute_returns_failure(tmp_path: Path) -> None:
         """Test execute returns failure."""
         result = FlextInfraWorkspaceChecker(repository_root=tmp_path).execute()
         tm.fail(result, has="Use execute_command() directly")
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_resolve_gates_rejects_duplicate_explicit_gates(tmp_path: Path) -> None:
         """Test resolve gates rejects duplicate explicit gates."""
         result = FlextInfraWorkspaceChecker(repository_root=tmp_path).resolve_gates([
@@ -47,7 +48,7 @@ class TestsFlextInfraWorkspaceInit:
         tm.fail(result, has=f"duplicate gate '{c.Infra.PYREFLY}'")
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_resolve_gates_rejects_unknown_gate(tmp_path: Path) -> None:
         """Test resolve gates rejects unknown gate."""
         result = FlextInfraWorkspaceChecker(repository_root=tmp_path).resolve_gates([
@@ -56,13 +57,13 @@ class TestsFlextInfraWorkspaceInit:
         tm.fail(result, has="unknown gate")
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_resolve_repository_root_or_cwd_returns_absolute_path() -> None:
         """Test resolve repository root or cwd returns absolute path."""
         tm.ok(u.Infra.resolve_repository_root_or_cwd(None).is_absolute())
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_run_projects_fails_when_reports_dir_is_not_a_directory(
         tmp_path: Path,
     ) -> None:

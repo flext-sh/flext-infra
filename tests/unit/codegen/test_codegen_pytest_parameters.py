@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from tests import c, config, m, tm, u
 
 
@@ -15,8 +16,8 @@ class TestsFlextInfraGeneratedPytestParameters:
     """Empty case declarations fail before the public consumer test can run."""
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("cases", "success", "message"),
         [("()", False, "Empty parameter set"), ("(42,)", True, "1 passed")],
         ids=("empty-rejected", "declared-executed"),
@@ -81,6 +82,9 @@ class TestsFlextInfraGeneratedPytestParameters:
 
         outcome = tm.ok(runner.execute_file())
 
-        tm.that(outcome == c.Tests.ExitCode.OK.value, eq=success)
+        tm.that(
+            outcome == flext_infra.FlextInfraTestRunner.nodes.ExitCode.OK.value,
+            eq=success,
+        )
         (log,) = (root / runner.reports).glob("*/pytest.log")
         tm.that(log.read_text(encoding=c.DEFAULT_ENCODING), has=message)

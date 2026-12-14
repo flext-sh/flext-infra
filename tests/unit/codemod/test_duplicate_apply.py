@@ -10,12 +10,13 @@ import json
 from collections.abc import Sequence
 from pathlib import Path
 
+import flext_infra
 from flext_infra import infra
 from flext_infra.codemod import FlextInfraCodemodDuplicateApply, FlextInfraModGateEngine
 from flext_infra.codemod.loop import FlextInfraCodemodLoopPhaseDuplicateApply
 from tests import c, m, p, t, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 _CORE_CONSTANT = "SHARED_LIMIT = 42\n"
 _SIDE_CONSTANT = "SHARED_LIMIT = 42\n"
@@ -25,7 +26,7 @@ class TestsFlextInfraCodemodDuplicateApply:
     """Cure identity-proven duplicates; plan every structural clone."""
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_cure_models_preserve_native_definition_identity(
         tmp_path: Path,
     ) -> None:
@@ -150,7 +151,7 @@ class TestsFlextInfraCodemodDuplicateApply:
             "value_identical": value_identical,
         })
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_trivial_group_keeps_owner_and_rewires_consumers(
         self,
         duplicate_project: Path,
@@ -241,7 +242,7 @@ class TestsFlextInfraCodemodDuplicateApply:
             source = (package / f"{name}.py").read_text(encoding=c.DEFAULT_ENCODING)
             tm.that(source, has="from flext_demo.side import SHARED_LIMIT")
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_phase_cures_once_then_converges(self, duplicate_project: Path) -> None:
         """The mod-loop callback changes sources once and reports the fixed point."""
         root, package = self._workspace(duplicate_project)
@@ -271,7 +272,7 @@ class TestsFlextInfraCodemodDuplicateApply:
         tm.that(core.read_text(encoding=c.DEFAULT_ENCODING), has=_CORE_CONSTANT)
         tm.that(side.read_text(encoding=c.DEFAULT_ENCODING), lacks=_SIDE_CONSTANT)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_different_homonyms_are_planned_never_written(
         self,
         duplicate_project: Path,
@@ -314,7 +315,7 @@ class TestsFlextInfraCodemodDuplicateApply:
             eq=before,
         )
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_byte_identical_body_with_free_name_is_planned_only(
         self,
         duplicate_project: Path,
@@ -354,21 +355,21 @@ class TestsFlextInfraCodemodDuplicateApply:
             eq=before,
         )
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "source",
         [
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "def str(value):\n"
                 "    return value + 'custom'\n\n"
                 "LIMIT = str('value')\n",
                 id="shadowed-constructor",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "LIMIT = str.upper('value')\n",
                 id="attribute-call",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "LIMIT = 42\nLIMIT = 99\n",
                 id="rebound-module-definition",
             ),
@@ -399,7 +400,7 @@ class TestsFlextInfraCodemodDuplicateApply:
         tm.that(outcome.plans, length=1)
         tm.that((first.read_bytes(), second.read_bytes()), eq=before)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_structural_clone_is_planned_without_writes(
         self,
         duplicate_project: Path,
@@ -450,7 +451,7 @@ class TestsFlextInfraCodemodDuplicateApply:
             eq=before,
         )
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_declaration_only_clone_is_filtered_out(
         self, duplicate_project: Path
     ) -> None:
@@ -482,7 +483,7 @@ class TestsFlextInfraCodemodDuplicateApply:
             )
         tm.that(outcome.plans, empty=True)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_census_rule_applies_the_cure_through_the_public_verb(
         self,
         duplicate_project: Path,

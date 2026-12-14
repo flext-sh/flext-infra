@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra.codemod import FlextInfraModReplacements
 from tests import c, m, p, t, tm, u
 
@@ -53,7 +54,7 @@ class TestsFlextInfraBatchGateSourceDrift:
                 "[tool.ruff.lint]\nselect = ['F401', 'F821']\n",
             )
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_recounted_defers_drifted_class_without_actionable_count(
         self,
         tmp_path: Path,
@@ -75,7 +76,7 @@ class TestsFlextInfraBatchGateSourceDrift:
 
     # Why (suite budget): the case publishes through the real batch gate;
     # a loaded host measured 1.15 s against the 2 s ordinary budget.
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_publish_applies_actionable_and_ignores_deferred(
         self,
         tmp_path: Path,

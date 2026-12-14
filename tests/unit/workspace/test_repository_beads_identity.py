@@ -9,10 +9,11 @@ from __future__ import annotations
 from collections.abc import MutableMapping
 from pathlib import Path
 
+import flext_infra
 from flext_infra.workspace import FlextInfraWorkspaceDetector
-from tests import c, m, t, tm, u
+from tests import m, t, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraRepositoryBeadsIdentity:
@@ -53,7 +54,7 @@ class TestsFlextInfraRepositoryBeadsIdentity:
         }
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_loads_typed_beads_identity_from_the_repository_itself(
         tmp_path: Path,
     ) -> None:
@@ -109,8 +110,8 @@ class TestsFlextInfraRepositoryBeadsIdentity:
         ):
             tm.fail(rejected, has=field)
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "missing_field",
         ["version", "workspace", "database", "issue_prefix"],
     )
@@ -129,18 +130,32 @@ class TestsFlextInfraRepositoryBeadsIdentity:
 
         tm.fail(result, has=missing_field)
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("field", "invalid_value"),
         [
-            u.Tests.param("version", 2, id="unknown-version"),
-            u.Tests.param("ownership_command_cwd", 123, id="numeric-cwd"),
-            u.Tests.param("ownership_command_prefix", [False], id="boolean-command"),
-            u.Tests.param("custom_issue_types", "incident", id="scalar-types"),
-            u.Tests.param("workspace", "", id="empty-workspace"),
-            u.Tests.param("database", ["not", "a", "scalar"], id="database-list"),
-            u.Tests.param("issue_prefix", None, id="null-prefix"),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
+                "version", 2, id="unknown-version"
+            ),
+            flext_infra.FlextInfraTestRunner.nodes.param(
+                "ownership_command_cwd", 123, id="numeric-cwd"
+            ),
+            flext_infra.FlextInfraTestRunner.nodes.param(
+                "ownership_command_prefix", [False], id="boolean-command"
+            ),
+            flext_infra.FlextInfraTestRunner.nodes.param(
+                "custom_issue_types", "incident", id="scalar-types"
+            ),
+            flext_infra.FlextInfraTestRunner.nodes.param(
+                "workspace", "", id="empty-workspace"
+            ),
+            flext_infra.FlextInfraTestRunner.nodes.param(
+                "database", ["not", "a", "scalar"], id="database-list"
+            ),
+            flext_infra.FlextInfraTestRunner.nodes.param(
+                "issue_prefix", None, id="null-prefix"
+            ),
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "custom_issue_types",
                 ["incident", "incident"],
                 id="duplicate-custom-type",
@@ -165,7 +180,7 @@ class TestsFlextInfraRepositoryBeadsIdentity:
         tm.fail(result, has=field)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_workspace_members_inherit_a_single_ledger_identity(
         tmp_path: Path,
     ) -> None:

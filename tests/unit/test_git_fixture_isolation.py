@@ -8,13 +8,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from tests import c, m, tm, u
 
 
 class TestsFlextInfraGitFixtureIsolation:
     """Tests for ``FlextInfraGitFixtureIsolation``."""
 
-    @u.Tests.fixture
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def locked_provider(tmp_path: Path) -> tuple[Path, str, Path]:
         """Give a standalone producer a real provider commit and native lock.
@@ -66,14 +67,16 @@ class TestsFlextInfraGitFixtureIsolation:
     ) -> None:
         """A real locked commit cannot satisfy a different declared Git ref."""
         producer, requirement, storage = locked_provider
-        with u.Tests.raises(ValueError, match="differs from its locked Git source"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="differs from its locked Git source"
+        ):
             u.Tests.locked_dependency_project(
                 producer, storage, f"{requirement}-different"
             )
         tm.that(storage.exists(), eq=False)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_locked_dependency_reuse_rejects_modified_source(
         locked_provider: tuple[Path, str, Path],
     ) -> None:
@@ -89,7 +92,9 @@ class TestsFlextInfraGitFixtureIsolation:
         source.write_text(
             "IDENTITY = 'modified-provider'\n", encoding=c.DEFAULT_ENCODING
         )
-        with u.Tests.raises(ValueError, match="differs from its locked checkout"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="differs from its locked checkout"
+        ):
             u.Tests.locked_dependency_project(producer, storage, requirement)
 
     @staticmethod

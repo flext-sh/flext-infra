@@ -44,14 +44,14 @@ class FlextInfraUtilitiesWorkspaceManifest:
         r[p.Infra.RepositoryDeltaSpec]
         fields = set(m.Infra.RepositoryDeltaSpec.model_fields)
         values = legacy.model_dump(
-            mode="json",
+            mode="python",
             include=fields.intersection(m.Infra.WorkspaceManifestSpec.model_fields),
             exclude_none=True,
             exclude_computed_fields=True,
         )
         values.update(
             legacy.repository.model_dump(
-                mode="json",
+                mode="python",
                 include=fields.intersection(m.Infra.RepositoryRef.model_fields),
                 exclude_none=True,
                 exclude_computed_fields=True,
@@ -61,7 +61,7 @@ class FlextInfraUtilitiesWorkspaceManifest:
             if policy.project == legacy.repository.distribution:
                 values.update(
                     policy.model_dump(
-                        mode="json",
+                        mode="python",
                         include=fields.intersection(
                             m.Infra.RepositoryPolicyOverlaySpec.model_fields,
                         ),

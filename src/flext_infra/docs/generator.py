@@ -142,6 +142,7 @@ class FlextInfraDocGenerator(
         self,
         *,
         declared_files: tuple[p.Infra.CodegenFilePlan, ...] = (),
+        source_project: p.Infra.RopeProject | None = None,
     ) -> p.Result[p.Infra.DocsGenerationBundle]:
         """Render the configured docs inventory once.
 
@@ -149,7 +150,9 @@ class FlextInfraDocGenerator(
             The resulting ``p.Result[p.Infra.DocsGenerationBundle]``.
 
         """
-        return self._prepare_request(self._configured_request(), declared_files)
+        return self._prepare_request(
+            self._configured_request(), declared_files, source_project=source_project
+        )
 
     @override
     def execute(

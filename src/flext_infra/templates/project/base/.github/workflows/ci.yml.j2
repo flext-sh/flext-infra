@@ -211,7 +211,7 @@ jobs:
 {% for name in docs_report_filenames %}            {{ report_root }}.reports/**/{{ name }}
 {% endfor %}            {{ report_root }}.reports/check/**/*.sarif
             {{ report_root }}.reports/check/**/*.md
-{{ gate_receipt_globs(report_root, make.gate_receipts_directory, gate_original_receipt_filename) }}
+{{ gate_receipt_globs(report_root, make.gate_receipts_directory, gate_original_receipt_filename, make.testmon_cache.reports_directory) }}
             {{ report_root }}.reports/codegen-plan.json
             {{ report_root }}.reports/codegen-publication.json
             {{ report_root }}.reports/codegen-publication/**/*.json

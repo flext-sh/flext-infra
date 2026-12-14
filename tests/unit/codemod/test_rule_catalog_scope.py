@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import flext_infra
 from tests import c, m, t, tm, u
 
 if TYPE_CHECKING:
@@ -75,7 +76,7 @@ class TestsFlextInfraRuleCatalogScope:
         u.Tests.provision_checkout(project)
         return project, rule
 
-    @u.Tests.fixture
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
     def prepared_catalog_checkout(self, tmp_path: Path) -> tuple[Path, Path]:
         """Provision the inputs for a comparison of two real rule plans.
 
@@ -87,7 +88,7 @@ class TestsFlextInfraRuleCatalogScope:
         tm.ok(u.Infra.codemod_target_environment(project))
         return project, rule
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_utility_only_generated_provider_drives_catalog_scope(
         self, prepared_catalog_checkout: tuple[Path, Path]
     ) -> None:
@@ -144,7 +145,7 @@ class TestsFlextInfraRuleCatalogScope:
         tm.that(selected.read_text(encoding=c.DEFAULT_ENCODING), eq="owned(7)\n")
         tm.that(excluded.read_text(encoding=c.DEFAULT_ENCODING), eq="only(7)\n")
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_parameterized_utility_keeps_argument_captures_and_formal_shadow(
         self, prepared_catalog_checkout: tuple[Path, Path]
     ) -> None:
@@ -205,7 +206,7 @@ class TestsFlextInfraRuleCatalogScope:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_a_fresh_consumer_builds_the_same_typed_rules(
         expected_catalog_rule: tuple[Path, Path],
     ) -> None:
@@ -249,7 +250,7 @@ assert observed_payload == expected_payload, [
         )
 
 
-@u.Tests.fixture
+@flext_infra.FlextInfraTestRunner.nodes.fixture
 def expected_catalog_rule(
     prepared_catalog_checkout: tuple[Path, Path], tmp_path: Path
 ) -> tuple[Path, Path]:

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import flext_infra
 from tests import c, p, tm, u
 from tests.unit.refactor.import_normalization_support import (
     TestsFlextInfraRefactorImportNormalizationSupport,
@@ -17,7 +18,7 @@ from tests.unit.refactor.import_normalization_support import (
 
 # Real import-normalization work dominates this module; measured up to 2.02 s
 # at load5 55 against the 2 s ordinary budget (flext-0eqr6).
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -54,7 +55,7 @@ class TestsFlextInfraRefactorImportNormalizationOrder(
         }
 
     @classmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_formatter_sorted_module_is_never_rewritten(
         cls, fixture_tree: p.Tests.FixtureTree, tmp_path: Path
     ) -> None:
@@ -71,7 +72,7 @@ class TestsFlextInfraRefactorImportNormalizationOrder(
         tm.ok(normalized, eq=source)
 
     @classmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_unsorted_module_takes_the_formatter_order(
         cls, fixture_tree: p.Tests.FixtureTree, tmp_path: Path
     ) -> None:

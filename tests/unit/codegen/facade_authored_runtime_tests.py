@@ -9,18 +9,19 @@ from __future__ import annotations
 from contextlib import ExitStack
 from pathlib import Path
 
+import flext_infra
 from flext_infra import config, infra
 from flext_infra.codegen import FlextInfraCodegenConform
 from tests import c, m, p, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraFacadeAuthoredRuntime:
     """Exercise preservation through generation and a fresh public consumer."""
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_declared_plans_overlay_the_live_tree_without_effects(
         tmp_path: Path,
     ) -> None:
@@ -53,7 +54,7 @@ class TestsFlextInfraFacadeAuthoredRuntime:
             tm.fail(project.source_query(source, "isfile"))
             tm.fail(source in project.source_children(package))
             tm.that(project.source_bytes(binary), eq=b"\xff\x00")
-            with u.Tests.raises(FileNotFoundError):
+            with flext_infra.FlextInfraTestRunner.nodes.raises(FileNotFoundError):
                 project.source_bytes(source)
         tm.that(binary.read_bytes(), eq=opaque.content)
         tm.that(source.read_bytes(), eq=original.content)
@@ -63,7 +64,7 @@ class TestsFlextInfraGeneratedRuntime:
     """Execute generated candidates through their real public consumers."""
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_utility_metaclass_remains_a_facade_base(
         native_consumer: p.Tests.NativeConsumer,
         tmp_path: Path,
@@ -110,7 +111,7 @@ class TestsFlextInfraGeneratedRuntime:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_utility_classvar_storage_composes_into_namespace(
         native_consumer: p.Tests.NativeConsumer,
         tmp_path: Path,
@@ -160,7 +161,7 @@ class TestsFlextInfraGeneratedRuntime:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_facade_imports_survive_lazy_barrel_republication(
         native_consumer: p.Tests.NativeConsumer,
         tmp_path: Path,
@@ -216,8 +217,8 @@ class TestsFlextInfraGeneratedRuntime:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("imports", "guard", "type_only"),
         [
             ("from typing import TYPE_CHECKING\n", "TYPE_CHECKING", True),
@@ -289,9 +290,9 @@ class TestsFlextInfraGeneratedRuntime:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("depth", [1, 2])
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("depth", [1, 2])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "segment", ["child", "descriptive_namespace_for_deep_native_owner_projection"]
     )
     def test_generated_imports_preserve_relative_alias_levels(
@@ -359,8 +360,10 @@ class TestsFlextInfraGeneratedRuntime:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("generated_name", config.Infra.codegen.generated_sources)
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "generated_name", config.Infra.codegen.generated_sources
+    )
     def test_generated_barrel_does_not_elect_an_authored_facade(
         native_consumer: p.Tests.NativeConsumer,
         tmp_path: Path,
@@ -412,7 +415,7 @@ class TestsFlextInfraGeneratedRuntime:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_shared_source_project_keeps_native_stdlib_election(
         native_consumer: p.Tests.NativeConsumer,
         tmp_path: Path,
@@ -441,7 +444,7 @@ class TestsFlextInfraGeneratedRuntime:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_declared_projection_preserves_authored_bindings(
         native_consumer: p.Tests.NativeConsumer,
         tmp_path: Path,
@@ -497,7 +500,7 @@ class TestsFlextInfraGeneratedRuntime:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_nested_namespace_does_not_inherit_its_wrappers(
         native_consumer: p.Tests.NativeConsumer,
         tmp_path: Path,
@@ -554,7 +557,7 @@ class TestsFlextInfraGeneratedRuntime:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_checkout_environment_is_never_a_planning_source(tmp_path: Path) -> None:
         """Dependency modules read from the checkout environment stay inputs only.
 
@@ -593,7 +596,7 @@ class TestsFlextInfraGeneratedRuntime:
             )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_failed_planning_raises_its_cause_unpublished(
         tmp_path: Path,
     ) -> None:
@@ -626,7 +629,9 @@ class TestsFlextInfraGeneratedRuntime:
                 root / c.PYPROJECT_FILENAME,
             )
         )
-        with u.Tests.raises(m.ValidationError, match="settings"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            m.ValidationError, match="settings"
+        ):
             FlextInfraCodegenConform.Generate.execute_request(
                 u.Tests.conform_request(
                     root,
@@ -639,8 +644,8 @@ class TestsFlextInfraGeneratedRuntime:
         tm.ok(u.Cli.atomic_verify_binary_file_states(originals))
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("declared", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("declared", [False, True])
     def test_unpublished_provider_facet_precedes_native_consumer(
         native_consumer: p.Tests.NativeConsumer,
         installed_dependency_path: Path,
@@ -832,8 +837,8 @@ class TestsFlextInfraGeneratedRuntime:
         tm.ok(u.Cli.atomic_verify_binary_file_states(tuple(originals.values())))
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("declared", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("declared", [False, True])
     def test_planned_provider_export_precedes_native_consumer(
         native_consumer: p.Tests.NativeConsumer,
         installed_dependency_path: Path,

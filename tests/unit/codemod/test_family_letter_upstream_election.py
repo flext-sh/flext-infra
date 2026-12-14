@@ -18,9 +18,10 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
+import flext_infra
 from tests import c, config, m, t, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraCodemodFamilyLetterUpstreamElection:
@@ -159,7 +160,7 @@ class TestsFlextInfraCodemodFamilyLetterUpstreamElection:
             )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_each_family_module_binds_the_upstream_exposing_its_reads(
         tmp_path: Path,
     ) -> None:
@@ -185,7 +186,7 @@ class TestsFlextInfraCodemodFamilyLetterUpstreamElection:
             )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_an_own_root_binding_is_rebound_upstream_under_each_law(
         tmp_path: Path,
     ) -> None:
@@ -224,7 +225,7 @@ class TestsFlextInfraCodemodFamilyLetterUpstreamElection:
                 )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_a_read_of_the_own_namespace_fails_loud(tmp_path: Path) -> None:
         """No upstream exposes the own facade's namespace: no binding is elected."""
         repository, _package = (
@@ -232,5 +233,7 @@ class TestsFlextInfraCodemodFamilyLetterUpstreamElection:
                 tmp_path, ("Probe", "fetch_logger")
             )
         )
-        with u.Tests.raises(ValueError, match="no composed upstream exposes `u`"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="no composed upstream exposes `u`"
+        ):
             TestsFlextInfraCodemodFamilyLetterUpstreamElection._documents(repository)

@@ -267,6 +267,7 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
             profile: c.Infra.MakeProfile,
             *,
             bootstrap: bool = False,
+            makefile_only: bool = False,
             shape: MakeEnvironmentShape | None = None,
         ) -> tuple[Path, Path]:
             """Build the generated Make and activation fixture consumed by real verbs.
@@ -379,6 +380,14 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
                     },
                 )
             )
+            if makefile_only:
+                tm.ok(
+                    u.Cli.atomic_write_text_file(
+                        project_root / c.Infra.MAKEFILE_FILENAME,
+                        u.Tests.conform_makefile_text(project_root, workspace),
+                    )
+                )
+                return project_root, repository_root
             plan = u.Tests.conform_plan(
                 project_root,
                 workspace,

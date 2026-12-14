@@ -8,10 +8,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import flext_infra
 from flext_infra.docs import FlextInfraDocAuditor
 from tests import c, m, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -21,7 +22,7 @@ if TYPE_CHECKING:
 class TestsFlextInfraAuditor:
     """Tests for the docs auditor and its static helpers."""
 
-    @u.Tests.fixture
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def auditor() -> FlextInfraDocAuditor:
         """Provide ``auditor``.
@@ -32,7 +33,7 @@ class TestsFlextInfraAuditor:
         """
         return FlextInfraDocAuditor()
 
-    @u.Tests.fixture
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def normalize_link() -> Callable[[str], str]:
         """Provide ``normalize_link``.
@@ -48,7 +49,7 @@ class TestsFlextInfraAuditor:
 
         return _normalize
 
-    @u.Tests.fixture
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def should_skip_target() -> Callable[[str, str], bool]:
         """Provide ``should_skip_target``.
@@ -64,7 +65,7 @@ class TestsFlextInfraAuditor:
 
         return _should_skip
 
-    @u.Tests.fixture
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def is_external() -> Callable[[str], bool]:
         """Provide ``is_external``.
@@ -91,7 +92,9 @@ class TestsFlextInfraAuditor:
         tm.ok(result)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("check", ["", " , , ", "links, all, unknown", "all,all"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "check", ["", " , , ", "links, all, unknown", "all,all"]
+    )
     def test_all_selection_preserves_reports(
         auditor: FlextInfraDocAuditor,
         tmp_path: Path,
@@ -132,7 +135,7 @@ class TestsFlextInfraAuditor:
         tm.that(issue.severity, eq="high")
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("projects", "check", "output_dir"),
         [
             (["test-project"], "all", ".reports/docs"),
@@ -188,7 +191,7 @@ class TestsFlextInfraAuditor:
         tm.that(m.Infra.AuditIssue.model_config.get("frozen"), eq=True)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("raw", "expected"),
         [
             ("path/to/file.md#section", "path/to/file.md"),
@@ -207,7 +210,7 @@ class TestsFlextInfraAuditor:
         tm.that(normalize_link(raw), eq=expected)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("text", "target", "expected"),
         [
             ("[link](https://example.com)", "https://example.com", False),
@@ -228,7 +231,9 @@ class TestsFlextInfraAuditor:
         tm.that(should_skip_target(text, target), eq=expected)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("scheme", sorted(c.Infra.DOCS_EXTERNAL_SCHEMES))
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "scheme", sorted(c.Infra.DOCS_EXTERNAL_SCHEMES)
+    )
     def test_permitted_external_schemes_are_preserved(
         *,
         is_external: Callable[[str], bool],
@@ -244,7 +249,7 @@ class TestsFlextInfraAuditor:
         tm.ok(is_external(target))
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "target",
         [
             f"{c.Infra.DOCS_INSECURE_WEB_SCHEME}://example.invalid",
@@ -258,7 +263,9 @@ class TestsFlextInfraAuditor:
         target: str,
     ) -> None:
         """Test insecure documentation urls fail fast."""
-        with u.Tests.raises(ValueError, match="use HTTPS"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="use HTTPS"
+        ):
             is_external(target)
 
     @staticmethod

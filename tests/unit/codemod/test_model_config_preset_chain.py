@@ -10,6 +10,7 @@ import shutil
 from pathlib import Path
 from typing import ClassVar
 
+import flext_infra
 from tests import c, m, tm, u
 
 
@@ -43,7 +44,7 @@ class TestsFlextInfraCodemodModelConfigPresetChain:
     )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_relaxed_contract_reaches_the_external_contract_preset(
         tmp_path: Path, infra_project_root: Path
     ) -> None:
