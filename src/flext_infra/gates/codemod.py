@@ -17,9 +17,12 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import ClassVar, override
 
+import flext_infra
 from flext_infra import c, m, p, u
 from flext_infra.codemod import FlextInfraModGateEngine
 from flext_infra.gates import FlextInfraGates
+
+_ROPE_PLAN_CODE = "rope-plan"
 
 
 class FlextInfraGatesCodemod(FlextInfraGates):
@@ -119,9 +122,29 @@ class FlextInfraGatesCodemod(FlextInfraGates):
                 failure = "codemod native scan failed without a diagnostic"
                 raise RuntimeError(failure)
             return self._failure_gate_execution(project_dir, ctx, failure, started)
+        with flext_infra.infra.rope_workspace(project_dir) as workspace:
+            rope_plan = u.Infra.plan_repository_contracts(workspace)
+        if rope_plan.failure:
+            return self._failure_gate_execution(
+                project_dir,
+                ctx,
+                rope_plan.error or "rope contract planning failed without a diagnostic",
+                started,
+            )
         findings = (
             *self._policy_issues(scanned.value.entries),
             *u.Infra.codemod_import_cycle_issues(project_dir),
+            *(
+                m.Infra.Issue(
+                    file=str(edit.file_path),
+                    line=1,
+                    column=1,
+                    code=_ROPE_PLAN_CODE,
+                    message=edit.changes[0] if edit.changes else "pending rope edit",
+                    severity=str(c.Infra.GateSeverity.ERROR.value),
+                )
+                for edit in rope_plan.value
+            ),
         )
         # A scanner that stopped early stays a blocking native failure; the
         # complete records it published are still measured as findings.
@@ -140,6 +163,7 @@ class FlextInfraGatesCodemod(FlextInfraGates):
         # Each finding counts under its declared catalog rule: a partitioned
         # rule's documents fold into the rule they were partitioned from.
         origins = {
+            _ROPE_PLAN_CODE: _ROPE_PLAN_CODE,
             c.Infra.CODEMOD_IMPORT_CYCLE_CODE: c.Infra.CODEMOD_IMPORT_CYCLE_CODE,
             **{rule.id: rule.partition_of or rule.id for rule in planned.value.rules},
         }

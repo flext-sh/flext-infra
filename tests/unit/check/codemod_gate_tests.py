@@ -10,7 +10,9 @@ from collections.abc import Sequence
 from pathlib import Path
 from re import escape
 
-from flext_infra import FlextInfraCli, FlextInfraConfig, config
+import pyrefly
+
+from flext_infra import FlextInfraCli, FlextInfraConfig, config, infra
 from flext_infra.check import FlextInfraWorkspaceChecker
 from flext_infra.codemod import FlextInfraModGateEngine
 from flext_infra.gates import FlextInfraGatesCodemod
@@ -84,6 +86,107 @@ class TestsFlextInfraCodemodGate:
         tm.that(execution.result.passed, eq=True, msg=execution.raw_output)
         tm.that(execution.issues, empty=True)
         tm.that(execution.raw_output, has="0 policy findings")
+
+    @staticmethod
+    def _lend_checker(project: Path) -> None:
+        """Give the provisioned project runtime the generator's own pyrefly."""
+        site = next((project / ".venv" / "lib").glob("python*/site-packages"))
+        (site / "lend_pyrefly.pth").write_text(
+            f"{Path(pyrefly.__file__).parent.parent}\n", encoding=c.DEFAULT_ENCODING
+        )
+
+    @staticmethod
+    def _declare_rope_rule(project: Path) -> Path:
+        """Declare one normalization rule and a consumer that violates it.
+
+        Returns:
+            The violating consumer source.
+
+        """
+        overlay = project / c.Infra.CODEMOD_ROPE_CONTRACTS_RELPATH
+        overlay.parent.mkdir(parents=True, exist_ok=True)
+        overlay.write_text(
+            "rules:\n"
+            "  - id: consumer-own-helper\n"
+            "    phase: contract-normalization\n"
+            "    pattern: '${helper}(${value})'\n"
+            "    goal: 'str(${value})'\n"
+            "    arguments:\n"
+            "      helper: name=scanner_contract.helpers.Helpers.render\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        package = project / "src" / "scanner_contract"
+        (package / "helpers.py").write_text(
+            "class Helpers:\n    @staticmethod\n    def render(value: int) -> str:\n"
+            "        return str(value)\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        consumer = package / "consumer.py"
+        consumer.write_text(
+            "from scanner_contract.helpers import Helpers\n\n"
+            "text = Helpers.render(1)\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        return consumer
+
+    def test_rope_plan_is_reported_in_dry_run(
+        self,
+        tmp_path: Path,
+        installed_dependency_path: Path,
+        session_runtime: p.Tests.SessionRuntime,
+    ) -> None:
+        """A pending rope contract edit is a blocking finding; disk stays unchanged."""
+        project = self._project(tmp_path, installed_dependency_path, session_runtime)
+        consumer = self._declare_rope_rule(project)
+        self._lend_checker(project)
+        before = consumer.read_text(encoding=c.DEFAULT_ENCODING)
+
+        execution = u.Tests.run_gate_check(FlextInfraGatesCodemod, tmp_path, project)
+
+        tm.fail(execution.result.passed)
+        findings = tuple(i for i in execution.issues if i.code == "rope-plan")
+        tm.that(len(findings), eq=1, msg=execution.raw_output)
+        tm.ok(findings[0].file.endswith("src/scanner_contract/consumer.py"))
+        tm.that(consumer.read_text(encoding=c.DEFAULT_ENCODING), eq=before)
+
+    def test_clean_repository_has_no_rope_plan_finding(
+        self,
+        tmp_path: Path,
+        installed_dependency_path: Path,
+        session_runtime: p.Tests.SessionRuntime,
+    ) -> None:
+        """A repository with no pending rope edit reports no rope finding."""
+        project = self._project(tmp_path, installed_dependency_path, session_runtime)
+        self._declare_rope_rule(project).write_text(
+            "text = str(1)\n", encoding=c.DEFAULT_ENCODING
+        )
+        self._lend_checker(project)
+
+        execution = u.Tests.run_gate_check(FlextInfraGatesCodemod, tmp_path, project)
+
+        tm.that(tuple(i for i in execution.issues if i.code == "rope-plan"), empty=True)
+
+    def test_plan_utility_returns_edits_without_publishing(
+        self,
+        tmp_path: Path,
+        installed_dependency_path: Path,
+        session_runtime: p.Tests.SessionRuntime,
+    ) -> None:
+        """The planner returns the edit and leaves the file unchanged on disk."""
+        project = self._project(tmp_path, installed_dependency_path, session_runtime)
+        consumer = self._declare_rope_rule(project)
+        self._lend_checker(project)
+        before = consumer.read_text(encoding=c.DEFAULT_ENCODING)
+
+        with infra.rope_workspace(project) as workspace:
+            edits = tm.ok(u.Infra.plan_repository_contracts(workspace))
+
+        tm.that(
+            tuple(Path(e.file_path).name for e in edits),
+            eq=("consumer.py",),
+        )
+        tm.that(edits[0].updated_source, has="str(1)")
+        tm.that(consumer.read_text(encoding=c.DEFAULT_ENCODING), eq=before)
 
     @staticmethod
     def _rule_files(
