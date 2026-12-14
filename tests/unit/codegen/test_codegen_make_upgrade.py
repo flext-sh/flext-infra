@@ -53,7 +53,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
         root, _ = u.Tests.render_make_environment(
             tmp_path,
             profile,
-            bootstrap=True,
+            makefile_only=True,
             shape=u.Tests.MakeEnvironmentShape(project_name=c.Infra.PKG_ROOT)
             if profile is c.Infra.MakeProfile.WORKSPACE
             else None,
@@ -126,7 +126,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
         root, _ = u.Tests.render_make_environment(
             tmp_path,
             profile,
-            bootstrap=True,
+            makefile_only=True,
             shape=u.Tests.MakeEnvironmentShape(project_name=c.Infra.PKG_ROOT)
             if profile is c.Infra.MakeProfile.WORKSPACE
             else None,
