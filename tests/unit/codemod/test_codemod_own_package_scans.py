@@ -312,25 +312,30 @@ class TestsFlextInfraCodemodOwnPackageScans:
 
     @staticmethod
     @c.Tests.MARK.slow
+    @c.Tests.MARK.parametrize(
+        "rule_ids",
+        [
+            (
+                "ban-noncanonical-alias-import",
+                "rewire-type-adapter-construction",
+                "rewire-type-adapter-construction-missing-u-import",
+            ),
+            ("ban-pass-through-wrapper",),
+        ],
+        ids=["publication-and-adapters", "wrapper-defaults"],
+    )
     def test_namespace_alias_and_adapter_rules_pass_native_fixtures(
         mod_workspace: Path,
+        rule_ids: tuple[str, ...],
     ) -> None:
-        """The real catalog's publication and adapter rules pass their fixtures."""
+        """The selected catalog rules pass their real native fixtures."""
         with u.Infra.codemod_workspace_snapshot(mod_workspace) as snapshot:
-            plan = tm.ok(
-                u.Infra.codemod_rule_plan(
-                    snapshot,
-                    rule_ids=(
-                        "ban-noncanonical-alias-import",
-                        "rewire-type-adapter-construction",
-                        "rewire-type-adapter-construction-missing-u-import",
-                    ),
-                )
-            )
+            plan = tm.ok(u.Infra.codemod_rule_plan(snapshot, rule_ids=rule_ids))
         tm.ok(
             FlextInfraModGateEngine.validate_rule_fixtures(
                 mod_workspace,
-                tuple(dict.fromkeys(item.resource for item in plan.rules)),
+                u.Infra.codemod_fixture_resources(plan),
+                rule_ids=rule_ids,
             )
         )
 
