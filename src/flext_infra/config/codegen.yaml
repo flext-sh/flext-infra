@@ -722,10 +722,9 @@ Infra:
       gate_acceptance_policy: complete_execution
       gate_receipts_directory: .reports/gates
       check_report_output_environment_variable: FLEXT_CHECK_REPORT_OUTPUT
-      generation_profile_path: .reports/codegen/gen.pstats
-      modification_profile_path: .reports/refactor/mod.pstats
-      check_profile_path: .reports/check/route.pstats
-      tests_profile_path: .reports/tests/route.pstats
+      # PROFILE=1 writes <profile_directory>/<verb>/<profile_filename>.
+      profile_directory: .reports
+      profile_filename: profile.pstats
       # Whole-composition prerequisites precede every other check gate.
       # A partial inventory or any diagnostic prevents subsequent phases.
       check_prerequisite_gates: [ lint, pyrefly ]

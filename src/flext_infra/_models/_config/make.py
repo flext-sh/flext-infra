@@ -671,30 +671,20 @@ class FlextInfraModelsConfigMake(
             Path,
             m.Field(description="Repository-relative immutable execution receipts"),
         ] = Path(".reports/gates")
-        generation_profile_path: Annotated[
-            Path,
-            m.Field(description="Repository-relative canonical generation profile"),
-        ]
-        modification_profile_path: Annotated[
-            Path,
-            m.Field(description="Repository-relative canonical modification profile"),
-        ]
-        check_profile_path: Annotated[
+        profile_directory: Annotated[
             Path,
             m.Field(
                 description=(
-                    "Repository-relative profile of the check route; the "
-                    "captured checker profiles beside its gate receipts"
+                    "Repository-relative root of PROFILE=1 output; each verb "
+                    "writes under <profile_directory>/<verb>/"
                 )
             ),
         ]
-        tests_profile_path: Annotated[
-            Path,
+        profile_filename: Annotated[
+            str,
             m.Field(
-                description=(
-                    "Repository-relative profile of the tests route; each "
-                    "pytest child profiles into the pytest policy's directory"
-                )
+                min_length=1,
+                description="File name of the cProfile output in each verb directory",
             ),
         ]
         check_report_output_environment_variable: Annotated[
@@ -1274,10 +1264,7 @@ class FlextInfraModelsConfigMake(
                 raise ValueError(msg)
             for name, path in (
                 ("docs.reports_dir", self.docs.reports_dir),
-                ("generation_profile_path", self.generation_profile_path),
-                ("modification_profile_path", self.modification_profile_path),
-                ("check_profile_path", self.check_profile_path),
-                ("tests_profile_path", self.tests_profile_path),
+                ("profile_directory", self.profile_directory),
             ):
                 if path.is_absolute() or ".." in path.parts or not path.parts:
                     msg = f"make {name} must be nonempty and repository-relative"

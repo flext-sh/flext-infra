@@ -389,7 +389,8 @@ class TestsFlextInfraScriptDispatchMakefile:
             extra_verbs=(),
             script_dispatch=None,
         )
-        profile = config.Infra.codegen.make.modification_profile_path
+        make = config.Infra.codegen.make
+        profile = make.profile_directory / "mod" / make.profile_filename
         tm.that(
             rendered,
             has=[
@@ -428,7 +429,11 @@ class TestsFlextInfraScriptDispatchMakefile:
         )
         tm.that(
             rendered,
-            has=f'FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/{make.tests_profile_path}"',
+            has=(
+                'FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/'
+                f"{make.profile_directory / c.Infra.VERB_TEST / make.profile_filename}"
+                '"'
+            ),
             lacks=[
                 c.Infra.PYTEST_ENV_TESTMON_DATAFILE,
                 "_builtin-test:",

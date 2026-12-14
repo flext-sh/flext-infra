@@ -19,12 +19,15 @@ $(shell awk -v reference="{{ reference }}" 'index($$0, reference) { count++ } EN
     (the CI token selects the check partition), so adding or deleting a gate
     never desynchronizes a generated Makefile. -#}
 {%- macro check_run(gate_set, extra="") -%}$(PROJECT_FLEXT_INFRA) check run --repository-root "$(PROJECT_ROOT)" --gate-set {{ gate_set }}{{ extra }}{%- endmacro -%}
+{#- PROFILE=1 runs the verb under cProfile on its canonical path; tests also
+    profile each pytest worker beside the verb profile. -#}
+{%- macro profile_env(verb, children=false) -%}$(if $(PROFILE),FLEXT_INFRA_PROFILE=true {% if children %}FLEXT_INFRA_PROFILE_CHILDREN=true {% endif %}FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/{{ make.profile_directory }}/{{ verb }}/{{ make.profile_filename }}" ,){%- endmacro -%}
 {#- One process verifies the selected phase: primary captures prerequisites;
     complete captures the context's gate partition, then checks projections
     and documentation outside the commit-hook context. Local convergence
     belongs to the Make handler before this read-only route. -#}
 {%- macro local_check_body() -%}
-{{ "\t" }}@$(if $(CHECK_PROFILE),FLEXT_INFRA_PROFILE=$(CHECK_PROFILE) ,)FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/{{ make.check_profile_path }}" $(PROJECT_FLEXT_INFRA) {{ workspace_cli_group }} check --repository-root "$(PROJECT_ROOT)"$(if $(CHECK_PHASE), --phase "$$CHECK_PHASE")
+{{ "\t" }}@{{ profile_env("$(if $(filter complete,$(CHECK_PHASE)),check-full,check)") }}$(PROJECT_FLEXT_INFRA) {{ workspace_cli_group }} check --repository-root "$(PROJECT_ROOT)"$(if $(CHECK_PHASE), --phase "$$CHECK_PHASE")
 {%- endmacro -%}
 {%- macro fmt_body() -%}
 {{ "\t" }}@{{ check_run("fmt", " --scope self --apply") }}
@@ -35,7 +38,7 @@ $(shell awk -v reference="{{ reference }}" 'index($$0, reference) { count++ } EN
 {%- endmacro -%}
 {#- Select impacted cases from the global inventory using the persistent database. -#}
 {%- macro pytest_test_runner(operation="tests") -%}
-FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/{{ make.tests_profile_path }}" $(PROJECT_FLEXT_INFRA) workspace {{ operation }} --repository-root "$(PROJECT_ROOT)" --scope "self"
+{{ profile_env(operation, children=true) }}$(PROJECT_FLEXT_INFRA) workspace {{ operation }} --repository-root "$(PROJECT_ROOT)" --scope "self"
 {%- endmacro -%}
 # @flext-generated: continuous
 # @flext-owner: flext-infra/config/codegen.yaml + flext-infra/src/flext_infra/templates/project/base/Makefile.j2
@@ -1165,11 +1168,9 @@ _builtin_clean_generated: _builtin_require_interpreter
 # Heavy verbs (check, check-full, tests, tests-full, tests-harness, mod)
 # admit themselves into the per-host FIFO queue and arm their wall-time budget only once
 # admitted (FLEXT ADR-032, config Infra.gate_admission): queue time never
-# counts against a budget. GEN_PROFILE=1 / MOD_PROFILE=1 capture cProfile.
-GEN_PROFILE ?=
-MOD_PROFILE ?=
-# Check profiling is opt-in like generation (CHECK_PROFILE=1 make check).
-CHECK_PROFILE ?=
+# counts against a budget. PROFILE=1 runs the named verb under cProfile
+# (make.parameters); without it nothing changes.
+PROFILE ?=
 
 # Generation rewrites .envrc projections, so on a host it re-authorizes direnv
 # for every governed checkout exactly as setup and upg do.
@@ -1181,11 +1182,11 @@ _builtin_gen_all: _builtin_require_interpreter
 		scope="$(or $(strip $(SCOPE)),self)"; \
 		module_args=""; \
 		if [ -n "$(strip $(MODULE))" ]; then module_args=" --module $(strip $(MODULE))"; fi; \
-		$(if $(GEN_PROFILE),FLEXT_INFRA_PROFILE=$(GEN_PROFILE) ,)FLEXT_INFRA_PROFILE_OUTPUT="$$root/{{ make.generation_profile_path | replace('.pstats', '-scope.pstats') }}" $(PROJECT_FLEXT_INFRA) codegen generate --root "$$root" --what "$$what" --scope "$$scope"$$module_args; \
+		$(PROJECT_FLEXT_INFRA) codegen generate --root "$$root" --what "$$what" --scope "$$scope"$$module_args; \
 	else \
 		scope=all; \
 		if [ "$$root" != "$(PROJECT_ROOT)" ] || [ "$(strip $({{ make.ci.variable }}))" = "{{ make.ci.value }}" ]; then scope=self; fi; \
-		$(if $(GEN_PROFILE),FLEXT_INFRA_PROFILE=$(GEN_PROFILE) ,)FLEXT_INFRA_PROFILE_OUTPUT="$$root/{{ make.generation_profile_path }}" $(PROJECT_FLEXT_INFRA) codegen generate --root "$$root" --scope "$$scope"; \
+		$(PROJECT_FLEXT_INFRA) codegen generate --root "$$root" --scope "$$scope"; \
 	fi; \
 	$(if $(filter {{ make.ci.value }},$({{ make.ci.variable }})),:,{{ direnv_allow_governed() }})
 
@@ -1198,7 +1199,7 @@ _builtin_mod_apply: _builtin_require_environment
 	for law in $(strip $(LAWS)); do selection="$$selection --laws $$law"; done; \
 	rule_flag="$(if $(word 2,$(RULES)),--rule-ids,--rule)"; \
 	for rule in $(strip $(RULES)); do selection="$$selection $$rule_flag $$rule"; done; \
-	$(if $(MOD_PROFILE),FLEXT_INFRA_PROFILE=$(MOD_PROFILE) ,)FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/{{ make.modification_profile_path }}" $(PROJECT_FLEXT_INFRA) refactor mod --repository-root "$(PROJECT_ROOT)"$$selection
+	{{ profile_env("mod") }}$(PROJECT_FLEXT_INFRA) refactor mod --repository-root "$(PROJECT_ROOT)"$$selection
 
 # Public operations invoke only their own canonical implementation.
 _builtin-build: _builtin_build_artifacts
