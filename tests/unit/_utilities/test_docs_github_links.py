@@ -11,6 +11,8 @@ from pathlib import Path
 import flext_infra
 from tests import tm, u
 
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+
 
 class TestsFlextInfraUtilitiesDocsGithubLinks:
     """Exercise Git identity, branch rewriting, and local existence evidence."""
