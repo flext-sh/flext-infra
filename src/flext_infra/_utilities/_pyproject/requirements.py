@@ -14,9 +14,9 @@ from packaging.requirements import Requirement
 from packaging.specifiers import SpecifierSet
 from packaging.utils import canonicalize_name
 
-from flext_infra import c, config, m, r, t
-from flext_infra._utilities import FlextInfraUtilitiesDependencies
-from flext_infra._utilities._git import FlextInfraUtilitiesGitRequirementSource
+import flext_infra
+from flext_infra import _typings, c, m, r, t
+from flext_infra._utilities import FlextInfraUtilitiesDependencies, _git
 
 if TYPE_CHECKING:
     from flext_infra import p
@@ -389,7 +389,7 @@ class FlextInfraUtilitiesPyprojectRequirements:
             return r[bool].ok(value=True)
         raw_items = u.Cli.json_as_sequence(raw_value)
         validated_items: p.Result[Sequence[str]] = u.validate_value(
-            t.Infra.STR_SEQ_ADAPTER,
+            _typings.FlextInfraTypesAdapters.STR_SEQ,
             raw_items,
             strict=True,
         )
@@ -581,7 +581,7 @@ class FlextInfraUtilitiesPyprojectRequirements:
             return r[tuple[str, tuple[bool, str], tuple[str, str]]].fail(
                 f"invalid internal requirement: {requirement}",
             )
-        source = FlextInfraUtilitiesGitRequirementSource.declared_git_source(
+        source = _git.FlextInfraUtilitiesGitRequirementSource.declared_git_source(
             requirement
         )
         if source.failure:
@@ -605,7 +605,9 @@ class FlextInfraUtilitiesPyprojectRequirements:
 
         """
         source_line = f"{head} @ {declared}"
-        return FlextInfraUtilitiesGitRequirementSource.declared_git_source(source_line)
+        return (_git.FlextInfraUtilitiesGitRequirementSource).declared_git_source(
+            source_line
+        )
 
     @staticmethod
     def _candidate_commit_override(
@@ -625,7 +627,7 @@ class FlextInfraUtilitiesPyprojectRequirements:
                 "candidate dependency has no declared Git provenance: "
                 f"{dependency_name}",
             )
-        selected = FlextInfraUtilitiesGitRequirementSource.declared_git_source(
+        selected = _git.FlextInfraUtilitiesGitRequirementSource.declared_git_source(
             f"{head} @ {candidate}",
         )
         if selected.failure:
@@ -678,7 +680,7 @@ class FlextInfraUtilitiesPyprojectRequirements:
         """
         retired_names = frozenset(
             FlextInfraUtilitiesDependencies.dep_name(requirement)
-            for requirement in config.Infra.codegen.scaffold.project.retired_dev
+            for requirement in flext_infra.config.Infra.codegen.scaffold.project.retired_dev
         )
         if None in retired_names:
             msg = "Retired development distributions must name valid packages"
@@ -970,7 +972,7 @@ class FlextInfraUtilitiesPyprojectRequirements:
             )
         if member is None or "@" not in requirement.partition(";")[0]:
             return r[bool].ok(value=True)
-        declared = FlextInfraUtilitiesGitRequirementSource.declared_git_source(
+        declared = _git.FlextInfraUtilitiesGitRequirementSource.declared_git_source(
             requirement
         )
         if declared.failure:

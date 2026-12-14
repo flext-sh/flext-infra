@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping, MutableSequence, Sequence
 from pathlib import Path
 
-from flext_infra import c, t, u
+from flext_infra import _typings, c, t, u
 
 
 class FlextInfraRefactorProjectClassifierDeps:
@@ -68,7 +68,7 @@ class FlextInfraRefactorProjectClassifierDeps:
         """
         if isinstance(raw_value, Mapping):
             validated: Mapping[str, t.JsonValue] = (
-                t.Infra.INFRA_MAPPING_ADAPTER.validate_python(raw_value)
+                _typings.FlextInfraTypesAdapters.MAPPING.validate_python(raw_value)
             )
             return validated
         return {}

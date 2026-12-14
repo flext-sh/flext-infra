@@ -14,7 +14,7 @@ from warnings import warn
 
 from flext_cli import m
 
-from flext_infra import c, p, t
+from flext_infra import _typings, c, p, t
 from flext_infra._constants import FlextInfraConstantsConfig
 from flext_infra._models._config import (
     FlextInfraModelsConfigBeads,
@@ -138,7 +138,9 @@ class FlextInfraModelsConfigWorkspace:
 
             """
             distributions = tuple(
-                t.Infra.DISTRIBUTION_NAME_ADAPTER.validate_python(item.distribution)
+                _typings.FlextInfraTypesAdapters.DISTRIBUTION.validate_python(
+                    item.distribution
+                )
                 for item in values
             )
             if len(set(distributions)) != len(distributions):
@@ -471,7 +473,7 @@ class FlextInfraModelsConfigWorkspace:
                     if the local group inclusions form a cycle.
 
             """
-            canonical = t.Infra.DISTRIBUTION_NAME_ADAPTER.validate_python
+            canonical = _typings.FlextInfraTypesAdapters.DISTRIBUTION.validate_python
             names = {canonical(name): name for name in groups}
             if len(names) != len(groups):
                 msg = "dependency group names have colliding normalized identities"

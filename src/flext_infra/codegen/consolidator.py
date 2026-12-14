@@ -10,7 +10,7 @@ from collections.abc import Mapping, MutableSequence, Sequence
 from pathlib import Path
 from typing import ClassVar, override
 
-from flext_infra import c, m, p, r, s, t, u
+from flext_infra import _typings, c, m, p, r, s, t, u
 
 
 class FlextInfraCodegenConsolidator(s[str]):
@@ -90,9 +90,11 @@ class FlextInfraCodegenConsolidator(s[str]):
                 "total_failed": failed,
                 "files": list(file_results),
             }
-            normalized = t.Infra.INFRA_MAPPING_ADAPTER.validate_python(payload)
+            normalized = _typings.FlextInfraTypesAdapters.MAPPING.validate_python(
+                payload
+            )
             return r[str].ok(
-                t.Infra.INFRA_MAPPING_ADAPTER.dump_json(normalized).decode(),
+                _typings.FlextInfraTypesAdapters.MAPPING.dump_json(normalized).decode(),
             )
         return r[str].ok("\n".join(output_lines))
 

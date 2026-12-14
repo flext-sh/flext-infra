@@ -12,7 +12,7 @@ from typing import Annotated, Literal, Self
 
 from flext_cli import m
 
-from flext_infra import c, p, t
+from flext_infra import _typings, c, p, t
 from flext_infra._models import FlextInfraModelsDepsToolConfig
 from flext_infra._models._config import (
     FlextInfraModelsConfigBeads,
@@ -603,9 +603,15 @@ class FlextInfraModelsConfigContexts(FlextInfraModelsConfigRepository):
             if not self.package:
                 return None
             depended = {
-                t.Infra.REQUIREMENT_NAME_ADAPTER.validate_python(requirement)
+                _typings.FlextInfraTypesAdapters.REQUIREMENT.validate_python(
+                    requirement
+                )
                 for requirement in self.project_dependencies
-            } | {t.Infra.DISTRIBUTION_NAME_ADAPTER.validate_python(self.upstream)}
+            } | {
+                _typings.FlextInfraTypesAdapters.DISTRIBUTION.validate_python(
+                    self.upstream
+                )
+            }
             for base in self.scaffold.project.config_bases:
                 if base.module == self.upstream:
                     return base

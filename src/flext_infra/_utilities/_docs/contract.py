@@ -12,17 +12,9 @@ from html import unescape
 from typing import TYPE_CHECKING
 
 from flext_cli import u
-from markdown import Markdown
-from markdown.extensions.toc import slugify
-from pymdownx.superfences import SuperFencesCodeExtension
 
-from flext_infra import c, m, p, r, t
-from flext_infra._utilities import (
-    FlextInfraUtilitiesCodegenFilePlan,
-    FlextInfraUtilitiesProjectManagedArtifacts,
-)
-from flext_infra._utilities._docs import FlextInfraUtilitiesDocsScope
-from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
+from flext_infra import _typings, _utilities, c, m, p, r, t
+from flext_infra._utilities import _docs, _pyproject
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -159,7 +151,7 @@ class FlextInfraUtilitiesDocsContract:
             The resulting ``str``.
 
         """
-        return slugify(text, "-")
+        return _docs.FlextInfraDocsNative.toc.slugify(text, "-")
 
     @staticmethod
     def _contract_headings(content: str, depth: str) -> p.Infra.DocsRenderedToc:
@@ -169,12 +161,12 @@ class FlextInfraUtilitiesDocsContract:
             The typed rendered heading inventory.
 
         """
-        renderer = Markdown(
+        renderer = _docs.FlextInfraDocsNative.markdown.Markdown(
             extensions=[
                 "attr_list",
                 "md_in_html",
                 "toc",
-                SuperFencesCodeExtension(),
+                _docs.FlextInfraDocsNative.superfences.SuperFencesCodeExtension(),
             ],
             extension_configs={"toc": {"toc_depth": depth}},
         )
@@ -263,7 +255,7 @@ class FlextInfraUtilitiesDocsContract:
         """
         return FlextInfraUtilitiesDocsContract.docs_current_project_contract(
             repository_root,
-            t.Infra.INFRA_MAPPING_ADAPTER.validate_python({}),
+            _typings.FlextInfraTypesAdapters.MAPPING.validate_python({}),
         )
 
     @staticmethod
@@ -286,25 +278,29 @@ class FlextInfraUtilitiesDocsContract:
             TypeError: If docs project metadata is missing.
 
         """
-        payload = FlextInfraUtilitiesDocsScope.project_state(
+        payload = _docs.FlextInfraUtilitiesDocsScope.project_state(
             project_root, metadata_projection=metadata_projection
         ).payload
         project_value = payload.get(c.Infra.PROJECT)
         if not isinstance(project_value, Mapping):
             msg = f"docs project metadata is missing: {project_root}"
             raise TypeError(msg)
-        project = t.Infra.INFRA_MAPPING_ADAPTER.validate_python(project_value)
+        project = _typings.FlextInfraTypesAdapters.MAPPING.validate_python(
+            project_value
+        )
         urls_value = project.get("urls")
         urls = (
-            t.Infra.INFRA_MAPPING_ADAPTER.validate_python(urls_value)
+            _typings.FlextInfraTypesAdapters.MAPPING.validate_python(urls_value)
             if isinstance(urls_value, Mapping)
-            else t.Infra.INFRA_MAPPING_ADAPTER.validate_python({})
+            else _typings.FlextInfraTypesAdapters.MAPPING.validate_python({})
         )
-        docs_meta = FlextInfraUtilitiesPyprojectConform.docs_meta_from_payload(payload)
+        docs_meta = (
+            _pyproject.FlextInfraUtilitiesPyprojectConform
+        ).docs_meta_from_payload(payload)
         project_name = str(project.get("name", "")).strip()
         classifiers_value = project.get("classifiers")
         codegen = (
-            FlextInfraUtilitiesProjectManagedArtifacts
+            _utilities.FlextInfraUtilitiesProjectManagedArtifacts
             .load_codegen_inputs(project_root)
             .unwrap()
             .spec
@@ -326,7 +322,7 @@ class FlextInfraUtilitiesDocsContract:
             ).strip(),
             "exclude_docs": list(codegen.docs_publish_patterns),
         })
-        validated = t.Infra.INFRA_MAPPING_ADAPTER.validate_python(updated)
+        validated = _typings.FlextInfraTypesAdapters.MAPPING.validate_python(updated)
         return dict(validated)
 
     @staticmethod
@@ -358,7 +354,9 @@ class FlextInfraUtilitiesDocsContract:
             return r[p.Infra.CodegenFilePlan].fail(
                 f"docs desired bytes and mode differ: {path}",
             )
-        before = FlextInfraUtilitiesCodegenFilePlan.codegen_target_snapshot(path)
+        before = (
+            _utilities.FlextInfraUtilitiesCodegenFilePlan
+        ).codegen_target_snapshot(path)
         if before.failure:
             return r[p.Infra.CodegenFilePlan].from_failure(before)
         return r[p.Infra.CodegenFilePlan].ok(

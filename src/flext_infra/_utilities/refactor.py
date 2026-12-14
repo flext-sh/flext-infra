@@ -18,9 +18,9 @@ from typing import ClassVar
 
 from flext_cli import u
 
-from flext_infra import c, config, m, p, r, t
-from flext_infra._utilities import FlextInfraUtilitiesProtectedEditLinting
-from flext_infra._utilities._git import FlextInfraUtilitiesGitSemanticIdentity
+import flext_infra
+from flext_infra import _typings, c, m, p, r, t
+from flext_infra._utilities import FlextInfraUtilitiesProtectedEditLinting, _git
 
 
 class FlextInfraUtilitiesRefactor:
@@ -134,7 +134,7 @@ class FlextInfraUtilitiesRefactor:
         if u.Cli.sha256_bytes(content) != record.sha256:
             msg = "mod native record digest differs from its captured evidence"
             raise ValueError(msg)
-        payload = t.Infra.INFRA_MAPPING_ADAPTER.validate_json(content)
+        payload = _typings.FlextInfraTypesAdapters.MAPPING.validate_json(content)
         identity_admitted = (
             payload.get("ruleId") == finding.rule_id
             and payload.get("text") == finding.text
@@ -744,7 +744,7 @@ class FlextInfraUtilitiesRefactor:
         if isinstance(value, str):
             return [value]
         validated: p.Result[Sequence[str]] = u.validate_value(
-            t.Infra.STR_SEQ_ADAPTER,
+            _typings.FlextInfraTypesAdapters.STR_SEQ,
             value,
         )
         if validated.failure:
@@ -1000,7 +1000,8 @@ class FlextInfraUtilitiesRefactor:
                 if (raw := u.Cli.json_pick_str(artifact, "path"))
             )
         horizon = (
-            time.time() - config.Infra.mod_evidence.native_artifact_retention_seconds
+            time.time()
+            - flext_infra.config.Infra.mod_evidence.native_artifact_retention_seconds
         )
         for artifact in store.iterdir():
             if (
@@ -1054,7 +1055,7 @@ class FlextInfraUtilitiesRefactor:
             The exact worktree Git directory, or the original identity failure.
 
         """
-        return FlextInfraUtilitiesGitSemanticIdentity.exact_worktree_git_dir(root)
+        return _git.FlextInfraUtilitiesGitSemanticIdentity.exact_worktree_git_dir(root)
 
     @staticmethod
     def publish_refactor_report_evidence(

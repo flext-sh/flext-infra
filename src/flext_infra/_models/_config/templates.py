@@ -12,9 +12,11 @@ from keyword import iskeyword
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, ClassVar, Literal, Self
 
-from flext_cli import m, u
+import flext_cli
+from flext_cli import m
+from flext_core import u
 
-from flext_infra import c, p, t
+from flext_infra import _typings, c, p, t
 from flext_infra._models._config import (
     FlextInfraModelsConfigContract,
     FlextInfraModelsConfigScaffold,
@@ -327,7 +329,9 @@ class FlextInfraModelsConfigTemplates:
             return (
                 None
                 if value is None
-                else t.Infra.DISTRIBUTION_NAME_ADAPTER.validate_python(value)
+                else _typings.FlextInfraTypesAdapters.DISTRIBUTION.validate_python(
+                    value
+                )
             )
 
         @m.field_validator("source_package")
@@ -492,7 +496,7 @@ class FlextInfraModelsConfigTemplates:
                 ValueError: If the declared dependencies form a cycle.
 
             """
-            ordered = u.Cli.dag_order(self.artifact_requirements)
+            ordered = flext_cli.u.Cli.dag_order(self.artifact_requirements)
             if ordered.failure:
                 msg = f"artifact dependencies are invalid: {ordered.error}"
                 raise ValueError(msg)
@@ -506,7 +510,9 @@ class FlextInfraModelsConfigTemplates:
 
             """
             _ = self.artifact_order
-            return u.Cli.dag_closure(self.artifact_requirements, destinations).unwrap()
+            return flext_cli.u.Cli.dag_closure(
+                self.artifact_requirements, destinations
+            ).unwrap()
 
         @property
         def bootstrap_entry(self) -> p.Infra.TemplateEntrySpec:

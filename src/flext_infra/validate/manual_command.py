@@ -22,7 +22,7 @@ import shlex
 from collections.abc import MutableSequence, Sequence
 from pathlib import Path
 
-from flext_infra import c, s, t
+from flext_infra import _typings, c, s
 
 
 class FlextInfraManualCommandValidator(s[bool]):
@@ -136,7 +136,9 @@ class FlextInfraManualCommandValidator(s[bool]):
         """
         for index, arg in enumerate(rest):
             if arg == "-m" and index + 1 < len(rest):
-                module_name: str = t.Infra.STR_ADAPTER.validate_python(rest[index + 1])
+                module_name: str = _typings.FlextInfraTypesAdapters.STR.validate_python(
+                    rest[index + 1]
+                )
                 return module_name
         return ""
 
