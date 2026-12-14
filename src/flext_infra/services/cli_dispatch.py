@@ -10,7 +10,7 @@ import sys
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, ClassVar
 
-from flext_cli import FlextCli
+from flext_cli.services import FlextCliCli, FlextCliFormatters
 
 from flext_infra import c, r, u
 from flext_infra.services import FlextInfraCliRouteService
@@ -21,7 +21,9 @@ if TYPE_CHECKING:
     from flext_infra import p
 
 
-class FlextInfraCliDispatchService(FlextInfraCliRouteService, FlextCli):
+class FlextInfraCliDispatchService(
+    FlextInfraCliRouteService, FlextCliCli, FlextCliFormatters
+):
     """Dispatch public command groups through their typed route models."""
 
     app_name: ClassVar[str] = "flext-infra"
@@ -58,7 +60,7 @@ class FlextInfraCliDispatchService(FlextInfraCliRouteService, FlextCli):
                     error_code=c.ErrorCode.VALIDATION_ERROR,
                 ),
             )
-        if group == "run":
+        if group == c.Infra.CLI_GROUP_RUN:
             return self.run_command(group_args)
         return self.run_group(group, group_args)
 
