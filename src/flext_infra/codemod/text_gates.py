@@ -1,10 +1,6 @@
 """Declarative sed-by-list text rules for the ``make mod`` cascade.
 
-Capability imported from the flext-infra ``0.20.0-dev`` line and namespaced
-into this makemod cascade beside the ast-grep fixed point: every rule is one
-list entry in ``config/rules/mod/sed.yaml``, one rewrite is a list-driven regex
-replacement with an exact expected-count receipt, and the phase reaches a
-verified rewrite fixed point before the canonical validate gate runs.
+Each declaration owns its match count and converges before publication.
 
 Copyright (c) 2025 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -12,12 +8,13 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import ast
 import functools
 import re
 from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 from fnmatch import fnmatch
 from pathlib import Path
+
+from rope.base import exceptions, libutils, project
 
 from flext_infra import FlextInfraConfig, c, config, m, p, r, t, u
 
@@ -841,7 +838,15 @@ class FlextInfraModTextGateEngine:
                     error_code=c.Infra.ToolOutcome.ERROR.value,
                 )
             if path.suffix == c.Infra.EXT_PYTHON:
-                ast.parse(updated, filename=str(path))
+                try:
+                    libutils.get_string_module(
+                        project.get_no_project(), updated, force_errors=True
+                    )
+                except exceptions.ModuleSyntaxError as exc:
+                    return outcome.fail(
+                        f"{path}:{exc.lineno}: {exc.message_}",
+                        error_data={c.Infra.MOD_FAILURE_MODULE_KEY: str(path)},
+                    )
             plans.append(
                 m.Infra.CodegenFilePlan(
                     project=root,
