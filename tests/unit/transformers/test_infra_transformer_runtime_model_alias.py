@@ -59,7 +59,7 @@ from {c.Infra.PKG_CORE_UNDERSCORE} import m, p
 
 class _Row(m.BaseModel):
     skills: tuple[str, ...]
-    rows: tuple[str, ...], = m.Field(alias="rows")
+    rows: tuple[str, ...] = m.Field(alias="rows")
 """
 
 _TYPE_CHECKING_USES_ALIAS = """\
