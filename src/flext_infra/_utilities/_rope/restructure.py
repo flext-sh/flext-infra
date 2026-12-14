@@ -11,7 +11,7 @@ from collections.abc import Mapping, Sequence
 from flext_cli import u
 from rope.base.project import Project
 from rope.refactor.restructure import Restructure
-from rope.refactor.similarfinder import Match
+from rope.refactor.similarfinder import CodeTemplate, Match
 from rope.refactor.wildcards import DefaultWildcard
 from typing_extensions import TypeForm
 
@@ -23,6 +23,23 @@ class FlextInfraRopeRestructure(Restructure):
     """Keep native matching and writing while admitting each occurrence."""
 
     project: p.Infra.RopeProject
+
+    @staticmethod
+    def validate_variants(rule: p.Infra.RopeContractRule) -> None:
+        """Require the same native captures across all rule alternatives.
+
+        Raises:
+            ValueError: A variant changes the rule's input or output bindings.
+        """
+        captures = CodeTemplate(rule.pattern).get_names()
+        outputs = CodeTemplate(rule.goal).get_names()
+        for pattern, goal in rule.variants.items():
+            if (
+                CodeTemplate(pattern).get_names() != captures
+                or CodeTemplate(goal).get_names() != outputs
+            ):
+                msg = f"{rule.id}: alternative templates changed capture names"
+                raise ValueError(msg)
 
     def __init__(
         self,
