@@ -365,6 +365,7 @@ jobs:
             tests/unit/codegen/test_codegen_conform.py::TestsFlextInfraCodegenBootstrap::test_new_project_is_complete_and_idempotent
             tests/unit/codegen/test_codegen_conform.py::TestsFlextInfraCodegenBootstrap::test_new_project_runs_cli_and_generated_tests
             tests/unit/validate/pytest_runner_coverage_tests.py
+            tests/unit/validate/pytest_worker_ceiling_tests.py::TestsFlextInfraPytestWorkerCeiling::test_project_budget_respects_declared_and_machine_capacity
             tests/unit/codemod/test_scan_artifact_store.py
             tests/unit/codemod/test_mod_evidence_inputs.py::TestsFlextInfraModEvidenceInputs::test_publication_removes_only_stale_unreferenced_artifacts
         run: |
@@ -374,7 +375,7 @@ jobs:
           set -- "$@" src/flext_infra/_utilities/pytest_surface.py
           set -- "$@" src/flext_infra/pytest.py src/flext_infra/utilities.py
           set -- "$@" src/flext_infra/validate/_pytest_runner/command.py
-          set -- "$@" src/flext_infra/config/tooling.yaml src/flext_infra/codegen/scaffolder.py
+          set -- "$@" src/flext_infra/config/tooling.yaml config/tooling.yaml src/flext_infra/codegen/scaffolder.py
           set -- "$@" src/flext_infra/_utilities/facade_components.py
           set -- "$@" src/flext_infra/codegen/_conform/execute.py
           set -- "$@" src/flext_infra/templates/project/base/tests src/flext_infra/templates/test_module_skeleton.py.j2

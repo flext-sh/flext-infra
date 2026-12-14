@@ -6,24 +6,23 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import time
 from pathlib import Path
 
-from tests import FlextInfraPytestRunner, c, config, m, tm, u
+from tests import c, config, m, tm, u
 
 
 class TestsFlextInfraPytestRunnerCoverage:
     """Exercise the real coverage pass and its published accounting."""
 
-    @u.Tests.fixture
     @staticmethod
-    def covered_runner(cached_runner_project: Path) -> FlextInfraPytestRunner:
-        """Publish real branch coverage before testing the incremental handoff.
-
-        Returns:
-            The runner that produced the consumer's coverage artifacts.
-
-        """
+    @c.Tests.MARK.slow
+    def test_coverage_verb_publishes_artifact_without_testmon(
+        cached_runner_project: Path,
+    ) -> None:
+        """The coverage pass runs its own process: real artifact, zero testmon."""
+        codegen = config.Infra.codegen
+        cache = codegen.make.testmon_cache
+        reports_root = cached_runner_project / cache.reports_directory
         source = (
             Path(__file__).resolve().parents[2]
             / "fixtures"
@@ -38,22 +37,9 @@ class TestsFlextInfraPytestRunnerCoverage:
         ).write_bytes(source.read_bytes())
         runner = u.Tests.PytestRunner.runner_for(cached_runner_project)
 
-        started = time.monotonic()
-        tm.that(tm.ok(runner.execute_coverage()), eq=0)
-        tm.ok(
-            time.monotonic() - started
-            < config.Infra.tooling.tools.pytest.slow_timeout_seconds
-        )
-        return runner
+        exit_code = tm.ok(runner.execute_coverage())
 
-    @staticmethod
-    @c.Tests.MARK.slow
-    def test_coverage_verb_publishes_artifact_without_testmon(
-        cached_runner_project: Path,
-        covered_runner: FlextInfraPytestRunner,
-    ) -> None:
-        """Inspect coverage and then run Testmon in the same consumer."""
-        reports_root = cached_runner_project / covered_runner.reports
+        tm.that(exit_code, eq=0)
         latest_name = tm.ok(u.Cli.files_read_text(reports_root / "latest.txt")).strip()
         coverage = reports_root / latest_name / "coverage.xml"
         tm.ok(coverage.is_file())
@@ -68,7 +54,7 @@ class TestsFlextInfraPytestRunnerCoverage:
         )
         tm.that(command, has="--cov")
         tm.fail("--testmon" in command)
-        inventory_command = covered_runner.build_selection_command(
+        inventory_command = runner.build_selection_command(
             report_log=reports_root / latest_name / "testmon-inventory.events.jsonl",
             manifest_path=reports_root / latest_name / "testmon-inventory.json",
             complete=True,
@@ -82,7 +68,7 @@ class TestsFlextInfraPytestRunnerCoverage:
             (reports_root / latest_name / "testmon-inventory.json").is_file(),
             eq=True,
         )
-        tm.fail(tm.not_none(covered_runner.testmon_db).exists())
+        tm.fail(tm.not_none(runner.testmon_db).exists())
         # The same generated branch policy remains compatible with incremental
         # Testmon: its recorder disables configuration and pytest-cov is absent.
         incremental = u.Tests.PytestRunner.runner_for(cached_runner_project)

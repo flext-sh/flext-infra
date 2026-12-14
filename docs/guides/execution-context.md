@@ -1,7 +1,7 @@
 # Execution context
 
 <!--
-Revision 2026-12-13.5 supersedes 2026-12-13.4.
+Revision 2026-12-13.6 supersedes 2026-12-13.5.
 Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 -->
 
@@ -2085,10 +2085,18 @@ executed result durable: under xdist through the shutdown marker, in a single
 process by making the next item the session's last, which Testmon flushes on its
 teardown. The next `make tests` selects only the unexecuted remainder, so repeated
 invocations converge to a complete run that exits 0. No budget grows, no test is
-deselected, and the stop never waits for a batch-size flush. Infra inherits the
-catalog's native `load` scheduler and bounded dispatch so workers can reach
-their final teardown within the drain reserve. Checkout fixtures create private
-paths per worker and retain their declared pytest scopes. The explicitly
+deselected, and the stop never waits for a batch-size flush. Infra retains native
+`load` and bounded dispatch. Its own `config/tooling.yaml` limits this project's
+worker override to one, reusing module-scoped bootstrap templates in one process
+and avoiding competing planners inside each unchanged 20-second call limit.
+The packaged worker policy for other consumers remains unchanged. `loadscope`
+was rejected here: it queues whole groups, while the current shutdown reserve
+assumes only the running item plus the bounded dispatched chunk. A typed accepted
+option alone does not prove compatible deadline behavior. Checkout fixtures
+create private paths per case and retain their declared pytest scopes. Both incremental
+and coverage commands elect `-n 0` when the admitted budget is one or explicit
+serialization is requested; a single worker must not add an xdist child process.
+The explicitly
 requested `make tests-full` executes the complete
 applicable population once and records every item in Testmon without selecting,
 under the environment of its own marker scope. Locally that scope, and therefore
