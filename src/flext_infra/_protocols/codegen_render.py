@@ -334,6 +334,31 @@ class FlextInfraProtocolsCodegenRender:
             ...
 
         @property
+        def post_merge_run(self) -> bool:
+            """Structural member projected from the owning model.
+
+            Whether ci.yml runs on every push to the integration branches.
+            """
+            ...
+
+        @property
+        def docs_only_paths(self) -> tuple[t.NonEmptyStr, ...]:
+            """Structural member projected from the owning model.
+
+            Git glob pathspecs of documentation-only changes; empty renders no
+            classification step.
+            """
+            ...
+
+        @property
+        def timeout_minutes(self) -> int:
+            """Structural member projected from the owning model.
+
+            timeout-minutes of the ci job.
+            """
+            ...
+
+        @property
         def docs_site_publish(self) -> bool:
             """Structural member projected from the owning model.
 

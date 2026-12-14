@@ -707,6 +707,41 @@ class FlextInfraModelsConfigArtifact(
                 ),
             ),
         ]
+        ci_post_merge_run: Annotated[
+            bool,
+            m.Field(
+                description=(
+                    "Run the generated ci workflow on every push to the "
+                    "integration branches (the post-merge rerun). False "
+                    "narrows the push trigger to the files keying the tool "
+                    "cache, so a normal merge does not rerun CI but a "
+                    "dependency change still runs it and saves the cache"
+                ),
+            ),
+        ]
+        ci_docs_only_paths: Annotated[
+            tuple[Annotated[str, m.Field(pattern=c.Infra.CI_PATHSPEC_PATTERN)], ...],
+            m.Field(
+                description=(
+                    "Git glob pathspecs naming documentation-only changes. A "
+                    "pull request whose every changed file matches one of them "
+                    "reports the required ci check green without the cache, "
+                    "system packages, setup, check and tests. Empty disables "
+                    "the fast path and is the fleet default: list only paths "
+                    "that make check does not govern (for example docs/** and "
+                    "mkdocs.yml), because AGENTS.md, skills/** and **/*.md are "
+                    "governed by make check. Project-owned custom steps gate "
+                    "themselves with steps.scope.outputs.docs_only"
+                ),
+            ),
+        ]
+        ci_timeout_minutes: Annotated[
+            int,
+            m.Field(
+                ge=1,
+                description="timeout-minutes of the generated ci job",
+            ),
+        ]
         docs_site_unpublished: Annotated[
             tuple[t.NonEmptyStr, ...],
             m.Field(

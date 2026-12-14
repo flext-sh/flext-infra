@@ -3,6 +3,9 @@
       # Project-owned steps, the CI counterpart of custom.mk: the generator
       # injects this block verbatim from the project's own custom-steps file
       # and never interprets it, so a project extends its pipeline without the
-      # generator carrying that project's concerns.
+      # generator carrying that project's concerns. In ci.yml a documentation-only
+      # pull request skips the heavy generated steps (ci_docs_only_paths); a
+      # custom step that needs the heavy environment declares
+      # `if: steps.scope.outputs.docs_only != 'true'` itself.
 {{ custom_steps }}
 {%- endif -%}
