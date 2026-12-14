@@ -35,7 +35,10 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesScriptMetadata,
     _pyproject,
 )
-from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
+from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeAnalysis,
+    FlextInfraUtilitiesRopeRuntimeModules,
+)
 
 
 class FlextInfraUtilitiesLintRecipes(
@@ -1455,6 +1458,7 @@ class FlextInfraUtilitiesLintRecipes(
         }
         lines = source.splitlines(keepends=True)
         tokens = tuple(tokenize.generate_tokens(io.StringIO(source).readline))
+        receivers: list[int] = []
         for number in sorted(set(line_numbers) - structured, reverse=True):
             line = lines[number - 1]
             if len(line.rstrip("\r\n")) <= limit:
@@ -1469,9 +1473,20 @@ class FlextInfraUtilitiesLintRecipes(
                 )
                 or cls._line_wrap_literal(line, number, tokens, limit)
             )
-            if replacement is not None:
+            if replacement is None:
+                receivers.append(number)
+            else:
+                extra = len(replacement.splitlines()) - 1
+                receivers = [row + extra for row in receivers]
                 lines[number - 1] = replacement
         repaired = "".join(lines)
+        if receivers:
+            module = FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
+                None, repaired
+            )
+            repaired = module.get_source_binding_index().group_attribute_receivers(
+                receivers
+            )
         if (
             FlextInfraUtilitiesRopeAnalysis.Tree.dump(
                 FlextInfraUtilitiesRopeAnalysis.Tree.parse_module_source(repaired)

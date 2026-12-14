@@ -53,7 +53,7 @@ class FlextInfraCodemodLoopPhaseImportNormalization:
         selected = paths if self.paths is None else paths.intersection(self.paths)
         policy = FlextInfraUtilitiesImportLawLazy(workspace, paths)
         plans: list[p.Infra.CodegenFilePlan] = []
-        for path in sorted(selected - policy.protected):
+        for path in sorted(selected.difference(policy.protected)):
             item = u.Infra.workspace_source(snapshot, path)
             if (
                 not item.module

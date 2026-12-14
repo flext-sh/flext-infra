@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Mapping
 from pathlib import Path
+from textwrap import fill
 
 from flext_infra import _models, c, p, u
 from flext_infra._utilities import _rope
@@ -81,7 +82,7 @@ class _Bindings:
             for binding in self.index.decorator_bindings(ref.context.structural_scope)
         )
 
-    def _typing_guard(self) -> tuple[int, str] | None:
+    def _typing_guard(self) -> tuple[int, str, str] | None:
         if not any(
             item.module_name == "__future__"
             and any(name == "annotations" for name, _, _ in item.aliases)
@@ -92,17 +93,18 @@ class _Bindings:
             "__annotations__",
         }:
             return None
+        if any(
+            name in {"get_type_hints", "get_annotations"}
+            and (alias or name) in self.members
+            for entry in self.index.import_layouts()
+            for name, alias, _ in entry.aliases
+        ):
+            return None
         lines = self.module.lines
         position = lines.get_line_end(
             lines.get_line_number(self.imports[-1].region[1] - 1)
         )
         for entry in self.imports:
-            if any(
-                name in {"get_type_hints", "get_annotations"}
-                and (alias or name) in self.members
-                for name, alias, _ in entry.aliases
-            ):
-                return None
             if entry.module_name != "typing" or entry.level:
                 continue
             for name, alias, _ in entry.aliases:
@@ -115,9 +117,9 @@ class _Bindings:
                     and binding.imported_module.module_name == "typing"
                     and binding.imported_name == name
                 ):
-                    return position, f"\n\nif {local}:\n"
+                    return position, "", local
         if self.scope.lookup("TYPE_CHECKING") is None:
-            return position, "\nfrom typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n"
+            return position, "\nfrom typing import TYPE_CHECKING", "TYPE_CHECKING"
         return None
 
     @staticmethod
@@ -176,7 +178,7 @@ class _Bindings:
                 and (alias or name) != receiver
                 and uses
                 and all(
-                    self._deferred(ref)
+                    (self._deferred(ref) or ref.context.role == "type-alias-value")
                     and ref.context.environment.lookup(receiver)
                     is self.scope.lookup(receiver)
                     for ref in uses
@@ -245,10 +247,12 @@ class _Bindings:
         if redirects:
             return redirects
         if self.guarded and self.guard:
-            position, header = self.guard
+            position, header, guard = self.guard
             edits.append(
                 rewrite(
-                    start=position, end=position, text=header + "".join(self.guarded)
+                    start=position,
+                    end=position,
+                    text=f"{header}\n\nif {guard}:\n" + "".join(self.guarded),
                 )
             )
         return edits
@@ -364,6 +368,34 @@ class _Bindings:
             if call.context.access == "read"
         )
 
+    def _singleton_type(
+        self,
+        assignment: p.Infra.RopeSourceAssignmentLayout,
+        factories: Mapping[tuple[int, int], str],
+    ) -> str | None:
+        """Keep the declared protocol when a concrete class owns the factory.
+
+        Returns:
+            The public type name, or None for an unresolved factory.
+
+        """
+        if assignment.value is None or len(assignment.targets) != 1:
+            return None
+        factory = factories.get(assignment.value)
+        if not factory or not factory.isidentifier():
+            return None
+        binding = self.scope.lookup(factory)
+        if binding is None or not isinstance(
+            binding.get_object(), p.Infra.RopeSourceClass
+        ):
+            return None
+        owner = (
+            self.source[slice(*assignment.annotation)]
+            if assignment.annotation is not None
+            else factory
+        )
+        return owner if all(part.isidentifier() for part in owner.split(".")) else None
+
     def singleton(
         self, leaf: str, routes: Mapping[str, tuple[str, ...]]
     ) -> list[p.Infra.SourceRewrite]:
@@ -377,34 +409,54 @@ class _Bindings:
             if len(assignments) != 1:
                 continue
             assignment = assignments[0]
-            if assignment.annotation is None or assignment.value is None:
+            owner = self._singleton_type(assignment, factories)
+            if owner is None or assignment.value is None:
                 continue
-            owner = self.source[slice(*assignment.annotation)]
             value = self.source[slice(*assignment.value)]
             start, end = assignment.region
-            if not owner.isidentifier() or factories.get(assignment.value) != owner:
-                continue
             if any(
                 not start <= ref.start < end for ref in self.index.name_references(name)
             ):
                 continue
-            position, header = self.guard
+            position, header, guard = self.guard
+            if start <= position:
+                continue
             rewrite = _models.FlextInfraModelsTransformers.SourceRewrite
-            return [
+            edits = (
+                [rewrite(start=position, end=position, text=header)] if header else []
+            )
+            edits.append(
+                rewrite(start=start, end=end, text=f"if {guard}:\n    {name}: {owner}")
+            )
+            if assignment.attribute_docstring is not None:
+                left, end = assignment.attribute_docstring
+                doc = self.source[left:end]
+                if (
+                    doc.startswith(('"""', "'''"))
+                    and doc.endswith(doc[:3])
+                    and "\n" not in doc
+                    and "\\" not in doc
+                ):
+                    doc = fill(
+                        doc,
+                        break_long_words=False,
+                        break_on_hyphens=False,
+                        subsequent_indent="    ",
+                    )
+                edits.append(rewrite(start=left, end=end, text="    " + doc))
+            edits.append(
                 rewrite(
-                    start=position, end=position, text=f"{header}    {name}: {owner}\n"
-                ),
-                rewrite(
-                    start=start,
+                    start=end,
                     end=end,
                     text=(
-                        f"def __getattr__(name: str) -> {owner}:\n"
+                        f"\n\ndef __getattr__(name: str) -> {owner}:\n"
                         f'    """Resolve {name} on first access."""\n'
                         f'    if name == "{name}":\n        return {value}\n'
                         "    raise AttributeError(name)"
                     ),
-                ),
-            ]
+                )
+            )
+            return edits
         return []
 
 
@@ -424,11 +476,13 @@ class FlextInfraUtilitiesImportLawLazy:
         self.publishers: dict[str, p.Infra.WorkspaceSnapshotSource] = {}
 
     @staticmethod
-    def _bootstrap(workspace: p.Infra.RopeWorkspaceDsl, paths: set[Path]) -> set[Path]:
+    def _bootstrap(
+        workspace: p.Infra.RopeWorkspaceDsl, paths: set[Path]
+    ) -> dict[Path, p.Cli.AtomicFileState]:
         runtime = _rope.FlextInfraUtilitiesRopeRuntime
         project = workspace.rope_project
         pending = [c.Infra.LAZY_BOOTSTRAP_MODULE]
-        protected: set[Path] = set()
+        protected: dict[Path, p.Cli.AtomicFileState] = {}
         while pending:
             name = pending.pop()
             resource = project.find_module(name)
@@ -441,8 +495,8 @@ class FlextInfraUtilitiesImportLawLazy:
                 package = name
             if path not in paths or path in protected:
                 continue
-            protected.add(path)
             entry = u.Infra.workspace_source(workspace.snapshot, path)
+            protected[path] = entry.state
             module = runtime.build_string_module(project, entry.text)
             imports = runtime.module_imports_for_pymodule(project, module)
             pending.extend(
@@ -459,8 +513,9 @@ class FlextInfraUtilitiesImportLawLazy:
             Direct and inherited states for atomic publication.
 
         """
-        states = list(self.inputs.values())
-        pending = [path, *self.inputs]
+        inputs = self.inputs | self.protected
+        states = list(inputs.values())
+        pending = [path, *inputs]
         seen: set[Path] = set()
         while pending:
             current = pending.pop()

@@ -47,6 +47,22 @@ def retired():
 def sibling():
     return retired()
 
+class Ancestor:
+    def protocol(self):
+        return 10
+
+class Derived(Ancestor):
+    def protocol(self):
+        return 20
+    def local_computation(self):
+        return 7
+    def unused_computation(self):
+        return 42
+    def consume(self):
+        return self.local_computation()
+
+assert Derived().consume() == 7
+
 class Service:
     def local(self):
         return ceil(1)
@@ -75,8 +91,13 @@ main()
 def test_retired():
     assert retired()
 
-def test_old():
-    assert Service().old()
+class TestSubject:
+    @staticmethod
+    def test_old():
+        "Check one assigned result."
+        service = Service()
+        result = service.old()
+        assert result is False
 
 def test_live():
     assert Service().run() == 1
@@ -98,6 +119,7 @@ def test_live():
                 "sqrt",
                 "retired",
                 "sibling",
+                "unused_computation",
                 "FLAG",
                 "unused_alias",
                 "Dead",
@@ -110,6 +132,8 @@ def test_live():
                 "def _local(",
                 "self._local()",
                 "def dynamic(",
+                "self._local_computation()",
+                "def protocol(",
                 "def run(",
             ):
                 tm.that(result, has=name)

@@ -130,6 +130,10 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
             self,
         ) -> Sequence[FlextInfraProtocolsRopeRuntime.RopePyObject]: ...
 
+        def get_consistent_mro(
+            self,
+        ) -> Sequence[FlextInfraProtocolsRopeRuntime.RopePyObject] | None: ...
+
         def get_superclasses(
             self,
         ) -> Sequence[FlextInfraProtocolsRopeRuntime.RopePyObject]: ...
@@ -381,6 +385,9 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
         def role(self) -> str: ...
 
         @property
+        def annotation_owner(self) -> object | None: ...
+
+        @property
         def access(self) -> Literal["read", "write", "delete"] | None: ...
 
     @runtime_checkable
@@ -476,6 +483,9 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
         def region(self) -> tuple[int, int]: ...
 
         @property
+        def attribute_docstring(self) -> tuple[int, int] | None: ...
+
+        @property
         def targets(self) -> tuple[tuple[str, tuple[int, int]], ...]: ...
 
         @property
@@ -559,6 +569,12 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
         ) -> tuple[str, ...] | None: ...
 
         def accessed_names(self) -> frozenset[str]: ...
+
+        def group_attribute_receivers(self, lines: Sequence[int]) -> str: ...
+
+        def import_dependencies(
+            self, package: str
+        ) -> tuple[frozenset[str], frozenset[str]]: ...
 
         def name_references(
             self,
