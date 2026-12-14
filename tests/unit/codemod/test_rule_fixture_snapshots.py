@@ -13,7 +13,6 @@ from pathlib import Path
 
 from typing_extensions import TypeForm
 
-from flext_infra import FlextInfraCli
 from flext_infra.codemod import (
     FlextInfraCodemodSnapshotReconciler,
     FlextInfraModGateEngine,
@@ -962,19 +961,3 @@ class TestsFlextInfraModRuleFixtureSnapshots:
         )
         tm.that(changes, eq=(expected,))
         tm.ok(FlextInfraModGateEngine.validate_rule_fixtures(tmp_path, (rule,)))
-
-    @c.Tests.MARK.slow
-    def test_public_refresh_route_dry_run_fails_until_applied(
-        self,
-        installed_dependency_path: Path,
-    ) -> None:
-        """The public route previews pending snapshots as red and applies them."""
-        mod_workspace, _ = self._provider(installed_dependency_path)
-        snapshot = self._snapshot(mod_workspace)
-        route = ["refactor", "mod-snapshots", "--repository-root", str(mod_workspace)]
-
-        tm.that(FlextInfraCli.infra_main(route), ne=0)
-        tm.fail(snapshot.exists())
-        tm.that(FlextInfraCli.infra_main([*route, "--apply"]), eq=0)
-        tm.ok(snapshot.exists())
-        tm.that(FlextInfraCli.infra_main(route), eq=0)

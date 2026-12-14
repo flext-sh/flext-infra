@@ -8,7 +8,7 @@ valid:
       model_config: ClassVar[t.ConfigDict] = m.ConfigDict(extra="forbid")
 - |
   class Value(m.ContractModel):
-      model_config: ClassVar[t.ConfigDict] = m.ConfigDict(extra="forbid", strict=False)
+      model_config: ClassVar[t.ConfigDict] = m.ConfigDict(extra="forbid", strict=True)
 - |
   class Value(m.BaseModel):
       model_config: ClassVar[t.ConfigDict] = m.ConfigDict(extra="forbid")

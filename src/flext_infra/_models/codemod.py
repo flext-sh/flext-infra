@@ -242,16 +242,12 @@ class FlextInfraModelsCodemod:
 
         id: Annotated[t.NonEmptyStr, m.Field(description="Exact rule receipt identity")]
         operation: Annotated[
-            c.Infra.FamilyFlattenOperation,
-            m.Field(
-                description="Supported semantic family transformation", strict=False
-            ),
+            t.DocumentInput[c.Infra.FamilyFlattenOperation],
+            m.Field(description="Supported semantic family transformation"),
         ]
         collision: Annotated[
-            c.Infra.FamilyCollisionPolicy,
-            m.Field(
-                description="Member-name collision resolution policy", strict=False
-            ),
+            t.DocumentInput[c.Infra.FamilyCollisionPolicy],
+            m.Field(description="Member-name collision resolution policy"),
         ]
 
     class RopeContractOrigin(m.ContractModel):

@@ -131,14 +131,14 @@ class FlextInfraModelsConfigRelease:
         # The bump map is consumed as enum members by the strict release plan,
         # so the contract base's value coercion is switched off here.
         model_config: ClassVar[t.ConfigDict] = m.ConfigDict(
-            strict=False,
+            strict=True,
             frozen=True,
             extra="forbid",
             use_enum_values=False,
         )
 
         publishable_prefixes: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 description=(
                     "Distribution-name prefixes eligible for build/publish. "
@@ -147,7 +147,7 @@ class FlextInfraModelsConfigRelease:
             ),
         ] = ()
         bump_types: Annotated[
-            Mapping[t.NonEmptyStr, c.Infra.VersionBump],
+            Mapping[t.NonEmptyStr, t.DocumentInput[c.Infra.VersionBump]],
             m.Field(
                 description="Conventional Commits type -> semantic version bump",
             ),
@@ -159,7 +159,7 @@ class FlextInfraModelsConfigRelease:
             }
         )
         maintenance_line: Annotated[
-            tuple[t.NonNegativeInt, t.NonNegativeInt] | None,
+            t.DocumentInput[tuple[t.NonNegativeInt, t.NonNegativeInt]] | None,
             m.Field(
                 description="Permitted major/minor release line; unset is unrestricted",
             ),
@@ -186,9 +186,11 @@ class FlextInfraModelsConfigRelease:
             ),
         ] = c.Infra.PYPI_UPLOAD_URL
         build_constraints: Annotated[
-            tuple[
-                FlextInfraModelsConfigRelease.BuildConstraintSpec,
-                ...,
+            t.DocumentInput[
+                tuple[
+                    FlextInfraModelsConfigRelease.BuildConstraintSpec,
+                    ...,
+                ]
             ],
             m.Field(
                 min_length=1,
@@ -222,7 +224,7 @@ class FlextInfraModelsConfigRelease:
         name: Annotated[t.NonEmptyStr, m.Field(description="Distribution name")]
         version: Annotated[t.NonEmptyStr, m.Field(description="Exact version")]
         hashes: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(min_length=1, description="Accepted sha256 digests"),
         ]
 

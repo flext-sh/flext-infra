@@ -724,7 +724,7 @@ class FlextInfraModelsConfigContexts(FlextInfraModelsConfigRepository):
         """Execution semantics for one generated Make profile."""
 
         name: Annotated[
-            c.Infra.MakeProfile,
+            t.DocumentInput[c.Infra.MakeProfile],
             m.Field(description="Closed Make profile name"),
         ]
         environment_scope: Annotated[

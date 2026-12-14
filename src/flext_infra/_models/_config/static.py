@@ -21,7 +21,7 @@ class FlextInfraModelsConfigStatic:
     class RopePreferencesSpec(FlextInfraModelsConfigContract.ConfigContract):
         """Native source-engine policy in the engine's own vocabulary."""
 
-        preferred_import_style: c.Infra.RopeImportStyle = m.Field(
+        preferred_import_style: t.DocumentInput[c.Infra.RopeImportStyle] = m.Field(
             description="Native import form used by identity-preserving refactors"
         )
 
@@ -29,7 +29,7 @@ class FlextInfraModelsConfigStatic:
         """Canonical production roots and recursively ignored directories."""
 
         roots: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(description="Ordered production source directory names"),
         ]
 

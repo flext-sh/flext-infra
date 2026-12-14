@@ -704,11 +704,8 @@ class FlextInfraConstantsRefactor:
     CODEMOD_RULE_TEST_ID_KEY: ClassVar[str] = "id"
     CODEMOD_RULE_TEST_INVALID_KEY: ClassVar[str] = "invalid"
     CODEMOD_SNAPSHOTS_KEY: ClassVar[str] = "snapshots"
-    # `make mod` only verifies committed snapshots; the regeneration is its own
-    # verb so every snapshot change lands as a reviewed commit.
     CODEMOD_SNAPSHOT_REFRESH_HINT: ClassVar[str] = (
-        "ast-grep snapshots are projections of the rule tests: run "
-        "`make mod-snapshots`, review the snapshot diff and commit it"
+        "Review the rule fixture against its declared transformation before publishing"
     )
     CODEMOD_EPHEMERAL_DIRNAME: ClassVar[str] = "__pycache__"
     TYPING_DEFINITION_FILES: ClassVar[frozenset[str]] = frozenset({

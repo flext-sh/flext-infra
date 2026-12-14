@@ -4911,6 +4911,8 @@ class FlextInfraUtilitiesModelsProtocol(
         ) -> tuple[tuple[str, ast.expr], ...]:
             """Bind an ancestor's parameters through authenticated native bases.
 
+            Explicit specializations must match the declared parameter count.
+
             Returns:
                 Source parameter names paired with descendant-scope annotations.
 
@@ -4945,6 +4947,10 @@ class FlextInfraUtilitiesModelsProtocol(
                     if isinstance(base, ast.Subscript)
                     else ()
                 )
+                # A bare base introduces no explicit substitutions.
+                parameters = (
+                    declaration.type_params if isinstance(base, ast.Subscript) else ()
+                )
                 arguments = tuple(
                     (
                         parameter.name,
@@ -4957,7 +4963,9 @@ class FlextInfraUtilitiesModelsProtocol(
                         ),
                     )
                     for parameter, value in zip(
-                        declaration.type_params, actual, strict=False
+                        parameters,
+                        actual,
+                        strict=True,
                     )
                     if isinstance(parameter, c.Infra.AST_TYPE_PARAM_TYPES)
                 )

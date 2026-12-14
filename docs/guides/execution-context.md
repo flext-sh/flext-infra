@@ -2057,7 +2057,7 @@ nested plugin automatically: consumers load the installed entry-point declaratio
 Registering an auxiliary class is not equivalent to a directory-scoped conftest.
 
 Rule definitions and their generated baselines ship in the same producer artifact.
-Refresh them with `make mod-snapshots`; a source-checkout receipt does not validate a
+A source-checkout receipt does not validate a
 wheel that still contains older baselines. After adopting a new plugin declaration,
 reconcile installed metadata through `make setup` before running its consumer tests.
 

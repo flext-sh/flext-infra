@@ -9,7 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from flext_infra.docs import FlextInfraDocCollector
-from tests import c, m, p, tm, u
+from tests import c, m, p, t, tm, u
 
 pytestmark = c.Tests.MARK.slow
 
@@ -126,7 +126,7 @@ class TestsFlextInfraPlanCollection:
     @c.Tests.MARK.slow
     def test_yaml_shaped_configuration_parses_at_the_typed_boundary() -> None:
         """Test yaml shaped configuration parses at the typed boundary."""
-        config = m.Infra.PlanCollectionConfig.model_validate({
+        document: t.JsonDict = {
             "enabled": True,
             "canonical_dir": "docs/plans",
             "sources": [
@@ -142,7 +142,10 @@ class TestsFlextInfraPlanCollection:
                     "publication": "plan-artifacts",
                 },
             ],
-        })
+        }
+        config = u.Cli.config_decode(document, m.Infra.PlanCollectionConfig)
+        with u.Tests.raises(ValueError, match="valid tuple"):
+            m.Infra.PlanCollectionConfig.model_validate(document)
 
         tm.that(config.canonical_dir, eq=Path("docs/plans"))
         tm.that(config.sources[0].root, eq=Path(".kilo/plans"))
@@ -159,6 +162,11 @@ class TestsFlextInfraPlanCollection:
             "sources": original.sources,
         })
 
+        with u.Tests.raises(ValueError, match="canonical_dir"):
+            m.Infra.PlanCollectionConfig.model_validate({
+                **original.model_dump(),
+                "canonical_dir": "docs/plans",
+            })
         tm.that(validated.canonical_dir, eq=original.canonical_dir)
         tm.that(validated.sources, eq=original.sources)
         tm.that(validated.sources[0].root, eq=original.sources[0].root)
@@ -211,10 +219,10 @@ class TestsFlextInfraPlanCollection:
         field: str,
     ) -> None:
         """Accept YAML lists without coercing their invalid item values."""
-        source = self._config().sources[0].model_dump()
+        source = self._config().sources[0].model_dump(mode="json")
         source[field] = [3]
         with u.Tests.raises(ValueError, match="valid string"):
-            m.Infra.PlanCollectionSource.model_validate(source)
+            u.Cli.config_decode(source, m.Infra.PlanCollectionSource)
 
     @c.Tests.MARK.slow
     def test_plan_and_companion_are_snapshotted_without_writing(

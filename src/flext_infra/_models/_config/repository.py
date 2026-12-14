@@ -6,7 +6,6 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from keyword import iskeyword
 from pathlib import Path, PureWindowsPath
 from typing import Annotated, ClassVar, Literal, Self
@@ -65,7 +64,7 @@ class FlextInfraModelsConfigRepository:
         # ProjectSpec is the sole declaration
         # owner; absence is meaningful and must never select a conventional hook.
         hatch_build_hook_path: Annotated[
-            Path | None,
+            t.Infra.DocumentPath | None,
             m.Field(description="Project-relative Hatch custom build hook module"),
         ] = None
         package_name: Annotated[
@@ -130,7 +129,7 @@ class FlextInfraModelsConfigRepository:
             ),
         ] = "flext_cli"
         namespace_scan_dirs: Annotated[
-            Sequence[str],
+            t.DocumentInput[tuple[str, ...]],
             m.Field(
                 description=(
                     "Production source roots the namespace validator enforces; "
@@ -139,7 +138,7 @@ class FlextInfraModelsConfigRepository:
             ),
         ] = ()
         inherited_facets: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 default=(),
                 description=(
@@ -154,7 +153,7 @@ class FlextInfraModelsConfigRepository:
             ),
         ] = ()
         root_packages: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 default=(),
                 description=(
@@ -166,7 +165,7 @@ class FlextInfraModelsConfigRepository:
             ),
         ] = ()
         repository_namespace_packages: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 description=(
                     "Implicit namespace directories shipped from the repository root"
@@ -174,7 +173,7 @@ class FlextInfraModelsConfigRepository:
             ),
         ] = ()
         root_modules: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 default=(),
                 description=(
@@ -185,7 +184,7 @@ class FlextInfraModelsConfigRepository:
             ),
         ] = ()
         packaged_data_paths: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 default=(),
                 description=(
@@ -195,7 +194,7 @@ class FlextInfraModelsConfigRepository:
             ),
         ] = ()
         packaged_data_excludes: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 default=(),
                 description=(
@@ -216,9 +215,11 @@ class FlextInfraModelsConfigRepository:
             ),
         ] = True
         console_scripts: Annotated[
-            tuple[
-                FlextInfraModelsConfigRepository.ConsoleScriptSpec,
-                ...,
+            t.DocumentInput[
+                tuple[
+                    FlextInfraModelsConfigRepository.ConsoleScriptSpec,
+                    ...,
+                ]
             ],
             m.Field(
                 default=(),
@@ -229,7 +230,7 @@ class FlextInfraModelsConfigRepository:
             ),
         ] = ()
         runtime_dependency_overlay: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 default=(),
                 description=(
@@ -601,7 +602,7 @@ class FlextInfraModelsConfigRepository:
             ),
         ]
         roots: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 min_length=1,
                 description=(
