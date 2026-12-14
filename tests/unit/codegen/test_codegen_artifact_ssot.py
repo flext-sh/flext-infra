@@ -329,18 +329,17 @@ class TestsFlextInfraCodegenArtifactSsot:
         tm.that(set(entries[0].profiles), eq=declared_profiles)
 
     @staticmethod
-    def test_commit_workflow_provisions_before_primary_validation(
+    def test_commit_workflow_provisions_before_receipt_verification(
         codegen: p.Infra.CodegenConfigSpec,
     ) -> None:
-        """Commit provisions the toolchain before the read-only primary check."""
+        """Commit provisions the toolchain before verifying the signed receipt."""
         pre_commit = tuple(
             step for step in codegen.make.workflow if "pre_commit" in step.contexts
         )
         tm.that(
             tuple(step.verb for step in pre_commit),
-            eq=(c.Infra.VERB_SETUP, c.Infra.VERB_CHECK),
+            eq=(c.Infra.VERB_SETUP, c.Infra.VERB_VERIFY_ATTESTATION),
         )
-        tm.that(pre_commit[-1].phase, eq=c.Infra.CheckPhase.PRIMARY)
 
     @staticmethod
     def test_rendered_vscode_document_consumes_projection_maps(

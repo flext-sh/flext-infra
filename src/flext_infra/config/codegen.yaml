@@ -887,7 +887,7 @@ Infra:
       - pydantic-unset-private-attribute
       workflow:
       # Setup provisions before check locally, in CI and in the commit hook.
-      # The hook checks in its read-only commit context (ADR-038 decision 7).
+      # The hook then verifies the signed gate receipt of the tree it commits.
       # ADR-038 decision 7 (amended 2026-12-05): the hook runs setup only when the
       # commit changes any setup input (locks, toolchain, setup recipes); CI always runs it.
       - identity: setup
@@ -903,19 +903,20 @@ Infra:
         - '(^|/)custom\.mk$'
         - '(^|/)src/flext_infra/config/codegen\.yaml$'
         - '(^|/)src/flext_infra/templates/project/base/(Makefile\.j2|tool_bootstrap_recipe\.j2|submodule_setup_recipe\.j2)$'
+      # Operator decision 2026-12-10 (final v4): the commit hook only verifies the
+      # signed gate receipt against the tree being committed; it runs no gate.
+      - { identity: verify-attestation, verb: verify-attestation, contexts: [ local, pre_commit ] }
       # Initial behavioral admission requires global source evidence, not full check.
-      - { identity: check-primary, verb: check, phase: primary, contexts: [ local, ci, pre_commit, pre_push ] }
+      - { identity: check-primary, verb: check, phase: primary, contexts: [ local, ci, pre_push ] }
       # Operator decision 2026-11-22 (supersedes the 2026-11-12 ruling): CI runs
       # the fast tests after the primary check, with no external infrastructure
       # and no Docker; the runner deselects the docker, remote and slow markers.
       # A project that opts into the pre-push stage runs them there too.
-      # The commit hook runs them on the index tree and records their receipt
-      # (ADR-038 decision 7, attestation amendment 2026-12-04).
       - identity: tests-primary
         verb: tests
-        contexts: [ local, ci, pre_commit, pre_push ]
+        contexts: [ local, ci, pre_push ]
         requires:
-        - { step: check-primary, contexts: [ local, ci, pre_commit, pre_push ] }
+        - { step: check-primary, contexts: [ local, ci, pre_push ] }
       - identity: check-complete
         verb: check
         phase: complete
@@ -994,6 +995,8 @@ Infra:
         arguments: [ CHECK_PHASE ]
       - name: check-full
         description: On demand, run the existing check hooks and handler with the complete phase, including the context's full gate partition and, outside commit hooks, projection and documentation validation. Local execution first converges generation, repairs and formatting; CI and commit hooks skip convergence.
+      - name: verify-attestation
+        description: Verify, without running any gate, that signed gate receipts cover the exact tree written from the Git index (the tree being committed); the commit hook and CI consume it.
       - name: lints
         description: Read-only fast format, lint and type check of this repository (Ruff format check, Ruff lint and Pyrefly) without convergence, generation or tests.
       - name: tests
