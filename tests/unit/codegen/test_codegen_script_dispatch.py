@@ -269,7 +269,7 @@ class TestsFlextInfraScriptDispatchMakefile:
             tm.that(rendered, has=f"$(SELF_MAKE) _builtin_{phase}_all")
         gen_all_body = rendered.split("_builtin_gen_all:", 1)[1].split("\n\n", 1)[0]
         tm.that(gen_all_body, has="$(PROJECT_FLEXT_INFRA) codegen generate")
-        tm.that(gen_all_body, has='$(DIRENV) allow "$$allow_root"')
+        tm.that(gen_all_body, has="workspace authorize-environments")
         tm.that(
             gen_all_body,
             lacks=[
@@ -340,6 +340,7 @@ class TestsFlextInfraScriptDispatchMakefile:
         makefile.write_text(
             "PROJECT_ROOT := .\n"
             f"WORKSPACE_SUBPROJECTS := {member.name}\n"
+            "CHECK_CONVERGE_PROJECTS := . $(WORKSPACE_SUBPROJECTS)\n"
             'SELF_MAKE := $(MAKE) --no-print-directory -f "$(firstword '
             '$(MAKEFILE_LIST))"\n'
             f"{pass_limit}\n"
