@@ -8,9 +8,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from tests import c, m, p, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraGitStateRetirement:
@@ -148,7 +149,9 @@ class TestsFlextInfraGitStateRetirement:
             eq=f"{checkpoint.worktree_commit}\t{checkpoint.checkpoint_ref}",
         )
 
-    @c.Tests.MARK.parametrize("layer", ["staged", "unstaged", "untracked"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "layer", ["staged", "unstaged", "untracked"]
+    )
     def test_cleanup_retirement_refuses_changes_outside_the_capture(
         self, tmp_path: Path, layer: str
     ) -> None:
@@ -177,7 +180,7 @@ class TestsFlextInfraGitStateRetirement:
         self._assert_preserved(checkpoint, index)
         tm.that(path.read_bytes(), eq=b"concurrent outside work\n")
 
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("kind", "message"),
         [
             ("primary", "not a linked worktree"),
@@ -220,7 +223,7 @@ class TestsFlextInfraGitStateRetirement:
             eq=registry,
         )
 
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("location", "message"),
         [
             ("local", "checkpoint reference does not point at the recorded commit"),
@@ -261,7 +264,9 @@ class TestsFlextInfraGitStateRetirement:
     def _derived_path(path: str) -> bool:
         return path == "derived.bin"
 
-    @c.Tests.MARK.parametrize("preservation", ["declared", "retained"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "preservation", ["declared", "retained"]
+    )
     def test_cleanup_consumes_the_same_policy_as_final_removal(
         self, tmp_path: Path, preservation: str
     ) -> None:

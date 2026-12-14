@@ -8,18 +8,22 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import c, tm, u
+import flext_infra
+from tests import tm, u
 
 # Real dependency discovery provisions a consumer from external package sources.
-pytestmark = [c.Tests.MARK.slow, c.Tests.MARK.remote]
+pytestmark = [
+    flext_infra.FlextInfraTestRunner.nodes.mark.slow,
+    flext_infra.FlextInfraTestRunner.nodes.mark.remote,
+]
 
 
 class TestsFlextInfraDepsDetectorReport:
     """Tests for ``FlextInfraDepsDetectorReport``."""
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("custom", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("custom", [False, True])
     def test_report_path_and_real_project_identity(
         real_detector_project: Path,
         *,
@@ -44,7 +48,7 @@ class TestsFlextInfraDepsDetectorReport:
         tm.that(u.Cli.json_as_mapping(report.get("projects")), keys=[root.name])
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_blocked_report_path_preserves_writer_failure(
         real_detector_project: Path,
     ) -> None:

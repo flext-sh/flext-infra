@@ -8,16 +8,17 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from tests import FlextInfraModGateEngine, c, t, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraScanArtifactStore:
     """Identical scanner bytes from two projects share one stored artifact."""
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_scan_publishes_and_cleans_artifacts_in_the_owning_filesystem(
         mod_workspace: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -67,7 +68,7 @@ class TestsFlextInfraScanArtifactStore:
             tm.that(u.Cli.sha256_bytes(artifact.path.read_bytes()), eq=artifact.sha256)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_identical_project_outputs_report_one_artifact(tmp_path: Path) -> None:
         """Test identical project outputs report one artifact."""
         root = u.Tests.git_repository(tmp_path)

@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
+import flext_infra
 from flext_infra.validate import FlextInfraValidateTestImportDag
 from tests import c, p, tm, u
 
@@ -34,7 +35,7 @@ class TestsFlextInfraImportDag:
         u.Tests.initialize_git_repo(project)
         return project
 
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("source", "imported"),
         [
             ("tests/typings.py", "from tests.constants import C\n"),
@@ -60,7 +61,7 @@ class TestsFlextInfraImportDag:
         )
         tm.fail(report.passed)
 
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("source", "imported"),
         [
             ("tests/unit/test_behavior.py", "from tests.fixtures.users import user\n"),
@@ -82,7 +83,9 @@ class TestsFlextInfraImportDag:
         )
         tm.fail(report.passed)
 
-    @c.Tests.MARK.parametrize("name", ["__init__.py", "conftest.py"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "name", ["__init__.py", "conftest.py"]
+    )
     def test_artifact_wiring_is_rejected_without_parsing(
         self, tmp_path: Path, name: str
     ) -> None:

@@ -8,19 +8,23 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra import config
 from tests import c, m, tm, u
 
 # Each scenario's candidate checkout is set up from its committed locks before
 # any item starts. Make tests-harness owns the native installer and conform boundary.
-pytestmark = [c.Tests.MARK.slow, c.Tests.MARK.remote]
+pytestmark = [
+    flext_infra.FlextInfraTestRunner.nodes.mark.slow,
+    flext_infra.FlextInfraTestRunner.nodes.mark.remote,
+]
 
 
 class TestsFlextInfraCodegenCheckActivation:
     """Exercise the generated dispatcher with its real producer and activation."""
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_check_without_environment_fails_before_effects(tmp_path: Path) -> None:
         """A checkout that setup never provisioned stops before any hook."""
         root = u.Tests.infra_source_checkout(tmp_path)
@@ -39,7 +43,7 @@ class TestsFlextInfraCodegenCheckActivation:
         tm.that(envrc.read_text(encoding="utf-8"), eq=broken_activation)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_check_activates_once_and_orders_hooks(
         provisioned_infra_checkout: tuple[str, Path],
     ) -> None:
@@ -123,8 +127,8 @@ class TestsFlextInfraCodegenCheckActivation:
         tm.that(receipt.read_text().splitlines(), eq=expected)
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "provisioned_infra_checkout", ["check-full-native"], indirect=True
     )
     def test_full_check_keeps_complete_phase_and_native_failure(

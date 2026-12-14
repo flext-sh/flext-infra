@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 
+import flext_infra
 from tests import c, config, p, tm, u
 from tests.unit.codegen import TestsFlextInfraCodegenCiMatrixSupport
 
@@ -22,7 +23,7 @@ _HIT = "codemod-renderings: cache hit=1 miss=0\n"
 _MISS = "codemod-renderings: cache hit=0 miss=1\n"
 
 
-@c.Tests.MARK.slow
+@flext_infra.FlextInfraTestRunner.nodes.mark.slow
 class TestsFlextInfraCodemodRenderingCache(TestsFlextInfraCodegenCiMatrixSupport):
     """Hit on unchanged inputs; render again on a changed source or bad entry."""
 
@@ -44,7 +45,7 @@ class TestsFlextInfraCodemodRenderingCache(TestsFlextInfraCodegenCiMatrixSupport
             digest = next(key for _root, key in snapshot.codemod_renderings)
         return rendered, digest, capsys.readouterr().err
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_unchanged_inputs_are_served_identically(
         self, rendered_project: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
@@ -55,7 +56,7 @@ class TestsFlextInfraCodemodRenderingCache(TestsFlextInfraCodegenCiMatrixSupport
         tm.that(second[2], has=_HIT)
         tm.that(second[0], eq=first[0])
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_changed_source_or_invalid_entry_renders_again(
         self,
         rendered_project: Path,

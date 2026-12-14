@@ -9,15 +9,16 @@ from __future__ import annotations
 from importlib.util import cache_from_source
 from pathlib import Path
 
+import flext_infra
 from flext_infra import FlextInfraGitService
-from tests import c, m, tm, u
+from tests import c, m, t, tm, u
 
 # Real Git subprocesses dominate every case: the removal receipt measured
 # 0.64 s at load5 14 (junit), the slowest cases 1.4-1.6 s, and two setups
 # alone reached 2.17-2.34 s, over the 2 s ordinary limit (flext-0eqr6). The
 # whole module is slow-marked because the overrun follows load variance, not
 # one case.
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraGitFacetWorktreeStatus:
@@ -198,7 +199,9 @@ class TestsFlextInfraGitFacetWorktreeStatus:
         tm.ok(refreshed.value)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("private_commit", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "private_commit", [False, True]
+    )
     def test_remove_clean_worktree_retires_a_clean_superproject_lane(
         git_submodule_lane: tuple[Path, Path],
         *,
@@ -263,8 +266,8 @@ class TestsFlextInfraGitFacetWorktreeStatus:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("ignored", [False, True])
-    @c.Tests.MARK.parametrize("preflight", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("ignored", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("preflight", [False, True])
     def test_remove_clean_worktree_refuses_dirty_nested_submodule(
         git_nested_submodule_lane: tuple[Path, Path],
         *,
@@ -332,7 +335,7 @@ class TestsFlextInfraGitFacetWorktreeStatus:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "bytecode",
         ["mod.cpython-313.pyc", "mod.cpython-313-pytest-9.2.0.pyc"],
     )
@@ -356,7 +359,9 @@ class TestsFlextInfraGitFacetWorktreeStatus:
         tm.that(lane.exists(), truth=False)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("layer", ["untracked", "staged", "ignored"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "layer", ["untracked", "staged", "ignored"]
+    )
     def test_remove_clean_worktree_refuses_dirty_worktree(
         tmp_path: Path,
         layer: str,
@@ -577,7 +582,9 @@ class TestsFlextInfraGitWorktreePreservation:
     """Exercise the last surviving copy of a file or commit at retirement."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize("position", ["head", "reflog", "old-side"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "position", ["head", "reflog", "old-side"]
+    )
     def test_detached_commit_survives_until_referenced(
         tmp_path: Path,
         position: str,
@@ -600,7 +607,9 @@ class TestsFlextInfraGitWorktreePreservation:
         tm.that(lane.exists(), truth=False)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("resource", ["receipt", "orphan-bytecode"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "resource", ["receipt", "orphan-bytecode"]
+    )
     def test_cache_tag_protects_evidence_and_orphan_code(
         tmp_path: Path,
         resource: str,
@@ -630,7 +639,7 @@ class TestsFlextInfraGitWorktreeRetirementReceipt:
     """Worktree retirement accounts for every ignored path it removes."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize("blocking", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("blocking", [False, True])
     def test_remove_clean_worktree_receipt_balances_every_ignored_path(
         tmp_path: Path,
         *,
@@ -881,7 +890,9 @@ class TestsFlextInfraGitWorktreeRetirementReceipt:
     @staticmethod
     def test_retirement_receipt_refuses_an_unbalanced_account(tmp_path: Path) -> None:
         """A receipt whose classes do not sum to the ignored total cannot exist."""
-        with u.Tests.raises(m.ValidationError, match="unbalanced retirement receipt"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            m.ValidationError, match="unbalanced retirement receipt"
+        ):
             m.Infra.GitIgnoredRetirementReceipt(
                 root=tmp_path,
                 ignored=3,
@@ -893,7 +904,9 @@ class TestsFlextInfraGitWorktreeRetirementReceipt:
     @staticmethod
     def test_retirement_receipt_refuses_a_repeated_blocker(tmp_path: Path) -> None:
         """A repeated blocker cannot stand in for an ignored path left unclassified."""
-        with u.Tests.raises(m.ValidationError, match="duplicate preserved path"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            m.ValidationError, match="duplicate preserved path"
+        ):
             m.Infra.GitIgnoredRetirementReceipt(
                 root=tmp_path,
                 ignored=2,
@@ -901,3 +914,68 @@ class TestsFlextInfraGitWorktreeRetirementReceipt:
                 regenerable_cache=0,
                 preserved=("a.local", "a.local"),
             )
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "inside_git", [True, False], ids=["git", "plain"]
+    )
+    def test_files_matching_selects_visible_files_by_pattern(
+        tmp_path: Path,
+        monkeypatch: t.Tests.MonkeyPatch,
+        *,
+        inside_git: bool,
+    ) -> None:
+        """Git-ignored files are never selected; patterns filter the rest."""
+        # The redirected make-test TMPDIR can sit inside the superproject
+        # worktree; ceiling the discovery at the case root so the plain case
+        # exercises the documented outside-a-worktree path.
+        monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path.parent))
+        for name in c.Infra.GIT_REPOSITORY_ENV_KEYS:
+            monkeypatch.delenv(name, raising=False)
+        if inside_git:
+            tm.ok(u.Infra.git_init(m.Infra.GitRepoRequest(repo_root=tmp_path)))
+        for relative in ("pkg/mod.py", "pkg/notes.txt", "build/gen.py", "tests/t.py"):
+            tm.ok(u.Cli.ensure_dir((tmp_path / relative).parent))
+            tm.ok(u.Cli.files_write_text(tmp_path / relative, ""))
+        tm.ok(u.Cli.files_write_text(tmp_path / ".gitignore", "build/\n"))
+
+        result = u.Infra.git_files_matching(
+            tmp_path, includes=["*.py"], excludes=["tests/*"]
+        )
+
+        tm.ok(result)
+        visible = ["pkg/mod.py"] if inside_git else ["build/gen.py", "pkg/mod.py"]
+        tm.that(
+            [path.relative_to(tmp_path.resolve()).as_posix() for path in result.value],
+            eq=visible,
+        )
+
+    @staticmethod
+    def test_files_matching_root_ignores_a_foreign_repository(
+        tmp_path: Path,
+        monkeypatch: t.Tests.MonkeyPatch,
+    ) -> None:
+        """A foreign GIT_DIR cannot redirect a root-scoped selection."""
+        foreign = tmp_path / "foreign"
+        tm.ok(u.Cli.ensure_dir(foreign))
+        tm.ok(u.Infra.git_init(m.Infra.GitRepoRequest(repo_root=foreign)))
+        tm.ok(u.Cli.files_write_text(foreign / "only.py", ""))
+        root = tmp_path / "root"
+        tm.ok(u.Cli.ensure_dir(root / "pkg"))
+        tm.ok(u.Cli.files_write_text(root / "pkg" / "mod.py", ""))
+        monkeypatch.setenv("GIT_DIR", str(foreign / ".git"))
+        monkeypatch.setenv("GIT_WORK_TREE", str(foreign))
+        monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(root.parent))
+
+        result = u.Infra.git_files_matching(root, includes=["*.py"])
+
+        tm.ok(result)
+        tm.that(
+            [path.relative_to(root.resolve()).as_posix() for path in result.value],
+            eq=["pkg/mod.py"],
+        )
+
+    @staticmethod
+    def test_files_matching_fails_for_missing_root(tmp_path: Path) -> None:
+        """A root that is not a directory fails instead of selecting nothing."""
+        tm.fail(u.Infra.git_files_matching(tmp_path / "missing", includes=["*.py"]))
